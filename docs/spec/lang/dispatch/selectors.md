@@ -1,20 +1,22 @@
-# Selectors as data
+# Selectors and declaration routes
 
-Status: ratified within the future proposal on 2026-11-04 (G2, layer L1), literal forms
-revised 2026-11-06 and rest-route reflection revised 2026-11-07. Proposes replacing the native
-`Selector` and `SelectorPattern` classes in
-`packages/universe/src/reflection/selector.telos`.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
 
-## Selector
+A selector is the exact identity of one operation sent by a caller. Parameter
+types, route arms, rest binding and implementation identity are not parts of a
+selector. They belong to the surface and route layers.
+
+This document owns exact selector values, selector patterns and the symbolic
+shape of rest-capable declarations.
+
+## Exact selector identity
 
 ```telos
-/// Base of a selector: a named member or the subscript base.
 intrinsic data SelectorBase {
   Named(_ name: Symbol)
   Subscript
 }
 
-/// The five exact selector kinds.
 intrinsic data SelectorKind {
   Getter
   Setter
@@ -23,56 +25,92 @@ intrinsic data SelectorKind {
   SubscriptSet
 }
 
-/// One structural slot. Positional slots precede labeled ones (SEL-SLOT-ORDER).
 intrinsic data SelectorSlot {
   Positional
   Label(_ name: Symbol)
 }
 
-/// Exact selector identity: base + kind + ordered slots (SEL-STRUCTURAL-IDENTITY).
-/// A setter's assigned value is not a slot (SEL-SETTER-VALUE-EXTERNAL).
-/// The constructor is internal: values come from literals, `parse` or `make`,
-/// which enforce slot order and that the kind fits the base.
 intrinsic data Selector internal(
   base: SelectorBase,
   kind: SelectorKind,
   slots: PositionalPack<SelectorSlot>,
 )
+```
 
+The structural identity of a selector is exactly:
+
+```text
+(base, kind, ordered slots)
+```
+
+No type information appears in that identity.
+
+Examples:
+
+```telos
+#name
+#name=(_)
+#render(_, debug)
+#[_]
+#[_]=(_)
+```
+
+The assigned value of a setter or subscript setter is not a selector slot. It
+is carried as the final argument of the call pack.
+
+### Canonical operations
+
+```telos
 impl Selector {
-  /// Canonical text: `render(_,debug)`, `name=(_)`, `[_]=(_)`. Inverse of `parse`.
-  native toString -> String
-  native Self.parse(_ text: String) -> Result<Selector, SelectorSyntaxError>
+  native Self.parse(_ text: String)
+    -> Result<Selector, SelectorSyntaxError>
+
   native Self.make(
     base: SelectorBase,
     kind: SelectorKind,
     slots: PositionalPack<SelectorSlot>,
   ) -> Result<Selector, SelectorFormationError>
-  /// Canonical interned dictionary symbol for this exact selector.
+
+  native toString -> String
   native symbol -> Symbol
-  /// Named base, or None for subscript selectors.
+
   const baseName -> Option<Symbol> {
-    match base { SelectorBase::Named(name) => Some(name); SelectorBase::Subscript => None }
+    match base {
+      SelectorBase::Named(name) => Some(name)
+      SelectorBase::Subscript => None
+    }
   }
+
   const arity -> Int { slots.count }
-  /// Number of positional slots in this exact selector.
   const native positionalCount -> Int
-  /// Ordered labels in this exact selector.
   const native labels -> PositionalPack<Symbol>
 }
 ```
 
-## Declaration routes and rest acceptance
+- **SEL-STRUCTURAL-IDENTITY.** Selector equality and hashing are derived from
+  `base`, `kind` and `slots`.
+- **SEL-SYMBOL-CANONICAL.** `selector.symbol` is the canonical interned
+  dictionary symbol for the selector and decoding that symbol yields the same
+  selector.
+- **SEL-TEXT-ROUNDTRIP.** Canonical `toString` text is accepted by `parse`
+  and round-trips to the same selector.
+- **SEL-SLOT-ORDER.** Positional slots precede labeled slots. Labels preserve
+  canonical declaration/call order.
+- **SEL-SETTER-VALUE-EXTERNAL.** A setter's assigned value does not appear in
+  `Selector.slots`.
+- **SEL-BASE-NAME.** A subscript selector has no fabricated base name.
 
-A `Selector` remains the identity of one exact operation sent by a caller.
-Rest markers describe what a declaration can accept; they are not selector
-slots and never appear in `Selector.slots`.
+## Exact calls and rest declarations
+
+Rest syntax describes a declaration that can accept many exact call selectors.
+It does not create a wildcard selector.
 
 ```telos
-intrinsic data LaneTail { Closed, Open }
+intrinsic data LaneTail {
+  Closed
+  Open
+}
 
-/// Structural argument shapes accepted by one declaration. Types and local
-/// bindings are deliberately absent: this is dispatch shape only.
 intrinsic data ParameterShape(
   positionalCount: Int,
   positionalTail: LaneTail,
@@ -80,16 +118,38 @@ intrinsic data ParameterShape(
   labeledTail: LaneTail,
 )
 
-/// Declaration-level dispatch route. Exact declarations have one Selector;
-/// a rest Method accepts a symbolic set of exact Method selectors.
 intrinsic data DispatchRoute {
   Exact(_ selector: Selector)
   RestMethod(_ base: Symbol, _ shape: ParameterShape)
 }
+```
 
+A declaration such as:
+
+```telos
+sum(*numbers: Int) -> Int
+```
+
+has one symbolic declaration route:
+
+```text
+RestMethod(sum, positional prefix 0, positional tail open)
+```
+
+Calls to it still use exact selectors:
+
+```text
+#sum()
+#sum(_)
+#sum(_,_)
+...
+```
+
+The declaration is not expanded into an unbounded method dictionary.
+
+```telos
 impl ParameterShape {
-  /// Structural acceptance only: values and value types are not inspected.
-  const accepts(_ selector: Selector) -> Bool { … }
+  const accepts(_ selector: Selector) -> Bool { ... }
 }
 
 impl DispatchRoute {
@@ -100,26 +160,25 @@ impl DispatchRoute {
     }
   }
 
-  const accepts(_ selector: Selector) -> Bool {
-    match self {
-      DispatchRoute::Exact(exact) => exact == selector
-      DispatchRoute::RestMethod(base, shape) =>
-        selector.kind == SelectorKind::Method &&
-        selector.baseName == Some(base) &&
-        shape.accepts(selector)
-    }
-  }
+  const accepts(_ selector: Selector) -> Bool { ... }
 }
 ```
 
-For example, `sum(*numbers: Int)` has a rest declaration route whose shape
-accepts `#sum()`, `#sum(_)`, `#sum(_,_)`, and wider positional forms.
-The call `sum(1, 2)` still has the exact selector `#sum(_,_)`. Split
-`*positionals, **labeled` and complete `***arguments` may have the same
-`ParameterShape`; their different binding semantics remain in
-`CallableSignature` reflection.
+- **SEL-EXACT-NO-REST.** `*`, `**` and `***` never occur inside
+  `Selector.slots`.
+- **SEL-REST-DECL-ROUTE.** A rest-capable Method has one symbolic declaration
+  route.
+- **SEL-REST-EXACT-CALL.** Resolving a rest declaration consumes an exact
+  selector and returns a route specialized to that exact call shape.
+- **SEL-REST-SHAPE-ONLY.** Rest acceptance examines selector shape, never
+  runtime value types. Type admission belongs to route selection.
+- **SEL-REST-BINDING-SEPARATE.** Two source parameter forms may have the same
+  `ParameterShape` while differing in binding semantics. Callable signature
+  reflection preserves those source-level parameter details separately.
 
-## SelectorPattern
+## Selector patterns
+
+A selector pattern is a predicate over exact selectors.
 
 ```telos
 intrinsic data BasePattern {
@@ -127,139 +186,147 @@ intrinsic data BasePattern {
   Any
 }
 
-/// Exact slots, or a fixed prefix followed by the `...` gap.
 intrinsic data SlotPattern {
   Exact(_ slots: PositionalPack<SelectorSlot>)
-  Prefix(_ slots: PositionalPack<SelectorSlot>)    // `render(_, ...)`
-  Any                                              // `render(...)`
+  Prefix(_ slots: PositionalPack<SelectorSlot>)
+  Any
 }
 
-/// Predicate over exact selectors. Source forms: `render(...)`, `render...`,
-/// `value=`, `[...]=`.
 intrinsic data SelectorPattern internal(
   base: BasePattern,
-  kinds: PositionalPack<SelectorKind>,    // non-empty
+  kinds: PositionalPack<SelectorKind>,
   slots: SlotPattern,
 )
+```
 
-impl BasePattern {
-  const admits(_ base: SelectorBase) -> Bool {
-    match self { BasePattern::Exact(b) => b == base; BasePattern::Any => true }
-  }
-}
+Representative source forms:
 
-impl SlotPattern {
-  const admits(_ slots: PositionalPack<SelectorSlot>) -> Bool {
-    match self {
-      SlotPattern::Exact(s) => s == slots
-      SlotPattern::Prefix(s) => slots.startsWith(s)
-      SlotPattern::Any => true
-    }
-  }
-}
+```telos
+#render(_)
+#render(_, ...)
+#render(...)
+#render...
+#name=
+#[...]=
+```
 
+Patterns select families or row fragments. They never alter the identity of a
+send.
+
+```telos
 impl SelectorPattern {
-  const matches(_ selector: Selector) -> Bool {
-    base.admits(selector.base) && kinds.contains(selector.kind) && slots.admits(selector.slots)
-  }
-  native Self.parse(_ text: String) -> Result<SelectorPattern, SelectorSyntaxError>
+  const matches(_ selector: Selector) -> Bool { ... }
 
-  const Self.exactly(_ selector: Selector) -> SelectorPattern {
-    SelectorPattern(BasePattern::Exact(selector.base), kinds: (selector.kind,),
-                    slots: SlotPattern::Exact(selector.slots))
-  }
-  const Self.setters -> SelectorPattern {
-    SelectorPattern(BasePattern::Any, kinds: (SelectorKind::Setter,), slots: SlotPattern::Any)
-  }
-  const Self.subscriptSetters -> SelectorPattern {
-    SelectorPattern(BasePattern::Any, kinds: (SelectorKind::SubscriptSet,), slots: SlotPattern::Any)
-  }
-  const Self.everything -> SelectorPattern {
-    SelectorPattern(BasePattern::Any,
-      kinds: (SelectorKind::Getter, SelectorKind::Setter, SelectorKind::Method,
-              SelectorKind::SubscriptGet, SelectorKind::SubscriptSet),
-      slots: SlotPattern::Any)
-  }
+  native Self.parse(_ text: String)
+    -> Result<SelectorPattern, SelectorSyntaxError>
+
+  const Self.exactly(_ selector: Selector) -> SelectorPattern { ... }
+
+  const Self.setters -> SelectorPattern { ... }
+  const Self.subscriptSetters -> SelectorPattern { ... }
+  const Self.everything -> SelectorPattern { ... }
 }
 ```
 
-## Rules
+- **SEL-PATTERN-EXACT-DOMAIN.** A selector pattern ranges over exact selectors.
+- **SEL-PATTERN-NOT-DECLARATION.** A pattern that matches a selector accepted by
+  a rest declaration does not imply that the declaration itself is exact.
+- **SEL-BASE-EXACT.** Named bases match exactly; there are no spelling-prefix
+  selector patterns.
+- **SEL-LITERAL-LIFT.** An exact selector literal where a
+  `SelectorPattern` is expected lifts to
+  `SelectorPattern.exactly(selector)`.
+- **SEL-GETTER-LITERAL.** `#move` denotes the getter selector. It does not
+  denote the whole `move` family.
+- **SEL-FAMILY-PATTERN.** `#move...` denotes a pattern over every operation
+  kind/shape whose named base is `move`.
+- **SEL-ACCESSOR-PATTERN.** `#name=` is the accessor pattern over getter and
+  setter forms of `name`; the exact setter is `#name=(_)`.
+- **SEL-SUBSCRIPT-PATTERN.** `#[...]=` is the subscript accessor pattern.
 
-- **SEL-EXACT-NO-REST.** A `Selector` always denotes one exact operation.
-  `*`, `**` and `***` never occur in `Selector.slots`; they belong to
-  declaration parameter shape and `DispatchRoute::RestMethod`.
-- **SEL-PATTERN-EXACT-DOMAIN.** `SelectorPattern` is a predicate over exact
-  selectors. Its `...` gap does not mean that the matched declaration has a
-  rest parameter, and rest declarations are matched only through the exact
-  selectors they accept.
-- **SEL-REST-DECL-ROUTE.** A rest-capable named Method has one symbolic
-  declaration route rather than an unbounded set of installed exact selectors.
-  `DispatchRoute.accepts` is structural and never inspects runtime value types.
-- **SEL-RUNTIME-UNCHANGED.** Method dictionaries and inline caches still key
-  on interned symbols. A `Selector` value is decoded only when reflected.
-  `telos-common::Selector` stays the single encoder, and
-  `encode ∘ decode = id`.
-- **SEL-SYMBOL-CANONICAL.** `selector.symbol` is exactly that canonical
-  encoded dictionary symbol; decoding it yields the same exact selector.
-- **SEL-BASE-NAME.** `baseName` returns the named base without conflating
-  subscript selectors with a fabricated Symbol.
-- **SEL-DERIVED-EQ.** Equality and hashing are derived from `data`. The native
-  `==(_ other: Dynamic)` and `hash` are removed.
-- **SEL-STATIC.** `Selector` and `SelectorPattern` are structural static data.
-  They can be static parameters (`<Sel: Selector>`, `<P: SelectorPattern>`),
-  and `const` members such as `matches` can run at the type level.
-- **SEL-SINGLETON.** A selector literal in type position, as in
-  `Responds<#render(_, debug)>`, elaborates to the singleton type of that
-  static value. Inside a body, a static parameter `Sel` is a value of type
-  `Selector`. In a type, it is the singleton.
-- **SEL-BASE-EXACT.** A pattern matches a base name exactly or not at all:
-  `render...` covers every kind of the base `render`. There are no name-prefix
-  patterns, so `test...` doesn't match `testParser`. Selecting members by
-  naming convention uses an attribute instead ([methods.md](methods.md)).
-- **SEL-LITERAL-LIFT.** An exact selector literal used where a
-  `SelectorPattern` is expected elaborates to `SelectorPattern.exactly(sel)`.
-  This happens statically, as a type-level singleton, as well as for values.
-  So `Shape >> #render(_)` and `Pick<S, #render(_)>` need no explicit
-  conversion. A literal's type at other sites follows the Symbol rules in
-  [conversions.md](conversions.md).
-- **SEL-MATCH-REFINES.** `match Sel { #render(_, debug) => … }` adds the
-  equation `Sel == #render(_, debug)` in that arm. Projections that mention
-  `Sel` reduce under it.
-- **SEL-GETTER-LITERAL.** `#move` denotes the getter `move`. It doesn't identify a
-  family. `#move...` is the whole family for the base.
-- **SEL-ACCESSOR-LITERAL.** `#name=` is a pattern admitting the getter and the setter of
-  `name`, matching `&object.name=`. `#[...]=` is likewise a subscript accessor pattern.
-- **SEL-SETTER-FORMS.** After `name=`, the only legal continuation is `(_)`, which gives
-  the exact setter. Anything else ends the accessor pattern, so `#name=...` is not a form.
-- **SEL-ACCESSOR-SPLIT.** In a type-argument list, `=>` and `=>>` after a selector split
-  into `=` and the closing brackets, so `Pick<S, #name=>` parses. Elsewhere the token stays
-  whole, so a match arm `#name=> x` is the getter pattern and an arrow. An accessor pattern
-  in an arm needs a space.
+## Static selectors
 
-## Implementation
+Selectors and selector patterns are static structural data.
 
-These land with step 4.
+```telos
+lookup<Sel: Selector>() -> ...
+select<P: SelectorPattern>() -> ...
+```
 
-| Location | Work |
+A selector literal in a type position denotes the singleton type of that static
+selector value.
+
+- **SEL-STATIC.** `Selector` and `SelectorPattern` may be used as static
+  parameters and in const evaluation.
+- **SEL-SINGLETON.** `Responds<#render(_)>` binds a singleton selector value,
+  not a textual name.
+- **SEL-MATCH-REFINES.** Matching a static selector parameter against an exact
+  literal adds an equality equation for that match arm. Dependent route/call
+  projections may reduce under that equation.
+- **SEL-NO-NAME-DISPATCH.** Dispatch never compares source spelling after
+  canonical selector formation. Runtime dictionaries and inline caches use the
+  canonical encoded selector symbol.
+
+## Resolution order
+
+Surfaces own the entries that selectors address, but selector-level resolution
+has one fixed order:
+
+1. exact entry lookup for the exact selector;
+2. if absent, ordered symbolic rest declarations whose
+   `DispatchRoute.accepts(selector)` is true;
+3. otherwise selector miss.
+
+Argument type checks and route-arm selection occur only after an effective
+entry/declaration has been found.
+
+- **SEL-EXACT-FIRST.** Exact lookup always precedes rest resolution.
+- **SEL-REST-ORDERED.** If more than one symbolic rest declaration can accept
+  an exact selector, their order/coherence is established when the containing
+  surface is admitted. Runtime lookup does not invent a new precedence rule.
+- **SEL-MISS-BEFORE-ARGUMENTS.** No argument-type mismatch can turn an existing
+  selector entry into a selector miss. If an entry exists but no arm admits the
+  values, the result is the route-mismatch error defined by
+  [route-sets.md](route-sets.md).
+
+## Reflection
+
+Reflection exposes exact selector data and declaration-route provenance
+separately.
+
+A reflected method may therefore report:
+
+```text
+call selector:        #sum(_,_)
+declaration route:    RestMethod(sum, ...)
+```
+
+without conflating the two.
+
+- **SEL-REFLECT-EXACT.** A reflected exact call key always carries the exact
+  selector.
+- **SEL-REFLECT-REST-PROVENANCE.** A reflected method declaration preserves
+  whether it was exact or rest-capable.
+- **SEL-ENCODING-ONE.** Compiler, VM, artifacts and reflection share one
+  selector encoder/decoder. No subsystem owns an alternate selector identity.
+
+## Invariants
+
+| ID | Statement |
 |---|---|
-| `telos-ast/src/parser.rs:10965-10980` | Remove `#name=...`, and accept `#name=` as `NamedAccessors`, sharing the `&object.name=` path. |
-| `telos-ast/src/parser.rs:10876` | Accept `#[...]=`, as the reference path does. |
-| `telos-ast/src/parser.rs:630` | SEL-ACCESSOR-SPLIT, next to the existing `>>` and `>=` splits. |
-| `telos-common/src/selector.rs:340-345` | Remove the `{name}=...` encoding. |
-| `telos-ast/tests/lexer.rs:462`, `telos-ast/tests/family_selector_syntax.rs:380`, lexer snapshot | Drop `#name=...`. |
-| `telos-ast/src/ast.rs:3362` | Correct the stale comment that says `#move` identifies a family. |
-
-## Proposed amendments if adopted
-
-| Target | Change |
-|---|---|
-| `docs/specs/callables/selectors.md:747-790` | State SEL-GETTER-LITERAL and SEL-ACCESSOR-LITERAL for `#` literals, which the parser rejects today. |
-
-## To confirm
-
-These come from static reading, and nothing has been run.
-
-| Finding | Source |
-|---|---|
-| The lexer emits one token for `=>` and one for `=>>` in type lists, as SEL-ACCESSOR-SPLIT assumes. | `telos-ast/src/lexer.rs`, `telos-ast/src/parser.rs:630` |
-| `text.strip_suffix('=')` also matches operator text such as `<=` in `SelectorPattern.parse`. | `telos-common/src/selector.rs:510` |
+| SEL-STRUCTURAL-IDENTITY | selector identity is base + kind + ordered slots |
+| SEL-SYMBOL-CANONICAL | dictionary symbol and selector data round-trip |
+| SEL-TEXT-ROUNDTRIP | canonical selector text round-trips |
+| SEL-SLOT-ORDER | positional slots precede labeled slots |
+| SEL-SETTER-VALUE-EXTERNAL | assigned setter values are call arguments, not selector slots |
+| SEL-EXACT-NO-REST | rest markers never occur in exact selectors |
+| SEL-REST-DECL-ROUTE | a rest declaration has one symbolic route |
+| SEL-REST-EXACT-CALL | rest resolution preserves the incoming exact selector |
+| SEL-PATTERN-EXACT-DOMAIN | patterns predicate over exact selectors |
+| SEL-LITERAL-LIFT | exact selector literals lift to exact patterns when required |
+| SEL-STATIC | selectors and patterns are static structural data |
+| SEL-SINGLETON | selector literals can denote singleton static values |
+| SEL-MATCH-REFINES | exact selector matching contributes type equations |
+| SEL-EXACT-FIRST | exact lookup precedes rest lookup |
+| SEL-MISS-BEFORE-ARGUMENTS | argument mismatch is not selector miss |
+| SEL-ENCODING-ONE | compiler, VM, artifact and reflection selector identity agree |

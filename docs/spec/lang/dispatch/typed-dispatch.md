@@ -1,313 +1,545 @@
-# Typed dispatch
+# Typed dispatch, call-site evidence and Message
 
-Status: ratified within the future proposal, revised 2026-11-07.
-Builds on [surfaces.md](surfaces.md), [selectors.md](selectors.md) and
-[reified-types.md](reified-types.md).
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
 
-Goal: every route is either proven at compile time or checked exactly at the
-boundary. No path delivers a value of the wrong type.
+Typed dispatch has one rule: a call either carries proof of its contract or
+crosses an explicit checked boundary. No API silently converts missing proof
+into Dynamic behavior.
 
-An ordinary or other live send captures one latest published `DispatchWorld` at
-its boundary. All behavior-sensitive steps use that world; a nested send is a
-new operation ([WORLD-ONE-SEND](route-sets.md#dispatch-worlds)).
+This document owns:
 
-- **DSP-WORLD.** Lookup, conditional applicability, generic inference, route
-  selection, access/finality checks and every behavior-dependent cache for one
-  send use that same captured world.
+- proven call keys;
+- checked call-site contracts;
+- selected-arm evidence;
+- fixed route-generic state;
+- the typed reflective `Any#send`;
+- `Message<TSel, A, R>`;
+- Dynamic send checks and terminal `doesNotUnderstand`.
 
-## Send kinds
+Selectors, surfaces and route selection are defined by
+[selectors.md](selectors.md), [surfaces.md](surfaces.md) and
+[route-sets.md](route-sets.md).
 
-| Kind | Condition | Guarantee | Runtime cost |
-|---|---|---|---|
-| Proven | static receiver `S`, `S \|= Accepts<Sel, G>` | args and result checked statically | none |
-| Unproven | static receiver `S`, selector not in `S::Surface` | compile error, even if dNU is overridden | — |
-| Selecting | proven send to a multi-arm set ([route-sets.md](route-sets.md)) | arguments and result proven; arm chosen at runtime | none when directly bound, otherwise one arm selection |
-| Dynamic | receiver `Dynamic`, or `Message#send(to:)` | exact entry check and result check | world-guarded entry cache plus argument-type decision/verdict cache when G or arm choice depends on arguments |
+## 1. Call-site projections
 
-Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
-
-## Override variance
-
-- **DSP-OVERRIDE-VARIANCE.** Applies to a subclass override, and to an `impl`
-  member checked against its trait requirement:
-  - the selector is identical;
-  - parameters are contravariant;
-  - results are covariant;
-  - a generic override has the same number of type parameters, with equivalent
-    bounds (ROUTE-EQUAL-BOUNDS, [surfaces.md](surfaces.md)).
-
-  Anything else is a compile error. Route sets apply this through
-  ROUTE-OVERRIDE-SUB ([route-sets.md](route-sets.md)), where a marked `overload`
-  arm may narrow a parameter.
-- **DSP-MUTABLE-INVARIANT.** A mutable component's type is invariant across
-  overrides, because its getter is covariant and its setter contravariant.
-- Generic classes compose with declared constructor variance. A type
-  parameter at a position its declared variance doesn't permit is rejected.
-
-## The send site
-
-Every send site has an interned constant recording what the caller's compiler
-knows: the exact selector, caller argument pack type `A`, expected result
-type `R`, and any route type arguments `G` already fixed by static typing.
-A compatible rest declaration may handle that selector after exact lookup
-misses, but the send-site selector itself is never rewritten.
-
-- All statically recorded type information is ground (REIFY-FRAME). A generic
-  sender has one constant per reified frame instantiation.
-- `A` holds caller-static types in pack slot order. A `Dynamic` argument
-  contributes `Any`.
-- `R` is `Any` when the result is unused, used only as a Dynamic receiver,
-  or otherwise unconstrained by a typed caller.
-- A statically typed generic send records its fixed `G`. A monomorphic send
-  records the empty pack.
-- A Dynamic send site does **not** invent a static `G`. If runtime lookup finds
-  a generic entry, the operation fixes one `G` under
-  DSP-DYNAMIC-GENERIC-INFER before arm selection. That operation-local `G`
-  becomes observable only if a later capability/message is materialized after
-  successful entry resolution (MSG-G-STATE).
-- The constant is a VM detail, not a Telos type. Telos code observes the
-  caller contract through `Message<A, R>`.
-
-## `Message<A, R>`
-
-A message is indexed by the **caller's** types, not the receiver's surface. A
-miss means the receiver has no route for the selector, so only the caller's
-types exist to index by.
+Every represented call site exposes four type facts:
 
 ```telos
-/// A send, typed by what the caller knows: A is its argument pack, R the result it
-/// expects. Covariant in A and R. The data constructor stays internal.
-intrinsic data Message<A: CompletePack<Type>, R> internal(
-  selector: Selector,
-  /// Route type arguments already fixed for this represented operation.
-  /// Empty means "none fixed"; a future send may infer G if the destination entry is generic.
+intrinsic trait CallSite<S> {
+  type Sel: Selector
+  type Generics: PositionalPack<Type>
+  type Arguments: CompletePack<Type>
+  type Result
+}
+```
+
+`CallSite<S>` does **not** by itself mean that the call was statically proven
+against `S`. It is the common projection interface for both proven call keys
+and VM-created checked boundary sites.
+
+- **SITE-CONTRACT.** A call site retains exact selector, fixed route generic
+  arguments, caller argument pack and caller result contract.
+- **SITE-NO-FORGED-PROOF.** `CallSite<S>` alone never authorizes a proven
+  typed send.
+- **SITE-GROUND-RUNTIME.** A runtime call site exposed to interception is
+  ground and reifiable.
+
+User code cannot implement `CallSite`.
+
+## 2. Proven call keys
+
+A proven caller key is:
+
+```telos
+intrinsic type CallKey<
+  S,
+  Sel: Selector,
+  G: PositionalPack<Type>,
+  A: CompletePack<Type>,
+>
+```
+
+It is well formed exactly when:
+
+```text
+S |= Applies<Sel, G, A>
+```
+
+and its projections are:
+
+```text
+Sel       = Sel
+Generics  = G
+Arguments = A
+Result    = ResultFor<S, Sel, G, A>
+```
+
+```telos
+intrinsic trait Call<S> |= CallSite<S> {}
+```
+
+The compiler derives `Call<S>` exactly for proven `CallKey` forms.
+
+- **CALL-PROVEN.** `C |= Call<S>` is proof that the static call contract is
+  covered by `S`.
+- **CALL-KEY-UNIQUE.** There is one canonical proven key for one
+  `(S, Sel, G, A)` tuple.
+- **CALL-SELECTOR-EXACT.** A rest-backed call key retains the incoming exact
+  selector, never a rest pseudo-selector.
+- **CALL-RESULT.** `C::Result` is the static ROUTE-RESULT for the caller's
+  pack.
+- **CALL-DERIVED-ONLY.** User implementations of `Call<S>` are forbidden.
+
+## 3. Checked boundary sites
+
+A checked boundary may know a caller contract without possessing static
+`Applies` proof. Examples include:
+
+- a send whose receiver is `Dynamic`;
+- `Message#send(to:)`;
+- a dynamic family activation;
+- a checked reflective invocation.
+
+The VM may construct an internal checked-site key carrying:
+
+```text
+surface S
+exact selector Sel
+fixed/inferred G
+caller argument pack A
+caller expected result R
+```
+
+Such a key conforms to `CallSite<S>` but not `Call<S>`.
+
+- **SITE-CHECKED.** Checked-site evidence records the caller contract after the
+  boundary has fixed the operation's selector/G state.
+- **SITE-RESULT-NOT-PROOF.** A checked site's `Result` is the caller's expected
+  result type. It need not be a supertype of the selected arm's declared
+  result.
+- **SITE-BOUNDARY-RESULT-CHECK.** A value leaving a checked boundary is tested
+  against `Site::Result` before it is delivered to the caller.
+
+This distinction prevents the runtime from fabricating static applicability
+proof merely because one particular set of runtime values happened to pass.
+
+## 4. Selected-arm evidence
+
+Interception and exact route reflection need a different fact: the exact arm
+that the admitted route kernel selected.
+
+```telos
+intrinsic trait Intercepted<S> |= CallSite<S> {}
+```
+
+`Intercepted<S>` is compiler/VM-derived only. Its underlying semantic form is
+a selected-arm key; user source cannot construct or choose one.
+
+For a selected arm instantiated under exact selector `Sel` and fixed `G`:
+
+```text
+Arm::Sel       = Sel
+Arm::Generics  = G
+Arm::Arguments = the instantiated declared argument pack of that arm
+Arm::Result    = the instantiated declared result of that arm
+```
+
+This is intentionally not defined as `ResultFor<S, Sel, G, Arm::Arguments>`.
+The selected-arm contract is the declaration actually chosen by the runtime
+kernel.
+
+- **ARM-SELECTED-EVIDENCE.** `Intercepted<S>` denotes one actual selected
+  admitted arm.
+- **ARM-INTERNAL-CONSTRUCTION.** User source cannot forge selected-arm evidence.
+- **ARM-DECLARED-CONTRACT.** Arm argument/result projections are the selected
+  arm's instantiated declared contract.
+- **ARM-SAME-OPERATION.** For one intercepted call, Site and Arm have the same
+  exact selector and fixed `G`.
+- **ARM-PROVEN-SITE-RESULT.** If `Site |= Call<S>`, then the selected arm
+  satisfies `Arm::Result <: Site::Result` by route coverage and monotonicity.
+- **ARM-CHECKED-SITE-RESULT.** If Site is checked-only, no such subtype equation
+  is invented; SITE-BOUNDARY-RESULT-CHECK remains the caller guarantee.
+
+This split is what allows selector/arm refinement inside handlers without
+mistaking a caller's narrower static argument pack for the arm's declared pack.
+
+## 5. Refinement of keys
+
+For a proven call key:
+
+```telos
+match C::Sel {
+  #render(_) => ...
+}
+```
+
+refines only the selector equality unless the surface facts prove more.
+
+For selected-arm evidence, an exact selector plus exact arm identity may reduce
+the arm's declared arguments/result directly.
+
+- **CALL-MATCH-SEL.** Matching `C::Sel` contributes selector equality.
+- **CALL-MATCH-PACK.** Matching a proven call key's `Arguments` may refine the
+  caller pack and therefore its `ResultFor`.
+- **ARM-MATCH-DECLARED.** Refining selected-arm evidence may expose the exact
+  declared arm pack/result.
+- **CALL-NO-ARM-CONFLATION.** A one-arm selector does not retroactively rewrite
+  the caller's static pack to the declaration's broader parameter pack.
+
+## 6. Fixed route generic state
+
+Route generic arguments have three phases:
+
+```text
+unfixed
+  -> fixed by explicit arguments or ordinary static inference
+  -> OR fixed once by checked Dynamic inference
+  -> preserved
+```
+
+After `G` becomes fixed, it remains part of the represented operation.
+
+- **DSP-G-PRESERVED.** No Message, proxy, Invocation, Transformation, family,
+  reflective handle, proceed or forward path silently re-infers already-fixed
+  route generic arguments.
+- **DSP-G-EMPTY.** An empty carried type-argument pack means no route generic
+  arguments are fixed for a future generic send. It is not an encoding of
+  "infer again even though this operation already fixed G".
+- **DSP-G-INFER-ONCE.** A checked boundary with no fixed `G` invokes the
+  shared Dynamic generic-inference kernel at most once before arm selection.
+- **DSP-G-BEFORE-ARM.** Fixed/inferred `G` is validated and substituted into
+  every candidate arm before least-arm selection.
+
+Explicit and inferred generic arguments are semantically identical after they
+are fixed.
+
+## 7. Static send typing
+
+For `receiver.sel(arguments)` with static receiver type/surface `S`:
+
+1. form the exact selector;
+2. resolve exact entry, then compatible rest declaration;
+3. fix route generic arguments `G`;
+4. for a one-arm entry, type/check the ordinary callable contract;
+5. for a multi-arm entry, synthesize static pack `A` and require
+   `S |= Applies<Sel, G, A>`;
+6. compute `ResultFor<S, Sel, G, A>`;
+7. check/subsume that completed result into any contextual expected type;
+8. retain `Sel/G/A/R` as the call-site contract where runtime reification is
+   required.
+
+- **DSP-UNPROVEN-REJECTED.** A static send whose selector is not proven in the
+  static surface is a compile error regardless of dNU.
+- **DSP-TYPING-PHASE-ORDER.** Static typing follows the same entry → G → arm
+  order as runtime dispatch.
+- **DSP-NO-RESULT-INFER.** Contextual expected result never selects an arm or
+  infers multi-arm `G`.
+- **DSP-PROVEN-NO-TYPEERROR.** A fully proven send cannot fail its entry/result
+  contract merely because runtime dispatch selects a more-specific admitted
+  arm. Language-level effects/errors from the method body remain ordinary
+  behavior.
+- **DSP-NEVER-CLASS-SIDE.** If a runtime-reified class-side operation attempts
+  to operate on a `Never` type value where no value can exist, the dedicated
+  type boundary fails closed rather than manufacturing a receiver.
+
+## 8. One typed reflective send on Any
+
+`Any` exposes exactly one typed reflective send:
+
+```telos
+send<C>(
+  _ selector: C::Sel,
+  with arguments: C::Arguments,
+) -> C::Result
+  where C |= Call<Self>
+```
+
+The concrete receiver surface used for `Self` is the static receiver's
+proven behavioral surface.
+
+This operation is semantically the same send as direct syntax. It is not a
+Dynamic gateway.
+
+```telos
+x.send(#render(_, debug), with: (node, debug: true))
+```
+
+- **DSP-TYPED-SEND.** `Any#send` requires proven `Call<Self>` evidence.
+- **DSP-TYPED-SEND-PACK.** Arguments are supplied as one complete pack under
+  the `with` label.
+- **DSP-TYPED-SEND-SAME.** For the same receiver, selector, `G`, arguments and
+  world, typed `send` selects the same arm and has the same result contract as
+  direct call syntax.
+- **DSP-NO-UNTYPED-ANY-SEND.** There is no
+  `send(_: Dynamic, ***args: Dynamic) -> Dynamic` on `Any`.
+- **DSP-NO-MESSAGE-OVERLOAD.** There is no duplicate `Any#send(message:)`.
+  Erased/checked message delivery is `Message#send(to:)`.
+
+## 9. Message
+
+A Message is immutable typed data representing a call boundary.
+
+```telos
+intrinsic data Message<
+  +TSel <: Selector,
+  +A <: Pack<***: Any>,
+  +R,
+> internal(
+  selector: TSel,
   typeArguments: PositionalPack<TypeDescriptor>,
   arguments: A,
 )
 
-/// The top of the family, for holding any message.
-type AnyMessage = Message<Pack<***: Any>, Any>
+type AnyMessage =
+  Message<Selector, Pack<***: Any>, Any>
+```
 
-impl<A: CompletePack<Type>, R> Message<A, R> {
-  /// Builds a message from Telos code. See MSG-OF-CHECKED.
-  native Self.of(_ selector: Selector, ***arguments: A) -> Result<Message<A, R>, ArgumentError>
-  /// Caller-static argument types in value/slot order, read from reified A.
-  /// Labels are not duplicated here: they remain in selector.slots.
+The selector parameter remains part of the type. The fixed route generic
+arguments are a value component because they can change the behavior of a
+future re-send even when selector and ordinary arguments are identical.
+
+- **MSG-SELECTOR-TYPED.** `TSel` records the exact selector type where known.
+- **MSG-CALLER-TYPED.** VM-built Messages use the initiating caller's
+  `A`/`R`, not the runtime-selected arm pack/result.
+- **MSG-G-STATE.** `typeArguments` stores already-fixed route `G`; empty
+  means no `G` is fixed for a future generic destination.
+- **MSG-IMMUTABLE.** Selector, fixed generic arguments and argument pack are
+  immutable semantic state.
+- **MSG-ASSIGNED-IN-PACK.** Setter/subscript-setter assigned value is carried in
+  `arguments` even though it is not a selector slot.
+
+### Construction
+
+User source cannot invoke the internal data constructor directly.
+
+A checked factory validates selector/pack shape:
+
+```telos
+Message(
+  for selector: TSel,
+  with arguments: A,
+) -> Result<Message<TSel, A, R>, ArgumentError>
+```
+
+When `R` is not fixed by context or an explicit type argument, it defaults to
+`Any`.
+
+User-created Messages begin with empty `typeArguments`; they do not claim that
+a route generic instantiation has already happened.
+
+- **MSG-OF-CHECKED.** The public construction path validates positional/label
+  shape and setter assigned-value placement.
+- **MSG-OF-NO-FORGED-G.** Ordinary Message construction cannot invent fixed
+  route generic arguments.
+- **MSG-R-DEFAULT-ANY.** Unconstrained source construction defaults `R` to
+  `Any`.
+
+### Introspection
+
+```telos
+impl Message {
   native argumentTypes -> PositionalPack<TypeDescriptor>
-  /// The caller's expected result type, read from the reified R. Survives upcasting.
   native expects -> TypeDescriptor
-  /// For Setter and SubscriptSet selectors, the assigned value; otherwise None.
   native assigned -> Option<Any>
-  /// Exact checked view of the arguments as pack type `B`, using their reified types.
-  /// The error is `TypeError(site: Argument(selector, slot))`.
-  native decode<B: CompletePack<Type>>() -> Result<B, TypeError>
-  /// Sends this message through the Dynamic boundary.
-  /// A carried nonempty typeArguments pack is fixed G; otherwise a generic
-  /// destination infers G with DSP-DYNAMIC-GENERIC-INFER.
-  /// The result is checked against reified R (DSP-RESULT-EXPECTS).
-  native send(to receiver: Any) -> R
+  native decode<B: Pack<***: Any>>() -> Result<B, ArgumentError>
 }
 ```
 
-- **MSG-SELECTOR-EXACT.** `Message.selector` is always the exact operation
-  sent by the caller. Rest resolution changes only which declaration handles
-  it; messages never carry `*`, `**` or `***` as selector slots.
-- **MSG-CALLER-TYPED.** Every message built by the VM has the `A` and `R` of
-  its initiating caller site. Upcasting to `AnyMessage` loses only static
-  information because the instance retains its exact reified indices
-  (REIFY-CONSTRUCTION).
-- **MSG-ARGUMENT-TYPE-VECTOR.** `argumentTypes` is an ordered vector of the
-  component types of `A`, not a second encoding of call shape. Positional/
-  labeled identity comes from `selector.slots`; setter/subscript assigned
-  value position follows MSG-ASSIGNED-IN-PACK. The reified `A` remains the
-  authority for `decode<B>()`.
-- **MSG-G-STATE.** `typeArguments` means “`G` already fixed for the represented
-  operation,” not “`G` known statically at the original source site.”
-  - statically typed generic send or successful intercepted generic send:
-    carried fixed `G`;
-  - monomorphic operation: empty;
-  - terminal Dynamic selector miss: empty, because no effective entry existed
-    from which to infer route generics;
-  - `Message.of`: empty by construction.
-  Runtime arm selection may narrow `Arm`, but never rewrites an already fixed
-  `G`.
-- **MSG-ASSIGNED-IN-PACK.** A setter's value is the final positional entry of
-  `arguments`, as in `CallShape`. The selector still keeps it out of the slots
-  (SEL-SETTER-VALUE-EXTERNAL). `assigned` is a derived view.
-- **MSG-OF-CHECKED.** `Message.of` is the only way to build a message outside
-  the VM.
-  - It fails with `ArgumentError` when the arguments' shape doesn't match the
-    selector's slots.
-  - `R` comes from the expected type at the call, and is `Any` if nothing
-    constrains it.
-  - `typeArguments` is empty.
+`argumentTypes` reflects the caller pack `A`, preserving labels/lanes.
+`expects` reflects `R`.
 
-`AnyMessage` relies on pack subtyping (PACK-SUB in [surfaces.md](surfaces.md)).
+`decode<B>()` succeeds only when the represented arguments can be checked
+against `B` with the same shape. It never treats runtime arm narrowing as
+caller proof.
 
-## `send`
+### Sending a Message
 
 ```telos
-impl Any {
-  /// Typed reflective send, typed exactly as the static send of `C::Sel`.
-  /// The call key `C` is inferred from the selector and the arguments, as for a direct call.
-  send<C>(_ selector: C::Sel, ***arguments: C::Arguments) -> C::Result
-    where C |= Call<Self>
-}
+native send(to receiver: Any) -> R
 ```
 
-`send` has only this typed form. A second `send(_ message: Message)` would
-shadow it: `x.send(#area)` forms the selector `send(_)`, and exact-first
-lookup would select the `Message` entry. Erased sends use `Message#send(to:)`.
+`Message#send(to:)` is an explicit checked boundary:
 
-## dNU
+1. resolve selector on the runtime receiver;
+2. if `typeArguments` is nonempty, validate/use that exact fixed `G`;
+3. otherwise infer one `G` through the shared Dynamic kernel;
+4. substitute `G`;
+5. check/select using runtime argument values;
+6. invoke the selected arm;
+7. check the returned value against reified `R`;
+8. return or raise the structured boundary error.
+
+- **MSG-SEND-CHECKED.** Message delivery never trusts its ordinary arguments
+  merely because the Message object is typed.
+- **MSG-SEND-FIXED-G.** Nonempty `typeArguments` are preserved exactly and
+  never re-inferred.
+- **MSG-SEND-INFER-G.** Empty `typeArguments` permit one Dynamic-G inference
+  for a generic destination.
+- **MSG-SEND-RESULT.** The result is checked against reified `R`.
+- **MSG-SEND-NO-DNU-ON-ARM-MISS.** An existing selector whose route set admits
+  no arguments raises `TypeError`; dNU is only for terminal selector miss.
+
+## 10. Dynamic receiver sends
+
+A direct send whose receiver is `Dynamic` is a checked boundary.
+
+The compiler still knows the source call's exact selector, static argument pack
+and contextual result type where available. The runtime:
+
+1. resolves the exact runtime receiver entry;
+2. infers/fixes `G`;
+3. checks arguments/selects the arm;
+4. invokes;
+5. checks the result against the caller's expected type.
+
+- **DSP-DYNAMIC-GENERIC-INFER.** Dynamic generic inference uses exact runtime
+  argument type information and declared bounds; it does not infer from the
+  expected result.
+- **DSP-DYNAMIC-INFER-SHARED.** Every unchecked path uses one generic-inference
+  service.
+- **DSP-DYNAMIC-ENTRY-CHECKED.** Entry arguments are checked against substituted
+  route contracts.
+- **DSP-ROUTE-MISS-TYPEERROR.** Existing selector + no admitting arm is
+  `TypeError`.
+- **DSP-RESULT-EXPECTS.** Dynamic-to-typed results are checked against the
+  caller's expected result.
+- **DSP-DYNAMIC-SITE.** If such a call is intercepted after entry resolution,
+  its Invocation preserves a checked `CallSite` rather than pretending the
+  caller possessed `Call<S>` proof.
+
+## 11. doesNotUnderstand
+
+`doesNotUnderstand` handles only terminal selector miss after exact and rest
+resolution fail.
+
+Its typed form is generic over the Message contract:
 
 ```telos
-impl Any {
-  /// Default: raise MessageNotUnderstood(receiver: self, sent: message).
-  native doesNotUnderstand<A: CompletePack<Type>, R>(_ message: Message<A, R>) -> R
-}
+doesNotUnderstand<
+  TSel <: Selector,
+  A <: Pack<***: Any>,
+  R,
+>(
+  _ message: Message<TSel, A, R>
+) -> R
 ```
 
-- dNU runs only on a terminal miss (`DSP-DNU-ONLY-ON-MISS`). Overrides add
-  nothing to `Surface`.
-- **DNU-RESULT-TYPED.** An override must return `R`. Since `R` is abstract in
-  the body, it can only get one through:
-  - a reified test (`x is R`);
-  - a checked decode into `R`;
-  - `send(to:)`, or a super call;
-  - raising, since `Never <: R`.
+A source override is type-checked at that signature. A native override is
+checked by the VM before its result reaches the caller.
 
-  Returning an unchecked value is a compile error. Native overrides, which the
-  checker can't see into, are still checked by the VM (DSP-RESULT-EXPECTS).
-- **DNU-GENERIC-FORM.** Every override uses this generic form, as
-  DSP-OVERRIDE-VARIANCE requires. The native `Tuple` and `Module` overrides
-  migrate to it.
-- An override can't know its argument types statically, since they are the
-  caller's. It reads arguments through `message.decode<B>()`. Pattern sugar for
-  `decode` is deferred.
-- **DNU-LINT.** Overriding `doesNotUnderstand` in a module without `Dynamic`
-  interop triggers a lint that points to `forward`, `Proxy(of:)` or
-  `Intercept<S>`. dNU overrides remain legal, for `Dynamic` interop and module
-  hooks.
+- **DNU-ONLY-ON-MISS.** dNU is entered only when no exact/rest selector entry
+  resolves.
+- **DNU-NOT-ROUTE-FAILURE.** Argument/arm mismatch never reaches dNU.
+- **DNU-RESULT-TYPED.** dNU returns the caller's `R` contract.
+- **DNU-GENERIC-FORM.** Every override preserves the typed Message parameters.
+- **DNU-G-STATE.** A terminal miss Message retains any `G` that was already
+  fixed before the selector miss could be established; when no route existed
+  from which to fix `G`, the carried pack is empty.
+- **DNU-LINT.** General application code may be linted for dNU overrides; that
+  is policy/tooling, not a type rule.
 
-```telos
-class ConfigNode {
-  private let value: Json
+## 12. Boundary catalogue
 
-  doesNotUnderstand<A: CompletePack<Type>, R>(_ message: Message<A, R>) -> R {
-    match message.selector.baseName {
-      Some(name) => match value.field(name) {
-        Some(child) => child.decode<R>().get()
-        None => super.doesNotUnderstand(message)
-      }
-      None => super.doesNotUnderstand(message)
-    }
-  }
-}
+The following are the core untyped-to-typed transition forms for dispatch and
+callable capabilities:
 
-let config: Dynamic = ConfigNode(document)
-let port: Int = config.server.port     // `.server` has R = Any; `.port` has R = Int
+| Boundary | Required runtime action |
+|---|---|
+| direct send on Dynamic receiver | resolve, infer/fix G, entry select/check, result check |
+| Dynamic argument into an admitted route set | least-arm selection performs the entry check |
+| `Message#send(to:)` | fixed/inferred G, entry check/select, result check |
+| `DynamicMethod#invoke` | holder/receiver check, exact arm argument check, exact result check |
+| `DynamicMethod#typed` | prove holder + exact route subtype before returning Method |
+| `DynamicFamily#typed<P>` | prove runtime receiver/specified family capability fits P |
+| DynamicFamily activation | ordinary checked Dynamic send kernel |
+| native/foreign return crossing to a typed caller | reified caller-result membership check |
+| native dNU result | reified R membership check |
+
+Core typed dispatch APIs do not use `Dynamic` merely to avoid carrying route
+or surface information.
+
+- **DSP-BOUNDARIES-CLOSED.** A new untyped-to-typed core dispatch boundary
+  requires an explicit specification amendment naming its entry/result checks.
+- **DSP-BOUNDARY-SHARED-KERNEL.** Boundary checks use the ordinary type
+  membership, generic inference and route kernels rather than bespoke logic.
+
+## 13. Reification
+
+Ground call-site and selected-arm evidence is reifiable.
+
+A descriptor for call evidence includes:
+
+```text
+receiver/promised surface
+evidence kind: proven site | checked site | selected arm
+exact selector
+fixed generic arguments
+argument pack
+result type
 ```
 
-## Boundary checks
+- **CALL-REIFIED.** Ground proven call keys have canonical descriptors.
+- **SITE-REIFIED.** Checked runtime sites exposed to language code have total
+  descriptors.
+- **ARM-REIFIED.** Selected-arm evidence exposed to a handler has a total
+  descriptor for the selected declared arm contract.
+- **CALL-DESCRIPTOR-NO-AUTHORITY.** A descriptor is observation, not permission
+  to invoke private behavior.
+- **CALL-PORTABLE-PROVEN.** Proven call-key recipes stored in artifacts are
+  portable semantic recipes, not process-local runtime overlay identities.
+- **ARM-RUNTIME-OWNED.** Selected-arm evidence is created from the current
+  admitted runtime route set; source code cannot materialize an arbitrary one
+  from a descriptor.
 
-These are always on: they are part of the semantics, not a debug aid.
+## 14. Soundness statements
 
-- **DSP-DYNAMIC-GENERIC-INFER.** A Dynamic generic send infers one `G` for
-  the effective route set, after conditional filtering and before arm selection.
-  The shared kernel uses the captured world and exact runtime argument types:
-  1. Structurally match each surviving arm's uninstantiated parameter templates
-     against the arguments. Collect exact observations for each parameter only
-     through matching outer constructors: `List<T>` against `List<Int>` observes
-     `T = Int`; `Set<T>` against `List<Int>` observes nothing. Bare `T` observes
-     the whole argument type. Apply the same rule recursively to supported slot
-     shapes, including labels and rest packs.
-  2. Aggregate observations across the set. One unique observed type becomes the
-     argument; no observation or conflicting observations use the parameter's
-     bound. A dispatchable trait bound `T |= Tr` falls back to `any Tr`
-     (GEN-INFER-ANY). Never synthesize a union.
-  3. Validate the uniform bounds. Failure is an entry failure; do not try another
-     `G`. Substitute the same `G` into every surviving arm, then use ordinary
-     least-arm selection. No admitting arm is a route `TypeError`; no effective
-     selector after conditional filtering is a terminal miss.
+For a proven site:
 
-  **DYN-G-SET-LEVEL**, **DYN-G-BEFORE-SELECT**, **DYN-G-ORDER-INDEPENDENT**,
-  **DYN-G-OBSERVE**, **DYN-G-AGGREGATE**, **DYN-G-ONE-SUBSTITUTION** and
-  **DYN-G-NO-BACKTRACK** name these requirements. Source and canonical traversal
-  order cannot change the result. Cache verdicts only under WORLD-CACHE with the
-  exact receiver, argument types and any relevant send-site context.
+```text
+Site |= Call<S>
+selected Arm |= Intercepted<S>
+Site::Sel == Arm::Sel
+Site::Generics == Arm::Generics
+Arm::Result <: Site::Result
+```
 
-  For example, across a hypothetical well-formed set, `List<T>` against `List<Int>` observes `Int`, while an incompatible `Set<T>` template contributes no observation. If distinct surviving observations for `T` are `Int` and `String`, use the bound once; do not try either observation as a fallback. A filtered-out conditional arm contributes nothing.
-- **DSP-DYNAMIC-INFER-SHARED / DYN-G-SHARED-KERNEL.** Dynamic sends,
-  `MethodTable.resolveDynamic`, Dynamic family activation, proxy generic
-  stubs and reflective queries use the same inference kernel whenever no `G`
-  is already fixed. `Message#send(to:)` also uses it when
-  `message.typeArguments` is empty; a nonempty carried `G` instead takes
-  fixed-G resolution and is never silently re-inferred. Reflection does not
-  reproduce either algorithm independently.
-- **DSP-DYNAMIC-ENTRY-CHECKED.** A Dynamic send checks each argument and any
-  assigned value against the declared parameter types, after substituting the
-  receiver's reified type arguments and the route's `G` (REIFY-ENTRY-SUBST).
-  The test is exact (REIFY-TYPETEST). Protocol-typed parameters are tested with the route's
-  declaring module as viewer (VIEW-SITES, ROUTE-VIEWER).
-- **DSP-ROUTE-MISS-TYPEERROR.** If the selector entry exists but no arm admits
-  a Dynamic call, the route-set diagnostic frontier produces `TypeError` using
-  ROUTE-DIAG-*. This is not dNU; dNU handles an absent selector entry.
-- **DSP-RESULT-EXPECTS.** A result crossing from a dynamic route into typed
-  code is checked exactly against the caller's `R`. A failure raises
-  `TypeError(site: Result(…))`. This covers `Message#send(to:)`,
-  `DynamicMethod#invoke` and native dNU overrides. Protocol-typed results are tested with the
-  sending module as viewer.
+For a checked site:
 
-Because of VALUE-TYPE-STABLE, these checks are complete. Values need no
-checking wrappers and no deferred re-checks.
+```text
+Site |= CallSite<S>
+selected Arm |= Intercepted<S>
+Site::Sel == Arm::Sel
+Site::Generics == Arm::Generics
+boundary checks returned value against Site::Result
+```
 
-## Cost model
+No false `Arm::Result <: Site::Result` equation is introduced in the second
+case.
 
-- A proven send performs no runtime checks. One exception: DSP-NEVER-CLASS-SIDE.
-- **DSP-NEVER-CLASS-SIDE.** A class-side send whose receiver is a type parameter reified as
-  `Never` raises `TypeError`, since there is no class value to receive it (COND-NEVER-CLASS,
-  [route-sets.md](route-sets.md)). It is the only way a proven send fails.
-- For a Dynamic send, the world-guarded inline-cache entry keyed on (receiver `TypeId`,
-  send site) stores a route-set head/effective entry. A selected arm is cached
-  only when the key or a secondary guard includes the runtime argument-type
-  information needed to distinguish arms. One permitted arrangement is a
-  receiver cache followed by an argument-`TypeId` decision cache; cache
-  representation is not semantic behavior.
-  - `proven`, when the site's argument types are subtypes of the substituted
-    parameter types and the route's result is a subtype of `R`;
-  - otherwise, the inferred `G` and the slots that still need a check.
-- Subtype/membership queries may use REIFY-RELATION-CACHE. The shared cache is
-  bounded and evictable; a hot hit should allocate nothing, but retention is
-  not semantic behavior.
-- A `Message` is allocated only when one is needed, as on a miss or through
-  `Invocation.message`. Its `A/R` come from the caller contract; its
-  `typeArguments` follow MSG-G-STATE and may therefore come from the
-  operation's runtime-fixed `G`, not only from the static send-site constant.
+This distinction is consumed directly by
+[typed-interception.md](typed-interception.md).
 
 ## Invariants
 
 | ID | Statement |
 |---|---|
-| DSP-WORLD | one live send uses one captured DispatchWorld for every behavior-sensitive phase |
-| DSP-CACHE-ENTRY | receiver/site caches may retain effective entry/head, not argument-dependent arm verdict alone |
-| DSP-CACHE-ARG-TYPES | selected-arm verdicts include/guard on runtime argument type identities |
-| DSP-CACHE-G | cached Dynamic generic inference includes the argument identities/observations determining G |
-| DSP-CACHE-WORLD | behavior-dependent dispatch caches are world-owned, keyed or guarded |
-| DSP-OVERRIDE-VARIANCE | overrides and impl members: parameters contravariant, results covariant, generic arity and bounds equal; route sets through ROUTE-OVERRIDE-SUB |
-| DSP-MUTABLE-INVARIANT | mutable component types are invariant across overrides |
-| DSP-NEVER-CLASS-SIDE | a class-side send on a `Never`-reified parameter raises `TypeError`; the one exception to proven sends not failing |
-| DSP-UNPROVEN-REJECTED | a static send of a selector not in `S::Surface` is a compile error, regardless of dNU |
-| MSG-CALLER-TYPED | VM-built messages carry their initiating caller site's A and R; upcasting loses only static information |
-| MSG-ARGUMENT-TYPE-VECTOR | argumentTypes is the component-type vector; selector slots preserve labels and A remains decode authority |
-| MSG-G-STATE | Message.typeArguments carries already-fixed G; empty means no G is fixed for a future generic send |
-| MSG-ASSIGNED-IN-PACK | a setter's value is in `arguments`; `assigned` is a derived view |
-| MSG-OF-CHECKED | `Message.of` is the only construction path outside the VM, and it checks the shape against the selector |
-| DSP-DYNAMIC-GENERIC-INFER | Dynamic sends fix `G` by exact matching, otherwise by bounds; no synthesized unions |
-| DSP-DYNAMIC-INFER-SHARED | every Dynamic/reflective path with no fixed G uses one generic inference service; carried fixed G is preserved |
-| DSP-DYNAMIC-ENTRY-CHECKED | Dynamic sends check arguments exactly against substituted parameter types |
-| DSP-ROUTE-MISS-TYPEERROR | a route-set arm miss uses ROUTE-DIAG-* and lowers to `TypeError`, not dNU |
-| DSP-RESULT-EXPECTS | dynamic-to-typed results are checked exactly against the caller's `R` |
-| DNU-RESULT-TYPED | a dNU override's result type is `R`, checked at compile time; native overrides are checked by the VM |
-| DNU-GENERIC-FORM | every dNU override is generic in `A` and `R` |
-| DNU-LINT | dNU overrides outside `Dynamic`-interop modules are linted |
+| SITE-CONTRACT | call sites retain exact Sel/G/A/R |
+| SITE-NO-FORGED-PROOF | CallSite alone does not authorize typed send |
+| CALL-PROVEN | Call<S> is compiler-derived static applicability proof |
+| CALL-KEY-UNIQUE | one proven key exists per S/Sel/G/A |
+| ARM-SELECTED-EVIDENCE | Intercepted<S> is compiler/VM-selected arm evidence |
+| ARM-DECLARED-CONTRACT | Arm projections are the selected declared arm contract |
+| CALL-NO-ARM-CONFLATION | caller packs are never rewritten to arm parameter packs |
+| DSP-G-PRESERVED | already-fixed route G is never silently re-inferred |
+| DSP-TYPED-SEND | Any#send is a proven typed send |
+| DSP-TYPED-SEND-PACK | typed reflective arguments use one pack under with |
+| DSP-NO-UNTYPED-ANY-SEND | Any exposes no Dynamic send gateway |
+| MSG-SELECTOR-TYPED | Message retains selector precision in TSel |
+| MSG-CALLER-TYPED | Message A/R belong to the initiating caller contract |
+| MSG-G-STATE | Message stores fixed route generic state |
+| MSG-SEND-CHECKED | Message delivery is an explicit checked boundary |
+| DSP-DYNAMIC-ENTRY-CHECKED | Dynamic sends check entry values |
+| DSP-RESULT-EXPECTS | Dynamic results are checked against caller R |
+| DNU-ONLY-ON-MISS | dNU handles terminal selector miss only |
+| DSP-BOUNDARIES-CLOSED | every core Dynamic boundary is explicitly specified |
+| CALL-REIFIED | ground call evidence is totally reifiable |

@@ -1,0 +1,170 @@
+# Dispatch and callable semantics
+
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
+
+This directory is the single normative specification suite for typed dispatch,
+route sets, callable capabilities, interception, proxies and capability
+attenuation. Earlier buildwork, future-proposal and breadcrumb documents are
+historical design material only. When an older document conflicts with this
+suite, this suite wins.
+
+The suite deliberately separates five questions that previous drafts mixed:
+
+1. what operation a selector denotes;
+2. what behavior a surface promises;
+3. how one admitted route set selects an implementation;
+4. what evidence a typed or checked call carries;
+5. how first-class callable and mediation capabilities preserve that evidence.
+
+## Documents
+
+| Document | Owns |
+|---|---|
+| [selectors.md](selectors.md) | exact selector identity, selector patterns and symbolic rest declaration routes |
+| [surfaces.md](surfaces.md) | structural protocol rows, viewer-relative behavioral surfaces, the reserved root base and row subtyping |
+| [route-sets.md](route-sets.md) | route-set formation, inheritance, coherence, generic instantiation, static coverage and runtime least-arm selection |
+| [typed-dispatch.md](typed-dispatch.md) | call-site evidence, proven sends, checked Dynamic boundaries, Message and fixed generic state |
+| [typed-callables.md](typed-callables.md) | Method, BoundMethod, Family, UnboundFamily, DynamicFamily, MethodFamily, BoundMethodFamily, DynamicMethod and Behavior typing |
+| [typed-interception.md](typed-interception.md) | Invocation, Transformation, Intercept, TransformSend, Proxy, Capability.attenuate and compile-time forward |
+
+## Dependency order
+
+The semantic dependency is:
+
+```text
+Selector / DispatchRoute
+        ↓
+Surface / Protocol
+        ↓
+Route set admission and selection
+        ↓
+CallSite / Call / Message
+        ↓
+Typed callable capabilities
+        ↓
+Interception / transformation / attenuation
+```
+
+Reflection observes these same semantic objects. It never defines a parallel
+dispatch or subtype relation.
+
+## Ratified decisions
+
+The following decisions are closed in this specification revision.
+
+### Reserved root operations
+
+The routed universal operations declared by `Any` form one closed
+selector-reserved base. A proxy answers them on the proxy value itself and
+never synthesizes target-forwarding stubs for them. `Object#name` is not in
+that base and is not reserved.
+
+The root base is specified in [surfaces.md](surfaces.md). `is` and `===`
+are compiler-owned operations with no ordinary surface entry and therefore
+are not members of the routed reserved set.
+
+### No `overload` marker
+
+Same-selector declarations form route arms according to the route-set rules.
+Inheritance decides shadowing and coexistence from parameter-domain relations.
+There is no `overload` keyword and no semantic intent marker. Tooling may
+lint surprising coexistence, but a lint is not part of route formation.
+
+### `final` limits replacement, not mediation
+
+`final` prevents inheritance or conformance replacement according to the
+ordinary member rules. It does not bypass an interceptor, transformer,
+forwarder or capability proxy. A compiler may directly bind a final method
+only when the receiver representation proves that the nominal implementation
+is the receiver; structural and proxy receivers do not acquire an interception
+escape hatch from finality.
+
+Finality may be reflected as declaration metadata. It is not part of protocol
+row identity, does not change `Intercepted<S>`, and is not a surface-mapping
+exception.
+
+### Explicit promised surface
+
+Proxy and attenuation APIs are parameterized by an explicit protocol surface
+`S`. The same `S` is:
+
+- the static result promise;
+- the target-subtyping proof;
+- the generated stub shape;
+- the surface in call-site and selected-arm evidence;
+- the authority grant exposed by the resulting capability.
+
+A Universe declaration never spells `T::Surface` to determine this promise.
+If `S` is inferred, inference happens at the creating call site under that
+call site's viewer.
+
+### Uniform transformations; no `Rekey`
+
+A transforming proxy exposes a surface derived from a source surface by two
+uniform type maps: one over each argument slot and one over each result.
+Corresponding arms exist by construction. There is no `Rekey` type operator
+and no search for a matching arm in an arbitrary unrelated target surface.
+
+### One typed reflective send
+
+`Any` has one typed reflective send whose argument pack appears under the
+`with` label. Erased sending is performed by `Message#send(to:)`.
+The old untyped `send(_: Dynamic, ***args: Dynamic) -> Dynamic` and duplicate
+`send(message:)` entry points are not part of the language.
+
+### Message retains fixed route arguments
+
+`Message<TSel, A, R>` carries the route generic arguments already fixed for
+the represented operation. An empty generic-argument pack means that no route
+generic arguments have yet been fixed for a future send. Once a send fixes
+`G`, every Message, proxy, Invocation, Transformation, proceed, forward and
+reflective path preserves it exactly.
+
+### Live proven interceptor delivery
+
+Proxy creation proves the applicable interceptor or transformer conformance.
+That evidence identifies the trait application and requirement. Each delivery
+is nevertheless a live proven send in the current dispatch world. Handler
+delivery never falls back to a same-named selector-text lookup and does not
+freeze an implementation body merely because the proxy was created earlier.
+
+## Foundational invariants
+
+The following invariants apply across the suite.
+
+- **DSP-ONE-SELECTOR.** One exact selector identifies one operation. An arm is
+  never a selector.
+- **DSP-ONE-WORLD.** One send captures one immutable dispatch world for every
+  behavior-sensitive step of that send.
+- **DSP-G-PRESERVED.** Once route generic arguments `G` are fixed, no adjacent
+  dispatch feature silently re-infers them.
+- **DSP-ROUTE-ADMITTED.** Runtime route selection sees only admitted route sets.
+- **DSP-STATIC-RUNTIME-AGREE.** Static coverage and runtime selection are two
+  views of the same admitted route relation.
+- **DSP-DYNAMIC-CHECKED.** Every untyped-to-typed transition performs the exact
+  entry/result checks named by [typed-dispatch.md](typed-dispatch.md).
+- **DSP-NO-REFLECTION-BYPASS.** Reflective handles and descriptors use the same
+  call, route, access and world semantics as ordinary dispatch.
+- **DSP-CAPABILITY-NO-UNWRAP.** Reflection can observe a proxy or callable
+  capability but cannot recover hidden proxy targets, interceptors,
+  continuation captures or creator authority tokens.
+
+## Withdrawn concepts
+
+The following names from superseded drafts are intentionally not part of this
+authority:
+
+- `ROUTE-OVERLOAD-MARK` and the `overload` keyword;
+- sacred-selector policy as an open-ended implementation notion;
+- proxy handler bypass for target-effective `final` entries;
+- `FIN-NOT-INTERCEPTED`, `FIN-TARGET-EFFECTIVE`,
+  `FIN-TRANSFORM-PRESERVES`, `FIN-PROXY-WORLD` and
+  `ROUTE-FINAL-STUB`;
+- structural row finality as a subtype distinction;
+- `Rekey<C, T>`, `ROUTE-REKEY` and `SURF-MAP-REKEY`;
+- arbitrary transforming proxies whose exposed surface is unrelated to the
+  source by the declared uniform maps;
+- an untyped `Any#send` gateway.
+
+Historical files may still contain these terms until migration cleanup is
+complete. They have no normative force.
