@@ -316,10 +316,19 @@ Typed `MethodFamily.methodFor` performs a separate exact implementation
 acquisition for the selected arm and therefore returns a checked result:
 
 ```telos
-methodFor<A: CompletePack<Type>, Sel: Selector>(
+methodFor<
+  H,
+  A: CompletePack<Type>,
+  Sel: Selector,
+>(
   _ selector: Sel
-) -> Result<Method<S, Sel, ArmRoute<P, Sel, A>>, MethodAcquisitionError>
+) -> Result<Method<H, Sel, ArmRoute<P, Sel, A>>, MethodAcquisitionError>
+  where H <: S
 ```
+
+The requested exact holder `H` is independent of the snapshot receiver
+parameter and must satisfy `H <: S`. This keeps `MethodFamily<-S,+P>`
+contravariance sound even though exact `Method<H,...>` handles are invariant.
 
 Snapshot activation itself does not require this exact-arm acquisition; it may
 execute an internally retained arm through the already-authorized snapshot
