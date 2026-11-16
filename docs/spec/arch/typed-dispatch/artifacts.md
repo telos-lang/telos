@@ -292,6 +292,8 @@ result monotonicity
 conditional implementation evidence
 selected static callable/witness identity
 generated mapping recipe
+exported surface proof dependency, including destination visibility policy
+exact Method acquisition scope when represented by executable compiled code
 native semantic kernel identity
 ```
 
