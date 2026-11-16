@@ -1,5 +1,14 @@
 # P0 baseline search inventory
 
+> **Specification migration note (2026-11-16).** This historical checkpoint
+> names the former `docs/buildwork/ratified/core-traits.md` and
+> `core-errors.md` files. Their active destinations are now the
+> [trait corpus](../../../spec/lang/traits/README.md) and
+> [diagnostic corpus](../../../spec/lang/diagnostic/README.md), with unresolved
+> migration residue recorded in each corpus's `migration-status.md`. Quoted
+> historical paths/line numbers below are intentionally preserved as evidence.
+
+
 Captured at revision `b350233aa86831ffc066c97c1214617826d48dac` with the working tree present. The plan itself and this inventory are excluded. Matches are a search inventory, not a completed consumer audit. Ignored files are outside the search.
 
 ## `ROUTE-GLOBAL-ARMS`

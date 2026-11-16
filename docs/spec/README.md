@@ -39,7 +39,8 @@ domain even when old links remain during migration.
 | Type forms and reified type values | [lang/typing/type-values.md](lang/typing/type-values.md) |
 | Runtime typing, route, and metadata reflection | [lang/reflection/](lang/reflection/README.md) |
 | Product/Sum structural reflection | [lang/structural/reflection.md](lang/structural/reflection.md) |
-| Current runtime error/guest-raise model | [lang/errors/runtime-errors.md](lang/errors/runtime-errors.md) |
+| Core traits and capabilities | [lang/traits/](lang/traits/README.md) |
+| Diagnostics, errors, and guest raises | [lang/diagnostic/](lang/diagnostic/README.md) |
 | Ellipsis value semantics | [lang/objects/ellipsis.md](lang/objects/ellipsis.md) |
 | Bottom-producing intrinsics | [lang/intrinsics/](lang/intrinsics/) |
 | `then` control-flow forms | [lang/control-flow/then-forms.md](lang/control-flow/then-forms.md) |

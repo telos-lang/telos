@@ -1,7 +1,7 @@
 # Type forms
 
 Status: ratified within the future proposal on 2026-11-06. Builds on
-[class-tower.md](../../spec/lang/objects/class-tower.md), [core-traits.md](core-traits.md) and
+[class-tower.md](../../spec/lang/objects/class-tower.md), [core traits](../../spec/lang/traits/README.md) and
 [reified-types.md](reified-types.md). Proposes replacing the declarations and names in
 `docs/specs/typing/type-values.md` if adopted by that specification's owners.
 

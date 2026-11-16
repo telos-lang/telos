@@ -87,7 +87,7 @@ Account class →                         Object class → Any class → Class �
   compares bits, so `+0.0 === -0.0` is false and a NaN is `===` to itself.
 - **VALUE-WELL-FOUNDED.** Value-to-value edges have no cycles. Structural `===` stops
   at `Object` components. Native structural `hash` doesn't traverse an `Object`
-  component: it sends `hash` to it (the core-traits specification), and a
+  component: it sends `hash` to it (the [hashing specification](../traits/hashing.md)), and a
   user-written `hash` that cycles back is its author's responsibility. The native
   traversals need no cycle detection, and run iteratively to respect TDR-0059.
 - **VALUE-NO-MUTATION.** A value has no in-place mutation visible through an
@@ -109,7 +109,7 @@ native primitive class Value is Any {}
 native primitive class Data is Value {
   native toString -> String
   /// Target of the guarded `hash` entry that each `data` declaration eligible for derived
-  /// `Hash` receives (HASH-DATA, core-traits.md). Never a witness itself (HASH-EXPLICIT-WITNESS).
+  /// `Hash` receives (HASH-DATA, [derived conformance](../traits/derivation.md)). Never a witness itself (HASH-EXPLICIT-WITNESS).
   internal native structuralHash -> Int
   const native ==(_ other: Any) -> Bool
 }
@@ -129,11 +129,11 @@ native primitive class Data is Value {
   inherited natives over the logical product view, and `impl` may override them. `hash` is not
   inherited: each eligible `data` declaration gets a guarded entry that targets
   `structuralHash`, present only where derived `Hash` holds (HASH-DATA, COND-ENTRY,
-  the core-traits specification). `===` is excluded (VALUE-EGAL).
+  [derived conformance](../traits/derivation.md)). `===` is excluded (VALUE-EGAL).
 - **DATA-NO-CLASS.** `data class` is not a category. `@data class` migrates to
   `data`, or to `class` when it needs identity or mutation. No mechanism for
   deriving members on a `class` is specified, except identity `Eq` and `Hash`
-  (DERIVE-IDENTITY, the core-traits specification). TDR-0072, which proposal 5
+  (DERIVE-IDENTITY, [derived conformance](../traits/derivation.md)). TDR-0072, which proposal 5
   cited, is retired.
 - **DATA-NO-ABSTRACT.** Users can't declare abstract nodes under `Value`. Traits
   cover open value families, and sums cover closed ones.
@@ -190,7 +190,7 @@ The root-surface ownership split is:
 | `name` | not part of the implicit `Any` base and not reserved by the root-surface model |
 | `is`, `===` | `Any`, as `final intrinsic` facades with no runtime method (FIN-INTRINSIC, [final-members.md](final-members.md)) |
 | `class=(_)`, `identityHash`, `rawAttributes`, `attachAttribute`, `freezeAttributes`, `invariantEnter`, `invariantExit` | `Object` |
-| `<`, `<=`, `>`, `>=` | `PartialOrd` (ORD-NOT-UNIVERSAL, the core-traits specification) |
+| `<`, `<=`, `>`, `>=` | `PartialOrd` (ORD-NOT-UNIVERSAL, [ordering](../traits/ordering.md)) |
 | `hash` | `Hash` conformers only (HASH-NOT-UNIVERSAL); it is not part of the implicit `Any` base. |
 
 ## Cross-specification invariants

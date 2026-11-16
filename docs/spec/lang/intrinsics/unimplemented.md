@@ -103,7 +103,7 @@ The source program supplies neither field.
 
 The structured value is delivered through the ordinary guest raise/unwind
 plane. It is not a fatal VM fault. The current guest-raise/class boundary is
-specified by [Runtime errors and guest raises](../errors/runtime-errors.md), and
+specified by [Runtime errors and guest raises](../diagnostic/error-model.md), and
 `TypeDescriptor` by [Runtime typing reflection](../reflection/runtime-typing.md).
 
 **UNIMPL-HOLDER.** `Unimplemented.holder` denotes the declaring holder of the

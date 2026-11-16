@@ -63,7 +63,7 @@ argument, so ADR-0036 is unaffected. For `final`, see
 - **ERR-EXISTENTIAL-EQ.** Derived equality on an `AnyError` component compares the
   reified types first, then dispatches `==`. `Error` has no `Eq` or `Hash` supertrait,
   so a `data` with such a component derives neither `Eq` nor `Hash`
-  ([core-traits.md](core-traits.md#derived-conformance)).
+  ([derived conformance](../../spec/lang/traits/derivation.md)).
 
 ## Raising and catching
 
@@ -277,7 +277,7 @@ impl Error for StreamError { message -> String { … } }
    own explicit `impl Error` (or is converted to its final `data` form)
    before `raise`/`throw` adopt the trait bound.
 3. Move universe errors to `data` one module at a time, following the
-   catalog and migration map in [core-errors.md](core-errors.md).
+   catalog and migration map in [planned diagnostic taxonomy](../../spec/lang/diagnostic/planned-taxonomy.md).
 4. Make `raise` and `throw` accept `AnyError`.
 5. Deprecate subclassing `ErrorObject`, then remove it.
 

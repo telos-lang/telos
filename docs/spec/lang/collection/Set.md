@@ -1,32 +1,44 @@
 # `Set<T>`
 
-`Set<T>` is a mutable collection of unique members. `Set()` creates an
-empty set. Membership uses the member's hash and the keyed-collection
-equivalence relation; inserting an equivalent value does not create a
-duplicate. For numeric members, see
-[`../../../specs/numeric-types.md`](../../../specs/numeric-types.md).
+Status: **authoritative for Telos NEXT**, amended 2026-11-16.
 
-`add(value)`, `remove(value)`, and `contains`/`includes` mutate or inspect the
-set. `size` reports unique members. `at(index)` selects the member at its
-encounter-order position. Iteration is deterministic and follows insertion
-order. Set equality is structural by size and membership, independent of
-encounter order.
+`Set<T>` is the persistent immutable hash-set value.
 
-Because Set is mutable, it cannot be a `Map` key or a member of another Set.
-Set membership operations must preserve the language's
-hash/equality consistency rules and tolerate user-defined hash/equality
-re-entry.
+```telos
+native class Set<T |= Hash> is Value
+```
 
-The `#{...}` sigil is reserved but inactive. The active construction form is
-`Set()` followed by `add`; the empty set is not `#{}` today. See
-[`../../../specs/collection-literals.md`](../../../specs/collection-literals.md).
+Membership is defined by the canonical key-equivalence/hash evidence carried by
+`Hash<T>`, not by substituting ordinary `==`.
 
-This specification does not prescribe the underlying hash-set representation.
+## Persistent operations
 
-## Membership without positional identity
+`Set()` constructs the empty set. `adding(value)` and `removing(value)`
+return persistent set values. Inserting a value equivalent to an existing
+member preserves the original stored representative and encounter position.
 
-Set is useful when the question is whether an equivalent member is present;
-the insertion order only determines traversal order and does not affect
-equality. If position, movement, and order-sensitive equality matter, use
-[`OrderedSet<T>`](OrderedSet.md). If repeated occurrences matter, use
-[`Bag<T>`](Bag.md) or [`MutableBag<T>`](MutableBag.md) instead.
+Set algebra includes union, intersection, difference, symmetric difference,
+subset/superset tests, and disjointness.
+
+## Lookup and iteration
+
+`get(query: Any) -> Option<T>` returns the stored representative for the
+query's key-equivalence class. Queries outside T's key domain miss.
+
+`SetIter<T>` traverses members in first-insertion encounter order. Encounter
+order is deterministic but does not affect extensional set equality.
+
+## Equality and hash
+
+Set equality is by exact applied type and membership under the canonical key
+relation. It is independent of encounter order and the concrete representative
+retained for an equivalent key class.
+
+Set hashing is likewise order-independent and representative-independent.
+
+## Mutable peer
+
+The identity-bearing mutable peer is [`MutSet<T>`](MutSet.md).
+
+This specification supersedes the older description of `Set` itself as a
+mutable collection.

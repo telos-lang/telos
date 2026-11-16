@@ -1,5 +1,16 @@
 # Telos Buildwork — P0 Architecture Closure Implementation Plan
 
+> **Specification migration note (2026-11-16).** Historical references below to
+> `docs/buildwork/ratified/core-traits.md` / `core-traits.md` now resolve
+> semantically to [the authoritative trait corpus](../../spec/lang/traits/README.md)
+> and its [migration-status appendix](../../spec/lang/traits/migration-status.md).
+> Historical `core-errors.md` references resolve to
+> [diagnostics](../../spec/lang/diagnostic/README.md), especially the
+> [planned taxonomy](../../spec/lang/diagnostic/planned-taxonomy.md) and
+> [migration status](../../spec/lang/diagnostic/migration-status.md). The old
+> filenames are retained in historical prose/quoted evidence intentionally.
+
+
 **Status:** implementation plan derived from `telos-buildwork-p0-requirements-analysis.md`
 
 **Scope:** seven P0 architecture blockers identified in the buildwork audit

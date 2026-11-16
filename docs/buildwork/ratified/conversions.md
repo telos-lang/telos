@@ -1,7 +1,7 @@
 # Conversions
 
 Status: ratified within the future proposal on 2026-11-06. Builds on
-[selectors.md](selectors.md), [core-traits.md](core-traits.md) and
+[selectors.md](selectors.md), [core traits](../../spec/lang/traits/README.md) and
 [final-members.md](../../spec/lang/objects/final-members.md). Proposes adding an `as` expression and a `From` trait
 to `docs/specs`, and replacing the runtime Symbol handling in
 `docs/specs/callables/reflection.md`, if adopted by those specifications' owners.
@@ -172,7 +172,7 @@ text, and `Selector.parse` returns a `Result`, so a runtime conversion stays exp
 | `docs/specs/typing/inference-and-annotations.md:232` | No change to annotations. `as` is specified next to it, as a new form. |
 | `docs/specs/callables/reflection.md:135`, `:155` | Symbols are no longer decoded at runtime by `>>` ([families.md](families.md)). |
 | `docs/specs/numeric-types.md:34`, `docs/specs/complex-numbers.md:14`, `docs/specs/quaternions.md:9` | "No implicit conversion" stays true of user conversions. The Complex text is already stale about imaginary literals. |
-| [core-traits.md](core-traits.md) | `From<S>` is adopted here. `Into<T>` stays not adopted. |
+| [core traits](../../spec/lang/traits/README.md) | `From<S>` is adopted here. `Into<T>` stays not adopted. |
 
 ## Implementation
 
