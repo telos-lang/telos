@@ -289,6 +289,11 @@ formation rule in [route-sets.md](route-sets.md).
 - **SURF-MAP-ROOT-STABLE.** Uniform maps leave the reserved base unchanged.
 - **SURF-MAP-UNIFORM.** Each non-reserved arm is mapped pointwise by the same
   type function.
+- **SURF-MAP-RECIPE.** Any map whose identity must survive reification,
+  generated proxy synthesis or artifacts is represented by the canonical
+  intensional recipe specified in
+  [type-map-recipes.md](type-map-recipes.md); dispatch never relies on
+  extensional equality of independent type functions.
 - **SURF-MAP-ADMITTED.** Mapping does not inherit well-formedness merely from
   its source. The mapped route sets must independently be admitted.
 - **SURF-MAP-PROVENANCE.** The mapping derivation retains a canonical
@@ -567,6 +572,7 @@ already type-checked caller.
 | SURF-REST-EXACT-DOMAIN | rest resolution specializes to an exact selector |
 | SURF-PICK-EXACT-CLOSED | known exact picks close their extension fragment |
 | SURF-MAP-ROOT-STABLE | uniform maps never rewrite the reserved base |
+| SURF-MAP-RECIPE | reified maps use canonical intensional recipes |
 | SURF-MAP-ADMITTED | mapped route sets must independently satisfy route formation |
 | SURF-MAP-PROVENANCE | mapping derivations retain compiler-owned source-arm correspondence |
 | SURF-MAP-NO-REKEY | mapped-arm correspondence is retained, never reverse-reconstructed |
