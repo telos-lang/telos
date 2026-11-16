@@ -164,16 +164,28 @@ Exact acquisition must prove:
 - holder/receiver constraints required by the capability are representable;
 - no hidden implementation identity outside the authorized scope is exposed.
 
-A `MethodFamily` already carries snapshot authority. Extracting one typed
-Method from that family does not perform a broader global acquisition; the
-result inherits the family snapshot's bounded authority for that arm.
+A `MethodFamily` carries snapshot authority sufficient to execute its
+captured route set through snapshot activation. It may internally retain linked
+arms whose implementation declarations were not individually nameable by the
+acquisition viewer, because those arms are legitimate runtime candidates for
+the public operation contract.
+
+That does **not** make every retained arm individually acquirable. Extracting a
+typed exact Method from a MethodFamily is a separate implementation-authority
+acquisition and succeeds only when the extraction viewer is authorized to
+acquire that exact arm. Snapshot activation may therefore execute an internal
+arm that `methodFor` is not permitted to expose as an exact Method handle.
 
 - **AUTH-METHOD-DESCRIPTOR-SEPARATE.** Observing MethodDescriptor metadata never
   implies exact implementation authority.
 - **AUTH-METHOD-ACQUIRE.** DynamicMethod/Method creation is an authority
   acquisition operation.
-- **AUTH-METHOD-FAMILY-EXTRACT.** Extracting an exact Method from an authorized
-  MethodFamily is bounded by that family's captured snapshot authority.
+- **AUTH-METHOD-FAMILY-INTERNAL.** Snapshot authority may retain hidden linked
+  arms needed for frozen route semantics without exporting their exact
+  implementation authority.
+- **AUTH-METHOD-FAMILY-EXTRACT.** Extracting an exact Method from a MethodFamily
+  performs a bounded implementation-authority check for that arm; snapshot
+  authority alone is insufficient.
 
 ## 6. Proxy and attenuation authority
 
