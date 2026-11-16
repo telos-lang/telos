@@ -74,6 +74,15 @@ impl<'vm> Compiler<'vm> {
                 chunk.register_send_site_contract_at(ip, contract);
             }
         }
+        // A generated-proxy creation send carries the compiler-certified
+        // surface evidence its native reads from this exact instruction.
+        if authority != InvocationAuthority::CompilerInternal
+            && let Some(spec) = self.lowering().and_then(|lowering| lowering.proxy_creation_sites.get(&site)).cloned()
+        {
+            let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
+            let ip = chunk.code.len() - 1;
+            chunk.register_proxy_creation_site_at(ip, spec);
+        }
         Ok(())
     }
 

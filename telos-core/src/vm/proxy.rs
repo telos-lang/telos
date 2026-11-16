@@ -108,26 +108,6 @@ impl VM {
             .cloned()
     }
 
-    /// Whether the target entry an incoming send would reach is final
-    /// (FIN-NOT-INTERCEPTED). The decision reads the same world the target
-    /// send runs in. An entry that publishes no finality is treated as
-    /// interceptable.
-    fn proxy_target_entry_is_final(&mut self, target: Value, selector: Symbol) -> bool {
-        let target_class = target.class(self);
-        let capture = self.capture_dispatch_world();
-        let Some(binding) = capture.world().lookup_method(&self.heap, target_class, selector) else {
-            return false;
-        };
-        let is_final = |method: ObjRef| crate::primitive::route_reflection::reflected_method_is_final(self, method).unwrap_or(false);
-        match &binding {
-            super::dispatch_world::WorldMethodBinding::Direct(method) => is_final(*method),
-            super::dispatch_world::WorldMethodBinding::Route { arms, .. } => {
-                let mut installed = arms.iter().flatten().peekable();
-                installed.peek().is_some() && installed.all(|arm| is_final(*arm))
-            }
-        }
-    }
-
     /// Target entries that receive a stub: every instance entry declared below
     /// the root classes that the creator may access, most-derived first.
     ///
@@ -218,6 +198,24 @@ impl VM {
         Ok(class)
     }
 
+    /// Creation evidence and creator authority of the send that called the
+    /// Universe creation member whose internal native is active.
+    ///
+    /// The frame contract is the one [`VM::proxy_creator_authority`] relies
+    /// on: the active frame is the Universe member's own, and the frame below
+    /// it issued the creating send as its previous instruction. The evidence
+    /// is read from that exact instruction and the authority is that frame's.
+    /// `None` means the send carries no creation evidence, for example when
+    /// the member was reached through reflection.
+    pub(crate) fn proxy_creation_site(
+        &self,
+    ) -> Option<(Arc<crate::modules::semantic_lowering::ProxyCreationSpec>, (Option<ClassId>, RuntimeAccessOrigin))> {
+        let frame = self.frames.len().checked_sub(2).and_then(|index| self.frames.get(index))?;
+        let closure = self.heap.closure(frame.closure);
+        let spec = closure.callable.chunk.proxy_creation_site_at(frame.ip.checked_sub(1)?)?.clone();
+        Some((spec, (closure.lexical_class, self.access_origin_for_module(closure.module))))
+    }
+
     /// Synthesizes a proxy over `target`.
     ///
     /// `surface` is the exposed surface `S`; when the creating site did not
@@ -300,10 +298,8 @@ impl VM {
         let target = slot(spec.target_slot)?;
         let arguments = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
         let value = match &spec.delivery {
-            // FIN-NOT-INTERCEPTED: a final target entry bypasses the handler.
-            ProxyStubDelivery::Intercept { .. } if self.proxy_target_entry_is_final(target, selector) => {
-                self.forward_proxy_send(target, selector, &arguments, spec.access_class, spec.access_origin)?
-            }
+            // PROXY-FINAL-MEDIATED: finality limits inheritance only; a final
+            // target entry reaches the interceptor like any other.
             ProxyStubDelivery::Intercept { interceptor_slot, handler } => {
                 let interceptor = slot(*interceptor_slot)?;
                 self.deliver_interception(

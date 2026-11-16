@@ -2428,13 +2428,21 @@ impl VM {
             };
             signature.parameters.clone()
         };
-        let [param_a, param_r] = params.as_ref() else {
-            return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        // The canonical override is `doesNotUnderstand<TSel, A, R>`; the
+        // two-parameter `<A, R>` form predates `Message<TSel, A, R>`.
+        let (param_sel, param_a, param_r) = match params.as_ref() {
+            [param_sel, param_a, param_r] => (Some(param_sel), param_a, param_r),
+            [param_a, param_r] => (None, param_a, param_r),
+            _ => return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY),
         };
-        let (arg_pack_type, result_type) = match self.message_runtime_type_arguments(message)? {
-            Some((_selector, a, r)) => (a, r),
+        let any_type = crate::typing::inspect::nominal_overlay(&mut self.runtime_typing_context, self.universe.classes.any_class);
+        let (selector_type, arg_pack_type, result_type) = match self.message_runtime_type_arguments(message)? {
+            Some((selector_type, a, r)) => (selector_type, a, r),
             None => {
-                let any_type = crate::typing::inspect::nominal_overlay(&mut self.runtime_typing_context, self.universe.classes.any_class);
+                // A site without a caller contract supplies no exact `TSel`;
+                // the declared `Selector` bound is the only static fact, and
+                // `Any` is its runtime upper witness. `R` defaults to `Any`
+                // (MSG-CALLER-R-DEFAULT: the VM never derives a narrower `R`).
                 let (_, slots, _) = crate::method::decode_selector(self.resolve_symbol(selector));
                 let elements = (0..arg_count)
                     .map(|index| crate::typing::overlay::RuntimeTupleElement {
@@ -2446,13 +2454,16 @@ impl VM {
                     .runtime_typing_context
                     .overlay
                     .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice()));
-                (pack_type, any_type)
+                (any_type, pack_type, any_type)
             }
         };
-        Ok(self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(vec![
-            (param_a.clone(), arg_pack_type),
-            (param_r.clone(), result_type),
-        ])))
+        let mut bindings = Vec::with_capacity(3);
+        if let Some(param_sel) = param_sel {
+            bindings.push((param_sel.clone(), selector_type));
+        }
+        bindings.push((param_a.clone(), arg_pack_type));
+        bindings.push((param_r.clone(), result_type));
+        Ok(self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(bindings)))
     }
     /// Sends `selector` to `receiver` with `args`, runs the resolved method to
     /// completion, and returns its result value (messages-and-selectors.md §5).

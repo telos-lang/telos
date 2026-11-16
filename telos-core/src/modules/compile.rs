@@ -2528,6 +2528,11 @@ impl ProgramCompiler {
                     if let Some(specialization) = specialization {
                         let mut type_bindings = Vec::new();
                         for &(parameter, argument) in specialization.bindings.iter() {
+                            // A proxy-creation surface is creation evidence on
+                            // the send site, never a runtime generic argument.
+                            if super::semantic_lowering::is_static_only_proxy_surface(&analyzed.semantic.store, &specialization.callable, parameter) {
+                                continue;
+                            }
                             if let Some(ty) = runtime_type_root_for_static_argument(&analyzed.semantic.store, parameter, argument, &specialization.callable)? {
                                 type_bindings.push((parameter, ty));
                             }
@@ -2892,6 +2897,16 @@ impl ProgramCompiler {
         };
         let mut stable_call_root_specs = Vec::with_capacity(runtime_call_root_specs.len());
         for (module, site, callable, parameter, ty, key) in &runtime_call_root_specs {
+            // Name the construct instead of failing later on an opaque TypeId.
+            if !telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&analyzed.semantic.store, *ty) {
+                let store = &analyzed.semantic.store;
+                return Err(ProgramCompileError::Io(format!(
+                    "metadata export error in {module}: generic argument `{}` of `{}` is `{}`, which has no runtime type form; a structural surface, protocol or existential cannot be a runtime generic argument",
+                    store.type_parameter(*parameter).name,
+                    callable.selector,
+                    store.format_type(*ty),
+                )));
+            }
             stable_call_root_specs.push((
                 module.clone(),
                 *site,

@@ -10,11 +10,12 @@
 from universe.diagnostic.error import MessageNotUnderstood
 from universe.message import Message
 from universe.pack import Pack
+from universe.selector import Selector
 
 class Speaker { say -> String = "hi"
 }
 class Proxy2 {
-  doesNotUnderstand<A, R>(_ msg: Message<A, R>) -> R where A <: Pack<***: Any> {
+  doesNotUnderstand<TSel <: Selector, A <: Pack<***: Any>, R>(_ msg: Message<TSel, A, R>) -> R {
     let result = "proxied"
     if result is R {
       return result

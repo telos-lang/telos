@@ -2362,8 +2362,12 @@ impl<'a> MetadataExporter<'a> {
                 fp_b.write_fingerprint(self.types[call.return_type.0 as usize].structural_fingerprint);
             }
             TypeNode::Parameter(param) => {
+                // The owner is part of the identity: two binders' parameters at
+                // the same index are different types. An index-only digest let
+                // source-free artifact recipes resolve a callable's `Arm` to a
+                // same-index parameter of another declaration.
                 fp_b.write_u8(9);
-                fp_b.write_u32(param.index);
+                self.write_stable_parameter_fingerprint(&mut fp_b, param);
             }
             TypeNode::SelfType(s) => {
                 fp_b.write_u8(10);

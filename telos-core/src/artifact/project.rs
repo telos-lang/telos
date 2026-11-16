@@ -46,6 +46,15 @@ pub enum ExecutableProjectionError {
         instruction: usize,
         index: u32,
     },
+    /// A send carries generated-proxy creation evidence, which has no portable
+    /// executable form yet; the artifact is refused rather than built without it.
+    #[error("{owner:?}: instruction {instruction} creates a generated proxy whose surface evidence is not yet portable")]
+    UnportableProxyCreation {
+        /// Prototype owning the creating send.
+        owner: Box<PrototypeOwnerV1>,
+        /// Instruction index of the creating send.
+        instruction: usize,
+    },
 }
 
 fn wire_u32(value: usize, field: &'static str, owner: &PrototypeOwnerV1) -> Result<u32, ExecutableProjectionError> {
@@ -89,9 +98,18 @@ pub fn project_callable_prototype(
         resolved_call_environments: _,
         // Projected through relocations into the prototype's semantic pool.
         send_site_contracts: _,
+        proxy_creation_sites,
         type_test_surfaces: _,
         executable_semantics,
     } = chunk;
+    // Proxy-creation evidence has no portable form yet. Dropping it would
+    // turn every creation into a runtime failure, so projection fails closed.
+    if let Some(&instruction) = proxy_creation_sites.keys().min() {
+        return Err(ExecutableProjectionError::UnportableProxyCreation {
+            owner: Box::new(owner.clone()),
+            instruction,
+        });
+    }
     for (field, found, expected) in [
         ("constant relocations", relocations.constants.len(), constants.len()),
         ("instruction spans", spans.len(), code.len()),

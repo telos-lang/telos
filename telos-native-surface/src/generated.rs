@@ -1,7 +1,7 @@
 #![doc = r" Generated canonical native surface records."]
 #[doc = r" Number of authored `#[primitive]` declarations scanned by the surface"]
 #[doc = r" generator."]
-pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 491usize;
+pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 492usize;
 use crate::{NativeMemberKind, NativeReturnShape, NativeSurfaceRecord};
 use telos_native_meta::*;
 pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
@@ -24849,7 +24849,61 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Signature: `Proxy::rawSynthesize(_,_)`\n\n Builds an intercepting proxy over the target. The exposed surface is the\n native's first generic argument when the call edge fixed one, and the\n target's exact runtime type otherwise. The proxy carries the authority of\n the module that called `Proxy(of:via:)` (PROXY-AUTHORITY).",
+                " Signature: `Proxy::rawSynthesize(_,_)`\n\n Builds an intercepting proxy over the target. The exposed surface is the\n native's first generic argument when the call edge fixed one, and the\n target's exact runtime type otherwise. The handler is the witness that\n `Proxy(of:via:)` proved for `I |= Intercept<T::Surface>`. The proxy carries\n the authority of the module that called `Proxy(of:via:)`\n (PROXY-AUTHORITY).",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Capability,
+                side: NativeDispatch::Class,
+                selector: "rawAttenuate(_)",
+                arm: "",
+            },
+            visibility: NativeVisibility::Internal,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[::telos_native_meta::TypeExprSpec::Parameter("T")],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[::telos_native_meta::TypeParameterSpec {
+                    name: "T",
+                    kind: ::telos_native_meta::KindSpec::Type,
+                }],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[::telos_native_meta::TypeExprSpec::Parameter("T")],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Signature: `Capability::rawAttenuate(_)`\n\n Builds a closed attenuated capability over the target. The stub shape is\n the selector set of the compiler-certified creation evidence attached to\n the send that called `Capability.attenuate(_)`: `P`'s required, routable,\n non-reserved entries (CAP-CLOSED, CAP-NO-EXTRA). `P` is never a runtime\n generic argument. The capability carries the authority of the module whose\n frame issued that send (PROXY-AUTHORITY). A call without evidence fails\n closed rather than returning the target (CAP-NO-RECOVER).",
             ),
             conceptual: None,
         },

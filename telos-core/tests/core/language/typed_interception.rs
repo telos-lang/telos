@@ -278,3 +278,260 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         assert_eq!(vm.send_dynamic(handler, selector, &[]).expect("membership observation").as_bool(), Some(true), "{name}");
     }
 }
+
+/// CAP-CLOSED / CAP-DYNAMIC-CONFINED / CAP-NO-RECOVER: an attenuated
+/// capability forwards exactly the protocol's entries and never hands back the
+/// target (G-U1).
+#[test]
+fn capability_attenuate_confines_target_to_protocol() {
+    let source = r#"
+from universe.proxy import Capability
+
+protocol Reader {
+  read() -> Int
+}
+class File {
+  mut _data: Int
+  init Self() { _data = 7 }
+  read() -> Int { _data }
+  write(_ n: Int) -> Unit { _data = n }
+}
+let file = File()
+let cap = Capability.attenuate<Reader, File>(file)
+let readOk = cap.read() == 7
+let isFile = cap is File
+let leaked: Dynamic = cap
+let wrote = (|| { leaked.write(99) }).attempt().isErr
+let untouched = file.read() == 7
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "capabilityattenuation",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("attenuation project compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("attenuation project executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let flag = |vm: &mut telos_core::vm::VM, name: &str| {
+        let symbol = vm.get_or_intern(name);
+        vm.heap.module(module).get(symbol).and_then(|value| value.as_bool())
+    };
+    assert_eq!(flag(&mut vm, "isFile"), Some(false), "capability must not be the target nominal");
+    assert_eq!(flag(&mut vm, "wrote"), Some(true), "omitted selector must be unreachable through Dynamic");
+    assert_eq!(flag(&mut vm, "readOk"), Some(true), "protocol entry must forward");
+    assert_eq!(flag(&mut vm, "untouched"), Some(true), "target must be untouched");
+}
+
+
+/// Compiles `source` as the entry module of a one-package project. The
+/// returned directory holds the project and must outlive execution.
+fn compile_capability_project(name: &str, source: &str) -> (tempfile::TempDir, Result<telos_core::modules::compile::CompiledProgram, String>) {
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        name,
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).map_err(|error| format!("{error:?}"));
+    (scratch, program)
+}
+
+/// PROXY-TARGET-NOT-DYNAMIC: attenuating or proxying a target whose static
+/// type is `Dynamic` is a compile error, with or without explicit generics.
+#[test]
+fn capability_attenuate_rejects_dynamic_target() {
+    for creation in [
+        "Capability.attenuate<Reader>(target)",
+        "Capability.attenuate<Reader, Dynamic>(target)",
+        "Proxy(of: target, via: Gate())",
+    ] {
+        let source = format!(
+            r#"
+from universe.proxy import Capability, Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+protocol Reader {{
+  read() -> Int
+}}
+class File {{
+  init Self() {{}}
+  read() -> Int {{ 7 }}
+}}
+class Gate {{
+  init Self() {{}}
+}}
+impl<S> Intercept<S> for Gate {{
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {{
+    inv.proceed()
+  }}
+}}
+class Confiner {{
+  Self.confine(_ target: Dynamic) -> Unit {{
+    let cap = {creation}
+  }}
+}}
+"#
+        );
+        let error = compile_capability_project("capabilitydynamic", &source).1.expect_err("Dynamic proxy target must not compile");
+        assert!(error.contains("type.proxy.target_dynamic"), "{creation}: {error}");
+    }
+}
+
+/// CAP-ROOT-LOCAL: a reserved root selector named by the protocol never
+/// receives a forwarding stub, so it acts on the capability, not the target.
+#[test]
+fn capability_attenuate_keeps_reserved_root_selectors_local() {
+    let source = r#"
+from universe.proxy import Capability
+
+protocol Named {
+  toString -> String
+  read() -> Int
+}
+class File {
+  mut _data: Int
+  init Self() { _data = 7 }
+  toString -> String { "secret-file" }
+  read() -> Int { _data }
+}
+let file = File()
+let cap = Capability.attenuate<Named, File>(file)
+let readOk = cap.read() == 7
+let rootLocal = cap.toString != "secret-file"
+"#;
+    let (_scratch, program) = compile_capability_project("capabilityreserved", source);
+    let program = program.expect("reserved-selector project compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("reserved-selector project executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    for name in ["readOk", "rootLocal"] {
+        let symbol = vm.get_or_intern(name);
+        assert_eq!(vm.heap.module(module).get(symbol).and_then(|value| value.as_bool()), Some(true), "{name}");
+    }
+}
+
+/// CAP-CLOSED: a generic wrapper cannot forward the attenuation surface `P`,
+/// because its selector set is not fixed at the creating call.
+#[test]
+fn capability_attenuate_rejects_generic_wrapper_surface() {
+    let source = r#"
+from universe.proxy import Capability
+
+class Facets {
+  Self.facet<P, T>(_ target: T) -> P::Surface::Closed
+    where T::Surface <: P::Surface
+  {
+    Capability.attenuate<P, T>(target)
+  }
+}
+"#;
+    let error = compile_capability_project("capabilitywrapper", source).1.expect_err("generic attenuation wrapper must not compile");
+    assert!(error.contains("type.proxy.attenuation_surface_not_ground"), "{error}");
+    assert!(error.contains("a generic wrapper cannot forward `P`"), "{error}");
+}
+
+/// Runs `source` as a one-package project and returns the named module
+/// integer bindings.
+fn run_project_ints(name: &str, source: &str, bindings: &[&str]) -> Vec<Option<i64>> {
+    let (_scratch, program) = compile_capability_project(name, source);
+    let program = program.expect("project compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("project executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    bindings
+        .iter()
+        .map(|binding| {
+            let symbol = vm.get_or_intern(binding);
+            vm.heap.module(module).get(symbol).and_then(|value| value.as_int())
+        })
+        .collect()
+}
+
+/// PROXY-FINAL-MEDIATED: finality limits inheritance only, so a final target
+/// entry reaches the interceptor exactly like a non-final one.
+#[test]
+fn proxy_of_mediates_final_target_entries() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+class Target {
+  init Self() {}
+  compute(_ value: Int) -> Int { value + 1 }
+  final audit() -> Int { 3 }
+}
+class Gate {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  note() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    self.note()
+    inv.proceed()
+  }
+}
+let gate = Gate()
+let proxy = Proxy(of: Target(), via: gate)
+let audited = proxy.audit()
+let calls = gate.calls
+"#;
+    assert_eq!(run_project_ints("proxyfinal", source, &["audited", "calls"]), vec![Some(3), Some(1)]);
+}
+
+/// PROXY-SHAPE-FROM-S: the stub shape is the promised surface `S`, never the
+/// target's method dictionary, so a target-only selector gets no stub.
+#[test]
+fn proxy_of_shape_follows_static_surface() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+protocol Reader {
+  read() -> Int
+}
+class File {
+  mut _data: Int
+  init Self() { _data = 7 }
+  read() -> Int { _data }
+  write(_ n: Int) -> Unit { _data = n }
+}
+class Gate {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  note() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    self.note()
+    inv.proceed()
+  }
+}
+let file = File()
+let reader: Reader = file.surface
+let gate = Gate()
+let proxy = Proxy(of: reader, via: gate)
+let read = proxy.read()
+let leaked: Dynamic = proxy
+let wrote = (|| { leaked.write(99) }).attempt().isErr
+let untouched = file.read()
+let calls = gate.calls
+let missed = if wrote { 1 } else { 0 }
+"#;
+    assert_eq!(
+        run_project_ints("proxyshape", source, &["read", "untouched", "calls", "missed"]),
+        vec![Some(7), Some(7), Some(1), Some(1)]
+    );
+}

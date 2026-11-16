@@ -15,6 +15,59 @@ pub fn universe_declaration(key: UniverseKey) -> DeclarationId {
     DeclarationId::new(universe_module(key.source_path()), key.name().into())
 }
 
+/// Whether `callable` is a generated-proxy creation callable of Universe:
+/// `Proxy(of:via:)`, `Proxy.transforming(target:via:)` or
+/// `Capability.attenuate(_)`.
+///
+/// Identity is by Universe declaration, dispatch side and encoded selector,
+/// never by name text. Each such callable takes its proxy target as its
+/// first value parameter (PROXY-TARGET-NOT-DYNAMIC applies to it).
+pub fn is_proxy_creation_callable(callable: &crate::identity::CallableId) -> bool {
+    let crate::identity::CallableOwnerId::Declaration(owner) = &callable.owner else {
+        return false;
+    };
+    if callable.side != crate::identity::DispatchSide::Class {
+        return false;
+    }
+    let selector = callable.selector.encode();
+    (owner == &universe_declaration(UniverseKey::Proxy) && matches!(selector.as_str(), "call(of,via)" | "transforming(target,via)"))
+        || attenuation_surface_parameter(callable).is_some()
+}
+
+/// Index of the creation-evidence surface parameter `P` of
+/// `Capability.attenuate<P, T>(_)`, identified by Universe identity.
+///
+/// `P` is static-only: lowering projects it to the proxy's selector set and it
+/// never becomes a runtime generic argument.
+pub fn attenuation_surface_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
+    let crate::identity::CallableOwnerId::Declaration(owner) = &callable.owner else {
+        return None;
+    };
+    (owner == &universe_declaration(UniverseKey::Capability)
+        && callable.side == crate::identity::DispatchSide::Class
+        && callable.selector.encode() == "attenuate(_)")
+        .then_some(0)
+}
+
+/// The surface row of `surface` when its required selector set is fixed at
+/// the creating call site, as attenuation needs (CAP-CLOSED).
+///
+/// The row must be a structural surface whose tail is neither a row parameter
+/// nor a projection and which has no required rest entry: those leave the
+/// selector set open, so no finite stub set exists. Entry signatures may
+/// still mention method-local binders; they do not change the selector set.
+/// Checker and lowering share this predicate, so every call the checker
+/// accepts is one lowering can project.
+pub fn ground_attenuation_surface(store: &crate::types::store::TypeStore, surface: crate::types::id::TypeId) -> Option<crate::types::id::SurfaceRowId> {
+    use crate::types::store::{SurfaceRowTail, TypeData};
+    let (TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id)) = store.get(surface) else {
+        return None;
+    };
+    let row = store.surface_row(*row_id);
+    let open_tail = matches!(row.tail, SurfaceRowTail::Parameter(_) | SurfaceRowTail::Projection(_));
+    (!open_tail && row.rest_entries.iter().all(|rest| rest.optional)).then_some(*row_id)
+}
+
 /// Canonical declaration IDs for core types and forms.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CoreDeclarationIds {

@@ -27,6 +27,13 @@ pub enum DiagnosticCode {
     GenericInferenceUnderconstrained,
     GenericInferenceAmbiguous,
     GenericConstraintUnsatisfied,
+    /// A generated-proxy creation call whose target is statically `Dynamic`
+    /// (PROXY-TARGET-NOT-DYNAMIC).
+    ProxyTargetDynamic,
+    /// A `Capability.attenuate` call whose surface `P` has no fixed selector
+    /// set at the call site, such as a type parameter of a generic wrapper
+    /// (CAP-CLOSED).
+    ProxyAttenuationSurfaceNotGround,
     CallShapeMismatch,
     NotCallable,
     MemberInaccessible,
@@ -250,6 +257,8 @@ impl DiagnosticCode {
             Self::GenericInferenceUnderconstrained => "type.generic.underconstrained",
             Self::GenericInferenceAmbiguous => "type.generic.inference_ambiguous",
             Self::GenericConstraintUnsatisfied => "type.generic.constraint_unsatisfied",
+            Self::ProxyTargetDynamic => "type.proxy.target_dynamic",
+            Self::ProxyAttenuationSurfaceNotGround => "type.proxy.attenuation_surface_not_ground",
             Self::CallShapeMismatch => "type.call.shape_mismatch",
             Self::NotCallable => "type.call.not_callable",
             Self::MemberInaccessible => "member.inaccessible",
@@ -441,6 +450,8 @@ impl DiagnosticCode {
             "type.generic.underconstrained" => Self::GenericInferenceUnderconstrained,
             "type.generic.inference_ambiguous" => Self::GenericInferenceAmbiguous,
             "type.generic.constraint_unsatisfied" => Self::GenericConstraintUnsatisfied,
+            "type.proxy.target_dynamic" => Self::ProxyTargetDynamic,
+            "type.proxy.attenuation_surface_not_ground" => Self::ProxyAttenuationSurfaceNotGround,
             "type.call.shape_mismatch" => Self::CallShapeMismatch,
             "type.call.not_callable" => Self::NotCallable,
             "member.inaccessible" => Self::MemberInaccessible,

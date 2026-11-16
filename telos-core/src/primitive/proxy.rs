@@ -31,3 +31,32 @@ pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
     let surface = vm.current_native_generic_type(0);
     vm.synthesize_proxy(*target, Some(*interceptor), handler, surface, None, authority)
 }
+
+/// Signature: `Capability::rawAttenuate(_)`
+///
+/// Builds a closed attenuated capability over the target. The stub shape is
+/// the selector set of the compiler-certified creation evidence attached to
+/// the send that called `Capability.attenuate(_)`: `P`'s required, routable,
+/// non-reserved entries (CAP-CLOSED, CAP-NO-EXTRA). `P` is never a runtime
+/// generic argument. The capability carries the authority of the module whose
+/// frame issued that send (PROXY-AUTHORITY). A call without evidence fails
+/// closed rather than returning the target (CAP-NO-RECOVER).
+#[telos_native_macros::primitive(Capability, "rawAttenuate(_)", side = class, visibility = internal, types = "<T>(T) -> Unknown")]
+pub fn capability_raw_attenuate(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let [target] = args else {
+        return Err(RuntimeError::Arity {
+            signature: "Capability.rawAttenuate(_)",
+            found: args.len(),
+            expected: 1,
+        }
+        .into());
+    };
+    let Some((spec, authority)) = vm.proxy_creation_site() else {
+        return Err(RuntimeError::Message(
+            "Capability.attenuate(_) has no compiler-certified surface evidence at this call site".into(),
+        )
+        .into());
+    };
+    let only = spec.selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>();
+    vm.synthesize_proxy(*target, None, None, None, Some(&only), authority)
+}

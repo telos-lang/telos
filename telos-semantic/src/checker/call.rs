@@ -2599,6 +2599,22 @@ fn apply_generic_callable_in_context(
                     ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(reason.clone())));
                 }
             }
+            TypeKnowledge::Dynamic(_)
+                if parameter_index == 0 && callable.as_ref().is_some_and(crate::core_surface::is_proxy_creation_callable) =>
+            {
+                // PROXY-TARGET-NOT-DYNAMIC: creation captures creator
+                // authority and promises proven sends to the target, which a
+                // Dynamic target cannot supply. It is not a checked boundary.
+                let diagnostic = SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::ProxyTargetDynamic,
+                    "proxy target is statically Dynamic: narrow it to a static type before creating the proxy",
+                    call_range,
+                );
+                if let Some(cause) = ctx.emit_diagnostic(diagnostic) {
+                    ctx.record_call_status(AnalysisStatus::Invalid(cause));
+                }
+            }
             TypeKnowledge::Dynamic(reason) => {
                 let has_conformance_bound = domains
                     .signatures()
@@ -4733,6 +4749,37 @@ fn publish_call_specialization(
             .into_iter()
             .map(|(parameter, ty)| (parameter, crate::types::store::StaticArgument::Term(ty))),
     );
+
+    if let Some(index) = crate::core_surface::attenuation_surface_parameter(&callable)
+        && let Some((_, surface)) = bindings.iter().find(|(parameter, _)| ctx.store.type_parameter(**parameter).index == index)
+    {
+        // CAP-CLOSED: the stub set is fixed at the creating call site. A
+        // surface that is a wrapper's type parameter, or a row left open,
+        // has no selector set to certify; the wrapper must not forward it.
+        let ground = match surface {
+            crate::types::store::StaticArgument::Term(ty) => crate::core_surface::ground_attenuation_surface(ctx.store, *ty).is_some(),
+            _ => false,
+        };
+        if !ground {
+            let found = match surface {
+                crate::types::store::StaticArgument::Term(ty) => ctx.store.format_type(*ty),
+                crate::types::store::StaticArgument::DynamicType => "Dynamic".to_string(),
+                other => format!("{other:?}"),
+            };
+            let diagnostic = SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::ProxyAttenuationSurfaceNotGround,
+                format!(
+                    "Capability.attenuate needs a concrete protocol surface for `P`, found `{found}`: name the protocol at this call; a generic wrapper cannot forward `P`"
+                ),
+                call_range,
+            );
+            if let Some(cause) = ctx.emit_diagnostic(diagnostic) {
+                ctx.record_call_status(AnalysisStatus::Invalid(cause));
+            }
+            return;
+        }
+    }
 
     let Some(conformances) = discharge_generic_conformance_obligations(ctx, domains, &bindings, call_range) else {
         if std::env::var_os("TELOS_DEBUG_TY").is_some() {

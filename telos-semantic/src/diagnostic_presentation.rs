@@ -178,6 +178,8 @@ impl<'a> DiagnosticPresenter<'a> {
             DiagnosticCode::GenericInferenceUnderconstrained => "generic parameter is underconstrained".into(),
             DiagnosticCode::GenericInferenceAmbiguous => "generic inference has multiple admissible solutions".into(),
             DiagnosticCode::GenericConstraintUnsatisfied => "generic constraint is not satisfied".into(),
+            DiagnosticCode::ProxyTargetDynamic => "proxy target is statically Dynamic".into(),
+            DiagnosticCode::ProxyAttenuationSurfaceNotGround => "attenuation surface has no fixed selector set".into(),
             DiagnosticCode::RecordDuplicateField => "record contains duplicate field".into(),
             DiagnosticCode::RecordSpreadSourceUnsupported => "Record spread requires a statically known RecordFields shape".into(),
             DiagnosticCode::RecordSpreadNonSymbolCallKey => "Record contains a non-Symbol key that cannot enter an ordered labeled lane".into(),

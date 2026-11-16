@@ -10,10 +10,11 @@
 from universe.diagnostic.error import MessageNotUnderstood
 from universe.message import Message
 from universe.pack import Pack
+from universe.selector import Selector
 from universe.selector import SelectorBase
 
 class Recorder {
-  doesNotUnderstand<A, R>(_ msg: Message<A, R>) -> R where A <: Pack<***: Any> {
+  doesNotUnderstand<TSel <: Selector, A <: Pack<***: Any>, R>(_ msg: Message<TSel, A, R>) -> R {
     System.print(msg.selector.toString)
     match msg.selector.base {
       SelectorBase::Named(name) => System.print(name.toString)

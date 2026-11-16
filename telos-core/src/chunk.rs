@@ -557,6 +557,9 @@ pub struct Chunk {
     /// send's `Invoke`: the exact `Message<A, R>` construction for that site.
     /// Read only on the miss path.
     pub send_site_contracts: HashMap<usize, Arc<DataConstructionLoweringSpec>>,
+    /// Generated-proxy creation evidence keyed by the instruction index (`ip`)
+    /// of the creating send. Read by the creation native from its caller frame.
+    pub proxy_creation_sites: HashMap<usize, Arc<crate::modules::semantic_lowering::ProxyCreationSpec>>,
     /// Certified structural surface type-test specs indexed by `Bytecode::TypeTestSurface::index`.
     pub type_test_surfaces: Vec<Arc<crate::typing::membership::SurfaceTestSpec>>,
     /// Typed pool of executable semantic specifications.
@@ -583,6 +586,7 @@ impl Chunk {
             variant_construction_caches: HashMap::new(),
             resolved_call_environments: HashMap::new(),
             send_site_contracts: HashMap::new(),
+            proxy_creation_sites: HashMap::new(),
             type_test_surfaces: Vec::new(),
             executable_semantics: ExecutableSemanticPool::new(),
         }
@@ -612,6 +616,16 @@ impl Chunk {
     /// The caller contract of the send at `ip`, if the checker published one.
     pub fn send_site_contract_at(&self, ip: usize) -> Option<&Arc<DataConstructionLoweringSpec>> {
         self.send_site_contracts.get(&ip)
+    }
+
+    /// Attaches generated-proxy creation evidence to the send at `ip`.
+    pub fn register_proxy_creation_site_at(&mut self, ip: usize, spec: Arc<crate::modules::semantic_lowering::ProxyCreationSpec>) {
+        self.proxy_creation_sites.insert(ip, spec);
+    }
+
+    /// The generated-proxy creation evidence of the send at `ip`, if any.
+    pub fn proxy_creation_site_at(&self, ip: usize) -> Option<&Arc<crate::modules::semantic_lowering::ProxyCreationSpec>> {
+        self.proxy_creation_sites.get(&ip)
     }
 
     pub fn register_variant_construction_at(&mut self, ip: usize, construction: Arc<VariantConstructionLoweringSpec>) {

@@ -1050,6 +1050,100 @@ pub struct ModuleLoweringSemantics {
     /// Each is the exact `Message<A, R>` construction for that site, so a
     /// terminal miss reifies the caller's own `A` and `R` (MSG-CALLER-TYPED).
     pub send_site_contracts: BTreeMap<CallEnvironmentSite, Arc<DataConstructionLoweringSpec>>,
+    /// Creation evidence of generated-proxy creation sends, keyed by send
+    /// site. Each is projected from the checker's static surface, never from
+    /// the target's class (CAP-CLOSED, G-VM2).
+    pub proxy_creation_sites: BTreeMap<CallEnvironmentSite, Arc<ProxyCreationSpec>>,
+}
+
+/// Compiler-certified creation evidence for one generated-proxy creation send.
+///
+/// Attenuation lowers its static surface `S` to the selectors of `S`'s
+/// required, routable, non-reserved entries. The instruction never carries the
+/// target's class, and `S` never becomes a runtime generic argument: the VM
+/// builds the stub shape from this evidence alone (capabilities.md section 1).
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct ProxyCreationSpec {
+    /// Encoded selectors that receive forwarding stubs, sorted and unique.
+    pub selectors: Box<[Box<str>]>,
+}
+
+/// The closed reserved root selector set (surfaces.md, "The implicit routed
+/// `Any` base"). Reserved operations act on the proxy itself and never
+/// receive a forwarding stub.
+pub(crate) const RESERVED_ROOT_SELECTORS: [&str; 8] = [
+    "class",
+    "toString",
+    "==(_)",
+    "!=(_)",
+    "matches(_)",
+    "send(_,with)",
+    "doesNotUnderstand(_)",
+    "methodFor(_)",
+];
+
+/// Index of the static-only surface parameter of a generated-proxy creation
+/// callable, identified by Universe identity rather than by name text.
+///
+/// `Capability.attenuate<P, T>(_)` returns `P`'s closed surface; `P` is
+/// creation evidence only and is never bound in a runtime type environment.
+pub(crate) fn proxy_creation_surface_parameter(callable: &telos_semantic::identity::CallableId) -> Option<u32> {
+    telos_semantic::core_surface::attenuation_surface_parameter(callable)
+}
+
+/// Whether `parameter` of `callable` is a static-only proxy-creation surface
+/// that must not become a runtime call-environment binding.
+pub(crate) fn is_static_only_proxy_surface(
+    store: &telos_semantic::types::store::TypeStore,
+    callable: &telos_semantic::identity::CallableId,
+    parameter: telos_semantic::types::id::TypeParameterId,
+) -> bool {
+    proxy_creation_surface_parameter(callable).is_some_and(|index| store.type_parameter(parameter).index == index)
+}
+
+/// Projects the creation evidence of one proxy-creation call.
+///
+/// Returns `None` when the call is not a creation call, or when its surface is
+/// not a ground structural row whose required entries can be enumerated (an
+/// open pattern entry has no finite selector set), or when the target is
+/// bound to `Dynamic` (PROXY-TARGET-NOT-DYNAMIC; the checker rejects that
+/// call, and this keeps lowering fail-closed regardless). A creation call
+/// without evidence fails closed at runtime.
+fn project_proxy_creation(
+    specialization: &telos_semantic::checker::analysis::CallSpecialization,
+    store: &telos_semantic::types::store::TypeStore,
+) -> Option<Arc<ProxyCreationSpec>> {
+    use telos_semantic::types::store::StaticArgument;
+
+    let index = proxy_creation_surface_parameter(&specialization.callable)?;
+    let surface = specialization
+        .bindings
+        .iter()
+        .find_map(|(parameter, argument)| (store.type_parameter(*parameter).index == index).then_some(*argument))?;
+    if specialization
+        .bindings
+        .iter()
+        .any(|(parameter, argument)| store.type_parameter(*parameter).index != index && matches!(argument, StaticArgument::DynamicType))
+    {
+        return None;
+    }
+    let StaticArgument::Term(surface) = surface else {
+        return None;
+    };
+    let row = store.surface_row(telos_semantic::core_surface::ground_attenuation_surface(store, surface)?);
+    let mut selectors = row
+        .entries
+        .iter()
+        .filter(|entry| !entry.optional && entry.arms.iter().any(|arm| arm.routable))
+        .map(|entry| entry.selector.encode())
+        .filter(|selector| !RESERVED_ROOT_SELECTORS.contains(&selector.as_str()))
+        .map(String::into_boxed_str)
+        .collect::<Vec<_>>();
+    selectors.sort();
+    selectors.dedup();
+    Some(Arc::new(ProxyCreationSpec {
+        selectors: selectors.into_boxed_slice(),
+    }))
 }
 
 /// Semantic expected-type atoms for one route slot, projected to runtime handles.
@@ -1219,6 +1313,7 @@ impl ModuleLoweringSemantics {
             runtime_attributes: BTreeSet::new(),
             attribute_classes: BTreeSet::new(),
             send_site_contracts: BTreeMap::new(),
+            proxy_creation_sites: BTreeMap::new(),
         }
     }
 }
@@ -1900,6 +1995,7 @@ pub(crate) fn project_module_lowering_with_source(
     let mut block_types = BTreeMap::new();
     let mut type_tests = BTreeMap::new();
     let mut send_site_contracts = BTreeMap::new();
+    let mut proxy_creation_sites = BTreeMap::<CallEnvironmentSite, Option<Arc<ProxyCreationSpec>>>::new();
     // First message type seen per send site; a disagreeing later contract
     // makes the site ambiguous and drops it.
     let mut ambiguous_send_sites = BTreeMap::new();
@@ -2147,6 +2243,21 @@ pub(crate) fn project_module_lowering_with_source(
                     &mut send_site_contracts,
                     &mut ambiguous_send_sites,
                 );
+            }
+            if let Some(specialization) = expression.call_specialization.as_ref()
+                && proxy_creation_surface_parameter(&specialization.callable).is_some()
+            {
+                // A site analyzed twice with disagreeing evidence keeps none,
+                // so the creation fails closed.
+                let spec = project_proxy_creation(specialization, &snapshot.store);
+                proxy_creation_sites
+                    .entry(CallEnvironmentSite::for_expression(expression))
+                    .and_modify(|previous: &mut Option<Arc<ProxyCreationSpec>>| {
+                        if *previous != spec {
+                            *previous = None;
+                        }
+                    })
+                    .or_insert(spec);
             }
             if let Some(plan) = expression.bilateral_dispatch.as_deref() {
                 bilateral_plans.insert(expression.range, Arc::new(plan.clone()));
@@ -2558,6 +2669,10 @@ pub(crate) fn project_module_lowering_with_source(
             .map(|(declaration, product)| (declaration.clone(), product.is_effectively_abstract()))
             .collect(),
         send_site_contracts,
+        proxy_creation_sites: proxy_creation_sites
+            .into_iter()
+            .filter_map(|(site, spec)| spec.map(|spec| (site, spec)))
+            .collect(),
     })
 }
 
