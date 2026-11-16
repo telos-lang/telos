@@ -89,7 +89,8 @@ block.on(ParseFailure) { error, raised -> handle(error, raised) }
 ```
 
 Supertrait elaboration makes every `NetworkError` conformer catchable by
-`on(Error)` as well. Catching does not give the handler private structural
+`on(Error)` as well.
+Under the proposed existential subtype rule, `any NetworkError <: any Error`. Catching does not give the handler private structural
 reflection rights, and does not manufacture a separate subtype relation.
 Exact matching, visibility and any future authority restrictions must compose
 with the accepted type-test and dispatch specifications.

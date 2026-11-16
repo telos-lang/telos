@@ -71,7 +71,6 @@ buildwork decision; it does not make a conflicting claim current semantics.
 | [../spec/lang/dispatch/typed-callables.md](../spec/lang/dispatch/typed-callables.md)                                         | L6             | exact-arm `Method<H, Sel, F>` / `BoundMethod<H, Sel, F>`, `DynamicMethod`, `MethodTable`, typed attributes                                                         |
 | [../spec/lang/objects/final-members.md](../spec/lang/objects/final-members.md)                             | —              | the `final` modifier, compiler-owned `final intrinsic` members, `intrinsic native`                                                                                 |
 | [ratified/conversions.md](ratified/conversions.md)                                 | —              | the `as` expression, `From<S>`, compiler-owned adoption, Symbol to `Selector` and `SelectorPattern`                                                                |
-| [ratified/errors.md](ratified/errors.md)                                           | L7             | `trait Error`, `AnyError`, `data` errors, catching, `Result`, core error types                                                                                     |
 | [ratified/ellipsis.md](ratified/ellipsis.md)                                       | —              | `Ellipsis` as nullary `data`, the expression `...`                                                                                                                 |
 | [ratified/reflection-metadata.md](ratified/reflection-metadata.md)                 | L6             | module, package and project metadata as `data`, which reflection types stay live classes, `Attribute` as a trait                                                   |
 | [ratified/closure-labels.md](ratified/closure-labels.md)                           | —              | labeled closure parameters                                                                                                                                         |
@@ -111,6 +110,11 @@ The former core-trait buildwork has been split into authoritative
 The former core-error catalog has likewise moved to
 [diagnostic specifications](../spec/lang/diagnostic/README.md), with future
 error-family migration retained under that directory.
+The remaining former `ratified/errors.md` proposal has been decomposed into
+[planned raisable and Result semantics](../spec/lang/diagnostic/planned-raising-and-result.md)
+and the [future error taxonomy](../spec/lang/diagnostic/planned-taxonomy.md).
+Those pages are non-normative targets; current `class Error` and
+`Result::Error` remain in their accepted current owners.
 The former reflected/bilateral operator proposals have likewise been retired
 in favor of the [bilateral orchestration owner](../spec/lang/dispatch/bilateral-operators.md),
 with the [rule migration audit](../implementation/spec-consolidation/bilateral-operators-2026-11-16.md)

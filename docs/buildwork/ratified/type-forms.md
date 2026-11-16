@@ -164,7 +164,7 @@ impl<B> Narrow<B> for TestOf<B> {}
 | TDR-0103 §2, `docs/specs/typing/type-tests.md` | The new names. |
 | `docs/specs/source-declarations.md:269-278` | Bodyless `intrinsic type` also applies at top level. |
 | [class-tower.md](../../spec/lang/objects/class-tower.md) | DATA-MEMBERSHIP no longer needs to exclude forms by name, and probe 06 doesn't place them. |
-| [errors.md](errors.md) | `Block#on(_)(_)` matches through the membership kernel. |
+| [planned catching and raisable semantics](../../spec/lang/diagnostic/planned-raising-and-result.md) | `Block#on(_)(_)` matches through the membership kernel. |
 
 ## Implementation
 
