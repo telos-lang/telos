@@ -313,22 +313,26 @@ therefore viewer/authority-filtered descriptive metadata; it is not necessarily
 a verbatim dump of every internal executable arm retained for routing.
 
 Typed `MethodFamily.methodFor` performs a separate exact implementation
-acquisition for the selected arm and therefore returns a checked result:
+acquisition for the selected arm and therefore returns an acquired
+`DynamicMethod`:
 
 ```telos
 methodFor<
-  H,
   A: CompletePack<Type>,
   Sel: Selector,
 >(
   _ selector: Sel
-) -> Result<Method<H, Sel, ArmRoute<P, Sel, A>>, MethodAcquisitionError>
-  where H <: S
+) -> Result<DynamicMethod, MethodAcquisitionError>
 ```
 
-The requested exact holder `H` is independent of the snapshot receiver
-parameter and must satisfy `H <: S`. This keeps `MethodFamily<-S,+P>`
-contravariance sound even though exact `Method<H,...>` handles are invariant.
+`A` supplies the argument-pack evidence needed to identify one arm in a
+multi-arm snapshot. A caller that needs a typed exact handle then uses
+`DynamicMethod.typed<H,Sel,F>()`; when holder/route facts are static the
+compiler may refine the acquisition sequence accordingly.
+
+Returning DynamicMethod here keeps `MethodFamily<-S,+P>` variance sound:
+contravariant `S` and covariant `P` do not appear inside invariant exact
+`Method<...>` result parameters.
 
 Snapshot activation itself does not require this exact-arm acquisition; it may
 execute an internally retained arm through the already-authorized snapshot
@@ -338,9 +342,9 @@ route set.
   MethodDescriptor metadata authorized for reflection.
 - **FAM-SNAPSHOT-INTERNAL-ARMS.** Executable captured arms needed for routing
   remain internal capability state and may include non-nameable linked arms.
-- **FAM-METHODFOR-AUTHORITY.** Exact Method extraction performs an
-  implementation-authority check; snapshot authority alone does not export
-  every retained arm.
+- **FAM-METHODFOR-AUTHORITY.** Exact arm extraction performs an
+  implementation-authority check and yields DynamicMethod; snapshot authority
+  alone does not export every retained arm. Typed Method narrowing is separate.
 
 ## 8. Reflection safety
 
