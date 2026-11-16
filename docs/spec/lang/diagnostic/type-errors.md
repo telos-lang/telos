@@ -35,6 +35,17 @@ the dynamic/runtime check failed.
 `TypeError` is currently data with inherent `message` behavior. It is not a
 subclass of class `Error` because data values are not class instances.
 
+When an exact selector exists but the chosen route set has no arm admitting
+the runtime argument, the failed entry/argument check reports `TypeError`
+rather than treating the existing selector as absent. The expected descriptor
+is the normalized admitted-domain union, the actual descriptor is the
+reified value type, and the site is `Argument` or `Assigned` as applicable.
+A genuinely absent selector instead follows terminal miss and
+`doesNotUnderstand` rules; a visibility/access failure is not a terminal
+miss. These distinctions are constrained by
+[route sets](../dispatch/route-sets.md) and
+[typed dispatch](../dispatch/typed-dispatch.md).
+
 Dynamic-send entry/result checks are additionally constrained by the
 [typed-dispatch specification](../dispatch/typed-dispatch.md).
 
