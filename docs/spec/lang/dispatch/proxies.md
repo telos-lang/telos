@@ -128,7 +128,8 @@ Consequences include:
 `is` and `===` are compiler-owned operations with no surface entry and also
 operate on the proxy value itself.
 
-- **ROOT-PROXY-LOCAL.** Reserved routed operations are never forwarded.
+- Reserved routed operations are never forwarded; the owning invariant is
+  ROOT-PROXY-LOCAL in [surfaces.md](surfaces.md).
 - **PROXY-IDENTITY.** Identity tests observe the proxy, not the target.
 - **PROXY-MISS-SELF.** Terminal misses report the proxy as receiver.
 
