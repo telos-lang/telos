@@ -120,7 +120,8 @@ The sealed universal `methodFor(_)` query is observational:
 methodFor(_ selector: Selector) -> Option<MethodDescriptor>
 ```
 
-It resolves the receiver's effective behavior in the captured query world.
+It resolves the receiver's effective behavior visible to the query's lexical
+viewer in the captured query world.
 
 If the exact selector determines one logical arm, it returns that arm's
 MethodDescriptor. If the effective selector is multi-arm and selector identity
@@ -271,15 +272,32 @@ to activate its frozen snapshot. Public enumeration remains observational:
 MethodFamily.methods -> PositionalPack<MethodDescriptor>
 ```
 
-Typed `MethodFamily.methodFor` may return a `Method` because the
-MethodFamily already carries snapshot authority for its captured inventory.
+A MethodFamily may internally retain linked arms that are valid runtime
+candidates for the frozen route set even when their implementation declarations
+are not individually nameable by the acquisition viewer. Public enumeration is
+therefore viewer/authority-filtered descriptive metadata; it is not necessarily
+a verbatim dump of every internal executable arm retained for routing.
 
-- **FAM-SNAPSHOT-DESCRIPTORS.** Public snapshot enumeration exposes
-  MethodDescriptors.
-- **FAM-SNAPSHOT-INTERNAL-ARMS.** Executable captured arms remain internal
-  capability state.
-- **FAM-METHODFOR-AUTHORITY.** Exact Method extraction is bounded by the
-  MethodFamily's already-acquired snapshot authority.
+Typed `MethodFamily.methodFor` performs a separate exact implementation
+acquisition for the selected arm and therefore returns a checked result:
+
+```telos
+methodFor<A: CompletePack<Type>, Sel: Selector>(
+  _ selector: Sel
+) -> Result<Method<S, Sel, ArmRoute<P, Sel, A>>, MethodAcquisitionError>
+```
+
+Snapshot activation itself does not require this exact-arm acquisition; it may
+execute an internally retained arm through the already-authorized snapshot
+route set.
+
+- **FAM-SNAPSHOT-DESCRIPTORS.** Public snapshot enumeration exposes only
+  MethodDescriptor metadata authorized for reflection.
+- **FAM-SNAPSHOT-INTERNAL-ARMS.** Executable captured arms needed for routing
+  remain internal capability state and may include non-nameable linked arms.
+- **FAM-METHODFOR-AUTHORITY.** Exact Method extraction performs an
+  implementation-authority check; snapshot authority alone does not export
+  every retained arm.
 
 ## 8. Reflection safety
 
