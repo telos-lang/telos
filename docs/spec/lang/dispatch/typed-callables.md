@@ -500,14 +500,14 @@ native primitive class DynamicMethod is Object {
 The full descriptor/table/acquisition model is normative in
 [callable-reflection.md](callable-reflection.md).
 
-- **MTH-DYNAMIC-ONE-ARM.** DynamicMethod denotes one exact acquired
+- DynamicMethod denotes one exact acquired
   implementation arm.
 - **MTH-DYNAMIC-AUTHORITY.** Possession implies successful exact
   implementation-authority acquisition; a MethodDescriptor alone does not.
 - **MTH-DYNAMIC-TYPED.** `typed` narrows the already-acquired capability to
   `Method<H,Sel,F>` after holder/route/type checks; it does not acquire broader
   authority.
-- **MTH-DYNAMIC-FROZEN.** Publication does not replace the captured
+- Publication does not replace the captured
   implementation identity.
 
 ## 13. Method tables and descriptors
@@ -526,7 +526,7 @@ See [callable-reflection.md](callable-reflection.md) for
 `MethodDescriptor`, `MethodSelectionDescriptor`, `MethodResolution` and
 runtime acquisition.
 
-- **MTH-TABLE-DESCRIPTIVE.** Reflection tables grant no implementation
+- Reflection tables grant no implementation
   authority.
 - **FAM-SNAPSHOT-DESCRIPTIVE.** Public snapshot enumeration is descriptive even
   though the snapshot internally carries executable authority.
@@ -552,11 +552,11 @@ when acquisition is authorized. Exact static acquisitions may likewise refine
 to `Method<S,Sel,F>` after the same holder/route/authority proof, or can be
 obtained from an already-typed MethodFamily.
 
-- **BEH-RUNTIME-ERASED.** Runtime Behavior cannot manufacture a caller-selected
+- Runtime Behavior cannot manufacture a caller-selected
   typed Method/MethodFamily.
-- **BEH-STATIC-REFINE.** Statically known behavior identity may refine a valid
+- Statically known behavior identity may refine a valid
   acquisition to the precise capability type.
-- **BEH-STATIC-SAME-CHECKS.** Static refinement never skips access/authority or
+- Static refinement never skips access/authority or
   route proof.
 
 
@@ -726,9 +726,6 @@ captures.
 | FAM-SNAPSHOT-FROZEN | snapshot arm inventory does not change |
 | FAM-SNAPSHOT-SELECTS | frozen families may least-arm select among captured arms |
 | MTH-DYNAMIC-TYPED | DynamicMethod narrows to Method only after checks |
-| MTH-TABLE-DESCRIPTIVE | MethodTable stores descriptors rather than executable handles |
-| BEH-RUNTIME-ERASED | runtime Behavior cannot manufacture caller-selected typed capabilities |
-| BEH-STATIC-REFINE | statically known behavior identity may refine valid acquisitions |
 | CALLABLE-AUTHORITY-CATEGORIES | operation/snapshot/implementation authority are distinct |
 | FAM-AUTHORITY-NO-EXPAND | possession cannot widen captured authority |
 | CALLABLE-PROXY-SELF | proxy reflection observes proxy stubs, not hidden target methods |
