@@ -2,7 +2,7 @@
 
 - **Status:** Normative; core design ratified by TDR-0104
 - **Semantic ownership:** source-language `object` declarations, attached classes, canonical instances, initialization, typing, and publication
-- **Primary decision:** [TDR-0104](../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — accepted; object declarations pair one canonical instance with one attached non-inheritable class
+- **Primary decision:** [TDR-0104](../../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md) — accepted; object declarations pair one canonical instance with one attached non-inheritable class
 
 ---
 
@@ -39,7 +39,7 @@ Field/default/immutable initialization rules are defined by [Class Instance Fiel
 
 Foundational object identity is defined by [Values](../objects/values.md).
 
-Runtime enforcement of singleton cardinality is specified by [VM Singleton Objects](../vm/singleton-objects.md).
+Runtime enforcement of singleton cardinality is specified by [VM Singleton Objects](../../../specs/vm/singleton-objects.md).
 
 This document deliberately does **not** extend the static-value universe or redefine `exact(v)`.
 
@@ -649,7 +649,7 @@ An ordinary class-side method named `new` is permitted, but it has no constructi
 
 Constructor prohibition is a source-language rule, not the mechanism that enforces cardinality.
 
-Inherited class-side behavior may still be discoverable through ordinary lookup; runtime allocation authority remains governed by [VM Singleton Objects](../vm/singleton-objects.md).
+Inherited class-side behavior may still be discoverable through ordinary lookup; runtime allocation authority remains governed by [VM Singleton Objects](../../../specs/vm/singleton-objects.md).
 
 ---
 
@@ -722,7 +722,7 @@ For one VM/runtime image, a successfully initialized object declaration executes
 
 Re-entry during initialization must not create another object or run a second independent initialization path.
 
-The runtime enforcement is specified by [VM Singleton Objects](../vm/singleton-objects.md).
+The runtime enforcement is specified by [VM Singleton Objects](../../../specs/vm/singleton-objects.md).
 
 ---
 

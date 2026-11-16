@@ -80,9 +80,9 @@ A trait declaration may contain:
 - default implementations for behavioral requirements.
 
 Trait-owned type members use the general declaration, parameter, result-domain,
-identity, and projection rules from [Type Members](../type-members.md).
+identity, and projection rules from [Type Members](../../../specs/type-members.md).
 Conformance completeness, bindings, witnesses, and evidence remain owned by
-this specification and [Associated Types](../associated-types.md).
+this specification and [Associated Types](../../../specs/associated-types.md).
 
 A trait declaration cannot contain instance fields, data components, closed-sum cases, or other instance representation.
 
@@ -97,7 +97,7 @@ The `TypeTest<B>` capability used by semantic type testing follows this rule. A 
 representation states conformance with ordinary syntax such as `T |= TypeTest<B>`; the trait
 application is not itself a proper type. When the trait is dispatchable, `any TypeTest<B>` is
 the explicit existential type. Its membership-facing requirements delegate to the canonical
-type-test kernel ([Type Values](../typing/type-values.md), [Type Tests](../typing/type-tests.md)).
+type-test kernel ([Type Values](../typing/type-values.md), [Type Tests](../../../specs/typing/type-tests.md)).
 
 > **Representation invariant**
 >
@@ -152,7 +152,7 @@ available individually.
 
 Associated types are inherited by the same trait-owned identity. If more than
 one trait in the closure declares an associated-type name, an unqualified
-binding or lookup of that name is ambiguous ([Type Members](../type-members.md)).
+binding or lookup of that name is ambiguous ([Type Members](../../../specs/type-members.md)).
 
 A bound that names the child and a bound that names one of its exact parent
 applications expose the same parent requirement once; coherence makes the two
@@ -618,8 +618,8 @@ Existing behavior may then be reused as witness evidence.
 > `Product`, `OrderedProduct`, `UnorderedProduct`, and `Sum` are such capabilities.
 > Their evidence is synthesized from canonical data-declaration shape and cannot be
 > created by an ordinary user `impl`. See
-> [Structural Products](../structural-products.md) and
-> [Structural Sums](../structural-sums.md).
+> [Structural Products](../../../specs/structural-products.md) and
+> [Structural Sums](../../../specs/structural-sums.md).
 
 ---
 

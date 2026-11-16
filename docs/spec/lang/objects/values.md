@@ -36,9 +36,9 @@ Those subjects are defined by their respective specifications.
 
 Static structural Tuple/Record typing and the closed `Positionals`, `Labeled`,
 `At`, and `Map` operations are defined by
-[Structural Products](../structural-products.md). Type-level domains and
+[Structural Products](../../../specs/structural-products.md). Type-level domains and
 compile-time parameter classification are defined by
-[Type-Level Domains](../type-level-domains.md). This specification remains
+[Type-Level Domains](../../../specs/type-level-domains.md). This specification remains
 the owner of runtime value/object foundations and does not absorb static
 product typing.
 
