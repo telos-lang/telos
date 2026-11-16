@@ -565,7 +565,10 @@ result type
 ```
 
 Mapped-arm provenance additionally records the canonical mapping recipe and
-source declared-arm descriptor when such evidence is reified.
+source declared-arm descriptor when such evidence is reified. Mapping-recipe
+identity is the closed intensional identity specified by
+[type-map-recipes.md](type-map-recipes.md), never an extensional comparison of
+type functions.
 
 - **CALL-REIFIED.** Ground proven call keys have canonical descriptors.
 - **SITE-REIFIED.** Checked runtime sites exposed to language code have total
