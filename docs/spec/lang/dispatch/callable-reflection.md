@@ -254,7 +254,9 @@ acquisition, not an erased Behavior method accepting arbitrary caller-chosen
 generic parameters.
 
 Exact typed acquisition can also proceed through an already-typed
-`MethodFamily.methodFor`, which inherits the snapshot's authority bound.
+`MethodFamily.methodFor`; the family bounds the candidate inventory, while the
+returned exact Method still requires the separate implementation-authority
+check specified below.
 
 - **BEH-STATIC-REFINE.** Statically known Behavior identity may refine erased
   acquisition results to precise typed capability types.
