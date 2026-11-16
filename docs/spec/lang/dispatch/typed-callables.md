@@ -333,7 +333,10 @@ native primitive class MethodFamily<S, P>
     A: CompletePack<Type>,
     Sel: Selector,
   >(_ selector: Sel)
-    -> Method<S, Sel, ArmRoute<P, Sel, A>>
+    -> Result<
+         Method<S, Sel, ArmRoute<P, Sel, A>>,
+         MethodAcquisitionError
+       >
     where P |= Understands<Sel>
 
   native bind(_ receiver: S)
@@ -357,8 +360,10 @@ It is a snapshot, not a live virtual lookup.
   new implementations outside the captured set.
 - **FAM-OWNER-BOUND.** Typed acquisition proves the receiver type accepted by
   the MethodFamily is compatible with the snapshot owner/holders.
-- **FAM-METHODFOR-ARM.** Typed `methodFor` returns one exact Method arm from
-  the frozen snapshot.
+- **FAM-METHODFOR-ARM.** Typed `methodFor` identifies one arm from the frozen
+  snapshot but returns its exact Method only after a separate
+  implementation-authority check. Snapshot activation itself may execute
+  internally retained arms that are not individually acquirable.
 
 ## 10. BoundMethodFamily
 
@@ -469,8 +474,10 @@ The full descriptor/table/acquisition model is normative in
 kernel and return descriptor/selection data only.
 
 A `MethodFamily` internally retains the executable arm capabilities needed by
-its frozen snapshot, while its public `methods` enumeration returns
-`PositionalPack<MethodDescriptor>`.
+its frozen snapshot, including linked arms required by route semantics even when
+their implementation declarations are not individually nameable. Its public
+`methods` enumeration returns viewer-authorized
+`PositionalPack<MethodDescriptor>` metadata.
 
 See [callable-reflection.md](callable-reflection.md) for
 `MethodDescriptor`, `MethodSelectionDescriptor`, `MethodResolution` and
