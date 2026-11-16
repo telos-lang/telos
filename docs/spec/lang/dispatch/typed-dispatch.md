@@ -123,19 +123,25 @@ Such a key conforms to `CallSite<S>` but not `Call<S>`.
 This distinction prevents the runtime from fabricating static applicability
 proof merely because one particular set of runtime values happened to pass.
 
-## 4. Selected-arm evidence
+## 4. Declared-arm and selected-arm evidence
 
-Interception and exact route reflection need a different fact: the exact arm
-that the admitted route kernel selected.
+Several dispatch features need to name one admitted arm contract without
+claiming that the runtime route kernel selected it. Exact Method handles,
+reflection, generated proxy arms and transformation source provenance all use
+that weaker fact.
 
 ```telos
-intrinsic trait Intercepted<S> |= CallSite<S> {}
+/// Canonical instantiated declared-arm evidence.
+intrinsic trait ArmOf<S> |= CallSite<S> {}
+
+/// Refinement proving that this declared arm was actually selected.
+intrinsic trait Intercepted<S> |= ArmOf<S> {}
 ```
 
-`Intercepted<S>` is compiler/VM-derived only. Its underlying semantic form is
-a selected-arm key; user source cannot construct or choose one.
+Both traits are compiler/VM-derived only. User source cannot construct an
+arbitrary declared-arm key or assert that one was selected.
 
-For a selected arm instantiated under exact selector `Sel` and fixed `G`:
+For a declared arm instantiated under exact selector `Sel` and fixed `G`:
 
 ```text
 Arm::Sel       = Sel
@@ -145,23 +151,68 @@ Arm::Result    = the instantiated declared result of that arm
 ```
 
 This is intentionally not defined as `ResultFor<S, Sel, G, Arm::Arguments>`.
-The selected-arm contract is the declaration actually chosen by the runtime
-kernel.
+`ArmOf<S>` names the admitted declaration contract itself. `Intercepted<S>`
+adds the runtime fact that this particular declared arm was selected for the
+current mediation event.
 
-- **ARM-SELECTED-EVIDENCE.** `Intercepted<S>` denotes one actual selected
-  admitted arm.
-- **ARM-INTERNAL-CONSTRUCTION.** User source cannot forge selected-arm evidence.
-- **ARM-DECLARED-CONTRACT.** Arm argument/result projections are the selected
-  arm's instantiated declared contract.
-- **ARM-SAME-OPERATION.** For one intercepted call, Site and Arm have the same
-  exact selector and fixed `G`.
+Conceptually the compiler may represent the canonical evidence by an interned
+arm key:
+
+```text
+ArmKey<S, Sel, G, DeclaredArguments, DeclaredResult, DeclarationIdentity>
+```
+
+The source-level trait form does not expose or make that representation
+constructible.
+
+### Mapped-arm provenance
+
+Uniform surface mapping also retains a compiler-owned relation from each mapped
+arm back to the source declared arm from which it was formed:
+
+```telos
+intrinsic trait MappedArmOf<
+  S,
+  FA: Type -> Type,
+  FR: Type -> Type,
+> |= ArmOf<TransformedSurface<S, FA, FR>>
+{
+  type Source |= ArmOf<S>
+}
+```
+
+`MappedArmOf` is derivation evidence, not a structural property inferred from
+the exposed protocol row alone. Two independently derived mapped surfaces may
+normalize to the same transparent protocol type without thereby sharing source
+provenance. A transforming proxy retains the mapping derivation that created
+its logical generated arms.
+
+For mapped arm `M` with `Source = A`, the mapping derivation guarantees that
+`M` has the same exact selector and fixed generic binder as `A`, its
+argument contract is the slotwise `FA` mapping of `A::Arguments`, and its
+result is `FR<A::Result>`.
+
+- **ARM-DECLARED-EVIDENCE.** `ArmOf<S>` denotes one canonical instantiated
+  admitted declared arm without implying runtime selection.
+- **ARM-SELECTED-EVIDENCE.** `Intercepted<S>` refines `ArmOf<S>` with proof
+  that the route kernel actually selected that arm.
+- **ARM-INTERNAL-CONSTRUCTION.** User source cannot forge declared-arm,
+  selected-arm or mapped-arm provenance evidence.
+- **ARM-DECLARED-CONTRACT.** Arm argument/result projections are the arm's
+  instantiated declared contract.
+- **ARM-MAPPED-PROVENANCE.** `MappedArmOf` retains source-arm correspondence
+  from the canonical mapping derivation and is never reconstructed by reverse
+  lookup from a structurally equal row.
+- **ARM-SAME-OPERATION.** For one intercepted call, Site and selected Arm have
+  the same exact selector and fixed `G`.
 - **ARM-PROVEN-SITE-RESULT.** If `Site |= Call<S>`, then the selected arm
   satisfies `Arm::Result <: Site::Result` by route coverage and monotonicity.
 - **ARM-CHECKED-SITE-RESULT.** If Site is checked-only, no such subtype equation
   is invented; SITE-BOUNDARY-RESULT-CHECK remains the caller guarantee.
 
-This split is what allows selector/arm refinement inside handlers without
-mistaking a caller's narrower static argument pack for the arm's declared pack.
+This layering lets handlers refine to the actual selected declaration while
+Method/reflection/transformation machinery can carry declared-arm identity
+without fabricating a selection event.
 
 ## 5. Refinement of keys
 
@@ -501,24 +552,32 @@ or surface information.
 
 ## 14. Reification
 
-Ground call-site and selected-arm evidence is reifiable.
+Ground call-site, declared-arm and selected-arm evidence is reifiable.
 
 A descriptor for call evidence includes:
 
 ```text
 receiver/promised surface
-evidence kind: proven site | checked site | selected arm
+evidence kind: proven site | checked site | declared arm | selected arm
 exact selector
 fixed generic arguments
 argument pack
 result type
 ```
 
+Mapped-arm provenance additionally records the canonical mapping recipe and
+source declared-arm descriptor when such evidence is reified.
+
 - **CALL-REIFIED.** Ground proven call keys have canonical descriptors.
 - **SITE-REIFIED.** Checked runtime sites exposed to language code have total
   descriptors.
-- **ARM-REIFIED.** Selected-arm evidence exposed to a handler has a total
-  descriptor for the selected declared arm contract.
+- **ARM-DECLARED-REIFIED.** Ground `ArmOf<S>` evidence has a total descriptor
+  for the instantiated declared arm contract.
+- **ARM-REIFIED.** Selected-arm evidence exposed to a handler has the same
+  declared-arm descriptor plus its selected-evidence kind.
+- **ARM-MAPPED-REIFIED.** Reified mapped-arm provenance identifies its source
+  declared arm and canonical map recipes; recipe identity is specified by the
+  reified-type authority.
 - **CALL-DESCRIPTOR-NO-AUTHORITY.** A descriptor is observation, not permission
   to invoke private behavior.
 - **CALL-PORTABLE-PROVEN.** Proven call-key recipes stored in artifacts are
@@ -563,8 +622,10 @@ This distinction is consumed directly by
 | SITE-NO-FORGED-PROOF | CallSite alone does not authorize typed send |
 | CALL-PROVEN | Call<S> is compiler-derived static applicability proof |
 | CALL-KEY-UNIQUE | one proven key exists per S/Sel/G/A |
-| ARM-SELECTED-EVIDENCE | Intercepted<S> is compiler/VM-selected arm evidence |
-| ARM-DECLARED-CONTRACT | Arm projections are the selected declared arm contract |
+| ARM-DECLARED-EVIDENCE | ArmOf<S> is canonical declared-arm evidence without selection |
+| ARM-SELECTED-EVIDENCE | Intercepted<S> refines ArmOf<S> with compiler/VM selection evidence |
+| ARM-MAPPED-PROVENANCE | mapped-arm evidence retains its source ArmOf<S> from the mapping derivation |
+| ARM-DECLARED-CONTRACT | Arm projections are the instantiated declared arm contract |
 | CALL-NO-ARM-CONFLATION | caller packs are never rewritten to arm parameter packs |
 | DSP-G-PRESERVED | already-fixed route G is never silently re-inferred |
 | DSP-TYPED-SEND | Any#send is a proven typed send |
