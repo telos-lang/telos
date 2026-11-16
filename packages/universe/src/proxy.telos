@@ -36,10 +36,31 @@ export class Proxy {
 
 /// Restricts target authority by closed-surface attenuation.
 export class Capability {
-  /// Closed-surface proxy: only P's non-universal entries receive stubs.
+  /// Closed-surface proxy: only `P`'s required, non-reserved entries
+  /// receive stubs.
+  ///
+  /// The member never returns `value` itself. The compiler projects `P`'s
+  /// required entries into creation evidence on this member's calling send
+  /// site; the VM builds the stub shape from that evidence and forwards each
+  /// stub to the target under the creator's authority (CAP-CLOSED, CAP-FORWARD-ONLY,
+  /// CAP-NO-RECOVER). A call that carries no creation evidence fails closed.
+  /// `P` is static only: it never becomes a runtime generic argument.
+  ///
+  /// @param value — The target whose authority is narrowed.
+  /// @returns The generated closed capability.
   Self.attenuate<P, T>(_ value: T) -> P::Surface::Closed
     where T::Surface <: P::Surface
   {
-    value
+    Capability.rawAttenuate<T>(value)
   }
+
+  /// Builds the generated closed capability from the creation evidence on
+  /// the send that called `attenuate(_)`. It takes no `P`: the surface is
+  /// static evidence, never a runtime generic argument. The static proof is
+  /// checked by `attenuate(_)`; this member only performs synthesis and fails
+  /// closed when the creating send carries no evidence.
+  ///
+  /// @param value — The target whose authority is narrowed.
+  /// @returns The generated closed capability.
+  internal native Self.rawAttenuate<T>(_ value: T) -> Dynamic
 }

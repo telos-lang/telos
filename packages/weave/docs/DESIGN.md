@@ -69,8 +69,8 @@ benchmark that would catch a violation.
 | INT-STUB-PER-ROUTE | `Weaver` | `capability_test` (rest stays symbolic) |
 | INT-RESULT-IS-SURFACE | fixtures `Ledger`/`Teller` | `capability_test`, `compat_test` |
 | PROXY-EXACT-GENERATED, PROXY-CLASS-AGREES, REFL-NO-UNWRAP | `Mirror` | `capability_test`, `stress_test` (shared generated type) |
-| FIN-NOT-INTERCEPTED | `Accounts.audit` | `interception_test` |
-| PROXY-AUTHORITY, attenuation | `Grant.facet`, `Grant.revocable` | `capability_test` |
+| PROXY-FINAL-MEDIATED | `Accounts.audit` | `interception_test` |
+| PROXY-AUTHORITY, attenuation | `Grant.revocable`, `Capability.attenuate` (no wrapper: CAP-CLOSED needs a concrete `P`) | `capability_test` |
 | WORLD-PROCEED-LIVE | `Retry`, `Postponing` | `aspects_test` |
 | REIFY-EXACT, REFL-TOTAL | `Mirror`, `TypeText`, `Inspector` | `mirror_test`, `stress_test` (200 stable queries) |
 | REFL-VIEWER | `Viewer`, every mirror query | `mirror_test`, `compat_test` |
@@ -144,7 +144,7 @@ package resolves to a declared name.
 | `Interceptor`, `Transformer`, `Invocation`, `Call`, `Intercepted`, `Rekey` | declared in `universe/type/dispatch.telos`, matching `typed-interception.md` | everywhere in `intercept` |
 | `Invocation#arguments`, `typeArguments`, `message`, `proceed()`, `proceed(with:)`, `forward(to:)` | declared; natives in `telos-core/src/primitive/interception.rs` are placeholders that raise "not implemented yet" | every interceptor test |
 | `Proxy.of`, `Proxy.transforming` | **not declared**; spec `typed-interception.md` "Proxies" gives no module, weave assumes `universe.proxy` | `intercept/weaver.telos`, `intercept/gate.telos` |
-| `Capability.attenuate` | **not declared**; same spec, "Enforcement: capabilities"; assumed `universe.proxy` | `intercept/gate.telos` |
+| `Capability.attenuate` | declared in `universe.proxy`; called directly, since `P` must be concrete at the call | `tests/src/capability_test.telos` |
 | `T::Surface`, `S::Surface::MapResults<F>`, `P::Surface::Exact`, `protocol` types | spec only (`surfaces.md`) | fixtures, tests, `Weaver`, `Grant`, `transform.telos` |
 | `MapResults<S, F>` alias | declared **locally** in `intercept/transform.telos` with the `surfaces.md` equation, so only the intrinsic projection is needed | `intercept/transform.telos` |
 | `doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R` | spec DNU-GENERIC-FORM; current Universe still has `doesNotUnderstand(_: Dynamic) -> Dynamic` | `dispatch/delegation.telos` overrides |

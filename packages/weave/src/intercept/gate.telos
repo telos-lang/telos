@@ -1,11 +1,11 @@
-//! Revocable and attenuated capabilities.
+//! Revocable capabilities.
 //!
-//! Universe gap: `Capability` is specified in `typed-interception.md`
-//! ("Enforcement: capabilities") but is not yet declared in Universe; see
-//! `docs/DESIGN.md`, "What Universe must provide".
+//! Attenuation has no wrapper here: `Capability.attenuate<P, T>` needs a
+//! concrete protocol `P` at the creating call (CAP-CLOSED), so a generic
+//! helper cannot forward `P`. Call `Capability.attenuate` directly.
 
 from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
-from universe.proxy import Capability, Proxy
+from universe.proxy import Proxy
 from weave.errors import RevokedError
 
 /// The right to switch a capability off.
@@ -70,15 +70,6 @@ class Grant {
       proxy: Proxy.of(target, via: Gate(revoker)),
       revoker: revoker
     )
-  }
-
-  /// Exact-surface attenuation: the result exposes only the entries of `P`.
-  /// Unlike a static view, omitted entries are unreachable even by erased
-  /// sends or total reflection (REFL-NO-UNWRAP).
-  Self.facet<P, T>(_ target: T) -> P::Surface::Exact
-    where T::Surface <: P::Surface
-  {
-    Capability.attenuate<P, T>(target)
   }
 }
 

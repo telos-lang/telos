@@ -63,8 +63,8 @@ type first with a reified test: `if cached is Arm::Result { return cached }`.
 - **A proxy is not an instance of its target's class.** It has the target's *surface*
   (INT-RESULT-IS-SURFACE). Types that hold a woven value must be written against a surface
   (`Accounts::Surface`, or a `protocol { ... }`), not the nominal class.
-- **Final members are never intercepted** (FIN-NOT-INTERCEPTED). `audit()` in the fixtures
-  demonstrates it.
+- **Final members are intercepted like any other** (PROXY-FINAL-MEDIATED). Finality limits
+  inheritance only; `audit()` in the fixtures reaches every handler.
 - **Layers are added inside out.** The last `.with` runs first.
 - **Memoize only pure selectors.** `Memoize.everything` is for pure targets; use `MemoRule`
   patterns for the rest.

@@ -97,14 +97,14 @@ suite.case("handlers see the exact caller selector of overloads") || {
   Test.expectEqual(seen.at(2), "describe(_,verbose)", "labeled overload")
 }
 
-suite.case("final members bypass every handler") || {
+suite.case("final members are intercepted like any other") || {
   let accounts = Accounts()
   let trail = List<String>()
   let svc = Weave.of(accounts).with(Tag("t", trail)).build
   svc.open("a", balance: 1)
   let before = trail.size
   Test.expectEqual(svc.audit(), 1, "audit still answers")
-  Test.expectEqual(trail.size, before, "final entry is not intercepted (FIN-NOT-INTERCEPTED)")
+  Test.expectEqual(trail.size, before + 2, "final entry reaches the handler (PROXY-FINAL-MEDIATED)")
 }
 
 suite.case("generic type arguments are fixed and reified at the call site") || {
