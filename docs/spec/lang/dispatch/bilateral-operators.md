@@ -102,6 +102,36 @@ of the runtime orientation.
 **BIL-RESULT-PRESERVATION.** Runtime specialization and fallback cannot
 widen the operator site's already-established result contract.
 
+### Operator-site checked result boundary
+
+The operator expression carries its own static result type `Rsite` and proof
+orientation. Each attempted exact-selector candidate has ordinary send-site
+and selected-arm facts, but those facts do not replace the **enclosing**
+operator site's result contract. If the selected candidate's result is proven
+a subtype of `Rsite`, no additional outer check is necessary. Otherwise the
+runtime checks the returned value against reified `Rsite` **before** delivery
+to the typed continuation, using the checked result boundary in
+[checked boundaries](checked-boundaries.md).
+
+A failure is structured `TypeError` with `TypeCheckSite::Result` for the
+canonical direct operator-site selector. It is not a private probe decline,
+is never converted into `unsupported()`, and never retries the opposite
+orientation. Already-proven ordinary multi-arm sends do not acquire a
+redundant result check merely because runtime selected a more-specific arm.
+
+Each orientation fixes/infer its own generic arguments `G` using its own
+selector and route binder. Once fixed within a candidate's invocation those
+arguments are preserved exactly. A declined candidate's `G` is not reused
+or transferred to another orientation.
+
+**BIL-SITE-RESULT-CHECK.** A runtime-only selected candidate lacking a proven
+result-subtype relationship to the enclosing operator-site result performs a
+checked result-membership validation before typed delivery; mismatch is an
+ordinary result `TypeError`, never an orientation decline.
+
+**BIL-CANDIDATE-G-INDEPENDENT.** Each candidate fixes its own generic binder
+once; fallback cannot borrow or re-infer a previous candidate's `G`.
+
 ## 4. Runtime orientation priority
 
 Candidate priority uses the operands' exact runtime classes in the captured
@@ -125,6 +155,22 @@ priority otherwise.
 
 **BIL-ONE-ARM-PER-ORIENTATION.** Ordinary least-arm selection occurs at
 most once per attempted orientation, not as overload backtracking.
+
+### One world for the enclosing operator
+
+After evaluating both operands exactly once and in source order, the operator
+expression captures one immutable `DispatchWorld` lease **before** priority,
+entry resolution or candidate selection. Both candidate attempts, including
+a second orientation after `unsupported()` decline, use that same world for
+all behavior-sensitive stages. A newly initiated nested ordinary send in a
+candidate body may separately capture a newer world; the enclosing operator
+frame does not switch worlds as a consequence. The next independent operator
+expression may capture the newer published world.
+
+**BIL-WORLD-PINNED.** A bilateral expression captures exactly one operator
+world after operand evaluation, and retains it across candidate priority,
+lookup, admission, selection, activation and fallback; nested independent
+sends remain ordinary live sends.
 
 ## 5. Candidate outcomes
 
