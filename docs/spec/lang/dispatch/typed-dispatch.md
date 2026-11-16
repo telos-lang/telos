@@ -615,7 +615,8 @@ No false `Arm::Result <: Site::Result` equation is introduced in the second
 case.
 
 This distinction is consumed directly by
-[typed-interception.md](typed-interception.md).
+[interception.md](interception.md) and consolidated by
+[soundness.md](soundness.md).
 
 ## Invariants
 
