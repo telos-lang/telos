@@ -28,6 +28,9 @@ closure or a dedicated accepted specification:
 - an identity/`===`-keyed collection;
 - a future formatting capability such as `Show`;
 - any narrowing of `Ord#<=>` through richer route-dependent type functions;
+- a possible future generalization of unary operator traits such as `Neg`
+  and `BitNot` to associated result types; this is not part of the accepted
+  bilateral operator contract and is not inferred from reflected operators;
 - reserving/introducing a `Seq` capability for ordered positional access.
 
 ## Current naming discrepancies

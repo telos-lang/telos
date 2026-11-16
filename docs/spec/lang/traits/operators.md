@@ -51,6 +51,21 @@ RShr<L>
 
 Direct and reflected conformances are independent.
 
+A conformance witnesses **domain coverage**, not merely the existence of a
+selector. For `L |= Add<R, Output = O>`, the effective direct route set on
+`L` must cover all statically admitted `R` operands with results assignable
+to `O`. Likewise, `R |= RAdd<L, Output = O>` requires the right-hand
+receiver's reflected route set to cover `L` and preserve `O`.
+Ordinary route-set coverage, conditional applicability, and result covariance
+establish the witness; trait conformance itself does not install a route.
+
+Executing `unsupported()` for an operand admitted by such a witness violates
+the operator trait's semantic coverage law, although the runtime still follows
+the normal private candidate-decline protocol. The checker need not prove
+arbitrary implementation bodies never violate this law, just as it does not
+prove all ordinary trait laws. Normal raised errors remain errors rather than
+operator declines.
+
 For example:
 
 ```telos
@@ -92,5 +107,7 @@ is method-family acquisition and is unrelated to the `Shr` capability.
 | OP-HETEROGENEOUS | direct binary traits name the RHS and an associated Output |
 | OP-TRAIT-DIRECT | a direct trait constrains only its direct selector |
 | OP-TRAIT-REFLECTED | a reflected trait constrains only its reflected selector |
+| OP-TRAIT-OUTPUT | the witness covers its operand domain with the associated Output |
+| OP-CONFORMANCE-TOTAL | deliberate refusal of an admitted operand violates the capability law |
 | OP-MIXED-CONCRETE | concrete mixed-type operators need no trait |
 | OP-MIXED-GENERIC | generic code selects the capability matching operand orientation |

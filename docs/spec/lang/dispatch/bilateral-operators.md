@@ -48,10 +48,10 @@ For example, addition uses `#+(_)` and `#+(from)`.
 
 The `<=>` comparison operator follows the **current**
 [ordering specification](../traits/ordering.md): its direct candidate is
-`#<=> (_)` (without the display space), and its reflected candidate is
+`#<=>(_)`, and its reflected candidate is
 `#<=>(from)`. The latter returns the ordering for the original expression.
 The VM does **not** reverse that result afterward. In particular, the older
-buildwork proposal to reuse the direct `<=>(_) ` selector with swapped arguments
+buildwork proposal to reuse the direct `<=>(_)` selector with swapped arguments
 and reverse its result is superseded by `ORD-REFLECTED-FROM`.
 
 Unary operators and the short-circuit logical forms do not gain reflected
@@ -80,8 +80,9 @@ This is checker evidence, not a new surface value or runtime dispatch key.
 A site with direct-only proof has the direct result contract, and one with
 reflected-only proof has the reflected result contract. Where both orientations
 are statically established, the direct result is the primary site contract;
-the statically known reflected output must be substitutable for that contract
-rather than silently widening the site to a union. A more precise result may
+the statically known reflected output must satisfy `OR <: OD` (with
+`OD` the direct result and `OR` the reflected result), rather than silently
+widening the site to a union. A more precise result may
 be established only by the ordinary checker contract, never by guessing which
 runtime candidate will win.
 
@@ -107,7 +108,8 @@ Candidate priority uses the operands' exact runtime classes in the captured
 [DispatchWorld](worlds.md). If the right-hand exact class is a strict
 nominal subclass of the left-hand exact class, an applicable reflected candidate
 is considered first, followed by direct. Otherwise direct is considered first,
-followed by reflected. For unrelated classes, this means direct priority.
+followed by reflected. For unrelated classes, this means direct priority. Candidate priority is
+independent of declaration source order and is part of the operator ABI.
 
 Each orientation uses its own ordinary selector entry and effective route set.
 Applicability, generic instantiation, route admission, and least admitting-arm
