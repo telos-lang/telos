@@ -668,9 +668,11 @@ Therefore callable acquisition/reflection on a proxy observes the proxy:
 Typed subclasses derive their callable contract from their own parameters
 rather than inheriting an untyped universal signature.
 
-An explicitly erased Function value is a checked boundary. The implementation
-must inspect/recover the concrete callable contract, check arguments and check
-the caller result exactly as required by [typed-dispatch.md](typed-dispatch.md).
+An explicitly erased Function value is the checked boundary specified by
+[checked-boundaries.md](checked-boundaries.md). The runtime recovers the
+concrete callable contract carried by the function value, validates arguments,
+invokes the concrete capability semantics without secondary untyped redispatch,
+and validates the caller result.
 
 - **FUNC-TYPED-SUBCLASS.** BoundMethod/Family/BoundMethodFamily activation is
   typed by their specific contracts.
