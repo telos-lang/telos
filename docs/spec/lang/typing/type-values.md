@@ -7,6 +7,9 @@ Semantic ownership: the public type-form classifiers exported by
 boundary, and the runtime-membership capability vocabulary.
 
 This specification does not define a second subtype or normalization algebra.
+Future proof obligations and known source-level representation questions are
+tracked in [Type-form migration status](migration-status.md), which is
+**non-normative**.
 The canonical type relation remains the language type system; runtime
 reflection projects that relation through
 [Runtime typing reflection](../reflection/runtime-typing.md).

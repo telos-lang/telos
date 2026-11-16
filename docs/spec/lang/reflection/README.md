@@ -16,6 +16,10 @@ authority model.
 | What structural Product/Sum descriptors exist? | [Structural reflection](../structural/reflection.md) |
 | What are selectors, routes and callable capabilities? | [Dispatch](../dispatch/README.md) |
 
+Current/future boundary decisions for reification, canonicalization and
+reflection authority are tracked in the **non-normative**
+[P3 consolidation audit](../../../implementation/spec-consolidation/p3-type-reflection-2026-11-16.md).
+
 ## Core laws
 
 - **REFL-PROJECTION.** Reflection observes semantic objects; it does not create
