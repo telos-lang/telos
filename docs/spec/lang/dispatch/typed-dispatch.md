@@ -302,10 +302,15 @@ used to search for a different implementation.
 - **DSP-ACCESS-NOT-MISS.** Existing but inaccessible behavior produces an
   access violation. It does not continue exact/rest lookup, choose another arm,
   or enter `doesNotUnderstand`.
-- **DSP-FORWARD-AUTHORITY.** A forwarding or mediation gateway preserves the
-  authority required by its specification for the eventual target access
-  check; it cannot turn an inaccessible target entry into a public one by
-  retrying lookup.
+- **DSP-CONTRACT-NOT-AUTHORITY.** A surface/call proof establishes a callable
+  contract but is not itself permission to invoke non-public target behavior.
+  Authority provenance is specified by [authority.md](authority.md).
+- **DSP-PROCEED-AUTHORITY.** A continuation may use captured creator/stub
+  authority only for its hidden original target and retained operation.
+- **DSP-FORWARD-AUTHORITY.** Explicit forwarding to a caller-supplied target
+  uses authority legitimate for that explicit target. It never borrows hidden
+  proxy-target creator authority merely because the operation contract is the
+  same.
 - **DSP-NAMED-KINDS-DISTINCT.** Getter, nullary Method, Setter and unary Method
   selectors remain distinct. A Getter read never falls back to `()`, and a
   Setter never falls back to a unary Method.
@@ -537,6 +542,7 @@ callable capabilities:
 | `Message#send(to:)` | fixed/inferred G, entry check/select, result check |
 | `DynamicMethod#invoke` | holder/receiver check, exact arm argument check, exact result check |
 | `DynamicMethod#typed` | prove holder + exact route subtype before returning Method |
+| `Behavior#acquire(MethodDescriptor)` | prove descriptor belongs to represented behavior and caller has exact implementation-acquisition authority |
 | `DynamicFamily#typed<P>` | prove runtime receiver/specified family capability fits P |
 | DynamicFamily activation | ordinary checked Dynamic send kernel |
 | native/foreign return crossing to a typed caller | reified caller-result membership check |
@@ -579,7 +585,8 @@ source declared-arm descriptor when such evidence is reified.
   declared arm and canonical map recipes; recipe identity is specified by the
   reified-type authority.
 - **CALL-DESCRIPTOR-NO-AUTHORITY.** A descriptor is observation, not permission
-  to invoke private behavior.
+  to invoke private behavior; executable acquisition is governed by
+  [authority.md](authority.md).
 - **CALL-PORTABLE-PROVEN.** Proven call-key recipes stored in artifacts are
   portable semantic recipes, not process-local runtime overlay identities.
 - **ARM-RUNTIME-OWNED.** Selected-arm evidence is created from the current
