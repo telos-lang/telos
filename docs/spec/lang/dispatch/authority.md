@@ -242,17 +242,28 @@ authority grant.
 ## 8. Delegation diagnostics
 
 Authority-bearing capabilities may intentionally cross module/package
-boundaries.
+boundaries. Passing, returning, storing or capturing such a capability is valid
+delegation once the capability was legitimately acquired; the recipient
+exercises only the immutable bounded authority already carried by the value.
 
 Tooling may diagnose suspicious delegation, especially public returns, exported
-storage or long-lived captures of capabilities containing non-public
-authority.
+storage, serialization attempts or long-lived captures of capabilities
+containing non-public authority. A security profile may promote such diagnostics
+to build errors as project policy.
 
-- **AUTH-DELEGATION-DIAGNOSTIC.** Escape diagnostics audit capability
-  delegation and may be promoted by project policy.
-- **AUTH-LINT-NOT-SAFETY.** Such diagnostics are not the safety boundary.
-  Safety comes from controlled acquisition, immutable provenance and
-  AUTH-NO-EXPAND.
+Those diagnostics do not participate in language safety or capability
+well-formedness. The semantic boundary is controlled acquisition plus immutable,
+non-expanding provenance.
+
+- **AUTH-DELEGATION-DIAGNOSTIC.** Escape diagnostics audit explicit capability
+  delegation and may be promoted by project/security policy.
+- **AUTH-DELEGATION-POSSESSION.** Legitimately delegated possession remains
+  sufficient to exercise exactly the capability's captured authority.
+- **AUTH-LINT-NOT-SAFETY.** No warning/annotation is required for semantic
+  soundness; safety comes from AUTH-ACQUIRE-CHECKED,
+  AUTH-PROVENANCE-IMMUTABLE and AUTH-NO-EXPAND.
+- **AUTH-DIAGNOSTIC-NO-SEMANTICS.** Enabling or disabling delegation diagnostics
+  never changes program dispatch, subtype or authority semantics.
 
 ## Invariants
 
@@ -270,4 +281,6 @@ authority.
 | AUTH-FORWARD-EXPLICIT-TARGET | explicit redirect does not borrow hidden-target authority |
 | AUTH-NO-CONFUSED-DEPUTY | mediation cannot spend creator authority on arbitrary targets |
 | AUTH-REFLECTION-NO-TOKEN | reflection cannot extract authority provenance |
+| AUTH-DELEGATION-POSSESSION | legitimate delegation preserves bounded capability authority |
 | AUTH-LINT-NOT-SAFETY | delegation diagnostics are policy, not the semantic safety boundary |
+| AUTH-DIAGNOSTIC-NO-SEMANTICS | diagnostic policy never changes authority semantics |
