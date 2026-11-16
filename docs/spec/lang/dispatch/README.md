@@ -23,6 +23,7 @@ The suite deliberately separates five questions that previous drafts mixed:
 | [selectors.md](selectors.md) | exact selector identity, selector patterns and symbolic rest declaration routes |
 | [surfaces.md](surfaces.md) | structural protocol rows, viewer-relative behavioral surfaces, the reserved root base and row subtyping |
 | [route-sets.md](route-sets.md) | route-set formation, inheritance, coherence, generic instantiation, static coverage and runtime least-arm selection |
+| [bilateral-operators.md](bilateral-operators.md) | operator-expression candidate orchestration, orientation priority and site result preservation |
 | [typed-dispatch.md](typed-dispatch.md) | call-site evidence, proven sends, Message and fixed generic state |
 | [checked-boundaries.md](checked-boundaries.md) | closed catalogue of Dynamic/erased/native transitions and their runtime checks |
 | [typed-callables.md](typed-callables.md) | executable callable capability typing: Method, Family, MethodFamily, DynamicMethod and static acquisition refinement |
