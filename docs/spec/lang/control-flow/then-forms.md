@@ -1,7 +1,8 @@
 # Brace-less `then` forms
 
-Status: ratified on 2026-11-15. Replaces the contextual `in` body forms of
-`let`, `if`, `while`, and `for` with one keyword, `then`.
+Status: **authoritative for Telos NEXT**, ratified and implemented 2026-11-15; promoted 2026-11-16.
+
+Semantic ownership: brace-less control-flow/body expressions for `let`, `if`, `if let`, `while`, `while let`, and `for`; the `then` separator; binding-position reservation of `then` and `in`; and brace-block versus record-literal disambiguation.
 
 ## Forms
 
@@ -53,7 +54,7 @@ the same conditional and needs no separate production.
 - `packages/universe/src/bool.telos`: `ifTrue(_ then: Dynamic)` renamed the
   parameter to `thenValue`. The argument label `_` is unchanged.
 
-## Tests
+## Implementation correspondence (non-normative)
 
 - Parser: `telos-ast/tests/parser.rs`, `bare_brace_block_*`, `let_then_*`,
   `if_then_else_*`, `if_let_then_else_*`, `loop_then_forms_*`,

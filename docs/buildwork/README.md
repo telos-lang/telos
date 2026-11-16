@@ -7,8 +7,16 @@ current language contract.
 - `ratified/` holds decisions settled within the future proposal.
 - `probes/` holds experiments and open hypotheses. It decides nothing.
 
-**Current authority.** The canonical specifications under `docs/specs` continue to define current Telos semantics. Buildwork does not override them. When a
-proposal decision is adopted, it must be recorded in the specification that owns that language area. Implementation may follow that adoption separately.
+**Current authority.** Accepted Telos semantics live under [`docs/spec/`](../spec/README.md). Buildwork does not override them. `docs/specs/` is a legacy migration corpus and is only a fallback for domains that do not yet have a promoted owner. When a proposal decision is adopted, its normative owner must be recorded under `docs/spec/`; implementation may follow that adoption separately.
+
+
+## Promoted current specifications
+
+Once a buildwork decision is adopted, the `docs/spec/` owner is the
+normative source and the buildwork copy should not be treated as parallel
+authority. Current promoted owners include the typed-dispatch suite, callable
+specifications, the class tower, final members, the three bottom intrinsics,
+and [the `then` control-flow forms](../spec/lang/control-flow/then-forms.md).
 
 ## Proposed principles
 
@@ -44,10 +52,10 @@ proposal decision is adopted, it must be recorded in the specification that owns
 | [ratified/descriptor-canonicalization.md](ratified/descriptor-canonicalization.md) | L0/L6 support  | canonical descriptors, intersection normalization, alpha-normalized binders, singleton admission, semantic fingerprints                                            |
 | [ratified/reflection.md](ratified/reflection.md)                                   | L6             | descriptor `data` types, typed `Behavior`                                                                                                                          |
 | [ratified/reflection-authority.md](ratified/reflection-authority.md)               | L5/L6 support  | observation authority, private structural reflection, capability provenance and delegation, cache non-authority                                                    |
-| [ratified/selectors.md](ratified/selectors.md)                                     | L1             | `Selector`, `SelectorPattern` as `data`                                                                                                                            |
-| [ratified/surfaces.md](ratified/surfaces.md)                                       | L0, L2, L3     | `Kind::SelectorRow`, `CallShape`, protocols, `T::Surface`, `Responds`/`Understands`/`Accepts`, call keys, the alias library, send typing                           |
-| [ratified/typed-dispatch.md](ratified/typed-dispatch.md)                           | L4             | send kinds, override variance, send sites, `Message<A, R>`, `perform`, typed dNU, boundary checks                                                                  |
-| [ratified/typed-interception.md](ratified/typed-interception.md)                   | L4, L5         | `Invocation`, `Proceed`, `Intercept`, `TransformSend`, proxies, capabilities, `forward`                                                                            |
+| [../spec/lang/dispatch/selectors.md](../spec/lang/dispatch/selectors.md)                                     | L1             | `Selector`, `SelectorPattern` as `data`                                                                                                                            |
+| [../spec/lang/dispatch/surfaces.md](../spec/lang/dispatch/surfaces.md)                                       | L0, L2, L3     | `Kind::SelectorRow`, `CallShape`, protocols, `T::Surface`, `Responds`/`Understands`/`Accepts`, call keys, the alias library, send typing                           |
+| [../spec/lang/dispatch/typed-dispatch.md](../spec/lang/dispatch/typed-dispatch.md)                           | L4             | send kinds, override variance, send sites, `Message<A, R>`, `perform`, typed dNU, boundary checks                                                                  |
+| [../spec/lang/dispatch/typed-interception.md](../spec/lang/dispatch/typed-interception.md)                   | L4, L5         | `Invocation`, `Proceed`, `Intercept`, `TransformSend`, proxies, capabilities, `forward`                                                                            |
 | [../spec/lang/dispatch/typed-callables.md](../spec/lang/dispatch/typed-callables.md)                                       | L5             | the family matrix (virtual/exact × bound/unbound), what is static, devirtualization, activation, authority                                                         |
 | [../spec/lang/dispatch/typed-callables.md](../spec/lang/dispatch/typed-callables.md)                                         | L6             | exact-arm `Method<H, Sel, F>` / `BoundMethod<H, Sel, F>`, `DynamicMethod`, `MethodTable`, typed attributes                                                         |
 | [../spec/lang/objects/final-members.md](../spec/lang/objects/final-members.md)                             | —              | the `final` modifier, compiler-owned `final intrinsic` members, `intrinsic native`                                                                                 |
@@ -62,7 +70,7 @@ proposal decision is adopted, it must be recorded in the specification that owns
 | [ratified/recognized-products.md](ratified/recognized-products.md)                 | —              | `Tuple`, `Record` and `Pack` as recognized `data`, canonical record order                                                                                          |
 | [ratified/core-traits.md](ratified/core-traits.md)                                 | —              | naming rules, `Eq`, `Hash`, `PartialOrd`, `Ord`, `Enum`, operator traits, `Iter`, `Iterate`, keyed collection bounds, generic witnesses, reflected operator typing |
 | [ratified/type-forms.md](ratified/type-forms.md)                                   | —              | type forms as `intrinsic type`, `Never`, `Meta<C>`, `TestOf`, `Narrow`                                                                                             |
-| [ratified/route-sets.md](ratified/route-sets.md)                                   | L3, L4         | type overloading: route sets, runtime arm selection, well-formedness, inheritance, coherence, `Applies`, arm-level methods and reflection, `From`                  |
+| [../spec/lang/dispatch/route-sets.md](../spec/lang/dispatch/route-sets.md)                                   | L3, L4         | type overloading: route sets, runtime arm selection, well-formedness, inheritance, coherence, `Applies`, arm-level methods and reflection, `From`                  |
 | [proto/proto.md](proto/proto.md)                                                   | L8             | immutable `Proto`, live `Live`, delegation, checked mutation, authority split, runtime model                                                                       |
 
 ## Proposed implementation order
@@ -82,7 +90,7 @@ proposal decision is adopted, it must be recorded in the specification that owns
 6. **Surfaces:** `Accepts`, call keys and protocols.
 7. **Typed dispatch:** override variance, `Message<A, R>`, boundary checks, typed `perform`, then route sets, including reflective fixed-G/Dynamic resolution
    and ROUTE-DIAG diagnostics. `From` does not land until route selection agreement and its effect/termination contract are enforceable
-   ([route-sets.md](ratified/route-sets.md#implementation)).
+   ([route-sets.md](../spec/lang/dispatch/route-sets.md#implementation)).
 8. **Families:** typed references and activation, then snapshots with captured authority provenance and explicit delegation auditing.
 9. **Interception:** `Invocation`, proxies, `forward` and capabilities.
 10. **`proto`:** closure labels, class synthesis, `Proto`, then `Live`. Gate

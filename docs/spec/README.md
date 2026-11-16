@@ -1,0 +1,73 @@
+# Telos specifications
+
+Status: **authoritative root for Telos NEXT**, established 2026-11-16.
+
+`docs/spec/` is the home of accepted, normative Telos specifications. New
+semantic authority lands here. A document elsewhere may be design history,
+implementation evidence, a migration source, or a fallback for a domain that
+has not yet been promoted, but it does not override an owner under
+`docs/spec/`.
+
+## Authority and precedence
+
+When documents overlap, apply these rules in order:
+
+1. A `docs/spec/` document that explicitly owns a semantic concept governs
+   that concept.
+2. `docs/specs/` is the legacy specification corpus during migration. A
+   legacy page may remain the current fallback only where no `docs/spec/`
+   owner has been established for that semantic domain.
+3. `docs/buildwork/` contains proposals, decision history, probes, and design
+   work. A buildwork decision becomes current language authority only when it is
+   adopted into `docs/spec/`.
+4. Implementation plans, checkpoints, tests, and source code are evidence about
+   implementation status; they do not silently redefine an accepted
+   specification.
+5. Where implementation and an accepted specification disagree, record the
+   discrepancy explicitly rather than creating a second normative owner.
+
+A promoted specification supersedes conflicting legacy text for its owned
+domain even when old links remain during migration.
+
+## Current accepted areas
+
+| Area | Canonical location |
+|---|---|
+| Callable syntax and callable values | [lang/callables/](lang/callables/INDEX.md) |
+| Dispatch, route sets, surfaces, callable capabilities, interception | [lang/dispatch/](lang/dispatch/README.md) |
+| Object/value/class semantics | [lang/objects/](lang/objects/) |
+| Bottom-producing intrinsics | [lang/intrinsics/](lang/intrinsics/) |
+| `then` control-flow forms | [lang/control-flow/then-forms.md](lang/control-flow/then-forms.md) |
+| Collections and collection literals | [lang/collection/](lang/collection/) |
+| Numeric language specifications already promoted | [lang/numeric/](lang/numeric/) |
+| Portable compiler artifacts | [compiler/telosc.md](compiler/telosc.md) |
+| Toolchain | [toolchain/](toolchain/README.md) |
+| Telosdoc | [telosdoc/](telosdoc/README.md) |
+
+This table is an index, not an exhaustive ownership registry. Individual
+specification pages state their semantic ownership.
+
+## Legacy migration
+
+`docs/specs/` still contains substantial current material for domains not yet
+promoted, including typing/type algebra, static evaluation, structural
+products/sums, generic constraints, I/O, text, numerics, randomness, and VM
+semantics. Those pages remain migration inputs and fallback owners only until a
+corresponding accepted owner is established here.
+
+Do not add new normative documents to `docs/specs/`. When a legacy domain is
+resolved sufficiently to become authoritative:
+
+1. move or rewrite its semantic owner under `docs/spec/`;
+2. remove proposal-only claims that are not part of the accepted contract;
+3. update cross-references to the new owner;
+4. replace unavoidable legacy entry points with a short non-normative redirect;
+5. remove obsolete buildwork copies when no unresolved proposal residue remains.
+
+## Promotion standard
+
+A buildwork page should not be promoted merely because it says “ratified”.
+Promotion requires a settled semantic contract. When implementation is used as
+evidence for promotion, the accepted text must describe the behavior actually
+supported rather than preserve superseded migration sketches or unimplemented
+claims.
