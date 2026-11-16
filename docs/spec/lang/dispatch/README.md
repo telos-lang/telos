@@ -52,12 +52,19 @@ dispatch or subtype relation.
 
 The following decisions are closed in this specification revision.
 
-### Reserved root operations
+### Reserved and sealed root operations
 
 The routed universal operations declared by `Any` form one closed
 selector-reserved base. A proxy answers them on the proxy value itself and
 never synthesizes target-forwarding stubs for them. `Object#name` is not in
 that base and is not reserved.
+
+Reservedness controls proxy/forward synthesis. A smaller **ROOT-SEALED** subset
+has stronger compiler-defined semantics that user declarations cannot replace:
+`class`, typed `send(_, with)`, `respondsTo(_)` and `methodFor(_)`.
+`respondsTo` is the single operational selector query and follows ordinary
+exact-then-rest resolution; the former `understands(_)` root query is removed.
+Exact-entry-only inspection belongs to surface/reflection lookup.
 
 The root base is specified in [surfaces.md](surfaces.md). `is` and `===`
 are compiler-owned operations with no ordinary surface entry and therefore
@@ -70,7 +77,7 @@ Inheritance decides shadowing and coexistence from parameter-domain relations.
 There is no `overload` keyword and no semantic intent marker. Tooling may
 lint surprising coexistence, but a lint is not part of route formation.
 
-### `final` limits replacement, not mediation
+### `final` limits replacement, not mediation; `const` is metadata
 
 `final` prevents inheritance or conformance replacement according to the
 ordinary member rules. It does not bypass an interceptor, transformer,
@@ -82,6 +89,11 @@ escape hatch from finality.
 Finality may be reflected as declaration metadata. It is not part of protocol
 row identity, does not change `Intercepted<S>`, and is not a surface-mapping
 exception.
+
+`const` is likewise arm implementation/static-evaluation metadata rather than
+a behavioral surface obligation. It does not participate in route/surface
+subtyping, coverage or mapping. A static-evaluation site proves const
+eligibility separately for the implementation path it executes.
 
 ### Explicit promised surface
 
@@ -98,12 +110,37 @@ A Universe declaration never spells `T::Surface` to determine this promise.
 If `S` is inferred, inference happens at the creating call site under that
 call site's viewer.
 
+### Explicit surface terminology
+
+Surface operators distinguish already-formed protocol rows from
+behavior-bearing types. `...Surface` aliases consume a `Protocol`
+directly, while `...Of` aliases first project `T::Surface`. In particular
+transforming proxies expose `TransformedSurface<S,FA,FR>`; `S` is already
+the promised protocol and is never implicitly re-projected.
+
+### Declared, selected and mapped arms
+
+`ArmOf<S>` is canonical compiler-derived evidence for one instantiated
+declared arm contract. `Intercepted<S>` refines it with the fact that the
+runtime route kernel actually selected that arm. Uniform surface mapping
+retains compiler-owned source-arm provenance; mapped provenance is derivation
+evidence and is not reconstructed from transparent structural equality.
+
 ### Uniform transformations; no `Rekey`
 
 A transforming proxy exposes a surface derived from a source surface by two
 uniform type maps: one over each argument slot and one over each result.
-Corresponding arms exist by construction. There is no `Rekey` type operator
-and no search for a matching arm in an arbitrary unrelated target surface.
+Corresponding arms exist by construction and the mapping derivation retains
+their source provenance. Runtime route selection occurs on the mapped exposed
+surface; source declared-arm evidence is then obtained from that retained
+correspondence. There is no `Rekey` type operator and no search for a matching
+arm in an arbitrary unrelated target surface.
+
+### Generated entry trampolines and logical arms
+
+A generated proxy has one physical entry trampoline per routable entry, but one
+logical generated arm per exposed route arm. Method/reflection identity belongs
+to those logical arms; the shared physical trampoline has no Method identity.
 
 ### One typed reflective send
 
@@ -139,6 +176,11 @@ The following invariants apply across the suite.
 - **DSP-G-PRESERVED.** Once route generic arguments `G` are fixed, no adjacent
   dispatch feature silently re-infers them.
 - **DSP-ROUTE-ADMITTED.** Runtime route selection sees only admitted route sets.
+- **DSP-ARM-LAYERS.** Declared-arm evidence, selected-arm evidence and mapped
+  source provenance are distinct compiler-derived facts and are never forged by
+  structural row equality.
+- **DSP-GENERATED-ARMS.** Physical generated entry trampolines have no Method
+  identity; logical generated arms carry callable/reflection identity.
 - **DSP-STATIC-RUNTIME-AGREE.** Static coverage and runtime selection are two
   views of the same admitted route relation.
 - **DSP-DYNAMIC-CHECKED.** Every untyped-to-typed transition performs the exact
@@ -164,7 +206,9 @@ authority:
 - `Rekey<C, T>`, `ROUTE-REKEY` and `SURF-MAP-REKEY`;
 - arbitrary transforming proxies whose exposed surface is unrelated to the
   source by the declared uniform maps;
-- an untyped `Any#send` gateway.
+- an untyped `Any#send` gateway;
+- the duplicate root query `understands(_)`; `respondsTo(_)` owns
+  exact-then-rest selector resolution.
 
 Historical files may still contain these terms until migration cleanup is
 complete. They have no normative force.
