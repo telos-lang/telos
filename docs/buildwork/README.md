@@ -111,6 +111,10 @@ The former core-trait buildwork has been split into authoritative
 The former core-error catalog has likewise moved to
 [diagnostic specifications](../spec/lang/diagnostic/README.md), with future
 error-family migration retained under that directory.
+The former reflected/bilateral operator proposals have likewise been retired
+in favor of the [bilateral orchestration owner](../spec/lang/dispatch/bilateral-operators.md),
+with the [rule migration audit](../implementation/spec-consolidation/bilateral-operators-2026-11-16.md)
+retained as non-normative evidence.
 
 ## Proposal decision log
 

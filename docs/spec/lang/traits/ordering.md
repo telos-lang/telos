@@ -57,9 +57,11 @@ bilateral operator send. Its reflected candidate is `<=>(from:)`.
 There is no `compare(_)` alias in the operator protocol. A method named
 `compare` is an unrelated ordinary member.
 
-The bilateral selection, reflected-candidate and result-check rules are owned
-by [Typed dispatch](../dispatch/typed-dispatch.md) and
-[Route sets](../dispatch/route-sets.md).
+Bilateral candidate ordering and reflected-site result preservation are owned
+by [Bilateral operator orchestration](../dispatch/bilateral-operators.md).
+General route admission and checked-call behavior remain with
+[Route sets](../dispatch/route-sets.md) and
+[Typed dispatch](../dispatch/typed-dispatch.md).
 
 ## Surface law
 

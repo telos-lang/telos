@@ -87,14 +87,25 @@ Inspected at `next` on 2026-11-16:
 
 ## Deletion and closure gate
 
-The complete 115-page `docs/spec/` reference scan at the initial checkpoint
-and the 17-page `docs/buildwork/ratified/` check found no live Markdown links
-targeting this operator pair. Historical implementation files may still
-contain old references, which require preservation as history rather than
-automatic rewriting.
+**Specification consolidation: closed; implementation certification: open.**
 
-The current/future split, normative ownership and retained unary future
-delta are accounted for. **Do not declare safe deletion** until the remaining
-live buildwork/index/cross-corpus link search and the two implementation
-questions above have been dispositioned. Old proposal text remains
-non-normative meanwhile. No implementation test pass is asserted.
+- G1/G2: every surviving rule ID from both proposals has the single owner
+  listed above; the optional future unary-output idea is explicitly
+  non-normative in trait migration status.
+- G3: the current semantic registry, compiler lowering, VM probe path and
+  focused semantic fixtures were inspected on `next`. No tests were executed
+  for this documentation-only change; the two implementation discrepancies
+  above remain tracked.
+- G4/G8: no unique active rule remains in the old operator proposals;
+  both old files were deleted rather than retained as competing authorities.
+- G5/G6: the original `docs/spec/` scan, all 119 `docs/buildwork/` pages,
+  and all 63 `docs/specs/` pages were searched for direct Markdown links
+  to the old pair. The one live dispatch-reflection handoff link was updated.
+  Historical implementation references may retain old filenames as evidence.
+- G7: future unary `Output` generalization has a dedicated non-normative
+  owner. The old comparison reversal is superseded, not silently copied.
+- G9/G10: the deletion and reference rewrites were committed to `next`,
+  with no Telos runtime/compiler source edits and no semantic redesign.
+
+Open compiler certification tasks are recorded above and **are not** a
+reason to restore either removed proposal file.

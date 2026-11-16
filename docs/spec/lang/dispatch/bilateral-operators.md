@@ -169,19 +169,20 @@ does not implicitly reconstruct bilateral evaluation.
 **BIL-OPT-EQUIVALENT.** Lowering may bypass orchestration only when all
 observable bilateral semantics are preserved.
 
-## 7. Legacy proposal disposition
+## 7. Retired proposals and implementation lag
 
-The former buildwork documents
-`docs/buildwork/ratified/operators.md` and
-`docs/buildwork/ratified/reflected-operators.md` are **non-normative migration
-corpora** while rule-by-rule reconciliation and inbound-link cleanup continue.
-Their operator-trait declarations are owned by
-[operator capabilities](../traits/operators.md); `unsupported()` and
-ordinary route selection remain with their dedicated owners.
+The former `docs/buildwork/ratified/operators.md` and
+`docs/buildwork/ratified/reflected-operators.md` have been retired after
+their accepted semantic rules were assigned to the normative owners linked
+above. An auditable, **non-normative**
+[migration matrix](../../../implementation/spec-consolidation/bilateral-operators-2026-11-16.md)
+records the individual rule disposition and historical comparison conflict.
 
-In particular, the legacy comparison model using a swapped same-selector
-call plus reversal conflicts with the accepted
-[ordering owner](../traits/ordering.md) and is **not** promoted here.
-Any remaining unique future proposal must be isolated explicitly before
-the old buildwork files can be deleted. This page introduces no change to
-current implementation claims and does not certify a compiler/VM migration.
+The old same-selector/reversed-result `<=>` proposal conflicts with the
+accepted [ordering owner](../traits/ordering.md) and is superseded.
+The still-relevant possible unary-trait associated-`Output` generalization
+is preserved in [trait migration status](../traits/migration-status.md).
+No old proposal document remains a parallel normative authority.
+
+Source-level discrepancies noted in the migration audit are implementation
+certification work, not permission to weaken this accepted specification.

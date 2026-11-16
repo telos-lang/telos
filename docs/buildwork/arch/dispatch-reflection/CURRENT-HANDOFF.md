@@ -75,7 +75,7 @@ Use these accepted owners for semantics; the proposal packet here is sequencing/
 - [`docs/buildwork/ratified/route-sets.md`](../../ratified/route-sets.md) — route-set formation and selection.
 - [`docs/buildwork/ratified/reified-types.md`](../../ratified/reified-types.md) and [`docs/specs/typing/runtime-reflection.md`](../../../specs/typing/runtime-reflection.md) — type reification and runtime reflection.
 - [`docs/buildwork/ratified/reflection.md`](../../ratified/reflection.md) and [`docs/specs/callables/reflection.md`](../../../specs/callables/reflection.md) — reflection ownership and callable reflection.
-- [`docs/buildwork/ratified/operators.md`](../../ratified/operators.md), [`docs/buildwork/ratified/core-traits.md`](../../ratified/core-traits.md), and [`docs/specs/source-declarations.md`](../../../specs/source-declarations.md) — operators, traits, and declaration syntax/modifiers.
+- [`docs/spec/lang/dispatch/bilateral-operators.md`](../../../spec/lang/dispatch/bilateral-operators.md), [`docs/spec/lang/traits/operators.md`](../../../spec/lang/traits/operators.md), and [`docs/specs/source-declarations.md`](../../../specs/source-declarations.md) — operators, traits, and declaration syntax/modifiers.
 - [`docs/specs/universe.md`](../../../specs/universe.md) — canonical Universe ownership and source paths.
 
 ## Next boundary
