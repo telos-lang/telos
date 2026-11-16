@@ -2,7 +2,7 @@
 
 > **Status:** Draft normative specification  
 > **Semantic ownership:** argument shape, argument evaluation and contribution, positional and labeled lanes, `*` / `**` / `***` expansion, complete argument products, parameter shape, rest capture, shape acceptance, and structural argument binding.  
-> **Related specifications:** [Selectors](selectors.md), [Dispatch](specs/callables/dispatch.md), [Callable Values and Function](callable-values.md), [Families](families.md).
+> **Related specifications:** [Selectors](../dispatch/selectors.md), [Typed Dispatch](../dispatch/typed-dispatch.md), [Callable Values and Function](callable-values.md), [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
 An invocation in Telos does not supply an unstructured list of values. It supplies an **argument shape**: an ordered positional lane together with an ordered labeled lane.
 
@@ -20,7 +20,7 @@ parameter shape
 
 Selector identity depends on the structural shape of a send, while parameter binding determines whether and how a selected callable accepts the resulting values. Runtime argument values and their types do not participate in selector identity or structural parameter matching.
 
-This specification defines call-shape construction and parameter-shape acceptance. Selector identity belongs to [Selectors](selectors.md); behavioral lookup belongs to [Dispatch](specs/callables/dispatch.md); the common first-class callable protocol belongs to [Callable Values and Function](callable-values.md).
+This specification defines call-shape construction and parameter-shape acceptance. Selector identity belongs to [Selectors](../dispatch/selectors.md); behavioral lookup belongs to [Typed Dispatch](../dispatch/typed-dispatch.md); the common first-class callable protocol belongs to [Callable Values and Function](callable-values.md).
 
 ## Argument shape
 
@@ -64,7 +64,7 @@ The corresponding Method selector is structurally:
 target(_,_,to,duration)
 ```
 
-because positional count and ordered labels contribute to selector identity as defined by [Selectors](selectors.md).
+because positional count and ordered labels contribute to selector identity as defined by [Selectors](../dispatch/selectors.md).
 
 ### Positional arguments
 
@@ -134,7 +134,7 @@ precede all labeled arguments.
 
 ## Evaluation order and lane organization
 
-Argument expressions are evaluated under `DSP-EVALUATION-ORDER`: an explicit receiver is evaluated first, then each operand expression exactly once in source order, before behavioral activation.
+For an explicit receiver operation, the receiver expression is evaluated first. Each operand expression is then evaluated exactly once in source order before behavioral activation.
 
 Lane organization does not change this evaluation order.
 
@@ -688,7 +688,7 @@ Invalid rest declarations are rejected rather than normalized into a different p
 
 Rest parameter shape does not itself define hierarchy lookup order.
 
-Ordinary dispatch first performs full exact-selector lookup and only then considers compatible rest-capable Methods under `DSP-EXACT-BEFORE-REST`.
+Ordinary dispatch first performs full exact-selector lookup and only then considers compatible rest-capable Methods under `SEL-EXACT-FIRST`.
 
 Once rest lookup considers a candidate, this specification's structural acceptance rules determine whether its parameter shape accepts the incoming argument shape.
 
@@ -824,7 +824,7 @@ The assigned value is not appended to the ordinary positional lane.
 
 This distinction must survive dynamic forwarding and rest/pack transport. A SubscriptSet with a labeled structural slot does not become an impossible structural sequence in which an extra positional argument follows that label.
 
-Family setter APIs are specified in [Families](families.md).
+Family setter APIs are specified in [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
 ## Shape forwarding
 
@@ -964,3 +964,29 @@ Such failures occur before target behavioral activation.
   exactly once in source evaluation order.
 - **ARG-SHAPE-BEFORE-BEHAVIOR** — duplicate/shape construction failure occurs before
   target behavioral activation.
+
+
+## Assignment and assembled-call semantics
+
+Named and subscript assignment preserve source evaluation order:
+
+```text
+receiver().name = rhs()
+=> receiver(), rhs(), setter activation
+
+receiver()[row(), column(), debug: mode()] = rhs()
+=> receiver(), row(), column(), mode(), rhs(), subscript-set activation
+```
+
+After successful Setter or SubscriptSet activation, assignment syntax evaluates
+to `Unit` regardless of the selected callable's own result contract. Abnormal
+control transfer from the setter propagates instead.
+
+- **ARG-EVALUATION-ORDER.** An explicit receiver is evaluated first and every
+  operand expression exactly once in source order before activation.
+- **ARG-ASSIGNMENT-UNIT.** Successful named/subscript assignment syntax
+  evaluates to `Unit`.
+- **ARG-ASSEMBLED-EQUIVALENCE.** A call shape assembled through `*`, `**`
+  or `***` follows the same selector, access, route, activation and miss
+  semantics as an equivalent statically written shape after shape construction
+  succeeds.

@@ -48,16 +48,16 @@ proposal decision is adopted, it must be recorded in the specification that owns
 | [ratified/surfaces.md](ratified/surfaces.md)                                       | L0, L2, L3     | `Kind::SelectorRow`, `CallShape`, protocols, `T::Surface`, `Responds`/`Understands`/`Accepts`, call keys, the alias library, send typing                           |
 | [ratified/typed-dispatch.md](ratified/typed-dispatch.md)                           | L4             | send kinds, override variance, send sites, `Message<A, R>`, `perform`, typed dNU, boundary checks                                                                  |
 | [ratified/typed-interception.md](ratified/typed-interception.md)                   | L4, L5         | `Invocation`, `Proceed`, `Intercept`, `TransformSend`, proxies, capabilities, `forward`                                                                            |
-| [ratified/families.md](ratified/families.md)                                       | L5             | the family matrix (virtual/exact × bound/unbound), what is static, devirtualization, activation, authority                                                         |
-| [ratified/methods.md](ratified/methods.md)                                         | L6             | exact-arm `Method<H, Sel, F>` / `BoundMethod<H, Sel, F>`, `DynamicMethod`, `MethodTable`, typed attributes                                                         |
-| [ratified/final-members.md](ratified/final-members.md)                             | —              | the `final` modifier, compiler-owned `final intrinsic` members, `intrinsic native`                                                                                 |
+| [../spec/lang/dispatch/typed-callables.md](../spec/lang/dispatch/typed-callables.md)                                       | L5             | the family matrix (virtual/exact × bound/unbound), what is static, devirtualization, activation, authority                                                         |
+| [../spec/lang/dispatch/typed-callables.md](../spec/lang/dispatch/typed-callables.md)                                         | L6             | exact-arm `Method<H, Sel, F>` / `BoundMethod<H, Sel, F>`, `DynamicMethod`, `MethodTable`, typed attributes                                                         |
+| [../spec/lang/objects/final-members.md](../spec/lang/objects/final-members.md)                             | —              | the `final` modifier, compiler-owned `final intrinsic` members, `intrinsic native`                                                                                 |
 | [ratified/conversions.md](ratified/conversions.md)                                 | —              | the `as` expression, `From<S>`, compiler-owned adoption, Symbol to `Selector` and `SelectorPattern`                                                                |
 | [ratified/errors.md](ratified/errors.md)                                           | L7             | `trait Error`, `AnyError`, `data` errors, catching, `Result`, core error types                                                                                     |
 | [ratified/core-errors.md](ratified/core-errors.md)                                 | L7             | conversion rules, the full universe error catalog, VM `RuntimeError` mapping, migration map, operator decline                                                      |
 | [ratified/ellipsis.md](ratified/ellipsis.md)                                       | —              | `Ellipsis` as nullary `data`, the expression `...`                                                                                                                 |
 | [ratified/reflection-metadata.md](ratified/reflection-metadata.md)                 | L6             | module, package and project metadata as `data`, which reflection types stay live classes, `Attribute` as a trait                                                   |
 | [ratified/closure-labels.md](ratified/closure-labels.md)                           | —              | labeled closure parameters                                                                                                                                         |
-| [ratified/class-tower.md](ratified/class-tower.md)                                 | —              | `Any`, `Object`, `Value`, `Data` and `SumData`, what `===` means per stratum, kernel placement                                                                     |
+| [../spec/lang/objects/class-tower.md](../spec/lang/objects/class-tower.md)                                 | —              | `Any`, `Object`, `Value`, `Data` and `SumData`, what `===` means per stratum, kernel placement                                                                     |
 | [ratified/sums-and-variants.md](ratified/sums-and-variants.md)                     | —              | `Product` and `Sum` as compiler-derived traits, `SumData`, the `Variant` descriptor, variant classes and vocabulary                                                |
 | [ratified/recognized-products.md](ratified/recognized-products.md)                 | —              | `Tuple`, `Record` and `Pack` as recognized `data`, canonical record order                                                                                          |
 | [ratified/core-traits.md](ratified/core-traits.md)                                 | —              | naming rules, `Eq`, `Hash`, `PartialOrd`, `Ord`, `Enum`, operator traits, `Iter`, `Iterate`, keyed collection bounds, generic witnesses, reflected operator typing |
@@ -322,11 +322,11 @@ These decisions record agreement within the future proposal. They do not amend t
 - **Thread safety of live mutation.** Only fiber atomicity is assumed.
 - **Closure `**rest` and `***rest`**, which typed function decorators need (probe US-1).
 - **Class tower.** Immutable collection classes, value-level `name` placement, functional update and default inheritability.
-  See [class-tower.md](ratified/class-tower.md#open).
+  See [class-tower.md](../spec/lang/objects/class-tower.md#open).
 - **Core traits.** Inferred `Dynamic` keys, `RangeMap`'s bound, key types for
   `Map.from` and `Module#metadata`, and a streaming `Hasher`. See [core-traits.md](ratified/core-traits.md#open).
 - **`final intrinsic`.** Removing `ImplementationKind::Intrinsic`, enumerating the sacred selector set, and `>>` through attenuating proxies.
-  See [final-members.md](ratified/final-members.md#open).
+  See [final-members.md](../spec/lang/objects/final-members.md#open).
 - **Conversions.** Open-world algebraic realization remains open. Direct
   `X.from(a)` uses ordinary route-set selection under BW-143; package-level ownership coherence is already ROUTE-ORPHAN/CONV-ORPHAN.
   See [conversions.md](ratified/conversions.md#open).

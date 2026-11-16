@@ -1,7 +1,7 @@
 # Sums and variants
 
 Status: ratified within the future proposal, revised 2026-11-07. Extends
-[class-tower.md](class-tower.md). Proposes related changes to
+[class-tower.md](../../spec/lang/objects/class-tower.md). Proposes related changes to
 [reified-types.md](reified-types.md), [selectors.md](selectors.md),
 [surfaces.md](surfaces.md) and TDR-0080 §13 if adopted.
 

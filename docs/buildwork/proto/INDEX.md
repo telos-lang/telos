@@ -105,7 +105,7 @@ Builds on [surfaces.md](../ratified/surfaces.md),
 [reflection.md](../ratified/reflection.md),
 [families.md](../ratified/families.md),
 [methods.md](../ratified/methods.md),
-[final-members.md](../ratified/final-members.md) and
+[final-members.md](../../spec/lang/objects/final-members.md) and
 [closure-labels.md](../ratified/closure-labels.md).
 
 Not read while writing this set: probes `05`, `07`, `11`, `12` and `CS-06`, the record

@@ -1,63 +1,57 @@
 # Callables
 
-This directory contains the normative specification of Telos's callable model.
+Status: **authoritative index for Telos NEXT**, revised 2026-11-16.
 
-Each semantic fact has one primary owner. Other callable documents should reference that owner rather than restating the same rule in slightly different language.
+This directory owns source-level callable construction and execution-context
+semantics that are not themselves dispatch/type-system authorities.
 
-The specifications describe observable language semantics. VM stack layout, bytecodes, native ABI, cache structure, and implementation migration guidance belong outside this directory.
+The dispatch/type layer lives in
+[`../dispatch/`](../dispatch/README.md). In particular, selector identity,
+route sets, structural surfaces, Method/Family types, reflective callable
+capabilities, Messages and interception are no longer duplicated here.
 
 ## Reading map
 
 | Question | Canonical document |
-| --- | --- |
-| What is a selector and what makes two selectors identical? | [Selectors](selectors.md) |
+|---|---|
+| What is a selector? | [Dispatch / Selectors](../dispatch/selectors.md) |
 | What argument shape does a call supply? What do `*`, `**`, and `***` mean? | [Arguments and Parameters](arguments.md) |
-| How is a message resolved and dispatched? | [Dispatch](specs/callables/dispatch.md) |
-| What does applying a value mean? What is `Function`? | [Callable Values and Function](callable-values.md) |
-| What is one exact reified behavior? | [Methods](methods.md) |
-| What is a top-level `fn`, and how are module functions held and called? | [Module Functions](functions.md) |
-| What is an exact Method paired with a receiver? | [Bound Methods](bound-methods.md) |
+| How are route sets formed and selected? | [Dispatch / Route Sets](../dispatch/route-sets.md) |
+| How are typed and Dynamic sends checked? | [Dispatch / Typed Dispatch](../dispatch/typed-dispatch.md) |
+| What are Method, BoundMethod, Family, DynamicFamily, MethodFamily and Behavior? | [Dispatch / Typed Callable Capabilities](../dispatch/typed-callables.md) |
+| How do proxies, interception, proceed, transformation and attenuation work? | [Dispatch / Typed Interception](../dispatch/typed-interception.md) |
+| What does applying a resolved value mean? What is `Function`? | [Callable Values and Function](callable-values.md) |
+| What is a top-level `fn`, and how does module behavior work? | [Module Functions and Module Behavior](functions.md) |
 | What does a Closure capture and how does it return? | [Closures](closures.md) |
-| What does `&` mean and what does a callable reference capture? | [References](references.md) |
-| What is a `Family` and how does it activate? | [Families](families.md) |
-| How are Methods and MethodFamily snapshots reflected? | [Callable Reflection](reflection.md) |
-| What are `self`, lexical `super`, caller/callee authority, and callable-local `return`? | [Execution Contexts](execution-contexts.md) |
+| What does `&` mean and what capability does a callable reference acquire? | [References](references.md) |
+| What are `self`, lexical `super`, callable authority and local `return`? | [Execution Contexts](execution-contexts.md) |
 
-## Conceptual model
+## Ownership split
 
-The callable model separates operation identity, call shape, behavior selection, and executable values:
+The canonical model is:
 
 ```text
-selector
-    identifies an operation shape
-
-argument shape
-    carries positional and labeled values
-
-dispatch
-    selects behavior for a receiver and selector
-
-Method
-    reifies one exact behavior but still needs a receiver
-
-Function
-    represents a complete callable value
-
-Closure
-    code + lexical environment
-
-BoundMethod
-    exact Method + receiver
-
-Family
-    selector capability + target context
-
-MethodFamily
-    immutable reflected route snapshot
-
-BoundMethodFamily
-    MethodFamily snapshot + receiver
+source call/reference syntax
+    arguments.md
+    references.md
+    callable-values.md
+    functions.md
+    closures.md
+    execution-contexts.md
+              │
+              ▼
+semantic dispatch/type layer
+    ../dispatch/selectors.md
+    ../dispatch/surfaces.md
+    ../dispatch/route-sets.md
+    ../dispatch/typed-dispatch.md
+    ../dispatch/typed-callables.md
+    ../dispatch/typed-interception.md
 ```
+
+The source-level documents may describe how syntax produces one of those
+semantic objects, but they do not define a second selector, route, Method,
+Family, reflection or Dynamic-send model.
 
 ## Callable protocol and Function
 
@@ -67,86 +61,50 @@ Application syntax is an open protocol:
 value(arguments)
 ```
 
-performs the corresponding:
+After the callee expression resolves as a value, application performs the
+corresponding `call` operation with the same argument shape.
 
-```telos
-value.call(arguments)
-```
+An ordinary user class may define `call` without inheriting `Function`.
 
-operation after the expression has resolved as a value.
+`Function` is the abstract core runtime category for complete first-class
+callable values. The typed contracts of core callable capability subclasses,
+including `BoundMethod`, `Family`, `BoundMethodFamily` and `Proceed`,
+are specified by the dispatch callable/interception documents.
 
-An ordinary user class may therefore define `call` and become callable without inheriting the core `Function` class.
+`Method` and `MethodFamily` are not complete bound callable values because
+they still require a receiver.
 
-`Function` is the closed abstract runtime hierarchy of complete first-class callable representations:
+## Selector, rest and reference punctuation
 
-```text
-Function
-├── Closure
-├── BoundMethod
-├── Family
-└── BoundMethodFamily
-```
-
-`Method` and `MethodFamily` remain outside `Function` because each still lacks a receiver.
-
-## Selector, rest, and pattern punctuation
-
-These syntactic systems are distinct:
+The source systems remain distinct:
 
 ```text
-...    selector-pattern / family syntax
+...    selector-pattern / family-reference syntax
 *      positional rest/spread
 **     labeled rest/spread
 ***    complete rest/spread
+
+.      runtime member/send syntax
+::     associated/type-member syntax
+&      callable reference/capability acquisition
 ```
 
-`args...` is not argument spread syntax.
+`args...` is not argument-spread syntax.
 
-The canonical associated/member/reference operators are:
+Exact selector formation and rest declaration routes are owned by
+[dispatch/selectors.md](../dispatch/selectors.md).
 
-```text
-.      ordinary object member lookup / message send
-::     associated or type-member lookup
-&      callable reference / capture
-```
+## Normative ownership rule
 
-Type-level `::` projections are not callable references or runtime message
-sends. Their declaration identity and result-domain rules are owned by
-[Type Members](../type-members.md); trait-associated lookup is one specialized
-surface of that model.
+Each semantic fact has one primary owner.
 
-## Normative ownership
+- source syntax/construction belongs in this directory;
+- dispatch and callable typing belongs in `../dispatch/`;
+- class/value/finality semantics belongs in `../objects/`;
+- VM stack layout, bytecodes, cache representation and migration plans are not
+  language specification material.
 
-The specifications intentionally avoid a rigid chapter template.
-
-Each document is organized around the semantic structure of the concept it owns.
-
-Coded invariants are used only when a rule is:
-
-- genuinely invariant across multiple surfaces;
-- independently useful to implementation and testing;
-- testable;
-- non-redundant with an invariant already owned elsewhere.
-
-Definitions, syntax facts, and obvious consequences should not receive invariant codes merely to make the documents appear formal.
-
-## Architecture and conformance
-
-The following subjects are intentionally not normative callable-spec content:
-
-```text
-InvocationLayout
-ArgumentView
-stack windows
-bytecode opcodes
-primitive ABI
-CallOutcome
-frame rewriting
-dispatch-cache representation
-migration adapters
-test matrices
-```
-
-They should be documented under architecture and conformance documentation respectively.
-
-A change to those implementation mechanisms does not require a language-spec change unless it changes observable semantics defined by the files in this directory.
+Historical callable documents for selectors, Methods, BoundMethods, Families,
+callable reflection and the former monolithic dispatch chapter have been
+removed. Their surviving semantics are incorporated into the authorities
+linked above.

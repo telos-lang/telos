@@ -2,7 +2,7 @@
 
 > **Status:** Draft normative specification  
 > **Semantic ownership:** callable execution context: lexical environment, dynamic `self`, lexical `super` anchor, callee access authority, local `return`, and the relation between Method and Closure activations.  
-> **Related specifications:** [Dispatch](specs/callables/dispatch.md), [Methods](methods.md), [Bound Methods](bound-methods.md), [Closures](closures.md), [Callable Values and Function](callable-values.md).
+> **Related specifications:** [Typed Dispatch](../dispatch/typed-dispatch.md), [Typed Callable Capabilities](../dispatch/typed-callables.md), [Module Functions](functions.md), [Closures](closures.md), [Callable Values and Function](callable-values.md).
 
 An activation executes inside a context containing the information required to interpret receiver-relative and lexical operations.
 
@@ -21,7 +21,7 @@ These properties must not be collapsed into one dynamic receiver concept. In par
 
 ## Module function activation context
 
-A module function ([Module Functions](functions.md)) is a Method held by its module's class but activated without a receiver. Its context has no dynamic `self` and no lexical `super` anchor; `self` and `super` are invalid in its body. Its lexical environment is the module's top-level scope, its callee access authority is the module, and `return` is local to the activation. Closures created inside it capture its lexical environment and never capture a receiver.
+A module function ([Module Functions](functions.md)) is ordinary Method behavior of one canonical module and executes with that canonical module object as a **hidden runtime receiver**. The hidden receiver is not exposed as source `self`, is not an explicit argument, and creates no lexical `super` anchor. Source `self`, `Self`, and `super` are invalid in a module-function body; the reserved expression `module` denotes the hidden canonical module receiver. Its lexical environment is the module's top-level scope, its callee access authority is the declaring module, and `return` is local to the activation. Closures created inside it retain the lexical module context but do not acquire class `self` or `super`.
 
 ## Method activation context
 
@@ -42,7 +42,7 @@ self = receiver
 For exact Method invocation:
 
 ```telos
-method.invokeOn(receiver, ***arguments)
+method.invokeOn(receiver, with: arguments)
 ```
 
 the exact Method still executes with:
@@ -83,7 +83,7 @@ parent of self's runtime class
 
 and it does not manufacture a parent instance.
 
-A `super` send keeps the current dynamic `self` and changes only the lookup origin, as defined by `DSP-SUPER-RECEIVER`.
+A `super` send keeps the current dynamic `self` and changes only the lookup origin, as defined by `EXEC-SUPER-RECEIVER`.
 
 This remains true under exact invocation and binding.
 
@@ -211,7 +211,7 @@ At the callable boundary:
 - an explicit bare `return` produces `Unit`;
 - a raised error or another abnormal control transfer does not produce a normal return value.
 
-Setter assignment syntax may discard the callable result and produce `Unit` at the source-expression level under `DSP-ASSIGNMENT-UNIT`.
+Setter assignment syntax may discard the callable result and produce `Unit` at the source-expression level under `ARG-ASSIGNMENT-UNIT`.
 
 ## Closure boundaries and lexical control flow
 
@@ -235,8 +235,15 @@ Those rules belong to the class/constructor specification rather than redefining
 
 ## Invariants defined by this specification
 
+**`EXEC-SUPER-RECEIVER`**
+
+> A lexical `super` send changes the lookup origin to above the defining
+> Method holder while preserving the current dynamic receiver.
+
+
+
 **`EXEC-RETURN-LOCAL`**
 
 > `return` exits only the currently executing Method or Closure activation; Telos has no implicit non-local return across callable boundaries.
 
-The dynamic-receiver/lexical-super distinction remains owned jointly with `DSP-SUPER-RECEIVER`.
+The dynamic-receiver/lexical-super distinction is normative here and consumed by [Typed Dispatch](../dispatch/typed-dispatch.md).

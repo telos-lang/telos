@@ -11,8 +11,9 @@ Status: proposed 2026-11-05.
 | a `Live` | changing that object, spawning children | reaching its parent's handle |
 
 - **PROTO-HANDLE-SEPARATE.** No path, reflective or otherwise, leads from an object to
-  its handle. A proto object is a `Proxy.implementing` stub, so REFL-NO-UNWRAP covers
-  its handler and node. The node holds no reference to the handle.
+  its handle. A proto object uses the same opaque generated-capability discipline as the
+  proxy model, so ordinary reflection cannot unwrap handler/node state. The node holds no
+  reference to the handle.
 - **PROTO-NO-ASCEND.** A handle gives no access to its parent's handle. `parentSurface`
   is descriptive only.
 - **PROTO-PROTO-NO-AUTHORITY.** A `Proto` holds sections, and no reference to any object
@@ -26,15 +27,15 @@ Status: proposed 2026-11-05.
 
 ## Interaction with interception
 
-`Capability.attenuate` and `Proxy.of` apply to proto objects as to any object.
+`Capability.attenuate` and `Proxy` apply to proto objects as to any object under the authoritative rules in `docs/spec/lang/dispatch/typed-interception.md`.
 
 ```telos
-let readOnly = Capability.attenuate<protocol { radius -> Float }, Circle>(unit)
-let timed = Proxy.of(unit, via: Timing())
+let readOnly = Capability.attenuate<protocol { radius -> Float }>(unit)
+let timed = Proxy<protocol { radius -> Float }>(of: unit, via: Timing())
 ```
 
-- A stacked proxy's target is the stub, and its stubs are chosen from the static type.
-- Proto rows hold no final entries in v1, so FIN-NOT-INTERCEPTED has nothing to skip.
+- A stacked proxy's target is the inner capability object, and each generated proxy's stubs are chosen from its explicit promised surface `S`.
+- `final` has no interception-bypass semantics. If a proto/proxy surface exposes a non-reserved final route, that route is mediated normally; omission from an attenuated surface remains confinement by missing stub.
 - Handing out a proxy doesn't hand out mutation authority, since that requires `Live`.
 - A running body's `me` is the proto object, not an outer proxy. Self-sends from a body
   bypass a proxy wrapped around that object from outside, as with any proxied object.
@@ -110,3 +111,17 @@ impl Display for ShapeDisplay { … }
 ```
 
 [deferred.md](deferred.md) covers `with<Tr>`.
+
+
+## Dispatch authority note
+
+This proposal does not own generic proxy, finality, Family, Method or Message
+semantics. Those are imported from:
+
+- `docs/spec/lang/dispatch/typed-interception.md`;
+- `docs/spec/lang/dispatch/typed-callables.md`;
+- `docs/spec/lang/objects/final-members.md`.
+
+Any older proto wording that implies target-final bypass, target-derived proxy
+shape, `Rekey`, or untyped handler delivery is superseded by those
+authoritative specifications.

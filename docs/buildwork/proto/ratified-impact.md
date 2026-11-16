@@ -27,7 +27,7 @@ New general language rule, whichever spec should own it:
 Unaffected as far as read: [selectors.md](../ratified/selectors.md),
 [typed-dispatch.md](../ratified/typed-dispatch.md),
 [methods.md](../ratified/methods.md),
-[final-members.md](../ratified/final-members.md) and
+[final-members.md](../../spec/lang/objects/final-members.md) and
 [closure-labels.md](../ratified/closure-labels.md).
 
 These amendments follow the owner's decision to drop growth from v1

@@ -83,6 +83,12 @@ None of those implementation choices changes whether the result is a Telos value
 >
 > A value is a semantic runtime result. Its status as a value is independent of how the implementation stores it.
 
+The lower-case semantic term **object** in this document is broader than the
+nominal class `Object`. The authoritative [Class Tower](class-tower.md)
+places `Object` and `Value` as disjoint strata beneath `Any`; a `Value`
+still participates in object semantics without being a nominal subtype of
+`Object`.
+
 ---
 
 ## Objects

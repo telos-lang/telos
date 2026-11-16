@@ -2,7 +2,7 @@
 
 > **Status:** Draft normative specification  
 > **Semantic ownership:** callable-reference expressions introduced by `&`: target selection, bound versus associated references, receiver evaluation, exact and pattern reference forms, and the relationship between selector specifications and the resulting callable capability.  
-> **Related specifications:** [Selectors](selectors.md), [Dispatch](specs/callables/dispatch.md), [Families](families.md).
+> **Related specifications:** [Selectors](../dispatch/selectors.md), [Typed Dispatch](../dispatch/typed-dispatch.md), [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
 A **callable reference** names behavior without performing that behavior.
 
@@ -25,11 +25,11 @@ Telos writes a callable reference by prefixing a selector-bearing member form wi
 &Option::None
 ```
 
-The selector form written after the final member operator determines the exact selector or selector pattern being referenced according to [Selectors](selectors.md). The `&` changes the operation from *perform this selector now* to *produce a first-class capability representing this selector specification*.
+The selector form written after the final member operator determines the exact selector or selector pattern being referenced according to [Selectors](../dispatch/selectors.md). The `&` changes the operation from *perform this selector now* to *produce a first-class capability representing this selector specification*.
 
-The resulting first-class value is a `Family`. Its activation behavior is specified in [Families](families.md).
+The resulting capability type is determined by [Typed Callable Capabilities](../dispatch/typed-callables.md): a statically typed bound reference produces `Family<P>`, an unbound instance reference produces `UnboundFamily<S,P>`, and a Dynamic bound reference produces `DynamicFamily`. Associated references use the corresponding associated callable fragment.
 
-This specification defines reference construction. It does not define ordinary message dispatch and does not define the complete runtime API of the resulting `Family`.
+This specification owns reference syntax and acquisition evaluation only. It does not redefine Family/Method typing, route selection, snapshots, or Dynamic boundary semantics.
 
 ## Referencing rather than performing
 
@@ -109,7 +109,7 @@ The selector specification in a reference contains shape, not operand expression
 
 ## Selector shape is preserved
 
-A callable reference does not erase the selector distinctions established by [Selectors](selectors.md).
+A callable reference does not erase the selector distinctions established by [Selectors](../dispatch/selectors.md).
 
 These references are therefore distinct:
 
@@ -202,6 +202,35 @@ take a reference to Router()
 then send route(_) to that reference
 ```
 
+## Unbound instance references
+
+An unbound instance reference names behavior on a receiver type/surface without
+capturing a receiver:
+
+```telos
+&Shape#area
+&Renderer#render(_)
+&Router#route(...)
+```
+
+For static receiver type/surface `S` and selector specification `p`, this
+forms the `UnboundFamily<S, Pick<S,p>>` capability defined by
+[Typed Callable Capabilities](../dispatch/typed-callables.md).
+
+No receiver expression is evaluated at acquisition. Later `bind(receiver)`
+supplies a receiver of the required `S` while preserving live virtual
+dispatch.
+
+`#` in this form separates the receiver type/surface from the instance
+selector specification. It is distinct from associated/type-member `::`
+references.
+
+- **REF-UNBOUND-NO-RECEIVER.** An unbound reference captures selector fragment
+  and acquisition authority but no receiver value.
+- **REF-UNBOUND-TYPED.** A static unbound exact selector must be understood by
+  `S`; a broad pattern may select an empty fragment as allowed by the family
+  specification.
+
 ## Lexical module-function references
 
 When an unqualified callable reference resolves to a module function, it uses the
@@ -215,7 +244,7 @@ const clampFamily = &clamp...
 
 The reference preserves the ordinary exact-selector, selector-pattern, or whole-family
 specification written after `&`. It produces an ordinary bound `Family` as specified in
-[Families](families.md); it does not introduce a module-function-specific callable value.
+[Typed Callable Capabilities](../dispatch/typed-callables.md); it does not introduce a module-function-specific callable value.
 The module value is captured when the reference is constructed, as for any explicitly
 bound reference.
 
@@ -259,30 +288,46 @@ This rule allows references to compose naturally with ordinary member access wit
 
 ## Construction does not perform receiver behavior
 
-Constructing a bound reference does not send the referenced selector to the receiver.
+Constructing a callable reference never performs the referenced operation and
+never invokes `doesNotUnderstand` merely to discover whether the reference is
+valid.
 
-For example:
+For a **statically typed** receiver, validity is decided from the static
+viewer-relative surface:
+
+- an exact reference requires the surface to satisfy
+  `Understands<Sel>`; a compatible symbolic rest declaration counts;
+- a broad pattern reference forms its `Pick` fragment and may legally be
+  empty;
+- acquisition obeys ordinary access/viewer rules.
+
+Thus, if statically typed `object` does not understand
+`#notDefined(_)`, this is a compile error:
 
 ```telos
-const missing = &object.notDefined(_)
+&object.notDefined(_)
 ```
 
-does not, merely by constructing the reference:
+The compiler does not send `notDefined(_)` to test this fact.
 
-- invoke `notDefined(_)`;
-- invoke `doesNotUnderstand`;
-- execute user code to probe whether `notDefined(_)` exists;
-- resolve and capture a concrete Method implementation.
+For a **Dynamic** receiver, a bound reference produces `DynamicFamily`.
+Construction still does not probe by sending the referenced operation; later
+activation is the explicit checked Dynamic boundary.
 
-Whether later activation succeeds is a separate question governed by [Families](families.md) and [Dispatch](specs/callables/dispatch.md).
+Constructing a static exact reference also does not freeze a concrete
+implementation. It proves/acquires the selector fragment; live Family
+activation remains live.
 
 **Invariant — `REF-CONSTRUCTION-NONPERFORMING`**
 
 > Constructing a callable reference must not perform the referenced operation.
 
-For bound references, this also means reference construction does not dynamically probe receiver behavior merely to decide whether the capability may exist.
-
-This invariant does not mean every reference expression is guaranteed to be semantically valid. Syntax, selector-shape validity, associated-name resolution, generic constraints, and other static rules may reject a reference before runtime. The prohibition is against performing the referenced behavior as part of reference construction.
+- **REF-EXACT-PRESENT.** Static exact reference acquisition requires
+  `Understands<Sel>` under the acquisition viewer.
+- **REF-PATTERN-EMPTY-OK.** Static broad pattern acquisition may form an empty
+  extension fragment.
+- **REF-DYNAMIC-NO-PROBE.** DynamicFamily construction does not send the
+  referenced selector as a capability-existence probe.
 
 ## Exact references
 
@@ -295,8 +340,8 @@ Examples:
 &object.name=(_)
 
 &object.refresh()
-&object.send(_)
-&object.send(_, to)
+&object.render(_)
+&object.render(_, debug)
 
 &object[_]
 &object[_, debug]
@@ -311,16 +356,16 @@ Each selector is interpreted according to canonical selector identity.
 For example:
 
 ```telos
-&object.send(_, to)
+&object.render(_, debug)
 ```
 
 references:
 
 ```text
-send(_,to)
+render(_,debug)
 ```
 
-It does not match every Method named `send`.
+It does not match every Method named `render`.
 
 Likewise:
 
@@ -341,7 +386,7 @@ and not another SubscriptSet shape such as:
 [_,mode]=(_)
 ```
 
-Exact reference construction preserves the exact selector. The resulting Family's later activation behavior is defined in [Families](families.md).
+Exact reference construction preserves the exact selector. The resulting Family's later activation behavior is defined in [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
 ## Pattern references
 
@@ -384,7 +429,7 @@ Subscript-pattern references:
 &object[_, ..., debug]=
 ```
 
-The structural meaning of each pattern is defined in [Selectors](selectors.md). Reference construction retains that selector predicate as the capability specification.
+The structural meaning of each pattern is defined in [Selectors](../dispatch/selectors.md). Reference construction retains that selector predicate as the capability specification.
 
 A pattern reference does not enumerate the receiver's current Methods at construction time.
 
@@ -407,7 +452,7 @@ rather than:
 snapshot every currently installed route Method
 ```
 
-How that predicate is applied later belongs to [Families](families.md).
+How that predicate is applied later belongs to [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
 ## Whole-family references
 
@@ -500,7 +545,7 @@ A binary operator expression such as:
 a + b
 ```
 
-may participate in bilateral operator semantics defined by [Dispatch](specs/callables/dispatch.md), but:
+may participate in bilateral operator semantics defined by [Typed Dispatch](../dispatch/typed-dispatch.md), but:
 
 ```telos
 &a.+(_)
@@ -547,7 +592,7 @@ requests an associated callable reference from `Owner`.
 
 An associated name may expose different semantic surfaces, such as a type, a
 type-level member, a value, and callable behavior. Type-level projection is
-not a callable reference and is governed by [Type Members](../type-members.md).
+not a callable reference and is governed by [Type Members](../../../specs/type-members.md).
 
 These forms are therefore not interchangeable:
 
@@ -686,7 +731,7 @@ noneCapability.get()
 noneCapability.value
 ```
 
-as specified in [Families](families.md).
+as specified in [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
 The capability is not silently converted into a nullary Method call:
 
@@ -767,7 +812,7 @@ Generic inference, constructor-local generics, GADT result refinement, and calla
 
 A bound reference does not authorize or select a concrete target Method at construction time merely because the referenced selector exists.
 
-Access control is enforced when behavior is selected or activated according to [Dispatch](specs/callables/dispatch.md) and the specific Family route.
+Access control is enforced when behavior is selected or activated according to [Typed Dispatch](../dispatch/typed-dispatch.md) and the specific Family route.
 
 Associated references may be subject to declaration-level visibility or semantic accessibility during associated resolution. Such static resolution does not violate `REF-CONSTRUCTION-NONPERFORMING`: checking whether an associated declaration is available is not the same as invoking the referenced callable.
 
@@ -877,4 +922,4 @@ The following coded invariants are defined here because they constrain reference
 
 > Constructing a callable reference must not perform the referenced operation.
 
-Rules concerning exact selectors, selector patterns, setter shape, and kind distinctions remain owned by [Selectors](selectors.md) and are not duplicated under new reference-specific invariant names.
+Rules concerning exact selectors, selector patterns, setter shape, and kind distinctions remain owned by [Selectors](../dispatch/selectors.md) and are not duplicated under new reference-specific invariant names.

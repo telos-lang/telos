@@ -2,7 +2,7 @@
 
 Status: ratified within the future proposal on 2026-11-06. Builds on
 [selectors.md](selectors.md), [core-traits.md](core-traits.md) and
-[final-members.md](final-members.md). Proposes adding an `as` expression and a `From` trait
+[final-members.md](../../spec/lang/objects/final-members.md). Proposes adding an `as` expression and a `From` trait
 to `docs/specs`, and replacing the runtime Symbol handling in
 `docs/specs/callables/reflection.md`, if adopted by those specifications' owners.
 

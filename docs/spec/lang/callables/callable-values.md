@@ -2,7 +2,7 @@
 
 > **Status:** Draft normative specification  
 > **Semantic ownership:** value application, the open `call` protocol, the abstract `Function` runtime hierarchy, the complete Function call gateway, concrete Function categories, `callWith`, and the distinction between complete callable values and reified behavior that still requires a receiver.  
-> **Related specifications:** [Arguments and Parameters](arguments.md), [Dispatch](specs/callables/dispatch.md), [Methods](methods.md), [References](references.md), [Families](families.md).
+> **Related specifications:** [Arguments and Parameters](arguments.md), [Typed Dispatch](../dispatch/typed-dispatch.md), [Typed Callable Capabilities](../dispatch/typed-callables.md), [Typed Interception](../dispatch/typed-interception.md), [References](references.md).
 
 Telos distinguishes **callability** from the runtime class `Function`.
 
@@ -36,7 +36,7 @@ The exact Method selector in this example is:
 call(_,label)
 ```
 
-as defined by [Selectors](selectors.md).
+as defined by [Selectors](../dispatch/selectors.md).
 
 **Invariant — `FUN-APPLICATION-CALL`**
 
@@ -68,7 +68,7 @@ Name resolution may resolve `helper` to a lexical or module value, in which case
 
 Where no value binding resolves and the surrounding context provides an implicit receiver, the expression may instead denote an implicit receiver Method send.
 
-That distinction belongs to [Dispatch](specs/callables/dispatch.md).
+The exact unqualified-resolution order is owned by [Module Functions](functions.md). [Typed Dispatch](../dispatch/typed-dispatch.md) begins once a receiver/operation has been selected.
 
 `FUN-APPLICATION-CALL` applies after the callee expression has resolved as a value.
 
@@ -140,6 +140,7 @@ The concrete Function kinds are:
 Closure
 BoundMethod
 Family
+DynamicFamily
 BoundMethodFamily
 Proceed
 ```
@@ -179,13 +180,14 @@ Object
     ├── Closure
     ├── BoundMethod
     ├── Family
+    ├── DynamicFamily
     ├── BoundMethodFamily
     └── Proceed
 ```
 
 `Function` is abstract.
 
-`Closure`, `BoundMethod`, `Family`, `BoundMethodFamily`, and `Proceed` are the concrete core Function categories.
+`Closure`, `BoundMethod`, `Family`, `DynamicFamily`, `BoundMethodFamily`, and `Proceed` are concrete core Function categories.
 
 `Method` and `MethodFamily` deliberately remain outside `Function`.
 
@@ -214,12 +216,12 @@ method.bind(receiver)
 which produces a `BoundMethod`, or:
 
 ```telos
-method.invokeOn(receiver, ***arguments)
+method.invokeOn(receiver, with: arguments)
 ```
 
 which performs exact Method invocation with an explicitly supplied receiver.
 
-The detailed semantics of Method binding and exact invocation belong to the Method specification.
+The detailed types and exact-invocation semantics belong to [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
 Calling an unbound Method as though it were an ordinary complete Function is invalid.
 
@@ -249,7 +251,7 @@ MethodFamily
     → BoundMethodFamily
 ```
 
-A `Family` is different. It is produced by callable-reference semantics and represents a live selector capability rather than an immutable reflected Method snapshot. See [Families](families.md).
+A `Family` is different. It is produced by callable-reference semantics and represents a live selector capability rather than an immutable reflected Method snapshot. See [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
 ## Closure
 
@@ -294,11 +296,11 @@ A `Family` is a Function produced by callable-reference semantics.
 
 It stores an exact selector or selector pattern together with its bound receiver or associated context and routes the requested operation when activated.
 
-For bound Families, lookup remains live under `FAM-BOUND-LOOKUP-LIVE`.
+For bound Families, activation remains live under `FAM-VIRTUAL` and `FAM-LIVE-WORLD`.
 
 Family can therefore be complete as a callable value without containing one frozen Method.
 
-Getter, Setter, Method, and subscript Family activation are specified in [Families](families.md).
+Getter, Setter, Method, and subscript Family activation are specified in [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
 ## BoundMethodFamily
 
@@ -313,13 +315,36 @@ and is therefore a complete Function.
 
 Unlike a live `Family`, it routes only among the concrete Methods represented by its captured MethodFamily snapshot. Later receiver method-table changes do not turn the snapshot into a different reflected family.
 
-The MethodFamily/BoundMethodFamily reflection surface belongs to the Method/reflection specifications; this document establishes why the bound form belongs to `Function`.
+The MethodFamily/BoundMethodFamily typing and reflection surface belong to [Typed Callable Capabilities](../dispatch/typed-callables.md); this document establishes only why the bound form belongs to `Function`.
 
 ## Proceed
 
 `Proceed` is a VM-created `Function` for one selected interception arm. It carries an opaque target continuation and its call contract; source code cannot create it or choose its type indices.
 
 Its `callWith` operation accepts the selected arm's complete `Arguments` pack and returns its `Result`. Each activation starts a fresh target send.
+
+## Typed capability activation versus erased Function activation
+
+The concrete typed contracts of `BoundMethod`, `Family`, `DynamicFamily`,
+`BoundMethodFamily`, and `Proceed` are owned by
+[Typed Callable Capabilities](../dispatch/typed-callables.md) and
+[Typed Interception](../dispatch/typed-interception.md).
+
+A statically typed activation uses that concrete contract directly. It does
+**not** erase arguments/results through the abstract Function gateway first.
+
+The common Function gateway below is the operational boundary for a value whose
+concrete callable contract has been erased to `Function`, or for VM transport
+that intentionally operates on a complete argument shape. Such erased
+activation performs the checked entry/result behavior required by
+[Typed Dispatch](../dispatch/typed-dispatch.md).
+
+- **FUN-TYPED-DIRECT.** Typed concrete Function subclasses activate through
+  their concrete callable contracts.
+- **FUN-ERASED-CHECKED.** Activation through erased `Function` is an explicit
+  checked boundary.
+- **FUN-NO-DOUBLE-DISPATCH.** Typed activation does not first enter an erased
+  Function gateway and then redispatch to the typed capability.
 
 ## The common Function call gateway
 
@@ -359,7 +384,7 @@ When no exact `call` implementation handles that shape, the Function root's comp
 call(***)
 ```
 
-accepts the complete shape under `DSP-EXACT-BEFORE-REST` and enters the common Function gateway.
+accepts the complete shape under `SEL-EXACT-FIRST` and enters the common Function gateway.
 
 The gateway then delegates to the concrete Function semantics.
 
@@ -524,7 +549,13 @@ The Method identity is already selected, so acceptance does not choose another M
 
 Family first applies the exact selector or selector-pattern capability retained by the Family.
 
-If admitted, it routes the resulting operation according to [Families](families.md).
+If admitted, it routes the resulting operation according to [Typed Callable Capabilities](../dispatch/typed-callables.md).
+
+### DynamicFamily
+
+DynamicFamily activation is the explicit checked live-family boundary defined
+by [Typed Callable Capabilities](../dispatch/typed-callables.md). Erased
+Function transport does not weaken or duplicate those entry/result checks.
 
 ### BoundMethodFamily
 
@@ -546,7 +577,7 @@ const result = f(arguments)
 
 If the callable raises or otherwise transfers control abnormally, that transfer propagates instead of producing a normal result.
 
-Source constructs with explicitly different result semantics remain governed by their own specifications. In particular, assignment syntax produces `Unit` under `DSP-ASSIGNMENT-UNIT` even when its underlying Setter Method has another callable return contract.
+Source constructs with explicitly different result semantics remain governed by their own specifications. In particular, assignment syntax produces `Unit` under `ARG-ASSIGNMENT-UNIT` even when its underlying Setter Method has another callable return contract.
 
 ## Function is abstract and its representation hierarchy is closed
 
@@ -560,13 +591,14 @@ The concrete core categories:
 Closure
 BoundMethod
 Family
+DynamicFamily
 BoundMethodFamily
 Proceed
 ```
 
 are the language-defined complete Function representations.
 
-All five are VM-owned classes within the sealed Function hierarchy. Typed interception creates `Proceed`; user code cannot add another representation by subclassing `Function`.
+All six are VM-owned classes within the sealed Function hierarchy. Typed interception creates `Proceed`; user code cannot add another representation by subclassing `Function`.
 
 This closure of the representation hierarchy does not make callability closed.
 
@@ -627,18 +659,18 @@ Likewise, a generic scalar `name` does not define callable identity for every Fu
 
 Any legacy or convenience reflective accessors named `arity` or `name` must therefore not be used as the semantic definition of Function callability or shape acceptance.
 
-Structured callable reflection belongs to the reflection and Method specifications.
+Structured callable reflection belongs to [Typed Callable Capabilities](../dispatch/typed-callables.md).
 
 ## Function access and authority
 
 The common Function gateway is routing machinery, not an authority boundary that grants new privileges.
 
-Where a concrete Function ultimately enters a Method or target send, the access rules of [Dispatch](specs/callables/dispatch.md) apply.
+Where a concrete Function ultimately enters a Method or target send, the access rules of [Typed Dispatch](../dispatch/typed-dispatch.md) apply.
 
 In particular:
 
 - BoundMethod activation must respect the access semantics of its exact Method;
-- Family activation preserves caller authority as specified by [Families](families.md);
+- Family activation preserves caller authority as specified by [Typed Callable Capabilities](../dispatch/typed-callables.md);
 - BoundMethodFamily activation must not gain authority merely because the snapshot was captured elsewhere.
 
 The gateway itself must not convert an access violation into a message miss.
@@ -665,4 +697,4 @@ The following coded invariants are defined here because they establish the two c
 
 > Reaching the common `Function#call(***arguments)` gateway transports the complete argument shape; it does not imply that the concrete Function accepts that shape.
 
-Argument transport remains governed by `ARG-COMPLETE-SHAPE-PRESERVED`; ordinary exact/rest lookup remains governed by `DSP-EXACT-BEFORE-REST`; concrete Family routing remains governed by the Family specification.
+Argument transport remains governed by `ARG-COMPLETE-SHAPE-PRESERVED`; exact/rest resolution is governed by [Selectors](../dispatch/selectors.md); concrete Family/Method activation is governed by [Typed Callable Capabilities](../dispatch/typed-callables.md).

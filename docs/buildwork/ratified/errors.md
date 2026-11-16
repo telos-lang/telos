@@ -34,7 +34,7 @@ trait NetworkError |= Error {}
 
 `cause`'s `= None` is an expression-bodied provided member, not a default
 argument, so ADR-0036 is unaffected. For `final`, see
-[final-members.md](final-members.md).
+[final-members.md](../../spec/lang/objects/final-members.md).
 
 ## Rules for error types
 

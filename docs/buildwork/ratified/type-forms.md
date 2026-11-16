@@ -1,7 +1,7 @@
 # Type forms
 
 Status: ratified within the future proposal on 2026-11-06. Builds on
-[class-tower.md](class-tower.md), [core-traits.md](core-traits.md) and
+[class-tower.md](../../spec/lang/objects/class-tower.md), [core-traits.md](core-traits.md) and
 [reified-types.md](reified-types.md). Proposes replacing the declarations and names in
 `docs/specs/typing/type-values.md` if adopted by that specification's owners.
 
@@ -18,7 +18,7 @@ intrinsic type Never
 ```
 
 `Any` is not in this list. It becomes `native primitive class Any` (TOWER-ROOT,
-[class-tower.md](class-tower.md)).
+[class-tower.md](../../spec/lang/objects/class-tower.md)).
 
 ## Forms
 
@@ -163,7 +163,7 @@ impl<B> Narrow<B> for TestOf<B> {}
 | `docs/specs/typing/type-values.md:81-83`, `:321-337`, `:360-361`, TDR-0103 §3 | NARROW-EXISTENTIAL replaces the ban on existentials. `is` stays on `TestOf<B>` by NARROW-NOT-AUTHORITY. |
 | TDR-0103 §2, `docs/specs/typing/type-tests.md` | The new names. |
 | `docs/specs/source-declarations.md:269-278` | Bodyless `intrinsic type` also applies at top level. |
-| [class-tower.md](class-tower.md) | DATA-MEMBERSHIP no longer needs to exclude forms by name, and probe 06 doesn't place them. |
+| [class-tower.md](../../spec/lang/objects/class-tower.md) | DATA-MEMBERSHIP no longer needs to exclude forms by name, and probe 06 doesn't place them. |
 | [errors.md](errors.md) | `Block#on(_)(_)` matches through the membership kernel. |
 
 ## Implementation

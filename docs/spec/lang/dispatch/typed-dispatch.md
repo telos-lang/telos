@@ -242,7 +242,43 @@ For `receiver.sel(arguments)` with static receiver type/surface `S`:
   to operate on a `Never` type value where no value can exist, the dedicated
   type boundary fails closed rather than manufacturing a receiver.
 
-## 8. One typed reflective send on Any
+## 8. Access and source-operation boundaries
+
+Dispatch access is checked after the operation/route has been semantically
+identified. Failure of that access check is not a selector miss and cannot be
+used to search for a different implementation.
+
+- **DSP-ACCESS-NOT-MISS.** Existing but inaccessible behavior produces an
+  access violation. It does not continue exact/rest lookup, choose another arm,
+  or enter `doesNotUnderstand`.
+- **DSP-FORWARD-AUTHORITY.** A forwarding or mediation gateway preserves the
+  authority required by its specification for the eventual target access
+  check; it cannot turn an inaccessible target entry into a public one by
+  retrying lookup.
+- **DSP-NAMED-KINDS-DISTINCT.** Getter, nullary Method, Setter and unary Method
+  selectors remain distinct. A Getter read never falls back to `()`, and a
+  Setter never falls back to a unary Method.
+- **DSP-NO-IMPLICIT-GET-CALL.** `receiver.callback(x)` requests the Method
+  selector `#callback(_)`. It never means "read Getter `#callback`, then
+  apply its result". Getter-then-call requires explicit grouping such as
+  `(receiver.callback)(x)`.
+- **DSP-SUBSCRIPT-ORDINARY.** Subscript get/set syntax forms ordinary exact
+  selectors and then uses the same surface, access and route-set semantics as
+  other operations.
+- **DSP-CLASS-OBJECT-ORDINARY.** Class objects are runtime objects. Dot sends to
+  a class object are ordinary class-side dispatch. Associated/type-member
+  `::` lookup is a distinct type/namespace operation and does not enter
+  runtime dot dispatch.
+- **DSP-ACCESS-BEFORE-DNU.** An access violation, route mismatch, raised error or
+  ordinary returned value is never reclassified as a terminal message miss.
+
+Lexical `super` changes the lookup origin while preserving the dynamic
+receiver, as specified by
+[Execution Contexts](../callables/execution-contexts.md). Source-level
+unqualified-call resolution happens before this dispatch layer and is owned by
+[Module Functions](../callables/functions.md).
+
+## 9. One typed reflective send on Any
 
 `Any` exposes exactly one typed reflective send:
 
@@ -275,7 +311,7 @@ x.send(#render(_, debug), with: (node, debug: true))
 - **DSP-NO-MESSAGE-OVERLOAD.** There is no duplicate `Any#send(message:)`.
   Erased/checked message delivery is `Message#send(to:)`.
 
-## 9. Message
+## 10. Message
 
 A Message is immutable typed data representing a call boundary.
 
@@ -379,7 +415,7 @@ native send(to receiver: Any) -> R
 - **MSG-SEND-NO-DNU-ON-ARM-MISS.** An existing selector whose route set admits
   no arguments raises `TypeError`; dNU is only for terminal selector miss.
 
-## 10. Dynamic receiver sends
+## 11. Dynamic receiver sends
 
 A direct send whose receiver is `Dynamic` is a checked boundary.
 
@@ -407,7 +443,7 @@ and contextual result type where available. The runtime:
   its Invocation preserves a checked `CallSite` rather than pretending the
   caller possessed `Call<S>` proof.
 
-## 11. doesNotUnderstand
+## 12. doesNotUnderstand
 
 `doesNotUnderstand` handles only terminal selector miss after exact and rest
 resolution fail.
@@ -438,7 +474,7 @@ checked by the VM before its result reaches the caller.
 - **DNU-LINT.** General application code may be linted for dNU overrides; that
   is policy/tooling, not a type rule.
 
-## 12. Boundary catalogue
+## 13. Boundary catalogue
 
 The following are the core untyped-to-typed transition forms for dispatch and
 callable capabilities:
@@ -463,7 +499,7 @@ or surface information.
 - **DSP-BOUNDARY-SHARED-KERNEL.** Boundary checks use the ordinary type
   membership, generic inference and route kernels rather than bespoke logic.
 
-## 13. Reification
+## 14. Reification
 
 Ground call-site and selected-arm evidence is reifiable.
 
@@ -491,7 +527,7 @@ result type
   admitted runtime route set; source code cannot materialize an arbitrary one
   from a descriptor.
 
-## 14. Soundness statements
+## 15. Soundness statements
 
 For a proven site:
 

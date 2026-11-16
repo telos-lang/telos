@@ -1,9 +1,8 @@
 # Class tower
 
-Status: ratified within the future proposal on 2026-11-05, revised 2026-11-07. Proposes amendments
-to TDR-0035 (the root class) and TDR-0080 §1 (the category table). Built on by
-[sums-and-variants.md](sums-and-variants.md) and
-[recognized-products.md](recognized-products.md).
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
+
+Semantic ownership: the nominal root hierarchy and the Object/Value/Data/SumData strata. The universal routed surface itself is owned by [dispatch/surfaces.md](../dispatch/surfaces.md), and member finality by [final-members.md](final-members.md).
 
 One dispatch model covers every value. Two strata differ in what sameness means.
 
@@ -48,7 +47,7 @@ Any                                  answers the universal protocol
   `native primitive class Any` replaces `intrinsic data Any` in
   `typing/types.telos`, and `TypeDescriptor::Top` still denotes it. `Object`'s
   superclass becomes `Any`, and `Any class`'s superclass is `Class`. `Never`
-  stays a classifier with no instances (NEVER-INTRINSIC, [type-forms.md](type-forms.md)).
+  stays a classifier with no instances (NEVER-INTRINSIC, the type-form specification).
 - **TOWER-STRATA.** Only the kernel declares direct subclasses of `Any`: in this
   proposal,
   `Object` and `Value`. As types, `Any = Object ⊎ Value` and
@@ -88,7 +87,7 @@ Account class →                         Object class → Any class → Class �
   compares bits, so `+0.0 === -0.0` is false and a NaN is `===` to itself.
 - **VALUE-WELL-FOUNDED.** Value-to-value edges have no cycles. Structural `===` stops
   at `Object` components. Native structural `hash` doesn't traverse an `Object`
-  component: it sends `hash` to it ([core-traits.md](core-traits.md)), and a
+  component: it sends `hash` to it (the core-traits specification), and a
   user-written `hash` that cycles back is its author's responsibility. The native
   traversals need no cycle detection, and run iteratively to respect TDR-0059.
 - **VALUE-NO-MUTATION.** A value has no in-place mutation visible through an
@@ -121,7 +120,7 @@ native primitive class Data is Value {
   - Covered: ordinary, `native` and `intrinsic` products and sums, including
     `Tuple`, `Record`, `Pack`, the descriptors and errors.
   - Not applicable: `Any` is a class, and `Never` and the other type forms are
-    `intrinsic type`, not `data` (FORM-NOT-DATA, [type-forms.md](type-forms.md)).
+    `intrinsic type`, not `data` (FORM-NOT-DATA, the type-form specification).
 - **DATA-TRANSPARENT.** Transparent means no hidden state, not public components.
   `data Rational private(…)` is `Data`, so opaque user values need no category of
   their own.
@@ -130,11 +129,11 @@ native primitive class Data is Value {
   inherited natives over the logical product view, and `impl` may override them. `hash` is not
   inherited: each eligible `data` declaration gets a guarded entry that targets
   `structuralHash`, present only where derived `Hash` holds (HASH-DATA, COND-ENTRY,
-  [core-traits.md](core-traits.md)). `===` is excluded (VALUE-EGAL).
+  the core-traits specification). `===` is excluded (VALUE-EGAL).
 - **DATA-NO-CLASS.** `data class` is not a category. `@data class` migrates to
   `data`, or to `class` when it needs identity or mutation. No mechanism for
   deriving members on a `class` is specified, except identity `Eq` and `Hash`
-  (DERIVE-IDENTITY, [core-traits.md](core-traits.md)). TDR-0072, which proposal 5
+  (DERIVE-IDENTITY, the core-traits specification). TDR-0072, which proposal 5
   cited, is retired.
 - **DATA-NO-ABSTRACT.** Users can't declare abstract nodes under `Value`. Traits
   cover open value families, and sums cover closed ones.
@@ -175,57 +174,33 @@ native primitive class Data is Value {
 
 - **ANY-UNIVERSAL-SURFACE.** A routed member promised for every value is owned
   by `Any`, not by the identity-bearing `Object` stratum. Protocol syntax
-  carries this routed base implicitly (PROT-ANY-BASE).
+  carries this routed base implicitly (PROT-ROOT-IMPLICIT).
 - **OBJECT-IDENTITY-SURFACE.** A member owned specifically by `Object` must
   depend on, or be valid under, Object's allocation/identity laws.
-- **ANY-NAME-DEFERRED.** A value-level `name` member is not part of the
-  universal `Any` surface while its collision semantics remain open. This
-  does not affect `Behavior#name` or `x.class.name`. A future decision may
-  place a value-level `name` member, but PROT-ANY-BASE does not imply one.
+- **ANY-NAME-NOT-UNIVERSAL.** A value-level `name` member is not part of the
+  universal `Any` surface and is not root-reserved. This does not affect
+  `Behavior#name` or `x.class.name`. Ordinary types may use `name` according
+  to their own declared surfaces.
 
-The proposed `Object` surface splits as follows:
+The root-surface ownership split is:
 
 | Members | Home |
 |---|---|
-| `class`, `toString`, `==`, `!=`, `matches`, `understands`, `perform`, `respondsTo`, `doesNotUnderstand`, `methodFor` | `Any` |
-| `name` | deferred; not part of the implicit `Any` base |
+| `class`, `toString`, `==`, `!=`, `matches`, `understands`, `send(_, with)`, `respondsTo`, `doesNotUnderstand`, `methodFor` | `Any`; these are the closed routed reserved base from `dispatch/surfaces.md` |
+| `name` | not part of the implicit `Any` base and not reserved by the root-surface model |
 | `is`, `===` | `Any`, as `final intrinsic` facades with no runtime method (FIN-INTRINSIC, [final-members.md](final-members.md)) |
 | `class=(_)`, `identityHash`, `rawAttributes`, `attachAttribute`, `freezeAttributes`, `invariantEnter`, `invariantExit` | `Object` |
-| `<`, `<=`, `>`, `>=` | `PartialOrd` (ORD-NOT-UNIVERSAL, [core-traits.md](core-traits.md)) |
+| `<`, `<=`, `>`, `>=` | `PartialOrd` (ORD-NOT-UNIVERSAL, the core-traits specification) |
 | `hash` | `Hash` conformers only (HASH-NOT-UNIVERSAL); it is not part of the implicit `Any` base. |
 
-## Proposed amendments if adopted
+## Cross-specification invariants
 
-- **TDR-0035.** `Any`, not `Object`, is the root class.
-- **`surfaces.md`.** Behavioral rows preserve the implicit routed `Any` base
-  (PROT-ANY-BASE); `data` also includes its non-universal inherited tower behavior.
-
-## Implementation
-
-- `telos-core/src/universe/core_classes.rs`: create `Any`, `Value`, `Data` and
-  `SumData`. Re-parent `Object`, `Number`, `String` and `Symbol`, and
-  place semantic `Bool` under `SumData` while retaining an immediate encoding
-  if desired. Keep the private Nil/uninitialized sentinel outside the surface
-  tower.
-- `telos-core/src/vm/data.rs:27`: product classes take `Data` as their parent.
-- `packages/universe/src/object/object.telos` and `typing/types.telos`: apply the
-  surface split and the `Any` change. See
-  [final-members.md](final-members.md#implementation) for `is` and `===`.
-- Annotations that use `Object` to mean "anything" become `Any`.
-- Regenerate `artifacts/universe.telosc`.
-- Check `TypeDescriptor::Top` and `TestOf` against the class `Any`.
-- Add a stratum bit to the class descriptor. Immediates answer by tag.
-- Gate on `scripts/bench.sh vm` and the Wren comparison benchmarks, because
-  lookup chains get longer.
-
-## Open
-
-- **Immutable `native class` collections.** `Range` and `Bag` document themselves
-  as immutable but sit under `Collection`.
-- **Value-level `name`.** Whether it belongs on `Object`, another capability,
-  or nowhere remains open. It collides with components named `name`, while
-  `x.class.name` already supplies behavior/class naming. ANY-NAME-DEFERRED
-  keeps it out of the implicit `Any` base until this is resolved.
-- **Functional update.** `with` isn't a copy. It may need a signature per
-  declaration, and applies only to an exact variant, never to a sum root.
-- **Default inheritability of `class`.**
+- **TOWER-SURFACE-OWNER.** The exact routed `Any` selector set is not duplicated
+  here; [surfaces.md](../dispatch/surfaces.md) is authoritative.
+- **TOWER-FINAL-OWNER.** `final` constrains behavioral replacement only;
+  [final-members.md](final-members.md) and the dispatch suite own mediation
+  semantics.
+- **TOWER-OBJECT-TERM.** The nominal class `Object` is the identity-bearing
+  stratum below `Any`. Lower-case "object" may still be used generically for
+  any Telos runtime value participating in object semantics; that terminology
+  does not make `Value <: Object`.

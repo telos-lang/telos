@@ -1,7 +1,7 @@
 # Recognized products: `Tuple`, `Record`, `Pack`
 
 Status: ratified within the future proposal, revised 2026-11-06. Extends
-[class-tower.md](class-tower.md). Proposes amendments to TDR-0080 §1 and
+[class-tower.md](../../spec/lang/objects/class-tower.md). Proposes amendments to TDR-0080 §1 and
 `docs/specs/objects/traits.md` if adopted.
 
 These three are `data` declarations owned by `universe`. "Anonymous" is not a

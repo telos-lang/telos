@@ -1,7 +1,7 @@
 # Core traits
 
 Status: ratified within the future proposal on 2026-11-06, revised 2026-11-07. Builds on
-[class-tower.md](class-tower.md),
+[class-tower.md](../../spec/lang/objects/class-tower.md),
 [surfaces.md](surfaces.md), [typed-dispatch.md](typed-dispatch.md) and
 [core-errors.md](core-errors.md). Proposes replacing rules in
 `docs/specs/iterator.md`, `docs/specs/numeric-capabilities.md`, the core-trait
@@ -12,7 +12,7 @@ adopted by those specifications' owners.
 
 Operators in Telos are ordinary sends, so a type can define `+` without any
 trait. `is` and `===` are the exceptions: they are compiler-owned and can't be
-defined by a type (FIN-INTRINSIC, [final-members.md](final-members.md)).
+defined by a type (FIN-INTRINSIC, [final-members.md](../../spec/lang/objects/final-members.md)).
 
 - **CORE-BOUND-ONLY.** A core trait is a bound for generic code plus a statement
   of laws. It is never the mechanism that defines an operator or adds a dispatch
@@ -422,7 +422,7 @@ witness `Add` for `Circle`.
 
 | Target | Change |
 |---|---|
-| [class-tower.md](class-tower.md) | ORD-NOT-UNIVERSAL, HASH-NOT-UNIVERSAL, HASH-OBJECT and HASH-DATA change the surface split and `Data`. Closes "`Hash` on mutable collections". VALUE-WELL-FOUNDED sends `hash` to `Object` components. DATA-NO-CLASS allows DERIVE-IDENTITY. |
+| [class-tower.md](../../spec/lang/objects/class-tower.md) | ORD-NOT-UNIVERSAL, HASH-NOT-UNIVERSAL, HASH-OBJECT and HASH-DATA change the surface split and `Data`. Closes "`Hash` on mutable collections". VALUE-WELL-FOUNDED sends `hash` to `Object` components. DATA-NO-CLASS allows DERIVE-IDENTITY. |
 | [typed-dispatch.md](typed-dispatch.md) | GEN-INFER-ANY. |
 | [core-errors.md](core-errors.md) | The reflected-operator rules. |
 | [errors.md](errors.md) | ERR-EXISTENTIAL-EQ no longer covers hashing. |

@@ -40,6 +40,9 @@ runtime behavior is least-applicable-arm selection.
   and needs no route head or selection decision tree.
 - **ROUTE-ARM-CODE.** Executable bodies belong to arms. The route-set head is
   compiler/VM dispatch machinery, not an independently authored body.
+- **ROUTE-HEAD-HIDDEN.** A synthesized route-set head has no `Method` identity,
+  declaration origin, callable-reference identity or independent reflection
+  entry. Reflection exposes the admitted arms and route-set descriptor.
 - **ROUTE-NO-RESULT-SELECT.** Results and contextual expected types never choose
   an arm.
 - **ROUTE-NO-CONVERSION.** Implicit conversions never participate in arm
@@ -79,6 +82,9 @@ There is no `overload` keyword.
   alternate dispatch domains.
 - **ROUTE-LABELS-FIRST.** Different labels create different selectors before
   route-set formation.
+- **ROUTE-ACCESS-UNIFORM.** Access/export visibility belongs to the effective
+  selector entry, not to individual arms. One route set cannot expose only a
+  selected subset of its arms to the same viewer.
 
 Tooling may warn when a declaration unexpectedly coexists with inherited arms.
 Such a warning is a lint and cannot affect semantics.
@@ -464,6 +470,9 @@ Published dispatch worlds are immutable.
   sends remain live.
 - **WORLD-CACHE.** Behavior-sensitive caches are world-owned, world-keyed or
   world-guarded.
+- **WORLD-STATIC-COMPAT.** A direct/static binding compiled under one world
+  assumption may execute after publication only when the assumption is proven
+  compatible with the new world or the binding is guarded/deoptimized/rebuilt.
 
 A later world cannot mutate an existing proxy into exposing new selectors.
 
@@ -548,7 +557,9 @@ Route admission is deterministic and bounded.
 |---|---|
 | ROUTE-CONCEPTUAL | arms are not selectors |
 | ROUTE-SAME-BODY | same-selector declarations form arms without a marker |
+| ROUTE-HEAD-HIDDEN | synthesized route heads have no Method/reflection identity |
 | ROUTE-NO-OVERLOAD-MARKER | no overload keyword participates in semantics |
+| ROUTE-ACCESS-UNIFORM | access/export status is uniform across an effective selector route set |
 | ROUTE-SPECIFIC | domain pack subtyping defines specificity |
 | ROUTE-UNAMBIGUOUS | every admitted runtime tuple has one least arm |
 | ROUTE-MEET | unordered overlapping domains require an explicit meet |
@@ -568,5 +579,6 @@ Route admission is deterministic and bounded.
 | ROUTE-TARGET-RESELECTS | proceed/forward perform new live target selection |
 | ROUTE-MAP | mapped sets pass ordinary admission |
 | WORLD-ONE-SEND | one send uses one captured dispatch world |
+| WORLD-STATIC-COMPAT | direct bindings are guarded against incompatible later worlds |
 | ROUTE-REFLECT-SAME-KERNEL | reflection shares inference and arm selection |
 | ROUTE-ADMISSION-LIMIT | over-budget candidate sets are rejected |
