@@ -71,8 +71,6 @@ This directory depends on, and does not replace, these accepted owners:
 | [artifacts.md](artifacts.md) | portable semantic reconstruction and world admission |
 | [verification.md](verification.md) | required cross-layer differential and certification gates |
 
-The index may name a document before that slice is landed. A named document
-does not become normative until the file exists on the branch.
 
 ## Layering
 

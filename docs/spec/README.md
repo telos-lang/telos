@@ -35,6 +35,7 @@ domain even when old links remain during migration.
 |---|---|
 | Callable syntax and callable values | [lang/callables/](lang/callables/INDEX.md) |
 | Dispatch, route sets, surfaces, callable capabilities, interception | [lang/dispatch/](lang/dispatch/README.md) |
+| Typed-dispatch implementation architecture and certification | [arch/typed-dispatch/](arch/typed-dispatch/README.md) |
 | Object/value/class semantics | [lang/objects/](lang/objects/) |
 | Type forms and reified type values | [lang/typing/type-values.md](lang/typing/type-values.md) |
 | Runtime typing, route, and metadata reflection | [lang/reflection/](lang/reflection/README.md) |
