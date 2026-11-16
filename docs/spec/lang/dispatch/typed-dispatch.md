@@ -530,31 +530,24 @@ checked by the VM before its result reaches the caller.
 - **DNU-LINT.** General application code may be linted for dNU overrides; that
   is policy/tooling, not a type rule.
 
-## 13. Boundary catalogue
+## 13. Checked boundaries
 
-The following are the core untyped-to-typed transition forms for dispatch and
-callable capabilities:
+The closed catalogue of erased/Dynamic/native transitions is normative in
+[checked-boundaries.md](checked-boundaries.md).
 
-| Boundary | Required runtime action |
-|---|---|
-| direct send on Dynamic receiver | resolve, infer/fix G, entry select/check, result check |
-| Dynamic argument into an admitted route set | least-arm selection performs the entry check |
-| `Message#send(to:)` | fixed/inferred G, entry check/select, result check |
-| `DynamicMethod#invoke` | holder/receiver check, exact arm argument check, exact result check |
-| `DynamicMethod#typed` | prove holder + exact route subtype before returning Method |
-| `Behavior#acquire(MethodDescriptor)` | prove descriptor belongs to represented behavior and caller has exact implementation-acquisition authority |
-| `DynamicFamily#typed<P>` | prove runtime receiver/specified family capability fits P |
-| DynamicFamily activation | ordinary checked Dynamic send kernel |
-| native/foreign return crossing to a typed caller | reified caller-result membership check |
-| native dNU result | reified R membership check |
+This document retains the call-site rule that makes those boundaries sound:
+a checked `CallSite<S>` preserves the caller's exact Sel/G/A/R contract even
+when no static `Call<S>` applicability proof exists. The selected arm remains
+separate evidence, and the boundary validates any result relationship not
+established statically.
 
-Core typed dispatch APIs do not use `Dynamic` merely to avoid carrying route
-or surface information.
-
-- **DSP-BOUNDARIES-CLOSED.** A new untyped-to-typed core dispatch boundary
-  requires an explicit specification amendment naming its entry/result checks.
-- **DSP-BOUNDARY-SHARED-KERNEL.** Boundary checks use the ordinary type
-  membership, generic inference and route kernels rather than bespoke logic.
+- **DSP-BOUNDARIES-CLOSED.** A new core untyped-to-typed dispatch transition
+  requires an explicit amendment to
+  [checked-boundaries.md](checked-boundaries.md).
+- **DSP-BOUNDARY-SHARED-KERNEL.** Checked boundaries reuse ordinary type
+  membership, generic inference and route-selection semantics.
+- **DSP-BOUNDARY-CALLER-CONTRACT.** Boundary lowering never normalizes the
+  initiating caller contract to the selected arm contract.
 
 ## 14. Reification
 
