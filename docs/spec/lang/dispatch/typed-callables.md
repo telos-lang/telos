@@ -39,6 +39,42 @@ set but may still perform route selection among that frozen set.
 
 No capability exposes its hidden receiver solely because it is first-class.
 
+### Variance
+
+The family capabilities have explicit conservative variance:
+
+```telos
+Family<+P>
+UnboundFamily<-S, +P>
+MethodFamily<-S, +P>
+BoundMethodFamily<+P>
+```
+
+`P` is covariant because a capability for a richer structural fragment may be
+attenuated to a capability promising a smaller fragment. The unbound receiver
+parameter `S` is contravariant because `bind` consumes an `S`; a capability
+that accepts a wider receiver domain is valid where one accepting a narrower
+domain is expected.
+
+Exact implementation handles remain invariant:
+
+```text
+Method<H,Sel,F>
+BoundMethod<H,Sel,F>
+DynamicMethod
+```
+
+Their holder/selector/arm parameters participate in exact implementation
+identity and authority; no implicit exact-handle variance is derived from
+callable parameter/result variance.
+
+- **CALLABLE-VARIANCE-FRAGMENT.** Family/snapshot fragment parameter `P` is
+  covariant.
+- **CALLABLE-VARIANCE-RECEIVER.** Unbound receiver parameter `S` is
+  contravariant.
+- **CALLABLE-VARIANCE-EXACT-INVARIANT.** Exact Method capability parameters are
+  invariant.
+
 - **CALLABLE-CAPABILITY.** A callable object carries only the authority and
   implementation state specified by its capability class.
 - **CALLABLE-NO-ERASURE.** Typed acquisition does not widen a route/fragment to
@@ -82,7 +118,7 @@ computed under the acquisition site's viewer.
 ## 3. Live bound Family
 
 ```telos
-native primitive class Family<P> is Function
+native primitive class Family<+P> is Function
   where P |= Protocol
 {
   native spec -> FamilySpec
@@ -126,7 +162,7 @@ selector is admitted by `spec` and its route contract is provable from `P`.
 ## 4. UnboundFamily
 
 ```telos
-native primitive class UnboundFamily<S, P> is Object
+native primitive class UnboundFamily<-S, +P> is Object
   where P |= Protocol
 {
   native spec -> FamilySpec
@@ -322,7 +358,7 @@ Activation instantiates the exact Method route and invokes it directly.
 ## 9. Snapshot MethodFamily
 
 ```telos
-native primitive class MethodFamily<S, P>
+native primitive class MethodFamily<-S, +P>
   where P |= Protocol
 {
   native spec -> FamilySpec
@@ -368,7 +404,7 @@ It is a snapshot, not a live virtual lookup.
 ## 10. BoundMethodFamily
 
 ```telos
-native primitive class BoundMethodFamily<P> is Function
+native primitive class BoundMethodFamily<+P> is Function
   where P |= Protocol
 {
   native spec -> FamilySpec
@@ -664,6 +700,9 @@ captures.
 | ID | Statement |
 |---|---|
 | CALLABLE-CAPABILITY | first-class callable values carry explicit typed authority |
+| CALLABLE-VARIANCE-FRAGMENT | family/snapshot fragments are covariant |
+| CALLABLE-VARIANCE-RECEIVER | unbound receiver domains are contravariant |
+| CALLABLE-VARIANCE-EXACT-INVARIANT | exact implementation handles are invariant |
 | FAM-FRAGMENT | typed families are indexed by protocol fragments |
 | FAM-VIRTUAL | live Family activation is an ordinary send |
 | FAM-LIVE-WORLD | every live activation captures a fresh current world |
