@@ -60,7 +60,7 @@ its semantics are a selector-pattern capability, not textual lookup.
 For static receiver/surface `S` and pattern `Ptn`:
 
 ```text
-fragment = Pick<S, Ptn>
+fragment = PickOf<S, Ptn>
 ```
 
 computed under the acquisition site's viewer.
@@ -171,10 +171,10 @@ Representative forms:
 
 | Source | Type |
 |---|---|
-| `&x.render(_)` with `x: S` | `Family<Pick<S,#render(_)>>` |
-| `&x.render(...)` | `Family<Pick<S,#render(...)>>` |
-| `&S#render(_)` | `UnboundFamily<S, Pick<S,#render(_)>>` |
-| `&S#render(...)` | `UnboundFamily<S, Pick<S,#render(...)>>` |
+| `&x.render(_)` with `x: S` | `Family<PickOf<S,#render(_)>>` |
+| `&x.render(...)` | `Family<PickOf<S,#render(...)>>` |
+| `&S#render(_)` | `UnboundFamily<S, PickOf<S,#render(_)>>` |
+| `&S#render(...)` | `UnboundFamily<S, PickOf<S,#render(...)>>` |
 | associated `&Option<Int>::Some(_)` | Family over the corresponding Associated fragment |
 | `&d.render(_)` with `d: Dynamic` | `DynamicFamily` |
 
@@ -399,7 +399,7 @@ For a statically known behavior and static pattern, the compiler refines the
 result to:
 
 ```text
-MethodFamily<S, Pick<S, pattern>>
+MethodFamily<S, PickOf<S, pattern>>
 ```
 
 where `S` is the behavior's represented instance type/surface under the
@@ -542,7 +542,7 @@ native primitive abstract base class Behavior is Object {
 
   native methodFamily<S, P: SelectorPattern>(
     _ pattern: P
-  ) -> MethodFamily<S, Pick<S, P>>
+  ) -> MethodFamily<S, PickOf<S, P>>
 
   native method<
     S,
@@ -582,13 +582,20 @@ Their callable layer contracts are:
 
 ```telos
 respondsTo(_ selector: Selector) -> Bool
-understands(_ selector: Selector) -> Bool
 methodFor(_ selector: Selector) -> Option<DynamicMethod>
 ```
 
-`respondsTo` tests required exact-entry presence.
-`understands` tests required exact-or-rest resolution.
-Both honor conditional-member guards.
+`respondsTo` is the single operational selector query. It follows ordinary
+surface resolution order: exact entry first, then an admitted symbolic rest
+declaration, with conditional-member guards evaluated in the captured query
+world. Because the query receives only a Selector, `true` means that the
+operation resolves at selector level; it does not assert that every possible
+future argument pack will be admitted by a multi-arm route set.
+
+There is no separate `understands` root method. Exact-entry-only inspection is
+available through surface/reflection lookup APIs; duplicating it as a second
+Boolean object query would give two nearly synonymous operational predicates
+with an unintuitive exact-vs-rest distinction.
 
 `methodFor` resolves an exact selector against the receiver's current
 effective behavior and, when present and unambiguous as one concrete arm,
@@ -599,14 +606,17 @@ API with argument type descriptors.
 
 - **CALLABLE-ROOT-QUERY.** Root callable queries inspect the receiver's own
   effective behavior in the captured query world.
+- **CALLABLE-ROOT-RESPONDS.** `respondsTo` performs exact-then-rest selector
+  resolution and is semantically sealed; arbitrary user code cannot forge its
+  Boolean result or its compiler refinement evidence.
 - **CALLABLE-ROOT-MULTIARM.** `methodFor` never guesses one arm from a
   multi-arm set without argument information.
 - **CALLABLE-ROOT-PROXY.** On a proxy, these operations observe generated proxy
   stubs, never the hidden target.
-- **CALLABLE-ROOT-NARROWING.** Static narrowing based on `respondsTo` or
-  `understands` is sound only for selector contracts the static surface
-  declares as optional/stuck in a way the branch can refine; arbitrary user
-  overrides cannot forge compiler evidence.
+- **CALLABLE-ROOT-NARROWING.** Static narrowing based on `respondsTo` is sound
+  only for selector contracts the static surface declares as optional/stuck in
+  a way the branch can refine. The narrowing is justified by the sealed root
+  query semantics, not by an arbitrary overridable Bool-returning method.
 
 ## 16. Authority capture
 
@@ -666,12 +676,17 @@ A generated proxy is itself an ordinary behavior-bearing object.
 Therefore callable acquisition on a proxy observes the proxy:
 
 - `proxy.class` is the generated proxy behavior;
-- `proxy.respondsTo` queries generated exact stubs;
-- `proxy.understands` also observes generated rest stubs;
-- `proxy.methodFor` returns the proxy stub Method;
-- `proxy.class.methods/effectiveMethods` enumerate safe generated methods;
-- a live Family bound to the proxy activates through its stubs;
-- a MethodFamily snapshot acquired from the proxy freezes those stubs;
+- `proxy.respondsTo` performs exact-then-rest resolution against generated
+  proxy entries;
+- `proxy.methodFor` returns the one logical generated Method arm only when
+  the selector determines exactly one arm; multi-arm entries return `None`
+  until argument-aware resolution is used;
+- `proxy.class.methods/effectiveMethods` enumerate safe logical generated
+  Method arms, not physical route trampolines;
+- a live Family bound to the proxy activates through its generated entry
+  trampolines;
+- a MethodFamily snapshot acquired from the proxy freezes the logical generated
+  arms;
 - reflection never substitutes the hidden target's Method or Family.
 
 - **CALLABLE-PROXY-SELF.** Reflection/acquisition acts on the proxy capability,
