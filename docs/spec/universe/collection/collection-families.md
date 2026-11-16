@@ -4,8 +4,8 @@ Status: **authoritative index for Telos NEXT**, amended 2026-11-16.
 
 This page indexes source-visible collection families and their major semantic
 distinctions. Canonical iteration is owned by
-[Iteration](../traits/iteration.md); hash-key admission and equivalence are
-owned by [Hashing](../traits/hashing.md).
+[Iteration](../../lang/traits/iteration.md); hash-key admission and equivalence are
+owned by [Hashing](../../lang/traits/hashing.md).
 
 ## Collection types
 
@@ -31,7 +31,7 @@ owned by [Hashing](../traits/hashing.md).
 
 Supporting interval types are [Bound](Bound.md) and [Interval](Interval.md).
 Tuple, Record and Pack are structural products and are owned by
-[Structural reflection](../structural/reflection.md) plus their typing specs.
+[Structural reflection](../../lang/structural/reflection.md) plus their typing specs.
 
 ## Persistent versus mutable hash collections
 
@@ -64,4 +64,4 @@ for those APIs until migrated.
 
 The former blanket statement that hash-keyed collections add no `Hash`
 requirement is superseded for Map/Set/MutMap/MutSet by the accepted
-[Hashing](../traits/hashing.md) contract.
+[Hashing](../../lang/traits/hashing.md) contract.

@@ -14,14 +14,14 @@ Telos has three homogeneous bracket-sequence families:
 
 | Family | Extent | Mutability |
 |---|---|---|
-| [`List<T>`](List.md) | Runtime, dynamically resizable | Mutable elements and size |
-| [`Array<T>`](Array.md) | Runtime, fixed after construction | Mutable elements for ordinary runtime values |
-| [`Vector<T, N>`](Vector.md) | Exact static extent `N` | Immutable |
+| [`List<T>`](../../universe/collection/List.md) | Runtime, dynamically resizable | Mutable elements and size |
+| [`Array<T>`](../../universe/collection/Array.md) | Runtime, fixed after construction | Mutable elements for ordinary runtime values |
+| [`Vector<T, N>`](../../universe/collection/Vector.md) | Exact static extent `N` | Immutable |
 
 The families are nominally distinct. Equal contents do not make a value of one
 family equal to a value of another family. Other sequence-shaped types,
-including [`Bytes`](Bytes.md), [`Buffer<T>`](Buffer.md),
-[`Slice<T>`](Slice.md), and [`Range`](Range.md), are not selected as the result
+including [`Bytes`](../../universe/collection/Bytes.md), [`Buffer<T>`](../../universe/collection/Buffer.md),
+[`Slice<T>`](../../universe/collection/Slice.md), and [`Range`](../../universe/collection/Range.md), are not selected as the result
 family of a bracket literal. A type's iteration behavior remains governed by
 its own contract when it supplies a spread contribution.
 
