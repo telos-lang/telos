@@ -46,7 +46,7 @@ This directory depends on, and does not replace, these accepted owners:
 | Proven calls and `Message` | `../../lang/dispatch/typed-dispatch.md` |
 | Checked erased/Dynamic boundaries | `../../lang/dispatch/checked-boundaries.md` |
 | Callable capabilities | `../../lang/dispatch/typed-callables.md` |
-| Callable reflection | `../.../lang/dispatch/callable-reflection.md` |
+| Callable reflection | `../../lang/dispatch/callable-reflection.md` |
 | Authority and capability provenance | `../../lang/dispatch/authority.md` |
 | Dispatch-world publication | `../../lang/dispatch/worlds.md` |
 | Bilateral operator orchestration | `../../lang/dispatch/bilateral-operators.md` |
