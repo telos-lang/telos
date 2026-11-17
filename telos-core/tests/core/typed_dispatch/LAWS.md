@@ -22,6 +22,7 @@ does not redefine the language rules; expected semantics remain owned by
 | `TD-TEST-ROUTE-NEGATIVE` | `ARCH-VERIFY-ROUTE-NEGATIVE` | semantic mismatch/frontier coverage | `existing_route_arm_miss_is_type_error_not_message_not_understood` + `absent_dynamic_selector_remains_message_not_understood` |
 | `TD-TEST-FINITE-EXHAUSTIVE` | `ARCH-VERIFY-NO-IMPLEMENTATION-ORACLE`, `ARCH-VERIFY-DETERMINISTIC` | every >=2-arm subset of the 3×3 nominal product lattice is formation-compared to the independent oracle; every admitted set is exhaustively selected over all 9 runtime tuples | semantic differential |
 | `TD-TEST-CONSUMER-PARITY` | `ARCH-VERIFY-RESOLUTION-PARITY` | n/a | direct/Dynamic exact-rest parity + `bound_family_matches_direct_typed_route_selection` + `primitive::message::tests::message_send_to_matches_direct_typed_route_selection` |
+| `TD-TEST-ROUTE-HEAD-CACHE` | current route-head cache safety floor | n/a | `warmed_route_head_cache_reselects_when_second_argument_changes` proves a cached route head never freezes an arm and selection still observes all current runtime arguments |
 
 The semantic-negative corpus also pins missing-meet admission at `typed-dispatch/negative/route_missing_meet.telos`.
 
@@ -144,7 +145,7 @@ initial tranche and must not be reported as certified:
 - complete descriptor-versus-executable authority differential beyond the MethodFamily snapshot checks above;
 - bilateral operator-site result-boundary, independent candidate-`G`, and one-world-across-fallback litmus tests (core orchestration/fallback coverage is certified above);
 - full fresh-process dispatch artifact parity and negative readmission (Invocation source-free loading has partial coverage above);
-- cache-key completeness, GC/escape and mediation allocation gates;
+- selected-arm/decision-verdict cache-key completeness remains open; the current receiver/world route-head cache is covered against arm freezing and second-argument omission, but a future arm verdict cache must key/guard every semantically relevant runtime argument plus fixed `G` and world; GC/escape and mediation allocation gates remain open;
 - mutation-kill matrix and performance equivalence.
 
 ## Current conservative runtime-membership limitation

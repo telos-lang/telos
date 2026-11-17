@@ -300,3 +300,38 @@ let result = directBase * 1000 + familyBase * 100 + directNarrow * 10 + familyNa
         "bound Family activation must share the same typed-arm selection as ordinary sends"
     );
 }
+
+
+#[test]
+fn warmed_route_head_cache_reselects_when_second_argument_changes() {
+    let result = eval_int(
+        r#"
+base class A {}
+class A1 is A {}
+base class B {}
+class B1 is B {}
+
+class Router {
+  route(_ x: A, _ y: B) -> Int = 0
+  route(_ x: A1, _ y: B) -> Int = 1
+  route(_ x: A, _ y: B1) -> Int = 2
+  route(_ x: A1, _ y: B1) -> Int = 3
+}
+
+class Caller {
+  run(_ router: Router, _ x: A, _ y: B) -> Int = router.route(x, y)
+}
+
+let router = Router()
+let caller = Caller()
+let result = caller.run(router, A(), B()) * 1000 + caller.run(router, A(), B1()) * 100 + caller.run(router, A1(), B()) * 10 + caller.run(router, A1(), B1())
+"#,
+        "result",
+    );
+
+    assert_eq!(
+        result,
+        213,
+        "a warmed route-head inline cache must reselect the arm from every current argument, including the second slot"
+    );
+}
