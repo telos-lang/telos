@@ -180,10 +180,14 @@ covers the arm. Merely discovering the MethodDescriptor is insufficient.
 
 `typed<H,Sel,F>()` succeeds only if:
 
-- the already-acquired method's holder is compatible with `H`;
+- every value of `H` is in the captured arm's receiver domain (`H` is a
+  subtype of the holder applicability domain), so `invokeOn(_ receiver: H)`
+  never reaches the arm with a foreign receiver (MTH-DYNAMIC-TYPED-RECEIVER);
 - the declaration route accepts exact `Sel` **and** the acquired capability's
   exact selector scope includes `Sel`;
-- the instantiated arm is a callable subtype of `F`;
+- `F` is equivalent (subtype both ways, after normalization) to the captured
+  arm's declared generic signature (MTH-DYNAMIC-TYPED-EXACT); a merely wider
+  `F` is rejected;
 - required generic constraints are representable/provable.
 
 The conversion does not reacquire broader authority; it returns a typed view of
@@ -444,6 +448,9 @@ Tooling/debugger privilege is a separate authority.
 | MTH-ROOT-DESCRIPTOR | methodFor returns a descriptor |
 | MTH-DYNAMIC-ACQUIRED | DynamicMethod is an acquired exact implementation capability |
 | MTH-DYNAMIC-FROZEN | DynamicMethod retains its acquired implementation |
+| MTH-DYNAMIC-TYPED-EXACT | typed<H,Sel,F> requires F equivalent to the captured arm signature |
+| MTH-DYNAMIC-TYPED-RECEIVER | typed<H,Sel,F> requires H within the arm's receiver domain |
+| MTH-DYNAMIC-TYPED-SAME-AUTHORITY | the typed view carries exactly the DynamicMethod's authority |
 | MTH-DYNAMIC-SELECTOR-CHECK | DynamicMethod.invoke checks exact acquired selector scope and declaration route |
 | MTH-DYNAMIC-REST-SCOPE | rest declarations do not expand acquired exact Method permission |
 | FAM-METHODFOR-UNIQUE-COVER | static pack identifies one least covering arm |

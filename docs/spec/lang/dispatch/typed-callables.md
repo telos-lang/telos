@@ -516,8 +516,11 @@ The full descriptor/table/acquisition model is normative in
   implementation-authority acquisition; a MethodDescriptor alone does not.
 - **MTH-DYNAMIC-TYPED.** `typed` narrows the already-acquired capability to
   `Method<H,Sel,F>` after holder/route/type checks **and** a match
-  against the acquired exact selector scope; it does not acquire broader
-  authority.
+  against the acquired exact selector scope; `F` must be equivalent to the
+  captured arm signature and `H` within its receiver domain
+  (MTH-DYNAMIC-TYPED-EXACT, MTH-DYNAMIC-TYPED-RECEIVER in
+  [callable-reflection.md](callable-reflection.md)). It does not acquire
+  broader authority.
 - Publication does not replace the captured
   implementation identity.
 

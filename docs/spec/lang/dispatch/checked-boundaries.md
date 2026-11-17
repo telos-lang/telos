@@ -40,7 +40,7 @@ authority by [authority.md](authority.md).
 | `DynamicFamily` activation | ordinary checked Dynamic-send kernel under the retained family specification and authority |
 | `DynamicFamily.typed<P>()` | validate runtime receiver surface/specification against P and prove no authority escalation before returning typed Family |
 | `DynamicMethod.invoke` | exact-capability authority, **acquired exact-selector scope** and declaration-route match, holder/receiver, fixed/inferred method G, exact-arm arguments, exact invocation, Message R check |
-| `DynamicMethod.typed<H,Sel,F>()` | validate holder, declaration-route acceptance, callable subtype F and generic constraints for the already-acquired exact capability |
+| `DynamicMethod.typed<H,Sel,F>()` | validate `H` within the arm's receiver domain, declaration-route acceptance, `F` equivalent to the captured arm signature (MTH-DYNAMIC-TYPED-EXACT) and generic constraints for the already-acquired exact capability |
 | `Behavior.acquire(MethodDescriptor)` / `Behavior.acquire(descriptor, for: exactSelector)` | validate descriptor membership, required exact-selector specialization for rest declarations, acquired selector scope, implementation authority and acquisition-world compatibility |
 | `MethodFamily.methodFor<A,Sel>` | unique least arm covering the entire static pack A in the frozen snapshot; separately authorize exact implementation extraction, capture Sel-only scope, return DynamicMethod or structured acquisition error |
 | erased `Function` activation | recover the concrete callable contract carried by the runtime function value, validate caller arguments against it, invoke without secondary untyped redispatch, validate caller result |
