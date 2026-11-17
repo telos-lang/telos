@@ -442,6 +442,9 @@ fn run_project_ints(name: &str, source: &str, bindings: &[&str]) -> Vec<Option<i
     let (_scratch, program) = compile_capability_project(name, source);
     let program = program.expect("project compiles");
     let mut vm = vm_support::universe_vm();
+    // The human traceback renderer panics on Universe frames loaded without
+    // source text; JSON keeps a failing run's error readable.
+    vm.trace_format_json = true;
     vm.run_compiled(&program).expect("project executes");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
     bindings
@@ -519,10 +522,14 @@ impl<S> Intercept<S> for Gate {
     inv.proceed()
   }
 }
+class Wrap {
+  Self.over(_ reader: Reader, via gate: Gate) -> Reader::Surface {
+    Proxy(of: reader, via: gate)
+  }
+}
 let file = File()
-let reader: Reader = file
 let gate = Gate()
-let proxy = Proxy(of: reader, via: gate)
+let proxy = Wrap.over(file, via: gate)
 let read = proxy.read()
 let leaked: Dynamic = proxy
 let wrote = (|| { leaked.write(99) }).attempt().isErr
@@ -534,4 +541,40 @@ let missed = if wrote { 1 } else { 0 }
         run_project_ints("proxyshape", source, &["read", "untouched", "calls", "missed"]),
         vec![Some(7), Some(7), Some(1), Some(1)]
     );
+}
+
+/// PROXY-ROOT-LOCAL: a reserved root selector the target overrides is still
+/// never stubbed, so it acts on the proxy rather than reaching the target.
+#[test]
+fn proxy_of_keeps_reserved_root_selectors_local() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+class Target {
+  init Self() {}
+  toString -> String { "secret-target" }
+  compute(_ value: Int) -> Int { value + 1 }
+}
+class Gate {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  note() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    self.note()
+    inv.proceed()
+  }
+}
+let gate = Gate()
+let proxy = Proxy(of: Target(), via: gate)
+let computed = proxy.compute(1)
+let local = if proxy.toString != "secret-target" { 1 } else { 0 }
+let calls = gate.calls
+"#;
+    assert_eq!(run_project_ints("proxyreserved", source, &["computed", "local", "calls"]), vec![Some(2), Some(1), Some(1)]);
 }
