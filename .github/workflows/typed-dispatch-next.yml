@@ -1,0 +1,76 @@
+name: Typed Dispatch (next)
+
+on:
+  push:
+    branches: [next]
+    paths:
+      - 'telos-semantic/**'
+      - 'telos-core/**'
+      - 'telos-compiler-artifact/**'
+      - 'packages/universe/**'
+      - 'artifacts/universe.telosc'
+      - 'docs/spec/lang/dispatch/**'
+      - 'docs/spec/arch/typed-dispatch/**'
+      - 'scripts/test.sh'
+      - '.github/workflows/typed-dispatch-next.yml'
+  pull_request:
+    paths:
+      - 'telos-semantic/**'
+      - 'telos-core/**'
+      - 'telos-compiler-artifact/**'
+      - 'packages/universe/**'
+      - 'artifacts/universe.telosc'
+      - 'docs/spec/lang/dispatch/**'
+      - 'docs/spec/arch/typed-dispatch/**'
+      - 'scripts/test.sh'
+      - '.github/workflows/typed-dispatch-next.yml'
+
+concurrency:
+  group: typed-dispatch-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  RUSTFLAGS: ""
+  RUSTC_WRAPPER: ""
+  TELOS_UNIVERSE_ARTIFACT_STRICT: "1"
+  TELOS_UNIVERSE_SOURCE: "embedded"
+
+jobs:
+  route-kernel:
+    name: Route kernel differential
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-10
+          components: rustc-codegen-cranelift-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Production route-kernel unit tests
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test -p telos-semantic --lib route_kernel::
+      - name: Independent semantic differential
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test -p telos-semantic --test semantic semantic::dispatch
+
+  runtime:
+    name: Typed route runtime
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-10
+          components: rustc-codegen-cranelift-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Compiler and VM route fixtures
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test -p telos-core --test core typed_dispatch

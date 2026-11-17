@@ -9,6 +9,9 @@ mod vm_support;
 #[path = "typing_integration/mod.rs"]
 mod typing_integration;
 
+#[path = "typed_dispatch/mod.rs"]
+mod typed_dispatch;
+
 #[path = "language/mod.rs"]
 mod language;
 

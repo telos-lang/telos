@@ -3,6 +3,7 @@ pub(crate) mod advanced;
 pub(crate) mod associated;
 pub(crate) mod capabilities;
 pub(crate) mod documentation;
+pub(crate) mod dispatch;
 pub(crate) mod families;
 pub(crate) mod foundations;
 pub(crate) mod golden;
