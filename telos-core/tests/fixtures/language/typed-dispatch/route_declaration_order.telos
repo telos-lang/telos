@@ -1,0 +1,22 @@
+// area: typed-dispatch
+// law: declaration order is not dispatch priority
+class A {}
+class A1 is A {}
+class B {}
+class B1 is B {}
+
+class Forward {
+  route(_ x: A, _ y: B) -> Int = 0
+  route(_ x: A1, _ y: B) -> Int = 1
+  route(_ x: A, _ y: B1) -> Int = 2
+  route(_ x: A1, _ y: B1) -> Int = 3
+}
+
+class Reverse {
+  route(_ x: A1, _ y: B1) -> Int = 3
+  route(_ x: A, _ y: B1) -> Int = 2
+  route(_ x: A1, _ y: B) -> Int = 1
+  route(_ x: A, _ y: B) -> Int = 0
+}
+
+System.print(Forward().route(A1(), B1()) * 10 + Reverse().route(A1(), B1()))

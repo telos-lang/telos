@@ -1,0 +1,11 @@
+// area: typed-dispatch
+// negative: a more-specific arm may not widen its result
+class Result {}
+class Narrow is Result {}
+class Arg {}
+class Sub is Arg {}
+
+class Router {
+  route(_ x: Arg) -> Narrow = Narrow()
+  route(_ x: Sub) -> Result = Result()
+}

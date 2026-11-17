@@ -55,6 +55,21 @@ fn dispatch() {
 }
 
 #[test]
+fn typed_dispatch() {
+    // NEXT typed-route acceptance: explicit meet selection, runtime
+    // specialization under a weaker static caller view, and declaration-order
+    // invariance through the production ProgramCompiler + fresh VM corpus path.
+    support::check_pass("typed-dispatch");
+}
+
+#[test]
+fn typed_dispatch_negative() {
+    // Route admission is semantic and fail-closed: duplicate domains, missing
+    // meets, and non-monotone specialized results never reach runtime.
+    support::check_negative_at_phase("typed-dispatch/negative", support::ExpectedFailurePhase::Semantic);
+}
+
+#[test]
 fn classes() {
     support::check_pass("classes");
 }

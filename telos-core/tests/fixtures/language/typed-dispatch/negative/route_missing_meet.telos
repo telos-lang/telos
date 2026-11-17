@@ -1,0 +1,11 @@
+// area: typed-dispatch
+// negative: unordered overlap requires an explicit meet arm
+class A {}
+class A1 is A {}
+class B {}
+class B1 is B {}
+
+class Router {
+  route(_ x: A1, _ y: B) -> Int = 1
+  route(_ x: A, _ y: B1) -> Int = 2
+}

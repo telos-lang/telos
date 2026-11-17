@@ -69,6 +69,7 @@ case "$lane" in
     cargo test -p telos-semantic --lib route_kernel:: "$@"
     cargo test -p telos-semantic --test semantic semantic::dispatch "$@"
     cargo test -p telos-core --test core typed_dispatch "$@"
+    cargo test -p telos-core --test language-corpus typed_dispatch "$@"
     ;;
   lang)
     preflight_universe

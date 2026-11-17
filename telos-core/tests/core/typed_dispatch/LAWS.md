@@ -11,12 +11,14 @@ does not redefine the language rules; expected semantics remain owned by
 | Test law | Owning architecture rule | Semantic differential | Runtime |
 |---|---|---|---|
 | `TD-TEST-UNIQUE-LEAST` | `ARCH-VERIFY-COVERAGE-SELECTION` / route-set unique least | `semantic::dispatch::differential::finite_diamond_selection_agrees_with_independent_oracle` | `typed_dispatch::runtime::runtime_dispatch_selects_the_explicit_diagonal_meet` |
-| `TD-TEST-MEET` | route coherence / explicit meet | `missing_meet_rejection_agrees_with_independent_oracle` | diagonal runtime fixture |
-| `TD-TEST-DUPLICATE` | route duplicate-domain rejection | `duplicate_domain_rejection_agrees_with_independent_oracle` | pending source negative |
-| `TD-TEST-MONOTONE` | route result monotonicity | `non_monotone_result_rejection_agrees_with_independent_oracle` | n/a: rejected before runtime |
+| `TD-TEST-MEET` | route coherence / explicit meet | `missing_meet_rejection_agrees_with_independent_oracle` | core diagonal fixture + `typed-dispatch/route_diagonal_meet.telos` |
+| `TD-TEST-DUPLICATE` | route duplicate-domain rejection | `duplicate_domain_rejection_agrees_with_independent_oracle` | `typed-dispatch/negative/route_duplicate_domain.telos` |
+| `TD-TEST-MONOTONE` | route result monotonicity | `non_monotone_result_rejection_agrees_with_independent_oracle` | `typed-dispatch/negative/route_non_monotone_result.telos` |
 | `TD-TEST-COVERAGE` | `ARCH-VERIFY-COVERAGE-SELECTION` | `static_union_coverage_agrees_with_finite_oracle` | pending expanded union corpus |
-| `TD-TEST-ORDER` | `ARCH-VERIFY-DETERMINISTIC` | `candidate_permutations_preserve_canonical_domains_and_selection` | `runtime_dispatch_is_independent_of_typed_arm_declaration_order` |
-| `TD-TEST-STATIC-VIEW` | caller Site / runtime Arm separation | finite oracle selection | `runtime_dispatch_uses_runtime_arm_under_weaker_static_views` |
+| `TD-TEST-ORDER` | `ARCH-VERIFY-DETERMINISTIC` | `candidate_permutations_preserve_canonical_domains_and_selection` | core runtime + `typed-dispatch/route_declaration_order.telos` |
+| `TD-TEST-STATIC-VIEW` | caller Site / runtime Arm separation | finite oracle selection | core runtime + `typed-dispatch/route_static_view_runtime_specialization.telos` |
+
+The semantic-negative corpus also pins missing-meet admission at `typed-dispatch/negative/route_missing_meet.telos`.
 
 The independent reference model is
 `telos-semantic/tests/semantic/dispatch/oracle.rs`. It intentionally uses

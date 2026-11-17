@@ -1,0 +1,8 @@
+// area: typed-dispatch
+// negative: equivalent parameter domains are duplicate route arms
+class A {}
+
+class Router {
+  route(_ x: A) -> Int = 1
+  route(_ y: A) -> Int = 2
+}
