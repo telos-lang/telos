@@ -1,8 +1,8 @@
 // area: typed-dispatch
 // law: declaration order is not dispatch priority
-class A {}
+base class A {}
 class A1 is A {}
-class B {}
+base class B {}
 class B1 is B {}
 
 class Forward {

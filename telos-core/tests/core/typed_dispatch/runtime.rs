@@ -23,9 +23,9 @@ fn eval_int(source: &str, binding: &str) -> i64 {
 fn runtime_dispatch_selects_the_explicit_diagonal_meet() {
     let result = eval_int(
         r#"
-class A {}
+base class A {}
 class A1 is A {}
-class B {}
+base class B {}
 class B1 is B {}
 
 class Router {
@@ -46,9 +46,9 @@ let result = Router().route(A1(), B1())
 fn runtime_dispatch_uses_runtime_arm_under_weaker_static_views() {
     let result = eval_int(
         r#"
-class A {}
+base class A {}
 class A1 is A {}
-class B {}
+base class B {}
 class B1 is B {}
 
 class Router {
@@ -71,9 +71,9 @@ let result = Router().route(x, y)
 fn runtime_dispatch_is_independent_of_typed_arm_declaration_order() {
     let result = eval_int(
         r#"
-class A {}
+base class A {}
 class A1 is A {}
-class B {}
+base class B {}
 class B1 is B {}
 
 class Forward {

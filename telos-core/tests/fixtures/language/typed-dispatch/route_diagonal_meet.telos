@@ -1,8 +1,8 @@
 // area: typed-dispatch
 // laws: unique least arm, explicit meet, runtime selection
-class A {}
+base class A {}
 class A1 is A {}
-class B {}
+base class B {}
 class B1 is B {}
 
 class Router {

@@ -1,8 +1,8 @@
 // area: typed-dispatch
 // negative: a more-specific arm may not widen its result
-class Result {}
+base class Result {}
 class Narrow is Result {}
-class Arg {}
+base class Arg {}
 class Sub is Arg {}
 
 class Router {
