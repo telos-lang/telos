@@ -1,20 +1,21 @@
 //! End-to-end runtime checks for the typed-route kernel.
-
-use telos_core::heap::Object;
-use telos_core::interpret::Interpreter;
+//!
+//! These fixtures deliberately enter through the production ProgramCompiler
+//! path. The legacy direct Interpreter compiler rejects duplicate selectors
+//! before semantic route formation and is not the typed-route authority.
 
 fn eval_int(source: &str, binding: &str) -> i64 {
-    let mut interpreter = Interpreter::new();
-    let main = interpreter.vm.create_module("typed_dispatch_test", "<typed-dispatch-test>");
-    interpreter
-        .vm
-        .interpret_source(main, source)
+    let (vm, module) = crate::vm_support::run_inline(source)
         .unwrap_or_else(|error| panic!("typed-dispatch fixture failed: {error}"));
-    let symbol = interpreter.vm.interner.intern(binding);
-    let value = match interpreter.vm.heap.get(main) {
-        Object::Module(module) => module.get(symbol).unwrap_or_else(|| panic!("missing fixture binding `{binding}`")),
-        _ => panic!("fixture main object is not a module"),
-    };
+    let symbol = vm
+        .interner
+        .find(binding)
+        .unwrap_or_else(|| panic!("missing fixture symbol `{binding}`"));
+    let value = vm
+        .heap
+        .module(module)
+        .get(symbol)
+        .unwrap_or_else(|| panic!("missing fixture binding `{binding}`"));
     value.as_int().unwrap_or_else(|| panic!("fixture binding `{binding}` is not Int: {value:?}"))
 }
 
