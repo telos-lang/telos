@@ -400,6 +400,35 @@ impl RouteRelationEnv<'_> {
         })
     }
 
+    /// Meet of two slot types as atoms whose union denotes `left & right`.
+    ///
+    /// Each side is split into its union members. Two members meet in the
+    /// more specific one when they are ordered and in nothing when they are
+    /// provably disjoint, which decides every pair of runtime classes under
+    /// single inheritance. `None` means some member pair is neither ordered
+    /// nor provably disjoint, so the meet is unknown. An empty list is a
+    /// proof that the slots share no value.
+    pub fn slot_meet(&mut self, left: TypeId, right: TypeId) -> Option<Vec<TypeId>> {
+        let mut meet = Vec::new();
+        for l in self.atoms(left) {
+            for r in self.atoms(right) {
+                let atom = if self.subtype(l, r) == SubOutcome::Proven {
+                    l
+                } else if self.subtype(r, l) == SubOutcome::Proven {
+                    r
+                } else if self.disjoint(l, r) {
+                    continue;
+                } else {
+                    return None;
+                };
+                if !meet.contains(&atom) {
+                    meet.push(atom);
+                }
+            }
+        }
+        Some(meet)
+    }
+
     fn any_type(&mut self) -> Option<TypeId> {
         let any = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any);
         Some(self.store.nominal(any))
@@ -539,9 +568,10 @@ pub fn form_declared_route_set(
     }
 
     // Coherence (TD-MEET-PAIR): unordered overlapping arms need an explicit
-    // meet arm M with M <= both and M covering their pointwise meet. Single
-    // inheritance makes a nominal slot meet the more specific slot; slots that
-    // are themselves unordered have no computable meet (TD-MEET-UNKNOWN).
+    // meet arm M with M <= both and M covering their pointwise meet. The store
+    // has no intersection type, so a slot meet is kept as a list of atoms
+    // whose union denotes it (see `slot_meet`). A slot whose meet cannot be
+    // computed leaves the pair without a meet (TD-MEET-UNKNOWN).
     for left in 0..count {
         for right in (left + 1)..count {
             if order[left][right] != DomainOrder::Unordered {
@@ -549,32 +579,36 @@ pub fn form_declared_route_set(
             }
             let mut meet = Vec::with_capacity(domains[left].parameters.len());
             let mut computable = true;
+            let mut overlapping = true;
             for (l, r) in domains[left].parameters.iter().zip(domains[right].parameters.iter()) {
                 if l.rest != RestMode::None {
-                    meet.push(l.ty);
+                    meet.push(vec![l.ty]);
                     continue;
                 }
-                match (env.subtype(l.ty, r.ty), env.subtype(r.ty, l.ty)) {
-                    (SubOutcome::Proven, _) => meet.push(l.ty),
-                    (_, SubOutcome::Proven) => meet.push(r.ty),
-                    _ => {
+                match env.slot_meet(l.ty, r.ty) {
+                    Some(atoms) => {
+                        overlapping &= !atoms.is_empty();
+                        meet.push(atoms);
+                    }
+                    None => {
                         computable = false;
                         break;
                     }
                 }
             }
+            // A slot with an empty meet admits no common runtime value, so the
+            // arms never compete and need no meet arm.
             let has_meet = computable
-                && (0..count).any(|candidate| {
-                    candidate != left
-                        && candidate != right
-                        && domains[candidate]
-                            .parameters
-                            .iter()
-                            .zip(meet.iter())
-                            .all(|(slot, &meet_ty)| slot.rest != RestMode::None || env.subtype(meet_ty, slot.ty) == SubOutcome::Proven)
-                        && matches!(order[candidate][left], DomainOrder::LeftMoreSpecific)
-                        && matches!(order[candidate][right], DomainOrder::LeftMoreSpecific)
-                });
+                && (!overlapping
+                    || (0..count).any(|candidate| {
+                        candidate != left
+                            && candidate != right
+                            && domains[candidate].parameters.iter().zip(meet.iter()).all(|(slot, atoms)| {
+                                slot.rest != RestMode::None || atoms.iter().all(|&atom| env.subtype(atom, slot.ty) == SubOutcome::Proven)
+                            })
+                            && matches!(order[candidate][left], DomainOrder::LeftMoreSpecific)
+                            && matches!(order[candidate][right], DomainOrder::LeftMoreSpecific)
+                    }));
             if !has_meet {
                 errors.push(RouteFormationError::MissingMeet { left, right });
             }

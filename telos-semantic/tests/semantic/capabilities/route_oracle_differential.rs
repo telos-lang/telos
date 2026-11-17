@@ -37,10 +37,9 @@ use telos_semantic::types::relation::MapTypeHierarchy;
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/route_oracle_differential.json");
 
-/// Oracle-coherent route sets the checker rejects; all are `MissingMeet` on
-/// union overlaps whose meet is neither operand. Pinned so that a change in
-/// either direction is noticed; lower it when admission becomes more complete.
-const EXPECTED_FORMATION_GAP: usize = 12;
+/// Oracle-coherent route sets the checker rejects. Zero since slot meets are
+/// computed over union members; pinned so a regression in admission is noticed.
+const EXPECTED_FORMATION_GAP: usize = 0;
 
 /// Calls where the oracle selects one arm for every tuple but the checker
 /// leaves a residual. Pinned for the same reason.
