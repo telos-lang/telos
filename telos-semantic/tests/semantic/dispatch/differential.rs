@@ -7,7 +7,8 @@ use telos_semantic::dispatch::{CallableParameter, CallableSignature};
 use telos_semantic::identity::{CallableLocalId, DeclarationId, DispatchEntryId, DispatchSide, ModuleId};
 use telos_semantic::route_kernel::{FixedRouteResolution, NoTraitAuthority, RouteInstantiation, select_route_arm};
 use telos_semantic::routes::{
-    RouteApplication, RouteArgument, RouteCandidate, RouteFormationError, RouteRelationEnv, apply_route, form_declared_route_set,
+    RouteApplication, RouteApplicationError, RouteArgument, RouteCandidate, RouteFormationError, RouteRelationEnv, apply_route,
+    form_declared_route_set,
 };
 use telos_semantic::types::evidence::{EvidenceOrigin, TypeKnowledge};
 use telos_semantic::types::relation::MapTypeHierarchy;
@@ -165,12 +166,25 @@ fn candidate_permutations_preserve_canonical_domains_and_selection() {
     let baseline = form(&mut world, &arms, &[0, 1, 2, 3]).expect("baseline route");
     let expected_domains = (0..baseline.arms.len()).map(|rank| domain_model_ids(&world, &baseline, rank)).collect::<Vec<_>>();
 
-    for order in [[3, 2, 1, 0], [1, 3, 0, 2], [2, 0, 3, 1]] {
-        let route = form(&mut world, &arms, &order).expect("permutation remains coherent");
-        let domains = (0..route.arms.len()).map(|rank| domain_model_ids(&world, &route, rank)).collect::<Vec<_>>();
-        assert_eq!(domains, expected_domains, "canonical arm order depended on source declaration order");
-        assert_eq!(selected_domain(&mut world, &route, &[A1, B1]), vec![A1, B1]);
+    let mut permutation_count = 0;
+    for first in 0..4 {
+        for second in 0..4 {
+            for third in 0..4 {
+                for fourth in 0..4 {
+                    let order = [first, second, third, fourth];
+                    if order.iter().enumerate().any(|(index, value)| order[..index].contains(value)) {
+                        continue;
+                    }
+                    permutation_count += 1;
+                    let route = form(&mut world, &arms, &order).expect("permutation remains coherent");
+                    let domains = (0..route.arms.len()).map(|rank| domain_model_ids(&world, &route, rank)).collect::<Vec<_>>();
+                    assert_eq!(domains, expected_domains, "canonical arm order depended on source declaration order: {order:?}");
+                    assert_eq!(selected_domain(&mut world, &route, &[A1, B1]), vec![A1, B1]);
+                }
+            }
+        }
     }
+    assert_eq!(permutation_count, 24);
 }
 
 #[test]
@@ -234,4 +248,25 @@ fn static_union_coverage_agrees_with_finite_oracle() {
         .collect::<Vec<_>>();
     domains.sort_unstable();
     assert_eq!(domains, vec![A1, A2]);
+}
+
+
+#[test]
+fn static_union_coverage_hole_agrees_with_finite_oracle() {
+    let mut world = world();
+    let arms = vec![
+        ModelArm { parameters: vec![A1], result: R1 },
+        ModelArm { parameters: vec![A2], result: R1 },
+    ];
+    assert_eq!(world.model.validate(&arms), Ok(()));
+    assert_eq!(world.model.covering_arms(&arms, &[vec![A1, A2, B1]]), None);
+
+    let route = form(&mut world, &arms, &[0, 1]).expect("disjoint one-slot arms form");
+    let a1 = world.types[A1];
+    let a2 = world.types[A2];
+    let b1 = world.types[B1];
+    let union = world.store.union(&[a1, a2, b1]);
+    let mut env = RouteRelationEnv { store: &mut world.store, hierarchy: &world.hierarchy };
+    let error = apply_route(&mut env, &route, &[RouteArgument::Static(union)]).expect_err("B1 leaves a static coverage hole");
+    assert_eq!(error, RouteApplicationError::Uncovered { atom: vec![b1].into_boxed_slice() });
 }

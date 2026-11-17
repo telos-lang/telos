@@ -14,8 +14,8 @@ does not redefine the language rules; expected semantics remain owned by
 | `TD-TEST-MEET` | route coherence / explicit meet | `missing_meet_rejection_agrees_with_independent_oracle` | core diagonal fixture + `typed-dispatch/route_diagonal_meet.telos` |
 | `TD-TEST-DUPLICATE` | route duplicate-domain rejection | `duplicate_domain_rejection_agrees_with_independent_oracle` | `typed-dispatch/negative/route_duplicate_domain.telos` |
 | `TD-TEST-MONOTONE` | route result monotonicity | `non_monotone_result_rejection_agrees_with_independent_oracle` | `typed-dispatch/negative/route_non_monotone_result.telos` |
-| `TD-TEST-COVERAGE` | `ARCH-VERIFY-COVERAGE-SELECTION` | `static_union_coverage_agrees_with_finite_oracle` | pending expanded union corpus |
-| `TD-TEST-ORDER` | `ARCH-VERIFY-DETERMINISTIC` | `candidate_permutations_preserve_canonical_domains_and_selection` | core runtime + `typed-dispatch/route_declaration_order.telos` |
+| `TD-TEST-COVERAGE` | `ARCH-VERIFY-COVERAGE-SELECTION` | `static_union_coverage_agrees_with_finite_oracle` + `static_union_coverage_hole_agrees_with_finite_oracle` | pending expanded union corpus |
+| `TD-TEST-ORDER` | `ARCH-VERIFY-DETERMINISTIC` | `candidate_permutations_preserve_canonical_domains_and_selection` (all 24 permutations) | core runtime + `typed-dispatch/route_declaration_order.telos` |
 | `TD-TEST-STATIC-VIEW` | caller Site / runtime Arm separation | finite oracle selection | core runtime + `typed-dispatch/route_static_view_runtime_specialization.telos` |
 
 The semantic-negative corpus also pins missing-meet admission at `typed-dispatch/negative/route_missing_meet.telos`.
