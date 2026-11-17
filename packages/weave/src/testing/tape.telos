@@ -3,7 +3,7 @@
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
-from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
 from weave.support import Attempt
 
 /// One recorded call: how to send it again and what happened the first time.
@@ -56,14 +56,14 @@ class Tape {
 data Recording(_ tape: Tape)
 
 impl<S> Interceptor<S> for Recording {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>
   {
     let message = inv.message
-    let resend: (Any) -> Any = |receiver| { message.sendTo(receiver) }
+    let resend: (Any) -> Any = |receiver| { message.send(to: receiver) }
     let outcome = Attempt.run<Arm::Result>(|| { inv.proceed() })
     match outcome {
       Result::Ok(value) => {
@@ -118,36 +118,44 @@ class Replay {
   Self.against(_ tape: Tape, _ candidate: Any) -> List<Divergence> {
     let found = List<Divergence>()
     for take in tape.takes {
-      let outcome = Attempt.run<Any>(|| { take.resend.call(candidate) })
-      match take.result {
-        Option::Some(recorded) => {
-          match outcome {
-            Result::Ok(replayed) => {
-              if replayed != recorded {
-                found.append(Divergence::Value(take.selector, "\(recorded)", "\(replayed)"))
-              }
-            }
-            Result::Error(error) => {
-              found.append(Divergence::NewFailure(take.selector, error.message))
+      match Self.compare(take, candidate) {
+        Option::Some(divergence) => { found.append(divergence) }
+        Option::None => {}
+      }
+    }
+    found
+  }
+
+  /// Replays one take; `None` when the candidate agrees with the recording.
+  Self.compare(_ take: Take, _ candidate: Any) -> Option<Divergence> {
+    let outcome = Attempt.run<Any>(|| { take.resend.call(candidate) })
+    match take.result {
+      Option::Some(recorded) => {
+        match outcome {
+          Result::Ok(replayed) => {
+            if replayed != recorded {
+              Option<Divergence>::Some(Divergence::Value(take.selector, "\(recorded)", "\(replayed)"))
+            } else {
+              Option<Divergence>::None
             }
           }
+          Result::Error(error) => Option<Divergence>::Some(Divergence::NewFailure(take.selector, error.message))
         }
-        Option::None => {
-          let recordedFailure = take.failure.unwrapOr("")
-          match outcome {
-            Result::Ok(_) => {
-              found.append(Divergence::LostFailure(take.selector, recordedFailure))
-            }
-            Result::Error(error) => {
-              if error.message != recordedFailure {
-                found.append(Divergence::Failure(take.selector, recordedFailure, error.message))
-              }
+      }
+      Option::None => {
+        let recordedFailure = take.failure.unwrapOr("")
+        match outcome {
+          Result::Ok(_) => Option<Divergence>::Some(Divergence::LostFailure(take.selector, recordedFailure))
+          Result::Error(error) => {
+            if error.message != recordedFailure {
+              Option<Divergence>::Some(Divergence::Failure(take.selector, recordedFailure, error.message))
+            } else {
+              Option<Divergence>::None
             }
           }
         }
       }
     }
-    found
   }
 }
 

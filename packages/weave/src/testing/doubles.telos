@@ -3,7 +3,7 @@
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
-from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
 from weave.errors import StubMissError
 from weave.support import Attempt
 
@@ -85,8 +85,8 @@ class CallLog {
 data Spy(_ log: CallLog)
 
 impl<S> Interceptor<S> for Spy {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>
@@ -181,8 +181,8 @@ class Stubs {
 data Stubbing(_ stubs: Stubs)
 
 impl<S> Interceptor<S> for Stubbing {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>

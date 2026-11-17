@@ -3,7 +3,7 @@
 from universe.selector import Selector
 from universe.time.clock import Clock, Instant
 from universe.time.duration import Duration
-from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
 from weave.errors import CircuitOpenError
 from weave.support import Attempt
 
@@ -151,8 +151,8 @@ class CircuitBreaker {
 }
 
 impl<S> Interceptor<S> for CircuitBreaker {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>

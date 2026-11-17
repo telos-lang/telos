@@ -1,6 +1,7 @@
 from testkit import Suite
 from universe.message import Message
 from universe.pack import Pack
+from universe.selector import Selector
 from weave import MethodIndex, Send
 from weave.support import Packs
 from weave.testing import Accounts, SavingsAccounts
@@ -15,7 +16,7 @@ suite.case("typed perform, erased sends and direct sends agree") || {
   Test.expectEqual(direct.deposit("a", amount: 5), 5, "direct")
   Test.expectEqual(typed.perform(#deposit(_, amount), "a", amount: 5), 5, "perform<C> is typed as the static send")
   match Send.erased<Pack<String, amount: Int>, Int>(erased, #deposit(_, amount), "a", amount: 5) {
-    Result::Ok(value) => Test.expectEqual(value, 5, "Message#sendTo")
+    Result::Ok(value) => Test.expectEqual(value, 5, "Message#send(to:)")
     Result::Error(error) => Test.expect(false, error.message)
   }
   Test.expectEqual(direct.total, typed.total, "typed")
@@ -27,7 +28,7 @@ suite.case("an exact invocation runs the reflected arm and never re-dispatches")
   savings.open("a", balance: 200)
   Test.expectEqual(savings.interest("a"), 20, "the override")
   let base = MethodIndex.of(Accounts().class).named(Symbol("interest")).at(0)
-  match Message<Pack<String>, Number>.of(#interest(_), "a") {
+  match Message<Selector, Pack<String>, Number>(for: #interest(_), with: Pack("a")) {
     Result::Ok(message) => {
       Test.expectEqual(base.invoke(message, on: savings), 0, "the base arm, run on a subclass receiver (MTH-EXACT-ENTRY)")
     }
@@ -35,15 +36,15 @@ suite.case("an exact invocation runs the reflected arm and never re-dispatches")
   }
 }
 
-suite.case("Message.of rejects arguments that do not fit the selector") || {
-  match Message<Pack<String>, Any>.of(#deposit(_, amount), "a") {
+suite.case("Message(for:with:) rejects arguments that do not fit the selector") || {
+  match Message<Selector, Pack<String>, Any>(for: #deposit(_, amount), with: Pack("a")) {
     Result::Ok(_) => Test.expect(false, "a missing labeled argument must be an ArgumentError (MSG-OF-CHECKED)")
     Result::Error(_) => Test.expect(true, "rejected")
   }
 }
 
 suite.case("decode is exact and reports the failing slot") || {
-  match Message<Pack<Int>, Any>.of(#double(_), 3) {
+  match Message<Selector, Pack<Int>, Any>(for: #double(_), with: Pack(3)) {
     Result::Ok(message) => {
       match message.decode<Pack<Int>>() {
         Result::Ok(arguments) => Test.expectEqual(Packs.count(arguments), 1, "decoded as Pack<Int>")
@@ -59,7 +60,7 @@ suite.case("decode is exact and reports the failing slot") || {
 }
 
 suite.case("messages remember the caller's expected result type") || {
-  match Message<Pack<Int>, String>.of(#double(_), 3) {
+  match Message<Selector, Pack<Int>, String>(for: #double(_), with: Pack(3)) {
     Result::Ok(message) => {
       Test.expectEqual("\(message.expects)", "String", "R is reified")
       Test.expectEqual(Packs.count(message.argumentTypes), 1, "one argument type")

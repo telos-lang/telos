@@ -60,7 +60,7 @@ suite.case("proxy surfaces list stubs, and rest declarations stay symbolic") || 
   let mirror = Mirror.of(proxy)
   Test.expect(mirror.responds(#deposit(_, amount)), "exact stub")
   Test.expect(not mirror.responds(#sum(_, _, _)), "rest is not expanded to exact entries (INT-STUB-PER-ROUTE)")
-  Test.expect(mirror.understands(#sum(_, _, _)), "but a compatible rest stub resolves it")
+  Test.expect(mirror.resolves(#sum(_, _, _)), "but a compatible rest stub resolves it")
   Test.expectEqual(proxy.sum(1, 2, 3), 6, "and runs through the handler")
 }
 

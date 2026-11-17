@@ -1,7 +1,7 @@
 //! Substitutability checking between surfaces, with an independent oracle.
 
 from universe.module import Module
-from universe.reflect.routes import RestSurfaceEntry, SurfaceDescriptor, SurfaceEntry
+from universe.reflect.routes import RestSurfaceEntry, RouteDescriptor, SurfaceDescriptor, SurfaceEntry
 from universe.reflect.structural import Presence
 from universe.reflect.type_descriptor import (
   CallableSignature,
@@ -137,7 +137,7 @@ class SurfaceCompat {
     if Packs.count(signature.generics) > 0 {
       return false
     }
-    for parameter in Packs.values(signature.parameters) {
+    for parameter in Packs.typed<ParameterDescriptor>(signature.parameters) {
       match parameter {
         ParameterDescriptor::Positional(_) => {}
         ParameterDescriptor::Labeled(_, _) => {}
@@ -180,12 +180,12 @@ class SurfaceCompat {
     _ useOracle: Bool,
   ) -> CompatReport {
     let candidates = Map<Selector, SurfaceEntry>()
-    for entry in Packs.values(candidate.entries) {
+    for entry in Packs.typed<SurfaceEntry>(candidate.entries) {
       candidates.insert(entry, for: entry.selector)
     }
     let issues = List<CompatIssue>()
     let wanted = Map<Selector, Bool>()
-    for entry in Packs.values(required.entries) {
+    for entry in Packs.typed<SurfaceEntry>(required.entries) {
       wanted.insert(true, for: entry.selector)
       match candidates.get(entry.selector) {
         Option::None => {
@@ -194,7 +194,7 @@ class SurfaceCompat {
           }
         }
         Option::Some(offered) => {
-          for route in Packs.values(entry.routes) {
+          for route in Packs.typed<RouteDescriptor>(entry.routes) {
             if not SurfaceCompat.covered(route.signature, offered, viewer, useOracle) {
               issues.append(CompatIssue::Uncovered(entry.selector, route.signature))
             }
@@ -202,13 +202,13 @@ class SurfaceCompat {
         }
       }
     }
-    for rest in Packs.values(required.restEntries) {
+    for rest in Packs.typed<RestSurfaceEntry>(required.restEntries) {
       if not SurfaceCompat.restCovered(rest, candidate, viewer, useOracle) {
         issues.append(CompatIssue::MissingRest("\(rest.route)"))
       }
     }
     let added = List<Selector>()
-    for entry in Packs.values(candidate.entries) {
+    for entry in Packs.typed<SurfaceEntry>(candidate.entries) {
       if not wanted.hasKey(entry.selector) {
         added.append(entry.selector)
       }
@@ -223,7 +223,7 @@ class SurfaceCompat {
     _ viewer: Module,
     _ useOracle: Bool,
   ) -> Bool {
-    for arm in Packs.values(offered.routes) {
+    for arm in Packs.typed<RouteDescriptor>(offered.routes) {
       let ok = if useOracle {
         SurfaceCompat.admitsByParts(arm.signature, required, viewer)
       } else {
@@ -243,7 +243,7 @@ class SurfaceCompat {
     _ viewer: Module,
     _ useOracle: Bool,
   ) -> Bool {
-    for offered in Packs.values(candidate.restEntries) {
+    for offered in Packs.typed<RestSurfaceEntry>(candidate.restEntries) {
       if offered.route == required.route {
         if SurfaceCompat.admits(offered.declaration.signature, required.declaration.signature, viewer) {
           return true

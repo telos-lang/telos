@@ -4,7 +4,7 @@ from universe.message import Message
 from universe.pack import Pack
 from universe.reflect.dynamic_route import MethodResolution
 from universe.selector import Selector
-from universe.type.dispatch import Call
+from universe.callable import Call
 from weave.support import Attempt
 
 /// Reflective sends with different guarantees and costs.
@@ -28,7 +28,7 @@ class Send {
 
   /// An erased Dynamic send of `selector` with `arguments`, returning `R` or the raised error.
   ///
-  /// The message is built with `Message.of` (MSG-OF-CHECKED), so a selector
+  /// The message is built with `Message(for:with:)` (MSG-OF-CHECKED), so a selector
   /// whose slots do not match `arguments` is an `ArgumentError`, not a miss.
   Self.erased<A, R>(
     _ receiver: Any,
@@ -37,8 +37,8 @@ class Send {
   ) -> Result<R, Error>
     where A <: Pack<***: Any>
   {
-    match Message<A, R>.of(selector, ***arguments) {
-      Result::Ok(message) => Attempt.run<R>(|| { message.sendTo(receiver) })
+    match Message<Selector, A, R>(for: selector, with: arguments) {
+      Result::Ok(message) => Attempt.run<R>(|| { message.send(to: receiver) })
       Result::Error(error) => Result<R, Error>::Error(error)
     }
   }
@@ -54,7 +54,7 @@ class Send {
   ) -> Option<Result<R, Error>>
     where A <: Pack<***: Any>
   {
-    match Message<A, R>.of(selector, ***arguments) {
+    match Message<Selector, A, R>(for: selector, with: arguments) {
       Result::Error(error) => Option<Result<R, Error>>::Some(Result<R, Error>::Error(error))
       Result::Ok(message) => {
         match receiver.class.effectiveMethods.resolveDynamic(selector, for: message.argumentTypes) {
@@ -77,7 +77,7 @@ class Send {
   ) -> Option<MethodResolution>
     where A <: Pack<***: Any>
   {
-    match Message<A, R>.of(selector, ***arguments) {
+    match Message<Selector, A, R>(for: selector, with: arguments) {
       Result::Error(_) => Option<MethodResolution>::None
       Result::Ok(message) => {
         receiver.class.effectiveMethods.resolveDynamic(selector, for: message.argumentTypes)

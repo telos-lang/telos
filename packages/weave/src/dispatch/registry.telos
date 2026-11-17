@@ -89,7 +89,7 @@ class Registry {
   /// becomes the command type. Raises `NoHandlerError` when `target` has no
   /// such exact method or its shape is wrong.
   bind(_ target: Any, _ selector: Selector) -> Registry {
-    let found = Packs.values(target.class.effectiveMethods.lookup(selector))
+    let found = Packs.typed<DynamicMethod>(target.class.effectiveMethods.lookup(selector))
     if found.size == 0 {
       throw NoHandlerError("\(TypeText.render(TypeDescriptor.of(target))) has no exact method \(selector)")
     }
@@ -176,7 +176,7 @@ class Registry {
         throw NoHandlerError("no handler for \(TypeText.render(TypeDescriptor.of(command)))")
       }
       Option::Some(binding) => {
-        match Message<Pack<C>, R>.of(binding.selector, command) {
+        match Message<Selector, Pack<C>, R>(for: binding.selector, with: Pack<C>(command)) {
           Result::Ok(message) => binding.method.invoke(message, on: binding.target)
           Result::Error(error) => throw error
         }
@@ -203,7 +203,7 @@ class Registry {
     }
     let ordered = self.mostSpecificFirst(matched)
     for binding in ordered {
-      match Message<Pack<E>, Any>.of(binding.selector, event) {
+      match Message<Selector, Pack<E>, Any>(for: binding.selector, with: Pack<E>(event)) {
         Result::Ok(message) => {
           binding.method.invoke(message, on: binding.target)
         }

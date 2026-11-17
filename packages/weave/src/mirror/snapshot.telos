@@ -3,7 +3,7 @@
 from universe.module import Module
 from universe.pack import Pack
 from universe.message import Message
-from universe.reflect.routes import SurfaceEntry
+from universe.reflect.routes import RouteDescriptor, SurfaceEntry
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from weave.mirror.mirror import Mirror
@@ -33,7 +33,7 @@ data SnapshotField(name: Symbol, value: Snapshot)
 
 /// Reads values reflectively. It needs no cooperation from the inspected
 /// class: it asks the value's own reified surface which getters exist, builds
-/// each message with `Message.of`, and sends it with `Message#sendTo`.
+/// each message with `Message(for:with:)`, and sends it with `Message#send(to:)`.
 /// Getters whose every route returns `Unit` are commands and are never read.
 /// Any other getter with side effects still runs; skip it with `skipping`.
 class Inspector {
@@ -78,8 +78,8 @@ class Inspector {
 
   /// Sends the zero-argument getter `selector` to `receiver` through the Dynamic boundary.
   Self.read(_ receiver: Any, _ selector: Selector) -> Result<Any, Error> {
-    match Message<Pack<>, Any>.of(selector) {
-      Result::Ok(message) => Attempt.run<Any>(|| { message.sendTo(receiver) })
+    match Message<Selector, Pack<>, Any>(for: selector, with: Pack<>()) {
+      Result::Ok(message) => Attempt.run<Any>(|| { message.send(to: receiver) })
       Result::Error(error) => Result<Any, Error>::Error(error)
     }
   }
@@ -91,7 +91,7 @@ class Inspector {
   /// value being inspected.
   Self.isCommand(_ entry: SurfaceEntry) -> Bool {
     let unit = TypeDescriptor.reflect<Unit>()
-    let routes = Packs.values(entry.routes)
+    let routes = Packs.typed<RouteDescriptor>(entry.routes)
     if routes.size == 0 {
       return false
     }

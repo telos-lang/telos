@@ -4,7 +4,7 @@
 //! but is not yet declared in Universe; see `docs/DESIGN.md`, "What Universe must provide".
 
 from universe.proxy import Proxy
-from universe.type.dispatch import Interceptor, Transformer
+from universe.callable import Intercept as Interceptor, TransformSend as Transformer
 
 /// A value together with the interceptors layered over it.
 ///

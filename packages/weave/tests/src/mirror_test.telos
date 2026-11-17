@@ -1,7 +1,8 @@
 from testkit import Suite
 from universe.message import Message
 from universe.pack import Pack
-from universe.reflect.routes import DispatchRoute
+from universe.selector import Selector
+from universe.reflect.routes import DispatchRoute, RestSurfaceEntry
 from universe.reflect.type_descriptor import TypeDescriptor
 from weave import MethodIndex, Mirror, TypeText
 from weave.support import Packs
@@ -32,8 +33,8 @@ suite.case("surfaces separate exact entries from rest declarations") || {
   let mirror = Mirror.of(Accounts())
   Test.expect(mirror.responds(#deposit(_, amount)), "exact entry")
   Test.expect(not mirror.responds(#sum(_, _)), "a rest declaration is not an exact entry")
-  Test.expect(mirror.understands(#sum(_, _)), "but it resolves a compatible selector")
-  Test.expect(not mirror.understands(#nope(_)), "an unknown selector is neither")
+  Test.expect(mirror.resolves(#sum(_, _)), "but it resolves a compatible selector")
+  Test.expect(not mirror.resolves(#nope(_)), "an unknown selector is neither")
   Test.expectEqual(mirror.routeTexts(#describe(_)).size, 1, "one route for describe(_)")
   Test.expectEqual(mirror.routeTexts(#describe(_, verbose)).size, 1, "overloads are separate selectors")
   Test.expect(mirror.getters.size >= 3, "size, total, reads and writes are getters")
@@ -42,7 +43,7 @@ suite.case("surfaces separate exact entries from rest declarations") || {
 suite.case("rest declarations appear once and are never expanded") || {
   let surface = Mirror.of(Accounts()).surface
   Test.expectEqual(Packs.count(surface.restEntries), 1, "sum(*values) is one rest entry (REFL-REST-DECLARATION)")
-  match Packs.values(surface.restEntries).at(0).route {
+  match Packs.typed<RestSurfaceEntry>(surface.restEntries).at(0).route {
     DispatchRoute::RestMethod(base, _) => Test.expectEqual(base, Symbol("sum"), "base symbol")
     DispatchRoute::Exact(_) => Test.expect(false, "rest entry must be symbolic")
   }
@@ -75,7 +76,7 @@ suite.case("effective methods include inherited arms and declared ones do not") 
 
 suite.case("reflective resolution agrees with dispatch for exact, generic and rest routes") || {
   let index = MethodIndex.of(Accounts().class)
-  match Message<Pack<String>, String>.of(#describe(_), "a") {
+  match Message<Selector, Pack<String>, String>(for: #describe(_), with: Pack("a")) {
     Result::Ok(message) => {
       match index.resolve(#describe(_), for: message.argumentTypes) {
         Option::Some(resolution) => {
@@ -87,7 +88,7 @@ suite.case("reflective resolution agrees with dispatch for exact, generic and re
     }
     Result::Error(error) => Test.expect(false, error.message)
   }
-  match Message<Pack<Int>, Any>.of(#echo(_), 3) {
+  match Message<Selector, Pack<Int>, Any>(for: #echo(_), with: Pack(3)) {
     Result::Ok(message) => {
       match index.resolve(#echo(_), for: message.argumentTypes) {
         Option::Some(resolution) => {
@@ -103,7 +104,7 @@ suite.case("reflective resolution agrees with dispatch for exact, generic and re
     }
     Result::Error(error) => Test.expect(false, error.message)
   }
-  match Message<Pack<Int, Int>, Any>.of(#sum(_, _), 1, 2) {
+  match Message<Selector, Pack<Int, Int>, Any>(for: #sum(_, _), with: Pack(1, 2)) {
     Result::Ok(message) => {
       match index.resolve(#sum(_, _), for: message.argumentTypes) {
         Option::Some(resolution) => {

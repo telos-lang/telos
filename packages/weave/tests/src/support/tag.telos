@@ -1,12 +1,12 @@
-from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
 from universe.selector import Selector
 
 /// An interceptor written outside the library: it records entry and exit in a shared trail.
 data Tag(_ label: String, _ trail: List<String>)
 
 impl<S> Interceptor<S> for Tag {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>
@@ -22,8 +22,8 @@ impl<S> Interceptor<S> for Tag {
 data Veto(_ guarded: Selector)
 
 impl<S> Interceptor<S> for Veto {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>

@@ -2,6 +2,7 @@
 
 from universe.message import Message
 from universe.pack import Pack
+from universe.selector import Selector
 from universe.type.type import Type
 from weave.support import Attempt
 
@@ -12,7 +13,7 @@ from weave.support import Attempt
 /// method table resolves the message's exact selector for the message's
 /// caller-static argument types, using the same generic inference and arm
 /// selection as a Dynamic send (MTH-RESOLVE-SAME-KERNEL). The result is
-/// `Message#sendTo`, which checks it against the caller's reified `R`
+/// `Message#send(to:)`, which checks it against the caller's reified `R`
 /// (DSP-RESULT-EXPECTS), so the override returns `R` without any cast
 /// (DNU-RESULT-TYPED).
 class Composite {
@@ -42,18 +43,16 @@ class Composite {
     _delegates
   }
 
-  doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: Any> {
+  doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R
+    where TSel <: Selector, A <: Pack<***: Any> {
     for delegate in _delegates {
       let resolution = delegate.class.effectiveMethods.resolveDynamic(
         message.selector,
         for: message.argumentTypes
       )
-      match resolution {
-        Option::Some(_) => {
-          _forwarded = _forwarded + 1
-          return message.sendTo(delegate)
-        }
-        Option::None => {}
+      if let Some(_) = resolution {
+        _forwarded = _forwarded + 1
+        return message.send(to: delegate)
       }
     }
     _missed = _missed + 1
@@ -79,7 +78,8 @@ class Broadcast {
     _sent
   }
 
-  doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: Any> {
+  doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R
+    where TSel <: Selector, A <: Pack<***: Any> {
     let mut answer: Option<R> = Option<R>::None
     let mut failure: Option<Error> = Option<Error>::None
     for delegate in _delegates {
@@ -90,7 +90,7 @@ class Broadcast {
       match understood {
         Option::Some(_) => {
           _sent = _sent + 1
-          match Attempt.run<R>(|| { message.sendTo(delegate) }) {
+          match Attempt.run<R>(|| { message.send(to: delegate) }) {
             Result::Ok(value) => {
               answer = Option<R>::Some(value)
             }
@@ -130,26 +130,24 @@ class Failover {
     _failovers
   }
 
-  doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: Any> {
+  doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R
+    where TSel <: Selector, A <: Pack<***: Any> {
     let mut last: Option<Error> = Option<Error>::None
     for delegate in _delegates {
       let understood = delegate.class.effectiveMethods.resolveDynamic(
         message.selector,
         for: message.argumentTypes
       )
-      match understood {
-        Option::Some(_) => {
-          match Attempt.run<R>(|| { message.sendTo(delegate) }) {
-            Result::Ok(value) => {
-              return value
-            }
-            Result::Error(error) => {
-              _failovers = _failovers + 1
-              last = Option<Error>::Some(error)
-            }
+      if let Some(_) = understood {
+        match Attempt.run<R>(|| { message.send(to: delegate) }) {
+          Result::Ok(value) => {
+            return value
+          }
+          Result::Error(error) => {
+            _failovers = _failovers + 1
+            last = Option<Error>::Some(error)
           }
         }
-        Option::None => {}
       }
     }
     if last.isSome {

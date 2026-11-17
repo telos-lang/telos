@@ -2,7 +2,7 @@ from testkit import Suite
 from universe.pack import Pack
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
-from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
 from weave import Tracer, Tracing, Weave
 from weave.mirror import TypeText
 from weave.support import Packs
@@ -13,8 +13,8 @@ from .support import Args, Tag, Test, Veto
 data Twice()
 
 impl<S> Interceptor<S> for Twice {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>
@@ -28,8 +28,8 @@ impl<S> Interceptor<S> for Twice {
 data Reroute<S>(_ other: S)
 
 impl<S> Interceptor<S> for Reroute<S> {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>
@@ -42,8 +42,8 @@ impl<S> Interceptor<S> for Reroute<S> {
 data Bump()
 
 impl<S> Interceptor<S> for Bump {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>

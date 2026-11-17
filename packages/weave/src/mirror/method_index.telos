@@ -23,7 +23,7 @@ class MethodIndex {
     _table = table
     _methods = List<DynamicMethod>()
     _byBase = Map<Symbol, List<DynamicMethod>>()
-    for method in Packs.values(table.entries) {
+    for method in Packs.typed<DynamicMethod>(table.entries) {
       _methods.append(method)
       let base = MethodIndex.baseOf(method)
       match _byBase.get(base) {
@@ -202,7 +202,7 @@ class MethodIndex {
     for method in self.exact {
       match method.selector {
         Option::Some(selector) => {
-          for candidate in Packs.values(selector.labels) {
+          for candidate in Packs.typed<Symbol>(selector.labels) {
             if candidate == label {
               out.append(method)
             }

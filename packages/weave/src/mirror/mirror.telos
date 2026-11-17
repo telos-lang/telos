@@ -2,7 +2,7 @@
 
 from universe.behavior import Behavior
 from universe.module import Module
-from universe.reflect.routes import SurfaceDescriptor, SurfaceEntry
+from universe.reflect.routes import RestSurfaceEntry, RouteDescriptor, SurfaceDescriptor, SurfaceEntry
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorKind
 from weave.mirror.type_text import TypeText
@@ -70,7 +70,7 @@ class Mirror {
   /// Every exact entry, in canonical selector order.
   entries -> List<SurfaceEntry> {
     let out = List<SurfaceEntry>()
-    for entry in Packs.values(self.surface.entries) {
+    for entry in Packs.typed<SurfaceEntry>(self.surface.entries) {
       out.append(entry)
     }
     out
@@ -117,7 +117,7 @@ class Mirror {
     = surface.lookup(selector).isSome
 
   /// True when an exact or compatible rest entry resolves `selector`. Mirrors `Understands`.
-  understands(_ selector: Selector) -> Bool
+  resolves(_ selector: Selector) -> Bool
     = surface.resolve(selector).isSome
 
   /// One signature text per route of `selector`; empty when the selector is not exact.
@@ -126,8 +126,7 @@ class Mirror {
 
     match self.entry(selector) {
       Option::Some(entry) => {
-        for route in Packs.values(entry.routes)
-          do out.append(TypeText.signature(route.signature))
+        for route in Packs.typed<RouteDescriptor>(entry.routes) { out.append(TypeText.signature(route.signature)) }
       }
       Option::None => {}
     }
@@ -147,11 +146,9 @@ class Mirror {
   render -> String {
     let lines = List<String>()
 
-    for entry in self.entries
-      do lines.append(TypeText.entry(entry))
+    for entry in self.entries { lines.append(TypeText.entry(entry)) }
 
-    for rest in Packs.values(self.surface.restEntries)
-      do lines.append(TypeText.restEntry(rest))
+    for rest in Packs.typed<RestSurfaceEntry>(self.surface.restEntries) { lines.append(TypeText.restEntry(rest)) }
 
     lines.join("\n")
   }
@@ -165,13 +162,15 @@ class Mirror {
 
     while not done {
       chain.append(current)
-      // Current Universe types `superclass` as `Dynamic` (nil at the root);
-      // the spec form is `Option<Behavior>`. The type test reads both.
-      let parent: Dynamic = current.superclass
       i += 1
-      if parent is Behavior
-        then current = parent
-          else done = true
+      match current.superclass {
+        Option::Some(parent) => {
+          current = parent
+        }
+        Option::None => {
+          done = true
+        }
+      }
     }
 
     chain

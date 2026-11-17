@@ -4,7 +4,7 @@
 //! concrete protocol `P` at the creating call (CAP-CLOSED), so a generic
 //! helper cannot forward `P`. Call `Capability.attenuate` directly.
 
-from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
 from universe.proxy import Proxy
 from weave.errors import RevokedError
 
@@ -47,8 +47,8 @@ class Revoker {
 data Gate(_ revoker: Revoker)
 
 impl<S> Interceptor<S> for Gate {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>

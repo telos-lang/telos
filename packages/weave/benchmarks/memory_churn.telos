@@ -11,7 +11,7 @@
 // Run: archon bench --bench memory_churn
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.time.clock import SystemClock
-from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
 from weave import Bench, Histogram, Inspector, Memoize, Mirror, Timing, Tracer, Tracing, Weave
 from weave.testing import Accounts, Circle, Pure
 
@@ -19,8 +19,8 @@ from weave.testing import Accounts, Circle, Pure
 data Tag(_ label: String)
 
 impl<S> Interceptor<S> for Tag {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>

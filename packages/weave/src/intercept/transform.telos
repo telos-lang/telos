@@ -12,7 +12,7 @@
 
 from universe.time.clock import Clock
 from universe.time.duration import Duration
-from universe.type.dispatch import Call, Intercepted, Invocation, Rekey, Transformer
+from universe.callable import Call, Intercepted, Invocation, Rekey, TransformSend as Transformer
 from universe.type.type import Type
 from weave.support import Attempt
 
@@ -37,8 +37,8 @@ type Maybe<T> = Option<T>
 data Catching()
 
 impl<S> Transformer<S, MapResults<S, Attempted>> for Catching {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  transformSend<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Attempted<Arm::Result>
     where Site |= Call<S>,
           Arm |= Intercepted<S>,
@@ -52,8 +52,8 @@ impl<S> Transformer<S, MapResults<S, Attempted>> for Catching {
 data Timed(clock: Clock)
 
 impl<S> Transformer<S, MapResults<S, Measured>> for Timed {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  transformSend<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Measured<Arm::Result>
     where Site |= Call<S>,
           Arm |= Intercepted<S>,
@@ -72,8 +72,8 @@ impl<S> Transformer<S, MapResults<S, Measured>> for Timed {
 data Postponing()
 
 impl<S> Transformer<S, MapResults<S, Deferred>> for Postponing {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  transformSend<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Deferred<Arm::Result>
     where Site |= Call<S>,
           Arm |= Intercepted<S>,
@@ -87,8 +87,8 @@ impl<S> Transformer<S, MapResults<S, Deferred>> for Postponing {
 data Quieting()
 
 impl<S> Transformer<S, MapResults<S, Maybe>> for Quieting {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  transformSend<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Maybe<Arm::Result>
     where Site |= Call<S>,
           Arm |= Intercepted<S>,

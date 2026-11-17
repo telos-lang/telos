@@ -5,8 +5,9 @@ from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorKind, SelectorPattern
 from universe.time.clock import Clock, Instant
 from universe.time.duration import Duration
-from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
-from weave.support import Lru
+from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.traits import Hash
+from weave.support import Lru, Packs
 
 /// Which calls to cache and for how long.
 data MemoRule(
@@ -35,6 +36,25 @@ data MemoKey(
   /// The selected arm's arguments.
   arguments: Any,
 )
+
+impl MemoKey {
+  /// Hash over the selector, generic arguments, and epoch.
+  ///
+  /// `arguments` is left out because `Any` carries no `Hash` evidence
+  /// (HASH-NOT-UNIVERSAL). Structural `==` still compares it, so calls that
+  /// differ only in their arguments share a hash and are told apart by `==`.
+  /// Equal keys agree on every hashed field and so hash equally (HASH-AGREE).
+  hash -> Int {
+    let modulus = 2147483647
+    let mut h = (selector.hash % modulus) * 31 + epoch % modulus
+    for t in Packs.types(typeArguments) {
+      h = (h % modulus) * 31 + t.hash % modulus
+    }
+    h % modulus
+  }
+}
+
+impl Hash for MemoKey {}
 
 /// One cached result and its optional expiry.
 data MemoEntry(value: Any, expires: Option<Instant>)
@@ -154,8 +174,8 @@ class Memoize {
 }
 
 impl<S> Interceptor<S> for Memoize {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>

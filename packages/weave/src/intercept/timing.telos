@@ -5,7 +5,7 @@ from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.time.clock import Clock
 from universe.time.duration import Duration
-from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
 from weave.support import Attempt
 
 /// One latency observation.
@@ -37,8 +37,8 @@ data Timing<Sink>(_ sink: Sink, clock: Clock)
 impl<S, Sink> Interceptor<S> for Timing<Sink>
   where Sink |= TimingSink
 {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>
@@ -82,8 +82,8 @@ data LeanTiming<Sink>(_ sink: Sink, clock: Clock)
 impl<S, Sink> Interceptor<S> for LeanTiming<Sink>
   where Sink |= TimingSink
 {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>

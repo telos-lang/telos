@@ -6,6 +6,7 @@
 // Run: archon bench --bench dispatch_paths
 from universe.message import Message
 from universe.pack import Pack
+from universe.selector import Selector
 from weave import Bench, Composite, Handles, MethodIndex, Multimethod, Registry, Send
 from weave.testing import Accounts, Circle, Shape
 
@@ -32,10 +33,10 @@ let direct = Bench.micro("1 direct send", body: || { calc.double(21) })
 Bench.micro("2 perform<C> (typed reflective send)", body: || { calc.perform(#double(_), 21) })
 Bench.micro("3 Dynamic send (entry and result checked)", body: || { dynamic.double(21) })
 
-let prebuilt = Message<Pack<Int>, Int>.of(#double(_), 21)
+let prebuilt = Message<Selector, Pack<Int>, Int>(for: #double(_), with: Pack(21))
 match prebuilt {
   Result::Ok(message) => {
-    Bench.micro("4 Message#sendTo (message prebuilt)", body: || { message.sendTo(calc) })
+    Bench.micro("4 Message#send(to:) (message prebuilt)", body: || { message.send(to: calc) })
     let resolved = calc.class.effectiveMethods.resolveDynamic(#double(_), for: message.argumentTypes)
     Bench.micro("5 resolveDynamic only", body: || {
       calc.class.effectiveMethods.resolveDynamic(#double(_), for: message.argumentTypes)
@@ -52,9 +53,9 @@ match prebuilt {
   Result::Error(error) => System.print(error.message)
 }
 
-Bench.micro("7 Message.of + sendTo (allocates a message)", body: || {
-  match Message<Pack<Int>, Int>.of(#double(_), 21) {
-    Result::Ok(message) => message.sendTo(calc)
+Bench.micro("7 Message(for:with:) + send(to:) (allocates a message)", body: || {
+  match Message<Selector, Pack<Int>, Int>(for: #double(_), with: Pack(21)) {
+    Result::Ok(message) => message.send(to: calc)
     Result::Error(_) => 0
   }
 })

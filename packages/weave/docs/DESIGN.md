@@ -147,9 +147,9 @@ package resolves to a declared name.
 | `Capability.attenuate` | declared in `universe.proxy`; called directly, since `P` must be concrete at the call | `tests/src/capability_test.telos` |
 | `T::Surface`, `S::Surface::MapResults<F>`, `P::Surface::Exact`, `protocol` types | spec only (`surfaces.md`) | fixtures, tests, `Weaver`, `Grant`, `transform.telos` |
 | `MapResults<S, F>` alias | declared **locally** in `intercept/transform.telos` with the `surfaces.md` equation, so only the intrinsic projection is needed | `intercept/transform.telos` |
-| `doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R` | spec DNU-GENERIC-FORM; current Universe still has `doesNotUnderstand(_: Dynamic) -> Dynamic` | `dispatch/delegation.telos` overrides |
+| `doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R where TSel <: Selector, A <: Pack<***: Any>` | declared in Universe; `Mirror.understands(Selector)` renamed `Mirror.resolves` to avoid `Any.understands(Symbol)` | `dispatch/delegation.telos` overrides |
 | `trait Attribute {}` | spec REFL-ATTRIBUTE-TRAIT; current Universe exports `Attribute` as a `native data` record | `dispatch/registry.telos` (`impl Attribute for Handles`) |
-| `Message.of`, `decode`, `sendTo`, `argumentTypes`, `expects` | declared (`universe/message.telos`) | `Send`, `Inspector`, `Registry`, tests |
+| `Message<TSel, A, R>(for:, with:)`, `decode`, `send(to:)`, `argumentTypes`, `expects` | declared (`universe/message.telos`) | `Send`, `Inspector`, `Registry`, tests |
 | `MethodTable`, `DynamicMethod`, `MethodResolution`, `resolveDynamic`, `invoke`, `attributes<T>()` | declared (`universe/reflect`) | `MethodIndex`, `Registry`, `Composite`, `Send` |
 | `TypeDescriptor.of/reflect/isSubtype/surface(viewedFrom:)` | declared | `Mirror`, `SurfaceCompat`, `TypeText` |
 | `Behavior#superclass` | current Universe: `Dynamic`; spec form `Option<Behavior>` | `Mirror.lineage` reads it with `is Behavior`, which works for both |

@@ -2,7 +2,7 @@
 
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.time.clock import Clock
-from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
 from weave.intercept.record import CallRecord, CallSink, Outcome
 from weave.support import Attempt
 
@@ -117,8 +117,8 @@ impl CallSink for Tracer {
 data Tracing(_ tracer: Tracer)
 
 impl<S> Interceptor<S> for Tracing {
-  around<Site, Arm>(
-    _ inv: Invocation<S, Site, Arm>,
+  intercept<Site, Arm>(
+    around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
     where Site |= Call<S>,
           Arm |= Intercepted<S>
@@ -147,10 +147,10 @@ impl<S> Interceptor<S> for Tracing {
         elapsed: elapsed
       )
     )
-    match outcome {
-      Result::Ok(value) => value
-      Result::Error(error) => throw error
+    if outcome.isErr {
+      throw outcome.unwrapErr
     }
+    outcome.unwrap
   }
 }
 

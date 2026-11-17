@@ -1,7 +1,7 @@
 //! Canonical text for reified types, signatures, and surfaces.
 
 from universe.pack import Pack
-from universe.reflect.routes import RestSurfaceEntry, SurfaceDescriptor, SurfaceEntry
+from universe.reflect.routes import RestSurfaceEntry, RouteDescriptor, SurfaceDescriptor, SurfaceEntry
 from universe.reflect.structural import Presence
 from universe.reflect.type_descriptor import (
   BoundDescriptor,
@@ -28,14 +28,14 @@ class TypeText {
       TypeDescriptor::Applied(head, arguments) => {
         let name = "\(head.name)"
         let shown = TypeText.list(arguments)
-        if shown == "" { name } else { "\(name)<\(shown)>" }
+        if shown.size == 0 { name } else { "\(name)<\(shown)>" }
       }
       TypeDescriptor::Variant(sum, selector) => {
         "\(TypeText.render(sum))::\(selector)"
       }
       TypeDescriptor::Existential(constructor, arguments) => {
         let shown = TypeText.list(arguments)
-        if shown == "" { "any \(constructor.name)" } else { "any \(constructor.name)<\(shown)>" }
+        if shown.size == 0 { "any \(constructor.name)" } else { "any \(constructor.name)<\(shown)>" }
       }
       TypeDescriptor::Tuple(elements) => {
         "(\(TypeText.list(elements)))"
@@ -48,7 +48,7 @@ class TypeText {
       }
       TypeDescriptor::Routes(arms) => {
         let parts = List<String>()
-        for arm in Packs.values(arms) {
+        for arm in Packs.typed<CallableSignature>(arms) {
           parts.append(TypeText.signature(arm))
         }
         "routes { \(parts.join(" ; ")) }"
@@ -105,7 +105,7 @@ class TypeText {
   /// Text for a record row.
   Self.row(_ row: RecordRowDescriptor) -> String {
     let parts = List<String>()
-    for field in Packs.values(row.fields) {
+    for field in Packs.typed<RecordFieldDescriptor>(row.fields) {
       parts.append(TypeText.field(field))
     }
     match row.tail {
@@ -127,7 +127,7 @@ class TypeText {
   /// Text for a callable signature, generics first.
   Self.signature(_ signature: CallableSignature) -> String {
     let params = List<String>()
-    for parameter in Packs.values(signature.parameters) {
+    for parameter in Packs.typed<ParameterDescriptor>(signature.parameters) {
       params.append(TypeText.parameterText(parameter))
     }
     let head = TypeText.generics(signature.generics)
@@ -137,7 +137,7 @@ class TypeText {
 
   /// Text for a generic binder list such as `<T0 |= Eq, T1>`; empty when monomorphic.
   Self.generics(_ generics: Pack<*: GenericParameterDescriptor>) -> String {
-    let binders = Packs.values(generics)
+    let binders = Packs.typed<GenericParameterDescriptor>(generics)
     if binders.size == 0 {
       return ""
     }
@@ -145,7 +145,7 @@ class TypeText {
     for binder in binders {
       let name = "T\(binder.index)"
       let bounds = List<String>()
-      for bound in Packs.values(binder.bounds) {
+      for bound in Packs.typed<BoundDescriptor>(binder.bounds) {
         bounds.append(TypeText.bound(bound))
       }
       if bounds.size == 0 {
@@ -162,7 +162,7 @@ class TypeText {
     match bound {
       BoundDescriptor::Conforms(constructor, arguments) => {
         let shown = TypeText.list(arguments)
-        if shown == "" { "|= \(constructor.name)" } else { "|= \(constructor.name)<\(shown)>" }
+        if shown.size == 0 { "|= \(constructor.name)" } else { "|= \(constructor.name)<\(shown)>" }
       }
       BoundDescriptor::Subtype(upper) => "<: \(TypeText.render(upper))"
     }
@@ -192,10 +192,10 @@ class TypeText {
   /// Text for a surface: one line per entry inside `protocol { ... }`.
   Self.surface(_ surface: SurfaceDescriptor) -> String {
     let lines = List<String>()
-    for entry in Packs.values(surface.entries) {
+    for entry in Packs.typed<SurfaceEntry>(surface.entries) {
       lines.append(TypeText.entry(entry))
     }
-    for rest in Packs.values(surface.restEntries) {
+    for rest in Packs.typed<RestSurfaceEntry>(surface.restEntries) {
       lines.append(TypeText.restEntry(rest))
     }
     match surface.tail {
@@ -208,7 +208,7 @@ class TypeText {
   /// Text for one exact entry, one `selector: signature` per route.
   Self.entry(_ entry: SurfaceEntry) -> String {
     let routes = List<String>()
-    for route in Packs.values(entry.routes) {
+    for route in Packs.typed<RouteDescriptor>(entry.routes) {
       routes.append(TypeText.signature(route.signature))
     }
     let mark = match entry.presence {
