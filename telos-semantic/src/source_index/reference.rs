@@ -194,9 +194,13 @@ impl ModuleReferenceContribution {
 }
 
 /// Persistent workspace-wide reference index.
+///
+/// Keys are `Arc`-wrapped: `SemanticTargetId` is large, and storing it inline
+/// in `im` B-tree nodes inflates every copy-on-write node clone and the stack
+/// frames of debug-build map updates past the default test-thread stack.
 #[derive(Clone, Debug, Default)]
 pub struct ReferenceIndex {
-    by_target: Option<im::OrdMap<SemanticTargetId, Arc<TargetReferenceSet>>>,
+    by_target: Option<im::OrdMap<Arc<SemanticTargetId>, Arc<TargetReferenceSet>>>,
 }
 
 impl ReferenceIndex {
@@ -227,7 +231,7 @@ impl ReferenceIndex {
 
     /// Returns all targets in the index.
     pub fn targets(&self) -> impl Iterator<Item = &SemanticTargetId> {
-        self.by_target.as_ref().into_iter().flat_map(|m| m.keys())
+        self.by_target.as_ref().into_iter().flat_map(|m| m.keys()).map(|key| &**key)
     }
 
     /// Replaces or retires a module contribution incrementally.
@@ -295,7 +299,7 @@ impl ReferenceIndex {
                 by_target.remove(&target);
             } else {
                 by_target.insert(
-                    target,
+                    Arc::new(target),
                     Arc::new(TargetReferenceSet {
                         definitions: new_defs,
                         lexical_references: new_lexical,

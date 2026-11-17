@@ -41,12 +41,21 @@ pub struct WorkspaceSymbolEntry {
     pub container_name: Option<Box<str>>,
 }
 
+/// Shared key for persistent symbol maps.
+///
+/// `WorkspaceSymbolId` is several hundred bytes. Storing it inline in `im`
+/// B-tree nodes makes each node tens of kilobytes, which inflates every
+/// copy-on-write node clone and the stack frames of debug-build inserts enough
+/// to overflow the default 2 MiB test-thread stack. An `Arc` key keeps nodes
+/// small and lets the entry map and trigram sets share one allocation per id.
+type SymbolKey = Arc<WorkspaceSymbolId>;
+
 /// Incrementally maintained persistent workspace symbol index.
 #[derive(Clone, Debug, Default)]
 pub struct WorkspaceSymbolIndex {
-    entries: Option<im::OrdMap<WorkspaceSymbolId, Arc<WorkspaceSymbolEntry>>>,
+    entries: Option<im::OrdMap<SymbolKey, Arc<WorkspaceSymbolEntry>>>,
     by_module: Option<im::OrdMap<ModuleId, Arc<[WorkspaceSymbolId]>>>,
-    trigrams: Option<im::OrdMap<[char; 3], im::OrdSet<WorkspaceSymbolId>>>,
+    trigrams: Option<im::OrdMap<[char; 3], im::OrdSet<SymbolKey>>>,
 }
 
 impl WorkspaceSymbolIndex {
@@ -97,13 +106,13 @@ impl WorkspaceSymbolIndex {
         // 2. Insert new entries
         let mut new_ids = Vec::with_capacity(new.len());
         for entry in new {
-            let id = entry.id.clone();
-            new_ids.push(id.clone());
+            new_ids.push(entry.id.clone());
+            let id: SymbolKey = Arc::new(entry.id.clone());
             let entry_arc = Arc::new(entry.clone());
-            entries.insert(id.clone(), entry_arc);
+            entries.insert(Arc::clone(&id), entry_arc);
             for tri in trigrams_for(&entry.normalized_name) {
                 let mut set = trigrams.get(&tri).cloned().unwrap_or_default();
-                set.insert(id.clone());
+                set.insert(Arc::clone(&id));
                 trigrams.insert(tri, set);
             }
         }
@@ -134,7 +143,7 @@ impl WorkspaceSymbolIndex {
 
         if chars.len() >= 3 {
             // Use trigram intersection to prune candidate IDs
-            let mut candidate_set: Option<im::OrdSet<WorkspaceSymbolId>> = None;
+            let mut candidate_set: Option<im::OrdSet<SymbolKey>> = None;
             for i in 0..=chars.len() - 3 {
                 let tri = [chars[i], chars[i + 1], chars[i + 2]];
                 if let Some(set) = trigrams.get(&tri) {
