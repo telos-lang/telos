@@ -52,7 +52,7 @@ class Trace {
 fn rest_concrete_lane_uses_pointwise_value_conformance() {
     let f = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Dog is Animal {}
 class C {
     Self.accept(*args: *(Animal, String)) -> Unit {}
@@ -69,7 +69,7 @@ class C {
 fn rest_mixed_generic_concrete_lane_uses_pointwise_conformance() {
     let f = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Dog is Animal {}
 data Box<T> { value: T }
 class C {
@@ -175,13 +175,13 @@ fn override_checking_rejects_element_vs_lane_mismatch() {
 
     let f = Fixture::new(
         r#"
-class Base {
+base class Base {
     m(*args: Animal) -> Unit {}
 }
 class Sub is Base {
     m<*P>(*args: *P) -> Unit {}
 }
-class Animal {}
+base class Animal {}
 "#,
     );
     assert!(!f.diagnostics(DiagnosticCode::IncompatibleOverride).is_empty());
@@ -191,7 +191,7 @@ class Animal {}
 fn rest_generic_lane_override_is_alpha_equivalent() {
     let f = Fixture::new(
         r#"
-class Base {
+base class Base {
     m<*P>(*args: *P) -> Unit {}
 }
 class Sub is Base {
@@ -206,9 +206,9 @@ class Sub is Base {
 fn rest_concrete_lane_override_is_contravariant() {
     let f = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Dog is Animal {}
-class Base {
+base class Base {
     m(*args: *(Dog, Dog)) -> Unit {}
 }
 class Sub is Base {
@@ -361,7 +361,7 @@ class C {
 fn rest_whole_pack_inference_does_not_create_typepack_subtyping() {
     let f = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Dog is Animal {}
 data Box<*P> { items: Pack<*P> }
 class C {
@@ -440,9 +440,9 @@ class C {
 fn rest_labeled_lane_preserves_labels_and_order() {
     let f = Fixture::new(
         r#"
-data Keyed<**K: LabeledTypePack> { items: Pack<**K> }
+data Keyed<**K> { items: Pack<**K> }
 class C {
-    Self.of<**K: LabeledTypePack>(**kwargs: **K) -> Keyed<**K> {
+    Self.of<**K>(**kwargs: **K) -> Keyed<**K> {
         Keyed { items: kwargs }
     }
     Self.run() -> Unit {

@@ -125,7 +125,7 @@ class Probe {
 fn branch_union_validates_common_supertype_without_widening_current_fact() {
     let f = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Cat is Animal { init Self() { super() } }
 class Dog is Animal { init Self() { super() } }
 class Probe {
@@ -403,7 +403,7 @@ class Probe {
 fn nested_branch_results_compose_transitively() {
     let f = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Cat is Animal { init Self() {} }
 class Dog is Animal { init Self() {} }
 class Bird is Animal { init Self() {} }
@@ -538,7 +538,7 @@ class Probe {
 fn broad_test_on_narrow_assumed_union_preserves_assumed_status() {
     let f = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Cat is Animal {}
 class Dog is Animal {}
 

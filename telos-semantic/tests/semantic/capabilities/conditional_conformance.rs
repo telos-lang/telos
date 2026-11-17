@@ -135,7 +135,7 @@ fn cv04_source_formation_conditional_subtype() {
     let fixture = Fixture::new(
         r#"
 trait Marker {}
-class Base {}
+base class Base {}
 class Box<T> {}
 
 impl<T> Marker for Box<T>
@@ -1143,7 +1143,7 @@ trait Printable {
     render() -> String
 }
 
-class Animal {}
+base class Animal {}
 class Dog is Animal {}
 
 class Box<T> {
@@ -1187,7 +1187,7 @@ trait Printable {
     render() -> String
 }
 
-class Animal {}
+base class Animal {}
 class Rock {}
 
 class Box<T> {
@@ -1235,7 +1235,7 @@ trait Named {
     name() -> String
 }
 
-class Animal {}
+base class Animal {}
 class Dog is Animal {}
 
 impl Named for Dog {

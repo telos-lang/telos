@@ -98,7 +98,7 @@ impl Counter {
 fn const_base_contract_rejects_ordinary_override_and_accepts_strengthening() {
     let fixture = Fixture::new(
         r#"
-class Base {
+base class Base {
     const Self.make() -> Int { 1 }
     Self.build() -> Int { 2 }
 }
@@ -127,7 +127,7 @@ class Lift is Base {
 fn ordinary_base_may_be_strengthened_to_const_by_override() {
     let fixture = Fixture::new(
         r#"
-class Base {
+base class Base {
     Self.build() -> Int { 2 }
 }
 class Lift is Base {

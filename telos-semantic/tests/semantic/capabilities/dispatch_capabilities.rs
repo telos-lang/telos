@@ -7,7 +7,7 @@ use telos_semantic::identity::DispatchSide;
 fn chained_dispatch_preserves_constructor_specialization_without_binding_storage() {
     let f = Fixture::new(
         r#"
-class Base {}
+base class Base {}
 class Derived is Base {
   init Self() { super() }
   derivedOnly() -> Int { 1 }
@@ -165,7 +165,7 @@ class Probe {
 fn inherited_instance_dispatch_keeps_defining_callable_identity() {
     let f = Fixture::new(
         r#"
-class Base {
+base class Base {
   value() -> Int { 1 }
 }
 class Derived is Base {
@@ -240,7 +240,7 @@ class Probe {
 fn constructor_super_chain_preserves_instance_and_class_side_results() {
     let f = Fixture::new(
         r#"
-class Base {
+base class Base {
   init Self() {}
 
   value(_ n: Int) -> Int { n }

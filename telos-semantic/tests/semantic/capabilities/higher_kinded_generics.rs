@@ -194,7 +194,7 @@ fn hkt_constraint_projects_transformed_generic_supertype() {
     let fixture = Fixture::new(
         r#"
 class List<T> {}
-class Parent<T> {}
+base class Parent<T> {}
 class Child<T> is Parent<List<T>> {}
 
 class Probe {
@@ -220,7 +220,7 @@ fn hkt_self_specializes_to_direct_receiver() {
     let fixture = Fixture::new(
         r#"
 class List<T> {}
-class Parent<F: Type -> Type> {
+base class Parent<F: Type -> Type> {
   wrap() -> F<Self> { 0 }
 }
 class Child is Parent<List> {}
@@ -242,10 +242,10 @@ fn hkt_self_specializes_through_multi_hop_transformed_inheritance() {
     let fixture = Fixture::new(
         r#"
 class List<T> {}
-class Base<F: Type -> Type> {
+base class Base<F: Type -> Type> {
   wrap() -> F<Self> { 0 }
 }
-class Middle<F: Type -> Type> is Base<F> {}
+base class Middle<F: Type -> Type> is Base<F> {}
 class Leaf is Middle<List> {}
 
 class Probe {

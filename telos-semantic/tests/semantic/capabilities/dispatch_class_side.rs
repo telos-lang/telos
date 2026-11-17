@@ -141,7 +141,7 @@ fn super_send_in_instance_method_resolves_to_superclass_instance_method() {
     resolver.insert("Sub", sub_decl);
 
     let source = r#"
-class Base {
+base class Base {
   value -> Int {
     10
   }
@@ -180,7 +180,7 @@ fn super_send_in_class_method_resolves_to_superclass_class_method() {
     resolver.insert("SubFactory", sub_decl);
 
     let source = r#"
-class BaseFactory {
+base class BaseFactory {
   Self.createId -> Int {
     100
   }

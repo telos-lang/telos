@@ -250,7 +250,7 @@ class Probe {
 #[test]
 fn compatible_supertype_annotation_is_proven_but_narrow_value_knowledge_is_preserved() {
     let source_text = r#"
-class Base {}
+base class Base {}
 class Derived is Base {
   init Self() {}
 
@@ -430,7 +430,7 @@ class Factory {
 #[test]
 fn inherited_constructor_specializes_self_before_annotation_refutation() {
     let source_text = r#"
-class Base {
+base class Base {
   init Self() {}
 }
 class Derived is Base {}
@@ -475,7 +475,7 @@ class Probe {
 #[test]
 fn ordinary_inherited_class_return_is_not_specialized_like_constructor_self() {
     let source_text = r#"
-class Base {
+base class Base {
   init Self() {}
 
   Self.ordinary() -> Base {
@@ -778,7 +778,7 @@ class Probe {
 fn established_body_certifies_declared_public_return_without_narrowing_api() {
     let f = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Dog is Animal {
   init Self() {}
 }

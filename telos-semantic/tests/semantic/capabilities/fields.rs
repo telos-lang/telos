@@ -55,7 +55,7 @@ class Probe {
 fn subclass_constructor_resolves_parent_primary_initializer_product() {
     let f = Fixture::new(
         r#"
-class ParentThing {
+base class ParentThing {
   _base: Int
   init Self(_ value: Int) { _base = value }
 }
@@ -94,7 +94,7 @@ class Child is ParentThing {
 fn subclass_constructor_can_chain_to_parent_default_only_path() {
     let f = Fixture::new(
         r#"
-class ParentDefaults {
+base class ParentDefaults {
   _base: Int = 1
 }
 
@@ -121,7 +121,7 @@ class Child is ParentDefaults {
 fn subclass_constructor_must_explicitly_chain_parent_lifecycle() {
     let f = Fixture::new(
         r#"
-class ParentThing {
+base class ParentThing {
   init Self() {}
 }
 

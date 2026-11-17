@@ -106,7 +106,7 @@ class Container<T> {
 fn source_equivalence_and_lower_bound_constraints_control_calls() {
     let fixture = Fixture::new(
         r#"
-class Base {}
+base class Base {}
 class Derived is Base {
   init Self() {}
 }
@@ -173,7 +173,7 @@ class Probe {
 fn source_generic_superclass_constraint_substitutes_owner_parameter() {
     let fixture = Fixture::new(
         r#"
-class Parent<T> {}
+base class Parent<T> {}
 class Child<T> is Parent<T> where T <: Number {}
 
 class Probe {

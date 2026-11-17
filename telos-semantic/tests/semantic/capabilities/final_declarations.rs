@@ -9,7 +9,7 @@ use telos_semantic::identity::{CallableId, DispatchSide};
 fn final_member_propagates_signature_flag() {
     let fixture = Fixture::new(
         r#"
-class Point {
+base class Point {
     final ping() -> Int { 1 }
     pong() -> Int { 2 }
 }
@@ -39,7 +39,7 @@ class Point {
 fn subclass_override_of_final_member_is_rejected() {
     let fixture = Fixture::new(
         r#"
-class Base {
+base class Base {
     final ping() -> Int { 1 }
 }
 
@@ -57,7 +57,7 @@ class Sub is Base {
 fn final_getters_setters_indexers_and_class_side_members_are_published() {
     let fixture = Fixture::new(
         r#"
-class Point {
+base class Point {
     final value -> Int { 1 }
     final value=(_ next: Int) {}
     final [_ index: Int] -> Int { index }
@@ -106,7 +106,7 @@ class Point {
 fn subclass_cannot_replace_final_accessors_indexers_or_class_side_members() {
     let fixture = Fixture::new(
         r#"
-class Base {
+base class Base {
     final value -> Int { 1 }
     final value=(_ next: Int) {}
     final [_ index: Int] -> Int { index }
@@ -144,7 +144,7 @@ class Derived is Base {
 fn inherent_impl_replacement_of_final_member_is_rejected() {
     let fixture = Fixture::new(
         r#"
-class Base {
+base class Base {
     final ping() -> Int { 1 }
 }
 
