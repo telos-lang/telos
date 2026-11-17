@@ -135,7 +135,11 @@ impl Model {
             })
             .collect::<Vec<_>>();
 
-        (minima.len() == 1).then_some(minima[0])
+        if minima.len() == 1 {
+            Some(minima[0])
+        } else {
+            None
+        }
     }
 
     pub(crate) fn covering_arms(&self, arms: &[Arm], slot_atoms: &[Vec<usize>]) -> Option<Vec<usize>> {
