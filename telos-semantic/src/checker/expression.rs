@@ -6374,7 +6374,7 @@ fn select_binary_operation(
         && should_use_reflected_binary_target(ctx, &left_typed.knowledge, right_ty, &right_typed.knowledge, direct.as_ref(), reflected)
     {
         let reflected_first = matches!(direct, Some(ResolvedDispatchResult::Found(_)))
-            && reflected_target_has_runtime_priority(ctx, left_typed.knowledge.ty(), right_ty, reflected);
+            && reflected_target_has_runtime_priority(ctx, left_typed.knowledge.ty(), right_ty);
         let premise = CallPremise::from_typed(ctx, right_typed);
         // The direct orientation stays executable after a reflected decline;
         // a conditional direct member keeps its own call edge.
@@ -6852,7 +6852,7 @@ fn should_use_reflected_binary_target(
     match direct {
         None | Some(ResolvedDispatchResult::Missing { .. }) => true,
         Some(ResolvedDispatchResult::Found(direct)) => {
-            reflected_target_has_runtime_priority(ctx, left.ty(), right_ty, reflected) || binary_target_refutes(ctx, right, &direct.signature)
+            reflected_target_has_runtime_priority(ctx, left.ty(), right_ty) || binary_target_refutes(ctx, right, &direct.signature)
         }
         Some(ResolvedDispatchResult::Ambiguous(_) | ResolvedDispatchResult::TraitTerminal(_) | ResolvedDispatchResult::Dynamic) => false,
     }
@@ -6881,27 +6881,25 @@ fn binary_target_refutes(ctx: &mut CheckingContext<'_>, actual: &TypeKnowledge, 
     matches!(ctx.check_knowledge_against_type(actual, expected), RelationOutcome::Refuted(_))
 }
 
-fn reflected_target_has_runtime_priority(ctx: &CheckingContext<'_>, left_ty: Option<TypeId>, right_ty: TypeId, reflected: &ResolvedDispatch) -> bool {
-    let Some(left) = left_ty.and_then(|ty| nominal_instance_declaration(ctx, ty)) else {
+fn reflected_target_has_runtime_priority(ctx: &mut CheckingContext<'_>, left_ty: Option<TypeId>, right_ty: TypeId) -> bool {
+    let Some(left_ty) = left_ty else {
         return false;
     };
-    let Some(right) = nominal_instance_declaration(ctx, right_ty) else {
+    let Some(left) = ctx.store.nominal_origin_declaration(left_ty).cloned() else {
         return false;
     };
-    right != left
-        && ctx.hierarchy.is_subclass(&right, &left)
-        && reflected.callable.declaration_owner() != &left
-        && ctx.hierarchy.is_subclass(reflected.callable.declaration_owner(), &left)
-}
+    let Some(right) = ctx.store.nominal_origin_declaration(right_ty).cloned() else {
+        return false;
+    };
 
-fn nominal_instance_declaration(ctx: &CheckingContext<'_>, mut ty: TypeId) -> Option<DeclarationId> {
-    loop {
-        match ctx.store.get(ty) {
-            TypeData::Nominal { declaration } => return Some(declaration.clone()),
-            TypeData::Applied { origin, .. } => ty = *origin,
-            _ => return None,
-        }
-    }
+    // BIL-RHS-SUBCLASS-PRIORITY is a relation between the operands' exact
+    // nominal classes once a reflected candidate is known applicable. Do not
+    // constrain priority by the declaration owner of that candidate: an
+    // inherited reflected route is still an applicable RHS orientation. Use
+    // the canonical type relation rather than the raw superclass map so
+    // generic supertype templates and other checker-owned hierarchy evidence
+    // participate in the same way they do for ordinary call admission.
+    right != left && crate::types::relation::is_subtype(ctx.store, &ctx.hierarchy, right_ty, left_ty)
 }
 
 fn synthesize_unary_expr(ctx: &mut CheckingContext<'_>, unary: &UnaryExpr, expected: &ExpectedType) -> TypedExpression {
