@@ -102,6 +102,9 @@ fn proxy_stacking_runs_outer_then_inner_then_unwinds_inner_then_outer() {
 from universe.proxy import Proxy
 from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
 
+protocol Compute {
+  compute(_ value: Int) -> Int; ...
+}
 class Target {
   init Self() {}
   compute(_ value: Int) -> Int { value + 1 }
@@ -138,7 +141,10 @@ impl<S> Intercept<S> for Gate {
 let trace = Trace()
 let innerGate = Gate(trace, 2, 3)
 let outerGate = Gate(trace, 1, 4)
-let inner = Proxy(of: Target(), via: innerGate)
+// Pin the promised surface between layers. The accepted proxy model permits an
+// explicit S; today's Universe facade expresses that through a protocol-typed
+// binding while its final Self<S,T,I> constructor shape is still pending.
+let inner: Compute = Proxy(of: Target(), via: innerGate)
 let outer = Proxy(of: inner, via: outerGate)
 let result = outer.compute(7)
 let order = trace.value
