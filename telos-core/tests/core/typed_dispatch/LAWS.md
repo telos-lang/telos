@@ -97,6 +97,33 @@ These tests provide focused partial evidence for
 `ARCH-VERIFY-WORLD-ONE-SEND`, `ARCH-VERIFY-WORLD-NESTED-FRESH`,
 `ARCH-VERIFY-WORLD-ATOMIC-FAIL` or the persistent-proof publication rules.
 
+## Existing bilateral-operator coverage
+
+The focused bilateral lane certifies the implemented orchestration as ordinary
+exact-selector sends plus the private decline protocol. It intentionally uses
+the existing semantic and runtime suites instead of introducing a second
+operator test model.
+
+| Bilateral obligation | Executable evidence |
+|---|---|
+| registry distinguishes bilateral operators and uses labeled `from` reflected selectors | `telos_semantic::bilateral::tests` |
+| direct-first when both orientations are viable | `semantic::capabilities::bilateral_plans::both_viable_orientations_keep_direct_first_and_check_the_reflected_result` |
+| RHS strict nominal subtype gets reflected priority | `rhs_strict_subtype_reflected_override_is_reflected_first` + `arithmetic_bilateral_custom.telos` |
+| explicit sends do not reconstruct bilateral orchestration | `explicit_send_publishes_no_bilateral_plan` + `native_explicit_send_refusal_raises_unsupported_member` + `typed_route_admission_miss_on_explicit_send_does_not_reflect` |
+| a route-admission miss declines the orientation and may try reflected | `typed_route_admission_miss_declines_to_reflected_candidate` |
+| selected-arm `unsupported()` declines the whole orientation and never retries a less-specific arm | `selected_typed_arm_decline_does_not_retry_a_less_specific_arm` |
+| ordinary errors, cleanup failures and `unimplemented()` do not backtrack | `ordinary_candidate_error_propagates_without_fallback`, `cleanup_error_supersedes_decline_without_fallback`, `unimplemented_candidate_raises_structured_error_without_fallback` |
+| private decline ownership does not leak through ordinary helpers, escaped closures or cross-fiber execution | the corresponding `language::native_decline` ownership tests |
+| bilateral exhaustion remains structured unsupported-operand behavior | `native_refusal_without_reflected_candidate_exhausts_operator` |
+| non-commutative reflected arithmetic preserves source operand order | `arithmetic_bilateral_custom.telos` subtraction/division rows |
+
+This is substantial evidence for `BIL-EXPRESSION`,
+`BIL-RHS-SUBCLASS-PRIORITY`, `BIL-ONE-ARM-PER-ORIENTATION`,
+`BIL-NO-ERROR-BACKTRACK`, `BIL-NO-ARM-RETRY` and the private decline
+protocol. It does **not** yet certify the operator-site checked result boundary,
+independent generic-`G` fixation across orientations, or one pinned
+`DispatchWorld` across both candidate attempts.
+
 ## Closure ledger
 
 The following accepted verification families remain explicit gaps after this
@@ -112,7 +139,7 @@ initial tranche and must not be reported as certified:
 - authority-cache separation and deeper attenuation attacks (closed/Dynamic confinement have coverage above);
 - DispatchWorld litmus matrix and persistent-proof publication;
 - complete descriptor-versus-executable authority differential beyond the MethodFamily snapshot checks above;
-- bilateral operator matrix;
+- bilateral operator-site result-boundary, independent candidate-`G`, and one-world-across-fallback litmus tests (core orchestration/fallback coverage is certified above);
 - full fresh-process dispatch artifact parity and negative readmission (Invocation source-free loading has partial coverage above);
 - cache-key completeness, GC/escape and mediation allocation gates;
 - mutation-kill matrix and performance equivalence.

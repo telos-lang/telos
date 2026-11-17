@@ -26,7 +26,8 @@ Focused lanes:
   core              all telos-core tests
   core-integration  telos-core integration target (--test core)
   dispatch          fast typed-route semantic differential + runtime gates
-  dispatch-cert     dispatch plus interception/proxy/authority/family certification
+  dispatch-cert     dispatch plus interception/proxy/authority/family/bilateral certification
+  dispatch-bilateral semantic + runtime bilateral-operator certification
   lang [label]      language acceptance corpus (--test language-corpus), optionally one label
   invariants        object-model invariant target (--test core invariants)
   dev               `telos dev` process-boundary target (telos-cli --test dev)
@@ -73,6 +74,13 @@ case "$lane" in
     cargo test -p telos-core --test core typed_dispatch "$@"
     cargo test -p telos-core --test language-corpus typed_dispatch "$@"
     ;;
+  dispatch-bilateral)
+    preflight_universe
+    cargo test -p telos-semantic --lib bilateral::tests "$@"
+    cargo test -p telos-semantic --test semantic semantic::capabilities::bilateral_plans "$@"
+    cargo test -p telos-core --test core language::native_decline "$@"
+    TELOS_CORPUS_CASE=arithmetic_bilateral_custom cargo test -p telos-core --test language-corpus arithmetic "$@"
+    ;;
   dispatch-cert)
     preflight_universe
     cargo test -p telos-semantic --lib route_kernel:: "$@"
@@ -87,6 +95,10 @@ case "$lane" in
     cargo test -p telos-core --test core execution_family_runtime::method_family_reflection_exposes_snapshot_routes_without_allocation_access "$@"
     cargo test -p telos-core --test core execution_family_runtime::method_family_and_bound_receiver_are_gc_edges "$@"
     cargo test -p telos-core --lib dispatch_world_ "$@"
+    cargo test -p telos-semantic --lib bilateral::tests "$@"
+    cargo test -p telos-semantic --test semantic semantic::capabilities::bilateral_plans "$@"
+    cargo test -p telos-core --test core language::native_decline "$@"
+    TELOS_CORPUS_CASE=arithmetic_bilateral_custom cargo test -p telos-core --test language-corpus arithmetic "$@"
     cargo test -p telos-core --test language-corpus typed_dispatch "$@"
     ;;
   lang)

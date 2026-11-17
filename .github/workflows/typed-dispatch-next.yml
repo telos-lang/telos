@@ -142,3 +142,33 @@ jobs:
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
           test -p telos-core --lib dispatch_world_
+
+
+  bilateral:
+    name: Bilateral operator orchestration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-10
+          components: rustc-codegen-cranelift-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Operator registry and semantic orientation plans
+        run: |
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' \
+            test -p telos-semantic --lib bilateral::tests
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' \
+            test -p telos-semantic --test semantic semantic::capabilities::bilateral_plans
+      - name: Runtime decline, fallback, explicit-send, and error boundaries
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test -p telos-core --test core language::native_decline
+      - name: Canonical custom bilateral source fixture
+        env:
+          TELOS_CORPUS_CASE: arithmetic_bilateral_custom
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test -p telos-core --test language-corpus arithmetic
