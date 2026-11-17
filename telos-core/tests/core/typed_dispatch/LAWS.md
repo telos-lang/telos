@@ -17,6 +17,7 @@ does not redefine the language rules; expected semantics remain owned by
 | `TD-TEST-COVERAGE` | `ARCH-VERIFY-COVERAGE-SELECTION` | `static_union_coverage_agrees_with_finite_oracle` + `static_union_coverage_hole_agrees_with_finite_oracle` | pending expanded union corpus |
 | `TD-TEST-ORDER` | `ARCH-VERIFY-DETERMINISTIC` | `candidate_permutations_preserve_canonical_domains_and_selection` (all 24 permutations) | core runtime + `typed-dispatch/route_declaration_order.telos` |
 | `TD-TEST-STATIC-VIEW` | caller Site / runtime Arm separation | finite oracle selection | core runtime + `typed-dispatch/route_static_view_runtime_specialization.telos` |
+| `TD-TEST-FINITE-EXHAUSTIVE` | `ARCH-VERIFY-NO-IMPLEMENTATION-ORACLE`, `ARCH-VERIFY-DETERMINISTIC` | every >=2-arm subset of the 3×3 nominal product lattice is formation-compared to the independent oracle; every admitted set is exhaustively selected over all 9 runtime tuples | semantic differential |
 
 The semantic-negative corpus also pins missing-meet admission at `typed-dispatch/negative/route_missing_meet.telos`.
 
@@ -40,6 +41,36 @@ Those tests remain implementation-level guards. The independent differential
 suite above exists specifically so agreement among production helpers is not
 treated as an oracle.
 
+## Existing mediation and authority coverage
+
+The focused certification lane also executes existing tests that already
+exercise implemented portions of the broader architecture. These are reused
+rather than copied into a second fixture ontology.
+
+| Architecture obligation | Executable evidence |
+|---|---|
+| Invocation carries grounded selected-arm argument/result types | `language::typed_interception::invocation_frame_grounds_arm_arguments_and_result_for_membership` |
+| interception capability internals are not ordinary reflective members; capabilities survive GC | assertions inside `assert_invocation_membership` |
+| source-free artifact preserves Invocation membership behavior | `invocation_membership_survives_source_free_package_loading` |
+| proxy delivers ordinary calls through interception | `proxy_of_delivers_calls_to_the_interceptor` |
+| final non-reserved routes remain mediated | `proxy_of_mediates_final_target_entries` |
+| proxy shape derives from the promised static surface | `proxy_of_shape_follows_static_surface` |
+| reserved root behavior remains local to generated proxy/capability | `proxy_of_keeps_reserved_root_selectors_local`, `capability_attenuate_keeps_reserved_root_selectors_local` |
+| attenuation is closed and Dynamic cannot recover omitted selectors | `capability_attenuate_confines_target_to_protocol` |
+| Dynamic proxy/attenuation targets are rejected | `capability_attenuate_rejects_dynamic_target` |
+| generic attenuation cannot synthesize an unknown runtime surface | `capability_attenuate_rejects_generic_wrapper_surface` |
+| MethodFamily captures a frozen exact-method inventory | `execution_family_runtime::behavior_pattern_extraction_snapshots_effective_exact_methods` |
+| binding a MethodFamily retains the snapshot rather than live-reselecting | `execution_family_runtime::method_family_bind_captures_receiver_without_live_selection` |
+| snapshot reflection is descriptive while executable Method extraction is explicit | `execution_family_runtime::method_family_reflection_exposes_snapshot_routes_without_allocation_access` |
+| MethodFamily/bound-family lifetime participates in GC | `execution_family_runtime::method_family_and_bound_receiver_are_gc_edges` |
+
+The current Universe implementation still declares interception in terms of
+`Site |= Call<S>`, while the accepted NEXT specification has split proven
+`Call<S>` from checked `CallSite<S>`. Therefore the existing interception
+tests certify the implemented proven-site path only. They do **not** satisfy
+`ARCH-VERIFY-INTERCEPT-CHECKED`; that row remains open until the implementation
+migrates to the accepted Site/Arm model.
+
 ## Closure ledger
 
 The following accepted verification families remain explicit gaps after this
@@ -47,16 +78,16 @@ initial tranche and must not be reported as certified:
 
 - exact/rest cross-consumer parity;
 - Dynamic/Message/Family/reflection route-selection differential;
-- interception Site/Arm and checked-site result barriers;
+- checked-site `CallSite`/Arm separation and outer result barrier (proven-site interception has partial coverage above);
 - Proceed repeatability, escape and live world reselection;
 - forwarding confused-deputy resistance;
-- proxy shape/root/final-mediation/stacking/generated-arm identity;
+- proxy stacking and generated logical-arm identity (shape/root/final mediation have coverage above);
 - transformation provenance and collapsed-domain admission;
-- capability attenuation confinement and authority-cache separation;
+- authority-cache separation and deeper attenuation attacks (closed/Dynamic confinement have coverage above);
 - DispatchWorld litmus matrix and persistent-proof publication;
-- reflection descriptor-versus-executable authority;
+- complete descriptor-versus-executable authority differential beyond the MethodFamily snapshot checks above;
 - bilateral operator matrix;
-- fresh-process artifact relocation and negative readmission;
+- full fresh-process dispatch artifact parity and negative readmission (Invocation source-free loading has partial coverage above);
 - cache-key completeness, GC/escape and mediation allocation gates;
 - mutation-kill matrix and performance equivalence.
 

@@ -6,6 +6,7 @@
 #   scripts/test.sh core [cargo test args...]
 #   scripts/test.sh core-integration [cargo test args...]
 #   scripts/test.sh dispatch [cargo test args...]
+#   scripts/test.sh dispatch-cert [cargo test args...]
 #   scripts/test.sh lang [label] [-- cargo test args...]
 #   scripts/test.sh invariants [cargo test args...]
 #   scripts/test.sh lsp [cargo test args...]
@@ -24,7 +25,8 @@ Focused lanes:
   ast               AST lexer/parser integration target
   core              all telos-core tests
   core-integration  telos-core integration target (--test core)
-  dispatch          typed-dispatch semantic differential + runtime route gates
+  dispatch          fast typed-route semantic differential + runtime gates
+  dispatch-cert     dispatch plus interception/proxy/authority/family certification
   lang [label]      language acceptance corpus (--test language-corpus), optionally one label
   invariants        object-model invariant target (--test core invariants)
   dev               `telos dev` process-boundary target (telos-cli --test dev)
@@ -69,6 +71,17 @@ case "$lane" in
     cargo test -p telos-semantic --lib route_kernel:: "$@"
     cargo test -p telos-semantic --test semantic semantic::dispatch "$@"
     cargo test -p telos-core --test core typed_dispatch "$@"
+    cargo test -p telos-core --test language-corpus typed_dispatch "$@"
+    ;;
+  dispatch-cert)
+    preflight_universe
+    cargo test -p telos-semantic --lib route_kernel:: "$@"
+    cargo test -p telos-semantic --test semantic semantic::dispatch "$@"
+    cargo test -p telos-semantic --test semantic semantic::capabilities::typed_routes "$@"
+    cargo test -p telos-semantic --test semantic semantic::capabilities::authority "$@"
+    cargo test -p telos-core --test core typed_dispatch "$@"
+    cargo test -p telos-core --test core language::typed_interception "$@"
+    cargo test -p telos-core --test core execution_family_runtime "$@"
     cargo test -p telos-core --test language-corpus typed_dispatch "$@"
     ;;
   lang)

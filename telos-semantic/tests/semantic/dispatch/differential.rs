@@ -118,7 +118,11 @@ fn domain_model_ids(world: &World, route: &telos_semantic::routes::DeclaredRoute
         .collect()
 }
 
-fn selected_domain(world: &mut World, route: &telos_semantic::routes::DeclaredRouteSet, arguments: &[usize]) -> Vec<usize> {
+fn production_selection(
+    world: &mut World,
+    route: &telos_semantic::routes::DeclaredRouteSet,
+    arguments: &[usize],
+) -> Option<Vec<usize>> {
     let exact_selector = selector(arguments.len());
     let instantiation = RouteInstantiation {
         route,
@@ -128,9 +132,16 @@ fn selected_domain(world: &mut World, route: &telos_semantic::routes::DeclaredRo
     let argument_types = arguments.iter().map(|index| world.types[*index]).collect::<Vec<_>>();
     let mut env = RouteRelationEnv { store: &mut world.store, hierarchy: &world.hierarchy };
     match select_route_arm(&mut env, &mut NoTraitAuthority, &instantiation, &[], &argument_types).expect("kernel verdict") {
-        FixedRouteResolution::Selected(selected) => domain_model_ids(world, route, usize::from(selected.rank)),
-        other => panic!("expected selected route arm, got {other:?}"),
+        FixedRouteResolution::Selected(selected) => Some(domain_model_ids(world, route, usize::from(selected.rank))),
+        FixedRouteResolution::NoAdmittingArm(_) => None,
+        FixedRouteResolution::GenericInstantiationFailure(failure) => {
+            panic!("non-generic finite fixture unexpectedly failed generic instantiation: {failure:?}")
+        }
     }
+}
+
+fn selected_domain(world: &mut World, route: &telos_semantic::routes::DeclaredRouteSet, arguments: &[usize]) -> Vec<usize> {
+    production_selection(world, route, arguments).unwrap_or_else(|| panic!("expected selected route arm for arguments {arguments:?}"))
 }
 
 fn diamond() -> Vec<ModelArm> {
@@ -269,4 +280,77 @@ fn static_union_coverage_hole_agrees_with_finite_oracle() {
     let mut env = RouteRelationEnv { store: &mut world.store, hierarchy: &world.hierarchy };
     let error = apply_route(&mut env, &route, &[RouteArgument::Static(union)]).expect_err("B1 leaves a static coverage hole");
     assert_eq!(error, RouteApplicationError::Uncovered { atom: vec![b1].into_boxed_slice() });
+}
+
+
+#[test]
+fn exhaustive_small_product_route_space_agrees_with_oracle() {
+    // Exhaust every subset of the 3x3 nominal product lattice except the
+    // empty and singleton cases, which are not route sets. Results are all R,
+    // isolating coherence/selection from the separate monotonicity fixture.
+    // This is deterministic: every failing mask is a stable finite
+    // counterexample that can be promoted directly into a named regression.
+    let domains = [
+        vec![A, B],
+        vec![A1, B],
+        vec![A2, B],
+        vec![A, B1],
+        vec![A, B2],
+        vec![A1, B1],
+        vec![A1, B2],
+        vec![A2, B1],
+        vec![A2, B2],
+    ];
+    let mut checked_sets = 0usize;
+    let mut admitted_sets = 0usize;
+    let mut checked_calls = 0usize;
+
+    for mask in 1usize..(1usize << domains.len()) {
+        if mask.count_ones() < 2 {
+            continue;
+        }
+        checked_sets += 1;
+        let arms = domains
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| mask & (1usize << index) != 0)
+            .map(|(_, parameters)| ModelArm { parameters: parameters.clone(), result: R })
+            .collect::<Vec<_>>();
+
+        let mut world = world();
+        let expected_admitted = world.model.validate(&arms).is_ok();
+        let order = (0..arms.len()).collect::<Vec<_>>();
+        let formed = form(&mut world, &arms, &order);
+
+        assert_eq!(
+            formed.is_ok(),
+            expected_admitted,
+            "production/oracle formation disagreement for finite route mask {mask:#011b}: {arms:?}; production={formed:?}"
+        );
+
+        let Ok(route) = formed else {
+            continue;
+        };
+        admitted_sets += 1;
+
+        for left in [A, A1, A2] {
+            for right in [B, B1, B2] {
+                checked_calls += 1;
+                let expected = world
+                    .model
+                    .select(&arms, &[left, right])
+                    .map(|source| arms[source].parameters.clone());
+                let actual = production_selection(&mut world, &route, &[left, right]);
+                assert_eq!(
+                    actual,
+                    expected,
+                    "production/oracle selection disagreement for mask {mask:#011b}, arguments ({left}, {right}), arms={arms:?}"
+                );
+            }
+        }
+    }
+
+    assert_eq!(checked_sets, (1usize << domains.len()) - 1 - domains.len());
+    assert!(admitted_sets > 0, "finite enumeration must admit coherent route sets");
+    assert_eq!(checked_calls, admitted_sets * 9);
 }

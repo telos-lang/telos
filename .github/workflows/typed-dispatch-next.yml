@@ -7,6 +7,12 @@ on:
       - 'telos-semantic/**'
       - 'telos-core/**'
       - 'telos-compiler-artifact/**'
+      - 'telos-common/**'
+      - 'telos-modules/**'
+      - 'telos-native-meta/**'
+      - 'telos-native-surface/**'
+      - 'telos-type-meta/**'
+      - 'Cargo.lock'
       - 'packages/universe/**'
       - 'artifacts/universe.telosc'
       - 'docs/spec/lang/dispatch/**'
@@ -18,6 +24,12 @@ on:
       - 'telos-semantic/**'
       - 'telos-core/**'
       - 'telos-compiler-artifact/**'
+      - 'telos-common/**'
+      - 'telos-modules/**'
+      - 'telos-native-meta/**'
+      - 'telos-native-surface/**'
+      - 'telos-type-meta/**'
+      - 'Cargo.lock'
       - 'packages/universe/**'
       - 'artifacts/universe.telosc'
       - 'docs/spec/lang/dispatch/**'
@@ -79,3 +91,31 @@ jobs:
           cargo +nightly-2026-07-10
           --config 'build.rustc-wrapper=""'
           test -p telos-core --test language-corpus typed_dispatch
+
+
+  mediation-authority:
+    name: Interception, proxy, authority, and snapshots
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-10
+          components: rustc-codegen-cranelift-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Semantic route and authority guards
+        run: |
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' \
+            test -p telos-semantic --test semantic semantic::capabilities::typed_routes
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' \
+            test -p telos-semantic --test semantic semantic::capabilities::authority
+      - name: Typed interception, proxies, capabilities, and source-free artifact path
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test -p telos-core --test core language::typed_interception
+      - name: MethodFamily snapshot and reflection invariants
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test -p telos-core --test core execution_family_runtime
