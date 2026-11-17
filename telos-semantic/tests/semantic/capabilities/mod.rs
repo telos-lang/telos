@@ -45,5 +45,6 @@ mod time;
 mod traits;
 mod type_lambdas;
 mod type_tests;
+mod route_oracle_differential;
 mod typed_routes;
 mod variance;

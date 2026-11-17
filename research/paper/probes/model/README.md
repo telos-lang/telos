@@ -39,6 +39,8 @@ Do not create an `InvocationEvidence` directly in a paper example and then treat
 
 `test_interception_result_representation.py` contains authored controls showing that a broad nominal caller Result can be preservation-safe while imprecise, and that a narrowed one-branch caller can have an exact nominal representation. `test_interception_transformed_stack.py` and `test_interception_transformed_stack_machine.py` cover static and operational transformed-stack boundaries, including rejection of a child mapped result that widens the enclosing Proceed source-Arm result. `interception_production_bridge.py` mirrors the audited production `RuntimeCallKey`/`InterceptionCall` structure and refuses to promote mapped handler correspondence without an explicit runtime Rekey-result witness; its controls also record the current Arm-pack representation drift.
 
+`gen_route_fixture.py` encodes single-inheritance class trees in the region model (every class is one exact tag; a nominal type is the atom of its inheriting tags) and writes oracle verdicts for nominal and union route sets to `telos-semantic/tests/fixtures/route_oracle_differential.json`. The Rust test `telos-semantic/tests/semantic/capabilities/route_oracle_differential.rs` replays them against `form_declared_route_set` and `apply_route`: soundness directions are asserted, completeness gaps are counted and pinned. `test_route_fixture.py` fails when the committed fixture is stale; regenerate with `python3 -m model.gen_route_fixture`.
+
 ## Execution status
 
 New interception source introduced by the paper reorganization is authored but not run. Existing historical execution claims, where any, remain documented under the behavior-world paper's moved status files.
