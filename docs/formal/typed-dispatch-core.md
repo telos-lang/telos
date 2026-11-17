@@ -248,9 +248,13 @@ World compatibility. Let `D` be a set of retained dependencies. For a route
 dependency `d = Cover(RS_W₀, A, R, C)`:
 
 ```text
-W₀ ⪯_d W₁   iff   RS_W₁ is admitted and Cover(RS_W₁, A, R, C)
+W₀ ⪯_d W₁   iff   RS_W₁ is admitted and Cover(RS_W₁, A, R, C') for some C'
 W₀ ⪯_D W₁   iff   W₀ ⪯_d W₁ for every d ∈ D
 ```
+
+The relation does not mention `RS_W₀`: arms may be removed or replaced, and
+the covering set `C'` may differ from the one found in `W₀`. Only `(A, R)` is
+retained. Over an admitted `RS_W₁` the brute-force call check decides it.
 
 Publication of `W₁` is legal only if `W₀ ⪯_D W₁` for all live `D`, or the
 dependents are rebuilt first (WORLD-PROOF-STABLE).
@@ -262,7 +266,11 @@ publication needs for existing route proofs.
 
 The full small-step machine (ANF bodies, continuations, leases, publication
 steps) is mechanized for the nominal fragment in `MixedWorldMachineOutline.v`
-and is not repeated here.
+and is not repeated here. A reduced machine over regions (proven and checked
+sends, frames, a live dependency set, and publication of any `⪯_D`-compatible
+world) is mechanized in `RegionMachine.v` with preservation, progress, and
+safety. Invoking a method adds its own dependencies, computed at its arm
+domain, to the live set.
 
 ## 14. Progress theorem
 
@@ -360,16 +368,31 @@ Checked by `formal/gate.sh` plus `formal/audit.sh` (Coq 8.20.1, no axioms):
 | meet neither operand; unordered overlap rejected; widening meet rejected | `RegionRouteCore.v` | `RegionWitness` examples |
 | nominal selector soundness | `FiniteDispatchCore.v` | `select_arms_selected_least` |
 | nominal machine preservation, progress, mixed-world safety | `MixedWorldMachineOutline.v` | `preservation`, `program_progress`, `mixed_world_safety` |
+| region machine preservation, progress, safety under compatible publication (removal and replacement included) | `RegionMachine.v` | `preservation`, `progress`, `region_machine_safety` |
+| 15.2 (general case): compatible world keeps retained sends safe and typing preserved | `RegionMachine.v` | `compatible_send_safe`, `publication_preserves_typing` |
+| live dependencies hold in every reachable world | `RegionMachine.v` | `live_deps_hold` |
+| `⪯_D` decidable over admitted candidates | `RegionMachine.v` | `deps_compatibleb_reflect`, `dep_holds_reflect` |
+| additive publication is a compatible publication | `RegionMachine.v` | `additive_compatible`, `additive_publish_step` |
+| halted value inhabits the final result region | `RegionMachine.v` | `halted_value_in_result` |
+| failure only at a checked boundary | `RegionMachine.v` | `failure_only_at_checked_boundary` |
+| brute-force call check yields a retained call proof | `RegionMachine.v` | `call_checkb_call_proof` |
+| typed run through the explicit meet arm; non-additive replacement accepted; proof-breaking removal refused and would miss | `RegionMachine.v` | `MachineWitness` examples |
 
 Independent executable oracle: `research/paper/probes/model/regions.py`,
 exercised exhaustively over small universes by `test_regions_model.py`.
 
+Differential evidence, not a refinement proof:
+`telos-semantic/tests/semantic/capabilities/route_oracle_differential.rs`
+replays 811 oracle-decided nominal and union route sets against
+`form_declared_route_set` and `apply_route`.
+
 Not mechanized:
 
 - Any construct listed as outside the fragment in section 17.
-- 15.2 for non-additive publication (arm removal or replacement).
-- A small-step machine over regions. The existing machine is nominal; the
-  region core proves the dispatch step only.
+- Leases, the code registry, exact-call encoding, and captured historical
+  worlds over regions. `RegionMachine.v` has one route set per world and
+  variable operands; its live dependency set only grows (no collection of
+  dead dependencies). The richer machine remains nominal.
 - `Decline` confinement, authority non-expansion over regions, attenuation
   confinement, transformation provenance.
 - Any refinement from this calculus to the Rust checker, VM route metadata,
@@ -378,7 +401,9 @@ Not mechanized:
 Known gaps between the production implementation and this calculus:
 
 - `telos-semantic/src/routes.rs` rejects generic multi-arm route sets.
-- Route slot predicates are nominal ancestry or `Always`; the meet computation
-  succeeds only when one slot is a subtype of the other, so the
-  `Animal ∩ Pet = Dog` case of section 8 is not admitted there.
+- Route slot predicates are nominal ancestry or `Always`. Slot meets are
+  computed over union members of runtime classes, where every member pair is
+  ordered or provably disjoint; a meet between types that are neither stays
+  unknown and the pair is rejected. Single inheritance means the
+  `Animal ∩ Pet = Dog` case of section 8 arises only through unions.
 - Static coverage is atom enumeration, bounded by ROUTE-SPLIT-LIMIT.

@@ -7,10 +7,11 @@ This directory contains the common Coq/Rocq research development.
 1. `FiniteDispatchCore.v` — shared finite subtype/route/selection kernel.
 2. `ExactCallEncoding.v` — structural-to-runtime key encoding layer.
 3. `RegionRouteCore.v` — standalone set-theoretic region route core (union/intersection/complement domains over a finite exact-tag universe): decidable subtyping as emptiness, unique least arm under explicit-meet admission, coverage-selection-result, additive publication stability, `Proceed` reselection, checked-boundary delivery. Specified in `docs/formal/typed-dispatch-core.md`.
-4. P1 extension: `BehaviorWorldSeed.v`, `SemanticProjection.v`, `MixedWorldMachineOutline.v`, `FirstResults.v`, `AssumptionAudit.v`.
-5. P3 abstract/core extension: `TypedInterceptionSeed.v`, `TypedInterceptionNegative.v`, `TypedInterceptionRekey.v`, `TypedInterceptionMachine.v`.
-6. P3 concrete finite bridge: `TypedInterceptionFiniteBridge.v`, `TypedInterceptionFiniteMachineBridge.v`, `TypedInterceptionFiniteExtensions.v`.
-7. P3 representation/composition/authority layer: `TypedInterceptionResultRepresentation.v`, `TypedInterceptionFiniteStack.v`, `TypedInterceptionTransformedStack.v`, `TypedInterceptionLiveProceed.v`, `TypedInterceptionAuthority.v`.
+4. `RegionMachine.v` — small-step machine over `RegionRouteCore.v` regions: proven and checked sends, live route dependencies, publication of any compatible world (arm removal and replacement included; additive publication derived), decidable compatibility, preservation, progress, safety, failure only at a checked boundary.
+5. P1 extension: `BehaviorWorldSeed.v`, `SemanticProjection.v`, `MixedWorldMachineOutline.v`, `FirstResults.v`, `AssumptionAudit.v`.
+6. P3 abstract/core extension: `TypedInterceptionSeed.v`, `TypedInterceptionNegative.v`, `TypedInterceptionRekey.v`, `TypedInterceptionMachine.v`.
+7. P3 concrete finite bridge: `TypedInterceptionFiniteBridge.v`, `TypedInterceptionFiniteMachineBridge.v`, `TypedInterceptionFiniteExtensions.v`.
+8. P3 representation/composition/authority layer: `TypedInterceptionResultRepresentation.v`, `TypedInterceptionFiniteStack.v`, `TypedInterceptionTransformedStack.v`, `TypedInterceptionLiveProceed.v`, `TypedInterceptionAuthority.v`.
 
 The behavior-world-specific README, historical first-results record, machine obligations, and architect handoff were moved under `research/paper/behavior-world-refinement/infrastructure/formal/`. Their historical status is unchanged.
 

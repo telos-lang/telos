@@ -6,7 +6,7 @@
 # Usage: formal/audit.sh   (run after the gate has compiled the .vo files)
 set -euo pipefail
 cd "$(dirname "$0")"
-FILES="FiniteDispatchCore ExactCallEncoding BehaviorWorldSeed SemanticProjection MixedWorldMachineOutline FirstResults RegionRouteCore"
+FILES="FiniteDispatchCore ExactCallEncoding BehaviorWorldSeed SemanticProjection MixedWorldMachineOutline FirstResults RegionRouteCore RegionMachine"
 # 1. Strip comments, then grep for escapes.
 for f in $FILES; do
   python3 - "$f.v" <<'PY' || exit 1
@@ -35,7 +35,8 @@ done
 import re
 files = {"FiniteDispatchCore":"", "ExactCallEncoding":"", "BehaviorWorldSeed":"", "SemanticProjection":"",
          "MixedWorldMachineOutline":"MixedWorldOutline.", "FirstResults":"",
-         "RegionRouteCore":"RegionRouteCore."}
+         "RegionRouteCore":"RegionRouteCore.",
+         "RegionMachine":"RegionMachine."}
 for f, prefix in files.items():
     src = open(f + ".v").read()
     # drop comments
