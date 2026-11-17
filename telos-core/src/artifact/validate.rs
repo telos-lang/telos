@@ -581,9 +581,12 @@ pub(crate) fn validate_package_executable_image(
             "package executable schedules a foreign module".into(),
         ));
     }
-    // Package route arms are not yet recertified here: they keep their
-    // dispatch predicates but carry no route-miss diagnostic product.
-    Ok(ValidatedExecutableImage { image, route_arms: BTreeMap::new() })
+    // Typed route instructions are executable authority. Re-certify every
+    // package-owned arm against the admitted package snapshot so materialization
+    // can seed the compiler-certified diagnostic product before initializer
+    // bytecode attaches runtime predicates.
+    let route_arms = validate_typed_routes(&image, Some(snapshot))?;
+    Ok(ValidatedExecutableImage { image, route_arms })
 }
 
 /// Conformance implementations published by admitted semantic snapshots: every
@@ -637,7 +640,7 @@ pub(crate) fn validate_executable_image(
     validate_required_declarations(&image, &context)?;
     validate_canonical_semantic_roots(&image, &context)?;
     validate_semantic_pools(&image, &context)?;
-    let route_arms = validate_typed_routes(&image, &context)?;
+    let route_arms = validate_typed_routes(&image, context.snapshot)?;
     Ok(ValidatedExecutableImage { image, route_arms })
 }
 
@@ -1755,15 +1758,15 @@ fn snapshot_route_sets(snapshot: &telos_semantic::SemanticSnapshot) -> BTreeMap<
 ///
 /// A `RouteArm` must directly follow the `Constant` push of a method recipe
 /// whose holder and selector name a snapshot route set; its rank, arm count
-/// and discriminating-slot count must equal that set's, and the arm's
+/// and runtime-tested fixed-slot count must equal that set's, and the arm's
 /// implementation kind must match the recipe body. A `RouteArmSlot` must
 /// follow the same method push and one class push per certified predicate
 /// class, in canonical order. Every arm of every touched set, and every
-/// discriminating slot of every arm, must be supplied exactly once. Only
+/// runtime-tested fixed slot of every arm, must be supplied exactly once. Only
 /// module initializers may carry route instructions.
 fn validate_typed_routes(
     image: &ExecutableImageV1,
-    context: &ExecutableValidationContext<'_>,
+    snapshot: Option<&telos_semantic::SemanticSnapshot>,
 ) -> Result<BTreeMap<u32, CertifiedRouteArmRef>, ExecutableValidationError> {
     use telos_compiler_artifact::executable::constant::MethodBodyV1;
     use telos_semantic::routes::RouteSlotPredicate;
@@ -1771,7 +1774,7 @@ fn validate_typed_routes(
     if !image.prototypes.iter().any(|prototype| prototype.code.iter().any(is_typed_route_instruction)) {
         return Ok(BTreeMap::new());
     }
-    let Some(snapshot) = context.snapshot else {
+    let Some(snapshot) = snapshot else {
         return Err(ExecutableValidationError::InvalidExecutableReference {
             table: "typed routes",
             index: 0,
@@ -1884,7 +1887,7 @@ fn validate_typed_routes(
                         .get(&entry)
                         .ok_or_else(|| invalid(instruction_index, format!("no certified route set for `{}`", recipe.signature.selector)))?;
                     let rank = usize::from(rank);
-                    if set.arms.len() != usize::from(arm_count) || rank >= set.arms.len() || set.discriminating_slots.len() != usize::from(slots) {
+                    if set.arms.len() != usize::from(arm_count) || rank >= set.arms.len() || set.expected_slots.len() != usize::from(slots) {
                         return Err(invalid(instruction_index, "typed route arm shape differs from its certified route set".into()));
                     }
                     let callable = &set.arms[rank].source_callable;
@@ -1908,8 +1911,8 @@ fn validate_typed_routes(
                     let arm = arms
                         .get(&constant)
                         .ok_or_else(|| invalid(instruction_index, "typed route predicate precedes its arm marker".into()))?;
-                    if !arm.set.discriminating_slots.contains(&slot) {
-                        return Err(invalid(instruction_index, "typed route predicate slot is not discriminating".into()));
+                    if !arm.set.expected_slots.iter().any(|expected| expected.slot == slot) {
+                        return Err(invalid(instruction_index, "typed route predicate slot is not runtime-tested".into()));
                     }
                     let expected = match arm.set.arms[arm.rank].predicates.get(usize::from(slot)) {
                         Some(RouteSlotPredicate::Always) => Vec::new(),
@@ -1945,7 +1948,7 @@ fn validate_typed_routes(
     arms.into_iter()
         .map(|(constant, arm)| {
             let supplied = supplied_slots.get(&constant).map(|slots| slots.len()).unwrap_or(0);
-            if supplied != arm.set.discriminating_slots.len() {
+            if supplied != arm.set.expected_slots.len() {
                 return Err(ExecutableValidationError::InvalidExecutableReference {
                     table: "typed routes",
                     index: constant as usize,
