@@ -86,6 +86,7 @@ case "$lane" in
     cargo test -p telos-core --test core execution_family_runtime::method_family_bind_captures_receiver_without_live_selection "$@"
     cargo test -p telos-core --test core execution_family_runtime::method_family_reflection_exposes_snapshot_routes_without_allocation_access "$@"
     cargo test -p telos-core --test core execution_family_runtime::method_family_and_bound_receiver_are_gc_edges "$@"
+    cargo test -p telos-core --lib dispatch_world_ "$@"
     cargo test -p telos-core --test language-corpus typed_dispatch "$@"
     ;;
   lang)

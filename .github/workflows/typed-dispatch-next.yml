@@ -126,3 +126,19 @@ jobs:
             test -p telos-core --test core execution_family_runtime::method_family_reflection_exposes_snapshot_routes_without_allocation_access
           cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' \
             test -p telos-core --test core execution_family_runtime::method_family_and_bound_receiver_are_gc_edges
+
+  world-lifetime:
+    name: Dispatch world lifetime
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-10
+          components: rustc-codegen-cranelift-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Immutable captures, cache currentness, and old-world retention
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test -p telos-core --lib dispatch_world_

@@ -58,6 +58,7 @@ rather than copied into a second fixture ontology.
 | interception capability internals are not ordinary reflective members; capabilities survive GC | assertions inside `assert_invocation_membership` |
 | source-free artifact preserves Invocation membership behavior | `invocation_membership_survives_source_free_package_loading` |
 | proxy delivers ordinary calls through interception | `proxy_of_delivers_calls_to_the_interceptor` |
+| stacked proxies preserve nested mediation order and unwind order | `language::typed_interception::proxy_stacking_runs_outer_then_inner_then_unwinds_inner_then_outer` |
 | final non-reserved routes remain mediated | `proxy_of_mediates_final_target_entries` |
 | proxy shape derives from the promised static surface | `proxy_of_shape_follows_static_surface` |
 | reserved root behavior remains local to generated proxy/capability | `proxy_of_keeps_reserved_root_selectors_local`, `capability_attenuate_keeps_reserved_root_selectors_local` |
@@ -77,6 +78,25 @@ tests certify the implemented proven-site path only. They do **not** satisfy
 `ARCH-VERIFY-INTERCEPT-CHECKED`; that row remains open until the implementation
 migrates to the accepted Site/Arm model.
 
+## Existing world lifetime and cache coverage
+
+The focused world lane executes four implementation-level invariants that are
+already present in the VM. They are partial evidence for the accepted world
+model, not a substitute for the full publication/proof-stability litmus matrix.
+
+| World obligation | Executable evidence |
+|---|---|
+| immutable captures retain the exact binding observed in their world | `vm::send::tests::dispatch_world_capture_retains_replaced_exact_binding` |
+| captured typed-route arm inventory does not mutate after later publication | `vm::send::tests::dispatch_world_capture_freezes_route_arm_membership` |
+| an old capture remains valid but cannot publish cache entries into the newer current world | `vm::send::tests::dispatch_world_currentness_only_controls_cache_publication` |
+| retired world storage remains reachable while leased and is pruned after the lease dies | `vm::send::tests::retired_dispatch_world_is_weakly_rooted_only_while_capture_lives` |
+
+These tests provide focused partial evidence for
+`ARCH-VERIFY-CAPABILITY-LIFETIME`, `ARCH-VERIFY-OLD-WORLD-RETAINED` and
+`ARCH-VERIFY-WORLD-CACHE-SAFE`. They do not establish
+`ARCH-VERIFY-WORLD-ONE-SEND`, `ARCH-VERIFY-WORLD-NESTED-FRESH`,
+`ARCH-VERIFY-WORLD-ATOMIC-FAIL` or the persistent-proof publication rules.
+
 ## Closure ledger
 
 The following accepted verification families remain explicit gaps after this
@@ -86,7 +106,7 @@ initial tranche and must not be reported as certified:
 - checked-site `CallSite`/Arm separation and outer result barrier (proven-site interception has partial coverage above);
 - Proceed escape across a later published world and explicit world-age reselection (repeatability and more-specific arm reselection are covered above);
 - forwarding authority beyond the same-class private-target confused-deputy fixture above;
-- proxy stacking and generated logical-arm identity (shape/root/final mediation have coverage above);
+- generated logical-arm identity (stacking plus shape/root/final mediation have coverage above);
 - transformation provenance and collapsed-domain admission;
 - authority-cache separation and deeper attenuation attacks (closed/Dynamic confinement have coverage above);
 - DispatchWorld litmus matrix and persistent-proof publication;

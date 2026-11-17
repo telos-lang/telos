@@ -97,6 +97,60 @@ fn invocation_membership_survives_source_free_package_loading() {
 }
 
 #[test]
+fn proxy_stacking_runs_outer_then_inner_then_unwinds_inner_then_outer() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+class Target {
+  init Self() {}
+  compute(_ value: Int) -> Int { value + 1 }
+}
+class Trace {
+  mut _value: Int
+  init Self() { _value = 0 }
+  mark(_ digit: Int) -> Unit { _value = _value * 10 + digit }
+  value -> Int { _value }
+}
+class Gate {
+  _trace: Trace
+  _enter: Int
+  _exit: Int
+  init Self(_ trace: Trace, _ enter: Int, _ exit: Int) {
+    _trace = trace
+    _enter = enter
+    _exit = exit
+  }
+  enter() -> Unit { _trace.mark(_enter) }
+  exit() -> Unit { _trace.mark(_exit) }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    self.enter()
+    let result = inv.proceed()
+    self.exit()
+    result
+  }
+}
+
+let trace = Trace()
+let innerGate = Gate(trace, 2, 3)
+let outerGate = Gate(trace, 1, 4)
+let inner = Proxy(of: Target(), via: innerGate)
+let outer = Proxy(of: inner, via: outerGate)
+let result = outer.compute(7)
+let order = trace.value
+"#;
+    assert_eq!(
+        run_project_ints("proxystacking", source, &["result", "order"]),
+        vec![Some(8), Some(1234)],
+        "proxy stacking must be outer handler -> inner handler -> target -> inner unwind -> outer unwind"
+    );
+}
+
+#[test]
 fn proxy_of_delivers_calls_to_the_interceptor() {
     let source = r#"
 from universe.proxy import Proxy
