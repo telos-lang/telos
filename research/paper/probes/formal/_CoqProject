@@ -4,6 +4,7 @@ BehaviorWorldSeed.v
 SemanticProjection.v
 MixedWorldMachineOutline.v
 FirstResults.v
+RegionRouteCore.v
 AssumptionAudit.v
 TypedInterceptionSeed.v
 TypedInterceptionNegative.v

@@ -8,6 +8,10 @@ The Python modules in this directory form a common research model for both paper
 
 `core.py`, `semantic.py`, `checker.py`, `projection.py`, and related generators encode the finite typed-dispatch substrate: exact types, route arms, unique-least selection, call domains, result monotonicity, structural certificates, and reference checking.
 
+### Set-theoretic region route oracle
+
+`regions.py` is standalone. It models Boolean regions (top, bottom, atom, union, intersection, complement) over a finite exact-tag universe, with two independent layers: a rule layer mirroring `formal/RegionRouteCore.v` (MEET, DISTINCT, MONOTONE admission; least-arm selection; enumerated call check) and a brute-force oracle deciding coherence over explicit runtime tuple sets. `test_regions_model.py` checks that every rule-admitted route set is oracle-coherent (exhaustive one-slot, sampled two-slot), that selection agrees with the oracle, that additive publication keeps checked calls, that removing any admission rule admits an incoherent route set, and that the explicit-meet rule is conservative. The calculus is specified in `docs/formal/typed-dispatch-core.md`. These tests were executed on 2026-11-17.
+
 ### Behavior-world extension
 
 `machine.py`, `incremental.py`, `retention.py`, `reclamation.py`, `history.py`, and associated modules model P1 concerns: immutable/current worlds, publication, retained dependencies, code/body linkage, mixed-world execution, incremental validation, and lifetime.
