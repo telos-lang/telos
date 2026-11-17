@@ -1,7 +1,7 @@
 #![doc = r" Generated canonical native surface records."]
 #[doc = r" Number of authored `#[primitive]` declarations scanned by the surface"]
 #[doc = r" generator."]
-pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 492usize;
+pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 493usize;
 use crate::{NativeMemberKind, NativeReturnShape, NativeSurfaceRecord};
 use telos_native_meta::*;
 pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
@@ -2956,7 +2956,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 labeled: &[],
                 rest: None,
             },
@@ -2964,7 +2964,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                     labeled: &[],
                     rest: None,
                 },
@@ -4240,7 +4240,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 labeled: &[],
                 rest: None,
             },
@@ -4248,7 +4248,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                     labeled: &[],
                     rest: None,
                 },
@@ -5482,7 +5482,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 labeled: &[],
                 rest: None,
             },
@@ -5490,7 +5490,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                     labeled: &[],
                     rest: None,
                 },
@@ -6468,7 +6468,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 labeled: &[],
                 rest: None,
             },
@@ -6476,7 +6476,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                     labeled: &[],
                     rest: None,
                 },
@@ -6517,7 +6517,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 labeled: &[],
                 rest: None,
             },
@@ -6525,7 +6525,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                     labeled: &[],
                     rest: None,
                 },
@@ -6566,25 +6566,25 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 labeled: &[::telos_native_meta::LabeledParameterSpec {
                     label: "ifFalse",
-                    ty: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object),
+                    ty: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any),
                 }],
                 rest: None,
             },
-            returns: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object),
+            returns: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any),
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                     labeled: &[::telos_native_meta::LabeledParameterSpec {
                         label: "ifFalse",
-                        ty: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object),
+                        ty: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any),
                     }],
                     rest: None,
                 },
-                return_type: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object),
+                return_type: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any),
                 constraints: &[],
             },
             raises: ::telos_native_meta::RaisesSpec::Unknown,
@@ -6606,7 +6606,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
         },
         kind: NativeMemberKind::Method,
         abi: PrimitiveAbi::Shape,
-        return_shape: NativeReturnShape::Instance("Object"),
+        return_shape: NativeReturnShape::Instance("Any"),
     },
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
@@ -6768,7 +6768,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 labeled: &[],
                 rest: None,
             },
@@ -6776,7 +6776,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                     labeled: &[],
                     rest: None,
                 },
@@ -7013,7 +7013,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 labeled: &[],
                 rest: None,
             },
@@ -7021,7 +7021,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                     labeled: &[],
                     rest: None,
                 },
@@ -7531,7 +7531,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 labeled: &[],
                 rest: None,
             },
@@ -7539,7 +7539,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                     labeled: &[],
                     rest: None,
                 },
@@ -7629,7 +7629,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 labeled: &[],
                 rest: None,
             },
@@ -7637,7 +7637,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                     labeled: &[],
                     rest: None,
                 },
@@ -7678,7 +7678,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 labeled: &[],
                 rest: None,
             },
@@ -7686,7 +7686,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                     labeled: &[],
                     rest: None,
                 },
@@ -9795,7 +9795,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Hidden,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 labeled: &[],
                 rest: None,
             },
@@ -9803,7 +9803,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                     labeled: &[],
                     rest: None,
                 },
@@ -24256,6 +24256,57 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::TypeDescriptor,
                 side: NativeDispatch::Instance,
+                selector: "structuralHash",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Structural hash of a type descriptor.\n\n Descriptors are intrinsic data compared structurally by `Any#==`, so the\n hash reuses the shared data structural-hash primitive behind `Object#hash`,\n which digests the variant identity and every component hash. Equal\n descriptors therefore hash equally (HASH-AGREE).",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Getter,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::TypeDescriptor,
+                side: NativeDispatch::Instance,
                 selector: "surface(viewedFrom)",
                 arm: "",
             },
@@ -24516,7 +24567,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Starts a fresh live send to `target` under the selected arm contract.\n\n Lookup uses the captured authority and fixed generic arguments.",
+                " Starts a fresh live send to `target` under the selected arm contract.\n\n The explicit target uses the authority of the code that invoked\n `forward(to:)`, never the hidden target's creator authority. The legacy\n native ABI is retained for Universe-artifact compatibility; the VM records\n the gateway caller authority in the active native context before entry.",
             ),
             conceptual: None,
         },

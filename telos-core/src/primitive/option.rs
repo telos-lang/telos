@@ -26,9 +26,9 @@ pub(crate) fn wrap_some(_vm: &mut VM, value: Value) -> Result<Value, RuntimeErro
 #[telos_native_macros::primitive(
     Some,
     "call(_)",
-    params = [Object],
+    params = [Any],
     returns = Option,
-    types = "(Object) -> Option",
+    types = "(Any) -> Option",
     side = class,
     effects = pure,
     anchor = hidden

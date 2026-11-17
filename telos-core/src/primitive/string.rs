@@ -56,9 +56,9 @@ pub fn string_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
 #[telos_native_macros::primitive(
     String,
     "call(_)",
-    params = [Object],
+    params = [Any],
     returns = String,
-    types = "(Object) -> String",
+    types = "(Any) -> String",
     side = class
 )]
 pub fn string_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {

@@ -260,9 +260,9 @@ pub fn int_trailing_zeros(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhR
 #[telos_native_macros::primitive(
     Int,
     "call(_)",
-    params = [Object],
+    params = [Any],
     returns = Int,
-    types = "(Object) -> Int",
+    types = "(Any) -> Int",
     side = class
 )]
 pub fn int_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {

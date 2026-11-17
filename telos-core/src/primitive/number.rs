@@ -242,9 +242,9 @@ fn pow_bigint(base: &BigInt, exp: &BigInt, limit: usize, vm: &mut VM) -> PhResul
 #[telos_native_macros::primitive(
     Float,
     "call(_)",
-    params = [Object],
+    params = [Any],
     returns = Float,
-    types = "(Object) -> Float",
+    types = "(Any) -> Float",
     side = class
 )]
 pub fn float_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {

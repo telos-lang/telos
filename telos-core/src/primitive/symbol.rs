@@ -69,9 +69,9 @@ pub fn symbol_is_selector_pattern(vm: &mut VM, receiver: &Value, _args: &[Value]
 #[telos_native_macros::primitive(
     Symbol,
     "call(_)",
-    params = [Object],
+    params = [Any],
     returns = Symbol,
-    types = "(Object) -> Symbol",
+    types = "(Any) -> Symbol",
     side = class
 )]
 pub fn symbol_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {

@@ -61,9 +61,9 @@ fn construct_selector_pattern(vm: &mut VM, args: &[Value]) -> PhResult<Value> {
 #[telos_native_macros::primitive(
     SelectorPattern,
     "call(_)",
-    params = [Object],
+    params = [Any],
     returns = SelectorPattern,
-    types = "(Object) -> SelectorPattern",
+    types = "(Any) -> SelectorPattern",
     side = class
 )]
 pub fn selector_pattern_class_call(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -74,9 +74,9 @@ pub fn selector_pattern_class_call(vm: &mut VM, _receiver: &Value, args: &[Value
 #[telos_native_macros::primitive(
     SelectorPattern,
     "from(_)",
-    params = [Object],
+    params = [Any],
     returns = SelectorPattern,
-    types = "(Object) -> SelectorPattern",
+    types = "(Any) -> SelectorPattern",
     side = class
 )]
 pub fn selector_pattern_class_from(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -105,9 +105,9 @@ fn expect_selector_pattern(vm: &VM, receiver: &Value) -> PhResult<SelectorPatter
 #[telos_native_macros::primitive(
     SelectorPattern,
     "matches(_)",
-    params = [Object],
+    params = [Any],
     returns = Bool,
-    types = "(Object) -> Bool",
+    types = "(Any) -> Bool",
     effects = pure
 )]
 pub fn selector_pattern_matches(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {

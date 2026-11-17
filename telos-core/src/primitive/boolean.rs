@@ -16,9 +16,9 @@ use telos_common::range::SourceRange;
 #[telos_native_macros::primitive(
     Bool,
     "call(_)",
-    params = [Object],
+    params = [Any],
     returns = Bool,
-    types = "(Object) -> Bool",
+    types = "(Any) -> Bool",
     side = class
 )]
 pub fn bool_class_new(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -162,9 +162,9 @@ pub fn bool_not(_vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Val
 #[telos_native_macros::primitive(
     Bool,
     "ifTrue(_)",
-    params = [Object],
+    params = [Any],
     returns = Option,
-    types = "(Object) -> Option",
+    types = "(Any) -> Option",
     abi = shape
 )]
 pub fn bool_if_true_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
@@ -214,9 +214,9 @@ pub fn bool_if_true(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveRes
 #[telos_native_macros::primitive(
     Bool,
     "ifFalse(_)",
-    params = [Object],
+    params = [Any],
     returns = Option,
-    types = "(Object) -> Option",
+    types = "(Any) -> Option",
     abi = shape
 )]
 pub fn bool_if_false_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
@@ -266,9 +266,9 @@ pub fn bool_if_false(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveRe
 #[telos_native_macros::primitive(
     Bool,
     "ifTrue(_,ifFalse)",
-    params = [Object, ifFalse: Object],
-    returns = Object,
-    types = "(Object, ifFalse: Object) -> Object",
+    params = [Any, ifFalse: Any],
+    returns = Any,
+    types = "(Any, ifFalse: Any) -> Any",
     abi = shape
 )]
 pub fn bool_if_true_if_false_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
