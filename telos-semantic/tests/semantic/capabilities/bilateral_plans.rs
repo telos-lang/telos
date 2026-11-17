@@ -108,7 +108,7 @@ fn rhs_strict_subtype_reflected_override_is_reflected_first() {
 class DirectResult {}
 class ReflectedResult {}
 
-class BaseOperand {
+base class BaseOperand {
   init Self() {}
   +(_ other: BaseOperand) -> DirectResult { DirectResult() }
 }

@@ -232,7 +232,7 @@ fn bilateral_operator_prefers_rhs_strict_subtype_reflected_override() {
 class DirectResult {}
 class ReflectedResult {}
 
-class BaseOperand {
+base class BaseOperand {
   init Self() {}
   +(_ other: BaseOperand) -> DirectResult { DirectResult() }
 }

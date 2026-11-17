@@ -1,7 +1,7 @@
 // area: arithmetic
 // spec: bilateral operators
 
-class CustomVal {
+base class CustomVal {
   @get mut _val
   init Self(_ val) { _val = val }
 
