@@ -6032,6 +6032,39 @@ pub(crate) fn exact_prerequisite_has_flat_runtime_environment(exact: &telos_sema
         && exact.trait_header_conformance_proofs.as_ref().is_some_and(|proofs| proofs.is_empty())
 }
 
+/// Whether a derived prerequisite carries a runtime environment of its own.
+pub(crate) fn derived_prerequisite_has_runtime_environment(derived: &telos_semantic::generic_evidence::DerivedConformanceEvidence) -> bool {
+    !derived.nested.is_empty() || !derived.impl_bindings.bindings().is_empty()
+}
+
+/// Whether every layout slot that `derived` fills for `conformance` selects a
+/// callable that never reads the impl's runtime environment.
+///
+/// A non-conditional inherent callable dispatches on the receiver and takes its
+/// class instantiation from it. A trait default sees only the trait's own
+/// `Self` contract, never the impl's type bindings or nested proofs. Impl-body
+/// callables (`ConformanceCallable`) and conditional inherent selections do read
+/// that environment, so they are not receiver-dispatched.
+pub(crate) fn derived_prerequisite_slots_are_receiver_dispatched(
+    derived: &telos_semantic::generic_evidence::DerivedConformanceEvidence,
+    conformance: &telos_semantic::generic_evidence::GenericConformanceKey,
+    layout: &telos_semantic::generic_evidence::GenericEvidenceLayout,
+) -> bool {
+    layout
+        .slots
+        .iter()
+        .filter(|(slot_key, _)| slot_key.conformance == *conformance)
+        .all(|(slot_key, _)| {
+            matches!(
+                derived.requirements().get(&slot_key.requirement),
+                Some(
+                    telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: None, .. }
+                        | telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. }
+                )
+            )
+        })
+}
+
 fn project_derived_antecedent_slots(
     constraints: &[telos_semantic::types::parameter::GenericConstraint],
     nested: &[telos_semantic::generic_evidence::NestedGenericEvidence],
@@ -6070,7 +6103,14 @@ fn project_derived_antecedent_slots(
                         }
                     }
                     GenericConformanceEvidence::Derived(derived) => {
-                        if !derived.nested.is_empty() || !derived.impl_bindings.bindings().is_empty() {
+                        // A derived prerequisite whose impl carries its own
+                        // runtime environment (type bindings or nested proofs)
+                        // can only fill an antecedent slot when no slot it fills
+                        // reads that environment (see
+                        // `derived_prerequisite_slots_are_receiver_dispatched`).
+                        if derived_prerequisite_has_runtime_environment(derived)
+                            && !derived_prerequisite_slots_are_receiver_dispatched(derived, &source_conformance_key, layout)
+                        {
                             return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
                                 "nested derived conformance runtime environments with non-empty nested evidence or type bindings are not supported",
                             ));

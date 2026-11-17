@@ -3528,7 +3528,13 @@ impl ProgramCompiler {
                                                                 }
                                                             }
                                                             telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(nested_derived) => {
-                                                                if !nested_derived.nested.is_empty() || !nested_derived.impl_bindings.bindings().is_empty() {
+                                                                if super::semantic_lowering::derived_prerequisite_has_runtime_environment(nested_derived)
+                                                                    && !super::semantic_lowering::derived_prerequisite_slots_are_receiver_dispatched(
+                                                                        nested_derived,
+                                                                        &source_conformance_key,
+                                                                        nested_layout.layout(),
+                                                                    )
+                                                                {
                                                                     return Err(ProgramCompileError::GenericEvidenceLayout(
                                                                         "nested derived conformance runtime environments with non-empty nested evidence or type bindings are not supported".into(),
                                                                     ));
