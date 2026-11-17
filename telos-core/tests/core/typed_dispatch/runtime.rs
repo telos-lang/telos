@@ -156,8 +156,8 @@ fn raised_class(error: &telos_core::error::VmDriveError, vm: &telos_core::vm::VM
         }
     }
 
-    fn failure(failure: &ModuleFailure, vm: &telos_core::vm::VM) -> Option<telos_core::heap::ClassId> {
-        match failure {
+    fn failure(module_failure: &ModuleFailure, vm: &telos_core::vm::VM) -> Option<telos_core::heap::ClassId> {
+        match module_failure {
             ModuleFailure::Initializer { cause } => guest(cause, vm),
             ModuleFailure::Dependency { cause, .. } => failure(cause.as_ref(), vm),
         }
