@@ -9,28 +9,28 @@ base class CustomVal {
     if (other is CustomVal) {
       return CustomVal(_val + other.val)
     }
-    unsupported
+    unsupported()
   }
 
   +(from other: Dynamic) -> CustomVal {
     if (other is Int) {
       return CustomVal(other + _val)
     }
-    unsupported
+    unsupported()
   }
 
   -(from other: Dynamic) -> CustomVal {
     if (other is Int) {
       return CustomVal(other - _val)
     }
-    unsupported
+    unsupported()
   }
 
   /(from other: Dynamic) -> CustomVal {
     if (other is Int) {
       return CustomVal(other ~/ _val)
     }
-    unsupported
+    unsupported()
   }
 
   toString -> String = "CustomVal(\(_val))"
