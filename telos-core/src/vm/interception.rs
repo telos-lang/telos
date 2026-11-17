@@ -3,8 +3,9 @@
 //! The VM is the only constructor of `Invocation` and `Proceed`
 //! (INT-INVOCATION-INTERNAL-CONSTRUCTION). Construction selects the target arm
 //! itself, so the retained arm contract is evidence rather than caller input.
-//! Every `proceed`/`forward` is a fresh live target send with the captured,
-//! already-fixed `G` and lexical authority (INT-TARGET-RESELECTS).
+//! Every `proceed`/`forward` is a fresh live target send with the already-fixed
+//! `G` (INT-TARGET-RESELECTS). Proceed retains hidden-target creator authority;
+//! explicit forward uses authority captured at its own call site.
 
 use std::sync::Arc;
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
@@ -658,7 +659,20 @@ impl VM {
     /// `target` replaces the captured target for `forward(to:)` and must
     /// satisfy the captured surface `S`. `replacement` is an `Arm::Arguments`
     /// Pack checked against the captured arm contract.
-    pub(crate) fn resume_interception(&mut self, capability: Value, target: Option<Value>, replacement: Option<Value>, proceed: bool) -> VmDriveResult<Value> {
+    pub(crate) fn resume_interception(
+        &mut self,
+        capability: Value,
+        target: Option<Value>,
+        replacement: Option<Value>,
+        proceed: bool,
+        explicit_target_authority: Option<(Option<ClassId>, RuntimeAccessOrigin)>,
+    ) -> VmDriveResult<Value> {
+        if target.is_some() != explicit_target_authority.is_some() {
+            return Err(RuntimeError::Internal(
+                "explicit interception target and forwarding authority must be supplied together".into(),
+            )
+            .into());
+        }
         let call = self.interception_call(capability, proceed)?;
         let roots = self.stack.len();
         self.stack.push(capability);
@@ -684,6 +698,8 @@ impl VM {
                     self.check_interception_value(argument, expected)?;
                 }
             }
+            let (target_access_class, target_access_origin) =
+                explicit_target_authority.unwrap_or((call.access_class, call.access_origin));
             let receiver_index = self.stack.len();
             self.stack.push(target);
             self.stack.extend_from_slice(&arguments);
@@ -692,12 +708,18 @@ impl VM {
                 call.selector,
                 &arguments,
                 GenericSupply::Fixed(call.type_arguments.to_vec()),
-                call.access_class,
-                call.access_origin,
+                target_access_class,
+                target_access_origin,
                 "interception target send",
             )?;
             let value = self.drive_interception_arm(
-                target, &resolved, receiver_index, call.selector, arguments.len(), call.access_class, call.access_origin,
+                target,
+                &resolved,
+                receiver_index,
+                call.selector,
+                arguments.len(),
+                target_access_class,
+                target_access_origin,
             )?;
             self.stack.push(value);
             // ROUTE-MONOTONE: a fresh, more-specific arm still returns Arm::Result.

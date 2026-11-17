@@ -53,6 +53,8 @@ rather than copied into a second fixture ontology.
 | Architecture obligation | Executable evidence |
 |---|---|
 | Invocation carries grounded selected-arm argument/result types | `language::typed_interception::invocation_frame_grounds_arm_arguments_and_result_for_membership` |
+| Proceed is repeatable and performs a fresh target arm selection under the captured broad contract | `language::typed_interception::proceed_is_repeatable_and_reselects_a_more_specific_target_arm` |
+| Explicit forwarding does not borrow hidden-target private authority | `language::typed_interception::forward_to_explicit_target_does_not_borrow_hidden_target_private_authority` |
 | interception capability internals are not ordinary reflective members; capabilities survive GC | assertions inside `assert_invocation_membership` |
 | source-free artifact preserves Invocation membership behavior | `invocation_membership_survives_source_free_package_loading` |
 | proxy delivers ordinary calls through interception | `proxy_of_delivers_calls_to_the_interceptor` |
@@ -82,8 +84,8 @@ initial tranche and must not be reported as certified:
 
 - Message/Family/reflection route-selection differential beyond the direct/Dynamic exact-before-rest parity above;
 - checked-site `CallSite`/Arm separation and outer result barrier (proven-site interception has partial coverage above);
-- Proceed repeatability, escape and live world reselection;
-- forwarding confused-deputy resistance;
+- Proceed escape across a later published world and explicit world-age reselection (repeatability and more-specific arm reselection are covered above);
+- forwarding authority beyond the same-class private-target confused-deputy fixture above;
 - proxy stacking and generated logical-arm identity (shape/root/final mediation have coverage above);
 - transformation provenance and collapsed-domain admission;
 - authority-cache separation and deeper attenuation attacks (closed/Dynamic confinement have coverage above);

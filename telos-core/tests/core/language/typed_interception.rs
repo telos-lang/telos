@@ -142,6 +142,173 @@ let calls = gate.calls
     assert_eq!(vm.heap.module(module).get(calls).and_then(|value| value.as_int()), Some(1));
 }
 
+
+#[test]
+fn proceed_is_repeatable_and_reselects_a_more_specific_target_arm() {
+    let source = r#"
+base class A {}
+class A1 is A {}
+
+class Target {
+  init Self() {}
+  compute(_ value: A) -> Int { 1 }
+  compute(_ value: A1) -> Int { 2 }
+}
+
+let target = Target()
+let broad = A()
+let narrow = A1()
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "proceedreselect",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project))
+        .expect("Proceed reselection fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("Proceed reselection fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+
+    let binding = |vm: &mut telos_core::vm::VM, name: &str| {
+        let symbol = vm.get_or_intern(name);
+        vm.heap.module(module).get(symbol).unwrap_or_else(|| panic!("missing fixture binding {name}"))
+    };
+    let target = binding(&mut vm, "target");
+    let broad = binding(&mut vm, "broad");
+    let narrow = binding(&mut vm, "narrow");
+    let surface = telos_core::typing::reify::runtime_type_of_value(&mut vm, target);
+    let selector = vm.get_or_intern("compute(_)");
+
+    let capture = |vm: &mut telos_core::vm::VM, argument: Value| {
+        vm.capture_intercepted_call(InterceptionRequest {
+            target,
+            selector,
+            arguments: vec![argument],
+            type_arguments: Some(Vec::new()),
+            surface,
+            site_contract: None,
+            caller_environment: RuntimeTypeEnvironmentId::EMPTY,
+            handler: InterceptionHandler::Lookup,
+            access_class: None,
+            access_origin: Default::default(),
+        })
+        .expect("VM captures selected route arm")
+    };
+
+    let broad_invocation = capture(&mut vm, broad);
+    let narrow_invocation = capture(&mut vm, narrow);
+    let arguments_selector = vm.get_or_intern("arguments");
+    let broad_arguments = vm
+        .send_dynamic(broad_invocation, arguments_selector, &[])
+        .expect("broad Invocation arguments");
+    let narrow_arguments = vm
+        .send_dynamic(narrow_invocation, arguments_selector, &[])
+        .expect("narrow Invocation arguments");
+
+    let proceed = vm.capture_proceed(broad_invocation).expect("VM-created Proceed");
+    let call_with = vm.get_or_intern("call(with)");
+
+    assert_eq!(
+        vm.send_dynamic(proceed, call_with, &[broad_arguments])
+            .expect("Proceed with original broad arguments")
+            .as_int(),
+        Some(1),
+        "the captured broad arm remains a valid target-send contract"
+    );
+    assert_eq!(
+        vm.send_dynamic(proceed, call_with, &[narrow_arguments])
+            .expect("Proceed reselects with narrower arguments")
+            .as_int(),
+        Some(2),
+        "a fresh Proceed send may select a more-specific target arm"
+    );
+    assert_eq!(
+        vm.send_dynamic(proceed, call_with, &[narrow_arguments])
+            .expect("Proceed is repeatable")
+            .as_int(),
+        Some(2),
+        "Proceed is not one-shot and re-runs target selection on each activation"
+    );
+}
+
+
+#[test]
+fn forward_to_explicit_target_does_not_borrow_hidden_target_private_authority() {
+    let source = r#"
+class Vault {
+  init Self() {}
+  private secret -> Int = 42
+}
+
+let hidden = Vault()
+let alternate = Vault()
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "forwardauthority",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project))
+        .expect("forward authority fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("forward authority fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+
+    let binding = |vm: &mut telos_core::vm::VM, name: &str| {
+        let symbol = vm.get_or_intern(name);
+        vm.heap.module(module).get(symbol).unwrap_or_else(|| panic!("missing fixture binding {name}"))
+    };
+    let hidden = binding(&mut vm, "hidden");
+    let alternate = binding(&mut vm, "alternate");
+    let secret = vm.get_or_intern("secret");
+
+    let direct_error = vm
+        .send_dynamic(alternate, secret, &[])
+        .expect_err("top-level code must not enter Vault.private secret");
+    assert!(
+        format!("{direct_error:?}").contains("member.private_access"),
+        "fixture must fail specifically at private access: {direct_error:?}"
+    );
+
+    let surface = telos_core::typing::reify::runtime_type_of_value(&mut vm, hidden);
+    let invocation = vm
+        .capture_intercepted_call(InterceptionRequest {
+            target: hidden,
+            selector: secret,
+            arguments: Vec::new(),
+            type_arguments: Some(Vec::new()),
+            surface,
+            site_contract: None,
+            caller_environment: RuntimeTypeEnvironmentId::EMPTY,
+            handler: InterceptionHandler::Lookup,
+            access_class: Some(hidden.class(&vm)),
+            access_origin: Default::default(),
+        })
+        .expect("creator-private authority may capture the hidden target operation");
+
+    let proceed_selector = vm.get_or_intern("proceed()");
+    assert_eq!(
+        vm.send_dynamic(invocation, proceed_selector, &[])
+            .expect("proceed retains bounded hidden-target authority")
+            .as_int(),
+        Some(42)
+    );
+
+    let forward = vm.get_or_intern("forward(to)");
+    let error = vm
+        .send_dynamic(invocation, forward, &[alternate])
+        .expect_err("explicit forwarding must not spend hidden-target creator authority");
+    assert!(
+        format!("{error:?}").contains("member.private_access"),
+        "forward must fail at explicit-target authority, not surface or selector shape: {error:?}"
+    );
+}
+
 fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core::heap::ObjRef) {
     let target_symbol = vm.get_or_intern("target");
     let handler_symbol = vm.get_or_intern("handler");

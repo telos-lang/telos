@@ -3,6 +3,7 @@
 //! Covers `packages/universe/src/callable/dispatch.telos`: `Invocation<S, Site, Arm>`.
 
 use crate::error::{PhResult, RuntimeError};
+use crate::method::{ArgumentView, CallOutcome};
 use crate::value::Value;
 use crate::vm::VM;
 
@@ -38,11 +39,18 @@ pub fn invocation_message(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhR
 
 /// Starts a fresh live send to `target` under the selected arm contract.
 ///
-/// Lookup uses the captured authority and fixed generic arguments.
-#[telos_native_macros::primitive(Invocation, "forward(to)")]
-pub fn invocation_forward(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
-    let target = *args.first().ok_or(RuntimeError::Arity { signature: "Invocation.forward(to)", found: args.len(), expected: 1 })?;
-    vm.resume_interception(*receiver, Some(target), None, false)
+/// The explicit target uses the authority of the code that invoked
+/// `forward(to:)`, never the hidden target's creator authority.
+#[telos_native_macros::primitive(Invocation, "forward(to)", abi = shape)]
+pub fn invocation_forward(vm: &mut VM, receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
+    let target = args.labeled_value(vm, 0).ok_or(RuntimeError::Arity {
+        signature: "Invocation.forward(to)",
+        found: args.physical_arity(),
+        expected: 1,
+    })?;
+    let authority = args.caller_authority();
+    let value = vm.resume_interception(receiver, Some(target), None, false, Some(authority))?;
+    Ok(CallOutcome::Returned(value))
 }
 
 /// Continues the intercepted call with its original selected-arm arguments.
@@ -50,7 +58,7 @@ pub fn invocation_forward(vm: &mut VM, receiver: &Value, args: &[Value]) -> crat
 /// Every call performs a fresh lookup against the captured target.
 #[telos_native_macros::primitive(Invocation, "proceed()")]
 pub fn invocation_proceed(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
-    vm.resume_interception(*receiver, None, None, false)
+    vm.resume_interception(*receiver, None, None, false, None)
 }
 
 /// Continues the intercepted call with replacement selected-arm arguments.
@@ -59,7 +67,7 @@ pub fn invocation_proceed(vm: &mut VM, receiver: &Value, _args: &[Value]) -> cra
 #[telos_native_macros::primitive(Invocation, "proceed(with)")]
 pub fn invocation_proceed_with(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let arguments = *args.first().ok_or(RuntimeError::Arity { signature: "Invocation.proceed(with)", found: args.len(), expected: 1 })?;
-    vm.resume_interception(*receiver, None, Some(arguments), false)
+    vm.resume_interception(*receiver, None, Some(arguments), false, None)
 }
 
 /// Starts a fresh target send through an escaped `Proceed` capability.
@@ -68,5 +76,5 @@ pub fn invocation_proceed_with(vm: &mut VM, receiver: &Value, args: &[Value]) ->
 #[telos_native_macros::primitive(Proceed, "call(with)")]
 pub fn proceed_call_with(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let arguments = *args.first().ok_or(RuntimeError::Arity { signature: "Proceed.call(with)", found: args.len(), expected: 1 })?;
-    vm.resume_interception(*receiver, None, Some(arguments), true)
+    vm.resume_interception(*receiver, None, Some(arguments), true, None)
 }
