@@ -47,6 +47,20 @@ let target = Target()
 let handler = Handler()
 "#;
 
+const ARTIFACT_ROUTE_SOURCE: &str = r#"
+base class ArtifactA {}
+class ArtifactA1 is ArtifactA {}
+
+class ArtifactRouter {
+  route(_ value: ArtifactA) -> Int = 1
+  route(_ value: ArtifactA1) -> Int = 2
+}
+
+let artifactRouter = ArtifactRouter()
+let artifactBroad = ArtifactA()
+let artifactNarrow = ArtifactA1()
+"#;
+
 #[test]
 fn invocation_frame_grounds_arm_arguments_and_result_for_membership() {
     let temp = tempfile::tempdir().expect("temporary project");
@@ -76,11 +90,12 @@ fn invocation_membership_survives_source_free_package_loading() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("temporary project");
     let universe = full_universe(&limits, scratch.path());
+    let source = format!("{INVOCATION_SOURCE}\n{ARTIFACT_ROUTE_SOURCE}");
     let project = package(
         &scratch.path().join("packages"),
         "typedinterception",
         &[],
-        &[(".telos", "expose .main\n"), ("main.telos", INVOCATION_SOURCE)],
+        &[(".telos", "expose .main\n"), ("main.telos", source.as_str())],
     );
     let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build interception package");
     std::fs::remove_dir_all(project.join("src")).expect("remove package source");
@@ -94,6 +109,35 @@ fn invocation_membership_survives_source_free_package_loading() {
         .map(|(_, record)| record.object)
         .expect("loaded entry module");
     assert_invocation_membership(&mut vm, module);
+    assert_source_free_route_selection(&mut vm, module);
+}
+
+fn assert_source_free_route_selection(vm: &mut telos_core::vm::VM, module: telos_core::heap::ObjRef) {
+    let binding = |vm: &mut telos_core::vm::VM, name: &str| {
+        let symbol = vm.get_or_intern(name);
+        vm.heap
+            .module(module)
+            .get(symbol)
+            .unwrap_or_else(|| panic!("missing source-free artifact binding {name}"))
+    };
+    let router = binding(vm, "artifactRouter");
+    let broad = binding(vm, "artifactBroad");
+    let narrow = binding(vm, "artifactNarrow");
+    let selector = vm.get_or_intern("route(_)");
+
+    assert_eq!(
+        vm.send_dynamic(router, selector, &[broad])
+            .expect("source-free artifact broad route send")
+            .as_int(),
+        Some(1)
+    );
+    assert_eq!(
+        vm.send_dynamic(router, selector, &[narrow])
+            .expect("source-free artifact narrow route send")
+            .as_int(),
+        Some(2),
+        "typed route arm specialization must survive source denial and package artifact relocation"
+    );
 }
 
 #[test]

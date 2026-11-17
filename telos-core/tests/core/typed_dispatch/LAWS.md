@@ -23,6 +23,7 @@ does not redefine the language rules; expected semantics remain owned by
 | `TD-TEST-FINITE-EXHAUSTIVE` | `ARCH-VERIFY-NO-IMPLEMENTATION-ORACLE`, `ARCH-VERIFY-DETERMINISTIC` | every >=2-arm subset of the 3×3 nominal product lattice is formation-compared to the independent oracle; every admitted set is exhaustively selected over all 9 runtime tuples | semantic differential |
 | `TD-TEST-CONSUMER-PARITY` | `ARCH-VERIFY-RESOLUTION-PARITY` | n/a | direct/Dynamic exact-rest parity + `bound_family_matches_direct_typed_route_selection` + `primitive::message::tests::message_send_to_matches_direct_typed_route_selection` |
 | `TD-TEST-ROUTE-HEAD-CACHE` | current route-head cache safety floor | n/a | `warmed_route_head_cache_reselects_when_second_argument_changes` proves a cached route head never freezes an arm and selection still observes all current runtime arguments |
+| `TD-TEST-ARTIFACT-ROUTE` | dispatch artifact relocation/source-denial closure obligation | n/a | `invocation_membership_survives_source_free_package_loading` also executes broad/narrow `ArtifactRouter` arms after deleting package source, loading the package artifact, and installing it into a fresh VM |
 
 The semantic-negative corpus also pins missing-meet admission at `typed-dispatch/negative/route_missing_meet.telos`.
 
@@ -58,7 +59,7 @@ rather than copied into a second fixture ontology.
 | Proceed is repeatable and performs a fresh target arm selection under the captured broad contract | `language::typed_interception::proceed_is_repeatable_and_reselects_a_more_specific_target_arm` |
 | Explicit forwarding does not borrow hidden-target private authority | `language::typed_interception::forward_to_explicit_target_does_not_borrow_hidden_target_private_authority` |
 | interception capability internals are not ordinary reflective members; capabilities survive GC | assertions inside `assert_invocation_membership` |
-| source-free artifact preserves Invocation membership behavior | `invocation_membership_survives_source_free_package_loading` |
+| source-free artifact preserves Invocation membership behavior and executable typed-route arm selection | `invocation_membership_survives_source_free_package_loading` |
 | proxy delivers ordinary calls through interception | `proxy_of_delivers_calls_to_the_interceptor` |
 | stacked proxies preserve nested mediation order and unwind order when the promised protocol is pinned at each creation site | `language::typed_interception::proxy_stacking_runs_outer_then_inner_then_unwinds_inner_then_outer` |
 | final non-reserved routes remain mediated | `proxy_of_mediates_final_target_entries` |
@@ -144,7 +145,7 @@ initial tranche and must not be reported as certified:
 - DispatchWorld litmus matrix and persistent-proof publication;
 - complete descriptor-versus-executable authority differential beyond the MethodFamily snapshot checks above;
 - bilateral operator-site result-boundary, independent candidate-`G`, and one-world-across-fallback litmus tests (core orchestration/fallback coverage is certified above);
-- full fresh-process dispatch artifact parity and negative readmission (Invocation source-free loading has partial coverage above);
+- source-denied package loading now covers Invocation membership plus executable broad/narrow typed-route selection in a fresh VM; separate OS-process relocation, generic/rest route artifacts, stable descriptor identity parity, and malformed/negative readmission remain open;
 - selected-arm/decision-verdict cache-key completeness remains open; the current receiver/world route-head cache is covered against arm freezing and second-argument omission, but a future arm verdict cache must key/guard every semantically relevant runtime argument plus fixed `G` and world; GC/escape and mediation allocation gates remain open;
 - mutation-kill matrix and performance equivalence.
 
