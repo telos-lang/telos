@@ -117,10 +117,11 @@ impl Model {
             .iter()
             .enumerate()
             .filter(|(_, arm)| {
-                arguments
-                    .iter()
-                    .zip(&arm.parameters)
-                    .all(|(argument, parameter)| self.is_subtype(*argument, *parameter))
+                arguments.len() == arm.parameters.len()
+                    && arguments
+                        .iter()
+                        .zip(&arm.parameters)
+                        .all(|(argument, parameter)| self.is_subtype(*argument, *parameter))
             })
             .map(|(index, _)| index)
             .collect::<Vec<_>>();
@@ -196,6 +197,15 @@ mod tests {
         let mut repaired = arms;
         repaired.push(Arm { parameters: vec![2, 4], result: 5 });
         assert_eq!(model.validate(&repaired), Ok(()));
+    }
+
+    #[test]
+    fn oracle_returns_none_for_miss_and_wrong_arity() {
+        let model = Model::new(vec![None, Some(0), Some(0)]);
+        let arms = vec![Arm { parameters: vec![1], result: 0 }];
+        assert_eq!(model.select(&arms, &[2]), None, "a genuine route miss is not an oracle panic");
+        assert_eq!(model.select(&arms, &[]), None, "too few arguments cannot be admitted by zip truncation");
+        assert_eq!(model.select(&arms, &[1, 1]), None, "too many arguments cannot be admitted by zip truncation");
     }
 
     #[test]

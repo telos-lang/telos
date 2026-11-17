@@ -17,6 +17,9 @@ does not redefine the language rules; expected semantics remain owned by
 | `TD-TEST-COVERAGE` | `ARCH-VERIFY-COVERAGE-SELECTION` | `static_union_coverage_agrees_with_finite_oracle` + `static_union_coverage_hole_agrees_with_finite_oracle` | pending expanded union corpus |
 | `TD-TEST-ORDER` | `ARCH-VERIFY-DETERMINISTIC` | `candidate_permutations_preserve_canonical_domains_and_selection` (all 24 permutations) | core runtime + `typed-dispatch/route_declaration_order.telos` |
 | `TD-TEST-STATIC-VIEW` | caller Site / runtime Arm separation | finite oracle selection | core runtime + `typed-dispatch/route_static_view_runtime_specialization.telos` |
+| `TD-TEST-SHARED-ENTRY` | conceptual full-arm admission + `ARCH-VERIFY-ROUTE-NEGATIVE` | `shared_fixed_slot_is_part_of_arm_admission`; exhaustive finite model | `shared_nondiscriminating_slot_rejects_before_arm_activation` |
+| `TD-TEST-EXACT-REST` | exact/rest closure-matrix obligation + `ARCH-VERIFY-RESOLUTION-PARITY` | n/a | `exact_before_rest_agrees_between_direct_and_dynamic_send` |
+| `TD-TEST-ROUTE-NEGATIVE` | `ARCH-VERIFY-ROUTE-NEGATIVE` | semantic mismatch/frontier coverage | `existing_route_arm_miss_is_type_error_not_message_not_understood` + `absent_dynamic_selector_remains_message_not_understood` |
 | `TD-TEST-FINITE-EXHAUSTIVE` | `ARCH-VERIFY-NO-IMPLEMENTATION-ORACLE`, `ARCH-VERIFY-DETERMINISTIC` | every >=2-arm subset of the 3×3 nominal product lattice is formation-compared to the independent oracle; every admitted set is exhaustively selected over all 9 runtime tuples | semantic differential |
 
 The semantic-negative corpus also pins missing-meet admission at `typed-dispatch/negative/route_missing_meet.telos`.
@@ -63,6 +66,8 @@ rather than copied into a second fixture ontology.
 | binding a MethodFamily retains the snapshot rather than live-reselecting | `execution_family_runtime::method_family_bind_captures_receiver_without_live_selection` |
 | snapshot reflection is descriptive while executable Method extraction is explicit | `execution_family_runtime::method_family_reflection_exposes_snapshot_routes_without_allocation_access` |
 | MethodFamily/bound-family lifetime participates in GC | `execution_family_runtime::method_family_and_bound_receiver_are_gc_edges` |
+
+The certification lane intentionally selects dispatch-relevant authority regressions from `semantic::capabilities::authority` rather than treating that entire historical module as a typed-dispatch gate; unrelated legacy evidence/inheritance failures remain ordinary branch debt.
 
 The current Universe implementation still declares interception in terms of
 `Site |= Call<S>`, while the accepted NEXT specification has split proven

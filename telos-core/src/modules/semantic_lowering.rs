@@ -1191,8 +1191,10 @@ pub struct RouteArmLoweringSpec {
     pub rank: u16,
     /// Number of arms in the entry.
     pub arm_count: u16,
-    /// Discriminating slots with the runtime classes admitted by this arm.
-    /// An empty class list admits every value.
+    /// Fixed runtime-tested slots with the runtime classes admitted by this arm.
+    ///
+    /// This includes shared entry-contract slots as well as the discriminating
+    /// subset. An empty class list admits every value.
     pub slots: Box<[(u16, Box<[DeclarationId]>)]>,
     /// Shared certified diagnostic data in canonical slot and arm order.
     pub expected: Arc<[RouteExpectedSlotLoweringSpec]>,
@@ -2807,13 +2809,14 @@ fn project_route_set(
     let arm_count = u16::try_from(route.arms.len()).unwrap_or(u16::MAX);
     for (rank, arm) in route.arms.iter().enumerate() {
         let slots = route
-            .discriminating_slots
+            .expected_slots
             .iter()
-            .map(|&slot| {
+            .map(|expected_slot| {
+                let slot = expected_slot.slot;
                 let classes = match arm.predicates.get(usize::from(slot)) {
                     Some(RouteSlotPredicate::NominalAncestry { first, rest }) => std::iter::once(first.clone()).chain(rest.iter().cloned()).collect(),
                     Some(RouteSlotPredicate::Always) => Box::default(),
-                    None => unreachable!("certified route predicate missing for discriminating slot"),
+                    None => unreachable!("certified route predicate missing for runtime-tested slot"),
                 };
                 (slot, classes)
             })

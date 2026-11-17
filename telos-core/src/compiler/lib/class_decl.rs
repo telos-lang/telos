@@ -1472,7 +1472,7 @@ impl<'vm> Compiler<'vm> {
         range: SourceRange,
     ) -> Result<(), CompilerError> {
         let Some(spec) = spec else { return Ok(()) };
-        let slots = u16::try_from(spec.slots.len()).map_err(|_| CompilerError::Message("typed route arm has too many discriminating slots".into()))?;
+        let slots = u16::try_from(spec.slots.len()).map_err(|_| CompilerError::Message("typed route arm has too many runtime-tested slots".into()))?;
         self.vm.heap.method_mut(method).route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
             rank: spec.rank,
             arm_count: spec.arm_count,

@@ -96,3 +96,158 @@ let result = Forward().route(A1(), B1()) * 10 + Reverse().route(A1(), B1())
     );
     assert_eq!(result, 33);
 }
+
+
+#[test]
+fn exact_before_rest_agrees_between_direct_and_dynamic_send() {
+    use telos_core::value::Value;
+
+    let (mut vm, module) = crate::vm_support::run_inline(
+        r#"
+class Receiver {
+  sum(*args: PositionalPack<Dynamic>) -> Int = 10 + args.size
+  sum(_ left: Int, _ right: Int) -> Int = 99
+}
+
+let receiver = Receiver()
+let directExact = receiver.sum(1, 2)
+let directRest = receiver.sum(1, 2, 3)
+"#,
+    )
+    .expect("exact/rest fixture must compile and execute");
+
+    let lookup_int = |vm: &telos_core::vm::VM, name: &str| {
+        let symbol = vm.interner.find(name).unwrap_or_else(|| panic!("missing fixture symbol `{name}`"));
+        vm.heap
+            .module(module)
+            .get(symbol)
+            .and_then(|value| value.as_int())
+            .unwrap_or_else(|| panic!("fixture binding `{name}` is not Int"))
+    };
+    assert_eq!(lookup_int(&vm, "directExact"), 99, "ordinary dispatch must prefer the exact selector entry");
+    assert_eq!(lookup_int(&vm, "directRest"), 13, "ordinary dispatch must fall back to the symbolic rest entry");
+
+    let receiver_symbol = vm.interner.find("receiver").expect("receiver fixture symbol");
+    let receiver = vm.heap.module(module).get(receiver_symbol).expect("receiver fixture binding");
+    let exact = vm.get_or_intern("sum(_,_)");
+    let rest = vm.get_or_intern("sum(_,_,_)");
+
+    let dynamic_exact = vm
+        .send_dynamic(receiver, exact, &[Value::int(1), Value::int(2)])
+        .expect("Dynamic exact send");
+    let dynamic_rest = vm
+        .send_dynamic(receiver, rest, &[Value::int(1), Value::int(2), Value::int(3)])
+        .expect("Dynamic rest-backed send");
+
+    assert_eq!(dynamic_exact.as_int(), Some(99), "Dynamic dispatch must share exact-before-rest resolution");
+    assert_eq!(dynamic_rest.as_int(), Some(13), "Dynamic dispatch must share rest fallback resolution");
+}
+
+fn raised_class(error: &telos_core::error::VmDriveError, vm: &telos_core::vm::VM) -> Option<telos_core::heap::ClassId> {
+    use telos_core::error::{PhError, RuntimeError, VmDriveError};
+    use telos_core::modules::registry::ModuleFailure;
+
+    fn guest(error: &PhError, vm: &telos_core::vm::VM) -> Option<telos_core::heap::ClassId> {
+        match error {
+            PhError::Runtime(RuntimeError::Raise { error, .. }) => Some(error.class(vm)),
+            PhError::NativeOrigin { source, .. } => guest(source, vm),
+            PhError::ModuleInitialization(initialization) => failure(initialization.failure.as_ref(), vm),
+            _ => None,
+        }
+    }
+
+    fn failure(failure: &ModuleFailure, vm: &telos_core::vm::VM) -> Option<telos_core::heap::ClassId> {
+        match failure {
+            ModuleFailure::Initializer { cause } => guest(cause, vm),
+            ModuleFailure::Dependency { cause, .. } => failure(cause.as_ref(), vm),
+        }
+    }
+
+    match error {
+        VmDriveError::Guest(error) => guest(error, vm),
+        VmDriveError::Fatal(_) | VmDriveError::Resource(_) => None,
+    }
+}
+
+fn execute_error(source: &str) -> (telos_core::vm::VM, telos_core::error::VmDriveError) {
+    use std::sync::Arc;
+    use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
+    use telos_core::vm::VM;
+
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source)))
+        .expect("negative typed-dispatch fixture must compile");
+    let mut vm = VM::new();
+    let error = vm.run_compiled(&program).expect_err("negative typed-dispatch fixture must fail at runtime");
+    (vm, error)
+}
+
+#[test]
+fn shared_nondiscriminating_slot_rejects_before_arm_activation() {
+    let (vm, error) = execute_error(
+        r#"
+base class A {}
+class A1 is A {}
+base class B {}
+class B1 is B {}
+
+class Router {
+  route(_ x: A1, _ y: B) -> Int = 1
+  route(_ x: A1, _ y: B1) -> Int = 2
+}
+
+let x: Dynamic = A()
+Router().route(x, B())
+"#,
+    );
+
+    let class = raised_class(&error, &vm).expect("route mismatch must raise a guest error");
+    assert_eq!(
+        vm.heap.class(class).name,
+        "TypeError",
+        "a shared fixed route slot remains part of the entry contract"
+    );
+}
+
+#[test]
+fn existing_route_arm_miss_is_type_error_not_message_not_understood() {
+    let (vm, error) = execute_error(
+        r#"
+base class A {}
+base class B {}
+class C {}
+
+class Router {
+  route(_ x: A) -> Int = 1
+  route(_ x: B) -> Int = 2
+}
+
+let value: Dynamic = C()
+Router().route(value)
+"#,
+    );
+
+    let class = raised_class(&error, &vm).expect("route mismatch must raise a guest error");
+    assert_eq!(
+        vm.heap.class(class).name,
+        "TypeError",
+        "an existing selector with no admitting arm must fail at the route boundary"
+    );
+}
+
+#[test]
+fn absent_dynamic_selector_remains_message_not_understood() {
+    let (vm, error) = execute_error(
+        r#"
+class Receiver {}
+let receiver: Dynamic = Receiver()
+receiver.missing(1)
+"#,
+    );
+
+    let class = raised_class(&error, &vm).expect("selector miss must raise a guest error");
+    assert_eq!(
+        vm.heap.class(class).name,
+        "MessageNotUnderstood",
+        "an absent selector remains a selector miss rather than a route TypeError"
+    );
+}

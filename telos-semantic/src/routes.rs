@@ -600,10 +600,21 @@ pub fn form_declared_route_set(
         }
     }
 
-    // Discriminating slots and runtime testability (TD-TESTABLE-REJECT).
+    // Runtime-tested fixed slots and the discriminating subset.
+    //
+    // The route-selection kernel may optimize specificity work to the
+    // discriminating subset only after the entry contract has admitted every
+    // shared fixed slot. Until runtime membership plans can encode every Telos
+    // type shape, route formation fails closed when any fixed slot lacks a
+    // complete runtime predicate (TD-TESTABLE-REJECT).
     let slot_count = shape.parameters.len();
-    let discriminating = (0..slot_count)
-        .filter(|&slot| shape.parameters[slot].rest == RestMode::None && domains.iter().any(|domain| domain.parameters[slot].ty != shape.parameters[slot].ty))
+    let runtime_tested = (0..slot_count)
+        .filter(|&slot| shape.parameters[slot].rest == RestMode::None)
+        .collect::<Vec<_>>();
+    let discriminating = runtime_tested
+        .iter()
+        .copied()
+        .filter(|&slot| domains.iter().any(|domain| domain.parameters[slot].ty != shape.parameters[slot].ty))
         .collect::<Vec<_>>();
     let mut predicates = vec![Vec::with_capacity(slot_count); count];
     for (arm, domain) in domains.iter().enumerate() {
@@ -611,7 +622,7 @@ pub fn form_declared_route_set(
             let predicate = if matches!(env.store.get(domain.parameters[slot].ty), TypeData::Never) {
                 errors.push(RouteFormationError::Untestable { arm, slot });
                 RouteSlotPredicate::Always
-            } else if discriminating.contains(&slot) {
+            } else if runtime_tested.contains(&slot) {
                 match env.slot_predicate(domain.parameters[slot].ty) {
                     Some(predicate) => predicate,
                     None => {
@@ -680,8 +691,8 @@ pub fn form_declared_route_set(
         .collect::<Vec<_>>();
     // The runtime composes a miss frontier from these semantic atoms and
     // certified relations; it never asks the VM to solve subtype relations.
-    let mut expected_slots = Vec::with_capacity(discriminating.len());
-    for &slot in &discriminating {
+    let mut expected_slots = Vec::with_capacity(runtime_tested.len());
+    for &slot in &runtime_tested {
         let mut atom_types = Vec::new();
         let mut arm_types = Vec::with_capacity(arms.len());
         let mut arm_always = Vec::with_capacity(arms.len());

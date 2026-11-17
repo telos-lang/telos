@@ -890,13 +890,30 @@ fn select_under_generics(
     arguments: &[TypeId],
 ) -> Result<Result<SelectedRouteArm, RouteMismatch>, RouteKernelError> {
     let route = instantiation.route;
+    // Full arm admission is pointwise across every fixed parameter slot.
+    // `discriminating_slots` remains the specificity/planning optimization,
+    // but it is not by itself an entry-contract check: a shared slot can reject
+    // the call before any discriminating slot is considered.
+    let selection_slots = route
+        .arms
+        .first()
+        .map(|arm| {
+            arm.id
+                .domain
+                .parameters
+                .iter()
+                .enumerate()
+                .filter_map(|(slot, parameter)| (parameter.rest == RestMode::None).then_some(slot as u16))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
     let outcome = {
         let mut oracle = |rank: u16, slot: u16| match env.subtype(arguments[usize::from(slot)], domains.ty(usize::from(rank), usize::from(slot))) {
             SubOutcome::Proven => Admission::Admits,
             SubOutcome::Refuted => Admission::Rejects,
             SubOutcome::Undecided => Admission::Undecided,
         };
-        select_least_arm(route.arms.len(), &route.discriminating_slots, &mut oracle)
+        select_least_arm(route.arms.len(), &selection_slots, &mut oracle)
     };
     match outcome {
         LeastArm::Selected(rank) => {
@@ -1255,6 +1272,24 @@ mod typed_tests {
         assert_eq!(selected.key.declared, route.arms[0].id);
         assert_eq!(selected.key.selector, selector(1));
         assert!(Arc::ptr_eq(&selected.arm, &route.arms[0]));
+    }
+
+    #[test]
+    fn shared_fixed_slot_is_part_of_arm_admission() {
+        let mut w = world();
+        let (animal, dog, cat) = (w.animal, w.dog, w.cat);
+        // Slot 0 is shared (Dog) and therefore nondiscriminating. It is still
+        // part of the route entry contract: Animal must not reach either arm.
+        let route = formed(&mut w, &[vec![dog, animal], vec![dog, cat]]);
+        assert_eq!(&*route.discriminating_slots, &[1]);
+        let resolution = fixed(&mut w, &route, None, &[], &[animal, animal]);
+        let FixedRouteResolution::NoAdmittingArm(mismatch) = resolution else {
+            panic!("shared slot mismatch must reject before arm activation");
+        };
+        assert_eq!(mismatch.slot, 0);
+        assert_eq!(mismatch.actual, animal);
+        assert_eq!(&*mismatch.expected, &[dog]);
+        assert_eq!(&*mismatch.viable_ranks, &[0, 1]);
     }
 
     #[test]

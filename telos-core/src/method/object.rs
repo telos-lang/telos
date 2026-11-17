@@ -503,7 +503,7 @@ pub enum MethodKind {
     ProxyStub,
 }
 
-/// A certified predicate for a discriminating route slot.
+/// A certified predicate for one fixed runtime-tested route slot.
 #[derive(Debug, Clone)]
 pub enum RuntimeRoutePredicate {
     /// The slot admits every value.
@@ -530,16 +530,16 @@ pub struct RouteArmRuntime {
     pub rank: u16,
     /// Number of arms in the entry.
     pub arm_count: u16,
-    /// Number of discriminating-slot predicates the arm will receive.
+    /// Number of fixed-slot runtime admission predicates the arm will receive.
     pub expected_slots: u16,
-    /// Discriminating slots with their certified predicates.
+    /// Fixed route slots with their certified runtime admission predicates.
     pub slots: Vec<(u16, RuntimeRoutePredicate)>,
     /// Semantic diagnostic product projected into this VM's metadata pool.
     pub expected: Option<std::sync::Arc<[crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec]>>,
 }
 
 impl RouteArmRuntime {
-    /// Whether every discriminating-slot predicate has been attached.
+    /// Whether every fixed-slot runtime admission predicate has been attached.
     pub fn is_complete(&self) -> bool {
         self.slots.len() == usize::from(self.expected_slots)
     }

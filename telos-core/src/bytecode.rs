@@ -297,12 +297,12 @@ pub enum Bytecode {
     ///
     /// Stack effect: none (peeks the method). `rank` is the arm's canonical
     /// specificity-respecting position among `arm_count` arms of its entry;
-    /// `slots` discriminating-slot predicates follow via
+    /// `slots` fixed-slot runtime admission predicates follow via
     /// [`Bytecode::RouteArmSlot`]. A subsequent `Method` installation merges
     /// the arm into the entry's single route head.
     RouteArm { rank: u16, arm_count: u16, slots: u16 },
 
-    /// Attaches one certified runtime predicate to a typed route arm.
+    /// Attaches one certified fixed-slot runtime predicate to a typed route arm.
     ///
     /// Stack effect: `[method, class_1 .. class_count]` becomes empty. The arm
     /// admits an argument in selector slot `slot` iff its runtime class is, or
