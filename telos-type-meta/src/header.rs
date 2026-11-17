@@ -10,6 +10,8 @@ pub const MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION: u32 = 1;
 /// `is_final`/`is_intrinsic` modifiers on callable records.
 /// Current v18 producers publish all of these fields. Bundles older than v18 carry none of
 /// them: absence means the fact is unavailable, never defaulted.
+/// Schema v19 adds `ScopedTypeNode::TypeMemberProjection`, so type lambdas can carry
+/// open projections such as `S::Surface::MapResults<F>`.
 /// Schema v16 adds `StaticArgumentRef::Value`, so generic applications can carry static values
 /// of the durable value table, and `TypeNode::Exact` for the singleton type of one such value.
 /// Schema v17 adds canonical and scoped applications of Type-returning static definitions.
@@ -27,7 +29,7 @@ pub const MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION: u32 = 1;
 /// Schema v10 adds structural member presence and anonymous Tuple/Record remainders;
 /// v9 adds scoped heterogeneous `RecordFields` arguments; v8 adds a
 /// typed static-domain catalog and v7 retains selected source member identity.
-pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 18;
+pub const TYPE_METADATA_SCHEMA_VERSION: u32 = 19;
 pub const SEMANTIC_MODEL_VERSION: u32 = 1;
 pub const NATIVE_SURFACE_SCHEMA_VERSION: u32 = 2;
 

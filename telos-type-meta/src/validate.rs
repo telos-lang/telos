@@ -897,6 +897,16 @@ pub fn validate_metadata_bundle_with_budget(
             "static type applications require metadata schema 17 or newer".to_string(),
         ));
     }
+    if bundle.header.schema_version < 19
+        && bundle
+            .scoped_types
+            .iter()
+            .any(|entry| matches!(entry.form, ScopedTypeNode::TypeMemberProjection(_)))
+    {
+        return Err(MetadataValidationError::Malformed(
+            "scoped type-member projections require metadata schema 19 or newer".to_string(),
+        ));
+    }
     if bundle.header.schema_version < 18
         && bundle.callables.iter().any(|callable| {
             callable.declared_return_type.is_some()
@@ -954,7 +964,7 @@ pub fn validate_metadata_bundle_with_budget(
             validate_schema_v5_feature_floor(bundle)?;
             validate_pre_v8_catalog_floor(bundle)?;
         }
-        8..=18 => validate_schema_v5_feature_floor(bundle)?,
+        8..=19 => validate_schema_v5_feature_floor(bundle)?,
         _ => unreachable!("version range checked above"),
     }
 
@@ -1877,6 +1887,21 @@ pub fn validate_metadata_bundle_with_budget(
                 actual_kinds_scratch.clear();
                 actual_kinds_scratch.extend(application.arguments.iter().map(|argument| bundle.scoped_types[argument.0 as usize].kind));
                 validate_static_type_application(bundle, &application.definition, &actual_kinds_scratch, entry.kind)?;
+            }
+            ScopedTypeNode::TypeMemberProjection(projection) => {
+                if projection.subject.0 as usize >= i {
+                    return Err(MetadataValidationError::TopologicalOrderViolation {
+                        index: i as u32,
+                        target: projection.subject.0,
+                    });
+                }
+                for argument in projection.arguments.iter() {
+                    if let crate::scoped_type::ScopedTypeMemberArgumentRef::Type(ty) = argument
+                        && ty.0 as usize >= i
+                    {
+                        return Err(MetadataValidationError::TopologicalOrderViolation { index: i as u32, target: ty.0 });
+                    }
+                }
             }
             ScopedTypeNode::Union(members) => {
                 for &m in members.iter() {

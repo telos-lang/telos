@@ -710,6 +710,14 @@ fn map_scoped_children(
                 map(argument);
             }
         }
+        ScopedTypeNode::TypeMemberProjection(projection) => {
+            map(&mut projection.subject);
+            for argument in &mut projection.arguments {
+                if let telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef::Type(node) = argument {
+                    map(node);
+                }
+            }
+        }
         ScopedTypeNode::Union(nodes)
         | ScopedTypeNode::TypePack(nodes)
         | ScopedTypeNode::TypePackConcat(nodes)

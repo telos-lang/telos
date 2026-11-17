@@ -1448,8 +1448,42 @@ impl<'a> MetadataExporter<'a> {
                     crate::types::type_lambda::ScopedPackProjectionLane::Complete => telos_type_meta::scoped_type::ScopedPackProjectionLaneRef::Complete,
                 },
             },
-            ScopedTypeData::TypeMemberProjection(_)
-            | ScopedTypeData::Surface(_)
+            ScopedTypeData::TypeMemberProjection(ref projection) => {
+                if self.query_fingerprints {
+                    return Err(MetadataExportError::QueryOnlyTypeProjection);
+                }
+                let subject = match projection.subject {
+                    crate::types::type_lambda::ScopedProjectionSubject::Type(subject) => self.export_scoped_type_with_binders(subject, binder_kinds)?,
+                    crate::types::type_lambda::ScopedProjectionSubject::RecordRow(_) => return Err(MetadataExportError::QueryOnlyTypeProjection),
+                };
+                let selector = match &projection.selector {
+                    crate::types::type_member::TypeMemberSelector::Named(name) => telos_type_meta::type_node::TypeMemberSelectorRef::Named(name.clone()),
+                    crate::types::type_member::TypeMemberSelector::Subscript => telos_type_meta::type_node::TypeMemberSelectorRef::Subscript,
+                };
+                let mut arguments = Vec::with_capacity(projection.arguments.len());
+                for argument in projection.arguments.iter() {
+                    arguments.push(match argument {
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty) => telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef::Type(
+                            self.export_scoped_type_with_binders(*ty, binder_kinds)?,
+                        ),
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Const(crate::types::type_member::ConstTerm::Int(i)) => {
+                            telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef::ConstInt(i.clone())
+                        }
+                        _ => return Err(MetadataExportError::QueryOnlyTypeProjection),
+                    });
+                }
+                computed_kind = Some(self.export_kind(projection.result_kind)?);
+                ScopedTypeNode::TypeMemberProjection(telos_type_meta::scoped_type::ScopedTypeMemberProjectionRef {
+                    subject,
+                    selector,
+                    arguments: arguments.into_boxed_slice(),
+                    source_declaration: projection.source_declaration.as_ref().map(|id| telos_type_meta::identity::StableTypeMemberRef {
+                        owner: self.stable_declaration(&id.owner),
+                        selector: id.selector.name().into(),
+                    }),
+                })
+            }
+            ScopedTypeData::Surface(_)
             | ScopedTypeData::SurfaceRow(_)
             | ScopedTypeData::RecursiveSurface(_)
             | ScopedTypeData::SurfaceSelf(_) => return Err(MetadataExportError::QueryOnlyTypeProjection),
@@ -1802,6 +1836,37 @@ impl<'a> MetadataExporter<'a> {
                 fp_b.write_u8(27);
                 fp_b.write_fingerprint(self.scoped_types[positionals.0 as usize].structural_fingerprint);
                 fp_b.write_fingerprint(self.scoped_types[labeled.0 as usize].structural_fingerprint);
+            }
+            ScopedTypeNode::TypeMemberProjection(projection) => {
+                fp_b.write_u8(30);
+                fp_b.write_fingerprint(self.scoped_types[projection.subject.0 as usize].structural_fingerprint);
+                match &projection.selector {
+                    telos_type_meta::type_node::TypeMemberSelectorRef::Named(name) => {
+                        fp_b.write_u8(0);
+                        fp_b.write_str(name);
+                    }
+                    telos_type_meta::type_node::TypeMemberSelectorRef::Subscript => fp_b.write_u8(1),
+                }
+                fp_b.write_u32(projection.arguments.len() as u32);
+                for argument in projection.arguments.iter() {
+                    match argument {
+                        telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef::Type(ty) => {
+                            fp_b.write_u8(0);
+                            fp_b.write_fingerprint(self.scoped_types[ty.0 as usize].structural_fingerprint);
+                        }
+                        telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef::ConstInt(value) => {
+                            fp_b.write_u8(1);
+                            fp_b.write_str(&format!("{value:?}"));
+                        }
+                    }
+                }
+                if let Some(source) = &projection.source_declaration {
+                    fp_b.write_u8(1);
+                    write_stable_declaration_fingerprint(&mut fp_b, &source.owner);
+                    fp_b.write_str(&source.selector);
+                } else {
+                    fp_b.write_u8(0);
+                }
             }
             ScopedTypeNode::StaticApplication(application) => {
                 fp_b.write_u8(28);

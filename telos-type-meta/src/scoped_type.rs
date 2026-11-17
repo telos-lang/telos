@@ -194,6 +194,29 @@ pub struct ScopedStaticTypeApplicationRef {
     pub arguments: Box<[ScopedTypeNodeId]>,
 }
 
+/// Argument of an open type-member projection inside a type lambda.
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub enum ScopedTypeMemberArgumentRef {
+    /// Scoped type argument.
+    Type(ScopedTypeNodeId),
+    /// Integer constant argument.
+    ConstInt(crate::scalar::StaticInt),
+}
+
+/// Open type-member projection (`S::Surface::MapResults<F>`) inside a type lambda.
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub struct ScopedTypeMemberProjectionRef {
+    /// Projected subject type.
+    pub subject: ScopedTypeNodeId,
+    /// Selected member.
+    pub selector: crate::type_node::TypeMemberSelectorRef,
+    /// Member arguments.
+    pub arguments: Box<[ScopedTypeMemberArgumentRef]>,
+    /// Stable source member identity when semantic resolution selected one.
+    #[serde(default)]
+    pub source_declaration: Option<crate::identity::StableTypeMemberRef>,
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
 pub enum ScopedTypeNode {
     /// Lambda-bound variable; depth 0 is the innermost binder.
@@ -252,6 +275,8 @@ pub enum ScopedTypeNode {
     },
     /// Symbolic Type-returning static definition application.
     StaticApplication(ScopedStaticTypeApplicationRef),
+    /// Open type-member projection.
+    TypeMemberProjection(ScopedTypeMemberProjectionRef),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
