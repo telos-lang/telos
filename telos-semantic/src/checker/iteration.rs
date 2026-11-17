@@ -225,55 +225,82 @@ pub(crate) struct ImplicitIterationResolution {
     pub item_knowledge: TypeKnowledge,
 }
 
+/// Why canonical iteration could not resolve a source.
+enum IterationFailure {
+    /// The canonical traits were consulted and the source type has no
+    /// `Iterate` conformance.
+    NotIterable,
+    /// Any other unresolved outcome, including absent canonical traits.
+    Unresolved(UnresolvedApplicationReason),
+}
+
+impl From<UnresolvedApplicationReason> for IterationFailure {
+    fn from(reason: UnresolvedApplicationReason) -> Self {
+        Self::Unresolved(reason)
+    }
+}
+
+impl IterationFailure {
+    fn into_reason(self) -> UnresolvedApplicationReason {
+        match self {
+            Self::NotIterable => UnresolvedApplicationReason::DispatchMissing,
+            Self::Unresolved(reason) => reason,
+        }
+    }
+}
+
 fn resolve_implicit_iteration(
     ctx: &mut CheckingContext<'_>,
     source_expression: Option<ExpressionId>,
     receiver_ty: TypeId,
     source_range: SourceRange,
-) -> Result<ImplicitIterationResolution, UnresolvedApplicationReason> {
+) -> Result<ImplicitIterationResolution, IterationFailure> {
     let Some(source_expression) = source_expression else {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
+        return Err(UnresolvedApplicationReason::DispatchMissing.into());
     };
     let Some(view) = ctx.conformance_semantics else {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
+        return Err(UnresolvedApplicationReason::DispatchMissing.into());
     };
     let iterable_decl = canonical_iteration_declaration(&["iteration", "iterate"], "Iterate");
     let iterable_surface = view
         .trait_surfaces
         .get(&iterable_decl)
-        .ok_or(UnresolvedApplicationReason::DispatchMissing)?;
+        .ok_or(IterationFailure::from(UnresolvedApplicationReason::DispatchMissing))?;
     let iterator_decl = canonical_iteration_declaration(&["iteration", "iter"], "Iter");
     let iterator_surface = view
         .trait_surfaces
         .get(&iterator_decl)
-        .ok_or(UnresolvedApplicationReason::DispatchMissing)?;
+        .ok_or(IterationFailure::from(UnresolvedApplicationReason::DispatchMissing))?;
     let Some(item_requirement) = iterable_surface.associated_type_by_name("Item").map(|item| item.requirement.clone()) else {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
+        return Err(UnresolvedApplicationReason::DispatchMissing.into());
     };
     let Some(cursor_requirement) = iterable_surface
         .associated_type_by_name("Cursor")
         .map(|item| item.requirement.clone()) else {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
+        return Err(UnresolvedApplicationReason::DispatchMissing.into());
     };
     let iter_sel = Selector::getter("iter").ok();
     let (_iterator_selector, iterator_member) = iter_sel
         .and_then(|sel| iterable_surface.get_by_selector(&sel, DispatchSide::Instance).map(|m| (sel, m)))
-        .ok_or(UnresolvedApplicationReason::DispatchMissing)?;
+        .ok_or(IterationFailure::from(UnresolvedApplicationReason::DispatchMissing))?;
     let Ok(next_selector) = Selector::getter("next") else {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
+        return Err(UnresolvedApplicationReason::DispatchMissing.into());
     };
     let Some(next_member) = iterator_surface.get_by_selector(&next_selector, DispatchSide::Instance) else {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
+        return Err(UnresolvedApplicationReason::DispatchMissing.into());
     };
 
     let iterable_ref = TraitRef::new(iterable_decl.clone(), Vec::<TypeId>::new());
     let iterable_key = GenericConformanceKey::new(TypeTerm::Canonical(receiver_ty), iterable_ref.clone());
     let iterable_proof = prove(ctx, TypeTerm::Canonical(receiver_ty), &iterable_ref);
     let GenericConformanceProof::Proven(iterable_evidence) = iterable_proof.clone() else {
-        return Err(proof_reason(&iterable_proof, source_range));
+        if matches!(iterable_proof, GenericConformanceProof::Missing) {
+            return Err(IterationFailure::NotIterable);
+        }
+        return Err(proof_reason(&iterable_proof, source_range).into());
     };
     if evidence_requires_missing_runtime_slot(&iterable_evidence) {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
+        return Err(UnresolvedApplicationReason::DispatchMissing.into());
     }
 
     let item_projection = ctx.store.associated_projection(receiver_ty, iterable_ref.clone(), item_requirement.clone());
@@ -281,20 +308,20 @@ fn resolve_implicit_iteration(
     let norm_item = normalize_projection(ctx, item_projection);
     let norm_iter = normalize_projection(ctx, iterator_projection);
     let Some(item_type) = norm_item.type_id() else {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
+        return Err(UnresolvedApplicationReason::DispatchMissing.into());
     };
     let Some(iterator_type) = norm_iter.type_id() else {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
+        return Err(UnresolvedApplicationReason::DispatchMissing.into());
     };
 
     let iterator_ref = TraitRef::new(iterator_decl.clone(), Vec::<TypeId>::new());
     let iterator_key = GenericConformanceKey::new(TypeTerm::Canonical(iterator_type), iterator_ref);
     let iterator_proof = prove(ctx, TypeTerm::Canonical(iterator_type), &iterator_key.trait_ref);
     let GenericConformanceProof::Proven(iterator_evidence) = iterator_proof.clone() else {
-        return Err(proof_reason(&iterator_proof, source_range));
+        return Err(proof_reason(&iterator_proof, source_range).into());
     };
     if evidence_requires_missing_runtime_slot(&iterator_evidence) {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
+        return Err(UnresolvedApplicationReason::DispatchMissing.into());
     }
 
     ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::TraitSurface(iterable_decl));
@@ -360,8 +387,40 @@ pub(crate) fn resolve_for_iteration_lane(
             };
             (Some(resolution), result)
         }
-        Err(reason) => unavailable(ctx, premise, reason),
+        Err(IterationFailure::NotIterable) => {
+            let (resolution, mut result) = unavailable(ctx, premise, UnresolvedApplicationReason::DispatchMissing);
+            // Without a lane the loop cannot be lowered, so a Known source that
+            // has no `Iterate` conformance is rejected here, not at lowering.
+            if let Some(cause) = emit_not_iterable(ctx, receiver_ty, source_range) {
+                result.status = super::analysis::AnalysisStatus::Invalid(cause);
+                result.causal_invalidity = result.causal_invalidity.join(super::causal::CausalInvalidity::One(cause));
+            }
+            (resolution, result)
+        }
+        Err(IterationFailure::Unresolved(reason)) => unavailable(ctx, premise, reason),
     }
+}
+
+/// Reports a `for` source whose static type has no canonical `Iterate` conformance.
+fn emit_not_iterable(ctx: &mut CheckingContext<'_>, receiver_ty: TypeId, source_range: SourceRange) -> Option<crate::identity::DiagnosticCauseId> {
+    let rendered = ctx.store.format_type(receiver_ty);
+    let has_dynamic_argument = matches!(
+        ctx.store.get(receiver_ty),
+        TypeData::Applied { arguments, .. }
+            if arguments.iter().any(|argument| matches!(argument, crate::types::store::StaticArgument::DynamicType))
+    );
+    let mut diagnostic = crate::diagnostic::SemanticDiagnostic::error_in(
+        ctx.current_module.clone(),
+        crate::diagnostic::DiagnosticCode::NotIterable,
+        format!("`{rendered}` is not iterable: it has no `Iterate` conformance"),
+        source_range,
+    );
+    if has_dynamic_argument {
+        diagnostic = diagnostic
+            .with_note("a `Dynamic` type argument cannot bind a generic conformance parameter, so `Iterate` is not proven")
+            .with_help("give the collection a concrete element type, or walk it by index");
+    }
+    ctx.emit_diagnostic(diagnostic)
 }
 
 /// Resolves one positional expansion (`*expr`) source through the canonical
@@ -389,7 +448,7 @@ pub(crate) fn resolve_positional_expansion(
             };
             (Some(resolution), None)
         }
-        Err(reason) => (None, Some(reason)),
+        Err(failure) => (None, Some(failure.into_reason())),
     }
 }
 

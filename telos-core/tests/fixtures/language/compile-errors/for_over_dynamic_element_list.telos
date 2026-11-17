@@ -1,0 +1,8 @@
+// `List<Dynamic>` has no proven `Iterate`: `Dynamic` cannot bind `T` in
+// `impl<T> Iterate for List<T>`. The checker must reject the loop instead of
+// leaving it for lowering to fail on.
+let values = List<Dynamic>()
+values.append(1)
+for value in values {
+  System.print(value)
+}

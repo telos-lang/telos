@@ -1,0 +1,5 @@
+// A source type with no `Iterate` conformance is a check error.
+class Opaque {}
+for value in Opaque() {
+  System.print(value)
+}

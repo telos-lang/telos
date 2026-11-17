@@ -36,6 +36,9 @@ pub enum DiagnosticCode {
     ProxyAttenuationSurfaceNotGround,
     CallShapeMismatch,
     NotCallable,
+    /// A `for` source whose static type has no canonical `Iterate`
+    /// conformance, so no iteration lane can be lowered.
+    NotIterable,
     MemberInaccessible,
     NativeSignatureMismatch,
     IncompatibleOverride,
@@ -261,6 +264,7 @@ impl DiagnosticCode {
             Self::ProxyAttenuationSurfaceNotGround => "type.proxy.attenuation_surface_not_ground",
             Self::CallShapeMismatch => "type.call.shape_mismatch",
             Self::NotCallable => "type.call.not_callable",
+            Self::NotIterable => "type.iteration.not_iterable",
             Self::MemberInaccessible => "member.inaccessible",
             Self::NativeSignatureMismatch => "native.signature_mismatch",
             Self::IncompatibleOverride => "type.override.incompatible",
@@ -454,6 +458,7 @@ impl DiagnosticCode {
             "type.proxy.attenuation_surface_not_ground" => Self::ProxyAttenuationSurfaceNotGround,
             "type.call.shape_mismatch" => Self::CallShapeMismatch,
             "type.call.not_callable" => Self::NotCallable,
+            "type.iteration.not_iterable" => Self::NotIterable,
             "member.inaccessible" => Self::MemberInaccessible,
             "native.signature_mismatch" => Self::NativeSignatureMismatch,
             "type.override.incompatible" => Self::IncompatibleOverride,
