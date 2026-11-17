@@ -10,7 +10,7 @@ does not redefine the language rules; expected semantics remain owned by
 
 | Test law | Owning architecture rule | Semantic differential | Runtime |
 |---|---|---|---|
-| `TD-TEST-UNIQUE-LEAST` | `ARCH-VERIFY-ROUTE-SELECTION` / route-set unique least | `semantic::dispatch::differential::finite_diamond_selection_agrees_with_independent_oracle` | `typed_dispatch::runtime::runtime_dispatch_selects_the_explicit_diagonal_meet` |
+| `TD-TEST-UNIQUE-LEAST` | `ARCH-VERIFY-COVERAGE-SELECTION` / route-set unique least | `semantic::dispatch::differential::finite_diamond_selection_agrees_with_independent_oracle` | `typed_dispatch::runtime::runtime_dispatch_selects_the_explicit_diagonal_meet` |
 | `TD-TEST-MEET` | route coherence / explicit meet | `missing_meet_rejection_agrees_with_independent_oracle` | diagonal runtime fixture |
 | `TD-TEST-DUPLICATE` | route duplicate-domain rejection | `duplicate_domain_rejection_agrees_with_independent_oracle` | pending source negative |
 | `TD-TEST-MONOTONE` | route result monotonicity | `non_monotone_result_rejection_agrees_with_independent_oracle` | n/a: rejected before runtime |

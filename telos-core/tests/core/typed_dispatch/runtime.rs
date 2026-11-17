@@ -13,7 +13,7 @@ fn eval_int(source: &str, binding: &str) -> i64 {
     let symbol = interpreter.vm.interner.intern(binding);
     let value = match interpreter.vm.heap.get(main) {
         Object::Module(module) => module.get(symbol).unwrap_or_else(|| panic!("missing fixture binding `{binding}`")),
-        other => panic!("fixture main object is not a module: {other:?}"),
+        _ => panic!("fixture main object is not a module"),
     };
     value.as_int().unwrap_or_else(|| panic!("fixture binding `{binding}` is not Int: {value:?}"))
 }
