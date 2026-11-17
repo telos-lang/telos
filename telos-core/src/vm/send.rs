@@ -275,6 +275,18 @@ impl VM {
         (self.current_access_class(), self.current_access_origin())
     }
 
+    /// Authority of the code that entered the currently executing native
+    /// gateway, distinct from the gateway method's own lexical authority.
+    ///
+    /// Explicit forwarding gateways use this to avoid turning their native
+    /// implementation authority into ambient deputy authority.
+    pub(crate) fn current_native_caller_authority(&self) -> (Option<ClassId>, RuntimeAccessOrigin) {
+        self.native_method_contexts
+            .last()
+            .map(|context| (context.caller_access, context.caller_origin))
+            .unwrap_or_else(|| self.current_caller_authority())
+    }
+
     /// Returns the exact runtime type bound to generic parameter `index` of
     /// the currently executing native callable.
     ///
@@ -470,6 +482,8 @@ impl VM {
                     method,
                     access_owner,
                     origin,
+                    caller_access: caller_authority.0,
+                    caller_origin: caller_authority.1,
                     diagnostic: crate::error::NativeFrameIdentity {
                         class: class_sym,
                         selector: selector_sym,
@@ -873,6 +887,8 @@ impl VM {
                     method,
                     access_owner,
                     origin,
+                    caller_access: caller_authority.0,
+                    caller_origin: caller_authority.1,
                     diagnostic: crate::error::NativeFrameIdentity {
                         class: class_sym,
                         selector: selector_sym,
@@ -2841,6 +2857,8 @@ mod tests {
             method: native_method,
             access_owner: Some(native_owner),
             origin: crate::method::RuntimeAccessOrigin::none(),
+            caller_access: None,
+            caller_origin: crate::method::RuntimeAccessOrigin::none(),
             diagnostic: crate::error::NativeFrameIdentity { class: name, selector: name },
             type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
             conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
@@ -2959,6 +2977,8 @@ mod tests {
                 method,
                 access_owner: Some(owner),
                 origin: crate::method::RuntimeAccessOrigin::none(),
+                caller_access: None,
+                caller_origin: crate::method::RuntimeAccessOrigin::none(),
                 diagnostic: crate::error::NativeFrameIdentity {
                     class: native_selector,
                     selector: native_selector,

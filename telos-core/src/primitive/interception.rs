@@ -3,7 +3,6 @@
 //! Covers `packages/universe/src/callable/dispatch.telos`: `Invocation<S, Site, Arm>`.
 
 use crate::error::{PhResult, RuntimeError};
-use crate::method::{ArgumentView, CallOutcome};
 use crate::value::Value;
 use crate::vm::VM;
 
@@ -40,17 +39,18 @@ pub fn invocation_message(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhR
 /// Starts a fresh live send to `target` under the selected arm contract.
 ///
 /// The explicit target uses the authority of the code that invoked
-/// `forward(to:)`, never the hidden target's creator authority.
-#[telos_native_macros::primitive(Invocation, "forward(to)", abi = shape)]
-pub fn invocation_forward(vm: &mut VM, receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
-    let target = args.labeled_value(vm, 0).ok_or(RuntimeError::Arity {
+/// `forward(to:)`, never the hidden target's creator authority. The legacy
+/// native ABI is retained for Universe-artifact compatibility; the VM records
+/// the gateway caller authority in the active native context before entry.
+#[telos_native_macros::primitive(Invocation, "forward(to)")]
+pub fn invocation_forward(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    let target = *args.first().ok_or(RuntimeError::Arity {
         signature: "Invocation.forward(to)",
-        found: args.physical_arity(),
+        found: args.len(),
         expected: 1,
     })?;
-    let authority = args.caller_authority();
-    let value = vm.resume_interception(receiver, Some(target), None, false, Some(authority))?;
-    Ok(CallOutcome::Returned(value))
+    let authority = vm.current_native_caller_authority();
+    vm.resume_interception(*receiver, Some(target), None, false, Some(authority))
 }
 
 /// Continues the intercepted call with its original selected-arm arguments.

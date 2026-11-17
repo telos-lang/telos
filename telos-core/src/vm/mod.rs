@@ -104,8 +104,15 @@ pub enum NativeInstallMode {
 pub(crate) struct NativeMethodContext {
     /// Exact executable MethodObject whose native body is active.
     pub(crate) method: ObjRef,
+    /// Lexical authority of the native method body itself.
     pub(crate) access_owner: Option<ClassId>,
     pub(crate) origin: crate::method::RuntimeAccessOrigin,
+    /// Authority of the code that entered this native gateway.
+    ///
+    /// Gateway operations that forward to an explicit receiver use this
+    /// instead of spending the primitive's own lexical authority.
+    pub(crate) caller_access: Option<ClassId>,
+    pub(crate) caller_origin: crate::method::RuntimeAccessOrigin,
     pub(crate) diagnostic: crate::error::NativeFrameIdentity,
     /// Generic substitutions selected for this exact call edge.
     pub(crate) type_environment: crate::typing::RuntimeTypeEnvironmentId,
