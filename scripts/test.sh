@@ -55,6 +55,30 @@ preflight_universe() {
   cargo run -q -p telos-cli --bin telos -- universe ensure --state packages/universe/.telos --output artifacts/universe.telosc
 }
 
+run_bilateral_runtime_tests() {
+  local tests=(
+    native_direct_candidate_declines_to_reflected_source_candidate
+    explicit_send_selected_body_refusal_raises_unsupported_member
+    typed_route_admission_miss_declines_to_reflected_candidate
+    typed_route_admission_miss_on_explicit_send_does_not_reflect
+    selected_typed_arm_decline_does_not_retry_a_less_specific_arm
+    native_refusal_without_reflected_candidate_exhausts_operator
+    no_unsupported_sentinel_is_exported_or_rooted
+    ordinary_helper_cannot_decline_its_callers_candidate
+    nested_lexical_closure_declines_its_member_candidate
+    escaped_closure_does_not_decline_a_later_candidate
+    cross_fiber_closure_cannot_decline_its_live_parent_candidate
+    cleanup_error_supersedes_decline_without_fallback
+    ordinary_candidate_error_propagates_without_fallback
+    unimplemented_candidate_raises_structured_error_without_fallback
+    unreachable_candidate_is_fatal_and_terminal_without_cleanup_or_siblings
+  )
+  local test
+  for test in "${tests[@]}"; do
+    cargo test -p telos-core --test core "language::native_decline::${test}" "$@"
+  done
+}
+
 case "$lane" in
   ast)
     cargo test -p telos-ast --test integration "$@"
@@ -78,7 +102,7 @@ case "$lane" in
     preflight_universe
     cargo test -p telos-semantic --lib bilateral::tests "$@"
     cargo test -p telos-semantic --test semantic semantic::capabilities::bilateral_plans "$@"
-    cargo test -p telos-core --test core language::native_decline "$@"
+    run_bilateral_runtime_tests "$@"
     TELOS_CORPUS_CASE=arithmetic_bilateral_custom cargo test -p telos-core --test language-corpus arithmetic "$@"
     ;;
   dispatch-cert)

@@ -109,13 +109,15 @@ operator test model.
 | registry distinguishes bilateral operators and uses labeled `from` reflected selectors | `telos_semantic::bilateral::tests` |
 | direct-first when both orientations are viable | `semantic::capabilities::bilateral_plans::both_viable_orientations_keep_direct_first_and_check_the_reflected_result` |
 | RHS strict nominal subtype gets reflected priority | `rhs_strict_subtype_reflected_override_is_reflected_first` + `arithmetic_bilateral_custom.telos` |
-| explicit sends do not reconstruct bilateral orchestration | `explicit_send_publishes_no_bilateral_plan` + `native_explicit_send_refusal_raises_unsupported_member` + `typed_route_admission_miss_on_explicit_send_does_not_reflect` |
+| explicit sends do not reconstruct bilateral orchestration | `explicit_send_publishes_no_bilateral_plan` + `explicit_send_selected_body_refusal_raises_unsupported_member` + `typed_route_admission_miss_on_explicit_send_does_not_reflect` |
 | a route-admission miss declines the orientation and may try reflected | `typed_route_admission_miss_declines_to_reflected_candidate` |
 | selected-arm `unsupported()` declines the whole orientation and never retries a less-specific arm | `selected_typed_arm_decline_does_not_retry_a_less_specific_arm` |
 | ordinary errors, cleanup failures and `unimplemented()` do not backtrack | `ordinary_candidate_error_propagates_without_fallback`, `cleanup_error_supersedes_decline_without_fallback`, `unimplemented_candidate_raises_structured_error_without_fallback` |
 | private decline ownership does not leak through ordinary helpers, escaped closures or cross-fiber execution | the corresponding `language::native_decline` ownership tests |
 | bilateral exhaustion remains structured unsupported-operand behavior | `native_refusal_without_reflected_candidate_exhausts_operator` |
 | non-commutative reflected arithmetic preserves source operand order | `arithmetic_bilateral_custom.telos` subtraction/division rows |
+
+The bilateral certification lane selects only the bilateral/private-decline regressions named above; it intentionally does not gate on unrelated historical tests in `language::native_decline` (for example reentrant Map fatal propagation or standalone route-diagnostic import fixtures).
 
 This is substantial evidence for `BIL-EXPRESSION`,
 `BIL-RHS-SUBCLASS-PRIORITY`, `BIL-ONE-ARM-PER-ORIENTATION`,

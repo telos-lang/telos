@@ -43,7 +43,7 @@ class Meters {
   mut _amount: Int
   init Self(_ amount: Int) { _amount = amount }
 
-  +(from other: Dynamic) -> Int {
+  +(from other: Int) -> Int {
     return other * 100 + _amount
   }
 }
@@ -58,17 +58,21 @@ let result = 2 + Meters(7)
 /// A native refusal outside a bilateral probe is an ordinary
 /// `Unsupported::Member` raise, not a returned value.
 #[test]
-fn native_explicit_send_refusal_raises_unsupported_member() {
+fn explicit_send_selected_body_refusal_raises_unsupported_member() {
     let error = eval_source(
         r#"
-class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
-let text = Opaque.pass("text")
-let result = 1.+(text)
+class Left {
+  +(_ other: Right) -> Int { unsupported() }
+}
+class Right {
+  +(from other: Left) -> Int { 42 }
+}
+let result = Left().+(Right())
 "#,
         "result",
     )
     .err()
-    .expect("explicit native refusal must raise");
+    .expect("explicit selected-body refusal must raise");
     assert!(error.contains("does not support"), "unexpected error: {error}");
 }
 
@@ -114,8 +118,8 @@ let result = Left().+(Opaque.pass(Right()))
 fn selected_typed_arm_decline_does_not_retry_a_less_specific_arm() {
     let (_, result) = eval_source(
         r#"
-class General {}
-class Specific is General {}
+base class General {}
+base class Specific is General {}
 class Left {
   +(_ other: General) -> Int { 7 }
   +(_ other: Specific) -> Int { unsupported() }
