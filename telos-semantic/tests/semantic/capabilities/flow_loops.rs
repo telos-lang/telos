@@ -277,7 +277,7 @@ fn nested_loop_target_ownership() {
         r#"
 class Probe {
   Self.run(_ outer: Bool, _ inner: Bool, _ skip: Bool, _ keepInner: Bool) -> Unit {
-    let mut x: Object = 1
+    let mut x: Any = 1
     while outer {
       while inner {
         x = "inner-break"
@@ -315,7 +315,7 @@ fn all_abrupt_loop_body_yields_false_condition_exit() {
         r#"
 class Probe {
   Self.run(_ flag: Bool) -> Object {
-    let mut x: Object = 1
+    let mut x: Any = 1
     while flag {
       x = "returning"
       return 42

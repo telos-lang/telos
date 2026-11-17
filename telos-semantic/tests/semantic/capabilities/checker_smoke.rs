@@ -33,6 +33,9 @@ pub fn setup_test_env() -> (TypeStore, MapTypeHierarchy, SimpleTypeResolver, Dec
     resolver.insert("Bool", bool_decl);
     resolver.insert("Object", obj_decl);
     resolver.insert("Number", num_decl);
+    if let Some(builtins) = telos_semantic::typing_builtins::TypingBuiltins::shared() {
+        resolver.insert("Dynamic", builtins.dynamic.clone());
+    }
 
     (store, hierarchy, resolver, declarations, module)
 }
@@ -83,5 +86,5 @@ fn unannotated_dynamic_code_has_no_false_errors() {
     let program = parse_source(source, 0).expect("valid parse");
 
     let report = check_program(&mut store, &hier, &resolver, &decls, module, &program);
-    assert!(!report.has_errors(), "dynamic unannotated code should have no errors");
+    assert!(!report.has_errors(), "dynamic unannotated code should have no errors: {:#?}", report.diagnostics);
 }

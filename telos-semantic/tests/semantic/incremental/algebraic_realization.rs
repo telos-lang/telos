@@ -23,7 +23,7 @@ fn module() -> ModuleId {
 fn source(my_type_conformance: bool, other_type_conformance: bool) -> String {
     let mut source = String::from(
         r#"
-from universe.numbers.algebra import RealizeBasis, Basis, I
+from universe.numeric.algebra import RealizeBasis, Basis, I
 
 data MyType(_ real: Int, _ imag: Int)
 data OtherType(_ real: Int, _ imag: Int)

@@ -77,7 +77,7 @@ fn advisory_parameter_contributions_use_canonical_parameter_identity() {
 #[test]
 fn constructor_argument_transfer_uses_public_canonical_parameter_identity() {
     let module = test_module_id();
-    let source = "class Product { init Self() { } }\nclass Vessel { init Self(_ value) { value } }\nconst result = Vessel(Product())\n";
+    let source = "class Product { init Self() { } }\nclass Vessel { init Self(_ value) { value } }\nlet result = Vessel(Product())\n";
     let mut session = SemanticWorkspaceSession::new();
     let update = session
         .update(workspace_input(module.clone(), source))

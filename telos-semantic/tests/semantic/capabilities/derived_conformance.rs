@@ -1694,7 +1694,7 @@ impl Iter for Counter {
     let counter_ty = fixture.ty("Counter");
     let iterable_decl = fixture.decl("Iterate");
     let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterable_decl).expect("Iterate surface");
-    let iter_req = surface.associated_type_by_name("Iter").expect("Iter requirement").requirement.clone();
+    let iter_req = surface.associated_type_by_name("Cursor").expect("Iter requirement").requirement.clone();
 
     let mut store = (*fixture.analysis.snapshot.store).clone();
     let trait_ref = telos_semantic::traits::TraitRef::new(iterable_decl, vec![]);
@@ -1846,7 +1846,7 @@ class Container<T>
 
     let item_req = iter_surface.associated_type_by_name("Item").expect("Item requirement").requirement.clone();
     let iter_req = iter_surface
-        .associated_type_by_name("Iter")
+        .associated_type_by_name("Cursor")
         .expect("Iter requirement")
         .requirement
         .clone();
