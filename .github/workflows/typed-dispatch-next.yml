@@ -1,6 +1,7 @@
 name: Typed Dispatch (next)
 
 on:
+  workflow_dispatch:
   push:
     branches: [next]
     paths:
