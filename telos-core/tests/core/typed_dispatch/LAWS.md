@@ -58,7 +58,7 @@ rather than copied into a second fixture ontology.
 | interception capability internals are not ordinary reflective members; capabilities survive GC | assertions inside `assert_invocation_membership` |
 | source-free artifact preserves Invocation membership behavior | `invocation_membership_survives_source_free_package_loading` |
 | proxy delivers ordinary calls through interception | `proxy_of_delivers_calls_to_the_interceptor` |
-| stacked proxies preserve nested mediation order and unwind order under an explicitly pinned promised protocol surface | `language::typed_interception::proxy_stacking_runs_outer_then_inner_then_unwinds_inner_then_outer` |
+| stacked proxies preserve nested mediation order and unwind order when the promised protocol is pinned at each creation site | `language::typed_interception::proxy_stacking_runs_outer_then_inner_then_unwinds_inner_then_outer` |
 | final non-reserved routes remain mediated | `proxy_of_mediates_final_target_entries` |
 | proxy shape derives from the promised static surface | `proxy_of_shape_follows_static_surface` |
 | reserved root behavior remains local to generated proxy/capability | `proxy_of_keeps_reserved_root_selectors_local`, `capability_attenuate_keeps_reserved_root_selectors_local` |
@@ -106,7 +106,7 @@ initial tranche and must not be reported as certified:
 - checked-site `CallSite`/Arm separation and outer result barrier (proven-site interception has partial coverage above);
 - Proceed escape across a later published world and explicit world-age reselection (repeatability and more-specific arm reselection are covered above);
 - forwarding authority beyond the same-class private-target confused-deputy fixture above;
-- direct inferred proxy-result stacking (`let inner = Proxy(...); Proxy(of: inner, ...)`) until the Universe facade migrates to the ratified explicit/inferred `S,T,I` constructor; explicit promised-surface stacking is covered above;
+- contextual/direct proxy-result stacking without a typed creation boundary (`let inner = Proxy(...); Proxy(of: inner, ...)`) until the Universe facade migrates to the ratified explicit/inferred `S,T,I` constructor; typed promised-surface stacking is covered above;
 - generated logical-arm identity (stacking plus shape/root/final mediation have coverage above);
 - transformation provenance and collapsed-domain admission;
 - authority-cache separation and deeper attenuation attacks (closed/Dynamic confinement have coverage above);

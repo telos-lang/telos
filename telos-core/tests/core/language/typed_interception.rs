@@ -138,14 +138,21 @@ impl<S> Intercept<S> for Gate {
   }
 }
 
+class Wrap {
+  // Pin the promised surface at the actual Proxy creation site. The current
+  // Universe facade has not yet migrated to the ratified explicit/inferred
+  // Self<S,T,I> constructor, so a typed helper parameter is today's supported
+  // way to make S unambiguous to creation-evidence lowering.
+  Self.over(_ target: Compute, via gate: Gate) -> Compute::Surface {
+    Proxy(of: target, via: gate)
+  }
+}
+
 let trace = Trace()
 let innerGate = Gate(trace, 2, 3)
 let outerGate = Gate(trace, 1, 4)
-// Pin the promised surface between layers. The accepted proxy model permits an
-// explicit S; today's Universe facade expresses that through a protocol-typed
-// binding while its final Self<S,T,I> constructor shape is still pending.
-let inner: Compute = Proxy(of: Target(), via: innerGate)
-let outer = Proxy(of: inner, via: outerGate)
+let inner = Wrap.over(Target(), via: innerGate)
+let outer = Wrap.over(inner, via: outerGate)
 let result = outer.compute(7)
 let order = trace.value
 "#;
