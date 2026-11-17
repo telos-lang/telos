@@ -24849,7 +24849,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Signature: `Proxy::rawSynthesize(_,_)`\n\n Builds an intercepting proxy over the target. The exposed surface is the\n native's first generic argument when the call edge fixed one, and the\n target's exact runtime type otherwise. The handler is the witness that\n `Proxy(of:via:)` proved for `I |= Intercept<T::Surface>`. The proxy carries\n the authority of the module that called `Proxy(of:via:)`\n (PROXY-AUTHORITY).",
+                " Signature: `Proxy::rawSynthesize(_,_)`\n\n Builds an intercepting proxy over the target. The stub shape is the\n promised surface `T::Surface` (PROXY-SHAPE-FROM-S): a structural `T`\n supplies compiler-certified creation evidence on the send that called\n `Proxy(of:via:)`, and a nominal `T` is shaped from its reified class. The\n target's own class never shapes the proxy. The handler is the witness that\n `Proxy(of:via:)` proved for `I |= Intercept<T::Surface>`. The proxy carries\n the authority of the module that called `Proxy(of:via:)`\n (PROXY-AUTHORITY).",
             ),
             conceptual: None,
         },

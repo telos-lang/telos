@@ -1091,31 +1091,54 @@ pub(crate) fn proxy_creation_surface_parameter(callable: &telos_semantic::identi
     telos_semantic::core_surface::attenuation_surface_parameter(callable)
 }
 
-/// Whether `parameter` of `callable` is a static-only proxy-creation surface
-/// that must not become a runtime call-environment binding.
+/// Index of the type parameter whose binding supplies the promised surface
+/// of a generated-proxy creation call: attenuation's static-only `P`, or
+/// `Proxy(of:via:)`'s runtime `T`.
+pub(crate) fn proxy_creation_evidence_parameter(callable: &telos_semantic::identity::CallableId) -> Option<u32> {
+    proxy_creation_surface_parameter(callable).or_else(|| telos_semantic::core_surface::proxy_of_target_parameter(callable))
+}
+
+/// Whether `parameter` of `callable`, bound to `argument`, is proxy-creation
+/// surface evidence that must not become a runtime call-environment binding.
+///
+/// Attenuation's `P` never is a runtime argument. `Proxy(of:via:)`'s `T` is
+/// one unless it is bound to a ground structural surface: a structural type
+/// has no runtime type form, so the creating send carries its selector set
+/// as evidence instead (PROXY-SHAPE-FROM-S).
 pub(crate) fn is_static_only_proxy_surface(
     store: &telos_semantic::types::store::TypeStore,
     callable: &telos_semantic::identity::CallableId,
     parameter: telos_semantic::types::id::TypeParameterId,
+    argument: &telos_semantic::types::store::StaticArgument,
 ) -> bool {
-    proxy_creation_surface_parameter(callable).is_some_and(|index| store.type_parameter(parameter).index == index)
+    let index = store.type_parameter(parameter).index;
+    if proxy_creation_surface_parameter(callable) == Some(index) {
+        return true;
+    }
+    telos_semantic::core_surface::proxy_of_target_parameter(callable) == Some(index)
+        && matches!(argument, telos_semantic::types::store::StaticArgument::Term(ty)
+            if telos_semantic::core_surface::ground_attenuation_surface(store, *ty).is_some())
 }
 
 /// Projects the creation evidence of one proxy-creation call.
 ///
 /// Returns `None` when the call is not a creation call, or when its surface is
 /// not a ground structural row whose required entries can be enumerated (an
-/// open pattern entry has no finite selector set), or when the target is
-/// bound to `Dynamic` (PROXY-TARGET-NOT-DYNAMIC; the checker rejects that
-/// call, and this keeps lowering fail-closed regardless). A creation call
-/// without evidence fails closed at runtime.
+/// open pattern entry has no finite selector set). For `Proxy(of:via:)` a
+/// nominal `T` has no structural row here: the VM then shapes the proxy from
+/// the reified nominal `T`, never from the target's class. Evidence is also
+/// absent when another argument is bound to `Dynamic`
+/// (PROXY-TARGET-NOT-DYNAMIC; the checker rejects that call, and this keeps
+/// lowering fail-closed regardless). An attenuation without evidence, or a
+/// `Proxy(of:via:)` with neither evidence nor a reified nominal `T`, fails
+/// closed at runtime.
 fn project_proxy_creation(
     specialization: &telos_semantic::checker::analysis::CallSpecialization,
     store: &telos_semantic::types::store::TypeStore,
 ) -> Option<Arc<ProxyCreationSpec>> {
     use telos_semantic::types::store::StaticArgument;
 
-    let index = proxy_creation_surface_parameter(&specialization.callable)?;
+    let index = proxy_creation_evidence_parameter(&specialization.callable)?;
     let surface = specialization
         .bindings
         .iter()
@@ -2245,7 +2268,7 @@ pub(crate) fn project_module_lowering_with_source(
                 );
             }
             if let Some(specialization) = expression.call_specialization.as_ref()
-                && proxy_creation_surface_parameter(&specialization.callable).is_some()
+                && proxy_creation_evidence_parameter(&specialization.callable).is_some()
             {
                 // A site analyzed twice with disagreeing evidence keeps none,
                 // so the creation fails closed.

@@ -108,26 +108,33 @@ impl VM {
             .cloned()
     }
 
-    /// Target entries that receive a stub: every instance entry declared below
-    /// the root classes that the creator may access, most-derived first.
+    /// Entries that receive a stub, most-derived first.
     ///
-    /// `only` restricts the shape to the given selectors (a closed surface).
+    /// `shape_class` is the class of the promised surface `S`, never the
+    /// target's own class (PROXY-SHAPE-FROM-S): every instance entry declared
+    /// below the root classes that the creator may access. `only` restricts
+    /// the shape to the selectors of a structural `S`. Reserved root selectors
+    /// are excluded by selector identity, wherever they are declared
+    /// (PROXY-ROOT-LOCAL).
     fn proxy_stub_shape(
         &self,
-        target_class: ClassId,
+        shape_class: ClassId,
         access_class: Option<ClassId>,
         access_origin: RuntimeAccessOrigin,
         only: Option<&[Symbol]>,
     ) -> Box<[(Symbol, ObjRef)]> {
         let roots = [self.universe.classes.any_class, self.universe.classes.object_class, self.universe.classes.value_class];
         let mut shape: Vec<(Symbol, ObjRef)> = Vec::new();
-        let mut class = Some(target_class);
+        let mut class = Some(shape_class);
         while let Some(current) = class.filter(|current| !roots.contains(current)) {
             for (&selector, &method) in self.heap.class(current).methods.iter() {
                 if shape.iter().any(|(seen, _)| *seen == selector) {
                     continue;
                 }
                 if only.is_some_and(|only| !only.contains(&selector)) {
+                    continue;
+                }
+                if crate::modules::semantic_lowering::RESERVED_ROOT_SELECTORS.contains(&self.resolve_symbol(selector)) {
                     continue;
                 }
                 if self.authorize_method_access_as(method, access_class, access_origin).is_err() {
@@ -218,13 +225,17 @@ impl VM {
 
     /// Synthesizes a proxy over `target`.
     ///
-    /// `surface` is the exposed surface `S`; when the creating site did not
-    /// fix one it is the target's exact runtime type. A nominal `S` also
-    /// fixes the stub shape, so a target of a subclass exposes only what `S`
-    /// declares. `handler` is the witness the creating site proved for the
-    /// interceptor; without one the stubs resolve the handler by lookup.
-    /// `only` closes the stub shape to the given selectors. The creator's
-    /// authority is captured in every stub (PROXY-AUTHORITY).
+    /// The stub shape comes from the promised surface, never from the
+    /// target's class (PROXY-SHAPE-FROM-S). `only` is the selector set of a
+    /// structural surface certified at the creating site; without it,
+    /// `surface` must be a reified nominal `S`, whose class fixes the shape so
+    /// a target of a subclass exposes only what `S` declares. With neither,
+    /// creation fails closed. `surface` is also the `S` interception reports;
+    /// for a structural surface, which has no runtime type form, the target's
+    /// exact runtime type stands in, since the creating site proved the target
+    /// satisfies `S`. `handler` is the witness the creating site proved for the
+    /// interceptor; without one the stubs resolve the handler by lookup. The
+    /// creator's authority is captured in every stub (PROXY-AUTHORITY).
     pub(crate) fn synthesize_proxy(
         &mut self,
         target: Value,
@@ -241,15 +252,32 @@ impl VM {
             self.stack.push(interceptor);
         }
         let result: PhResult<Value> = (|| {
-            let surface = match surface {
-                Some(surface) => surface,
-                None => crate::typing::reify::runtime_type_of_value(self, target),
+            let nominal_surface = surface
+                .and_then(|surface| crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, surface));
+            let shape_class = match (only, nominal_surface) {
+                // A structural `S`: its certified selectors are looked up on
+                // the target, which the creating site proved satisfies `S`.
+                (Some(_), _) => target.class(self),
+                (None, Some(class)) => class,
+                (None, None) => {
+                    return Err(RuntimeError::Message(
+                        "generated proxy creation has no static surface: neither certified creation evidence nor a reified nominal surface".into(),
+                    )
+                    .into());
+                }
             };
-            self.check_interception_value(target, surface)?;
-            let target_class = crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, surface)
-                .unwrap_or_else(|| target.class(self));
+            let surface = match (only, surface) {
+                // A structural `S` has no runtime type form; the creating
+                // site proved `T <: S`, so the target's exact type stands in.
+                (Some(_), _) | (None, None) => crate::typing::reify::runtime_type_of_value(self, target),
+                (None, Some(surface)) => {
+                    self.check_interception_value(target, surface)?;
+                    surface
+                }
+            };
+            let target_class = shape_class;
             let (access_class, access_origin) = authority;
-            let shape = self.proxy_stub_shape(target_class, access_class, access_origin, only);
+            let shape = self.proxy_stub_shape(shape_class, access_class, access_origin, only);
             let key = ProxyTypeKey { surface, access_class, access_origin, mode, handler, shape };
             let class = self.proxy_type(key, target_class)?;
             let mut instance = InstanceObject::new(class, self.heap.class(class).field_count);

@@ -2530,7 +2530,7 @@ impl ProgramCompiler {
                         for &(parameter, argument) in specialization.bindings.iter() {
                             // A proxy-creation surface is creation evidence on
                             // the send site, never a runtime generic argument.
-                            if super::semantic_lowering::is_static_only_proxy_surface(&analyzed.semantic.store, &specialization.callable, parameter) {
+                            if super::semantic_lowering::is_static_only_proxy_surface(&analyzed.semantic.store, &specialization.callable, parameter, &argument) {
                                 continue;
                             }
                             if let Some(ty) = runtime_type_root_for_static_argument(&analyzed.semantic.store, parameter, argument, &specialization.callable)? {

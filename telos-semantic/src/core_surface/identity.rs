@@ -23,15 +23,28 @@ pub fn universe_declaration(key: UniverseKey) -> DeclarationId {
 /// never by name text. Each such callable takes its proxy target as its
 /// first value parameter (PROXY-TARGET-NOT-DYNAMIC applies to it).
 pub fn is_proxy_creation_callable(callable: &crate::identity::CallableId) -> bool {
+    proxy_of_target_parameter(callable).is_some()
+        || attenuation_surface_parameter(callable).is_some()
+        || class_member_of(callable, UniverseKey::Proxy, "transforming(target,via)")
+}
+
+/// Whether `callable` is the class-side member `selector` of the Universe
+/// declaration `key`.
+fn class_member_of(callable: &crate::identity::CallableId, key: UniverseKey, selector: &str) -> bool {
     let crate::identity::CallableOwnerId::Declaration(owner) = &callable.owner else {
         return false;
     };
-    if callable.side != crate::identity::DispatchSide::Class {
-        return false;
-    }
-    let selector = callable.selector.encode();
-    (owner == &universe_declaration(UniverseKey::Proxy) && matches!(selector.as_str(), "call(of,via)" | "transforming(target,via)"))
-        || attenuation_surface_parameter(callable).is_some()
+    owner == &universe_declaration(key) && callable.side == crate::identity::DispatchSide::Class && callable.selector.encode() == selector
+}
+
+/// Index of the target type parameter `T` of `Proxy<T, I>(of:via:)`,
+/// identified by Universe identity.
+///
+/// The promised surface of the generated proxy is `T::Surface` at the
+/// creating call (PROXY-SHAPE-FROM-S). Unlike attenuation's `P`, `T` stays a
+/// runtime generic argument.
+pub fn proxy_of_target_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
+    class_member_of(callable, UniverseKey::Proxy, "call(of,via)").then_some(0)
 }
 
 /// Index of the creation-evidence surface parameter `P` of
@@ -40,17 +53,12 @@ pub fn is_proxy_creation_callable(callable: &crate::identity::CallableId) -> boo
 /// `P` is static-only: lowering projects it to the proxy's selector set and it
 /// never becomes a runtime generic argument.
 pub fn attenuation_surface_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
-    let crate::identity::CallableOwnerId::Declaration(owner) = &callable.owner else {
-        return None;
-    };
-    (owner == &universe_declaration(UniverseKey::Capability)
-        && callable.side == crate::identity::DispatchSide::Class
-        && callable.selector.encode() == "attenuate(_)")
-        .then_some(0)
+    class_member_of(callable, UniverseKey::Capability, "attenuate(_)").then_some(0)
 }
 
 /// The surface row of `surface` when its required selector set is fixed at
-/// the creating call site, as attenuation needs (CAP-CLOSED).
+/// the creating call site, as generated-proxy shape needs (CAP-CLOSED,
+/// PROXY-SHAPE-FROM-S).
 ///
 /// The row must be a structural surface whose tail is neither a row parameter
 /// nor a projection and which has no required rest entry: those leave the

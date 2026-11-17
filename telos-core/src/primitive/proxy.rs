@@ -10,9 +10,11 @@ use crate::vm::VM;
 
 /// Signature: `Proxy::rawSynthesize(_,_)`
 ///
-/// Builds an intercepting proxy over the target. The exposed surface is the
-/// native's first generic argument when the call edge fixed one, and the
-/// target's exact runtime type otherwise. The handler is the witness that
+/// Builds an intercepting proxy over the target. The stub shape is the
+/// promised surface `T::Surface` (PROXY-SHAPE-FROM-S): a structural `T`
+/// supplies compiler-certified creation evidence on the send that called
+/// `Proxy(of:via:)`, and a nominal `T` is shaped from its reified class. The
+/// target's own class never shapes the proxy. The handler is the witness that
 /// `Proxy(of:via:)` proved for `I |= Intercept<T::Surface>`. The proxy carries
 /// the authority of the module that called `Proxy(of:via:)`
 /// (PROXY-AUTHORITY).
@@ -29,7 +31,10 @@ pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
     let authority = vm.proxy_creator_authority();
     let handler = vm.proxy_creator_handler_witness("intercept(around)");
     let surface = vm.current_native_generic_type(0);
-    vm.synthesize_proxy(*target, Some(*interceptor), handler, surface, None, authority)
+    let only = vm
+        .proxy_creation_site()
+        .map(|(spec, _)| spec.selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>());
+    vm.synthesize_proxy(*target, Some(*interceptor), handler, surface, only.as_deref(), authority)
 }
 
 /// Signature: `Capability::rawAttenuate(_)`
