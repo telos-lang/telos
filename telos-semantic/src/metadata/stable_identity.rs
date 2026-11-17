@@ -176,7 +176,23 @@ pub fn to_stable_project_with_context(proj: &ProjectIdentity, context: &StableId
                 return package.clone();
             }
             context.projects.get_project(*id).map_or_else(
-                || to_stable_project(proj),
+                || {
+                    // In-process query fingerprints only need identity that is
+                    // stable within this session. A standalone workspace (for
+                    // example `analyze_single_module`) links a resolved module
+                    // without registering its project, so there is no durable
+                    // owner to name. Artifact export still fails closed below.
+                    if context.query_fingerprint {
+                        let mut builder = FingerprintBuilder::new();
+                        builder.write_str("unregistered-resolved-project");
+                        builder.write_u32(id.raw());
+                        StableProjectRef::Session {
+                            session_fingerprint: builder.finish(),
+                        }
+                    } else {
+                        to_stable_project(proj)
+                    }
+                },
                 |project| StableProjectRef::SourceArtifact {
                     logical_uri: project.source_identity.0.to_string_lossy().into_owned().into_boxed_str(),
                     source_fingerprint: if context.query_fingerprint {
