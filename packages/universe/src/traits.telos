@@ -3,6 +3,7 @@
 from universe.any import Any
 from universe.iteration import Iterate
 from universe.ordering import Ordering
+from universe.int import Int
 
 /// Equivalence relation on Self: reflexive, symmetric, and transitive.
 export trait Eq {
@@ -167,3 +168,5 @@ impl<T> Collect for List<T> {
   }
 }
 
+
+impl Hash for Int {}

@@ -1034,6 +1034,17 @@ pub fn type_descriptor_reflect(
         .map_err(|error| RuntimeError::Message(format!("generic type T cannot be reified exactly: {error:?}")).into())
 }
 
+/// Structural hash of a type descriptor.
+///
+/// Descriptors are intrinsic data compared structurally by `Any#==`, so the
+/// hash reuses the shared data structural-hash primitive behind `Object#hash`,
+/// which digests the variant identity and every component hash. Equal
+/// descriptors therefore hash equally (HASH-AGREE).
+#[telos_native_macros::primitive(TypeDescriptor, "structuralHash")]
+pub fn type_descriptor_hash(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    crate::primitive::object::object_hash(vm, receiver, args)
+}
+
 /// Viewer-relative subtype relation through the public surface.
 ///
 /// Placeholder: viewer-scoped subtype checking requires a semantic surface

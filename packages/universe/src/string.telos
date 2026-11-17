@@ -5,6 +5,7 @@
 //! and Unicode scalar decoding.
 
 from universe.value import Value
+from universe.traits import Hash
 from universe.iteration import Iter, Iterate
 from universe.diagnostic.argument import ArgumentError, IndexError
 from universe.string_index import StringIndex
@@ -1296,3 +1297,5 @@ impl Iterate for StringCodePointSequence {
   /// @returns A code-point cursor.
   iter -> StringCodePointIter = StringCodePointIter(self)
 }
+
+impl Hash for String {}

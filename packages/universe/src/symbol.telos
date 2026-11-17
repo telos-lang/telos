@@ -4,6 +4,7 @@
 //! comparisons and hashing.
 
 from universe.value import Value
+from universe.traits import Hash
 
 /// First-class interned symbol scalar value.
 export primitive class Symbol is Value {
@@ -24,3 +25,5 @@ export primitive class Symbol is Value {
   /// Indicates whether this symbol represents a selector pattern.
   native isSelectorPattern -> Bool
 }
+
+impl Hash for Symbol {}

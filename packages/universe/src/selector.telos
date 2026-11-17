@@ -5,6 +5,7 @@
 //! and filtering over selector families.
 
 from universe.pack import PositionalPack
+from universe.traits import Hash
 
 /// Raised when selector text is not valid exact-selector syntax.
 export class SelectorSyntaxError is Error {}
@@ -46,6 +47,12 @@ export intrinsic data Selector internal(
 impl Selector {
   /// Canonical text: `render(_,debug)`, `name=(_)`, `[_]=(_)`. Inverse of `parse`.
   native toString -> String
+
+  /// Hash code agreeing with selector equality.
+  ///
+  /// Canonical text is injective over exact selectors, so equal selectors
+  /// render equal text and therefore hash equally (HASH-AGREE).
+  hash -> Int = toString.hash
 
   /// Parses canonical exact-selector text.
   ///
@@ -117,3 +124,5 @@ impl SelectorPattern {
   /// Hash code for this pattern.
   native hash -> Int
 }
+
+impl Hash for Selector {}
