@@ -262,6 +262,12 @@ impl ValidatedExecutableImage {
     pub(crate) fn route_arm(&self, constant: u32) -> Option<&CertifiedRouteArmRef> {
         self.route_arms.get(&constant)
     }
+
+    /// Every certified typed route arm of the image, keyed by the image
+    /// constant index of its method.
+    pub(crate) fn route_arms(&self) -> impl Iterator<Item = &CertifiedRouteArmRef> {
+        self.route_arms.values()
+    }
 }
 
 #[cfg_attr(test, derive(Default))]

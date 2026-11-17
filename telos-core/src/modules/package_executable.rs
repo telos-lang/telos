@@ -735,7 +735,24 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
         .map_err(|error| {
             crate::error::RuntimeError::Internal(format!("artifact static-constant projection failed for {id}: {error}"))
         })?;
-        lowerings.insert(id.clone(), static_constants);
+        // Typed route arms are executable authority: the validator recertified
+        // every package arm against this snapshot, and materialization binds
+        // each runtime arm to its lowering by source callable and canonical
+        // rank. Project the complete arm table from the admitted snapshot and
+        // the artifact's route expected-type roots, failing closed on any
+        // missing root, exactly as the Universe artifact path does.
+        let runtime_route_type_roots = super::semantic_lowering::runtime_route_type_roots_from_metadata(
+            id,
+            &generation.snapshot,
+            &identity,
+            &package.metadata,
+        )
+        .map_err(|error| {
+            crate::error::RuntimeError::Internal(format!("artifact route type-root projection failed for {id}: {error}"))
+        })?;
+        let route_arms = super::semantic_lowering::project_route_arms(&generation.snapshot, id, &runtime_route_type_roots)
+            .map_err(|error| crate::error::RuntimeError::Internal(format!("artifact typed-route projection failed for {id}: {error}")))?;
+        lowerings.insert(id.clone(), (static_constants, route_arms));
     }
     let program = CompiledProgram {
         compile_mode: crate::compiler::attributes::CompileMode::Debug,
@@ -747,9 +764,11 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
             .map(|(id, module)| {
                 let mut lowering = super::semantic_lowering::ModuleLoweringSemantics::new(id.clone());
                 if id.project == telos_modules::ProjectIdentity::Resolved(package.project) {
-                    lowering.static_constants = lowerings.remove(id).ok_or_else(|| {
-                        crate::error::RuntimeError::Internal(format!("artifact static-constant lowering is missing for package module {id}"))
+                    let (static_constants, route_arms) = lowerings.remove(id).ok_or_else(|| {
+                        crate::error::RuntimeError::Internal(format!("artifact lowering is missing for package module {id}"))
                     })?;
+                    lowering.static_constants = static_constants;
+                    lowering.route_arms = route_arms;
                 }
                 let lowering = Arc::new(lowering);
                 Ok((id.clone(), super::compile::compile_module(id.clone(), module, None, None, lowering)))

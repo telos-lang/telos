@@ -60,6 +60,7 @@ rather than copied into a second fixture ontology.
 | Explicit forwarding does not borrow hidden-target private authority | `language::typed_interception::forward_to_explicit_target_does_not_borrow_hidden_target_private_authority` |
 | interception capability internals are not ordinary reflective members; capabilities survive GC | assertions inside `assert_invocation_membership` |
 | source-free artifact preserves Invocation membership behavior and executable typed-route arm selection | `invocation_membership_survives_source_free_package_loading` |
+| source-free package install admits every certified typed-route arm with its certified lowering before any initializer runs; all ranks of a non-declaration-ordered three-arm chain and of a shared-fixed-slot route stay reachable, and the shared slot still rejects with `TypeError` | `typed_dispatch::artifact::source_free_package_routes_keep_every_certified_arm` |
 | proxy delivers ordinary calls through interception | `proxy_of_delivers_calls_to_the_interceptor` |
 | stacked proxies preserve nested mediation order and unwind order when the promised protocol is pinned at each creation site | `language::typed_interception::proxy_stacking_runs_outer_then_inner_then_unwinds_inner_then_outer` |
 | final non-reserved routes remain mediated | `proxy_of_mediates_final_target_entries` |
@@ -145,7 +146,7 @@ initial tranche and must not be reported as certified:
 - DispatchWorld litmus matrix and persistent-proof publication;
 - complete descriptor-versus-executable authority differential beyond the MethodFamily snapshot checks above;
 - bilateral operator-site result-boundary, independent candidate-`G`, and one-world-across-fallback litmus tests (core orchestration/fallback coverage is certified above);
-- source-denied package loading now covers Invocation membership plus executable broad/narrow typed-route selection in a fresh VM; separate OS-process relocation, generic/rest route artifacts, stable descriptor identity parity, and malformed/negative readmission remain open;
+- source-denied package loading now covers Invocation membership plus executable typed-route selection over every certified arm rank (including shared fixed-slot admission) in a fresh VM, with missing arm lowering rejected before installation; separate OS-process relocation, generic/rest route artifacts, stable descriptor identity parity, and malformed/negative readmission remain open;
 - selected-arm/decision-verdict cache-key completeness remains open; the current receiver/world route-head cache is covered against arm freezing and second-argument omission, but a future arm verdict cache must key/guard every semantically relevant runtime argument plus fixed `G` and world; GC/escape and mediation allocation gates remain open;
 - mutation-kill matrix and performance equivalence.
 

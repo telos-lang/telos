@@ -143,7 +143,7 @@ let directRest = receiver.sum(1, 2, 3)
     assert_eq!(dynamic_rest.as_int(), Some(13), "Dynamic dispatch must share rest fallback resolution");
 }
 
-fn raised_class(error: &telos_core::error::VmDriveError, vm: &telos_core::vm::VM) -> Option<telos_core::heap::ClassId> {
+pub(super) fn raised_class(error: &telos_core::error::VmDriveError, vm: &telos_core::vm::VM) -> Option<telos_core::heap::ClassId> {
     use telos_core::error::{PhError, RuntimeError, VmDriveError};
     use telos_core::modules::registry::ModuleFailure;
 

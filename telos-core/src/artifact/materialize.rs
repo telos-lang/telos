@@ -177,6 +177,12 @@ impl<'a> ExecutableMaterializer<'a> {
     }
 
     fn install(mut self) -> crate::error::VmDriveResult<()> {
+        // Admission is atomic: every certified route arm must resolve to its
+        // certified runtime lowering before any class, method, or initializer
+        // is installed, so a missing lowering never surfaces at first send.
+        for arm in self.executable.route_arms() {
+            self.certified_route_arm_lowering(arm)?;
+        }
         self.install_class_authority()?;
 
         // Every captured module owns a validated initializer, including modules
@@ -788,6 +794,24 @@ impl<'a> ExecutableMaterializer<'a> {
             }
             MethodBodyV1::Closure { .. } => self.materialize_method(recipe)?,
         };
+        let spec = self.certified_route_arm_lowering(arm)?;
+        let expected_slots = u16::try_from(spec.slots.len()).map_err(|_| internal("typed route arm has too many discriminating slots"))?;
+        self.vm.heap.method_mut(method).route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+            rank: spec.rank,
+            arm_count: spec.arm_count,
+            expected_slots,
+            slots: Vec::new(),
+            expected: Some(spec.expected),
+        })));
+        Ok(method)
+    }
+
+    /// The runtime lowering the owner module projected for one certified
+    /// route arm, matched by route entry and canonical rank.
+    fn certified_route_arm_lowering(
+        &self,
+        arm: &super::validate::CertifiedRouteArmRef,
+    ) -> PhResult<crate::modules::semantic_lowering::RouteArmLoweringSpec> {
         let entry = telos_semantic::metadata::stable_identity::from_stable_callable(&arm.entry).map_err(internal)?.entry();
         let module = self
             .vm
@@ -795,8 +819,7 @@ impl<'a> ExecutableMaterializer<'a> {
             .get(entry.module())
             .ok_or_else(|| internal(format!("typed route arm module {} is not materialized", entry.module())))?
             .object;
-        let spec = self
-            .vm
+        self.vm
             .heap
             .module(module)
             .lowering
@@ -808,16 +831,7 @@ impl<'a> ExecutableMaterializer<'a> {
                     .find(|(callable, spec)| callable.entry() == entry && spec.rank == arm.rank)
                     .map(|(_, spec)| spec.clone())
             })
-            .ok_or_else(|| internal(format!("typed route arm {} of {entry:?} has no certified lowering", arm.rank)))?;
-        let expected_slots = u16::try_from(spec.slots.len()).map_err(|_| internal("typed route arm has too many discriminating slots"))?;
-        self.vm.heap.method_mut(method).route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
-            rank: spec.rank,
-            arm_count: spec.arm_count,
-            expected_slots,
-            slots: Vec::new(),
-            expected: Some(spec.expected),
-        })));
-        Ok(method)
+            .ok_or_else(|| internal(format!("typed route arm {} of {entry:?} has no certified lowering", arm.rank)))
     }
 
     fn materialize_method(&mut self, recipe: MethodRecipeV1) -> PhResult<crate::heap::ObjRef> {
