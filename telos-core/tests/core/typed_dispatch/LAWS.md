@@ -21,6 +21,7 @@ does not redefine the language rules; expected semantics remain owned by
 | `TD-TEST-EXACT-REST` | exact/rest closure-matrix obligation + `ARCH-VERIFY-RESOLUTION-PARITY` | n/a | `exact_before_rest_agrees_between_direct_and_dynamic_send` |
 | `TD-TEST-ROUTE-NEGATIVE` | `ARCH-VERIFY-ROUTE-NEGATIVE` | semantic mismatch/frontier coverage | `existing_route_arm_miss_is_type_error_not_message_not_understood` + `absent_dynamic_selector_remains_message_not_understood` |
 | `TD-TEST-FINITE-EXHAUSTIVE` | `ARCH-VERIFY-NO-IMPLEMENTATION-ORACLE`, `ARCH-VERIFY-DETERMINISTIC` | every >=2-arm subset of the 3×3 nominal product lattice is formation-compared to the independent oracle; every admitted set is exhaustively selected over all 9 runtime tuples | semantic differential |
+| `TD-TEST-CONSUMER-PARITY` | `ARCH-VERIFY-RESOLUTION-PARITY` | n/a | direct/Dynamic exact-rest parity + `bound_family_matches_direct_typed_route_selection` + `primitive::message::tests::message_send_to_matches_direct_typed_route_selection` |
 
 The semantic-negative corpus also pins missing-meet admission at `typed-dispatch/negative/route_missing_meet.telos`.
 
@@ -131,7 +132,7 @@ independent generic-`G` fixation across orientations, or one pinned
 The following accepted verification families remain explicit gaps after this
 initial tranche and must not be reported as certified:
 
-- Message/Family/reflection route-selection differential beyond the direct/Dynamic exact-before-rest parity above;
+- reflection argument-bearing route-selection differential remains open; direct/Dynamic, Message `send(to)`, and bound exact-Family activation now have typed-arm parity coverage;
 - checked-site `CallSite`/Arm separation and outer result barrier (proven-site interception has partial coverage above);
 - Proceed escape across a later published world and explicit world-age reselection (repeatability and more-specific arm reselection are covered above);
 - forwarding authority beyond the same-class private-target confused-deputy fixture above;

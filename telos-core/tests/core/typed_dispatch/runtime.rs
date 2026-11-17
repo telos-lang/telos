@@ -269,3 +269,34 @@ receiver.missing(1)
         "an absent selector remains a selector miss rather than a route TypeError"
     );
 }
+
+
+#[test]
+fn bound_family_matches_direct_typed_route_selection() {
+    let result = eval_int(
+        r#"
+base class A {}
+class A1 is A {}
+
+class Router {
+  route(_ x: A) -> Int = 1
+  route(_ x: A1) -> Int = 2
+}
+
+let router = Router()
+let family = &router.route(_)
+let directBase = router.route(A())
+let familyBase = family(A())
+let directNarrow = router.route(A1())
+let familyNarrow = family(A1())
+let result = directBase * 1000 + familyBase * 100 + directNarrow * 10 + familyNarrow
+"#,
+        "result",
+    );
+
+    assert_eq!(
+        result,
+        1122,
+        "bound Family activation must share the same typed-arm selection as ordinary sends"
+    );
+}

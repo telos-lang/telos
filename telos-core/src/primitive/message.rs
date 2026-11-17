@@ -199,3 +199,69 @@ pub fn message_raw_shape_agrees(vm: &mut VM, _receiver: &Value, args: &[Value]) 
     supplied_labels.sort_unstable();
     Ok(Value::bool(expected_labels.iter().copied().eq(supplied_labels.iter().map(String::as_str))))
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modules::compile::{EntrySelection, ProgramCompiler};
+    use std::sync::Arc;
+
+    #[test]
+    fn message_send_to_matches_direct_typed_route_selection() {
+        let source = r#"
+base class A {}
+class A1 is A {}
+
+class Router {
+  route(_ x: A) -> Int = 1
+  route(_ x: A1) -> Int = 2
+}
+
+let router = Router()
+let broad = A()
+let narrow = A1()
+"#;
+
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source)))
+            .expect("Message route-parity fixture must compile");
+        let mut vm = VM::new();
+        vm.run_compiled(&program)
+            .expect("Message route-parity fixture must execute");
+        let module = vm
+            .module_registry
+            .get(&program.entry)
+            .expect("entry module")
+            .object;
+
+        let binding = |vm: &mut VM, name: &str| {
+            let symbol = vm.get_or_intern(name);
+            vm.heap
+                .module(module)
+                .get(symbol)
+                .unwrap_or_else(|| panic!("missing fixture binding {name}"))
+        };
+        let router = binding(&mut vm, "router");
+        let broad = binding(&mut vm, "broad");
+        let narrow = binding(&mut vm, "narrow");
+        let selector = vm.get_or_intern("route(_)");
+
+        for (argument, expected) in [(broad, 1), (narrow, 2)] {
+            let direct = vm
+                .send_dynamic(router, selector, &[argument])
+                .expect("ordinary Dynamic route send");
+            let message = vm
+                .reify_message(selector, &[argument], None)
+                .expect("VM reifies an unparameterized Message");
+            let through_message = message_send_to(&mut vm, &message, &[router])
+                .expect("Message.send(to) route send");
+
+            assert_eq!(direct.as_int(), Some(expected));
+            assert_eq!(
+                through_message.as_int(),
+                direct.as_int(),
+                "Message.send(to) must reuse ordinary dynamic typed-route selection"
+            );
+        }
+    }
+}
