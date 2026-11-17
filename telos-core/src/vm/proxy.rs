@@ -187,6 +187,15 @@ impl VM {
                 generated.native_repr = true;
             }
             for &(selector, target_method) in key.shape.iter() {
+                // A generated stub is a new implementation of the promised
+                // surface entry, but it retains that entry's published
+                // callable contract. Interception must construct the selected
+                // Arm key before activating the stub, and therefore cannot
+                // recover argument/result types from the eventual runtime
+                // value. Keeping the source callable metadata in the VM side
+                // table also makes proxy stacking closed under interception:
+                // a later proxy may treat this stub as its target entry.
+                let source_callable = self.typing_registry.method_semantics.get(target_method);
                 let signature = self.heap.method(target_method).signature.clone();
                 let mut stub = MethodObject::new(signature, MethodKind::ProxyStub, Some(class));
                 stub.visibility = MemberVisibility::Public;
@@ -194,6 +203,16 @@ impl VM {
                 stub.origin = key.access_origin;
                 stub.proxy_stub = Some(Arc::clone(&spec));
                 let stub = self.heap.alloc(Object::Method(Box::new(stub)));
+                if let Some(callable) = source_callable {
+                    self.typing_registry
+                        .method_semantics
+                        .insert_if_consistent(stub, callable)
+                        .map_err(|existing| {
+                            RuntimeError::Internal(format!(
+                                "generated proxy stub {stub:?} has conflicting callable metadata {existing:?}; source entry requires {callable:?}"
+                            ))
+                        })?;
+                }
                 self.install_method_binding(class, selector, stub)?;
             }
             self.finalize_class_base_names(class);
