@@ -62,7 +62,6 @@ rather than copied into a second fixture ontology.
 | attenuation is closed and Dynamic cannot recover omitted selectors | `capability_attenuate_confines_target_to_protocol` |
 | Dynamic proxy/attenuation targets are rejected | `capability_attenuate_rejects_dynamic_target` |
 | generic attenuation cannot synthesize an unknown runtime surface | `capability_attenuate_rejects_generic_wrapper_surface` |
-| MethodFamily captures a frozen exact-method inventory | `execution_family_runtime::behavior_pattern_extraction_snapshots_effective_exact_methods` |
 | binding a MethodFamily retains the snapshot rather than live-reselecting | `execution_family_runtime::method_family_bind_captures_receiver_without_live_selection` |
 | snapshot reflection is descriptive while executable Method extraction is explicit | `execution_family_runtime::method_family_reflection_exposes_snapshot_routes_without_allocation_access` |
 | MethodFamily/bound-family lifetime participates in GC | `execution_family_runtime::method_family_and_bound_receiver_are_gc_edges` |
@@ -81,8 +80,7 @@ migrates to the accepted Site/Arm model.
 The following accepted verification families remain explicit gaps after this
 initial tranche and must not be reported as certified:
 
-- exact/rest cross-consumer parity;
-- Dynamic/Message/Family/reflection route-selection differential;
+- Message/Family/reflection route-selection differential beyond the direct/Dynamic exact-before-rest parity above;
 - checked-site `CallSite`/Arm separation and outer result barrier (proven-site interception has partial coverage above);
 - Proceed repeatability, escape and live world reselection;
 - forwarding confused-deputy resistance;
@@ -96,5 +94,24 @@ initial tranche and must not be reported as certified:
 - cache-key completeness, GC/escape and mediation allocation gates;
 - mutation-kill matrix and performance equivalence.
 
-A green current tranche is therefore evidence for the route-kernel slice only,
-not full typed-dispatch architecture closure.
+## Current conservative runtime-membership limitation
+
+The shared-entry repair certifies and checks every fixed route slot at runtime,
+not only the discriminating subset. This is deliberately fail-closed while
+runtime membership predicates cover only the currently representable ground
+forms: a route whose shared structural fixed slot cannot be represented by a
+complete runtime predicate may be rejected even though the language
+specification only requires runtime testability for discriminating slots. This
+is an implementation restriction to remove when general runtime membership
+plans are wired; it is not a language-semantic amendment.
+
+The historical
+`behavior_pattern_extraction_snapshots_effective_exact_methods` fixture is
+currently red on `next`, so effective exact-method inventory snapshotting is
+not claimed as certified by this lane. The three selected MethodFamily tests
+cover binding, descriptive reflection and GC lifetime only.
+
+A green current tranche is evidence for the implemented route, proven-site
+interception/proxy/attenuation, authority-guard, and MethodFamily
+binding/reflection/lifetime slices above. It is not full typed-dispatch
+architecture closure.

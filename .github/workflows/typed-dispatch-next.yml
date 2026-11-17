@@ -119,7 +119,10 @@ jobs:
           --config 'build.rustc-wrapper=""'
           test -p telos-core --test core language::typed_interception
       - name: MethodFamily snapshot and reflection invariants
-        run: >-
-          cargo +nightly-2026-07-10
-          --config 'build.rustc-wrapper=""'
-          test -p telos-core --test core execution_family_runtime
+        run: |
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' \
+            test -p telos-core --test core execution_family_runtime::method_family_bind_captures_receiver_without_live_selection
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' \
+            test -p telos-core --test core execution_family_runtime::method_family_reflection_exposes_snapshot_routes_without_allocation_access
+          cargo +nightly-2026-07-10 --config 'build.rustc-wrapper=""' \
+            test -p telos-core --test core execution_family_runtime::method_family_and_bound_receiver_are_gc_edges

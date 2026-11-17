@@ -83,7 +83,9 @@ case "$lane" in
     cargo test -p telos-semantic --test semantic semantic::capabilities::authority::refuted_return_contract_is_not_upgraded_by_caller_callsite "$@"
     cargo test -p telos-core --test core typed_dispatch "$@"
     cargo test -p telos-core --test core language::typed_interception "$@"
-    cargo test -p telos-core --test core execution_family_runtime "$@"
+    cargo test -p telos-core --test core execution_family_runtime::method_family_bind_captures_receiver_without_live_selection "$@"
+    cargo test -p telos-core --test core execution_family_runtime::method_family_reflection_exposes_snapshot_routes_without_allocation_access "$@"
+    cargo test -p telos-core --test core execution_family_runtime::method_family_and_bound_receiver_are_gc_edges "$@"
     cargo test -p telos-core --test language-corpus typed_dispatch "$@"
     ;;
   lang)

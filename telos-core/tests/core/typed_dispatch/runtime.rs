@@ -105,7 +105,7 @@ fn exact_before_rest_agrees_between_direct_and_dynamic_send() {
     let (mut vm, module) = crate::vm_support::run_inline(
         r#"
 class Receiver {
-  sum(*args: PositionalPack<Dynamic>) -> Int = 10 + args.size
+  sum(*args: Dynamic) -> Int = 10 + args.size
   sum(_ left: Int, _ right: Int) -> Int = 99
 }
 
@@ -183,8 +183,13 @@ fn execute_error(source: &str) -> (telos_core::vm::VM, telos_core::error::VmDriv
 
 #[test]
 fn shared_nondiscriminating_slot_rejects_before_arm_activation() {
-    let (vm, error) = execute_error(
-        r#"
+    let mut interpreter = Interpreter::new();
+    let main = interpreter.vm.create_module("shared_route_miss", "<typed-dispatch-test>");
+    interpreter
+        .vm
+        .interpret_source(
+            main,
+            r#"
 base class A {}
 class A1 is A {}
 base class B {}
@@ -195,14 +200,25 @@ class Router {
   route(_ x: A1, _ y: B1) -> Int = 2
 }
 
-let x: Dynamic = A()
-Router().route(x, B())
+let router = Router()
+let x = A()
+let y = B()
 "#,
-    );
+        )
+        .expect("shared-slot route fixture must install");
 
-    let class = raised_class(&error, &vm).expect("route mismatch must raise a guest error");
+    let router = interpreter.vm.heap.module(main).get(interpreter.vm.interner.intern("router")).expect("router binding");
+    let x = interpreter.vm.heap.module(main).get(interpreter.vm.interner.intern("x")).expect("x binding");
+    let y = interpreter.vm.heap.module(main).get(interpreter.vm.interner.intern("y")).expect("y binding");
+    let selector = interpreter.vm.get_or_intern("route(_,_)");
+    let error = interpreter
+        .vm
+        .send_dynamic(router, selector, &[x, y])
+        .expect_err("shared fixed slot mismatch must reject dynamically");
+
+    let class = raised_class(&error, &interpreter.vm).expect("route mismatch must raise a guest error");
     assert_eq!(
-        vm.heap.class(class).name,
+        interpreter.vm.heap.class(class).name,
         "TypeError",
         "a shared fixed route slot remains part of the entry contract"
     );
@@ -210,8 +226,13 @@ Router().route(x, B())
 
 #[test]
 fn existing_route_arm_miss_is_type_error_not_message_not_understood() {
-    let (vm, error) = execute_error(
-        r#"
+    let mut interpreter = Interpreter::new();
+    let main = interpreter.vm.create_module("route_arm_miss", "<typed-dispatch-test>");
+    interpreter
+        .vm
+        .interpret_source(
+            main,
+            r#"
 base class A {}
 base class B {}
 class C {}
@@ -221,14 +242,23 @@ class Router {
   route(_ x: B) -> Int = 2
 }
 
-let value: Dynamic = C()
-Router().route(value)
+let router = Router()
+let value = C()
 "#,
-    );
+        )
+        .expect("route-miss fixture must install");
 
-    let class = raised_class(&error, &vm).expect("route mismatch must raise a guest error");
+    let router = interpreter.vm.heap.module(main).get(interpreter.vm.interner.intern("router")).expect("router binding");
+    let value = interpreter.vm.heap.module(main).get(interpreter.vm.interner.intern("value")).expect("value binding");
+    let selector = interpreter.vm.get_or_intern("route(_)");
+    let error = interpreter
+        .vm
+        .send_dynamic(router, selector, &[value])
+        .expect_err("existing route with no admitting arm must reject dynamically");
+
+    let class = raised_class(&error, &interpreter.vm).expect("route mismatch must raise a guest error");
     assert_eq!(
-        vm.heap.class(class).name,
+        interpreter.vm.heap.class(class).name,
         "TypeError",
         "an existing selector with no admitting arm must fail at the route boundary"
     );
