@@ -42,8 +42,8 @@ use crate::types::relation::{self, TypeHierarchy};
 use crate::types::store::{TypeData, TypeStore};
 
 /// Upper bound on argument atoms examined by one coverage proof. Exceeding it
-/// fails predictably instead of exploding (TD-COVER-LIMIT).
-pub const ROUTE_COVERAGE_ATOM_LIMIT: usize = 1024;
+/// fails predictably instead of exploding (TD-COVER-LIMIT, ROUTE-SPLIT-LIMIT).
+pub const ROUTE_COVERAGE_ATOM_LIMIT: usize = 64;
 
 /// Upper bound on arms admitted into one declared route set (TD-REL-BUDGET).
 pub const ROUTE_ARM_LIMIT: usize = 256;
