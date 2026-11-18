@@ -1,0 +1,14 @@
+# base coq gate 2026-11-18T03:54:41Z; HEAD f81ecd894245f5af68d102e7efafc2023562261e + dirty tree; cmd: formal/gate.sh (FirstResults large-number warnings elided)
+The Coq Proof Assistant, version 8.20.1
+compiled with OCaml 5.2.1
+== FiniteDispatchCore
+== ExactCallEncoding
+== BehaviorWorldSeed
+== SemanticProjection
+== MixedWorldMachineOutline
+== FirstResults
+== RegionRouteCore
+== RegionMachine
+GATE OK: 8/8 compile
+AUDIT OK: 217/217 closed under the global context
+exit=0

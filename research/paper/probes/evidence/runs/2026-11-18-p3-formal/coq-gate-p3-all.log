@@ -1,0 +1,21 @@
+# p3 coq gate (all) 2026-11-18T03:54:37Z; HEAD f81ecd894245f5af68d102e7efafc2023562261e + dirty tree; cmd: formal/gate-p3.sh all
+The Coq Proof Assistant, version 8.20.1
+== FiniteDispatchCore
+== TypedInterceptionSeed
+== TypedInterceptionNegative
+== TypedInterceptionCharacterization
+== TypedInterceptionRekey
+== TypedInterceptionMachine
+== TypedInterceptionFiniteBridge
+== TypedInterceptionFiniteMachineBridge
+== TypedInterceptionFiniteExtensions
+== TypedInterceptionResultRepresentation
+== TypedInterceptionFiniteStack
+== ExactCallEncoding
+== BehaviorWorldSeed
+== TypedInterceptionTransformedStack
+== TypedInterceptionLiveProceed
+== TypedInterceptionAuthority
+P3 GATE OK (all): 16/16 compile
+AUDIT OK: 172/172 closed under the global context across 14 libraries
+exit=0
