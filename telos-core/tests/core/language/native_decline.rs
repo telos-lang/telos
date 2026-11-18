@@ -210,7 +210,10 @@ let result = Receiver().f(Opaque.pass(Wrong()), Opaque.pass(A()))
 "#,
         "result",
     ).err().expect("a Dynamic value outside the shared slot contract must fail");
-    assert!(error.contains("type") || error.contains("Type"), "unexpected error: {error}");
+    assert!(
+        error.contains("expected Shared, got Wrong at f(_,_) slot 0"),
+        "a shared fixed slot must reject with the structured route mismatch: {error}"
+    );
 }
 
 /// Bitwise native refusal through bilateral lowering with no reflected
@@ -436,7 +439,7 @@ class Key { hash -> Int { unreachable() } }
 let watch = Watch()
 let map = Map<Dynamic, Dynamic>()
 System.schedule(|| { watch.mark(1) })
-|| { || { map.at(Key(), put: 1) }.ensure || { watch.mark(2) } }.on(Error) |_| { watch.mark(3) }
+|| { || { map.setting(1, for: Key()) }.ensure || { watch.mark(2) } }.on(Error) |_| { watch.mark(3) }
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile nested fatal probe");
     let entry_id = program.initialization_order.last().unwrap().clone();

@@ -335,3 +335,38 @@ let result = caller.run(router, A(), B()) * 1000 + caller.run(router, A(), B1())
         "a warmed route-head inline cache must reselect the arm from every current argument, including the second slot"
     );
 }
+
+#[test]
+fn shared_foreign_fixed_slot_links_its_runtime_predicate_class() {
+    let source_prefix = r#"
+class A {}
+class B {}
+
+class Router {
+  route(_ n: Int, _ v: A) -> Int = n * 10 + 1
+  route(_ n: Int, _ v: B) -> Int = n * 10 + 2
+}
+
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let router = Router()
+"#;
+    let result = eval_int(
+        &format!("{source_prefix}let result = router.route(3, Opaque.pass(B())) * 100 + router.route(Opaque.pass(4), Opaque.pass(A()))\n"),
+        "result",
+    );
+    assert_eq!(
+        result,
+        3241,
+        "a shared fixed slot typed by a foreign Universe class must link its predicate class and admit matching values"
+    );
+
+    let (vm, error) = execute_error(&format!(
+        "{source_prefix}let result = router.route(Opaque.pass(B()), Opaque.pass(A()))\n"
+    ));
+    let class = raised_class(&error, &vm).expect("shared foreign slot mismatch must raise a guest error");
+    assert_eq!(
+        vm.heap.class(class).name,
+        "TypeError",
+        "a shared foreign-class fixed slot remains part of the route entry contract"
+    );
+}

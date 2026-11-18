@@ -736,8 +736,12 @@ fn route_predicate_read_requirements(snapshot: &telos_semantic::SemanticSnapshot
     let mut requirements = Vec::new();
     for route in &routes {
         for arm in route.arms.iter() {
-            for &slot in route.discriminating_slots.iter() {
-                let Some(RouteSlotPredicate::NominalAncestry { first, rest }) = arm.predicates.get(usize::from(slot)) else {
+            // Admission tests every runtime-tested slot (shared fixed slots
+            // included), so the link must read the predicate classes of the
+            // same `expected_slots` set that lowering emits, not only the
+            // discriminating subset.
+            for expected_slot in route.expected_slots.iter() {
+                let Some(RouteSlotPredicate::NominalAncestry { first, rest }) = arm.predicates.get(usize::from(expected_slot.slot)) else {
                     continue;
                 };
                 for class in std::iter::once(first).chain(rest.iter()) {
