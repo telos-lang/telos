@@ -5,6 +5,7 @@
 //! - [`ArgumentError`], [`KeyError`], [`IndexError`], [`SliceError`], [`DuplicateKeyError`]
 //! - Contract verification errors ([`PreconditionError`], [`PostconditionError`], [`InvariantError`])
 //! - Structured bottom-intrinsic errors ([`Unimplemented`]; [`Unsupported`] lives in `universe.feature.unsupported`)
+//! - Structured runtime type-check failures ([`TypeError`], [`TypeCheckSite`])
 //! - Execution tracing ([`Tracer`])
 
 expose .error
@@ -13,6 +14,7 @@ expose .iteration
 expose .indexing
 expose .contracts
 expose .unimplemented
+expose .type_error
 expose .tracer
 
 from .argument import ArgumentError, KeyError, IndexError, SliceError, DuplicateKeyError, BijectionConflictError, InvalidIntervalError, RangeOverlapError

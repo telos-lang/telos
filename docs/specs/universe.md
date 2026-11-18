@@ -80,6 +80,7 @@ The obsolete source package at `telos-core/core/universe/` has been retired and 
 | `CompletionSource` | `universe.concurrency.completion_source::CompletionSource` | `universe.concurrency.completion_source::CompletionSource` | Reached |
 | `Backoff` | `universe.concurrency.backoff::Backoff` | `universe.concurrency.backoff::Backoff` | Reached |
 | `Tracer` | `universe.diagnostic.tracer::Tracer` | `universe.diagnostic.tracer::Tracer` | Reached |
+| `TypeError`, `TypeCheckSite` | `universe.diagnostic.type_error::TypeError`, `universe.diagnostic.type_error::TypeCheckSite` | `universe.diagnostic.type_error::TypeError`, `universe.diagnostic.type_error::TypeCheckSite` | Reached; exposed so guest code can catch route and boundary type failures |
 | `OffBehavior` | `universe.features.off_behavior::OffBehavior` | `universe.features.off_behavior::OffBehavior` | Reached |
 | `Iterator` | `universe.iteration::Iterator` | `universe.iteration::Iterator` | Reached |
 | `Iterable` | `universe.iteration::Iterable` | `universe.iteration::Iterable` | Reached |
