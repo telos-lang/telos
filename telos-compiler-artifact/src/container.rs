@@ -212,6 +212,7 @@ impl<'a> TeloscContainerView<'a> {
                         || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V16
                         || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V17
                         || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V18
+                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V19
                 }
                 SectionKind::QueryImage => {
                     schema_version == crate::query::QUERY_IMAGE_SCHEMA_V4 || schema_version == crate::query::QUERY_IMAGE_SCHEMA_V5

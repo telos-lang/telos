@@ -83,7 +83,7 @@ macro_rules! operational_op_v1 {
                     $(
                         $tag => Ok(Self::$variant $( { $($field: <$ty>::read(input)?),* } )?),
                     )*
-                    24 if matches!(input.semantic_world_schema, Some(super::world::SEMANTIC_WORLD_SCHEMA_V10 | super::world::SEMANTIC_WORLD_SCHEMA_V11 | super::world::SEMANTIC_WORLD_SCHEMA_V12 | super::world::SEMANTIC_WORLD_SCHEMA_V13 | super::world::SEMANTIC_WORLD_SCHEMA_V14 | super::world::SEMANTIC_WORLD_SCHEMA_V15 | super::world::SEMANTIC_WORLD_SCHEMA_V16 | super::world::SEMANTIC_WORLD_SCHEMA_V17 | super::world::SEMANTIC_WORLD_SCHEMA_V18)) => Ok(Self::ProofPredicate {
+                    24 if matches!(input.semantic_world_schema, Some(super::world::SEMANTIC_WORLD_SCHEMA_V10 | super::world::SEMANTIC_WORLD_SCHEMA_V11 | super::world::SEMANTIC_WORLD_SCHEMA_V12 | super::world::SEMANTIC_WORLD_SCHEMA_V13 | super::world::SEMANTIC_WORLD_SCHEMA_V14 | super::world::SEMANTIC_WORLD_SCHEMA_V15 | super::world::SEMANTIC_WORLD_SCHEMA_V16 | super::world::SEMANTIC_WORLD_SCHEMA_V17 | super::world::SEMANTIC_WORLD_SCHEMA_V18 | super::world::SEMANTIC_WORLD_SCHEMA_V19)) => Ok(Self::ProofPredicate {
                         goal: ProofPredicateGoalV1::read(input)?,
                         result_type: ArtifactTypeId::read(input)?,
                     }),

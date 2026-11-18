@@ -1453,6 +1453,7 @@ fn explicit_dynamic_call_argument_round_trips_without_a_type_node() {
         index: 0,
         name: "T".into(),
         kind: ArtifactKindId(0),
+        value_classifier: None,
         variance: VarianceV1::Invariant,
         mode: ParameterModeV1::Single,
     }];
@@ -1513,6 +1514,7 @@ fn call_specialization_rejects_unowned_ordinals_duplicate_bindings_and_wrong_dyn
         index: 0,
         name: "T".into(),
         kind: ArtifactKindId(0),
+        value_classifier: None,
         variance: VarianceV1::Invariant,
         mode: ParameterModeV1::Single,
     }];
@@ -1559,6 +1561,7 @@ fn call_specialization_rejects_unowned_ordinals_duplicate_bindings_and_wrong_dyn
         index: 0,
         name: "R".into(),
         kind: ArtifactKindId(0),
+        value_classifier: None,
         variance: VarianceV1::Invariant,
         mode: ParameterModeV1::Single,
     }];
@@ -2294,7 +2297,7 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
 
 #[test]
 fn typed_native_arm_round_trips_in_v17_semantic_world() {
-    use telos_compiler_artifact::semantic::world::{ImplementationKindV1, NativeSurfaceIdV2, SEMANTIC_WORLD_SCHEMA_V18};
+    use telos_compiler_artifact::semantic::world::{ImplementationKindV1, NativeSurfaceIdV2, SEMANTIC_WORLD_SCHEMA_V19};
 
     let mut current = current_world(world(CallableAnalysisStatusV1::Complete));
     current.callable_analyses.clear();
@@ -2309,7 +2312,7 @@ fn typed_native_arm_round_trips_in_v17_semantic_world() {
     });
     current.callable_signatures = vec![signature];
     let encoded = current.encode().expect("typed native signature encodes");
-    assert_eq!(&encoded[..4], &SEMANTIC_WORLD_SCHEMA_V18.to_le_bytes());
+    assert_eq!(&encoded[..4], &SEMANTIC_WORLD_SCHEMA_V19.to_le_bytes());
     let restored = SemanticWorldV4::decode(&encoded, &Default::default()).expect("typed native signature decodes");
     assert_eq!(restored.callable_signatures[0].native_id, current.callable_signatures[0].native_id);
 

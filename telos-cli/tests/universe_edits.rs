@@ -154,6 +154,13 @@ fn artifact_diagnostics(label: &str, built: &Built) -> String {
 }
 
 /// Builds `root` incrementally and cold, requiring identical bytes.
+/// Whether the test binary was built to read the live Universe tree; `--version`
+/// reports this as `Universe: live`.
+fn binary_reads_live_universe() -> bool {
+    let version = Command::new(env!("CARGO_BIN_EXE_telos")).arg("--version").output().expect("run telos");
+    String::from_utf8_lossy(&version.stdout).to_ascii_lowercase().contains("universe: live")
+}
+
 fn step(root: &Path, work: &Path, label: &str) -> Built {
     let warm = build(root, work, "incremental", false);
     let cold = build(root, work, &format!("cold-{label}"), true);
@@ -179,8 +186,7 @@ fn step(root: &Path, work: &Path, label: &str) -> Built {
 #[test]
 #[ignore = "builds the Universe cold and incrementally at every step; takes tens of minutes"]
 fn universe_edit_matrix_matches_cold_builds() {
-    let version = Command::new(env!("CARGO_BIN_EXE_telos")).arg("--version").output().expect("run telos");
-    if !String::from_utf8_lossy(&version.stdout).contains("universe: live") {
+    if !binary_reads_live_universe() {
         eprintln!("skipped: telos was not built with TELOS_UNIVERSE_SOURCE=live");
         return;
     }
@@ -237,4 +243,36 @@ fn universe_edit_matrix_matches_cold_builds() {
     edit(&root, REDUCTION, |text| replace_once(text, SUM_MESSAGE_EDITED, SUM_MESSAGE));
     let reverted = step(&root, work, "revert");
     assert!(reverted.bytes == base_bytes, "reverting every edit must reproduce the base artifact");
+}
+
+/// Diagnostic package manifest and the expose line the regression toggles.
+const DIAGNOSTIC_PACKAGE: &str = "diagnostic/.telos";
+const TYPE_ERROR_EXPOSE: &str = "expose .type_error\n";
+
+/// Regression: a manifest-only edit (exposing an existing module) resumed the
+/// prior generation with binders whose value classifiers the artifact had
+/// dropped. Recomputed generic headers (`Responds<Sel: Selector>`) then minted
+/// replacement binders while retained products kept the originals, and the
+/// candidate failed referential validation with `OwnerMismatch`.
+#[test]
+#[ignore = "builds the Universe three times; takes several minutes"]
+fn manifest_only_expose_edit_matches_cold_build() {
+    if !binary_reads_live_universe() {
+        eprintln!("skipped: telos was not built with TELOS_UNIVERSE_SOURCE=live");
+        return;
+    }
+    let scratch = tempfile::tempdir().expect("scratch");
+    let root = scratch.path().join("src");
+    copy_tree(&checkout_universe_root(), &root);
+    let work = scratch.path();
+
+    edit(&root, DIAGNOSTIC_PACKAGE, |text| replace_once(text, TYPE_ERROR_EXPOSE, ""));
+    let base = build(&root, work, "incremental", false);
+    assert!(base.disposition().starts_with("universe: Cold"), "first build is cold: {}", base.disposition());
+
+    edit(&root, DIAGNOSTIC_PACKAGE, |text| {
+        replace_once(text, "expose .unimplemented\n", &format!("expose .unimplemented\n{TYPE_ERROR_EXPOSE}"))
+    });
+    let exposed = step(&root, work, "expose");
+    assert!(exposed.disposition().starts_with("universe: Incremental"), "{}", exposed.disposition());
 }

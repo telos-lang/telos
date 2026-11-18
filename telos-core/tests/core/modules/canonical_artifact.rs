@@ -1638,7 +1638,7 @@ fn foreign_native_catalog_fingerprint_is_rejected_before_section_materialization
         // the header's native catalog can be what rejects the artifact.
         let schema = match kind {
             SectionKind::ModuleWorld => telos_compiler_artifact::module_world_v5::MODULE_WORLD_SCHEMA_V5,
-            SectionKind::SemanticWorld => telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V18,
+            SectionKind::SemanticWorld => telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V19,
             SectionKind::QueryImage => telos_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4,
             _ => telos_compiler_artifact::metadata::METADATA_SECTION_SCHEMA_V1,
         };
@@ -1804,7 +1804,7 @@ fn loader_rejects_rehashed_incompatible_header_fields() {
         ] {
             let schema = match kind {
                 SectionKind::ModuleWorld => telos_compiler_artifact::module_world::MODULE_WORLD_SCHEMA_V3,
-                SectionKind::SemanticWorld => telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V18,
+                SectionKind::SemanticWorld => telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V19,
                 SectionKind::QueryImage => telos_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4,
                 SectionKind::Metadata => telos_compiler_artifact::metadata::METADATA_SECTION_SCHEMA_V1,
                 _ => unreachable!("only required canonical sections are re-emitted"),

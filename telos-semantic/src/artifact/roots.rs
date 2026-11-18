@@ -1399,7 +1399,13 @@ pub fn register_semantic_world_roots_scoped(
         }
         for side in [crate::identity::DispatchSide::Instance, crate::identity::DispatchSide::Class] {
             let members = surface.surface(side);
-            for knowledge in members.callables.values().chain(members.fields.values()) {
+            // Root ordinals follow key order: the source maps are hashed, and a type
+            // first reached here takes its artifact id from the ordinal sequence.
+            let mut callables = members.callables.iter().collect::<Vec<_>>();
+            callables.sort_by(|left, right| left.0.cmp(right.0));
+            let mut fields = members.fields.iter().collect::<Vec<_>>();
+            fields.sort_by(|left, right| left.0.cmp(right.0));
+            for knowledge in callables.into_iter().map(|(_, knowledge)| knowledge).chain(fields.into_iter().map(|(_, knowledge)| knowledge)) {
                 r.knowledge(knowledge)?;
             }
         }

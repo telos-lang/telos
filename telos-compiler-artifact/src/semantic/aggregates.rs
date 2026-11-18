@@ -112,6 +112,7 @@ impl Wire for DeclarationShellV2 {
                         | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V16
                         | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V17
                         | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V18
+                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V19
                 )
             ) {
                 Option::<ArtifactTypeId>::read(input)?

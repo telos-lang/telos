@@ -952,6 +952,16 @@ impl TypeStore {
         if kind == KindId::TYPE { Ok(ProperTypeId(id)) } else { Err(kind) }
     }
 
+    /// Interns a type parameter binder for `(owner, index)`.
+    ///
+    /// The binder with identical semantics (name, kind, value classifier,
+    /// variance and mode) is returned when one exists, so interning is a
+    /// function of the binder's meaning. A different meaning selects a new
+    /// binder while earlier ones stay immutable history; returning to a meaning
+    /// that history already holds reselects that binder instead of minting a
+    /// duplicate. Resumed sessions depend on this: bootstrap re-derives binders
+    /// over a prior arena, and retained query products keep their original
+    /// parameter ids, so the final meaning must resolve to the same id.
     pub fn intern_type_parameter(&mut self, data: TypeParameterData) -> TypeParameterId {
         let key = (data.owner.clone(), data.index);
         if let TypeParameterOwner::Declaration(ref decl) = data.owner {
@@ -959,22 +969,26 @@ impl TypeStore {
             self.record_post_fork_mutation(TypeStoreMutationCategory::Parameter);
         }
 
-        if let Some(id) = self.find_type_parameter_id(&data.owner, data.index) {
-            let existing = self.type_parameter(id);
-            let same_semantics = existing.name == data.name
-                && existing.kind == data.kind
-                && existing.value_classifier == data.value_classifier
-                && existing.variance == data.variance
-                && existing.mode == data.mode;
-
-            if same_semantics {
-                let frozen_len = self.frozen.as_ref().map_or(0, |f| f.type_parameters.len());
-                if id.index() >= frozen_len {
-                    self.type_parameters[id.index() - frozen_len].source = data.source;
-                    self.record_post_fork_mutation(TypeStoreMutationCategory::Parameter);
-                }
-                return id;
+        let current = self.find_type_parameter_id(&data.owner, data.index);
+        let selected = current
+            .filter(|&id| same_parameter_semantics(self.type_parameter(id), &data))
+            .or_else(|| {
+                (0..self.parameter_count() as u32).map(TypeParameterId).find(|&id| {
+                    let existing = self.type_parameter(id);
+                    existing.owner == data.owner && existing.index == data.index && same_parameter_semantics(existing, &data)
+                })
+            });
+        if let Some(id) = selected {
+            let frozen_len = self.frozen.as_ref().map_or(0, |f| f.type_parameters.len());
+            if id.index() >= frozen_len {
+                self.type_parameters[id.index() - frozen_len].source = data.source;
+                self.record_post_fork_mutation(TypeStoreMutationCategory::Parameter);
             }
+            if current != Some(id) {
+                self.parameter_to_id.insert(key, id);
+                self.record_post_fork_mutation(TypeStoreMutationCategory::Parameter);
+            }
+            return id;
         }
 
         let frozen_len = self.frozen.as_ref().map_or(0, |f| f.type_parameters.len());
@@ -3664,6 +3678,16 @@ pub enum ExactCaseTypeError {
     WrongOwner { expected: DeclarationId, got: DeclarationId },
 }
 
+/// Whether two binders for the same `(owner, index)` slot mean the same thing.
+/// Provenance (`source`) is deliberately excluded.
+fn same_parameter_semantics(existing: &TypeParameterData, candidate: &TypeParameterData) -> bool {
+    existing.name == candidate.name
+        && existing.kind == candidate.kind
+        && existing.value_classifier == candidate.value_classifier
+        && existing.variance == candidate.variance
+        && existing.mode == candidate.mode
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3675,6 +3699,34 @@ mod tests {
     fn test_decl(name: &str) -> DeclarationId {
         let module = ModuleId::universe_root();
         DeclarationId::new(module, name.into())
+    }
+
+    #[test]
+    fn reinterning_a_historical_parameter_meaning_reselects_its_binder() {
+        let owner = TypeParameterOwner::Declaration(test_decl("ReselectedOwner"));
+        let invariant = || TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE);
+        let covariant = || {
+            let mut data = invariant();
+            data.variance = Variance::Covariant;
+            data
+        };
+
+        let mut committed = TypeStore::new();
+        let original = committed.intern_type_parameter(covariant());
+
+        // A resumed arena first re-derives the bootstrap meaning, then the
+        // elaborated one. The final meaning must land on the original binder,
+        // which retained query products still reference.
+        let mut resumed = committed.fork_from_baseline();
+        let bootstrap = resumed.intern_type_parameter(invariant());
+        assert_ne!(bootstrap, original, "a different meaning selects a new binder");
+        assert_eq!(resumed.find_type_parameter_id(&owner, 0), Some(bootstrap));
+        let elaborated = resumed.intern_type_parameter(covariant());
+        assert_eq!(elaborated, original, "the original meaning reselects the original binder");
+        assert_eq!(resumed.find_type_parameter_id(&owner, 0), Some(original));
+        assert_eq!(resumed.type_parameters_for_owner(&owner), vec![original]);
+        assert_eq!(resumed.intern_type_parameter(invariant()), bootstrap, "overlay history is reselected too");
+        assert_eq!(resumed.parameter_count(), committed.parameter_count() + 1, "no duplicate binders are minted");
     }
 
     #[test]

@@ -572,6 +572,12 @@ impl SurfaceDispatchResolver {
         let Some(signature) = member_surface.callable_signatures.get_mut(&callable.selector) else {
             return false;
         };
+        // The selector row belongs to the primary callable. A typed-route row
+        // publishes the union of every arm's result; letting one arm replace it
+        // would make the published row depend on which arm reported last.
+        if !callable.local.is_primary() || signature.route.is_some() {
+            return false;
+        }
         if signature.return_type == return_type {
             return false;
         }
@@ -720,6 +726,46 @@ pub(crate) enum FrozenDispatchImportError {
 #[cfg(test)]
 mod parent_tests {
     use super::*;
+
+    #[test]
+    fn arm_return_updates_leave_selector_rows_they_do_not_own_unchanged() {
+        use crate::identity::CallableLocalId;
+        use crate::types::evidence::EvidenceOrigin;
+
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Routed".into());
+        let selector = Selector::method("pick", [telos_common::selector::SelectorSlot::Label("from".into())]).unwrap();
+        let primary = CallableId::new(owner.clone(), selector.clone(), DispatchSide::Instance);
+        let union = TypeKnowledge::assumed(TypeId(40), EvidenceOrigin::CallableSignature);
+        let arm_return = TypeKnowledge::assumed(TypeId(41), EvidenceOrigin::CallableSignature);
+
+        let mut row = CallableSignature::new(selector.clone(), vec![], union.clone());
+        row.route = Some(Arc::new(crate::routes::DeclaredRouteSet {
+            entry: primary.entry(),
+            binder: crate::routes::RouteBinder { arity: 0 },
+            arms: Box::new([]),
+            discriminating_slots: Box::new([]),
+            expected_slots: Box::new([]),
+        }));
+        let mut surface = DeclarationSurface::new(Some(owner.clone()));
+        surface.add_callable(DispatchSide::Instance, row);
+        let mut dispatch = SurfaceDispatchResolver::new();
+        dispatch.register_surface(owner.clone(), surface);
+
+        // Neither the primary arm nor a sibling arm may replace the route-entry union.
+        assert!(!dispatch.update_callable_return_type(&primary, arm_return.clone()));
+        assert!(!dispatch.update_callable_return_type(&primary.with_local(CallableLocalId(2)), arm_return.clone()));
+        let published = dispatch.get_surface(&owner).unwrap().get_callable(DispatchSide::Instance, &selector).unwrap();
+        assert_eq!(published.return_type, union);
+
+        // A plain row still follows its primary callable, but not a sibling contribution.
+        let mut plain = DeclarationSurface::new(Some(owner.clone()));
+        plain.add_callable(DispatchSide::Instance, CallableSignature::new(selector.clone(), vec![], union.clone()));
+        dispatch.register_surface(owner.clone(), plain);
+        assert!(!dispatch.update_callable_return_type(&primary.with_local(CallableLocalId(1)), arm_return.clone()));
+        assert!(dispatch.update_callable_return_type(&primary, arm_return.clone()));
+        let published = dispatch.get_surface(&owner).unwrap().get_callable(DispatchSide::Instance, &selector).unwrap();
+        assert_eq!(published.return_type, arm_return);
+    }
 
     #[test]
     fn dispatch_overlay_resolves_parent_members_and_removes_only_local_registrations() {
