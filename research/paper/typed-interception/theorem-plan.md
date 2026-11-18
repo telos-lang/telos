@@ -58,6 +58,12 @@ When `SiteResult = join Ri` in the modeled fragment, this specializes to `F(join
 
 Avoid claiming general lattice-homomorphism results beyond the route-derived finite join family.
 
+Mechanized in `probes/formal/TypedInterceptionCharacterization.v` (section `JoinBoundary`): `site_only_safe_iff_preserves_join` is the exact-join equivalence; `site_only_safe_at_upper_bound_forces_join` is the one-directional upper-bound result (a safe site-only rule at any caller upper bound forces join preservation and `F(SiteResult) ~ join F(Ri)`); `join_failure_defeats_every_site_only_rule` is its contrapositive. TI-N1 is `DualInstance.dual_site_only_unsound` with `F = Dual<+T>` (`T * T`): both route families admitted, the mixed pair derived from `F`. Note: a family that also contains an arm whose result is the join itself (e.g. a broad `build(Node) -> ExprOut | StmtOut` arm) puts `F(join)` inside the armwise envelope, so the witness needs the join to be unreachable as a single arm result.
+
+### TI-N3 — index precision (what "must be indexed by the Arm" means)
+
+The title's "must" is not literal Arm identity. Mechanized (`IndexPrecision`, `ArmIndexCanonical`): for any fully static index `I` over runtime arms with authority `B(I(a))`, branch soundness `B(I(a)) <: F(R_a)` plus full branch authority `F(R_a) <: B(I(a))` force `I(a) = I(b) -> F(R_a) ~ F(R_b)`. Arm identity with `B = F o R` meets both; a constant (site-only) index meets both only when every mapped branch result is equivalent. Designs outside the hypotheses are named, not refuted: join-preserving `F` only, dynamic result checks, a common lower bound (drops full authority), or an existential witness carrying the selected result (an index by another name).
+
 ## 4. Dual-index lemmas
 
 ### TI-P1 — construction/alignment

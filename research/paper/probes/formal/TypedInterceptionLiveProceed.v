@@ -1,7 +1,8 @@
 (**
   Escaped Proceed composed with the behavior-world publication registry.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
+  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
 
   This file does not assume that an escaped Proceed keeps using the world in
   which its Invocation was created. It retains the selected source Arm as a
@@ -13,14 +14,15 @@
   publication machinery. It must not be promoted ahead of the P1 dependency.
 *)
 
-From Coq Require Import List.
+From Coq Require Import List Bool.
 Import ListNotations.
 
 Require Import FiniteDispatchCore.
 Require Import BehaviorWorldSeed.
+Require Import ExactCallEncoding.
 Require Import TypedInterceptionFiniteBridge.
 
-Import TypedInterceptionFiniteBridge.
+Import TypedInterceptionFiniteBridge.TypedInterceptionFiniteBridge.
 
 Record ProceedArmCertificate
     (source_world : SemanticWorld)
@@ -146,12 +148,15 @@ Proof.
       st candidate next Hpublish)
     as Hregistry.
   unfold RegistrySatisfied in Hregistry.
-  eapply Hregistry.
-  - rewrite
-      (publish_success_preserves_loaded_code
-        st candidate next Hpublish).
-    exact Hregistration.
-  - exact Hdependency.
+  apply
+    (Hregistry
+      registration
+      ltac:(rewrite
+              (publish_success_preserves_loaded_code
+                st candidate next Hpublish);
+            exact Hregistration)
+      (CallDependency (proceed_call_cert contract))
+      Hdependency).
 Qed.
 
 Lemma escaped_proceed_exact_call_is_certified :
@@ -228,7 +233,7 @@ Proof.
       Hregistration Hdependency Hpublish)
     as Hsatisfied.
   unfold CallSatisfied in Hsatisfied.
-  specialize Hsatisfied exact Hexact.
+  specialize (Hsatisfied exact Hexact).
   destruct Hsatisfied as
     [target
       [Hresolve

@@ -1,7 +1,12 @@
 (**
   Concrete negative witness and positive boundary control for P3.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
+  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
+
+  Superseded as the TI-N1 witness by TypedInterceptionCharacterization.v
+  (DualInstance), where the mixed value is derived from a monotone F rather
+  than listed in the mapped site region by hand. Kept as a minimal control.
 
   The purpose of this file is to make TI-N1 concrete without relying on the
   production implementation.  The transform used here is monotone over the

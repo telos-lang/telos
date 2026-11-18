@@ -1,7 +1,8 @@
 (**
   Armwise result-surface construction for typed interception.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
+  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
 
   The purpose of this file is narrow: make the positive Rekey construction
   functional and structural. A mapped arm is derived from one source arm by

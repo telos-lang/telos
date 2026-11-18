@@ -1,7 +1,8 @@
 (**
   Scoped no-forgery model for typed-interception authority.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
+  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
 
   This development formalizes only the authority boundary audited for TI-P11.
   User/reflection actions may observe descriptive metadata and may use a
@@ -191,7 +192,7 @@ Definition CapabilityProvenance
     (initial current : AuthorityState) : Prop :=
   forall cap,
     In cap (possessed_capabilities current) ->
-    In cap (possessed_capabilities initial) /
+    In cap (possessed_capabilities initial) \/
     In cap (vm_minted_capabilities current).
 
 Lemma initial_capability_provenance :
@@ -286,11 +287,22 @@ Theorem every_capability_has_initial_or_vm_provenance :
     CapabilityProvenance initial final.
 Proof.
   intros initial final Hreach.
-  induction Hreach.
+  assert (Hgen :
+    forall mid,
+      CapabilityProvenance initial mid ->
+      MachineReach mid final ->
+      CapabilityProvenance initial final).
+  { clear Hreach.
+    intros mid Hprov Hmid.
+    induction Hmid as [st | st mid' final' Hstep Hrest IH].
+    - exact Hprov.
+    - apply IH.
+      eapply machine_step_preserves_provenance.
+      + exact Hprov.
+      + exact Hstep. }
+  apply (Hgen initial).
   - apply initial_capability_provenance.
-  - eapply machine_step_preserves_provenance.
-    + exact IHHreach.
-    + exact H.
+  - exact Hreach.
 Qed.
 
 Corollary empty_source_possession_implies_vm_provenance :

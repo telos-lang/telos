@@ -1,7 +1,8 @@
 (**
   Fixed-surface small-step calculus for arm- and site-indexed interception.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
+  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
 
   This file is intentionally type-level. It does not execute Telos bodies and
   it does not define route selection. SourceInvocation, ProceedSelection, and
@@ -15,7 +16,7 @@
   P1/P3 composition theorem and is not assumed here.
 *)
 
-From Coq Require Import List Classical_Prop.
+From Coq Require Import List.
 Import ListNotations.
 
 Module TypedInterceptionMachine.
@@ -208,13 +209,9 @@ Proof.
   inversion Hprogram; subst.
   - apply PWT_Return.
     assumption.
-  - eapply PWT_Proceed.
-    + exact H.
-    + exact H0.
+  - eapply PWT_Proceed; eassumption.
   - apply PWT_ReturnLast.
-    eapply subtype_transitive.
-    + exact Hactual.
-    + exact H.
+    eapply subtype_transitive; eassumption.
 Qed.
 
 Variable target_final : CallKey -> Prop.
@@ -345,35 +342,31 @@ Theorem fixed_machine_preservation :
     WellTypedControl after.
 Proof.
   intros before after Htyped Hstep.
-  inversion Hstep; subst.
-  - inversion Htyped; subst.
-    apply WT_Handler.
+  inversion Hstep; subst; inversion Htyped; subst.
+  - apply WT_Handler.
     assumption.
-  - apply WT_TargetCaller.
-    + assumption.
-    + assumption.
+  - apply WT_TargetCaller; assumption.
   - apply WT_Done.
     apply handler_result_accepted_by_caller.
     assumption.
-  - inversion Htyped; subst.
-    inversion H1; subst.
-    apply WT_TargetHandler.
-    + assumption.
-    + assumption.
+  - match goal with
+    | Hprog : ProgramWellTyped _ _ (HProceed _ :: _) |- _ =>
+        inversion Hprog; subst
+    end.
+    apply WT_TargetHandler; assumption.
   - apply WT_Done.
     apply handler_result_accepted_by_caller.
     assumption.
-  - inversion Htyped; subst.
-    apply WT_Handler.
-    eapply program_last_refinement.
-    + exact H.
-    + exact H1.
-  - inversion Htyped; subst.
-    apply WT_Done.
-    eapply contract_caller_downward_closed.
-    + exact H.
-    + assumption.
+  - apply WT_Handler.
+    eapply program_last_refinement; eassumption.
+  - apply WT_Done.
+    eapply contract_caller_downward_closed; eassumption.
 Qed.
+
+(** Finality is a decidable property of a selected declared arm (it is a
+    declaration flag), so progress needs no classical axiom. *)
+Hypothesis target_final_dec :
+  forall key, {target_final key} + {~ target_final key}.
 
 Hypothesis final_direct_progress :
   forall contract,
@@ -401,7 +394,7 @@ Proof.
   intros control Htyped.
   inversion Htyped; subst.
   - destruct
-      (classic (target_final (entry_target_arm contract)))
+      (target_final_dec (entry_target_arm contract))
       as [Hfinal | Hnotfinal].
     + right.
       exists
@@ -493,8 +486,8 @@ Proof.
 Qed.
 
 Theorem mapped_handler_return_preserves_caller_contract :
-  forall site arm transformed_site transformed_arm entry_target
-         accepts
+  forall (site arm transformed_site transformed_arm entry_target : CallKey)
+         (accepts : Ty -> Prop)
          (Hinv : SourceInvocation site arm)
          (Hrekey : RekeyShape arm transformed_arm)
          (Hentry : ProceedSelection arm entry_target)
@@ -509,9 +502,10 @@ Theorem mapped_handler_return_preserves_caller_contract :
     subtype result (key_result transformed_arm) ->
     accepts result.
 Proof.
-  intros.
+  intros site arm transformed_site transformed_arm entry_target accepts
+    Hinv Hrekey Hentry Haccepted Hdownward result Hresult.
   eapply Hdownward.
-  - exact H.
+  - exact Hresult.
   - exact Haccepted.
 Qed.
 

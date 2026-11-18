@@ -1,7 +1,8 @@
 (**
   Finite generic/rest/finality extension lemmas for typed interception.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
+  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
 
   These lemmas stay above FiniteDispatchCore. They do not alter route
   selection. Their purpose is to make three P3 implementation extensions
@@ -16,9 +17,10 @@ Import ListNotations.
 Require Import FiniteDispatchCore.
 Require Import TypedInterceptionFiniteBridge.
 Require Import TypedInterceptionFiniteMachineBridge.
+Require Import TypedInterceptionMachine.
 
-Import TypedInterceptionFiniteBridge.
-Import TypedInterceptionFiniteMachineBridge.
+Import TypedInterceptionFiniteBridge.TypedInterceptionFiniteBridge.
+Import TypedInterceptionFiniteMachineBridge.TypedInterceptionFiniteMachineBridge.
 
 Module TypedInterceptionFiniteExtensions.
 

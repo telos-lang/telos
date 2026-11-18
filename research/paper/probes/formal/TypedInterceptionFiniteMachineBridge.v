@@ -2,7 +2,8 @@
   Adapter from concrete FiniteDispatchCore evidence to the abstract
   TypedInterceptionMachine contracts.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
+  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
 
   This file is deliberately an adapter, not another selector. Every selected
   source/target Arm originates in TypedInterceptionFiniteBridge, which itself
@@ -21,7 +22,7 @@ Require Import FiniteDispatchCore.
 Require Import TypedInterceptionFiniteBridge.
 Require Import TypedInterceptionMachine.
 
-Import TypedInterceptionFiniteBridge.
+Import TypedInterceptionFiniteBridge.TypedInterceptionFiniteBridge.
 
 Module TypedInterceptionFiniteMachineBridge.
 

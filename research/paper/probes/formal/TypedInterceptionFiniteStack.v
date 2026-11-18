@@ -1,7 +1,8 @@
 (**
   Arbitrary-depth same-surface stack return/unwind relation.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
+  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
 
   Entry handoff is already represented by FiniteStackLink:
       Site_inner = Arm_outer
@@ -22,8 +23,8 @@ Require Import FiniteDispatchCore.
 Require Import TypedInterceptionFiniteBridge.
 Require Import TypedInterceptionFiniteMachineBridge.
 
-Import TypedInterceptionFiniteBridge.
-Import TypedInterceptionFiniteMachineBridge.
+Import TypedInterceptionFiniteBridge.TypedInterceptionFiniteBridge.
+Import TypedInterceptionFiniteMachineBridge.TypedInterceptionFiniteMachineBridge.
 
 Module TypedInterceptionFiniteStack.
 
@@ -254,6 +255,7 @@ Proof.
     (finite_stack_unwind_refines_every_arm
       world result frames Hworld Hunwind)
     as Harms.
+  clear Hunwind.
   induction Harms.
   - constructor.
   - constructor.

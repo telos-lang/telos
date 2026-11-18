@@ -1,7 +1,8 @@
 (**
   Concrete bridge from FiniteDispatchCore to typed-interception evidence.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
+  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
 
   This file removes a deliberate abstraction seam from the P3 groundwork.
   Site/Arm construction and Proceed target-result refinement are derived from
@@ -13,7 +14,7 @@
   reflection authority, or allocation.
 *)
 
-From Coq Require Import List Arith.
+From Coq Require Import List Arith Bool.
 Import ListNotations.
 
 Require Import FiniteDispatchCore.
@@ -143,8 +144,7 @@ Proof.
   destruct selected_entry as [entry |]; try discriminate.
   exists entry.
   split.
-  - symmetry.
-    exact Hentry.
+  - first [reflexivity | symmetry; exact Hentry].
   - pose proof
       (exact_entry_selected_membership
         (semantic_routes world)
@@ -190,7 +190,7 @@ Proof.
       [entry
         [_ [Hin [Hreceiver [Hselector Hselected]]]]].
   exists entry.
-  repeat split; try assumption.
+  refine (conj Hin (conj Hreceiver (conj Hselector _))).
   eapply select_arms_selected_least.
   exact Hselected.
 Qed.
@@ -424,7 +424,13 @@ Proof.
         (arm_result target)
         HresultKnown)
       as Hknown.
-    eapply finite_forallb_true_forall; eauto.
+    exact
+      (finite_forallb_true_forall
+        (fun t => subtypeb (semantic_types world) t t)
+        (finite_types (semantic_types world))
+        Hreflexive
+        (arm_result target)
+        Hknown).
   - pose proof
       (semantic_world_route_well_formed
         world entry Hworld HinSelected)

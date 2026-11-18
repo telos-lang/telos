@@ -1,7 +1,8 @@
 (**
   Result-only transformed stack boundary composition.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
+  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
 
   This file distinguishes two result channels at every mapped frame:
 
@@ -22,8 +23,8 @@ Require Import FiniteDispatchCore.
 Require Import TypedInterceptionFiniteBridge.
 Require Import TypedInterceptionFiniteMachineBridge.
 
-Import TypedInterceptionFiniteBridge.
-Import TypedInterceptionFiniteMachineBridge.
+Import TypedInterceptionFiniteBridge.TypedInterceptionFiniteBridge.
+Import TypedInterceptionFiniteMachineBridge.TypedInterceptionFiniteMachineBridge.
 
 Module TypedInterceptionTransformedStack.
 
@@ -357,8 +358,8 @@ Fixpoint TransformedResumeBoundaries
   match frames, results with
   | [], [] => True
   | [_], [_] => True
-  | outer :: inner :: frame_rest,
-    _ :: inner_result :: result_rest =>
+  | outer :: ((_ :: _) as frame_tail),
+    _ :: ((inner_result :: _) as result_tail) =>
       finite_machine_subtype
         (semantic_types world)
         inner_result
@@ -366,8 +367,8 @@ Fixpoint TransformedResumeBoundaries
       /\
       TransformedResumeBoundaries
         world
-        (inner :: frame_rest)
-        (inner_result :: result_rest)
+        frame_tail
+        result_tail
   | _, _ => False
   end.
 
@@ -483,10 +484,11 @@ Theorem transformed_stack_all_resume_boundaries :
       results.
 Proof.
   intros world frames results Hchain.
+  revert results.
   induction Hchain as
     [frame
     | outer inner tail Hlink HtailChain IH].
-  - intros Hresults.
+  - intros results Hresults.
     unfold FiniteTransformedCallerResults in Hresults.
     inversion Hresults as
       [| frame' result frames' results'
@@ -495,7 +497,7 @@ Proof.
     inversion HtailResults; subst.
     apply TransformedResumeBoundsSingle.
     exact Haccepted.
-  - intros Hresults.
+  - intros results Hresults.
     unfold FiniteTransformedCallerResults in Hresults.
     inversion Hresults as
       [| outer' outer_result frames' results'

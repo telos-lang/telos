@@ -1,7 +1,8 @@
 (**
   Concrete transformed caller Result representation contracts.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
+  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
 
   This file separates preservation safety from representation precision.
 
@@ -22,8 +23,8 @@ Require Import FiniteDispatchCore.
 Require Import TypedInterceptionFiniteBridge.
 Require Import TypedInterceptionFiniteMachineBridge.
 
-Import TypedInterceptionFiniteBridge.
-Import TypedInterceptionFiniteMachineBridge.
+Import TypedInterceptionFiniteBridge.TypedInterceptionFiniteBridge.
+Import TypedInterceptionFiniteMachineBridge.TypedInterceptionFiniteMachineBridge.
 
 Module TypedInterceptionResultRepresentation.
 
