@@ -1,6 +1,6 @@
 # Typed-interception research checkpoint
 
-**Branch:** `next` · **Updated:** 2026-11-18 · **Base revision:** `70371773a` plus uncommitted `research/paper/` changes
+**Branch:** `next` · **Updated:** 2026-11-18 · **Base revision:** `f4e063d60` (clean)
 
 ## Done
 
@@ -26,4 +26,3 @@
 - **Formal extensions.** `LowerArguments` pack-shape theorem (SOUND-XFORM-LOWER-SHAPE); explicit-forward deputy rule in the authority model; generic route families and symbolic transformed surfaces in the finite instantiation.
 - **Evaluation.** Interceptor corpus, dispatch-agreement differential, opacity attack suite, allocation and latency protocol (gates G5–G7).
 - **Novelty.** Primary-source comparison against Join Point Interfaces and typed operation-algebra transformations (gate G1).
-- **Freeze.** Commit the formal changes and re-run `gate-p3.sh all` at that commit so the run record names a clean revision.

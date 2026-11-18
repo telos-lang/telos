@@ -1,8 +1,6 @@
 # 2026-11-18 P3 formal run: ratified mediation semantics
 
-Revision: `70371773a` plus the uncommitted `formal/` changes digested in
-`source-manifest.txt`. Re-run `formal/gate-p3.sh all` at the commit that
-contains these changes to freeze the record at a clean revision.
+Revision: `f4e063d60` (clean). Gates re-run at that commit; formal sources unchanged since `3ba475ec9`.
 
 Tooling: Coq 8.20.1 (OCaml 5.2.1, opam switch `telos-coq`), python3.
 
