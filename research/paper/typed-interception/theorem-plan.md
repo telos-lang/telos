@@ -139,7 +139,7 @@ For outer then inner interception of the same surface:
 - inner sees `Site1 = Arm0, Arm1`;
 - target result is below `Arm1.Result <: Arm0.Result <: Site0.Result`.
 
-The finite bridge proves literal machine-key equality for the same-surface handoff. The Python operational model now supports arbitrary-depth ordinary same-surface stacks: nested Proceed suspends each outer handler, the deepest layer runs normally, and each inner `Done` result resumes its parent handler only if it remains within the retained outer Arm. `TypedInterceptionFiniteStack.v` lifts the two-layer result chain to arbitrary-depth unwind and proves the result remains below every enclosing Arm/Site. Transformed stacks still require the corresponding Rekey composition law.
+The finite bridge proves literal machine-key equality for the same-surface handoff. The Python operational model supports arbitrary-depth stacks: nested Proceed suspends each outer handler, each inner layer's Site is the enclosing retained source arm, the deepest layer runs normally, and each inner `Delivered` result resumes its parent handler; the stack invariant requires it to lie within the enclosing source arm. `TypedInterceptionFiniteStack.v` lifts the two-layer result chain to arbitrary-depth unwind and proves the result remains below every enclosing Arm/Site. Transformed stacks are staged (`TypedInterceptionTransformedStack.v`): a child delivers inside its own exposed arm, which must refine the enclosing source arm; no Rekey composition law is needed.
 
 ### TI-P7 — fixed-world identity transparency
 

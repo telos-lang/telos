@@ -18,11 +18,10 @@
 1. The paper and the formal model predated the dispatch suite ratified 2026-11-16 (final-route bypass, Rekey-indexed transformer bound, no checked sites, argument maps excluded). All four are corrected.
 2. The previous progress theorem rested on `final_direct_progress`, quantified over every contract; in any nontrivial model it forces finality to be empty, so the final branch was vacuous and no bridge discharged it. Removed with the bypass.
 3. `one_symbolic_rest_stub_has_selector_independent_identity` proved only `x = x`; replaced.
-4. The Python reference model and the v2 trace oracle still implement final bypass and the Rekey bound.
+4. The Python reference model and the trace oracle (now schema 3) implement the ratified semantics; model controls ran in `probes/evidence/runs/2026-11-18-p3-model`.
 
 ## Not done
 
-- **Reference model.** Update `probes/model/interception_machine.py`, the transformed-stack models and `runtime/interception_trace_oracle.py` to the ratified semantics (no bypass, exposed-arm bound, checked sites), then run model controls.
 - **Production re-audit.** Commit `70371773a` changed proxy synthesis and the interception VM. Re-audit against the ratified obligations: transforming stubs select in the exposed route set and carry `MappedArmOf` provenance; no final bypass branch; live proven handler delivery with no selector-text fallback; continuation-token correlation for nested Proceed; dependency registration for escaped Proceed; Invocation allocation (TI-E1).
 - **Formal extensions.** `LowerArguments` pack-shape theorem (SOUND-XFORM-LOWER-SHAPE); explicit-forward deputy rule in the authority model; generic route families and symbolic transformed surfaces in the finite instantiation.
 - **Evaluation.** Interceptor corpus, dispatch-agreement differential, opacity attack suite, allocation and latency protocol (gates G5–G7).

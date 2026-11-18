@@ -1,0 +1,20 @@
+$ python3 -I evidence/runs/2026-11-18-p3-model/sweep_report.py
+revision=be48d472e46a275d5d1d88ccee4612b5ca2353e2 utc=2026-11-18T14:08:00Z
+event families: plain-proven-expr, plain-proven-stmt, plain-proven-broad-source, plain-checked-expr, plain-checked-stmt, mapped-proven-expr, mapped-proven-stmt, mapped-checked-source-site, mapped-checked-narrow-site, thunk-proven, thunk-checked
+RATIFIED: events=11 programs=913 admitted=141 states=996 transitions=855 delivered=114 rejected=27 findings=0 kinds=[]
+  killed_on=[]
+  proven-site boundary rejections=0
+M1 proven delivery at checked sites: events=11 programs=913 admitted=141 states=996 transitions=855 delivered=141 rejected=0 findings=54 kinds=['PRESERVATION', 'TERMINAL_ILL_TYPED']
+  killed_on=['mapped-checked-narrow-site', 'mapped-checked-source-site', 'plain-checked-stmt']
+  first=plain-checked-stmt program=(ReturnType(result_type='StmtId'),) kind=PRESERVATION step=deliver_unchecked state=DeliveredState:StmtId
+M2 site-only FR(Site.Result) handler bound: events=11 programs=913 admitted=223 states=1548 transitions=1325 delivered=223 rejected=0 findings=327 kinds=['PRESERVATION', 'TERMINAL_ILL_TYPED']
+  killed_on=['mapped-checked-narrow-site', 'mapped-checked-source-site', 'mapped-proven-expr', 'mapped-proven-stmt', 'plain-checked-stmt', 'plain-proven-expr', 'plain-proven-stmt', 'thunk-checked', 'thunk-proven']
+  first=plain-proven-expr program=(ReturnType(result_type='Result'),) kind=PRESERVATION step=handler_return state=ReturnedState:Result
+M3 continuation typed at exposed result: events=11 programs=913 admitted=165 states=1172 transitions=1007 delivered=132 rejected=33 findings=96 kinds=['PRESERVATION', 'TERMINAL_ILL_TYPED']
+  killed_on=['mapped-checked-narrow-site', 'mapped-checked-source-site', 'mapped-proven-expr', 'mapped-proven-stmt']
+  first=mapped-proven-expr program=(Proceed(arguments=None), ReturnLast()) kind=PRESERVATION step=target_return state=HandlerState:ExprId
+M4 proven site without result fact: ratified build ok=False reasons=('RESULT_WIDENING',)
+  mutant event well_formed=('EVENT_PROVEN_RESULT_FACT_MISSING',) violations=[('PRESERVATION', 'DeliveredState', 'StmtId'), ('TERMINAL_ILL_TYPED', 'DeliveredState', 'StmtId')]
+M5 pre-ratification final bypass: plain mediated=False invariant=True; mapped mediated=False invariant=False delivered=ExprId
+SWEEP PASS
+exit=0

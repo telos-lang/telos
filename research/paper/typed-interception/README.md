@@ -13,7 +13,7 @@ The repair, as ratified in the Telos dispatch suite on 2026-11-16, indexes the h
 
 ## Status
 
-The negative results, the mediation calculus and its metatheory, and the finite instantiation are **CHECKED_PROOF** (run `../probes/evidence/runs/2026-11-18-p3-ratified/`: 18 libraries, 215/215 theorems closed, mutation controls fail as required). Production correspondence against the ratified design, the Python reference model (still pre-ratification) and the evaluation are not done. See [CHECKPOINT.md](CHECKPOINT.md).
+The negative results, the mediation calculus and its metatheory, and the finite instantiation are **CHECKED_PROOF** (run `../probes/evidence/runs/2026-11-18-p3-ratified/`: 18 libraries, 215/215 theorems closed, mutation controls fail as required). The Python reference model and the schema-3 trace oracle implement the ratified semantics and are **CHECKED_MODEL** (run `../probes/evidence/runs/2026-11-18-p3-model/`: bounded exhaustive sweep with no finding, model equivalents of the Coq mutation controls rejected). Production correspondence against the ratified design and the evaluation are not done. See [CHECKPOINT.md](CHECKPOINT.md).
 
 ## Documents
 

@@ -30,4 +30,4 @@ Live publication (see `TypedInterceptionLiveProceed.v`), handler-body effects an
 
 ## Reference model
 
-`probes/model/interception_machine.py` still implements the 14 November machine (final bypass, Rekey bound). It must be updated before any model evidence is claimed for the ratified semantics.
+`probes/model/interception_machine.py` implements the ratified machine (no bypass, exposed-arm bound with `MappedArmOf` source provenance, proven/checked sites, the six control states of `TypedInterceptionMachine.v`). Model evidence: `../probes/evidence/runs/2026-11-18-p3-model/`.

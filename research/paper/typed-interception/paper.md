@@ -409,7 +409,7 @@ Telos implements the dispatch kernel the paper relies on. The mediation path is 
 | Escaped continuation (TI-P8) | publication does not validate active continuation dependencies | dependency registration, publication-time validation, lifetime-correct release |
 | No-op allocation (TI-E1) | Invocation heap-allocated unconditionally | optimization plus allocation benchmark |
 
-The executable Python reference model (`probes/model/interception_machine.py`) and the runtime trace oracle still implement the earlier final bypass and Rekey bound. They disagree with the ratified semantics and with the mechanized calculus until they are updated, and no model evidence is claimed here.
+The executable Python reference model (`probes/model/interception_machine.py`) and the schema-3 runtime trace oracle implement the ratified semantics. An exhaustive sweep over enumerated handler programs finds no preservation, progress or termination violation, and the model equivalents of the Coq mutation controls are rejected (run `probes/evidence/runs/2026-11-18-p3-model`). This is model evidence only; no production trace has been acquired.
 
 The evaluation corpus of `paper-requirements.md` (logging, timing, retry, memoization, result wrapping, async transforms, attenuation; casts, Dynamic use and manual arm enumeration recorded for each) and the performance protocol are not yet executed.
 
