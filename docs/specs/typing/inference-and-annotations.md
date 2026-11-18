@@ -249,8 +249,11 @@ data Option<T> {
 
 let x: Option<Int> = Some(42)   // context supplies Option<Int>
 let y = Option<Int>::Some(42)   // explicit owner supplies Option<Int>
-// let z = Some(42)            // no owner evidence: not globally guessed
+let z = Some(42)                // prelude case name: elaborates as Option::Some(42)
+// let w = Ok(42)              // no owner evidence: not globally guessed
 ```
+
+`Some` and `None` are prelude case names of `Option` ([name resolution §29.1](../name-resolution.md#291-prelude-case-names)). With no lexical, imported, receiver, or contextual-owner binding of that spelling, they elaborate exactly as `Option::Some` / `Option::None`. Generic arguments are still solved as for the qualified form, so an unannotated `let n = None` is underconstrained. No other case spelling is resolved without owner evidence.
 
 Owner discovery and generic parameter solution are distinct obligations. `Option<_>` may establish the owner even if a payload-less `None` leaves a generic argument underconstrained. A union expected type may contain multiple candidate owners; only uniquely viable candidates may be selected. The complete resolution, lexical shadowing, and ambiguity rules belong in the contextual-variants specification.
 
@@ -507,7 +510,7 @@ A compiler implementation of this specification MUST provide targeted tests with
 | IA-28 | Unseeded inference-allowed recursive cycle | Diagnose cycle rather than publish Unknown |
 | IA-29 | Binding annotation mismatches initializer | Reject with required semantic relation |
 | IA-30 | `Option<Int>`-expected bare `Some(1)` | Accept within expected owner |
-| IA-31 | Bare `Some(1)` with no lexical binding/owner | Do not search globally; reject |
+| IA-31 | Bare `Some(1)` with no lexical binding/owner | Prelude case: elaborate as `Option::Some(1)`; bare `Ok(1)` still rejected |
 | IA-32 | Expected union has multiple viable `Ok` variants | Contextual ambiguity diagnostic |
 | IA-33 | `List<T>` with valid rigid `T` | Complete symbolic type, not unknown |
 | IA-34 | Explicit `Any` and `Never` valid uses | Preserve their actual semantic meanings |

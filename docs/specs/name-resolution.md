@@ -1440,7 +1440,7 @@ The compiler must not globally search every case in the program merely because a
 
 Contextual variant inference, where permitted, uses the independently established expected sum/domain.
 
-A missing owner/domain is not repaired by a global case-name scan.
+A missing owner/domain is not repaired by a global case-name scan. The prelude case names `Some` and `None` (§29.1) are fixed prelude identities, not a scan.
 
 ---
 
@@ -1482,6 +1482,19 @@ let Int = something
 where legal, the local binding's ordinary shadowing semantics apply; the compiler must not bypass it merely because `universe.Int` is canonical.
 
 Whether such a particular shadowing declaration is legal may be constrained by other declaration/specification rules.
+
+### 29.1 Prelude case names
+
+`Some` and `None` are prelude names for the canonical `universe.option.Option` cases. In expression position (a bare name or a call), an occurrence of either spelling resolves, in order, to:
+
+1. a local, module, or imported binding of that spelling;
+2. a case of an independently established expected owner (§27);
+3. an implicit receiver getter of that spelling;
+4. otherwise, the `Option` case, elaborated exactly as `Option::Some(..)` / `Option::None`.
+
+Steps 1–3 shadow the prelude case; the prelude never overrides them. Generic arguments of the elaborated case are solved as for the qualified form. Patterns keep their scrutinee-driven case resolution.
+
+Current deviation: the checker realizes step 4 as the last resolution step after steps 1–3 miss, rather than as a module-environment binding. The observable precedence is the same as for a lowest-precedence prelude binding.
 
 ---
 
