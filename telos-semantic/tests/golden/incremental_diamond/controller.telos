@@ -5,7 +5,7 @@ import app.base.Packet
 import app.consumer.Consumer
 
 class Controller {
-  Self.run(_ value: Int, _ useA: Bool) {
+  Self.run(_ value: Int, _ useA: Bool) -> Dynamic {
     let mut packet = Consumer.choose(value, useA)
     let mut observed = packet.value()
     (observed, packet.class)

@@ -6,7 +6,7 @@ use crate::semantic::support::Fixture;
 fn incompatible_override_must_not_certify_int() {
     let f = Fixture::new(
         r#"
-class Base { value() -> Int { return 1 } }
+base class Base { value() -> Int { return 1 } }
 class Child is Base {
   init Self() {}
   value() -> String { return "wrong" }
@@ -26,7 +26,7 @@ class Probe {
 fn narrowing_override_parameter_is_rejected() {
     let f = Fixture::new(
         r#"
-class Base { accept(_ value: Object) -> Int { return 1 } }
+base class Base { accept(_ value: Object) -> Int { return 1 } }
 class Child is Base { accept(_ value: Int) -> Int { return value } }
 "#,
     );
@@ -37,8 +37,8 @@ class Child is Base { accept(_ value: Int) -> Int { return value } }
 fn widening_override_parameter_is_accepted() {
     let f = Fixture::new(
         r#"
-class Base { accept(_ value: Int) -> Object { return value } }
-class Child is Base { accept(_ value: Object) -> Int { return 1 } }
+base class Base { accept(_ value: Int) -> Any { return value } }
+class Child is Base { accept(_ value: Any) -> Int { return 1 } }
 "#,
     );
     f.assert_no_error_diagnostics();
@@ -48,10 +48,13 @@ class Child is Base { accept(_ value: Object) -> Int { return 1 } }
 fn explicitly_typed_override_is_accepted() {
     let f = Fixture::new(
         r#"
-class Base { toString() -> String { return "base" } }
+base class Base { toString() -> String { return "base" } }
 class Child is Base {
   _value: String
-  init Self(_ value: String) { _value = value }
+  init Self(_ value: String) {
+    super()
+    _value = value
+  }
   toString() -> String { "Child(" + _value + ")" }
 }
 "#,
@@ -63,7 +66,7 @@ class Child is Base {
 fn alpha_equivalent_generic_hkt_override_is_accepted() {
     let f = Fixture::new(
         r#"
-class Functor<F: Type -> Type> {
+base class Functor<F: Type -> Type> {
   map<A, B>(_ value: F<A>, _ transform: (A) -> B) -> F<B> {
     throw Error("contract stub")
   }
@@ -83,7 +86,7 @@ class EitherFunctor<E> is Functor<<X> =>> Either<E, X>> {
 fn generic_hkt_override_with_incompatible_result_is_rejected() {
     let f = Fixture::new(
         r#"
-class Functor<F: Type -> Type> {
+base class Functor<F: Type -> Type> {
   map<A, B>(_ value: F<A>, _ transform: (A) -> B) -> F<B> {
     throw Error("contract stub")
   }
@@ -143,8 +146,8 @@ class Probe { Self.run() -> Unit { let result = Box<Int>() } }
 fn generic_inheritance_source_accepts_base_parameter() {
     let f = Fixture::new(
         r#"
-class Base {}
-class Child<T> is Base { init Self() {} }
+base class Base {}
+class Child<T> is Base { init Self() { super() } }
 class Probe {
   Self.consume(_ value: Base) -> Int { return 1 }
   Self.run() -> Unit { let result = Probe.consume(Child<Int>()) }
@@ -198,6 +201,9 @@ class Probe {
   Self.explicit() -> Unit { () }
   Self.inferred() -> Unit { () }
   Self.run() -> Unit {
+    let default: Unit = ()
+    let alternative: Unit | Int = ()
+  }
 }
 "#,
     );

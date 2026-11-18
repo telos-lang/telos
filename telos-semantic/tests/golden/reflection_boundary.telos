@@ -18,7 +18,7 @@
 // 11 Registry -> Inspector -> Service dependency chain crosses the dynamic boundary.
 // 12 Probe publishes the composed reflection result without treating `.class` as a type.
 
-class User {
+base class User {
   mut _name: String
 
   init Self(_ name: String) {
@@ -31,7 +31,7 @@ class User {
 class Admin is User {}
 
 class Registry {
-  Self.lookup(_ name: String) {
+  Self.lookup(_ name: String) -> Dynamic {
     if name == "user" {
       User("Ada")
     } else {
@@ -41,7 +41,7 @@ class Registry {
 }
 
 class Inspector {
-  Self.inspect(_ candidate) {
+  Self.inspect(_ candidate: Dynamic) -> Dynamic {
     let mut runtimeClass = candidate.class
     let mut canConstruct = candidate.respondsTo(#new)
     let mut isUser = candidate.isA(User)
@@ -58,7 +58,7 @@ class Inspector {
 }
 
 class Service {
-  Self.run(_ name: String) {
+  Self.run(_ name: String) -> Dynamic {
     let mut candidate = Registry.lookup(name)
     let mut reflection = Inspector.inspect(candidate)
     let mut knownName = User("known").name()
@@ -67,7 +67,7 @@ class Service {
 }
 
 class Probe {
-  Self.run(_ name: String) {
+  Self.run(_ name: String) -> Dynamic {
     Service.run(name)
   }
 }

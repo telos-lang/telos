@@ -439,7 +439,7 @@ fn advisory_inherited_call_publishes_defining_callable_target() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
         r#"
-class Animal {
+base class Animal {
   speak() -> Unit {}
 }
 
@@ -515,7 +515,7 @@ fn class_object_method_family_uses_canonical_dispatch_owner_chain() {
     let module = ModuleId::resolved(ResolvedProjectId::from_raw(91), ModulePath::root());
     let source: Arc<str> = Arc::from(
         r#"
-class Base {
+base class Base {
   Self.build() -> Int { 1 }
 }
 class Person is Base {}
