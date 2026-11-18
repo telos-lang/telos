@@ -2,7 +2,7 @@
   Arbitrary-depth same-surface stack return/unwind relation.
 
   Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
-  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
+  (run record: evidence/runs/2026-11-18-p3-ratified).
 
   Entry handoff is already represented by FiniteStackLink:
       Site_inner = Arm_outer

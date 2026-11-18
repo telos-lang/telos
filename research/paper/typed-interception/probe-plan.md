@@ -1,5 +1,8 @@
 # Typed-interception probe plan
 
+> **Pre-ratification document** (written before the dispatch suite ratified 2026-11-16). Its Rekey and final-bypass material is superseded: transforming proxies select in the admitted exposed route set and project the source arm from `MappedArmOf` provenance (XFORM-NO-REKEY), and final routes are mediated (FINAL-INHERITANCE-ONLY). Current statements: [paper.md](paper.md); evidence: `../probes/evidence/claim-ledger.md`. Source-audit findings about structures the ratified design keeps (Site/Arm construction, Proceed re-selection, continuation tokens, authority) remain informative but predate commit `70371773a`.
+
+
 The canonical cross-paper probe taxonomy is [../probes/PROBE-ARCHITECTURE.md](../probes/PROBE-ARCHITECTURE.md). This file assigns P3 acceptance requirements.
 
 ## Phase A — negative result

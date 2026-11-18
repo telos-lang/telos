@@ -2,11 +2,15 @@
   Armwise result-surface construction for typed interception.
 
   Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
-  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
+  (run record: evidence/runs/2026-11-18-p3-ratified).
 
-  The purpose of this file is narrow: make the positive Rekey construction
-  functional and structural. A mapped arm is derived from one source arm by
-  preserving identity/selector/generic/arguments and mapping only its result.
+  The purpose of this file is narrow: make the result-only MappedArmOf
+  derivation (XFORM-CORRESPONDENCE) functional and structural. A mapped arm is
+  derived from one source arm by preserving identity/selector/generic/
+  arguments and mapping only its result. "Rekey" in the identifiers is the
+  historical name of this forward derivation; it is not a runtime or
+  type-level lookup (XFORM-NO-REKEY). Exposed-arm selection and argument maps
+  are in TypedInterceptionExposedSelection.v.
 
   Production correspondence still has to prove that the compiler's generated
   mapped surface is extensionally the same construction for the supported

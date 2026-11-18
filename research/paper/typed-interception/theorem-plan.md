@@ -1,5 +1,7 @@
 # Typed-interception theorem plan
 
+**Status (2026-11-18).** Aligned with the dispatch suite ratified 2026-11-16. Every theorem family below except TI-E1 has a checked proof in run `probes/evidence/runs/2026-11-18-p3-ratified/` (18 libraries, 215/215 closed). The manuscript is [paper.md](paper.md); its Appendix A maps ratified rules to formal artifacts.
+
 ## 1. Parameterized base calculus
 
 The P3 calculus should be an extension of a base typed-dispatch interface rather than a second mini-Telos. Import the shared SH-D* properties from [../probes/PROOF-ARCHITECTURE.md](../probes/PROOF-ARCHITECTURE.md).
@@ -30,7 +32,7 @@ The calculus distinguishes:
 - `Arm`: declared route-arm key produced by runtime selection;
 - `Inv(S,Site,Arm)`: opaque invocation evidence;
 - `Proceed(S,Arm)`: capability to issue a target send whose retained bound is `Arm::Result`;
-- `Rekey(Arm,T)`: corresponding arm on a mapped target surface.
+- `ExposedArm`: the arm selected in the admitted exposed (mapped) route set of a transforming proxy, with `MappedArmOf` provenance naming its source arm `ExposedArm::Source`. There is no Rekey lookup (XFORM-NO-REKEY); the result-only forward derivation formerly called Rekey is `TypedInterceptionRekey.v`.
 
 The operational semantics never pattern-matches an untyped universal message in the typed path.
 
@@ -79,20 +81,18 @@ For every machine-created invocation:
 - Arm is the selected declared arm;
 - `Arm.Result <: Site.Result`.
 
-### TI-P2 — rekey correspondence
+### TI-P2 — exposed-arm selection and provenance
 
-For a well-formed result-mapped surface `T = MapResults<S,F>`, every interceptable source arm has one corresponding target arm preserving selector, generic descriptor, and argument pack, with target result `F(Arm.Result)`.
+For a transforming proxy over `TransformedSurface<S,FA,FR>`, the VM selects the least exposed arm `E` in the independently admitted mapped route set; `E` has a derivation source arm `A` with `E.Arguments = MapPack<A.Arguments,FA>` and `E.Result = FR<A.Result>`; for a proven exposed Site, `E.Result <: Site.Result` by ordinary selection (TI-P1 on the exposed surface). For `FA = id`, the exposed winner is the `FR`-image of the source winner.
 
-Prove that the selected arm's rekeyed result is accepted by the transformed caller contract.
-
-In the finite bridge, the transformed caller is represented semantically by a downward-closed set of armwise reachable mapped result alternatives. The selected rekeyed Arm result is a member of that set by construction.
+Mechanized: `select_arms_natural`, `result_only_exposed_selection_is_mapped_source_selection`, `exposed_selected_arm_has_source`, `finite_transformation_theorem` (`TypedInterceptionExposedSelection.v`).
 
 For a concrete Telos static caller Result `C`, distinguish two obligations:
 
 - **safe representation:** every semantically accepted armwise mapped result is a subtype of `C`;
 - **exact representation:** on the finite known type universe, `R <: C` iff `R` is semantically accepted by the armwise caller contract.
 
-Only safe representation is required for preservation because the handler remains bounded by `Rekey<Arm,T>.Result`. Exact representation is a stronger precision property.
+Only safe representation is required for preservation because the handler remains bounded by the selected `ExposedArm.Result`. Exact representation is a stronger precision property.
 
 ### TI-P2P — caller-result precision
 
@@ -108,30 +108,25 @@ The finite bridge derives target parameter refinement from leastness against an 
 
 ## 5. Preservation and progress
 
-### TI-P4 — handler preservation
+### TI-P4 / TI-P5 — mediation calculus
 
-The fixed-surface machine makes two handler bounds explicit:
+`TypedInterceptionMachine.v`. A mediation event carries `Site`, the selected exposed arm `E` and the source arm `A` (`E = A` for plain interception), plus a proven/checked site mode. Handler returns are bounded by `E.Result`; continuation results are typed at `A.Result`; stub entry has no finality premise; delivery is unchecked at proven sites and runs the boundary test at checked sites.
 
-- ordinary: `HandlerBound = Arm.Result`;
-- mapped result transform: `HandlerBound = Rekey<Arm,T>.Result`.
+- preservation: `fixed_machine_preservation`;
+- progress: `fixed_machine_progress` (premise: decidable subtyping, used by checked delivery only);
+- strong normalization / termination: `fixed_machine_strongly_normalizing`, `fixed_machine_terminates`;
+- arm-contract integrity: `delivered_result_within_site_and_arm`, `boundary_rejection_is_checked_and_within_arm`;
+- proven sites: `proven_event_never_boundary_rejected`, `proven_event_delivers_within_arm`.
 
-Both must be accepted by the actual caller-result contract. The abstract machine now represents that contract as a downward-closed predicate. Ordinary interception instantiates it as `<: Site.Result`; the finite mapped instantiation uses the armwise reachable mapped-result alternatives. Handler return preservation follows by downward closure; the mapped proof never substitutes `F(Site.Result)` for the rekeyed Arm.
+The finite instantiation discharges every premise (`finite_plain_event_delivers_within_arm`, `finite_mapped_event_delivers_within_arm`).
 
-Authored formal source: `TypedInterceptionMachine.v` (unchecked).
+The previous revision's `final_direct_progress` premise quantified over all contracts and forced finality to be empty in any nontrivial model; it was removed with the bypass rule.
 
-### TI-P5 — proxy extension preservation
+### TI-P5C — checked sites
 
-The authored small-step control relation contains generated-stub entry, handler return, Proceed target send/return, and final bypass. The local theorem target is:
+A checked site receives no invented `Arm.Result <: Site.Result`; the boundary may reject, only at checked sites, and a rejected value is still inside the selected arm.
 
-`WellTypedControl C /\ Step C C' -> WellTypedControl C'`.
-
-The current source includes a proof term for that local theorem, but it remains `AUTHORED_NOT_RUN` until Rocq/Coq checks it.
-
-### TI-P5b — progress
-
-The fixed-surface calculus also contains a local progress theorem. It makes ordinary final-route dispatch an explicit progress premise rather than manufacturing a target selection inside the interception proof.
-
-Production Telos progress remains broader: dynamic-not-understood behavior outside the typed generated member set, allocation/promotion failure policy, guest exceptions/effects, and live publication are not in this local machine.
+Production Telos progress remains broader: dynamic-not-understood behavior outside the typed generated member set, allocation/promotion failure policy, guest exceptions/effects, and live publication are not in this machine.
 
 ## 6. Composition
 
@@ -150,6 +145,8 @@ The finite bridge proves literal machine-key equality for the same-surface hando
 
 An identity/no-op handler that calls Proceed once with unchanged arguments is equivalent to the direct target send for modeled operational observations in a fixed world. Proxy identity/reflection differences are excluded by statement, not ignored.
 
+Mechanized: `identity_handler_transparent`, `identity_handler_transparent_proven`, `finite_identity_handler_transparent`. Companion: `mapped_identity_requires_inclusion` (a transformer cannot return the continuation result unmapped).
+
 ## 7. Extensions
 
 ### TI-P8 — live-world Proceed
@@ -160,9 +157,9 @@ Given a retained invocation arm contract established in W0, an escaped Proceed i
 
 Rest declaration resolution preserves the exact incoming selector in Site/Arm keys. One symbolic stub suffices; key cardinality follows calls, not generated methods.
 
-### TI-P10 — finality
+### TI-P10 — finality (revised)
 
-Stub entry performs ordinary target selection to obtain an entry target Arm used for finality classification. Finality is checked on that target Arm, not on the retained source/proxy Arm; the entry target may be strictly more specific. Exact target-final routes bypass handlers and return directly within the caller contract. A transformed surface cannot use a handler that never runs to change the semantics/result of the final path, and later compatible worlds cannot invalidate the finality assumption.
+Finality has no mediation semantics (FINAL-INHERITANCE-ONLY, PROXY-FINAL-MEDIATED): final target routes are intercepted like any other. The calculus's stub entry has no finality input. The previous entry-target finality classification and bypass rule are withdrawn.
 
 ### TI-P11 — no forgery
 

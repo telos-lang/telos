@@ -4,32 +4,34 @@ This directory owns the second paper (C3 / P3): typed interception for runtime-s
 
 ## Central research claim
 
-A result-transforming interceptor cannot in general be typed only by the caller's static call site. Runtime overload selection may choose a strictly narrower arm. If the result transformer does not preserve the relevant finite joins, a site-only handler can construct a value admitted by `F(Site::Result)` that is not admitted by the runtime-selected transformed Arm and lies outside the exact armwise semantic result envelope. A concrete caller Result may safely be broader than that envelope; the unsoundness is using the broad Site-derived type as the handler bound.
+A result-transforming interceptor cannot in general be typed by the caller's call site alone. Runtime overload selection may choose a strictly narrower arm. If the result map does not preserve the route-derived finite join, a site-only handler can construct a value admitted by `F(Site::Result)` that no selected arm's mapped contract admits, and an unchecked proven delivery hands it to a caller whose static type excludes it.
 
-The proposed repair carries both indices:
+The repair, as ratified in the Telos dispatch suite on 2026-11-16, indexes the handler by the selected arm:
 
-`Invocation<S, Site, Arm>`
+- plain interception: `Invocation<S, Site, Arm>`, handler returns `Arm::Result`, proven sites get `Arm::Result <: Site::Result`;
+- transforming mediation: the VM selects `ExposedArm` in the admitted exposed route set, `MappedArmOf` provenance names `ExposedArm::Source`, the handler returns `ExposedArm::Result = FR<Source::Result>`, Proceed retains the source arm. There is no Rekey lookup and no final-route bypass.
 
-where `Site` records the caller's static call key and `Arm` records the actual selected declared arm. The core invariant is `Arm::Result <: Site::Result`. Result transformation is keyed by `Arm`, not by `Site`.
+## Status
+
+The negative results, the mediation calculus and its metatheory, and the finite instantiation are **CHECKED_PROOF** (run `../probes/evidence/runs/2026-11-18-p3-ratified/`: 18 libraries, 215/215 theorems closed, mutation controls fail as required). Production correspondence against the ratified design, the Python reference model (still pre-ratification) and the evaluation are not done. See [CHECKPOINT.md](CHECKPOINT.md).
 
 ## Documents
 
-- [paper.md](paper.md) — manuscript seed with the negative example and contribution structure.
-- [negative-result.md](negative-result.md) — precise safety inclusion, join-preservation characterization, and admitted canonical witness.
-- [model-contract.md](model-contract.md) — finite reference-model authority and nonclaims.
-- [finite-kernel-correspondence.md](finite-kernel-correspondence.md) — derivation of P1/P2/P3/P6 finite evidence and same-surface unwind from the shared dispatch kernel.
-- [result-representation.md](result-representation.md) — safe versus exact transformed caller Result packaging and why caller precision is distinct from handler authority.
-- [operational-semantics.md](operational-semantics.md) — fixed-surface small-step machine, handler typing, preservation/progress boundary.
-- [trace-contract.md](trace-contract.md) — v2 independent manifest/runtime-trace correspondence contract.
-- [CHECKPOINT.md](CHECKPOINT.md) — current authored status and next execution/implementation sequence.
-- [research-contract.md](research-contract.md) — exact claims, nonclaims, novelty threats, and acceptance gates.
-- [theorem-plan.md](theorem-plan.md) — formal objects, theorem dependency order, and mechanization requirements.
-- [probe-plan.md](probe-plan.md) — P3-specific implementation/model/evaluation probes.
-- [implementation-correspondence.md](implementation-correspondence.md) — compiler/runtime obligations connecting Telos to the calculus.
-- [paper-requirements.md](paper-requirements.md) — publication/evaluation checklist and completion gates.
+Current:
 
-Shared model/proof/evidence infrastructure lives in [../probes/](../probes/).
+- [paper.md](paper.md) — manuscript.
+- [CHECKPOINT.md](CHECKPOINT.md) — status and next steps.
+- [theorem-plan.md](theorem-plan.md) — theorem families with Coq names.
+- [operational-semantics.md](operational-semantics.md) — what changed in the calculus and why.
+- [negative-result.md](negative-result.md) — the safety inclusion and join characterization.
+- [research-contract.md](research-contract.md) — claims, nonclaims, acceptance gates.
+- [paper-requirements.md](paper-requirements.md) — publication/evaluation checklist.
+- [live-proceed-composition.md](live-proceed-composition.md), [reflection-authority-correspondence.md](reflection-authority-correspondence.md) — TI-P8 and TI-P11 companions.
 
-## Current status
+Pre-ratification (bannered; Rekey and final-bypass material superseded, source-audit findings predate `70371773a`):
 
-Groundwork only. The new P3 model/formal seed and documents are authored without executing tests, proof assistants, formatters, scripts, benchmarks, or Telos binaries.
+- [implementation-correspondence.md](implementation-correspondence.md), [production-correspondence-149746fc.md](production-correspondence-149746fc.md), [production-caller-result-correspondence.md](production-caller-result-correspondence.md), [production-continuation-correspondence.md](production-continuation-correspondence.md), [production-finality-correspondence.md](production-finality-correspondence.md), [production-proxy-synthesis-correspondence.md](production-proxy-synthesis-correspondence.md);
+- [runtime-rekey-correspondence.md](runtime-rekey-correspondence.md), [rekey-metadata-placement.md](rekey-metadata-placement.md), [transformer-witness-correspondence.md](transformer-witness-correspondence.md);
+- [finite-kernel-correspondence.md](finite-kernel-correspondence.md), [result-representation.md](result-representation.md), [transformed-stack-boundaries.md](transformed-stack-boundaries.md), [model-contract.md](model-contract.md), [trace-contract.md](trace-contract.md), [probe-plan.md](probe-plan.md).
+
+Shared model/proof/evidence infrastructure lives in [../probes/](../probes/). Reproduce the proofs with `../probes/formal/gate-p3.sh all` (Coq 8.20.1).

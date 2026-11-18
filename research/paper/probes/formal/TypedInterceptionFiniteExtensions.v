@@ -1,14 +1,19 @@
 (**
-  Finite generic/rest/finality extension lemmas for typed interception.
+  Finite generic/rest extension lemmas for typed interception.
 
   Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
-  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
+  (run record: evidence/runs/2026-11-18-p3-ratified).
 
   These lemmas stay above FiniteDispatchCore. They do not alter route
   selection. Their purpose is to make three P3 implementation extensions
   explicit in the same finite vocabulary used by the concrete Site/Arm bridge:
-  one fixed ground generic descriptor, exact-selector rest instantiation, and
-  finality indexed by the actual entry target Arm identity.
+  one fixed ground generic descriptor and exact-selector rest instantiation.
+
+  Finality is deliberately absent. The ratified suite makes finality an
+  inheritance/replacement restriction only (FINAL-INHERITANCE-ONLY,
+  PROXY-FINAL-MEDIATED): final target routes are mediated like any other.
+  The previous revision's entry-target finality lemmas modelled a bypass rule
+  that the language no longer has and were removed.
 *)
 
 From Coq Require Import List.
@@ -102,59 +107,24 @@ Proof.
   exact Hgeneric.
 Qed.
 
-Theorem one_symbolic_rest_stub_has_selector_independent_identity :
+(** One symbolic stub serves every incoming selector: two instantiations
+    share receiver bound, argument bounds, fixed G and result bound, and
+    differ only in the exact selector each one records. *)
+Theorem rest_instantiations_differ_only_in_selector :
   forall stub (left right : SelectorId),
-    rest_stub_identity stub = rest_stub_identity stub.
+    site_receiver_bound (instantiate_rest_site stub left) =
+      site_receiver_bound (instantiate_rest_site stub right) /\
+    site_argument_bounds (instantiate_rest_site stub left) =
+      site_argument_bounds (instantiate_rest_site stub right) /\
+    site_generic (instantiate_rest_site stub left) =
+      site_generic (instantiate_rest_site stub right) /\
+    site_result_bound (instantiate_rest_site stub left) =
+      site_result_bound (instantiate_rest_site stub right) /\
+    site_selector (instantiate_rest_site stub left) = left /\
+    site_selector (instantiate_rest_site stub right) = right.
 Proof.
   intros.
-  reflexivity.
-Qed.
-
-Record FinalArmRef : Type := {
-  final_receiver : TypeId;
-  final_selector : SelectorId;
-  final_arm_identity : ArmId
-}.
-
-Definition final_ref
-    (call : ExactCall)
-    (arm : Arm) : FinalArmRef :=
-  {|
-    final_receiver := call_receiver call;
-    final_selector := call_selector call;
-    final_arm_identity := arm_id arm
-  |}.
-
-Definition EntryTargetFinal
-    (finals : list FinalArmRef)
-    (call : ExactCall)
-    (target : Arm) : Prop :=
-  In (final_ref call target) finals.
-
-Theorem entry_target_finality_mentions_selected_target :
-  forall world finals call target,
-    resolve_call world call = Selected target ->
-    EntryTargetFinal finals call target ->
-    exists selected,
-      selected = target /\
-      resolve_call world call = Selected selected /\
-      In (final_ref call selected) finals.
-Proof.
-  intros world finals call target Hselected Hfinal.
-  exists target.
-  repeat split; assumption.
-Qed.
-
-Theorem entry_target_finality_not_retained_arm_index :
-  forall finals call retained target,
-    arm_id retained <> arm_id target ->
-    EntryTargetFinal finals call target ->
-    final_ref call retained <> final_ref call target.
-Proof.
-  intros finals call retained target Hids Hfinal Heq.
-  unfold final_ref in Heq.
-  inversion Heq.
-  contradiction.
+  repeat split.
 Qed.
 
 Theorem finite_proceed_preserves_ground_generic :
@@ -193,9 +163,8 @@ Qed.
   * the rest stub and every concrete invocation retain one already-ground
     generic descriptor; no arm-level reinference appears in these definitions;
 
-  * EntryTargetFinal is indexed by final_ref(call, target). The retained
-    source/proxy Arm is not an input to finality classification. This keeps the
-    broad-source/nonfinal -> specific-target/final case representable.
+  * no finality classification exists; TypedInterceptionMachine's stub entry
+    has no finality premise.
 *)
 
 End TypedInterceptionFiniteExtensions.

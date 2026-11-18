@@ -20,3 +20,5 @@ TypedInterceptionTransformedStack.v
 TypedInterceptionLiveProceed.v
 TypedInterceptionAuthority.v
 TypedInterceptionCharacterization.v
+TypedInterceptionExposedSelection.v
+TypedInterceptionSiteOnlyMachine.v

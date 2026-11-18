@@ -2,7 +2,7 @@
   Concrete bridge from FiniteDispatchCore to typed-interception evidence.
 
   Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
-  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
+  (run record: evidence/runs/2026-11-18-p3-ratified).
 
   This file removes a deliberate abstraction seam from the P3 groundwork.
   Site/Arm construction and Proceed target-result refinement are derived from

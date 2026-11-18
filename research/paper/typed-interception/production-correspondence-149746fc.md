@@ -1,5 +1,8 @@
 # Production typed-interception correspondence at `next@149746fc`
 
+> **Pre-ratification document** (written before the dispatch suite ratified 2026-11-16). Its Rekey and final-bypass material is superseded: transforming proxies select in the admitted exposed route set and project the source arm from `MappedArmOf` provenance (XFORM-NO-REKEY), and final routes are mediated (FINAL-INHERITANCE-ONLY). Current statements: [paper.md](paper.md); evidence: `../probes/evidence/claim-ledger.md`. Source-audit findings about structures the ratified design keeps (Site/Arm construction, Proceed re-selection, continuation tokens, authority) remain informative but predate commit `70371773a`.
+
+
 **Status:** source audit recorded; executable validation remains separate.  
 **Production revision audited:** `149746fcfcd04278359c9e54da0237af12823e4e`.  
 **Research continuation base:** `78ec3418d4def09b4bf0d6d8ad61e0ae2d3e0e38`.

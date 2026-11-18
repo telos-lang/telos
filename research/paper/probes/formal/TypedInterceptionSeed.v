@@ -2,7 +2,7 @@
   Typed-interception proof vocabulary over the shared finite dispatch workspace.
 
   Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
-  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
+  (run record: evidence/runs/2026-11-18-p3-ratified).
 
   This file intentionally seeds definitions and only a small structural lemma.
   It does not claim the P3 negative theorem, preservation, progress, Rekey

@@ -1,0 +1,10 @@
+== M1-proven-delivery-for-checked: coqc rc=1
+Error: No such assumption.
+== M2-site-only-handler-bound: coqc rc=1
+Error: No such assumption.
+== M3-proceed-result-as-exposed: coqc rc=1
+Error: No such assumption.
+== M4-drop-proven-site-fact: coqc rc=1
+Error:
+== A1-axiom-in-library: audit rc=1
+AUDIT FAIL: 1 escape(s)

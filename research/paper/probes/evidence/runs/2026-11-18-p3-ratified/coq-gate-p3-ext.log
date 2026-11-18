@@ -1,0 +1,22 @@
+The Coq Proof Assistant, version 8.20.1
+== FiniteDispatchCore
+== TypedInterceptionSeed
+== TypedInterceptionNegative
+== TypedInterceptionCharacterization
+== TypedInterceptionRekey
+== TypedInterceptionMachine
+== TypedInterceptionFiniteBridge
+== TypedInterceptionFiniteMachineBridge
+== TypedInterceptionFiniteExtensions
+== TypedInterceptionExposedSelection
+== TypedInterceptionSiteOnlyMachine
+== TypedInterceptionResultRepresentation
+== TypedInterceptionFiniteStack
+== ExactCallEncoding
+== BehaviorWorldSeed
+== TypedInterceptionTransformedStack
+== TypedInterceptionLiveProceed
+== TypedInterceptionAuthority
+P3 GATE OK (ext): 18/18 compile
+AUDIT OK: 29/29 closed under the global context across 3 libraries
+exit 0

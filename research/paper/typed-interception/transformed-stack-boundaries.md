@@ -1,5 +1,8 @@
 # Transformed-stack boundary correspondence
 
+> **Pre-ratification document** (written before the dispatch suite ratified 2026-11-16). Its Rekey and final-bypass material is superseded: transforming proxies select in the admitted exposed route set and project the source arm from `MappedArmOf` provenance (XFORM-NO-REKEY), and final routes are mediated (FINAL-INHERITANCE-ONLY). Current statements: [paper.md](paper.md); evidence: `../probes/evidence/claim-ledger.md`. Source-audit findings about structures the ratified design keeps (Site/Arm construction, Proceed re-selection, continuation tokens, authority) remain informative but predate commit `70371773a`.
+
+
 **Status:** finite static + operational models and arbitrary-depth staged formal source authored; tests/proofs **AUTHORED_NOT_RUN / UNCHECKED**.
 **Scope:** result-only P3 stack composition across a fixed type/generic universe.
 **Implementation:** `probes/model/interception_transformed_stack.py`, `probes/model/interception_transformed_stack_machine.py`, and `probes/formal/TypedInterceptionTransformedStack.v`.

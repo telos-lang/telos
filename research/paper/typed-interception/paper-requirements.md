@@ -9,19 +9,19 @@ Primary-source comparison against typed aspect systems, Join Point Interfaces, t
 Minimal reproducible caller-site-only counterexample plus mechanized formulation. Include the finite-join safety boundary, not only one example.
 
 ### G3 — positive metatheory
-Mechanized Site/Arm alignment, functional armwise Rekey safety, entry-target finality classification, Proceed reselection, fixed-surface preservation/progress, and arbitrary-depth ordinary same-surface stack unwind for the stated core. No central `Admitted`/sorry. The finite instantiation must derive source/target selection from `FiniteDispatchCore`. Production transformed caller Result packaging must satisfy at least the safe containment contract; exact representation is required only for a precision claim.
+Mechanized Site/Arm alignment, exposed-arm selection with MappedArmOf provenance, Proceed reselection, proven/checked site delivery, fixed-world preservation/progress/termination, identity transparency, and arbitrary-depth ordinary same-surface stack unwind for the stated core. **Met** by run `probes/evidence/runs/2026-11-18-p3-ratified/`. No central `Admitted`/sorry. The finite instantiation must derive source/target selection from `FiniteDispatchCore`. Production transformed caller Result packaging must satisfy at least the safe containment contract; exact representation is required only for a precision claim.
 
 ### G4 — Telos construction correspondence
-Compiler/runtime evidence that Invocation capabilities are constructed only from real selected source arms, generated stubs carry exact Site information, entry-time target selection is exposed for finality classification, mapped handlers use the rekeyed Arm result rather than the concrete broad caller Result, the transformed static Result safely contains every armwise caller outcome, and Proceed performs fresh ordinary target selection. Any exact-result precision claim requires the stronger no-spurious-inhabitant representation check.
+Compiler/runtime evidence that Invocation capabilities are constructed only from real selected source arms, generated stubs carry exact Site information, no final-route bypass exists, transforming stubs select in the admitted exposed route set and carry MappedArmOf provenance, mapped handlers are bounded by the selected exposed arm rather than the concrete broad caller Result, the transformed static Result safely contains every armwise caller outcome, and Proceed performs fresh ordinary target selection. Any exact-result precision claim requires the stronger no-spurious-inhabitant representation check.
 
 ### G5 — dispatch agreement
 Differential/generative evidence that direct dispatch, proxied dispatch, reference selection, and cache paths agree on selected arms for the covered fragment.
 
 ### G6 — opacity/finality
-Attack suite for reflection, typed perform/message paths, method/family acquisition, final routes, and proxy stacks. Finality probes must include the case where the retained source/proxy Arm is broad/nonfinal but the more-specific entry target Arm is final, and must verify direct target return without handler/Proceed activity.
+Attack suite for reflection, typed perform/message paths, method/family acquisition, final routes, and proxy stacks. Finality probes must show that a final target route, including a final more-specific target arm under a broad nonfinal source arm, still enters the handler (PROXY-FINAL-MEDIATED).
 
 ### G7 — performance
-At minimum: allocation counts and latency for direct, no-op proxy, transformed proxy, stack, escaped Proceed, generic, rest, and final bypass. Raw samples and frozen protocol required.
+At minimum: allocation counts and latency for direct, no-op proxy, transformed proxy, stack, escaped Proceed, generic, rest, and final target routes (mediated). Raw samples and frozen protocol required.
 
 ### G8 — reproducibility
 Pinned revision, toolchain, generators/seeds, mechanization source, raw traces, raw benchmark data, and claim ledger.
@@ -32,7 +32,7 @@ The paper must clearly separate:
 
 1. static caller Site from runtime selected Arm;
 2. transformed caller result from `F(Site.Result)`;
-3. proxy-selected source Arm from entry target Arm used for finality and from later target-reselected Proceed arm;
+3. selected exposed arm from its derivation source arm and from later target-reselected Proceed arms;
 4. semantic armwise caller-result bounds from the concrete static caller Result type, and safe representation from exact representation;
 5. fixed-world transparency from live-world type safety;
 6. formal core from generic/rest implementation extensions;
@@ -62,7 +62,7 @@ Reconsider or narrow the paper if any of the following holds after implementatio
 - a sound useful transformer set collapses to join-preserving transforms, making Arm indexing unnecessary for the practical design;
 - common mapped surfaces require unchecked casts/manual arm enumeration;
 - the runtime cannot preserve Site/Arm identity through generic/rest dispatch;
-- finality is classified from the wrong arm, a final path enters a handler, a final direct result escapes the caller contract, or reflection provides an untyped bypass;
+- a final target route bypasses mediation, or reflection provides an untyped bypass;
 - no-op interception remains above the preregistered performance threshold after intended optimization;
 - the P1 live-world dependency cannot support escaped Proceed without changing the P3 contract.
 

@@ -2,14 +2,15 @@
   Result-only transformed stack boundary composition.
 
   Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
-  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
+  (run record: evidence/runs/2026-11-18-p3-ratified).
 
   This file distinguishes two result channels at every mapped frame:
 
     1. a child proxy returns into the enclosing Proceed through the enclosing
        retained *source Arm* result; and
     2. after resumption, the enclosing handler may return through its own
-       Rekey<Arm, F>.Result into its transformed caller contract.
+       selected ExposedArm.Result (= FR<Source.Result>) into its
+       transformed caller contract.
 
   Therefore transformed stack composition is staged. The metatheory does not
   assume a generic F(G(R)) law, nor does it permit an inner mapped caller result
@@ -555,7 +556,7 @@ Qed.
           <: outer retained source Arm.Result
 
       outer handler result
-          <: Rekey<outer Arm, F>.Result
+          <: outer ExposedArm.Result (= FR<outer Source.Result>)
           accepted by outer mapped caller.
 
   The arbitrary-depth FiniteTransformedStackReturns relation records one

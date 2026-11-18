@@ -4,15 +4,17 @@
 # the gate's libraries.
 #
 # Usage: formal/gate-p3.sh [core|ext|all]   (default: all)
-#   core  fixed-world central result: TI-N1/N2/N3, TI-P1..P5, Rekey,
-#         ordinary arbitrary-depth same-surface stacks, safe caller result.
+#   core  fixed-world central result: TI-N1/N2/N3 (order-level and
+#         operational), TI-P1..P5, TI-P7, exposed-arm selection and
+#         MappedArmOf provenance, ordinary arbitrary-depth same-surface
+#         stacks, safe caller result.
 #   ext   supplemental: transformed stacks, live-world Proceed (depends on the
 #         Paper 1 behavior-world seed), capability provenance.
 # Requires coqc 8.20.1 (opam switch telos-coq) and python3.
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 MODE="${1:-all}"
-CORE="FiniteDispatchCore TypedInterceptionSeed TypedInterceptionNegative TypedInterceptionCharacterization TypedInterceptionRekey TypedInterceptionMachine TypedInterceptionFiniteBridge TypedInterceptionFiniteMachineBridge TypedInterceptionFiniteExtensions TypedInterceptionResultRepresentation TypedInterceptionFiniteStack"
+CORE="FiniteDispatchCore TypedInterceptionSeed TypedInterceptionNegative TypedInterceptionCharacterization TypedInterceptionRekey TypedInterceptionMachine TypedInterceptionFiniteBridge TypedInterceptionFiniteMachineBridge TypedInterceptionFiniteExtensions TypedInterceptionExposedSelection TypedInterceptionSiteOnlyMachine TypedInterceptionResultRepresentation TypedInterceptionFiniteStack"
 EXT_DEPS="ExactCallEncoding BehaviorWorldSeed"
 EXT="TypedInterceptionTransformedStack TypedInterceptionLiveProceed TypedInterceptionAuthority"
 case "$MODE" in

@@ -3,7 +3,7 @@
   TypedInterceptionMachine contracts.
 
   Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
-  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
+  (run record: evidence/runs/2026-11-18-p3-ratified).
 
   This file is deliberately an adapter, not another selector. Every selected
   source/target Arm originates in TypedInterceptionFiniteBridge, which itself
@@ -99,8 +99,11 @@ Definition machine_selected_arm_key
     TypedInterceptionMachine.key_result :=
       arm_result arm
   |}.
-Definition machine_rekeyed_arm_key
-    (map_result : TypeId -> TypeId)
+(** Exposed-arm key of a uniformly mapped source arm (MappedArmOf
+    derivation): parameters mapped by FA, result mapped by FR, selector and
+    fixed G shared with the source key. *)
+Definition machine_mapped_arm_key
+    (map_parameter map_result : TypeId -> TypeId)
     (site : FiniteSite)
     (arm : Arm)
     : @TypedInterceptionMachine.CallKey
@@ -111,20 +114,21 @@ Definition machine_rekeyed_arm_key
     TypedInterceptionMachine.key_generic :=
       site_generic site;
     TypedInterceptionMachine.key_arguments :=
-      arm_parameters arm;
+      map map_parameter (arm_parameters arm);
     TypedInterceptionMachine.key_result :=
       map_result (arm_result arm)
   |}.
 
-Theorem finite_rekey_to_machine_shape :
-  forall map_result site arm,
-    @TypedInterceptionMachine.RekeyShape
+Theorem finite_mapped_arm_to_machine_shape :
+  forall map_parameter map_result site arm,
+    @TypedInterceptionMachine.MappedArmShape
       TypeId SelectorId GenericId
+      (map map_parameter)
       map_result
       (machine_selected_arm_key site arm)
-      (machine_rekeyed_arm_key map_result site arm).
+      (machine_mapped_arm_key map_parameter map_result site arm).
 Proof.
-  intros map_result site arm.
+  intros map_parameter map_result site arm.
   constructor; reflexivity.
 Qed.
 
@@ -503,20 +507,21 @@ Qed.
   From a concrete target resolve_call plus a retained broad target-route
   representation we obtain the machine's ProceedSelection, including both
   argument-pack and result refinement. The same evidence yields structural
-  DirectSelection for entry-time finality, and ordinary final-result caller
-  acceptance follows by composing target -> retained -> Site result bounds.
+  DirectSelection for the direct send, and the target result is below the
+  Site result by composing target -> retained -> Site result bounds.
 
-  Result-only Rekey is converted directly into the abstract machine's
-  RekeyShape by machine_rekeyed_arm_key.
+  A uniformly mapped source arm is converted into the abstract machine's
+  MappedArmShape by machine_mapped_arm_key (MappedArmOf derivation; no Rekey
+  lookup).
 
   From a FiniteStackLink we obtain literal machine-key equality:
       Site_inner = Arm_outer.
 
-  The mapped caller is represented as a downward-closed finite-alternative
-  acceptance predicate rather than one synthetic TypeId. This is sufficient
-  to instantiate the generalized machine caller contract. A production bridge
-  must additionally show that the predicate denotes the actual Telos static
-  caller Result type.
+  The finite-alternative mapped caller acceptance predicate below is retained
+  as the precision model of TypedInterceptionResultRepresentation.v. Under
+  the ratified design the exposed caller is an ordinary site on the admitted
+  exposed route set, so preservation uses ordinary Site evidence there
+  (TypedInterceptionExposedSelection.v).
 *)
 
 End TypedInterceptionFiniteMachineBridge.

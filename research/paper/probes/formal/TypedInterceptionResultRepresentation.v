@@ -2,7 +2,7 @@
   Concrete transformed caller Result representation contracts.
 
   Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
-  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
+  (run record: evidence/runs/2026-11-18-p3-ratified).
 
   This file separates preservation safety from representation precision.
 
@@ -279,7 +279,7 @@ Qed.
     The dangerous rule remains:
       HandlerBound := concrete broad caller Result
     instead of:
-      HandlerBound := Rekey<SelectedArm>.Result.
+      HandlerBound := selected ExposedArm.Result.
 
   Therefore the production implementation may choose a broad nominal/union
   caller Result for ergonomic reasons without invalidating the P3 soundness

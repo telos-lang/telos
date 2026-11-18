@@ -38,10 +38,10 @@ The runtime/compiler may construct `Invocation<S,Site,Arm>` only when:
 2. selectors are identical and exact;
 3. ground generic descriptors are identical;
 4. the arm is the actual selected arm for the invocation;
-5. `Arm::Result <: Site::Result`;
+5. `Arm::Result <: Site::Result` when Site is a proven `Call<S>`; a checked `CallSite<S>` gets no such fact and relies on the outer boundary check;
 6. the invocation capability cannot be source-forged.
 
-An interceptor returns `Arm::Result`. A transformer returns `Rekey<Arm,T>::Result`. The concrete caller Result may be a safe supertype of the armwise semantic envelope; it must never replace the Arm-indexed handler bound.
+An interceptor returns `Arm::Result`. A transformer returns the selected exposed arm's `ExposedArm::Result = FR<ExposedArm::Source::Result>`, where `ExposedArm` is selected in the admitted exposed route set and its source arm comes from the mapping derivation (ratified 2026-11-16; no Rekey). The concrete caller Result may be a safe supertype of the armwise semantic envelope; it must never replace the Arm-indexed handler bound.
 
 ## Scope of the first positive theorem
 
@@ -49,7 +49,8 @@ Included:
 
 - finite route sets;
 - one receiver surface;
-- result mapping;
+- uniform argument and result mapping (exposed-arm selection, source-arm projection);
+- proven and checked call sites;
 - ordinary same-surface interception;
 - generated route stubs;
 - target reselection by `Proceed`;
@@ -57,7 +58,7 @@ Included:
 - ground generic descriptors;
 - exact selectors;
 - stack composition;
-- target finality as a bypass rule.
+- finality as a non-mediation property (final routes are intercepted; no bypass).
 
 Extension lemmas / implementation probes:
 

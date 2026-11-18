@@ -2,7 +2,7 @@
   Escaped Proceed composed with the behavior-world publication registry.
 
   Status: CHECKED_PROOF by gate-p3.sh + audit_p3.py
-  (run record: evidence/runs/2026-11-18-p3-formal; dirty tree over f81ecd894).
+  (run record: evidence/runs/2026-11-18-p3-ratified).
 
   This file does not assume that an escaped Proceed keeps using the world in
   which its Invocation was created. It retains the selected source Arm as a
@@ -288,7 +288,7 @@ Qed.
     * that production publication implements BehaviorWorldSeed.publish;
     * that the P1 formal source is certified;
     * lifetime/unregistration rules for dead Proceed capabilities;
-    * mapped/Rekey result transformation.
+    * transforming (mapped exposed-arm) mediation.
 
   Those are separate correspondence/certification gates.
 *)
