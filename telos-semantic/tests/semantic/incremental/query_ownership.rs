@@ -83,7 +83,7 @@ fn dependency_keys(session: &SemanticWorkspaceSession, key: &QueryKey) -> Vec<Qu
 fn formal_products_are_query_owned_and_record_prerequisites() {
     let module = module_id();
     let source = r#"
-class Base {}
+base class Base {}
 
 class Child is Base {
   Self.identity(_ value: Int) -> Int { value }

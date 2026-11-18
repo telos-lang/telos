@@ -315,7 +315,7 @@ fn associated_inheritance_keeps_lookup_owner_and_defining_owner_distinct() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
         r#"
-class Animal {
+base class Animal {
   Self.kind() -> Int { 1 }
 }
 

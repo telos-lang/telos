@@ -30,12 +30,12 @@ fn relation(
 fn source_variance_reaches_canonical_relation_and_superclass_projection() {
     let fixture = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Cat is Animal {}
 class Producer<+T> {}
 class Consumer<-T> {}
 class Invariant<T> {}
-class Parent<+T> {}
+base class Parent<+T> {}
 class Child<T> is Parent<T> {}
 class Probe {
   Self.accept(_ value: Producer<Animal>) -> Unit { ... }
@@ -136,7 +136,7 @@ fn source_nested_and_higher_kinded_self_specialize_to_receiver() {
         r#"
 class Box<T> {}
 class List<T> {}
-class Base<F: Type -> Type> {
+base class Base<F: Type -> Type> {
   nested() -> Box<Self> { 0 }
   higher() -> F<Self> { 0 }
 }

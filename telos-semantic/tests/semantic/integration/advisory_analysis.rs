@@ -750,7 +750,7 @@ fn advisory_parameter_transfer_converges_through_forwarding_callable() {
 #[test]
 fn compiler_surfaces_publish_source_member_visibility() {
     let module = module_id();
-    let source = "class Base {\n  init Self() { }\n  private hide() { }\n  protected guarded() { }\n  open() -> Unit { }\n  _field: Int = 1\n}\n";
+    let source = "class Base {\n  init Self() { }\n  private hide() -> Unit { }\n  protected guarded() -> Unit { }\n  open() -> Unit { }\n  _field: Int = 1\n}\n";
     let mut session = SemanticWorkspaceSession::new();
     let update = session.update(input(module.clone(), source, 1)).expect("semantic test update should succeed");
     assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);

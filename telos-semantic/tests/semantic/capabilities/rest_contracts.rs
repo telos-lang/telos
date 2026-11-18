@@ -257,7 +257,7 @@ fn rest_typepack_element_contract_rejects_non_type_kind() {
     let f = Fixture::new(
         r#"
 class C {
-    Self.f<**K: LabeledTypePack>(*args: K) -> Unit {}
+    Self.f<**K>(*args: K) -> Unit {}
 }
 "#,
     );

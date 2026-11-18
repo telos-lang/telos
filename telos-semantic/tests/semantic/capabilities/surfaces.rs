@@ -35,7 +35,7 @@ fn interceptor_conformance_satisfies_proxy_surface_bound() {
     let (analysis, module) = analyze_universe_client(
         r#"
 from universe.proxy import Proxy
-from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.callable.dispatch import Call, Intercepted, Interceptor, Invocation
 
 class Target {
     init Self() {}
@@ -189,7 +189,7 @@ class Probe {
 }
 
 /// Analyzes `source` as a workspace client of the canonical Universe, so
-/// `universe.type.dispatch` imports resolve.
+/// `universe.callable.dispatch` imports resolve.
 fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, telos_modules::ModuleId) {
     let image = telos_semantic::canonical_image::canonical_universe_formal_image().expect("canonical Universe image");
     let root = tempfile::tempdir().expect("workspace tempdir");
@@ -222,7 +222,7 @@ fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, t
 #[test]
 fn protocol_evidence_is_compiler_derived_for_protocol_forms_only() {
     let (analysis, module) = analyze_universe_client(&format!(
-        "from universe.type.dispatch import Protocol\n{ACCOUNT}\n{}",
+        "from universe.callable.dispatch import Protocol\n{ACCOUNT}\n{}",
         r#"
 class Weaver<P> {
     _value: P

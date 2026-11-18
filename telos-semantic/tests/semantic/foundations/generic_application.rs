@@ -82,7 +82,7 @@ class Probe {
 fn declaration_upper_bound_does_not_default_result_only_generic() {
     let fixture = Fixture::new(
         r#"
-class Number {}
+base class Number {}
 class Probe {
   Self.make<T>() -> T where T <: Number { 42 }
 
@@ -103,7 +103,7 @@ class Probe {
 fn candidate_is_checked_against_declaration_upper_bound() {
     let fixture = Fixture::new(
         r#"
-class Number {}
+base class Number {}
 class Allowed is Number { init Self() {} }
 class Probe {
   Self.keep<T>(_ value: T) -> T where T <: Number { value }
@@ -124,7 +124,7 @@ class Probe {
 fn f_bound_is_checked_after_argument_selects_candidate() {
     let fixture = Fixture::new(
         r#"
-class Comparable<T> {}
+base class Comparable<T> {}
 class User is Comparable<User> {}
 class Probe {
   Self.keep<T>(_ value: T) -> T where T <: Comparable<T> { value }
@@ -146,7 +146,7 @@ class Probe {
 fn f_bound_refutation_is_reported_as_constraint_failure() {
     let fixture = Fixture::new(
         r#"
-class Comparable<T> {}
+base class Comparable<T> {}
 class Other {}
 class Probe {
   Self.keep<T>(_ value: T) -> T where T <: Comparable<T> { value }

@@ -101,7 +101,7 @@ class Probe {
 fn hkt_argument_satisfies_declaration_restriction() {
     let fixture = Fixture::new(
         r#"
-class Number {}
+base class Number {}
 class Good is Number {}
 class Box<T> {}
 
@@ -124,7 +124,7 @@ class Probe {
 fn hkt_argument_rejects_declaration_restriction() {
     let fixture = Fixture::new(
         r#"
-class Comparable<T> {}
+base class Comparable<T> {}
 class Other {}
 class Box<T> {}
 
@@ -148,7 +148,7 @@ class Probe {
 fn hkt_f_bound_accepts_selected_argument() {
     let fixture = Fixture::new(
         r#"
-class Comparable<T> {}
+base class Comparable<T> {}
 class Good is Comparable<Good> {}
 class Box<T> {}
 
@@ -171,7 +171,7 @@ class Probe {
 fn hkt_bound_only_remains_underconstrained() {
     let fixture = Fixture::new(
         r#"
-class Number {}
+base class Number {}
 
 class Probe {
   Self.make<F: Type -> Type, A>() -> F<A> where A <: Number { 0 }

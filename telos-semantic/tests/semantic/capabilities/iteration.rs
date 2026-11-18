@@ -32,7 +32,7 @@ class Probe {
 fn constructor_branch_nested_inside_collection_preserves_composed_specific_type() {
     let f = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Cat is Animal { init Self() {} }
 class Dog is Animal { init Self() {} }
 class Probe {

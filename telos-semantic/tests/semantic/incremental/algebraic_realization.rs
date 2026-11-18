@@ -23,7 +23,7 @@ fn module() -> ModuleId {
 fn source(my_type_conformance: bool, other_type_conformance: bool) -> String {
     let mut source = String::from(
         r#"
-from universe.numeric.algebra import RealizeBasis, Basis, I
+from universe.numeric import RealizeBasis, Basis, I
 
 data MyType(_ real: Int, _ imag: Int)
 data OtherType(_ real: Int, _ imag: Int)
@@ -67,7 +67,7 @@ fn input(module: ModuleId, source: &str, generation: u64) -> telos_semantic::wor
         .map(|(index, name)| (name.clone().into_boxed_str(), GlobalBindingId(index as u32)))
         .collect();
     let algebra = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("numbers").expect("module component"),
+        ModuleComponent::from_identifier("numeric").expect("module component"),
         ModuleComponent::from_identifier("algebra").expect("module component"),
     ]));
     let algebra_source = include_str!("../../../../packages/universe/src/numeric/algebra.telos");

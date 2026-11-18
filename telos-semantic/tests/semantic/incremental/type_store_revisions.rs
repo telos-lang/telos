@@ -795,7 +795,7 @@ fn generic_getter_return_and_constraint_edit_matches_cold_analysis() {
         ModulePath::from_components(vec![ModuleComponent::from_identifier("generic_getter").unwrap()]),
     );
     let source1 = r#"
-class Number {}
+base class Number {}
 class Allowed is Number {}
 class Probe {
   Self.value<T> -> T where T <: Number { 0 }
@@ -806,7 +806,7 @@ class Probe {
 }
 "#;
     let source2 = r#"
-class Number {}
+base class Number {}
 class Allowed is Number {}
 class Probe {
   Self.value<T> -> T where T <: Object { 0 }

@@ -1648,7 +1648,7 @@ fn variadic_generic_binders_derive_modes_kinds_and_reject_ambiguous_order() {
         None,
         &mut diagnostics,
     ) else {
-        panic!("explicit **Ls: LabeledTypePack remains valid: {diagnostics:?}");
+        panic!("explicit **Ls remains valid: {diagnostics:?}");
     };
     assert!(diagnostics.is_empty());
     assert_eq!(env.store.type_parameter(explicit_signature.parameters[1]).kind, KindId::LABELED_TYPE_PACK);
@@ -1667,7 +1667,7 @@ fn variadic_generic_binders_derive_modes_kinds_and_reject_ambiguous_order() {
         None,
         &mut diagnostics,
     ) else {
-        panic!("explicit **Fs: RecordFields remains valid: {diagnostics:?}");
+        panic!("explicit **Fs remains valid: {diagnostics:?}");
     };
     assert!(diagnostics.is_empty());
     assert_eq!(env.store.type_parameter(explicit_record_signature.parameters[1]).kind, KindId::RECORD_ROW);

@@ -383,7 +383,7 @@ class Probe {
 fn generic_expected_contract_keeps_narrow_current_after_multiple_uses() {
     let f = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Cat is Animal { init Self() {} }
 class Probe {
   Self.identity<T>(_ value: T) -> T { value }

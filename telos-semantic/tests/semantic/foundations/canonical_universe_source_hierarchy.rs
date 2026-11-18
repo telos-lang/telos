@@ -33,7 +33,7 @@ fn canonical_source_nominal(store: &mut telos_semantic::types::TypeStore, module
 fn ordinary_user_class_widening_is_a_control() {
     let fixture = Fixture::new(
         r#"
-class Base {}
+base class Base {}
 class Derived is Base {
   init Self() { super() }
 }
@@ -56,7 +56,7 @@ class Probe {
 fn generic_result_variant_uses_expected_context_with_user_subclass() {
     let fixture = Fixture::new(
         r#"
-class Base {}
+base class Base {}
 class Derived is Base {
   init Self() { super() }
 }

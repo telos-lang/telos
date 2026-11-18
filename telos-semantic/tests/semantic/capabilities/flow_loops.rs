@@ -314,7 +314,7 @@ fn all_abrupt_loop_body_yields_false_condition_exit() {
     let f = Fixture::new(
         r#"
 class Probe {
-  Self.run(_ flag: Bool) -> Object {
+  Self.run(_ flag: Bool) -> Any {
     let mut x: Any = 1
     while flag {
       x = "returning"

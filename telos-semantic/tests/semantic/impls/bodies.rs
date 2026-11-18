@@ -781,10 +781,10 @@ fn test_covering_body_nested_shapes_publish_no_impl_parameters() {
     let source = r#"
 trait HasItem { type Item }
 data Box<T>()
-data Envelope<**Rows: RecordFields> { **Rows }
-data Triple<X, Y, Z, **Rows: RecordFields> { **Rows }
+data Envelope<**Rows> { **Rows }
+data Triple<X, Y, Z, **Rows> { **Rows }
 
-impl<A, B, C, **Fields: RecordFields> Triple<B, C, A, **Fields> {
+impl<A, B, C, **Fields> Triple<B, C, A, **Fields> {
   Self.inspect<U>(
     _ applied: Box<A>,
     _ tuple: (A, B),
@@ -1266,7 +1266,7 @@ impl<A, B> Pair<B, A> {
 fn test_subclass_inherits_inherent_impl_method() {
     let module = test_module();
     let src = r#"
-class Base {}
+base class Base {}
 
 impl Base {
   greet() -> String {

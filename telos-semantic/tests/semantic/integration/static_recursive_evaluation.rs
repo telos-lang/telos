@@ -49,7 +49,7 @@ fn fixture() -> WorkspaceAnalysisFixture {
              type ChooseSafe<B: Bool>: Int { if B { 11 } else { RecursiveValue<> } }\n\
              type MutatingChoice<B: Bool>: Int { let mut result = 0\n if B { result = 1 } else { result = 2 }\n result }\n\
              type MatchChar<C: Char>: Int { match C { 'x' => 3\n _ => 4 } }\n\
-             type CountTypes<*P: TypePack>: Int { let mut count = 0\n for _ in P { count = count + 1 }\n count }\n\
+             type CountTypes<*P>: Int { let mut count = 0\n for _ in P { count = count + 1 }\n count }\n\
              type PairValue<N: Int>: (Int, Int) { (N, 7) }\n\
              type PartialRecord<N: Int>: { [#same]: Int, [42]: Int } { { [#same]: N, [42]: 7 } }\n\
               type PartialVariant<N: Int>: Option<Int> { Option::Some(N) }\n\

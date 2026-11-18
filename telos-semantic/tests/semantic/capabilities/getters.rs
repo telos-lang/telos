@@ -50,7 +50,7 @@ class Probe {
 fn generic_getter_where_bound_accepts_expected_subtype() {
     let fixture = Fixture::new(
         r#"
-class Number {}
+base class Number {}
 class Allowed is Number {}
 class Probe {
   Self.value<T> -> T where T <: Number { 0 }
@@ -71,7 +71,7 @@ class Probe {
 fn generic_getter_where_bound_rejects_incompatible_expected_type() {
     let fixture = Fixture::new(
         r#"
-class Number {}
+base class Number {}
 class Probe {
   Self.value<T> -> T where T <: Number { 0 }
 
@@ -93,7 +93,7 @@ fn inherited_generic_getter_specializes_transformed_receiver() {
     let fixture = Fixture::new(
         r#"
 class Pair<T, U> {}
-class Parent<T> {
+base class Parent<T> {
   value<U> -> Pair<T, U> { 0 }
 }
 class Child is Parent<Int> {}
@@ -119,7 +119,7 @@ fn generic_getter_self_result_specializes_actual_receiver() {
     let fixture = Fixture::new(
         r#"
 class List<T> {}
-class Parent<F: Type -> Type> {
+base class Parent<F: Type -> Type> {
   value<T> -> F<Self> { 0 }
 }
 class Child is Parent<List> {}

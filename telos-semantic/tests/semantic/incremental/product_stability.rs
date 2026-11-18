@@ -1109,10 +1109,10 @@ fn superclass_edit_recomputes_hierarchy_consumers_without_touching_unrelated_bod
     let mut session = SemanticWorkspaceSession::new();
 
     let source_v1 = r#"
-class BaseA {
+base class BaseA {
   value() -> Int { 1 }
 }
-class BaseB {
+base class BaseB {
   value() -> String { "b" }
 }
 class Child is BaseA {}
@@ -1148,10 +1148,10 @@ class Unrelated {
         .clone();
 
     let source_v2 = r#"
-class BaseA {
+base class BaseA {
   value() -> Int { 1 }
 }
-class BaseB {
+base class BaseB {
   value() -> String { "b" }
 }
 class Child is BaseB {}

@@ -193,11 +193,11 @@ fn case_d_superclass_change_recomputes_inherited_call() {
     let mut session = SemanticWorkspaceSession::new();
 
     let src1 = r#"
-class A {
+base class A {
   foo() -> Int { 10 }
 }
 
-class B {
+base class B {
   foo() -> String { "b" }
 }
 
@@ -215,11 +215,11 @@ class Child is A {
 
     // Revision 2: Change superclass of Child from A to B
     let src2 = r#"
-class A {
+base class A {
   foo() -> Int { 10 }
 }
 
-class B {
+base class B {
   foo() -> String { "b" }
 }
 
@@ -254,11 +254,11 @@ fn case_j_generic_supertype_template_edit_invalidates_specialized_caller_and_mat
 class Box<T> {}
 class Other<T> {}
 
-class Parent<T> {
+base class Parent<T> {
   value() -> T { mystery() }
 }
 
-class Middle<T> is Parent<Box<T>> {}
+base class Middle<T> is Parent<Box<T>> {}
 class Child<T> is Middle<T> {}
 
 class Consumer {
@@ -269,11 +269,11 @@ class Consumer {
 class Box<T> {}
 class Other<T> {}
 
-class Parent<T> {
+base class Parent<T> {
   value() -> T { mystery() }
 }
 
-class Middle<T> is Parent<Other<T>> {}
+base class Middle<T> is Parent<Other<T>> {}
 class Child<T> is Middle<T> {}
 
 class Consumer {

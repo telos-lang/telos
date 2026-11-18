@@ -175,7 +175,7 @@ class Probe {
 fn transformed_single_hop_receiver_projects_owner_argument() {
     let fixture = Fixture::new(
         r#"
-class Parent<T> {
+base class Parent<T> {
   value() -> T { 1 }
 }
 
@@ -232,11 +232,11 @@ class Probe {
 fn multi_hop_receiver_projects_each_generic_supertype_template() {
     let fixture = Fixture::new(
         r#"
-class Base<T> {
+base class Base<T> {
   value() -> T { 1 }
 }
 
-class Middle<T> is Base<Option<T>> {}
+base class Middle<T> is Base<Option<T>> {}
 class Leaf<T> is Middle<T> {}
 
 class Probe {
@@ -255,7 +255,7 @@ class Probe {
 fn receiver_specialization_carries_method_generic_constraints() {
     let fixture = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Cat is Animal { init Self() {} }
 
 class Holder<T> {
@@ -280,7 +280,7 @@ fn self_inherited_member_uses_actual_receiver_type() {
     let fixture = Fixture::new(
         r#"
 class Box<T> {}
-class Parent {
+base class Parent {
   wrap() -> Box<Self> { 1 }
 }
 class Child is Parent {}

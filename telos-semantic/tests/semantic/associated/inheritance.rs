@@ -11,7 +11,7 @@ fn inherited_associated_lookup_keeps_descendant_lookup_and_ancestor_definition()
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
         r#"
-class Base {
+base class Base {
   Self.make() -> Int { 1 }
 }
 class Child is Base {

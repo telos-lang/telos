@@ -65,12 +65,12 @@ fn alias_summary(snapshot: &SemanticSnapshot, declaration: &DeclarationId) -> (S
 fn t12_6_expansion_kind_mode_and_fixed_prefix_edits_match_cold_analysis() {
     let module = module("t12_6_pack_edits");
     let revisions = [
-        "type Shape<*Ps: TypePack> = (Int, *Ps)\n",
-        "type Shape<**Ps: LabeledTypePack> = (id: Int, **Ps)\n",
-        "type Shape<***Ps: CompleteTypePack> = (Int, ***Ps)\n",
-        "type Shape<**Fs: RecordFields> = { id: Int, **Fs }\n",
-        "type Shape<**Fs: RecordFields> = { id: Int, tag: String, **Fs }\n",
-        "type Shape<**Fs: RecordFields> = { **Fs }\n",
+        "type Shape<*Ps> = (Int, *Ps)\n",
+        "type Shape<**Ps> = (id: Int, **Ps)\n",
+        "type Shape<***Ps> = (Int, ***Ps)\n",
+        "type Shape<**Fs> = { id: Int, **Fs }\n",
+        "type Shape<**Fs> = { id: Int, tag: String, **Fs }\n",
+        "type Shape<**Fs> = { **Fs }\n",
     ];
     let mut session = SemanticWorkspaceSession::new();
     for (index, source) in revisions.iter().enumerate() {
@@ -132,9 +132,9 @@ fn data_shape_summary(snapshot: &SemanticSnapshot, owner: &DeclarationId) -> Vec
 fn t12_6_data_fixed_components_around_expansion_match_cold_analysis() {
     let module = module("t12_6_data_shape");
     let revisions = [
-        "data Envelope<**Fs: RecordFields> { id: Int, **Fs }\n",
-        "data Envelope<**Fs: RecordFields> { id: Int, tag: String, **Fs }\n",
-        "data Envelope<**Fs: RecordFields> { **Fs }\n",
+        "data Envelope<**Fs> { id: Int, **Fs }\n",
+        "data Envelope<**Fs> { id: Int, tag: String, **Fs }\n",
+        "data Envelope<**Fs> { **Fs }\n",
     ];
     let owner = DeclarationId::new(module.clone(), "Envelope".into());
     let mut session = SemanticWorkspaceSession::new();
@@ -217,16 +217,16 @@ fn t12_6_tuple_and_record_intrinsic_member_result_kind_edits_match_cold() {
 intrinsic type data TypePack
 intrinsic type data LabeledTypePack
 intrinsic type data CompleteTypePack
-intrinsic data Tuple<***Es: CompleteTypePack>(***Es)
-impl<***Es: CompleteTypePack> Tuple<***Es> { intrinsic type Element: Type }
+intrinsic data Tuple<***Es>(***Es)
+impl<***Es> Tuple<***Es> { intrinsic type Element: Type }
 "#;
     let tuple_b = tuple_a.replace("Element: Type", "Element: CompleteTypePack");
     assert_universe_member_edit_parity(&["tuple"], "Tuple", tuple_a, &tuple_b, "Element");
 
     let record_a = r#"
 intrinsic type data RecordFields
-intrinsic data Record<**Fs: RecordFields> { **Fs }
-impl<**Fs: RecordFields> Record<**Fs> { intrinsic type Value: Type }
+intrinsic data Record<**Fs> { **Fs }
+impl<**Fs> Record<**Fs> { intrinsic type Value: Type }
 "#;
     let record_b = record_a.replace("Value: Type", "Value: RecordFields");
     assert_universe_member_edit_parity(&["record"], "Record", record_a, &record_b, "Value");

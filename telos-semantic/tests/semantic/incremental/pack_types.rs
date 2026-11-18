@@ -204,7 +204,7 @@ fn static_parameter_mode_edit_invalidates_definition_and_application() {
     let mut session = SemanticWorkspaceSession::new();
 
     let source_a = r#"
-type Worker<*Ts: TypePack> = Pack<*Ts>
+type Worker<*Ts> = Pack<*Ts>
 
 class Consumer {
   Self.use(_ p: Worker<*(Int, String)>) -> Int { 1 }
@@ -240,7 +240,7 @@ class Unrelated {
 
     // Edit mode of Ts from * (positional pack) to ** (labeled pack) and update application
     let source_b = r#"
-type Worker<**Ts: LabeledTypePack> = Pack<**Ts>
+type Worker<**Ts> = Pack<**Ts>
 
 class Consumer {
   Self.use(_ p: Worker<**(x: Int, y: String)>) -> Int { 1 }

@@ -73,7 +73,7 @@ fn data_record_materialization_rejects_duplicate_fixed_and_expanded_labels() {
     let module = test_module();
     let source: Arc<str> = Arc::from(
         r#"
-data Envelope<**Fs: RecordFields> {
+data Envelope<**Fs> {
     id: Int,
     **Fs
 }
@@ -131,7 +131,7 @@ fn data_record_materialization_preserves_symbolic_open_row_shape() {
     let module = test_module();
     let source: Arc<str> = Arc::from(
         r#"
-data Envelope<**Fs: RecordFields> {
+data Envelope<**Fs> {
     id: Int,
     **Fs
 }
@@ -185,7 +185,7 @@ fn expansion_field_projection_preserves_assumed_receiver_evidence() {
 
     let fixture = Fixture::new(
         r#"
-data Envelope<**Fs: RecordFields> {
+data Envelope<**Fs> {
     **Fs
 }
 
@@ -219,7 +219,7 @@ fn data_record_constructor_rejects_expected_row_repeating_fixed_label() {
     let module = test_module();
     let source: Arc<str> = Arc::from(
         r#"
-data Envelope<**Fs: RecordFields> {
+data Envelope<**Fs> {
     id: Int,
     **Fs
 }
@@ -585,7 +585,7 @@ fn projection_free_complete_pack_data_constructor_infers_pack() {
     let module = test_module();
     let source: Arc<str> = Arc::from(
         r#"
-data PackBox<***Ps: CompleteTypePack>(***Ps)
+data PackBox<***Ps>(***Ps)
 
 class Runner {
     Self.make() -> Unit {
@@ -610,14 +610,14 @@ fn complete_pack_data_constructor_infers_nonzero_pack_without_expected_result() 
 
     let fixture = Fixture::new(
         r#"
-data PackBox<***Ps: CompleteTypePack>(***Ps)
+data PackBox<***Ps>(***Ps)
 
 class Probe {
     Self.exercise() -> Unit {
         let single = PackBox(1)
         let many = PackBox(1, "value")
         let labeled = PackBox(1, labeled: true)
-        many;
+        let kept = many
     }
 }
 "#,
@@ -678,7 +678,7 @@ fn complete_pack_data_constructor_infers_exact_empty_pack_without_expected_resul
 
     let fixture = Fixture::new(
         r#"
-data PackBox<***Ps: CompleteTypePack>(***Ps)
+data PackBox<***Ps>(***Ps)
 
 class Probe {
     Self.exercise() -> Unit {
@@ -716,9 +716,9 @@ fn complete_pack_data_constructor_empty_result_matches_cold_analysis() {
     use telos_semantic::types::store::{StaticArgument, TypeData};
 
     let module = test_module();
-    let initial_source = "data PackBox<***Ps: CompleteTypePack>(***Ps)\n";
+    let initial_source = "data PackBox<***Ps>(***Ps)\n";
     let source = r#"
-data PackBox<***Ps: CompleteTypePack>(***Ps)
+data PackBox<***Ps>(***Ps)
 
 class Probe {
     Self.exercise() -> Unit {
@@ -776,9 +776,9 @@ fn record_row_constructor_result_matches_cold_analysis() {
     use telos_semantic::types::store::{StaticArgument, TypeData};
 
     let module = test_module();
-    let initial_source = "data Envelope<**Fs: RecordFields> { id: Int, **Fs }\n";
+    let initial_source = "data Envelope<**Fs> { id: Int, **Fs }\n";
     let source = r#"
-data Envelope<**Fs: RecordFields> {
+data Envelope<**Fs> {
     id: Int,
     **Fs
 }
@@ -848,12 +848,12 @@ fn complete_pack_data_constructor_preserves_fixed_prefix_order_without_expected_
 
     let fixture = Fixture::new(
         r#"
-data Prefixed<***Ps: CompleteTypePack>(_ prefix: Int, ***Ps)
+data Prefixed<***Ps>(_ prefix: Int, ***Ps)
 
 class Probe {
     Self.exercise() -> Unit {
         let value = Prefixed(7, "tail", true)
-        value;
+        let kept = value
     }
 }
 "#,
@@ -906,7 +906,7 @@ fn record_row_constructor_infers_fixed_and_residual_fields_without_expected_resu
 
     let fixture = Fixture::new(
         r#"
-data Envelope<**Fs: RecordFields> {
+data Envelope<**Fs> {
     id: Int,
     **Fs
 }
@@ -914,7 +914,7 @@ data Envelope<**Fs: RecordFields> {
 class Probe {
     Self.exercise() -> Unit {
         let value = Envelope { id: 1, name: "Ada", age: 42 }
-        value;
+        let kept = value
     }
 }
 "#,
@@ -978,7 +978,7 @@ fn record_row_constructor_preserves_assumed_generic_field_evidence() {
         r#"
 class Number {}
 
-data Envelope<**Fs: RecordFields> {
+data Envelope<**Fs> {
     id: Int,
     **Fs
 }
@@ -1025,7 +1025,7 @@ fn record_row_constructor_meets_mixed_established_and_assumed_fields() {
 
     let fixture = Fixture::new(
         r#"
-data Envelope<**Fs: RecordFields> {
+data Envelope<**Fs> {
     id: Int,
     **Fs
 }
@@ -1054,7 +1054,7 @@ fn record_row_constructor_publishes_exact_empty_row_as_established() {
 
     let fixture = Fixture::new(
         r#"
-data Envelope<**Fs: RecordFields> {
+data Envelope<**Fs> {
     id: Int,
     **Fs
 }
@@ -1086,7 +1086,7 @@ fn record_row_constructor_preserves_dynamic_residual_field_evidence() {
 
     let fixture = Fixture::new(
         r#"
-data Envelope<**Fs: RecordFields> {
+data Envelope<**Fs> {
     id: Int,
     **Fs
 }
@@ -1114,7 +1114,7 @@ fn record_row_constructor_preserves_unknown_residual_field_evidence() {
         r#"
 class Number {}
 
-data Envelope<**Fs: RecordFields> {
+data Envelope<**Fs> {
     id: Int,
     **Fs
 }
@@ -1140,7 +1140,7 @@ fn user_complete_pack_data_type_keeps_nominal_identity_distinct_from_tuple() {
     use telos_semantic::types::store::{StaticArgument, TypeData};
 
     let module = test_module();
-    let source: Arc<str> = Arc::from("data MyTuple<***Es: CompleteTypePack>(***Es)\n");
+    let source: Arc<str> = Arc::from("data MyTuple<***Es>(***Es)\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
     let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
@@ -1173,7 +1173,7 @@ fn user_record_row_data_type_keeps_nominal_identity_distinct_from_record() {
     use telos_semantic::types::store::{StaticArgument, TypeData};
 
     let module = test_module();
-    let source: Arc<str> = Arc::from("data MyRecord<**Fs: RecordFields> { **Fs }\n");
+    let source: Arc<str> = Arc::from("data MyRecord<**Fs> { **Fs }\n");
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:#?}", parsed.errors);
     let analysis = analyze_single_module(module.clone(), source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
@@ -1345,7 +1345,7 @@ class StrangePoint is Point {}
 fn class_cannot_inherit_from_data_incremental() {
     let module = test_module();
     let mut session = telos_semantic::session::SemanticWorkspaceSession::new();
-    let source1 = "class Base {}\nclass Derived is Base {}\n";
+    let source1 = "base class Base {}\nclass Derived is Base {}\n";
     let update1 = session
         .update(crate::semantic::incremental::support::single_module_input(module.clone(), source1, 1))
         .expect("semantic test update should succeed");
@@ -1490,7 +1490,7 @@ fn phantom_data_constructor_does_not_default_row_without_context() {
 
     let fixture = Fixture::new(
         r#"
-data PhantomRow<**Fs: RecordFields>()
+data PhantomRow<**Fs>()
 
 class Probe {
     Self.run() -> Unit {
@@ -1517,7 +1517,7 @@ fn phantom_data_constructor_expected_row_is_context_selected() {
 
     let fixture = Fixture::new(
         r#"
-data PhantomRow<**Fs: RecordFields>()
+data PhantomRow<**Fs>()
 
 class Factory {
     Self.make<T>(value: T) -> PhantomRow<**{ payload: T }> {

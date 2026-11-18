@@ -275,9 +275,9 @@ impl<**Fs> Record<**Fs> {
   intrinsic type Fields: RecordFields
   intrinsic type Value: Type
 }
-type TupleEntryPack<***Es: CompleteTypePack> = Tuple<***Es>::Entries
-type RecordFieldRow<**Fs: RecordFields> = Record<**Fs>::Fields
-type RecordFieldValue<**Fs: RecordFields> = Record<**Fs>::Value
+type TupleEntryPack<***Es> = Tuple<***Es>::Entries
+type RecordFieldRow<**Fs> = Record<**Fs>::Fields
+type RecordFieldValue<**Fs> = Record<**Fs>::Value
 type OrdinaryEnumCase = UnresolvedEnum::Some
 "#;
     let parsed = parse(source, 0);
@@ -932,7 +932,7 @@ fn plain_initializer_generic_parameters_have_source_targets() {
 #[test]
 fn product_expansion_parameters_and_record_remainders_have_source_targets() {
     let source = concat!(
-        "type Envelope<**Fs: RecordFields> = Record<**Fs>\n",
+        "type Envelope<**Fs> = Record<**Fs>\n",
         "let { name, **rest } = source\n",
         "rest\n",
     );

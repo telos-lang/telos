@@ -28,7 +28,7 @@ class Client {
   Self.run<I>(_ input: I) -> Float where I |= Iterate<Item = Float> {
     let local = snapshot
     let a = local(input)
-    let b = helpers.snapshot(input)
+    let b = (helpers.snapshot)(input)
     let c = snapshot(input)
     c
   }
@@ -74,7 +74,7 @@ export snapshot, Iterate, Floats, Helpers
     for (_, analysis) in client_calls {
         for expression in analysis.expressions.values() {
             let text = &client_source[expression.range.start..expression.range.end];
-            if ["local(input)", "helpers.snapshot(input)", "snapshot(input)"].contains(&text) {
+            if ["local(input)", "(helpers.snapshot)(input)", "snapshot(input)"].contains(&text) {
                 let specialization = expression
                     .call_specialization
                     .as_ref()
@@ -112,7 +112,7 @@ class Client {
   Self.run<U>(_ input: U) -> U {
     let local = identity
     let a = local(input)
-    let b = helpers.identity(input)
+    let b = (helpers.identity)(input)
     a
   }
 }

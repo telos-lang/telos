@@ -166,7 +166,7 @@ class Counter {
 class UndocumentedHelper {}
 
 trait Doable {
-    action()
+    action() -> Unit
 }
 "#;
 
@@ -370,7 +370,7 @@ trait Applicative<F: Type -> Type>
     Self.pure<A>(_ value: A) -> F<A>
 }
 
-class Base {
+base class Base {
     value() -> Int { 1 }
 }
 
@@ -568,8 +568,8 @@ fn public_api_surface_omits_nonpublic_members() {
 #[test]
 fn overloaded_callable_members_have_distinct_anchors_and_signatures() {
     let source = r#"trait Visitor {
-    visit(_ value: Int)
-    visit(item value: String)
+    visit(_ value: Int) -> Unit
+    visit(item value: String) -> Unit
 }
 "#;
 

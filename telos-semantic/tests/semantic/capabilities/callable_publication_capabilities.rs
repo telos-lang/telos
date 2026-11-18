@@ -7,7 +7,7 @@ use telos_semantic::identity::DispatchSide;
 fn explicit_broad_return_contract_preserves_narrow_branch_evidence() {
     let f = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Cat is Animal { init Self() { super() } }
 class Dog is Animal { init Self() { super() } }
 class Factory {
@@ -41,7 +41,7 @@ class Factory {
 fn one_bad_return_branch_is_refuted_without_rewriting_branch_fact() {
     let f = Fixture::new(
         r#"
-class Animal {}
+base class Animal {}
 class Cat is Animal { init Self() {} }
 class Factory {
   Self.make(_ flag: Bool) -> Animal {

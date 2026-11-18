@@ -8,7 +8,7 @@ use std::sync::Arc;
 #[test]
 fn test_constructor_self_type_specialization_and_counterexample() {
     let source_text = r#"
-class Base {
+base class Base {
   init Self() {}
 
   Self.ordinary() -> Base {

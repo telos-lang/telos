@@ -43,7 +43,7 @@ fn source_self_signature_records_owner_and_dispatch_side() {
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
         r#"
-class Base {
+base class Base {
     instance() -> Self { ... }
 
     Self.class_side() -> Self { ... }

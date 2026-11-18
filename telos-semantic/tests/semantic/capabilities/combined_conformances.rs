@@ -185,7 +185,7 @@ fn complete_type_pack_arguments_determine_conformance_parameters() {
         r#"
 from universe.tuple import Tuple, CompleteTypePack
 trait Marker {}
-impl<***Es: CompleteTypePack> Marker for Tuple<***Es> {}
+impl<***Es> Marker for Tuple<***Es> {}
 "#,
     );
     let diagnostics = fixture.diagnostics(DiagnosticCode::ImplUnusedTypeParameter);

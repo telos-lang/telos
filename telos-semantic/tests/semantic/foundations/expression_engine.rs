@@ -16,6 +16,9 @@ fn setup_phase2_env() -> (TypeStore, MapTypeHierarchy, SimpleTypeResolver, Decla
     let module = ModuleId::universe_root();
 
     let declarations = bootstrap_universe_declarations(&mut store, &telos_semantic::core_surface::universe_declaration);
+    if let Some(builtins) = telos_semantic::typing_builtins::TypingBuiltins::shared() {
+        resolver.insert("Dynamic", builtins.dynamic.clone());
+    }
 
     let int_decl = telos_semantic::core_surface::universe_declaration(UniverseKey::Int);
     let float_decl = telos_semantic::core_surface::universe_declaration(UniverseKey::Float);
@@ -48,6 +51,7 @@ fn setup_phase2_env() -> (TypeStore, MapTypeHierarchy, SimpleTypeResolver, Decla
     resolver.insert("Symbol", symbol_decl);
     resolver.insert("Object", obj_decl);
     resolver.insert("Number", num_decl);
+    resolver.insert("Nil", telos_semantic::core_surface::universe_declaration(UniverseKey::Nil));
 
     (store, hierarchy, resolver, declarations, module)
 }
@@ -79,7 +83,7 @@ class Calculator {
   compute -> Int {
     10 + 20
   }
-  emptyBlock -> Unit {
+  emptyBlock -> Nil {
   }
 }
 "#;
