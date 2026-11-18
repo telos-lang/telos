@@ -1,0 +1,610 @@
+warning: unused doc comment
+   --> telos-compiler-artifact/src/executable/semantic.rs:338:1
+    |
+338 | /// Reified membership target with its lexical behavioral-surface authority.
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ rustdoc does not generate documentation for macro invocations
+    |
+    = help: to document an item produced by a macro, the macro must produce the documentation as part of its expansion
+    = note: `#[warn(unused_doc_comments)]` (part of `#[warn(unused)]`) on by default
+
+warning: `telos-compiler-artifact` (lib) generated 1 warning
+warning: `telos-compiler-artifact` (lib) generated 1 warning (1 duplicate)
+warning: unused import: `ModuleBindingAccess`
+ --> telos-modules/src/fingerprint.rs:7:68
+  |
+7 |     ImportSurface, LinkedModuleInterface, LinkedModuleRouteTarget, ModuleBindingAccess, UnlinkedModuleInterface, UnlinkedModuleRouteT...
+  |                                                                    ^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `SelectorBase` and `SelectorKind`
+  --> telos-modules/src/linker.rs:19:40
+   |
+19 | use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorPattern, rebase_selector};
+   |                                        ^^^^^^^^^^^^  ^^^^^^^^^^^^
+
+warning: value assigned to `ordinal` is never read
+    --> telos-modules/src/linker.rs:960:25
+     |
+ 960 |                         ordinal += 1;
+     |                         ^^^^^^^^^^^^ this value is reassigned later and never used
+...
+1033 |                                 ordinal += 1;
+     |                                 ------------ `ordinal` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: variant `V4` is never constructed
+    --> telos-modules/src/compiler_artifact.rs:2100:5
+     |
+2099 | enum ModuleWorldRead<'a> {
+     |      --------------- variant in this enum
+2100 |     V4(&'a ModuleWorldV4),
+     |     ^^
+     |
+     = note: `ModuleWorldRead` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `internal_name` is never read
+    --> telos-modules/src/compiler_artifact.rs:2126:5
+     |
+2124 | struct ExportRead<'a> {
+     |        ---------- field in this struct
+2125 |     exported_name: &'a str,
+2126 |     internal_name: &'a str,
+     |     ^^^^^^^^^^^^^
+     |
+     = note: `ExportRead` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: `telos-modules` (lib) generated 5 warnings (run `cargo fix --lib -p telos-modules` to apply 2 suggestions)
+warning: unused import: `resolve_static_generic_value`
+  --> telos-semantic/src/checker/annotation_elaboration.rs:12:65
+   |
+12 | use crate::types::annotation::{TypeFormationSite, TypeResolver, resolve_static_generic_value};
+   |                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `analyze_executable_region`
+    --> telos-semantic/src/checker/expression.rs:1534:75
+     |
+1534 |     use super::control::{ExecutableRegionResult, analyze_condition_split, analyze_executable_region, join_branch_results};
+     |                                                                           ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `lower_kind_spec`
+ --> telos-semantic/src/core_surface/conformance.rs:3:49
+  |
+3 | use crate::declarations::{DeclarationTypeTable, lower_kind_spec};
+  |                                                 ^^^^^^^^^^^^^^^
+
+warning: unused import: `semantic_signature_for_syntax_with_resolver`
+ --> telos-semantic/src/impls.rs:7:5
+  |
+7 |     semantic_signature_for_syntax_with_resolver,
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `callable_id_for_function`
+ --> telos-semantic/src/semantic_shard.rs:4:52
+  |
+4 | use crate::module_functions::{ModuleFunctionTable, callable_id_for_function};
+  |                                                    ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: use of deprecated tuple variant `telos_ast::ast::Statement::TypeAlias`: use Statement::TypeDefinition
+   --> telos-semantic/src/declarations.rs:974:28
+    |
+974 |                 Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def)
+    |                            ^^^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+
+warning: use of deprecated tuple variant `telos_ast::ast::Statement::TypeAlias`: use Statement::TypeDefinition
+   --> telos-semantic/src/semantic_shard.rs:557:24
+    |
+557 |             Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def) if type_def.range == range => true,
+    |                        ^^^^^^^^^
+
+warning: use of deprecated tuple variant `telos_ast::ast::Statement::TypeAlias`: use Statement::TypeDefinition
+   --> telos-semantic/src/session.rs:544:36
+    |
+544 |                         Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def)
+    |                                    ^^^^^^^^^
+
+warning: use of deprecated field `telos_ast::ast::Statement::TypeAlias::0`: use Statement::TypeDefinition
+   --> telos-semantic/src/declarations.rs:974:38
+    |
+974 |                 Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def)
+    |                                      ^^^^^^^^
+
+warning: use of deprecated field `telos_ast::ast::Statement::TypeAlias::0`: use Statement::TypeDefinition
+   --> telos-semantic/src/semantic_shard.rs:557:34
+    |
+557 |             Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def) if type_def.range == range => true,
+    |                                  ^^^^^^^^
+
+warning: use of deprecated field `telos_ast::ast::Statement::TypeAlias::0`: use Statement::TypeDefinition
+   --> telos-semantic/src/session.rs:544:46
+    |
+544 |                         Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def)
+    |                                              ^^^^^^^^
+
+warning: variable does not need to be mutable
+   --> telos-semantic/src/checker/context.rs:844:25
+    |
+844 |                     let mut specialize = |store: &mut TypeStore, ty: TypeId| {
+    |                         ----^^^^^^^^^^
+    |                         |
+    |                         help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `label`
+   --> telos-semantic/src/checker/pattern.rs:200:34
+    |
+200 |                 let (coordinate, label, child) = match entry {
+    |                                  ^^^^^ help: if this is intentional, prefix it with an underscore: `_label`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> telos-semantic/src/db/query.rs:4813:9
+     |
+4813 |     let mut input_fingerprint = match formal_inputs {
+     |         ----^^^^^^^^^^^^^^^^^
+     |         |
+     |         help: remove this `mut`
+
+warning: unused variable: `owner`
+    --> telos-semantic/src/types/annotation.rs:1669:9
+     |
+1669 |     let owner = derived_surface_owner(&selector)?;
+     |         ^^^^^ help: if this is intentional, prefix it with an underscore: `_owner`
+
+warning: unused variable: `universe_resolver`
+   --> telos-semantic/src/types/native.rs:562:9
+    |
+562 |     let universe_resolver = |key: UniverseKey| -> DeclarationId { crate::core_surface::universe_declaration(key) };
+    |         ^^^^^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_universe_resolver`
+
+warning: unreachable pattern
+    --> telos-semantic/src/types/relation.rs:1110:68
+     |
+ 852 | ...   (TypeData::ExactCase { enum_type, .. }, _) => check_subtype_impl(store, hierarchy, enum_type, sup, budget, cancellation, vis...
+     |        ------------------------------------- matches all the relevant values
+...
+1110 | ...   (TypeData::Nominal { .. } | TypeData::Applied { .. } | TypeData::ExactCase { .. }, TypeData::Surface(_) | TypeData::Recursiv...
+     |                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+     |
+     = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `decoded_surface_row_map`
+    --> telos-semantic/src/types/artifact.rs:3873:13
+     |
+3873 |             decoded_surface_row_map,
+     |             ^^^^^^^^^^^^^^^^^^^^^^^ help: try ignoring the field: `decoded_surface_row_map: _`
+
+warning: method `conformance_head` is never used
+   --> telos-semantic/src/artifact/identity.rs:136:19
+    |
+ 38 | impl<'a> StableOwnerCatalog<'a> {
+    | ------------------------------- method in this implementation
+...
+136 |     pub(crate) fn conformance_head(&self, stable: &StableConformanceHeadRefV1) -> Result<ConformanceHeadId, ArtifactError> {
+    |                   ^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `record_selected_dispatch` is never used
+    --> telos-semantic/src/checker/context.rs:4557:19
+     |
+1199 | impl<'a> CheckingContext<'a> {
+     | ---------------------------- method in this implementation
+...
+4557 |     pub(crate) fn record_selected_dispatch(&mut self, resolved: &crate::dispatch::ResolvedDispatch) {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `attributes` is never used
+   --> telos-semantic/src/checker/declaration_signature.rs:275:19
+    |
+228 | impl<'a> CallableSyntaxRef<'a> {
+    | ------------------------------ method in this implementation
+...
+275 |     pub(crate) fn attributes(&self) -> &[telos_ast::ast::Attribute] {
+    |                   ^^^^^^^^^^
+
+warning: function `callable_ids_for_members` is never used
+   --> telos-semantic/src/checker/declaration_signature.rs:436:15
+    |
+436 | pub(crate) fn callable_ids_for_members(owner: &DeclarationId, members: &[ClassMember]) -> Vec<Option<CallableId>> {
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_field_signature_for_member_with_initializer_inference` is never used
+   --> telos-semantic/src/checker/declaration_signature.rs:850:15
+    |
+850 | pub(crate) fn semantic_field_signature_for_member_with_initializer_inference(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `semantic_signature_for_module_function` is never used
+    --> telos-semantic/src/checker/declaration_signature.rs:1460:15
+     |
+1460 | pub(crate) fn semantic_signature_for_module_function(ctx: &mut CheckingContext<'_>, function: &FunctionDef) -> Option<CallableSema...
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `telos-semantic` (lib) generated 24 warnings (run `cargo fix --lib -p telos-semantic` to apply 11 suggestions)
+warning: unused imports: `AttrKind`, `BuiltinAttr`, `Expr`, and `PackItem`
+  --> telos-core/src/compiler/lib/class_decl.rs:12:5
+   |
+12 |     AttrKind, Attribute, BuiltinAttr, ClassDef, ClassMember, ClosureParameters, DelegatedAccessorKind, Expr, ImplementationKind, IndexAccessor, PackItem, R...
+   |     ^^^^^^^^             ^^^^^^^^^^^                                                                   ^^^^                                     ^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `MemberBody`
+  --> telos-core/src/compiler/lib/impl_decl.rs:12:131
+   |
+12 | ... DelegatedAccessorKind, ImplementationKind, IndexAccessor, MemberBody, Visibility,
+   |                                                               ^^^^^^^^^^
+
+warning: unused import: `PhResult`
+ --> telos-core/src/modules/context.rs:3:20
+  |
+3 | use crate::error::{PhResult, RuntimeError};
+  |                    ^^^^^^^^
+
+warning: unused import: `crate::error::PhResult`
+ --> telos-core/src/primitive/ordered_hash.rs:8:5
+  |
+8 | use crate::error::PhResult;
+  |     ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::error::PhResult`
+ --> telos-core/src/primitive/persistent_hash.rs:6:5
+  |
+6 | use crate::error::PhResult;
+  |     ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `Object`
+ --> telos-core/src/primitive/reflection.rs:4:19
+  |
+4 | use crate::heap::{Object, RuntimeExportRef};
+  |                   ^^^^^^
+
+warning: unused macro definition: `primitive_shape`
+   --> telos-core/src/primitive/mod.rs:162:14
+    |
+162 | macro_rules! primitive_shape {
+    |              ^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(unused_macros)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused macro definition: `primitive_rest`
+   --> telos-core/src/primitive/mod.rs:174:14
+    |
+174 | macro_rules! primitive_rest {
+    |              ^^^^^^^^^^^^^^
+
+warning: unused macro definition: `primitive_internal`
+   --> telos-core/src/primitive/mod.rs:191:14
+    |
+191 | macro_rules! primitive_internal {
+    |              ^^^^^^^^^^^^^^^^^^
+
+warning: unused macro definition: `primitive_static_internal`
+   --> telos-core/src/primitive/mod.rs:221:14
+    |
+221 | macro_rules! primitive_static_internal {
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `primitive_internal`
+   --> telos-core/src/primitive/mod.rs:236:16
+    |
+236 | pub(crate) use primitive_internal;
+    |                ^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `primitive_rest`
+   --> telos-core/src/primitive/mod.rs:237:16
+    |
+237 | pub(crate) use primitive_rest;
+    |                ^^^^^^^^^^^^^^
+
+warning: unused import: `primitive_shape`
+   --> telos-core/src/primitive/mod.rs:238:16
+    |
+238 | pub(crate) use primitive_shape;
+    |                ^^^^^^^^^^^^^^^
+
+warning: unused import: `primitive_static_internal`
+   --> telos-core/src/primitive/mod.rs:240:16
+    |
+240 | pub(crate) use primitive_static_internal;
+    |                ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `crate::error::PhResult`
+ --> telos-core/src/value/render.rs:1:5
+  |
+1 | use crate::error::PhResult;
+  |     ^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `ObjRef`
+ --> telos-core/src/vm/associated.rs:4:28
+  |
+4 | use crate::heap::{ClassId, ObjRef};
+  |                            ^^^^^^
+
+warning: unused import: `crate::heap::Object`
+  --> telos-core/src/vm/message.rs:14:5
+   |
+14 | use crate::heap::Object;
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: unreachable pattern
+    --> telos-core/src/compiler/lib/class_decl.rs:1296:17
+     |
+1255 | ...   ClassMember::Initializer(_) => unreachable!("source initializers are expanded into paired method projections before codegen"),
+     |       --------------------------- matches all the relevant values
+...
+1296 | ...   ClassMember::Initializer(_) => unreachable!("source initializers are lowered into ordinary methods"),
+     |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+     |
+     = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `native_route_arms` is never read
+   --> telos-core/src/compiler/lib/class_decl.rs:422:58
+    |
+422 |         let mut native_route_arms: Vec<NativeRouteArm> = Vec::new();
+    |                                                          ^^^^^^^^^^ this value is reassigned later and never used
+...
+461 |             native_route_arms = self
+    |             ----------------- `native_route_arms` is overwritten here before the previous value is read
+    |
+    = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `captures_source_self` is never read
+  --> telos-core/src/compiler/lib/state.rs:81:16
+   |
+45 | pub(crate) struct FunctionState {
+   |                   ------------- field in this struct
+...
+81 |     pub(super) captures_source_self: bool,
+   |                ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `optional_object` is never used
+  --> telos-core/src/modules/reflection_cache.rs:21:4
+   |
+21 | fn optional_object(value: Option<ObjRef>) -> Result<Value, RuntimeError> {
+   |    ^^^^^^^^^^^^^^^
+
+warning: function `alloc_dynamic_route` is never used
+   --> telos-core/src/primitive/route_reflection.rs:164:15
+    |
+164 | pub(crate) fn alloc_dynamic_route(
+    |               ^^^^^^^^^^^^^^^^^^^
+
+warning: field `conformance_environment` is never read
+   --> telos-core/src/vm/mod.rs:120:16
+    |
+104 | pub(crate) struct NativeMethodContext {
+    |                   ------------------- field in this struct
+...
+120 |     pub(crate) conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    |                ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `NativeMethodContext` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+warning: methods `activate_rest_method`, `activate_rest_method_with_environment`, and `activate_rest_method_as` are never used
+   --> telos-core/src/vm/dispatch.rs:515:19
+    |
+ 48 | impl VM {
+    | ------- methods in this implementation
+...
+515 |     pub(crate) fn activate_rest_method(
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+539 |     pub(crate) fn activate_rest_method_with_environment(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+567 |     pub(crate) fn activate_rest_method_as(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: method `selector_declaration_registered` is never used
+  --> telos-core/src/vm/selector.rs:37:19
+   |
+35 | impl VM {
+   | ------- method in this implementation
+36 |     /// Whether the active Universe has registered the `Selector` data declaration.
+37 |     pub(crate) fn selector_declaration_registered(&self) -> bool {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: multiple methods are never used
+    --> telos-core/src/vm/send.rs:310:19
+     |
+  51 | impl VM {
+     | ------- methods in this implementation
+...
+ 310 |     pub(crate) fn current_native_environments(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1071 |     pub(crate) fn dispatch_selected_method_as(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1095 |     pub(crate) fn dispatch_selected_method_as_with_environments(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1156 |     pub(crate) fn dispatch_shape_at_as(
+     |                   ^^^^^^^^^^^^^^^^^^^^
+...
+1923 |     pub(crate) fn activate_family_with_kind_and_recipe(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2303 |     pub(super) fn forward_does_not_understand(&mut self, receiver_idx: usize, selector: Symbol, source_range: SourceRange) -> VmDr...
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2310 |     pub(super) fn forward_does_not_understand_at_site(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2322 |     pub(super) fn forward_does_not_understand_as(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+2332 |     fn forward_does_not_understand_with_contract(
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused `std::result::Result` that must be used
+   --> telos-core/src/modules/materialize.rs:593:17
+    |
+593 |                 self.install_module_behavior_method(obj_ref, target_method);
+    |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: this `Result` may be an `Err` variant, which should be handled
+    = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default
+help: use `let _ = ...` to ignore the resulting value
+    |
+593 |                 let _ = self.install_module_behavior_method(obj_ref, target_method);
+    |                 +++++++
+
+warning: function `__telos_drive_number_add__arm_float` should have a snake case name
+   --> telos-core/src/primitive/number.rs:365:8
+    |
+365 | pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_add_arm_float`
+    |
+    = note: `#[warn(non_snake_case)]` (part of `#[warn(nonstandard_style)]`) on by default
+
+warning: function `__telos_drive_number_add__arm_int` should have a snake case name
+   --> telos-core/src/primitive/number.rs:365:8
+    |
+365 | pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_add_arm_int`
+
+warning: function `__telos_drive_number_sub__arm_float` should have a snake case name
+   --> telos-core/src/primitive/number.rs:402:8
+    |
+402 | pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_sub_arm_float`
+
+warning: function `__telos_drive_number_sub__arm_int` should have a snake case name
+   --> telos-core/src/primitive/number.rs:402:8
+    |
+402 | pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_sub_arm_int`
+
+warning: function `__telos_drive_number_mul__arm_float` should have a snake case name
+   --> telos-core/src/primitive/number.rs:439:8
+    |
+439 | pub fn number_mul(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_mul_arm_float`
+
+warning: function `__telos_drive_number_mul__arm_int` should have a snake case name
+   --> telos-core/src/primitive/number.rs:439:8
+    |
+439 | pub fn number_mul(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_mul_arm_int`
+
+warning: function `__telos_drive_number_div__arm_float` should have a snake case name
+   --> telos-core/src/primitive/number.rs:475:8
+    |
+475 | pub fn number_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_div_arm_float`
+
+warning: function `__telos_drive_number_div__arm_int` should have a snake case name
+   --> telos-core/src/primitive/number.rs:475:8
+    |
+475 | pub fn number_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_div_arm_int`
+
+warning: function `__telos_drive_number_floor_div__arm_float` should have a snake case name
+   --> telos-core/src/primitive/number.rs:506:8
+    |
+506 | pub fn number_floor_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_floor_div_arm_float`
+
+warning: function `__telos_drive_number_floor_div__arm_int` should have a snake case name
+   --> telos-core/src/primitive/number.rs:506:8
+    |
+506 | pub fn number_floor_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_floor_div_arm_int`
+
+warning: function `__telos_drive_number_mod__arm_float` should have a snake case name
+   --> telos-core/src/primitive/number.rs:565:8
+    |
+565 | pub fn number_mod(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_mod_arm_float`
+
+warning: function `__telos_drive_number_mod__arm_int` should have a snake case name
+   --> telos-core/src/primitive/number.rs:565:8
+    |
+565 | pub fn number_mod(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_mod_arm_int`
+
+warning: function `__telos_drive_number_pow__arm_float` should have a snake case name
+   --> telos-core/src/primitive/number.rs:620:8
+    |
+620 | pub fn number_pow(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_pow_arm_float`
+
+warning: function `__telos_drive_number_pow__arm_int` should have a snake case name
+   --> telos-core/src/primitive/number.rs:620:8
+    |
+620 | pub fn number_pow(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_number_pow_arm_int`
+
+warning: function `__telos_drive_float_pow_int__arm_float` should have a snake case name
+   --> telos-core/src/primitive/number.rs:710:8
+    |
+710 | pub fn float_pow_int(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_float_pow_int_arm_float`
+
+warning: function `__telos_drive_float_pow_int__arm_int` should have a snake case name
+   --> telos-core/src/primitive/number.rs:710:8
+    |
+710 | pub fn float_pow_int(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    |        ^^^^^^^^^^^^^ help: convert the identifier to snake case: `__telos_drive_float_pow_int_arm_int`
+
+warning: `telos-core` (lib) generated 43 warnings (run `cargo fix --lib -p telos-core` to apply 13 suggestions)
+warning: unused import: `telos_core::native::registry::PRIMITIVES`
+  --> telos-core/tests/core/audit_probes/math.rs:11:5
+   |
+11 | use telos_core::native::registry::PRIMITIVES;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused variable: `origin_descriptor`
+   --> telos-core/tests/core/modules/project_reflection.rs:221:9
+    |
+221 |     let origin_descriptor = vm.adt_registry.variant_descriptor(origin_variant).expect("package origin variant is registered");
+    |         ^^^^^^^^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_origin_descriptor`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `telos-core` (test "core") generated 2 warnings (run `cargo fix --test "core" -p telos-core` to apply 2 suggestions)
+    Finished `test` profile [unoptimized] target(s) in 0.34s
+     Running tests/core/mod.rs (target/debug/deps/core-68396f385920df73)
+
+running 3 tests
+test language::typed_interception::transforming_proxy_rekeys_selected_arm_result ... FAILED
+test language::typed_interception::transforming_proxy_rejects_site_only_mixed_result ... FAILED
+test language::typed_interception::transforming_proxy_requires_creation_evidence ... ok
+
+failures:
+
+---- language::typed_interception::transforming_proxy_rekeys_selected_arm_result stdout ----
+
+thread 'language::typed_interception::transforming_proxy_rekeys_selected_arm_result' (8514038) panicked at telos-core/tests/core/language/typed_interception.rs:727:27:
+project compiles: "Semantic(ProgramSemanticDiagnostics(\nproj#4138651837:main: Error type.generic.constraint_unsatisfied: generic constraint unsatisfied: type does not conform to trait `TransformSend` at CopyRange { start: 1359, end: 1432 }\n\n))"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- language::typed_interception::transforming_proxy_rejects_site_only_mixed_result stdout ----
+
+thread 'language::typed_interception::transforming_proxy_rejects_site_only_mixed_result' (8514037) panicked at telos-core/tests/core/language/typed_interception.rs:971:27:
+TI-M01 mutant passes static checking; the runtime Rekey gate must reject it: "Semantic(ProgramSemanticDiagnostics(\nproj#3767010853:main: Error type.generic.constraint_unsatisfied: generic constraint unsatisfied: type does not conform to trait `TransformSend` at CopyRange { start: 1384, end: 1457 }\n\n))"
+
+
+failures:
+    language::typed_interception::transforming_proxy_rejects_site_only_mixed_result
+    language::typed_interception::transforming_proxy_rekeys_selected_arm_result
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 1160 filtered out; finished in 4.65s
+
+error: test failed, to rerun pass `-p telos-core --test core`
+exit=101
