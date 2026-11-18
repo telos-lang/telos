@@ -4,7 +4,7 @@
 //! numerator and positive denominator.
 
 from universe.operators import Add, RAdd, Sub, RSub, Mul, RMul, Div, RDiv, Pow, Neg, Zero, One
-from ..math.integer import gcd(_, _)
+import ..math.integer as integer_math
 from universe.diagnostic.argument import ArgumentError
 
 /// Canonical exact ratio of two arbitrary-precision integers.
@@ -35,7 +35,7 @@ impl Rational {
     let signedNumerator = numerator * sign
     let positiveDenominator = denominator * sign
     let absoluteNumerator = if signedNumerator < 0 { -signedNumerator } else { signedNumerator }
-    let divisor = gcd(absoluteNumerator, positiveDenominator)
+    let divisor = integer_math.gcd(absoluteNumerator, positiveDenominator)
     Rational(signedNumerator ~/ divisor, positiveDenominator ~/ divisor)
   }
 
@@ -123,7 +123,7 @@ impl Rational {
   /// @param other — Rational addend.
   /// @returns The exact sum.
   +(_ other: Rational) -> Rational {
-    let common = gcd(self.denominator, other.denominator)
+    let common = integer_math.gcd(self.denominator, other.denominator)
     let leftScale = other.denominator ~/ common
     let rightScale = self.denominator ~/ common
     Rational(
@@ -142,7 +142,7 @@ impl Rational {
   /// @param other — Rational subtrahend.
   /// @returns The exact difference.
   -(_ other: Rational) -> Rational {
-    let common = gcd(self.denominator, other.denominator)
+    let common = integer_math.gcd(self.denominator, other.denominator)
     let leftScale = other.denominator ~/ common
     let rightScale = self.denominator ~/ common
     Rational(
@@ -163,8 +163,8 @@ impl Rational {
   *(_ other: Rational) -> Rational {
     let absoluteLeft = if self.numerator < 0 { -self.numerator } else { self.numerator }
     let absoluteRight = if other.numerator < 0 { -other.numerator } else { other.numerator }
-    let leftCancel = gcd(absoluteLeft, other.denominator)
-    let rightCancel = gcd(absoluteRight, self.denominator)
+    let leftCancel = integer_math.gcd(absoluteLeft, other.denominator)
+    let rightCancel = integer_math.gcd(absoluteRight, self.denominator)
     Rational(
       (self.numerator ~/ leftCancel) * (other.numerator ~/ rightCancel),
       (self.denominator ~/ rightCancel) * (other.denominator ~/ leftCancel))

@@ -7,7 +7,7 @@ from universe.operators import Add, RAdd, Sub, RSub, Mul, RMul, Div, RDiv, Pow, 
 from .algebra import Basis, I, RealizeBasis, EmbedReal
 from .rational import Rational
 import .float_complex as fcomplex
-from ..math.float import hypot(_, _), atan2(_, _)
+import ..math.float as float_math
 from universe.diagnostic.argument import ArgumentError
 
 /// Immutable rectangular components. Arithmetic requires only its own capabilities.
@@ -276,12 +276,12 @@ impl Complex<Float> {
   /// Returns the Euclidean magnitude of this complex value.
   ///
   /// @returns The binary64 hypotenuse of its components.
-  abs -> Float = hypot(self.real, self.imag)
+  abs -> Float = float_math.hypot(self.real, self.imag)
 
   /// Returns the principal argument of this complex value.
   ///
   /// @returns The angle from the positive real axis, in radians.
-  arg -> Float = atan2(self.imag, self.real)
+  arg -> Float = float_math.atan2(self.imag, self.real)
 
   /// Tests whether both components are finite.
   ///
