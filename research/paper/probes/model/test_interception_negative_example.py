@@ -1,9 +1,15 @@
-"""Authored TI-N1 integration controls; intentionally not executed."""
+"""TI-N1 integration controls over the canonical admitted transformed surface."""
+
 
 import unittest
 
 from .core import DispatchKey
-from .interception import construct_invocation, rekey_in_mapped_route
+from .interception import (
+    construct_invocation,
+    construct_transformation,
+    exposed_arm_id,
+)
+
 from .interception_examples import canonical_site_only_counterexample
 
 
@@ -28,40 +34,35 @@ class CanonicalNegativeExampleTests(unittest.TestCase):
         )
         self.assertTrue(example.arm_indexed_safe)
 
-    def test_each_runtime_branch_rekeys_to_its_corresponding_mapped_arm(self):
+    def test_each_runtime_branch_selects_its_exposed_arm_with_source_provenance(self):
         example = canonical_site_only_counterexample()
-        assert example.mapped_route.route is not None
 
         expected = {
             "Expr": ("add-expr", "BoxExprId"),
             "Stmt": ("add-stmt", "BoxStmtId"),
         }
-        for runtime_type, expected_pair in expected.items():
+        for runtime_type, (source_id, exposed_result) in expected.items():
             exact = DispatchKey(
                 "Builder",
                 "add",
                 (runtime_type,),
             )
-            built = construct_invocation(
-                example.world,
-                example.cert,
+            built = construct_transformation(
+                example.surface,
+                example.exposed_cert,
                 exact,
             )
-            self.assertTrue(built.ok)
+            self.assertTrue(built.ok, built.reasons)
             assert built.evidence is not None
-
-            rekeyed = rekey_in_mapped_route(
-                built.evidence,
-                example.mapped_route.route,
-            )
-            self.assertTrue(rekeyed.ok)
-            assert rekeyed.target is not None
             self.assertEqual(
-                (
-                    rekeyed.target.source_arm_id,
-                    rekeyed.target.result,
-                ),
-                expected_pair,
+                built.evidence.exposed.arm_id,
+                exposed_arm_id(source_id),
+            )
+            self.assertEqual(built.evidence.exposed.result, exposed_result)
+            self.assertEqual(built.evidence.source.arm_id, source_id)
+            self.assertEqual(
+                example.mapping.apply(built.evidence.source.result),
+                exposed_result,
             )
 
     def test_broad_site_result_is_not_used_as_selected_arm_result(self):

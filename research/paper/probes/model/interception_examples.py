@@ -1,10 +1,9 @@
 """Canonical examples for the typed-interception paper.
 
 These fixtures connect the abstract TI-N1 denotation to an admitted finite
-route mapping.  They are data/construction helpers only and are not execution
-evidence.
-
-Status: AUTHORED_NOT_RUN.
+transformed surface (exposed route set plus MappedArmOf provenance).  They are
+data/construction helpers only; execution evidence lives in the tests and run
+records that use them.
 """
 
 from __future__ import annotations
@@ -21,13 +20,15 @@ from .core import (
     check_call,
 )
 from .interception import (
+    ArmTransform,
     FiniteResultTransform,
-    MappedRouteConstruction,
-    ResultRekey,
     ResultRegion,
     SiteOnlySafety,
+    TransformedSurface,
+    TransformedSurfaceConstruction,
+    TypeMap,
     arm_indexed_safety,
-    build_result_mapped_route,
+    derive_transformed_surface,
     site_only_safety,
 )
 
@@ -37,9 +38,10 @@ class CanonicalNegativeExample:
     graph: TypeGraph
     world: DispatchWorld
     cert: CallCert
+    exposed_cert: CallCert
     source_entry: RouteEntry
-    mapping: ResultRekey
-    mapped_route: MappedRouteConstruction
+    mapping: TypeMap
+    mapped_surface: TransformedSurfaceConstruction
     branch_regions: tuple[ResultRegion, ...]
     transform: FiniteResultTransform
     site_only: SiteOnlySafety
@@ -49,8 +51,24 @@ class CanonicalNegativeExample:
         return (
             self.world.well_formed()
             and check_call(self.world, self.cert).ok
-            and self.mapped_route.ok
+            and self.mapped_surface.ok
+            and self.mapped_surface.surface is not None
+            and check_call(
+                self.mapped_surface.surface.exposed_world,
+                self.exposed_cert,
+            ).ok
         )
+
+    @property
+    def arm_transform(self) -> ArmTransform:
+        """FA = Same, FR = Box: the canonical result-only transformer."""
+
+        return ArmTransform.result_only(self.mapping)
+
+    @property
+    def surface(self) -> TransformedSurface:
+        assert self.mapped_surface.surface is not None
+        return self.mapped_surface.surface
 
     @property
     def arm_indexed_safe(self) -> bool:
@@ -68,9 +86,13 @@ def canonical_site_only_counterexample() -> CanonicalNegativeExample:
     family monotone and to define the static result bound, but no exact Node
     runtime value causes the broad arm to be selected in this fixture.
 
-    The mapped route is admitted because BoxExprId and BoxStmtId both refine
-    BoxResult.  The denotational transform additionally records that BoxResult
-    contains a BoxMixed inhabitant.  Armwise mapping of the only runtime
+    The exposed route set of TransformedSurface<S, Same, Box> is admitted
+    because BoxExprId and BoxStmtId both refine BoxResult.  ``cert`` is the
+    source-surface caller site add(Node) -> Result; ``exposed_cert`` is the
+    caller site on the exposed surface, add(Node) -> BoxResult
+    (XFORM-SITE-EXPOSED).  The denotational transform additionally records
+    that BoxResult contains a BoxMixed inhabitant (the exact runtime type
+    BoxResult).  Selection in the exposed route set of the only runtime
     branches cannot produce that inhabitant.
     """
 
@@ -144,17 +166,23 @@ def canonical_site_only_counterexample() -> CanonicalNegativeExample:
         result_bound="Result",
     )
 
-    mapping = ResultRekey(
+    exposed_cert = CallCert(
+        receiver_bound="Builder",
+        selector="add",
+        argument_bounds=("Node",),
+        result_bound="BoxResult",
+    )
+
+    mapping = TypeMap(
         (
             ("Result", "BoxResult"),
             ("ExprId", "BoxExprId"),
             ("StmtId", "BoxStmtId"),
         )
     )
-    mapped = build_result_mapped_route(
-        graph,
-        entry,
-        mapping,
+    mapped = derive_transformed_surface(
+        world,
+        ArmTransform.result_only(mapping),
     )
 
     expr_region = frozenset(("expr-id",))
@@ -183,9 +211,10 @@ def canonical_site_only_counterexample() -> CanonicalNegativeExample:
         graph=graph,
         world=world,
         cert=cert,
+        exposed_cert=exposed_cert,
         source_entry=entry,
         mapping=mapping,
-        mapped_route=mapped,
+        mapped_surface=mapped,
         branch_regions=branches,
         transform=transform,
         site_only=safety,

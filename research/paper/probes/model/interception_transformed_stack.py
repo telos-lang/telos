@@ -1,12 +1,17 @@
-"""Finite transformed-stack result-boundary correspondence (P3).
+"""Finite transformed-stack result-boundary certificate (P3, TI-P6T).
 
-This checker is deliberately separate from the ordinary stack machine. It
-checks whether an inner proxy's *entire caller-visible output contract* is
-admissible as the enclosing Proceed return, without confusing an outer source
-Arm result with its mapped handler result.
+A static certificate over constructed mediation events, separate from the
+operational stack driver.  It checks the two result channels of every mapped
+frame without confusing them (``formal/TypedInterceptionTransformedStack.v``):
 
-It is a finite static certificate, not an execution theorem or VM trace.
-Status: AUTHORED_NOT_RUN / UNCHECKED.
+1. a child proxy returns into the enclosing Proceed, so every value it can
+   deliver must refine the enclosing retained *source* arm result; and
+2. the enclosing handler later returns through its own selected exposed arm
+   (``FR(Source.Result)``) into its caller site.
+
+The child's caller site is the enclosing source arm (PROXY-STACK-SITE), and the
+enclosing target surface is the child's exposed surface (PROXY-STACK-MAPPED).
+No outer layer looks at the child's source surface or provenance.
 """
 
 from __future__ import annotations
@@ -14,7 +19,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .core import TypeId
-from .interception_machine import MachineContext
+from .interception import SiteMode, site_from_arm
+from .interception_machine import MediationEvent, event_well_formed
 
 
 @dataclass(frozen=True)
@@ -24,47 +30,35 @@ class TransformedStackCheck:
 
 
 def check_transformed_stack_boundaries(
-    contexts: tuple[MachineContext, ...],
+    events: tuple[MediationEvent, ...],
 ) -> TransformedStackCheck:
-    """Check every source-Site handoff and every mapped return boundary.
-
-    The next proxy's source Site is the enclosing selected source Arm.
-    Its caller output, however, may have undergone an inner result mapping.
-    Every possible inner output must refine the outer *source* Arm result:
-    Proceed supplies a target result to the outer handler, not a transformed
-    result manufactured using the outer handler's own mapping.
-
-    CallerResultRepresentation safety against a concrete Telos Result is a
-    separate obligation; this function uses the semantic caller alternatives.
-    """
+    """Check every Site handoff and every child-to-Proceed return boundary."""
 
     reasons: list[str] = []
-    if not contexts:
+    if not events:
         return TransformedStackCheck(False, ("STACK_EMPTY",))
 
-    graph = contexts[0].spec.source_world.graph
-    generic_universe = contexts[0].spec.source_world.generic_descriptors
+    graph = events[0].graph
+    generic_universe = events[0].spec.source_world.generic_descriptors
 
-    for depth, ctx in enumerate(contexts):
-        if not ctx.invariant():
-            reasons.append(f"FRAME_{depth}_INVALID")
-        if ctx.spec.source_world.graph != graph:
+    for depth, event in enumerate(events):
+        for failure in event_well_formed(event):
+            reasons.append(f"FRAME_{depth}_{failure}")
+        if event.spec.source_world.graph != graph:
             reasons.append(f"FRAME_{depth}_TYPE_UNIVERSE_MISMATCH")
-        if ctx.spec.target_world.graph != graph:
+        if event.spec.target_world.graph != graph:
             reasons.append(f"FRAME_{depth}_TARGET_TYPE_UNIVERSE_MISMATCH")
-        if ctx.spec.source_world.generic_descriptors != generic_universe:
+        if event.spec.source_world.generic_descriptors != generic_universe:
             reasons.append(f"FRAME_{depth}_GENERIC_UNIVERSE_MISMATCH")
-        if ctx.spec.target_world.generic_descriptors != generic_universe:
-            reasons.append(f"FRAME_{depth}_TARGET_GENERIC_UNIVERSE_MISMATCH")
 
         if depth == 0:
             continue
 
-        outer = contexts[depth - 1]
-        expected = outer.invocation.arm
-        site = ctx.invocation.site
+        outer = events[depth - 1]
+        expected = site_from_arm(outer.source)
+        site = event.site
 
-        if outer.spec.target_world != ctx.spec.source_world:
+        if outer.spec.target_world != event.exposed_world:
             reasons.append(f"LINK_{depth}_SURFACE_MISMATCH")
         if site.selector != expected.selector:
             reasons.append(f"LINK_{depth}_SELECTOR_MISMATCH")
@@ -74,37 +68,35 @@ def check_transformed_stack_boundaries(
             reasons.append(f"LINK_{depth}_ARGUMENT_MISMATCH")
         if site.result != expected.result:
             reasons.append(f"LINK_{depth}_SOURCE_RESULT_MISMATCH")
+        if event.mode is not SiteMode.PROVEN:
+            reasons.append(f"LINK_{depth}_INNER_SITE_NOT_PROVEN")
 
-        # Do not use the outer transformed HandlerBound here: Proceed is
-        # dynamically checked against the source Arm result.
-        for bound in ctx.caller_result_bounds:
-            if not graph.is_subtype(bound, expected.result):
-                reasons.append(f"LINK_{depth}_INNER_OUTPUT_OUTSIDE_OUTER_ARM")
-
-        # This is redundant when the context invariant and caller bounds are
-        # sound, but deliberately retains the handler/Proceed distinction.
-        if not graph.is_subtype(ctx.handler_result_bound, expected.result):
-            reasons.append(f"LINK_{depth}_INNER_HANDLER_OUTSIDE_OUTER_ARM")
+        # The child delivers inside its own selected exposed arm.  That arm,
+        # not the enclosing mapped handler bound, must refine the enclosing
+        # source arm the Proceed retains.
+        if not graph.is_subtype(event.exposed.result, outer.source.result):
+            reasons.append(
+                f"LINK_{depth}_INNER_EXPOSED_OUTSIDE_OUTER_SOURCE_ARM"
+            )
 
     return TransformedStackCheck(not reasons, tuple(sorted(set(reasons))))
 
 
 def transformed_stack_outer_result_safe(
-    contexts: tuple[MachineContext, ...],
+    events: tuple[MediationEvent, ...],
     actual_outer_return: TypeId,
 ) -> bool:
     """Check an explicit *outer handler return*, not a naked inner result.
 
     An inner result can resume the outer handler but must not be presented as
-    the outer mapped return without the outer handler's own return check.
+    the outer mapped return unless it lies inside the outer exposed arm.
     """
 
-    checked = check_transformed_stack_boundaries(contexts)
+    checked = check_transformed_stack_boundaries(events)
+    outer = events[0] if events else None
     return (
         checked.ok
-        and contexts[0].spec.source_world.graph.is_subtype(
-            actual_outer_return,
-            contexts[0].handler_result_bound,
-        )
-        and contexts[0].caller_accepts(actual_outer_return)
+        and outer is not None
+        and outer.graph.is_subtype(actual_outer_return, outer.exposed.result)
+        and outer.graph.is_subtype(actual_outer_return, outer.site.result)
     )

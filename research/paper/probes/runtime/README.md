@@ -8,21 +8,20 @@ The existing trace and linearizability oracles were developed for behavior-world
 
 A typed-interception trace should be able to record, at minimum:
 
-- caller static `Site` key;
-- runtime selected `Arm` key;
+- caller static `Site` key and site mode (proven `Call<S>` or checked `CallSite<S>`);
+- runtime selected `Arm` key; for transformers, the selected exposed arm and its `MappedArmOf` source arm;
 - exact selector and ground generic descriptor;
 - proxy/generated-stub identity;
-- handler entry/exit;
-- `Rekey<Arm,T>` target key for transformers;
+- handler entry/exit, including entry for final target routes (there is no bypass);
 - `Proceed` invocation and target reselection;
-- final-route bypass;
+- delivery outcome: unchecked proven delivery, checked delivery, or boundary rejection;
 - rest declaration identity plus exact incoming selector;
 - materialization/promotion of virtual invocation objects;
 - allocation and GC-root events when measuring the zero-allocation path.
 
 Expected Site/Arm relationships must come from an independent model/manifest, not from a second rendering of the runtime's own selected-arm field.
 
-`interception_trace_oracle.py` is the authored P3 offline checker. Schema v2 validates Site/Arm/exact-call identity, the independently expected entry target Arm used for finality classification, ordinary versus mapped handler contracts, independent Rekey correspondence, Proceed target refinement and paired target returns, stack parentage, logical `parent_proceed_id` identity, runtime continuation-token equality across parent Proceed/child entry/parent resume, nested child completion -> parent resume ordering/result equality, transformed child-caller containment within the parent source Arm, final-route bypass/direct return, semantic caller-result bounds, the concrete `caller_result_type`, optional safe-versus-exact representation claims, and explicit untyped-dispatch/cast/forgery events. `test_interception_trace_oracle.py` contains synthetic controls only; neither file has been run in this workstream. See `../../typed-interception/trace-contract.md` for the event contract.
+`interception_trace_oracle.py` is the P3 offline checker, schema v3 (ratified dispatch suite). It validates Site/exposed-arm/source-arm/exact-call identity against an independent manifest, `MappedArmOf` shape (exposed arguments = MapPack(source, FA), exposed result = FR(source result)), proven versus checked site mode, the lifecycle `interception_enter (proceed_select target_return)* handler_return (deliver | boundary_reject)`, handler returns bounded by the selected exposed arm, Proceed targets and results bounded by the source arm, unchecked proven delivery and checked-site boundary outcomes, stack parentage with inner Site = parent source arm, runtime continuation-token equality across parent Proceed/child entry/parent resume, nested completion ordering/result equality, and safe-versus-exact caller-Result claims. `final_bypass`, `rekey`, `source_preselect`, direct target returns to the caller, schema-2 manifest fields, and untyped-dispatch/cast/forgery events are rejected; `target_final` is accepted as metadata and has no effect. `test_interception_trace_oracle.py` contains synthetic controls plus model-to-oracle differential controls (ratified model runs validate, mutant runs are rejected); executed on 2026-11-18, see `../evidence/runs/2026-11-18-p3-model/`. No production trace exists. See `../../typed-interception/trace-contract.md` for the event contract.
 
 ## Correspondence rule
 

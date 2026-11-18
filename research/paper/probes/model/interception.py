@@ -1,19 +1,31 @@
 """Finite typed-interception extension over the shared dispatch model.
 
-This module is research source, not the Telos implementation.  It deliberately
-separates three things that are easy to conflate:
+This module is research source, not the Telos implementation.  It follows the
+dispatch suite ratified on 2026-11-16 (``docs/spec/lang/dispatch``:
+interception.md, transformers.md, proxies.md section 3, soundness.md sections
+1-6) and the mechanized calculus in ``formal/TypedInterceptionMachine.v``.
 
-* SiteKey: the caller's static call contract;
-* ArmKey: the declared arm selected for one exact runtime call; and
-* result-transform algebra used to exhibit the caller-site-only counterexample.
+It deliberately separates:
 
-The module reuses core.select_minima.  It does not implement a second selector.
-Authored during the paper reorganization; intentionally not executed here.
+* SiteKey: the caller's call key on the exposed surface;
+* ArmKey: a declared arm selected for one exact runtime call;
+* the exposed arm a transforming proxy selects in its *admitted exposed route
+  set*, and the source arm recorded for it by compiler-owned ``MappedArmOf``
+  derivation provenance (XFORM-CORRESPONDENCE);
+* proven (``Call<S>``) versus checked (``CallSite<S>``) caller sites; and
+* the result-transform algebra used to exhibit the caller-site-only
+  counterexample (TI-N1/TI-N2).
+
+There is no Rekey lookup (XFORM-NO-REKEY) and no finality-driven mediation
+bypass (FINAL-INHERITANCE-ONLY, PROXY-FINAL-MEDIATED).  The module reuses
+``core.select_minima``; it does not implement a second selector.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
+from itertools import product
 from typing import Iterable, TypeAlias
 
 from .core import (
@@ -33,6 +45,20 @@ from .core import (
 )
 
 
+class SiteMode(Enum):
+    """How the caller site's result contract is established.
+
+    PROVEN mirrors ``Call<S>``: the event carries
+    ``Exposed.Result <: Site.Result`` (INT-PROVEN-SITE-RESULT,
+    XFORM-PROVEN-RESULT) and delivery performs no check.  CHECKED mirrors a
+    ``CallSite<S>`` that is not proven: no subtype fact is invented
+    (INT-CHECKED-SITE-RESULT) and the outer boundary checks the value.
+    """
+
+    PROVEN = "proven"
+    CHECKED = "checked"
+
+
 @dataclass(frozen=True)
 class SiteKey:
     selector: Selector
@@ -50,13 +76,37 @@ class ArmKey:
     result: TypeId
 
 
+def arm_key(arm: Arm, selector: Selector, generic: GenericId) -> ArmKey:
+    return ArmKey(
+        arm_id=arm.arm_id,
+        selector=selector,
+        generic=generic,
+        arguments=arm.parameters,
+        result=arm.result,
+    )
+
+
+def site_key(cert: CallCert) -> SiteKey:
+    return SiteKey(
+        selector=cert.selector,
+        generic=cert.generic_descriptor,
+        arguments=cert.argument_bounds,
+        result=cert.result_bound,
+    )
+
+
 @dataclass(frozen=True)
 class InvocationEvidence:
-    """Opaque-in-the-language evidence modeled as a plain immutable record here."""
+    """Opaque-in-the-language evidence modeled as a plain immutable record here.
+
+    ``mode`` records whether ``arm.result <: site.result`` was established
+    (PROVEN) or deliberately not invented (CHECKED).
+    """
 
     site: SiteKey
     arm: ArmKey
     exact_call: DispatchKey
+    mode: SiteMode = SiteMode.PROVEN
 
 
 @dataclass(frozen=True)
@@ -90,8 +140,14 @@ def construct_invocation(
     world: DispatchWorld,
     cert: CallCert,
     exact_call: DispatchKey,
+    mode: SiteMode = SiteMode.PROVEN,
 ) -> InvocationConstruction:
-    """Construct Site/Arm evidence from a satisfied static call and real selection.
+    """Construct Site/Arm evidence from a caller site and real selection.
+
+    A PROVEN site must pass the full static call check (coverage, unique least
+    arm, result covariance over the finite domain), and the selected arm result
+    must refine the Site result.  A CHECKED site only needs the exact call to
+    lie inside the Site and to select an arm; no result fact is invented.
 
     This is a model of the machine construction relation.  User code in the
     language must not receive a corresponding constructor.
@@ -101,9 +157,12 @@ def construct_invocation(
     if not world.well_formed():
         reasons.append("WORLD_INVALID")
 
-    checked = check_call(world, cert)
-    if not checked.ok:
-        reasons.extend(checked.reasons)
+    if mode is SiteMode.PROVEN:
+        checked = check_call(world, cert)
+        if not checked.ok:
+            reasons.extend(checked.reasons)
+    elif cert.generic_descriptor not in world.generic_descriptors:
+        reasons.append("UNKNOWN_GENERIC")
 
     if not _exact_call_within_site(world.graph, cert, exact_call):
         reasons.append("EXACT_CALL_OUTSIDE_SITE")
@@ -123,38 +182,38 @@ def construct_invocation(
 
     arm = selection.arm
     assert arm is not None
-    if not world.graph.is_subtype(arm.result, cert.result_bound):
+    if mode is SiteMode.PROVEN and not world.graph.is_subtype(
+        arm.result,
+        cert.result_bound,
+    ):
         return InvocationConstruction(
             False,
             None,
             ("ARM_RESULT_NOT_BELOW_SITE_RESULT",),
         )
 
-    site = SiteKey(
-        selector=cert.selector,
-        generic=cert.generic_descriptor,
-        arguments=cert.argument_bounds,
-        result=cert.result_bound,
-    )
-    arm_key = ArmKey(
-        arm_id=arm.arm_id,
-        selector=cert.selector,
-        generic=cert.generic_descriptor,
-        arguments=arm.parameters,
-        result=arm.result,
-    )
     return InvocationConstruction(
         True,
-        InvocationEvidence(site, arm_key, exact_call),
+        InvocationEvidence(
+            site_key(cert),
+            arm_key(arm, cert.selector, cert.generic_descriptor),
+            exact_call,
+            mode,
+        ),
     )
 
 
-@dataclass(frozen=True)
-class ResultRekey:
-    """Finite result mapping used by the reference model.
+# ---------------------------------------------------------------------------
+# Uniform type maps (FA, FR) and transformed surfaces
+# ---------------------------------------------------------------------------
 
-    Rows are source-result -> target-result.  The route/surface formation layer
-    must separately establish that mapped arms remain well formed.
+@dataclass(frozen=True)
+class TypeMap:
+    """Finite table for a type map ``F: Type -> Type``.
+
+    Rows are ``T -> F<T>``.  A transformer applies FA to every argument slot
+    and FR to every result (XFORM-UNIFORM).  This is a type map, not a Rekey:
+    nothing looks an arm up through it.
     """
 
     rows: tuple[tuple[TypeId, TypeId], ...]
@@ -162,7 +221,7 @@ class ResultRekey:
     def __post_init__(self) -> None:
         sources = tuple(source for source, _ in self.rows)
         if len(set(sources)) != len(sources):
-            raise ValueError("duplicate result rekey source")
+            raise ValueError("duplicate type-map source")
 
     def apply(self, source: TypeId) -> TypeId:
         matches = tuple(target for row, target in self.rows if row == source)
@@ -170,88 +229,341 @@ class ResultRekey:
             raise KeyError(source)
         return matches[0]
 
-    def route_monotone(
-        self,
-        graph: TypeGraph,
-        entry: RouteEntry,
-    ) -> bool:
-        try:
-            mapped = {
-                arm.arm_id: self.apply(arm.result)
-                for arm in entry.arms
-            }
-        except KeyError:
-            return False
+    def defined(self, source: TypeId) -> bool:
+        return any(row == source for row, _ in self.rows)
 
-        for specific in entry.arms:
-            for broad in entry.arms:
-                if specific.arm_id == broad.arm_id:
-                    continue
-                if graph.vector_leq(
-                    specific.parameters,
-                    broad.parameters,
-                ) and not graph.is_subtype(
-                    mapped[specific.arm_id],
-                    mapped[broad.arm_id],
-                ):
-                    return False
-        return True
+    @property
+    def is_identity(self) -> bool:
+        return all(source == target for source, target in self.rows)
 
 
-@dataclass(frozen=True)
-class RekeyedArm:
-    source_arm_id: str
-    selector: Selector
-    generic: GenericId
-    arguments: tuple[TypeId, ...]
-    result: TypeId
+def compose_type_maps(
+    first: TypeMap,
+    second: TypeMap,
+    domain: Iterable[TypeId],
+) -> TypeMap:
+    """Compose two finite type maps over an explicit domain (second after first)."""
 
-
-def rekey_selected_arm(
-    invocation: InvocationEvidence,
-    mapping: ResultRekey,
-) -> RekeyedArm:
-    return RekeyedArm(
-        source_arm_id=invocation.arm.arm_id,
-        selector=invocation.arm.selector,
-        generic=invocation.arm.generic,
-        arguments=invocation.arm.arguments,
-        result=mapping.apply(invocation.arm.result),
+    return TypeMap(
+        tuple(
+            (source, second.apply(first.apply(source)))
+            for source in domain
+        )
     )
 
 
-def transformed_static_result_alternatives(
-    world: DispatchWorld,
-    cert: CallCert,
-    mapping: ResultRekey,
-) -> tuple[TypeId, ...]:
-    """Return finite mapped arm-result alternatives reachable from the Site.
+@dataclass(frozen=True)
+class ArmTransform:
+    """The pair ``(FA, FR)`` of a transforming proxy.
 
-    This intentionally does not compute mapping.apply(cert.result_bound):
-    that is exactly the site-only operation the negative theorem challenges.
+    ``argument_map=None`` is the identity recipe ``Same`` (TMAP-IDENTITY).
+    """
+
+    result_map: TypeMap
+    argument_map: TypeMap | None = None
+
+    @classmethod
+    def result_only(cls, result_map: TypeMap) -> ArmTransform:
+        return cls(result_map=result_map, argument_map=None)
+
+    @property
+    def identity_arguments(self) -> bool:
+        return self.argument_map is None or self.argument_map.is_identity
+
+    def map_arguments(
+        self,
+        arguments: tuple[TypeId, ...],
+    ) -> tuple[TypeId, ...]:
+        if self.argument_map is None:
+            return arguments
+        return tuple(self.argument_map.apply(item) for item in arguments)
+
+    def map_result(self, result: TypeId) -> TypeId:
+        return self.result_map.apply(result)
+
+
+@dataclass(frozen=True)
+class MappedArmOf:
+    """Compiler-owned derivation evidence for one generated exposed arm.
+
+    ``exposed_arm_id`` names the logical generated arm in the exposed route
+    set; ``source`` is the declared source arm it was formed from.  The record
+    is retained by construction (XFORM-CORRESPONDENCE); it is never recovered
+    by structural search over the exposed protocol
+    (XFORM-CORRESPONDENCE-NONSTRUCTURAL).
+    """
+
+    route: RouteKey
+    exposed_arm_id: str
+    source: Arm
+
+
+@dataclass(frozen=True)
+class TransformedSurface:
+    """``TransformedSurface<S, FA, FR>`` over a finite source world.
+
+    ``exposed_world`` holds the mapped route entries the VM selects in
+    (SOUND-XFORM-EXPOSED-SELECT).  ``provenance`` is the MappedArmOf
+    derivation for every generated arm.
+    """
+
+    source_world: DispatchWorld
+    transform: ArmTransform
+    exposed_world: DispatchWorld
+    provenance: tuple[MappedArmOf, ...]
+
+    def source_of(
+        self,
+        route: RouteKey,
+        exposed_arm_id: str,
+    ) -> Arm | None:
+        matches = tuple(
+            record.source
+            for record in self.provenance
+            if record.route == route
+            and record.exposed_arm_id == exposed_arm_id
+        )
+        return matches[0] if len(matches) == 1 else None
+
+
+@dataclass(frozen=True)
+class TransformedSurfaceConstruction:
+    ok: bool
+    surface: TransformedSurface | None = None
+    reasons: tuple[str, ...] = ()
+
+
+def exposed_arm_id(source_arm_id: str) -> str:
+    """Identity of the logical generated arm formed from one source arm."""
+
+    return f"{source_arm_id}@exposed"
+
+
+def derive_transformed_surface(
+    source_world: DispatchWorld,
+    transform: ArmTransform,
+) -> TransformedSurfaceConstruction:
+    """Form the exposed route sets of ``TransformedSurface<S, FA, FR>``.
+
+    Every source arm ``(P1..Pn) -> R`` becomes one generated arm
+    ``(FA P1..FA Pn) -> FR R`` (XFORM-UNIFORM) with retained provenance.  The
+    exposed world must independently pass ordinary route-set formation
+    (XFORM-ADMITTED); a map that collapses domains into ambiguity or breaks
+    result monotonicity is rejected for this source surface (XFORM-FORMATION).
+    """
+
+    reasons: list[str] = []
+    entries: list[RouteEntry] = []
+    provenance: list[MappedArmOf] = []
+    graph = source_world.graph
+
+    for entry in source_world.entries:
+        mapped_arms: list[Arm] = []
+        for arm in entry.arms:
+            if arm.guard is not None and not transform.identity_arguments:
+                reasons.append(
+                    f"XFORM_GUARD_UNDER_ARGUMENT_MAP_OUT_OF_SCOPE:{arm.arm_id}"
+                )
+                continue
+            try:
+                parameters = transform.map_arguments(arm.parameters)
+                result = transform.map_result(arm.result)
+            except KeyError:
+                reasons.append(f"XFORM_MAP_ROW_MISSING:{arm.arm_id}")
+                continue
+            if any(item not in graph.types for item in parameters + (result,)):
+                reasons.append(f"XFORM_MAPPED_TYPE_UNKNOWN:{arm.arm_id}")
+                continue
+            generated_id = exposed_arm_id(arm.arm_id)
+            mapped_arms.append(
+                Arm(
+                    arm_id=generated_id,
+                    parameters=parameters,
+                    result=result,
+                    binding_id=(
+                        f"xform-stub:{entry.key.receiver}:{entry.key.selector}"
+                    ),
+                    body_digest=f"xform-stub:{arm.arm_id}",
+                    guard=arm.guard,
+                )
+            )
+            provenance.append(MappedArmOf(entry.key, generated_id, arm))
+        entries.append(RouteEntry(entry.key, tuple(mapped_arms)))
+
+    if reasons:
+        return TransformedSurfaceConstruction(
+            False,
+            None,
+            tuple(sorted(set(reasons))),
+        )
+
+    exposed_world = DispatchWorld(
+        graph=graph,
+        entries=tuple(entries),
+        generic_descriptors=source_world.generic_descriptors,
+        world_id=f"{source_world.world_id}:transformed",
+    )
+    if not exposed_world.well_formed():
+        return TransformedSurfaceConstruction(
+            False,
+            None,
+            ("XFORM_EXPOSED_ROUTE_SET_NOT_ADMITTED",),
+        )
+    return TransformedSurfaceConstruction(
+        True,
+        TransformedSurface(
+            source_world=source_world,
+            transform=transform,
+            exposed_world=exposed_world,
+            provenance=tuple(provenance),
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class TransformationEvidence:
+    """Model of ``Transformation<S, FA, FR, Site, ExposedArm>``.
+
+    ``exposed`` is actual selected-arm evidence from the admitted exposed
+    route set (XFORM-ARM-EXPOSED); ``source`` is ``ExposedArm::Source`` taken
+    from MappedArmOf provenance (XFORM-SOURCE-ARM).  The source arm was not
+    selected by any source dispatch (XFORM-NO-SOURCE-PRESELECT).
+    """
+
+    site: SiteKey
+    exposed: ArmKey
+    source: ArmKey
+    exact_call: DispatchKey
+    mode: SiteMode
+
+
+@dataclass(frozen=True)
+class TransformationConstruction:
+    ok: bool
+    evidence: TransformationEvidence | None = None
+    reasons: tuple[str, ...] = ()
+
+
+def construct_transformation(
+    surface: TransformedSurface,
+    cert: CallCert,
+    exact_call: DispatchKey,
+    mode: SiteMode = SiteMode.PROVEN,
+) -> TransformationConstruction:
+    """Select in the exposed route set and project the source arm.
+
+    ``cert`` is the caller site on the exposed surface (XFORM-SITE-EXPOSED);
+    ``exact_call`` carries the mapped caller arguments.
+    """
+
+    built = construct_invocation(
+        surface.exposed_world,
+        cert,
+        exact_call,
+        mode,
+    )
+    if not built.ok or built.evidence is None:
+        return TransformationConstruction(False, None, built.reasons)
+
+    exposed = built.evidence.arm
+    route = RouteKey(exact_call.receiver, exact_call.selector)
+    source = surface.source_of(route, exposed.arm_id)
+    if source is None:
+        return TransformationConstruction(
+            False,
+            None,
+            ("XFORM_EXPOSED_ARM_WITHOUT_PROVENANCE",),
+        )
+    return TransformationConstruction(
+        True,
+        TransformationEvidence(
+            site=built.evidence.site,
+            exposed=exposed,
+            source=arm_key(source, cert.selector, cert.generic_descriptor),
+            exact_call=exact_call,
+            mode=mode,
+        ),
+    )
+
+
+def mapped_arm_shape_holds(
+    transform: ArmTransform,
+    source: ArmKey,
+    exposed: ArmKey,
+) -> bool:
+    """``MappedArmShape source exposed`` from TypedInterceptionMachine.v."""
+
+    try:
+        return (
+            source.selector == exposed.selector
+            and source.generic == exposed.generic
+            and exposed.arguments == transform.map_arguments(source.arguments)
+            and exposed.result == transform.map_result(source.result)
+        )
+    except KeyError:
+        return False
+
+
+def transformed_static_result_alternatives(
+    surface: TransformedSurface,
+    cert: CallCert,
+) -> tuple[TypeId, ...]:
+    """Exposed arm results reachable from an exposed Site's finite domain.
+
+    Every result comes from selection in the exposed route set.  This never
+    computes ``FR(cert.result_bound)``: that is exactly the site-only
+    operation the negative theorem challenges.
     """
 
     results: set[TypeId] = set()
-    for exact_call in cert.domain(world.graph):
-        selected = select_minima(world, exact_call)
+    for exact_call in cert.domain(surface.exposed_world.graph):
+        selected = select_minima(surface.exposed_world, exact_call)
         if selected.kind is not SelectionKind.SELECTED or selected.arm is None:
-            raise ValueError("static call domain is not totally selected")
-        results.add(mapping.apply(selected.arm.result))
+            raise ValueError("exposed call domain is not totally selected")
+        results.add(selected.arm.result)
     return tuple(sorted(results))
+
+
+def result_only_selection_is_image_of_source_selection(
+    surface: TransformedSurface,
+    exact_call: DispatchKey,
+) -> bool:
+    """Model check of ``result_only_exposed_selection_is_mapped_source_selection``.
+
+    For FA = id the arm the VM selects in the exposed route set is the
+    FR-image of the arm the unmediated source call would select.  Used only as
+    a cross-check: the machine never preselects a source arm.
+    """
+
+    if not surface.transform.identity_arguments:
+        raise ValueError("naturality check is stated for FA = id")
+    exposed = select_minima(surface.exposed_world, exact_call)
+    source = select_minima(surface.source_world, exact_call)
+    if exposed.kind is not source.kind:
+        return False
+    if exposed.kind is not SelectionKind.SELECTED:
+        return True
+    assert exposed.arm is not None and source.arm is not None
+    route = RouteKey(exact_call.receiver, exact_call.selector)
+    return (
+        surface.source_of(route, exposed.arm.arm_id) == source.arm
+        and exposed.arm.parameters == source.arm.parameters
+        and exposed.arm.result == surface.transform.map_result(source.arm.result)
+    )
 
 
 @dataclass(frozen=True)
 class CallerResultRepresentation:
     """Finite analysis of one concrete caller Result representation.
 
-    `semantic_bounds` are the armwise reachable mapped results. A concrete
-    represented_result is preservation-safe when every semantic bound refines
-    it. It is exact only when its finite downward closure equals the semantic
-    caller acceptance relation.
+    `semantic_bounds` are the reachable selected exposed-arm results. A
+    concrete represented_result is preservation-safe when every semantic bound
+    refines it. It is exact only when its finite downward closure equals the
+    semantic caller acceptance relation.
 
-    Safety is sufficient for preservation because handlers remain Arm-indexed.
-    Exactness is a precision property and must not be confused with the
-    caller-site-only handler rule rejected by TI-N1.
+    Safety is sufficient for preservation because handlers remain bounded by
+    the selected exposed arm. Exactness is a precision property and must not
+    be confused with the caller-site-only handler rule rejected by TI-N1.
     """
 
     semantic_bounds: tuple[TypeId, ...]
@@ -303,20 +615,15 @@ def analyze_caller_result_representation(
 
 
 def analyze_transformed_caller_result_representation(
-    world: DispatchWorld,
+    surface: TransformedSurface,
     cert: CallCert,
-    mapping: ResultRekey,
     represented_result: TypeId,
 ) -> CallerResultRepresentation:
-    """Analyze the production-style Result type for an armwise mapped call."""
+    """Analyze a concrete exposed Site Result against exposed-arm selection."""
 
     return analyze_caller_result_representation(
-        world.graph,
-        transformed_static_result_alternatives(
-            world,
-            cert,
-            mapping,
-        ),
+        surface.exposed_world.graph,
+        transformed_static_result_alternatives(surface, cert),
         represented_result,
     )
 
@@ -339,39 +646,22 @@ def exact_nominal_caller_result_representatives(
 
 
 def transformed_result_representation_is_safe(
-    world: DispatchWorld,
+    surface: TransformedSurface,
     cert: CallCert,
-    mapping: ResultRekey,
     represented_result: TypeId,
 ) -> bool:
     """Preservation gate for a concrete transformed static caller Result."""
 
     return analyze_transformed_caller_result_representation(
-        world,
+        surface,
         cert,
-        mapping,
         represented_result,
     ).sound
 
 
-def rekey_result_within_transformed_site(
-    graph: TypeGraph,
-    world: DispatchWorld,
-    cert: CallCert,
-    invocation: InvocationEvidence,
-    mapping: ResultRekey,
-) -> bool:
-    rekeyed = rekey_selected_arm(invocation, mapping)
-    alternatives = transformed_static_result_alternatives(
-        world,
-        cert,
-        mapping,
-    )
-    return any(
-        graph.is_subtype(rekeyed.result, candidate)
-        for candidate in alternatives
-    )
-
+# ---------------------------------------------------------------------------
+# Site-only counterexample algebra (TI-N1 / TI-N2)
+# ---------------------------------------------------------------------------
 
 ResultAtom: TypeAlias = str
 ResultRegion: TypeAlias = frozenset[ResultAtom]
@@ -473,7 +763,7 @@ def arm_indexed_safety(
 
 
 def site_from_arm(arm: ArmKey) -> SiteKey:
-    """The next same-surface proxy layer sees the prior selected arm as Site."""
+    """The next proxy layer sees the enclosing retained source arm as Site."""
 
     return SiteKey(
         selector=arm.selector,
@@ -491,187 +781,6 @@ def same_surface_stack_aligned(
 
 
 # ---------------------------------------------------------------------------
-# Arm-correspondence model
-# ---------------------------------------------------------------------------
-
-@dataclass(frozen=True)
-class ResultMappedArm:
-    """One target-surface arm corresponding to one source declared arm."""
-
-    source_arm_id: str
-    parameters: tuple[TypeId, ...]
-    source_result: TypeId
-    target_result: TypeId
-
-
-@dataclass(frozen=True)
-class ResultMappedRoute:
-    """Finite armwise result mapping for one exact route entry.
-
-    The source arm identity is retained as correspondence evidence.  Target
-    binding/body identity is intentionally absent: this object models the
-    structural surface relation, not executable code generation.
-    """
-
-    route: RouteKey
-    arms: tuple[ResultMappedArm, ...]
-
-    def corresponding(
-        self,
-        arm: ArmKey,
-    ) -> tuple[ResultMappedArm, ...]:
-        if arm.selector != self.route.selector:
-            return ()
-        return tuple(
-            candidate
-            for candidate in self.arms
-            if candidate.source_arm_id == arm.arm_id
-            and candidate.parameters == arm.arguments
-            and candidate.source_result == arm.result
-        )
-
-    def well_formed(self, graph: TypeGraph) -> bool:
-        if len({arm.source_arm_id for arm in self.arms}) != len(self.arms):
-            return False
-        if any(
-            arm.source_result not in graph.types
-            or arm.target_result not in graph.types
-            or any(parameter not in graph.types for parameter in arm.parameters)
-            for arm in self.arms
-        ):
-            return False
-
-        for specific in self.arms:
-            for broad in self.arms:
-                if specific.source_arm_id == broad.source_arm_id:
-                    continue
-                if graph.vector_leq(
-                    specific.parameters,
-                    broad.parameters,
-                ) and not graph.is_subtype(
-                    specific.target_result,
-                    broad.target_result,
-                ):
-                    return False
-        return True
-
-
-@dataclass(frozen=True)
-class MappedRouteConstruction:
-    ok: bool
-    route: ResultMappedRoute | None = None
-    reasons: tuple[str, ...] = ()
-
-
-def build_result_mapped_route(
-    graph: TypeGraph,
-    entry: RouteEntry,
-    mapping: ResultRekey,
-) -> MappedRouteConstruction:
-    """Build the armwise target route, failing closed on incomplete mapping."""
-
-    arms: list[ResultMappedArm] = []
-    missing: list[str] = []
-    for arm in entry.arms:
-        try:
-            target_result = mapping.apply(arm.result)
-        except KeyError:
-            missing.append(arm.arm_id)
-            continue
-        arms.append(
-            ResultMappedArm(
-                source_arm_id=arm.arm_id,
-                parameters=arm.parameters,
-                source_result=arm.result,
-                target_result=target_result,
-            )
-        )
-
-    if missing:
-        return MappedRouteConstruction(
-            False,
-            None,
-            tuple(
-                f"REKEY_RESULT_MISSING:{arm_id}"
-                for arm_id in sorted(missing)
-            ),
-        )
-
-    route = ResultMappedRoute(entry.key, tuple(arms))
-    if not route.well_formed(graph):
-        return MappedRouteConstruction(
-            False,
-            None,
-            ("MAPPED_ROUTE_NOT_MONOTONE_OR_WELL_FORMED",),
-        )
-    return MappedRouteConstruction(True, route)
-
-
-@dataclass(frozen=True)
-class RekeyConstruction:
-    ok: bool
-    target: RekeyedArm | None = None
-    reasons: tuple[str, ...] = ()
-
-
-def rekey_in_mapped_route(
-    invocation: InvocationEvidence,
-    mapped_route: ResultMappedRoute,
-) -> RekeyConstruction:
-    """Resolve Rekey from the actual Arm, never from the caller Site."""
-
-    matches = mapped_route.corresponding(invocation.arm)
-    if len(matches) != 1:
-        return RekeyConstruction(
-            False,
-            None,
-            ("REKEY_CORRESPONDING_ARM_NOT_UNIQUE",),
-        )
-    mapped = matches[0]
-    return RekeyConstruction(
-        True,
-        RekeyedArm(
-            source_arm_id=mapped.source_arm_id,
-            selector=invocation.arm.selector,
-            generic=invocation.arm.generic,
-            arguments=mapped.parameters,
-            result=mapped.target_result,
-        ),
-    )
-
-
-def compose_result_rekeys(
-    first: ResultRekey,
-    second: ResultRekey,
-    source_results: Iterable[TypeId],
-) -> ResultRekey:
-    """Compose two finite result maps over an explicit source-result domain."""
-
-    rows: list[tuple[TypeId, TypeId]] = []
-    for source in source_results:
-        middle = first.apply(source)
-        target = second.apply(middle)
-        rows.append((source, target))
-    return ResultRekey(tuple(rows))
-
-
-def rekey_composition_holds(
-    invocation: InvocationEvidence,
-    first: ResultRekey,
-    second: ResultRekey,
-) -> bool:
-    composed = compose_result_rekeys(
-        first,
-        second,
-        (invocation.arm.result,),
-    )
-    return (
-        second.apply(first.apply(invocation.arm.result))
-        == composed.apply(invocation.arm.result)
-    )
-
-
-# ---------------------------------------------------------------------------
 # Proceed / target-reselection model
 # ---------------------------------------------------------------------------
 
@@ -683,36 +792,29 @@ class ProceedSelection:
     reasons: tuple[str, ...] = ()
 
 
-def proceed_reselect(
+def proceed_select(
     target_world: DispatchWorld,
-    invocation: InvocationEvidence,
+    source_arm: ArmKey,
     *,
     target_receiver: TypeId,
-    arguments: tuple[TypeId, ...] | None = None,
+    arguments: tuple[TypeId, ...],
 ) -> ProceedSelection:
-    """Model Proceed as a fresh ordinary target send.
+    """Model Proceed as a fresh ordinary target send under the source arm.
 
-    The retained Arm is a contract.  The target is allowed to select a more
-    specific declared arm, but not an unrelated/broader arm, and the selected
-    target result must remain below the retained Arm result.
+    The retained source arm is a contract (XFORM-PROCEED-SOURCE).  The target
+    may select a more specific declared arm, but not an unrelated/broader arm,
+    and the selected target result must remain below the source arm result
+    (``ProceedSelection`` in TypedInterceptionMachine.v).
     """
 
-    actual_arguments = (
-        invocation.exact_call.arguments
-        if arguments is None
-        else arguments
-    )
-    if len(actual_arguments) != len(invocation.arm.arguments):
+    if len(arguments) != len(source_arm.arguments):
         return ProceedSelection(
             False,
             reasons=("PROCEED_ARGUMENT_ARITY_MISMATCH",),
         )
     if not all(
         target_world.graph.is_subtype(actual, bound)
-        for actual, bound in zip(
-            actual_arguments,
-            invocation.arm.arguments,
-        )
+        for actual, bound in zip(arguments, source_arm.arguments)
     ):
         return ProceedSelection(
             False,
@@ -721,9 +823,9 @@ def proceed_reselect(
 
     target_call = DispatchKey(
         receiver=target_receiver,
-        selector=invocation.arm.selector,
-        arguments=actual_arguments,
-        generic=invocation.arm.generic,
+        selector=source_arm.selector,
+        arguments=arguments,
+        generic=source_arm.generic,
     )
     selected = select_minima(target_world, target_call)
     if selected.kind is not SelectionKind.SELECTED or selected.arm is None:
@@ -738,7 +840,7 @@ def proceed_reselect(
     target = selected.arm
     if not target_world.graph.vector_leq(
         target.parameters,
-        invocation.arm.arguments,
+        source_arm.arguments,
     ):
         return ProceedSelection(
             False,
@@ -747,7 +849,7 @@ def proceed_reselect(
         )
     if not target_world.graph.is_subtype(
         target.result,
-        invocation.arm.result,
+        source_arm.result,
     ):
         return ProceedSelection(
             False,
@@ -758,12 +860,27 @@ def proceed_reselect(
     return ProceedSelection(
         True,
         target_call,
-        ArmKey(
-            arm_id=target.arm_id,
-            selector=invocation.arm.selector,
-            generic=invocation.arm.generic,
-            arguments=target.parameters,
-            result=target.result,
+        arm_key(target, source_arm.selector, source_arm.generic),
+    )
+
+
+def proceed_reselect(
+    target_world: DispatchWorld,
+    invocation: InvocationEvidence,
+    *,
+    target_receiver: TypeId,
+    arguments: tuple[TypeId, ...] | None = None,
+) -> ProceedSelection:
+    """Plain-interception Proceed: the retained contract is the selected Arm."""
+
+    return proceed_select(
+        target_world,
+        invocation.arm,
+        target_receiver=target_receiver,
+        arguments=(
+            invocation.exact_call.arguments
+            if arguments is None
+            else arguments
         ),
     )
 
@@ -791,6 +908,49 @@ def proceed_result_refines_site(
     )
 
 
+def source_arm_runtime_domain(
+    graph: TypeGraph,
+    source_arm: ArmKey,
+) -> tuple[tuple[TypeId, ...], ...]:
+    """Exact runtime argument tuples admitted by a source arm's parameters."""
+
+    return tuple(
+        product(
+            *(graph.runtime_subtypes(bound) for bound in source_arm.arguments)
+        )
+    )
+
+
+def target_proof_for_source_arm(
+    target_world: DispatchWorld,
+    source_arm: ArmKey,
+    *,
+    target_receiver: TypeId,
+) -> tuple[str, ...]:
+    """PROXY-TARGET-PROOF for one source arm; returns failure reasons.
+
+    The hidden target must answer a Proceed under the source arm contract for
+    every exact argument tuple of the arm's finite runtime domain.  This
+    discharges ``event_target_available`` of the mechanized event.
+    """
+
+    domain = source_arm_runtime_domain(target_world.graph, source_arm)
+    if not domain:
+        return ("TARGET_PROOF_EMPTY_SOURCE_DOMAIN",)
+
+    reasons: set[str] = set()
+    for arguments in domain:
+        selected = proceed_select(
+            target_world,
+            source_arm,
+            target_receiver=target_receiver,
+            arguments=arguments,
+        )
+        if not selected.ok:
+            reasons.update(selected.reasons)
+    return tuple(sorted(reasons))
+
+
 # ---------------------------------------------------------------------------
 # Stacking
 # ---------------------------------------------------------------------------
@@ -799,7 +959,7 @@ def same_surface_stack_chain(
     graph: TypeGraph,
     invocations: tuple[InvocationEvidence, ...],
 ) -> bool:
-    """Check the dual-index chain for a same-surface proxy stack."""
+    """Check the dual-index chain for a same-surface proven proxy stack."""
 
     if not invocations:
         return True
@@ -822,12 +982,19 @@ def same_surface_stack_chain(
 
 
 # ---------------------------------------------------------------------------
-# Finality boundary
+# Finality metadata (no mediation semantics)
 # ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class FinalityIndex:
-    """Finite model of exact target-final selected arms."""
+    """Finite model of declaration finality flags.
+
+    Finality limits inheritance/replacement only (FINAL-INHERITANCE-ONLY).
+    Reflection may report it (PROXY-FINAL-METADATA), but no mediation rule
+    reads it: final routes reach interceptors and transformers like any other
+    (PROXY-FINAL-MEDIATED).  Negative controls attach this index to machine
+    specs to show that mediation is invariant under it.
+    """
 
     rows: tuple[tuple[RouteKey, str], ...] = ()
 
@@ -842,82 +1009,16 @@ class FinalityIndex:
     ) -> bool:
         return (route, arm_id) in self.rows
 
-
-@dataclass(frozen=True)
-class InterceptionEntry:
-    ok: bool
-    intercepted: bool
-    invocation: InvocationEvidence | None = None
-    reasons: tuple[str, ...] = ()
-
-
-def construct_interception_entry(
-    world: DispatchWorld,
-    cert: CallCert,
-    exact_call: DispatchKey,
-    finality: FinalityIndex = FinalityIndex(),
-) -> InterceptionEntry:
-    """Construct invocation evidence or bypass a final arm in this same world.
-
-    This helper predates the two-surface fixed-surface machine. It is valid for
-    probes where the selected source/proxy arm is also the arm whose finality
-    governs bypass. When proxy/source and target surfaces can select different
-    arms, use interception_machine.build_machine_context(), which performs an
-    ordinary target selection first and classifies finality on that target arm.
-    """
-
-    built = construct_invocation(world, cert, exact_call)
-    if not built.ok or built.evidence is None:
-        return InterceptionEntry(
-            False,
-            False,
-            None,
-            built.reasons,
-        )
-
-    route = RouteKey(exact_call.receiver, exact_call.selector)
-    if finality.is_final(route, built.evidence.arm.arm_id):
-        return InterceptionEntry(
-            True,
-            False,
-            built.evidence,
-            ("TARGET_FINAL_BYPASS",),
-        )
-    return InterceptionEntry(
-        True,
-        True,
-        built.evidence,
-    )
-
-
-def mapped_route_preserves_final_arms(
-    source: RouteEntry,
-    mapped: ResultMappedRoute,
-    finality: FinalityIndex,
-) -> bool:
-    """Check same-route final-arm result identity under a result mapping.
-
-    This is a bounded same-surface structural control. The operational machine
-    does not use it to decide target finality when source and target surfaces
-    differ; there the selected entry target arm is authoritative.
-    """
-
-    mapped_by_id = {
-        arm.source_arm_id: arm
-        for arm in mapped.arms
-    }
-    for source_arm in source.arms:
-        if not finality.is_final(source.key, source_arm.arm_id):
-            continue
-        target = mapped_by_id.get(source_arm.arm_id)
-        if target is None:
-            return False
-        if (
-            target.parameters != source_arm.parameters
-            or target.target_result != source_arm.result
-        ):
-            return False
-    return True
+    @classmethod
+    def all_arms_final(cls, *worlds: DispatchWorld) -> FinalityIndex:
+        rows: list[tuple[RouteKey, str]] = []
+        for world in worlds:
+            for entry in world.entries:
+                for arm in entry.arms:
+                    row = (entry.key, arm.arm_id)
+                    if row not in rows:
+                        rows.append(row)
+        return cls(tuple(rows))
 
 
 # ---------------------------------------------------------------------------

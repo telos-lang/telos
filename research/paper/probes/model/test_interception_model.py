@@ -1,7 +1,10 @@
-"""Authored controls for the P3 finite interception model.
+"""Controls for the P3 finite interception model (ratified dispatch suite).
 
-Intentionally not executed as part of the repository reorganization.
+Rekey and final-route bypass are gone: transforming proxies select in their
+admitted exposed route set and take the source arm from MappedArmOf
+provenance; finality is metadata with no mediation semantics.
 """
+
 
 import unittest
 
@@ -16,31 +19,49 @@ from .core import (
 )
 from .interception import (
     ArmKey,
+    ArmTransform,
     FinalityIndex,
     FiniteResultTransform,
     InvocationEvidence,
-    ResultRekey,
     RestClauseStub,
     SiteKey,
+    SiteMode,
+    TypeMap,
     arm_indexed_safety,
-    build_result_mapped_route,
-    compose_result_rekeys,
-    construct_interception_entry,
+    compose_type_maps,
     construct_invocation,
     construct_rest_invocation,
-    mapped_route_preserves_final_arms,
+    construct_transformation,
+    derive_transformed_surface,
+    exposed_arm_id,
+    mapped_arm_shape_holds,
     proceed_reselect,
     proceed_result_refines_site,
-    rekey_composition_holds,
-    rekey_in_mapped_route,
-    rekey_result_within_transformed_site,
-    rekey_selected_arm,
     rest_invocation_uses_exact_selector,
+    result_only_selection_is_image_of_source_selection,
     same_surface_stack_aligned,
     same_surface_stack_chain,
     site_from_arm,
     site_only_safety,
 )
+
+
+WRAP = TypeMap(
+    (
+        ("Result", "WrappedResult"),
+        ("ExprId", "WrappedExprId"),
+    )
+)
+
+
+def exposed_cert():
+    return CallCert(
+        receiver_bound="Builder",
+        selector="add",
+        argument_bounds=("Node",),
+        result_bound="WrappedResult",
+    )
+
 
 
 def build_interception_world():
@@ -122,29 +143,45 @@ class TypedInterceptionModelTests(unittest.TestCase):
             )
         )
 
-    def test_arm_rekey_uses_selected_arm_not_site_result(self):
+    def test_exposed_arm_is_selected_not_derived_from_site_result(self):
         graph, world, cert, exact, entry = build_interception_world()
-        built = construct_invocation(world, cert, exact)
-        assert built.evidence is not None
+        derived = derive_transformed_surface(
+            world,
+            ArmTransform.result_only(WRAP),
+        )
+        self.assertTrue(derived.ok, derived.reasons)
+        assert derived.surface is not None
 
-        mapping = ResultRekey(
-            (
-                ("Result", "WrappedResult"),
-                ("ExprId", "WrappedExprId"),
+        built = construct_transformation(
+            derived.surface,
+            exposed_cert(),
+            exact,
+        )
+        self.assertTrue(built.ok, built.reasons)
+        assert built.evidence is not None
+        self.assertEqual(built.evidence.exposed.result, "WrappedExprId")
+        self.assertEqual(
+            built.evidence.exposed.arm_id,
+            exposed_arm_id("add-expr"),
+        )
+        self.assertEqual(built.evidence.source.arm_id, "add-expr")
+        self.assertEqual(built.evidence.source.result, "ExprId")
+        # The handler bound is the selected exposed arm, never FR(Site).
+        self.assertNotEqual(
+            built.evidence.exposed.result,
+            WRAP.apply(cert.result_bound),
+        )
+        self.assertTrue(
+            mapped_arm_shape_holds(
+                ArmTransform.result_only(WRAP),
+                built.evidence.source,
+                built.evidence.exposed,
             )
         )
-        self.assertTrue(mapping.route_monotone(graph, entry))
-
-        rekeyed = rekey_selected_arm(built.evidence, mapping)
-        self.assertEqual(rekeyed.result, "WrappedExprId")
-        self.assertNotEqual(rekeyed.result, mapping.apply(cert.result_bound))
         self.assertTrue(
-            rekey_result_within_transformed_site(
-                graph,
-                world,
-                cert,
-                built.evidence,
-                mapping,
+            graph.is_subtype(
+                built.evidence.exposed.result,
+                built.evidence.site.result,
             )
         )
 
@@ -235,89 +272,91 @@ class TypedInterceptionModelTests(unittest.TestCase):
         )
 
 
-    def test_mapped_route_has_unique_arm_correspondence(self):
+    def test_every_exposed_arm_has_retained_source_provenance(self):
         graph, world, cert, exact, entry = build_interception_world()
-        built = construct_invocation(world, cert, exact)
-        assert built.evidence is not None
+        derived = derive_transformed_surface(
+            world,
+            ArmTransform.result_only(WRAP),
+        )
+        assert derived.surface is not None
+        surface = derived.surface
 
-        mapping = ResultRekey(
-            (
-                ("Result", "WrappedResult"),
-                ("ExprId", "WrappedExprId"),
+        self.assertEqual(len(surface.provenance), len(entry.arms))
+        for source in entry.arms:
+            self.assertEqual(
+                surface.source_of(entry.key, exposed_arm_id(source.arm_id)),
+                source,
             )
-        )
-        mapped = build_result_mapped_route(graph, entry, mapping)
-        self.assertTrue(mapped.ok)
-        self.assertIsNotNone(mapped.route)
-        assert mapped.route is not None
+        # Provenance is keyed by the generated arm identity, not recovered by
+        # structural search: a source arm id is not an exposed arm id.
+        self.assertIsNone(surface.source_of(entry.key, "add-expr"))
 
-        rekeyed = rekey_in_mapped_route(
-            built.evidence,
-            mapped.route,
-        )
-        self.assertTrue(rekeyed.ok)
-        self.assertIsNotNone(rekeyed.target)
-        assert rekeyed.target is not None
-        self.assertEqual(
-            rekeyed.target.source_arm_id,
-            "add-expr",
-        )
-        self.assertEqual(
-            rekeyed.target.arguments,
-            ("Expr",),
-        )
-        self.assertEqual(
-            rekeyed.target.result,
-            "WrappedExprId",
-        )
+        for arguments in (("Node",), ("Expr",)):
+            call = DispatchKey("Builder", "add", arguments)
+            self.assertTrue(
+                result_only_selection_is_image_of_source_selection(
+                    surface,
+                    call,
+                )
+            )
 
-    def test_nonmonotone_result_mapping_is_not_a_negative_theorem_witness(self):
-        graph, _, _, _, entry = build_interception_world()
-        bad = ResultRekey(
+    def test_nonmonotone_result_mapping_is_not_an_admitted_surface(self):
+        graph, world, _, _, entry = build_interception_world()
+        bad = TypeMap(
             (
                 ("Result", "WrappedExprId"),
                 ("ExprId", "WrappedResult"),
             )
         )
-        mapped = build_result_mapped_route(graph, entry, bad)
-        self.assertFalse(mapped.ok)
+        derived = derive_transformed_surface(
+            world,
+            ArmTransform.result_only(bad),
+        )
+        self.assertFalse(derived.ok)
         self.assertIn(
-            "MAPPED_ROUTE_NOT_MONOTONE_OR_WELL_FORMED",
-            mapped.reasons,
+            "XFORM_EXPOSED_ROUTE_SET_NOT_ADMITTED",
+            derived.reasons,
         )
 
-    def test_rekey_composition_is_arm_indexed(self):
-        _, world, cert, exact, _ = build_interception_world()
-        built = construct_invocation(world, cert, exact)
-        assert built.evidence is not None
-
-        first = ResultRekey(
-            (
-                ("Result", "WrappedResult"),
-                ("ExprId", "WrappedExprId"),
-            )
+        partial = TypeMap((("ExprId", "WrappedExprId"),))
+        missing = derive_transformed_surface(
+            world,
+            ArmTransform.result_only(partial),
         )
-        second = ResultRekey(
+        self.assertFalse(missing.ok)
+        self.assertIn("XFORM_MAP_ROW_MISSING:add-node", missing.reasons)
+
+    def test_type_map_composition_is_applied_to_source_results(self):
+        _, world, _, exact, _ = build_interception_world()
+        first = WRAP
+        second = TypeMap(
             (
                 ("WrappedResult", "Result"),
                 ("WrappedExprId", "ExprId"),
             )
         )
-        composed = compose_result_rekeys(
+        composed = compose_type_maps(
             first,
             second,
             ("Result", "ExprId"),
         )
-        self.assertEqual(
-            composed.apply("ExprId"),
-            "ExprId",
+        self.assertEqual(composed.apply("ExprId"), "ExprId")
+        self.assertTrue(composed.is_identity)
+
+        derived = derive_transformed_surface(
+            world,
+            ArmTransform.result_only(composed),
         )
-        self.assertTrue(
-            rekey_composition_holds(
-                built.evidence,
-                first,
-                second,
-            )
+        assert derived.surface is not None
+        built = construct_transformation(
+            derived.surface,
+            CallCert("Builder", "add", ("Node",), "Result"),
+            exact,
+        )
+        assert built.evidence is not None
+        self.assertEqual(
+            built.evidence.exposed.result,
+            second.apply(first.apply(built.evidence.source.result)),
         )
 
     def test_proceed_reselects_more_specific_target_arm(self):
@@ -444,67 +483,58 @@ class TypedInterceptionModelTests(unittest.TestCase):
             )
         )
 
-    def test_target_final_arm_bypasses_handler(self):
+    def test_finality_metadata_does_not_change_invocation_construction(self):
         graph, world, cert, exact, entry = build_interception_world()
         finality = FinalityIndex(
             ((entry.key, "add-expr"),)
         )
-        entered = construct_interception_entry(
+        self.assertTrue(finality.is_final(entry.key, "add-expr"))
+
+        # FINAL-INHERITANCE-ONLY: no construction relation takes finality.
+        # The selected final arm yields ordinary interception evidence.
+        built = construct_invocation(world, cert, exact)
+        self.assertTrue(built.ok)
+        assert built.evidence is not None
+        self.assertEqual(built.evidence.arm.arm_id, "add-expr")
+        self.assertIs(built.evidence.mode, SiteMode.PROVEN)
+
+        # No transforming-proxy rule keeps final routes unmapped: the final
+        # arm is mapped like every other arm (proxies.md section 3).
+        derived = derive_transformed_surface(
             world,
-            cert,
-            exact,
-            finality,
+            ArmTransform.result_only(WRAP),
         )
-        self.assertTrue(entered.ok)
-        self.assertFalse(entered.intercepted)
-        self.assertIn(
-            "TARGET_FINAL_BYPASS",
-            entered.reasons,
+        self.assertTrue(derived.ok, derived.reasons)
+        assert derived.surface is not None
+        final_exposed = derived.surface.exposed_world.entry(
+            "Builder",
+            "add",
         )
-
-        mapping = ResultRekey(
-            (
-                ("Result", "WrappedResult"),
-                ("ExprId", "WrappedExprId"),
-            )
-        )
-        mapped = build_result_mapped_route(
-            graph,
-            entry,
-            mapping,
-        )
-        assert mapped.route is not None
-        self.assertFalse(
-            mapped_route_preserves_final_arms(
-                entry,
-                mapped.route,
-                finality,
-            )
+        assert final_exposed is not None
+        mapped = {arm.arm_id: arm for arm in final_exposed.arms}
+        self.assertEqual(
+            mapped[exposed_arm_id("add-expr")].result,
+            "WrappedExprId",
         )
 
-    def test_identity_mapping_preserves_final_arm_semantics(self):
-        graph, _, _, _, entry = build_interception_world()
-        finality = FinalityIndex(
-            ((entry.key, "add-expr"),)
-        )
-        identity = ResultRekey(
+    def test_identity_result_map_yields_same_shaped_exposed_arms(self):
+        graph, world, _, _, entry = build_interception_world()
+        identity = TypeMap(
             (
                 ("Result", "Result"),
                 ("ExprId", "ExprId"),
             )
         )
-        mapped = build_result_mapped_route(
-            graph,
-            entry,
-            identity,
+        derived = derive_transformed_surface(
+            world,
+            ArmTransform.result_only(identity),
         )
-        assert mapped.route is not None
-        self.assertTrue(
-            mapped_route_preserves_final_arms(
-                entry,
-                mapped.route,
-                finality,
-            )
+        assert derived.surface is not None
+        exposed = derived.surface.exposed_world.entry("Builder", "add")
+        assert exposed is not None
+        self.assertEqual(
+            tuple((arm.parameters, arm.result) for arm in exposed.arms),
+            tuple((arm.parameters, arm.result) for arm in entry.arms),
         )
 
     def test_one_rest_stub_preserves_each_exact_incoming_selector(self):
@@ -601,6 +631,37 @@ class TypedInterceptionModelTests(unittest.TestCase):
         self.assertEqual(
             proceeded.target_arm.generic,
             generic,
+        )
+
+    def test_checked_site_construction_invents_no_result_fact(self):
+        graph, world, _, _, _ = build_interception_world()
+        claimed = CallCert(
+            receiver_bound="Builder",
+            selector="add",
+            argument_bounds=("Node",),
+            result_bound="ExprId",
+        )
+        node_call = DispatchKey("Builder", "add", ("Node",))
+
+        proven = construct_invocation(world, claimed, node_call)
+        self.assertFalse(proven.ok)
+        self.assertIn("RESULT_WIDENING", proven.reasons)
+
+        checked = construct_invocation(
+            world,
+            claimed,
+            node_call,
+            SiteMode.CHECKED,
+        )
+        self.assertTrue(checked.ok, checked.reasons)
+        assert checked.evidence is not None
+        self.assertIs(checked.evidence.mode, SiteMode.CHECKED)
+        self.assertEqual(checked.evidence.arm.result, "Result")
+        self.assertFalse(
+            graph.is_subtype(
+                checked.evidence.arm.result,
+                checked.evidence.site.result,
+            )
         )
 
 

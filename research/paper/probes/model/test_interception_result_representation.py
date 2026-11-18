@@ -1,7 +1,7 @@
 """Authored controls for mapped caller Result representation.
 
 These controls distinguish preservation safety from result-type precision.
-They are intentionally not executed in the no-run workstream.
+Semantic caller bounds come from selection in the admitted exposed route set.
 """
 
 import unittest
@@ -19,9 +19,8 @@ class CallerResultRepresentationTests(unittest.TestCase):
     def test_broad_box_result_is_safe_but_not_exact(self):
         example = canonical_site_only_counterexample()
         analysis = analyze_transformed_caller_result_representation(
-            example.world,
+            example.surface,
             example.cert,
-            example.mapping,
             "BoxResult",
         )
 
@@ -43,9 +42,8 @@ class CallerResultRepresentationTests(unittest.TestCase):
     def test_safe_broad_caller_result_does_not_change_arm_handler_bound(self):
         example = canonical_site_only_counterexample()
         analysis = analyze_transformed_caller_result_representation(
-            example.world,
+            example.surface,
             example.cert,
-            example.mapping,
             "BoxResult",
         )
 
@@ -77,9 +75,8 @@ class CallerResultRepresentationTests(unittest.TestCase):
             result_bound="ExprId",
         )
         analysis = analyze_transformed_caller_result_representation(
-            example.world,
+            example.surface,
             expr_cert,
-            example.mapping,
             "BoxExprId",
         )
 
@@ -97,9 +94,8 @@ class CallerResultRepresentationTests(unittest.TestCase):
     def test_broad_two_branch_site_has_no_exact_single_nominal_result(self):
         example = canonical_site_only_counterexample()
         alternatives = transformed_static_result_alternatives(
-            example.world,
+            example.surface,
             example.cert,
-            example.mapping,
         )
 
         exact = exact_nominal_caller_result_representatives(
@@ -112,9 +108,8 @@ class CallerResultRepresentationTests(unittest.TestCase):
     def test_unrelated_nominal_result_is_not_safe(self):
         example = canonical_site_only_counterexample()
         analysis = analyze_transformed_caller_result_representation(
-            example.world,
+            example.surface,
             example.cert,
-            example.mapping,
             "Result",
         )
 

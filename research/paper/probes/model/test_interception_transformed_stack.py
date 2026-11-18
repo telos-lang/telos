@@ -1,17 +1,16 @@
-"""Authored controls for transformed result-only stack boundary correspondence.
+"""Controls for the transformed-stack result-boundary certificate (TI-P6T)."""
 
-Status: AUTHORED_NOT_RUN / UNCHECKED. No execution evidence is implied.
-"""
-
+import dataclasses
 import unittest
 
 from .core import CallCert, DispatchKey
+from .interception import SiteMode
 from .interception_examples import canonical_site_only_counterexample
 from .interception_machine import (
     HandlerProgram,
     MachineSpec,
     ReturnType,
-    build_machine_context,
+    build_event,
 )
 from .interception_transformed_stack import (
     check_transformed_stack_boundaries,
@@ -30,75 +29,90 @@ class TransformedStackBoundaryTests(unittest.TestCase):
             result_bound="ExprId",
         )
 
-    def context(self, cert, result_type, mapping=None):
-        spec = MachineSpec(
+    def spec(self, cert, result_type, transform=None, mode=SiteMode.PROVEN):
+        return MachineSpec(
             source_world=self.example.world,
             target_world=self.example.world,
             site_cert=cert,
             exact_call=self.expr_call,
             target_receiver="Builder",
             program=HandlerProgram((ReturnType(result_type),)),
-            result_mapping=mapping,
+            site_mode=mode,
+            transform=transform,
         )
-        built = build_machine_context(spec)
-        self.assertTrue(built.ok, built.reasons)
-        self.assertIsNotNone(built.context)
-        return built.context
 
-    def test_mapped_outer_accepts_ordinary_inner_return_to_proceed(self):
-        outer = self.context(
-            self.example.cert,
+    def event(self, *args, **kwargs):
+        built = build_event(self.spec(*args, **kwargs))
+        self.assertTrue(built.ok, built.reasons)
+        return built.event
+
+    def mapped_outer(self):
+        return self.event(
+            self.example.exposed_cert,
             "BoxExprId",
-            self.example.mapping,
+            self.example.arm_transform,
         )
-        inner = self.context(self.expr_site, "ExprId")
+
+    def test_mapped_outer_accepts_plain_inner_return_to_proceed(self):
+        outer = self.mapped_outer()
+        inner = self.event(self.expr_site, "ExprId")
         result = check_transformed_stack_boundaries((outer, inner))
         self.assertTrue(result.ok, result.reasons)
+        self.assertEqual(inner.site.result, outer.source.result)
         self.assertTrue(
-            transformed_stack_outer_result_safe(
-                (outer, inner), "BoxExprId"
-            )
+            transformed_stack_outer_result_safe((outer, inner), "BoxExprId")
         )
-        # The untransformed Proceed return cannot be exported directly
-        # as the outer mapped handler result.
+        # The untransformed Proceed return cannot be exported directly as the
+        # outer mapped handler result.
         self.assertFalse(
-            transformed_stack_outer_result_safe(
-                (outer, inner), "ExprId"
-            )
+            transformed_stack_outer_result_safe((outer, inner), "ExprId")
         )
 
-    def test_inner_mapping_must_not_escape_outer_source_arm(self):
-        outer = self.context(
-            self.example.cert,
-            "BoxExprId",
-            self.example.mapping,
+    def test_inner_mapping_cannot_be_a_proven_child_of_the_source_arm(self):
+        built = build_event(
+            self.spec(
+                self.expr_site,
+                "BoxExprId",
+                self.example.arm_transform,
+            )
         )
-        inner = self.context(
+        self.assertFalse(built.ok)
+        self.assertIn("RESULT_WIDENING", built.reasons)
+
+    def test_forged_proven_mapped_child_is_rejected_on_every_channel(self):
+        outer = self.mapped_outer()
+        checked_child = self.event(
             self.expr_site,
             "BoxExprId",
-            self.example.mapping,
+            self.example.arm_transform,
+            SiteMode.CHECKED,
         )
-        result = check_transformed_stack_boundaries((outer, inner))
+        result = check_transformed_stack_boundaries((outer, checked_child))
         self.assertFalse(result.ok)
+        self.assertIn("LINK_1_INNER_SITE_NOT_PROVEN", result.reasons)
         self.assertIn(
-            "LINK_1_INNER_OUTPUT_OUTSIDE_OUTER_ARM",
+            "LINK_1_INNER_EXPOSED_OUTSIDE_OUTER_SOURCE_ARM",
+            result.reasons,
+        )
+        self.assertIn("LINK_1_SURFACE_MISMATCH", result.reasons)
+
+        forged = dataclasses.replace(checked_child, mode=SiteMode.PROVEN)
+        result = check_transformed_stack_boundaries((outer, forged))
+        self.assertIn(
+            "FRAME_1_EVENT_PROVEN_RESULT_FACT_MISSING",
             result.reasons,
         )
         self.assertIn(
-            "LINK_1_INNER_HANDLER_OUTSIDE_OUTER_ARM",
+            "LINK_1_INNER_EXPOSED_OUTSIDE_OUTER_SOURCE_ARM",
             result.reasons,
         )
 
     def test_three_level_boundary_checks_are_independent(self):
-        outer = self.context(
-            self.example.cert, "BoxExprId", self.example.mapping
-        )
-        middle = self.context(self.expr_site, "ExprId")
-        inner = self.context(self.expr_site, "ExprId")
+        outer = self.mapped_outer()
+        middle = self.event(self.expr_site, "ExprId")
+        inner = self.event(self.expr_site, "ExprId")
         self.assertTrue(
-            check_transformed_stack_boundaries(
-                (outer, middle, inner)
-            ).ok
+            check_transformed_stack_boundaries((outer, middle, inner)).ok
         )
 
     def test_empty_chain_is_rejected(self):
