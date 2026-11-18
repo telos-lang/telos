@@ -3318,8 +3318,11 @@ mod negative_fact_tests {
             panic!("expected known return type for List.get");
         };
         // `List.get(_)` declares `-> Option<T>` (efe7067ab), so the published
-        // contract is the developer annotation, not an inferred flow union.
-        assert_eq!(ev.origin(), crate::types::evidence::EvidenceOrigin::DeveloperAnnotation);
+        // contract is the developer annotation, not an inferred flow union. Its body
+        // satisfies that annotation, so the contract is published as an established
+        // callable signature (`CallableSignatureSemantic::published_return_knowledge`).
+        assert_eq!(ev.origin(), crate::types::evidence::EvidenceOrigin::CallableSignature);
+        assert_eq!(ev.status(), crate::types::evidence::EvidenceStatus::Established);
         let option_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option);
         let crate::types::store::TypeData::Applied { origin, arguments } = snapshot.store.get(ev.ty()) else {
             panic!("expected applied Option<T> for List.get return");

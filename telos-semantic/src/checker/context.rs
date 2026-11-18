@@ -6989,6 +6989,13 @@ mod tests {
         mock.aliases.insert((current_module.clone(), "codec".to_string()), provider.clone());
         mock.imported.insert((current_module.clone(), "decode".to_string(), alias_decode_sel.clone()), import_binding);
         mock.routes.insert((provider.clone(), alias_decode_sel), route);
+        // `module.answer` resolves through the current module's internal behavior surface.
+        let answer_source = telos_ast::parse("fn answer -> Int = 1\n", 0);
+        assert!(answer_source.errors.is_empty(), "parser errors: {:?}", answer_source.errors);
+        mock.internal_surfaces.insert(
+            current_module.clone(),
+            std::sync::Arc::new(crate::module_functions::ModuleBehaviorSurface::collect(current_module.clone(), &answer_source.program).table),
+        );
 
         let mut store = TypeStore::new();
         let declarations = crate::declarations::DeclarationTypeTable::new();

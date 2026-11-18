@@ -182,9 +182,13 @@ pub struct CompileArgs {
     /// any semantic digest.
     #[arg(long, value_enum, default_value = "public")]
     pub documentation: Documentation,
-    /// Package-local generation state (default: <package-root>/.telos).
+    /// Package-local generation state directory (`<package>/.telos/`).
+    ///
+    /// Required: the caller (Archon) owns state placement. The package root
+    /// holds the `.telos` package-root source file, so no directory under it
+    /// can be inferred as the state directory.
     #[arg(long, value_name = "DIR")]
-    pub state: Option<PathBuf>,
+    pub state: PathBuf,
     /// Compile without reusing the current generation.
     #[arg(long)]
     pub fresh: bool,

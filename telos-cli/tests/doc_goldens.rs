@@ -100,7 +100,8 @@ fn single_document_formats_are_pinned_for_source_and_artifact() {
     }
 
     let artifact = scratch.path().join("counting.telosc");
-    let mut compile = vec!["compile", "--output", path(&artifact)];
+    let state = scratch.path().join("counting-state");
+    let mut compile = vec!["compile", "--output", path(&artifact), "--state", path(&state)];
     compile.extend(input);
     assert_eq!(telos(&compile), 0, "compile");
     for (format, extension) in FORMATS {

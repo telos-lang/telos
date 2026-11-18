@@ -937,21 +937,16 @@ impl VM {
                                     ))
                                 })?.object;
 
-                                let (requirement, origin) = match spec {
-                                    telos_modules::manifest::DependencySpec::Registry { package, requirement } => (
-                                        Some(telos_modules::package_info::PackageRequirementDescriptor {
-                                            alias: comp.as_str().to_string().into_boxed_str(),
-                                            package: package.as_str().to_owned(),
-                                            version_requirement: requirement.to_string(),
-                                            optional: false,
-                                        }),
-                                        telos_modules::package_info::PackageOrigin::Registry,
-                                    ),
-                                    telos_modules::manifest::DependencySpec::Path { .. } => (
-                                        None,
-                                        telos_modules::package_info::PackageOrigin::Path,
-                                    ),
+                                let requirement = match spec {
+                                    telos_modules::manifest::DependencySpec::Registry { package, requirement } => Some(telos_modules::package_info::PackageRequirementDescriptor {
+                                        alias: comp.as_str().to_string().into_boxed_str(),
+                                        package: package.as_str().to_owned(),
+                                        version_requirement: requirement.to_string(),
+                                        optional: false,
+                                    }),
+                                    telos_modules::manifest::DependencySpec::Path { .. } => None,
                                 };
+                                let origin = dependency.manifest_dir().unwrap_or_else(|| dependency.root_dir.clone());
                                 let requirement = requirement
                                     .as_ref()
                                     .map(|descriptor| {
@@ -971,7 +966,7 @@ impl VM {
                                     requirement,
                                     package_info,
                                     dependency_root,
-                                    origin,
+                                    &origin,
                                 )?;
                                 dep_values.push(dependency);
                             }

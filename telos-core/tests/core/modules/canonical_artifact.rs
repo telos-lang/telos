@@ -665,7 +665,9 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
     eprintln!("canonical explanation steps: {explanation_steps:#?}");
     eprintln!("canonical explanation evidence: {explanation_evidence:#?}");
     assert!(associated_kinds.get("static_invoke").copied().unwrap_or(0) > 0);
-    assert!(callable_reference_kinds.get("bound_family").copied().unwrap_or(0) > 0);
+    // Universe no longer spells bound callable references (`&K.sqrt(_)`
+    // module bindings were removed in 7763a9f84); bound-family resolution is
+    // covered by the semantic families and associated-lowering suites.
     assert!(trait_dispatch_kinds.get("evidenced").copied().unwrap_or(0) > 0);
     assert!(explanation_rules.get("generic_solution").copied().unwrap_or(0) > 0);
     assert!(explanation_evidence.get("type").copied().unwrap_or(0) > 0);
@@ -792,14 +794,14 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
 
     // 6. User compilation consuming the source-free loaded image:
     let compiled = loaded
-        .compile_user_entry(EntrySelection::Inline("print(42);".into()))
+        .compile_user_entry(EntrySelection::Inline("System.print(42)".into()))
         .expect("compiling user program against loaded universe image must succeed");
     assert!(!compiled.modules.is_empty());
     assert!(compiled.entry.path.is_root());
 
     // Also compile user code exercising Universe prelude types (Option, String):
     let compiled_user = loaded
-        .compile_user_entry(EntrySelection::Inline("let s = \"hello\"; let opt = Some(s); print(opt);".into()))
+        .compile_user_entry(EntrySelection::Inline("let s = \"hello\"; let opt = Option::Some(s); System.print(opt)".into()))
         .expect("compiling user program exercising Universe prelude types must succeed");
     assert!(!compiled_user.modules.is_empty());
 
@@ -808,7 +810,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
     std::fs::write(pkg_dir.path().join(".telos"), "expose .main\n").expect("write .telos");
     std::fs::write(
         pkg_dir.path().join("main.telos"),
-        "let message = \"package user program\";\nlet opt = Some(message);\nprint(opt);\n",
+        "let message = \"package user program\";\nlet opt = Option::Some(message);\nSystem.print(opt)\n",
     )
     .expect("write main.telos");
     let compiled_pkg = loaded
@@ -1262,6 +1264,17 @@ fn load_parity_universe() -> std::sync::Arc<telos_core::modules::canonical_artif
     load_universe_telosc_from_bytes(&built.bytes, &limits).expect("load parity Universe artifact")
 }
 
+/// Compiles `entry` from canonical Universe source. `compile_entry_selection`
+/// short-circuits to a configured disk Universe artifact in Debug mode, which
+/// would make the "source" side of a parity comparison artifact-backed.
+fn compile_from_universe_source(entry: EntrySelection) -> Result<telos_core::modules::compile::CompiledProgram, ProgramCompileError> {
+    let analyzed = telos_core::modules::compile::ProgramAnalyzer::analyze_entry_selection_with_mode(
+        entry,
+        telos_core::compiler::attributes::CompileMode::Debug,
+    )?;
+    ProgramCompiler::compile_analyzed(&analyzed)
+}
+
 #[test]
 fn source_backed_and_artifact_backed_compiler_program_parity() {
     let program = canonical_universe_program().expect("canonical universe program");
@@ -1272,7 +1285,7 @@ fn source_backed_and_artifact_backed_compiler_program_parity() {
     let slotmap_pkg = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/slotmap");
     assert!(slotmap_pkg.exists(), "packages/slotmap must exist");
     let entry = EntrySelection::Project(slotmap_pkg);
-    let src_slotmap = ProgramCompiler::compile_entry_selection(entry.clone()).expect("source compilation of packages/slotmap");
+    let src_slotmap = compile_from_universe_source(entry.clone()).expect("source compilation of packages/slotmap");
     let art_slotmap = loaded.compile_user_entry(entry).expect("artifact compilation of packages/slotmap");
     assert_eq!(src_slotmap.modules.len(), 4);
     assert_eq!(art_slotmap.modules.len(), 4);
@@ -1289,7 +1302,7 @@ fn source_backed_and_artifact_backed_compiler_program_parity() {
         .join("packages/slotmap/tests/runtime");
     assert!(slotmap_tests_pkg.exists(), "packages/slotmap/tests/runtime must exist");
     let entry = EntrySelection::Project(slotmap_tests_pkg);
-    let src_tests = ProgramCompiler::compile_entry_selection(entry.clone()).expect("source compilation of slotmap runtime tests");
+    let src_tests = compile_from_universe_source(entry.clone()).expect("source compilation of slotmap runtime tests");
     let art_tests = loaded.compile_user_entry(entry).expect("artifact compilation of slotmap runtime tests");
     assert_eq!(src_tests.modules.len(), 11);
     assert_eq!(art_tests.modules.len(), 11);
@@ -1497,7 +1510,7 @@ fn assert_negative_diagnostic_parity_for_source(source: &str, expected_code: Dia
 #[test]
 fn negative_parity_constructor_resolution_failure() {
     let source = r#"
-class Parent {
+base class Parent {
   init Self() {}
 }
 class Child is Parent {
@@ -1646,12 +1659,8 @@ fn foreign_native_catalog_fingerprint_is_rejected_before_section_materialization
     }
     let bytes = builder.build().expect("container integrity should be valid");
 
-    assert!(matches!(
-        load_universe_telosc_from_bytes(&bytes, &ValidationLimits::default()),
-        Err(telos_core::modules::canonical_artifact::TeloscArtifactError::Artifact(
-            telos_compiler_artifact::ArtifactError::Validation(telos_compiler_artifact::ValidationError::NativeCatalogFingerprintMismatch { .. })
-        ))
-    ));
+    let result = load_universe_telosc_from_bytes(&bytes, &ValidationLimits::default());
+    assert!(is_native_catalog_mismatch(&result), "{:?}", result.err());
 }
 
 #[test]
@@ -1755,12 +1764,25 @@ fn writer_preserves_previous_output_when_bytes_are_invalid() {
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
+/// The loader rejects a foreign native catalog before materializing sections. The
+/// rejection may surface directly or through section staging.
+fn is_native_catalog_mismatch<T>(result: &Result<T, telos_core::modules::canonical_artifact::TeloscArtifactError>) -> bool {
+    use telos_core::modules::canonical_artifact::TeloscArtifactError;
+    match result {
+        Err(TeloscArtifactError::Artifact(telos_compiler_artifact::ArtifactError::Validation(
+            telos_compiler_artifact::ValidationError::NativeCatalogFingerprintMismatch { .. },
+        ))) => true,
+        Err(TeloscArtifactError::Staging(staging)) => format!("{staging:?}").starts_with("Artifact(Validation(NativeCatalogFingerprintMismatch"),
+        _ => false,
+    }
+}
+
 #[test]
 fn loader_rejects_rehashed_incompatible_header_fields() {
     use telos_compiler_artifact::{
         container::{TeloscContainerBuilder, TeloscContainerView},
         header::TeloscCapabilities,
-        section::{SectionFlags, SectionKind},
+        section::SectionKind,
     };
     let program = canonical_universe_program().unwrap();
     let view = program.compiler_image_view().unwrap();
@@ -1784,6 +1806,7 @@ fn loader_rejects_rehashed_incompatible_header_fields() {
                 }
             }
             8 => header.capabilities.remove(TeloscCapabilities::CANONICAL_COMPILER_IMAGE_V1),
+            // Claims presentation; the re-emitted container omits that section below.
             9 => header.capabilities.insert(TeloscCapabilities::PRESENTATION),
             10 => header.native_catalog_fingerprint[0] ^= 0xff,
             11 => {
@@ -1792,40 +1815,42 @@ fn loader_rejects_rehashed_incompatible_header_fields() {
                     version: "0.2.0".into(),
                 }
             }
-            12 => header.type_metadata_schema_version = telos_type_meta::TYPE_METADATA_SCHEMA_VERSION - 1,
+            // The reader admits a supported range; the version below it is incompatible.
+            12 => header.type_metadata_schema_version = telos_type_meta::header::MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION - 1,
             _ => unreachable!(),
         }
+        // Re-emit every section exactly as built (kind, schema, flags, payload),
+        // so only the mutated header field differs. Field 9 claims the
+        // presentation capability without its section.
+        let entries = parsed
+            .directory()
+            .iter()
+            .filter(|entry| !(field == 9 && entry.kind == SectionKind::Presentation))
+            .collect::<Vec<_>>();
+        header.section_count = u32::try_from(entries.len()).unwrap();
         let mut builder = TeloscContainerBuilder::new(header);
-        for kind in [
-            SectionKind::ModuleWorld,
-            SectionKind::SemanticWorld,
-            SectionKind::QueryImage,
-            SectionKind::Metadata,
-        ] {
-            let schema = match kind {
-                SectionKind::ModuleWorld => telos_compiler_artifact::module_world::MODULE_WORLD_SCHEMA_V3,
-                SectionKind::SemanticWorld => telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V19,
-                SectionKind::QueryImage => telos_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4,
-                SectionKind::Metadata => telos_compiler_artifact::metadata::METADATA_SECTION_SCHEMA_V1,
-                _ => unreachable!("only required canonical sections are re-emitted"),
-            };
-            builder.add_section(kind, schema, SectionFlags::REQUIRED, parsed.require_section(kind).unwrap().to_vec());
+        for entry in entries {
+            builder.add_section(entry.kind, entry.schema_version, entry.flags, parsed.require_section(entry.kind).unwrap().to_vec());
         }
         let bytes = builder.build().unwrap();
+        let reparsed = TeloscContainerView::parse(&bytes, &limits);
+        if field == 9 {
+            // A claimed capability without its section is refused by the container
+            // itself (or, failing that, by the loader).
+            assert!(
+                reparsed.is_err() || load_universe_telosc_from_bytes(&bytes, &limits).is_err(),
+                "header field 9"
+            );
+            continue;
+        }
         // Integrity remains valid; the reader must reject compatibility itself.
-        TeloscContainerView::parse(&bytes, &limits).unwrap();
+        reparsed.unwrap();
         let result = load_universe_telosc_from_bytes(&bytes, &limits);
         if field == 10 {
             assert!(
-                matches!(
-                    result,
-                    Err(telos_core::modules::canonical_artifact::TeloscArtifactError::Artifact(
-                        telos_compiler_artifact::ArtifactError::Validation(
-                            telos_compiler_artifact::ValidationError::NativeCatalogFingerprintMismatch { .. }
-                        )
-                    ))
-                ),
-                "foreign native catalog fingerprint must fail before section materialization"
+                is_native_catalog_mismatch(&result),
+                "foreign native catalog fingerprint must fail before section materialization: {:?}",
+                result.err()
             );
         } else {
             assert!(result.is_err(), "header field {field}");

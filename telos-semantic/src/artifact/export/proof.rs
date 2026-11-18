@@ -588,7 +588,7 @@ mod tests {
             r#"
 data Inner<U> { Boxed(_ value: U) -> Inner<U> }
 data Expr<T> { Wrap<U>(_ value: Inner<U>) -> Expr<List<U>> }
-class Eval { eval<T>(_ value: Expr<T>) { match value { Expr::Wrap(Inner::Boxed(x)) => 1 Expr::Wrap(Inner::Boxed(y)) => 2 } } }
+class Eval { eval<T>(_ value: Expr<T>) -> Int { match value { Expr::Wrap(Inner::Boxed(x)) => 1 Expr::Wrap(Inner::Boxed(y)) => 2 } } }
 "#,
         );
         let parsed = telos_ast::parse_source(&source, 0).unwrap();

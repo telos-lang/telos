@@ -691,6 +691,9 @@ mod structural_type_roots_tests {
             if reverse {
                 constraints.reverse();
             }
+            // Export retains signature constraint order (generic evidence slot layout), so
+            // conjunction order is canonicalized where signatures are produced. Model that here.
+            constraints.sort_by(|left, right| crate::types::annotation::portable_constraint_cmp(&store, left, right));
             let shapes = constraints
                 .iter()
                 .map(|constraint| crate::types::annotation::generic_constraint_shape(&store, constraint))
@@ -8465,7 +8468,9 @@ mod package_owned_identity_tests {
         )
         .unwrap();
 
-        assert_eq!(semantic_world.callable_signatures.len(), 1);
+        // `Self.run`, plus the implicit default initializer (`init call()`) and its
+        // class-side constructor (`call()`) synthesized for a class with no explicit `init`.
+        assert_eq!(semantic_world.callable_signatures.len(), 3);
         assert_eq!(query_image.supported_roots.len(), 1);
         let emitted = format!("{semantic_world:?}{query_image:?}");
         assert!(emitted.contains("Package"), "package-owned rows must use publishing identity");
@@ -8482,7 +8487,7 @@ mod package_owned_identity_tests {
         );
         // Single-module interface extraction rejects module functions, so the
         // fixture is built through the workspace session, which publishes them.
-        let source = "fn helper(_ value) = value\nfn applyHelper(_ value) = module.helper(value)\nfn pi = 1\n";
+        let source = "fn helper(_ value: Int) -> Int = value\nfn applyHelper(_ value: Int) -> Int = module.helper(value)\nfn pi -> Int = 1\n";
         let parsed = telos_ast::parse(source, 0);
         assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
         let linked_module = telos_modules::linker::LinkedModule {

@@ -500,7 +500,7 @@ mod tests {
             r#"
 data Inner<U> { Boxed(_ value: U) -> Inner<U> }
 data Outer<T> { Wrap<A>(_ inner: Inner<A>) -> Outer<List<A>> }
-class Eval { eval<T>(_ value: Outer<T>) { match value { Outer::Wrap(Inner::Boxed(x)) => 1 } } }
+class Eval { eval<T>(_ value: Outer<T>) -> Int { match value { Outer::Wrap(Inner::Boxed(x)) => 1 } } }
 "#,
         );
         let parsed = telos_ast::parse_source(&source, 0).unwrap();

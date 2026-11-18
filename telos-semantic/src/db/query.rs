@@ -5326,7 +5326,8 @@ mod exact_module_fact_tests {
         let selector = telos_common::selector::Selector::method("f", []).unwrap();
         let renamed_selector = telos_common::selector::Selector::method("g", []).unwrap();
         let first = linked_function_program(provider.clone(), "export fn f() -> Int { 1 }\n");
-        let body_edit = linked_function_program(provider.clone(), "export fn f() -> Int { 222222 }\n");
+        // Leading blank lines move the route span as well, so this edit is range-only.
+        let body_edit = linked_function_program(provider.clone(), "\n\nexport fn f() -> Int { 222222 }\n");
         let selector_edit = linked_function_program(provider.clone(), "export fn g() -> Int { 2 }\n");
         let export_edit = linked_function_program(provider.clone(), "fn f() -> Int { 2 }\n");
         let mut db = SemanticDb::new();
@@ -5347,7 +5348,7 @@ mod exact_module_fact_tests {
             .and_then(|module| module.interface.route(&selector))
             .expect("body-edited route")
             .range;
-        assert_ne!(first_route_range, body_route_range, "the route span includes the body extent");
+        assert_ne!(first_route_range, body_route_range, "the edit moves the route span");
         let key = QueryKey::PublicExport(provider.clone(), selector.encode());
         let first_fingerprint = db.ready_product_fingerprint(&key).expect("first route fingerprint");
 

@@ -143,7 +143,8 @@ fn site_is_generated_from_source_and_from_a_source_free_artifact() {
 
     // The same documentation read source-free from the artifact yields the identical site.
     let artifact = scratch.path().join("counting.telosc");
-    assert_eq!(run(&["compile", "--documentation", "all", "--output", path(&artifact)]), 0);
+    let state = scratch.path().join("counting-state");
+    assert_eq!(run(&["compile", "--documentation", "all", "--output", path(&artifact), "--state", path(&state)]), 0);
     std::fs::remove_dir_all(scratch.path().join("counting")).expect("remove package source");
     let from_artifact = scratch.path().join("site-from-artifact");
     assert_eq!(
@@ -183,7 +184,8 @@ fn site_is_generated_from_source_and_from_a_source_free_artifact() {
         "--universe",
         path(universe_path()),
     ];
-    let mut compile = vec!["compile", "--documentation", "none", "--output", path(&bare)];
+    let bare_state = scratch.path().join("bare-state");
+    let mut compile = vec!["compile", "--documentation", "none", "--output", path(&bare), "--state", path(&bare_state)];
     compile.extend(bare_input);
     assert_eq!(telos(&compile), 0);
     assert_eq!(

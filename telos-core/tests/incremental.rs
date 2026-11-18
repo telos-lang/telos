@@ -8,9 +8,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use telos_producer_fingerprint::{PRODUCER, ProducerFamily};
 
+/// Lays out a package the way real packages are: sources (including the `.telos` package-root
+/// source file) under `src/`, and the package-local state directory beside them at
+/// `<package>/.telos/`. Returns the source root, the state directory, and the projection path.
 fn setup_test_package(temp_dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
-    let pkg_root = temp_dir.join("my_package");
-    let state_dir = pkg_root.join(".telos");
+    let package_dir = temp_dir.join("my_package");
+    let pkg_root = package_dir.join("src");
+    let state_dir = package_dir.join(".telos");
     let projection = temp_dir.join("output.telosc");
 
     fs::create_dir_all(&pkg_root).unwrap();

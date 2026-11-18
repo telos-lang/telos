@@ -224,8 +224,7 @@ pub fn compile(args: &CompileArgs) -> Result<(), CliError> {
             Documentation::All => DocumentationRetentionV1::All,
         },
     };
-    let state = args.state.clone().unwrap_or_else(|| args.input.package_root.join(".telos"));
-    let report = build_package_artifact_incremental(&prepared.plan, &prepared.universe, &prepared.limits, &options, &state, args.fresh)?;
+    let report = build_package_artifact_incremental(&prepared.plan, &prepared.universe, &prepared.limits, &options, &args.state, args.fresh)?;
     if args.explain {
         eprintln!("{}: {:?} (generation {})", args.input.name, report.disposition, report.generation);
     }
