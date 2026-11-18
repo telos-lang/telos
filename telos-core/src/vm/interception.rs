@@ -15,7 +15,7 @@ use crate::method::{ArgumentView, RuntimeAccessOrigin, SignatureKind};
 use crate::chunk::ExecutableInterceptionHandlerSpec;
 use crate::modules::semantic_lowering::{DataConstructionLoweringSpec, InterceptionHandlerKind};
 use crate::primitive::route_reflection::{InstantiatedArm, ReflectedMembership, fix_route_generics, instantiate_route_arm, reflected_value_membership, route_binder_arity};
-use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeConformanceSlot, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
+use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
 use super::VM;
 
@@ -41,18 +41,30 @@ pub struct InterceptionRequest {
     /// Exposed surface `S`: the target must satisfy it, it indexes both call
     /// keys, and every `forward(to:)` target is checked against it.
     pub surface: RuntimeTypeRef,
-    /// Initiating caller's `Message<TSel, A, R>` construction contract.
+    /// Source handler Site contract: the initiating `Message<TSel, A, R>` on
+    /// the source surface `S`, from which `Site |= Call<S>` is built.
     ///
-    /// `None` when the initiating send site carries no caller contract (the
-    /// compiler keeps one only where it is unambiguous). The site key then
-    /// takes the selected arm's pack and result, which is the most the VM
-    /// knows about the caller and trivially satisfies INT-SITE-ARM.
-    pub site_contract: Option<Arc<DataConstructionLoweringSpec>>,
+    /// `None` when no source-surface caller contract exists: the initiating
+    /// send site carries none (the compiler keeps one only where it is
+    /// unambiguous), or the caller called a transformed surface, whose
+    /// contract is not a source contract. The site key then takes the
+    /// selected arm's pack and result, which is the most the VM knows about
+    /// the source call and trivially satisfies INT-SITE-ARM.
+    pub source_site_contract: Option<Arc<DataConstructionLoweringSpec>>,
+    /// External mapped caller contract of a transforming proxy: the
+    /// `Message<TSel, A, R>` the caller used against the generated surface.
+    /// Only the returned value is checked against its `R`; it never shapes
+    /// `Site`, `Arm` or `Rekey`.
+    pub external_contract: Option<Arc<DataConstructionLoweringSpec>>,
     /// Environment the caller contract is instantiated under. The stub passes
     /// its own activation environment; a native caller passes its native one.
     pub caller_environment: RuntimeTypeEnvironmentId,
     /// How the handler entry is found on the interceptor.
     pub handler: InterceptionHandler,
+    /// Result-mapping construction product of a transforming proxy. When
+    /// present, the handler result is checked against the `Rekey` result of
+    /// the actually selected source arm instead of `Arm::Result`.
+    pub transform: Option<Arc<crate::vm::proxy::ProxyTransformSpec>>,
     /// Creator authority carried by the stub (PROXY-AUTHORITY).
     pub access_class: Option<ClassId>,
     /// Creator authority origin carried by the stub.
@@ -73,11 +85,10 @@ pub enum InterceptionHandler {
     /// Compiler-projected exact trait invocation with stable Site/Arm binder
     /// identities.
     Projected(Arc<ExecutableInterceptionHandlerSpec>),
-    /// The witness the creating site proved for
-    /// `I |= Intercept<S>`, taken from its conformance evidence when the proxy
-    /// was created. The witness callable's own binder is exactly
-    /// `<Site, Arm>`.
-    Witness(RuntimeConformanceSlot),
+    /// The exact handler of a generated proxy: the compiler-projected handler
+    /// invocation with stable `Site`/`Arm` roles, and the creating call's
+    /// materialized witness of that same selection.
+    Generated(Arc<crate::vm::proxy::GeneratedProxyHandler>),
 }
 
 /// How a resolved send obtains its generic arguments.
@@ -258,7 +269,7 @@ impl VM {
     /// language has no constructor for this capability.
     pub fn capture_intercepted_call(&mut self, request: InterceptionRequest) -> PhResult<Value> {
         if request
-            .site_contract
+            .source_site_contract
             .as_ref()
             .is_some_and(|contract| contract.constructor.owner != telos_semantic::caller_contract::message_declaration())
         {
@@ -296,7 +307,7 @@ impl VM {
                 }
             }).collect::<Box<[_]>>();
             let arm_pack = self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements));
-            let (site_pack, site_result, contract) = match request.site_contract.as_ref() {
+            let (site_pack, site_result, contract) = match request.source_site_contract.as_ref() {
                 Some(site_contract) => {
                     // Close the caller's Message<TSel, A, R> under the initiating
                     // environment before the capability can outlive that activation.
@@ -448,24 +459,20 @@ impl VM {
     /// never mistaken for the handler. Its callable binds exactly
     /// `<Site, Arm>`; both are bound to the ground call keys built at capture
     /// on top of the bindings the evidence already fixed for the impl.
-    fn drive_witness_interception_handler(
+    fn drive_generated_interception_handler(
         &mut self,
         interceptor: Value,
         invocation: Value,
         call: &InterceptionCall,
-        witness: &RuntimeConformanceSlot,
+        handler: &crate::vm::proxy::GeneratedProxyHandler,
         access_class: Option<ClassId>,
         access_origin: RuntimeAccessOrigin,
     ) -> VmDriveResult<Value> {
-        let parameters = crate::primitive::route_reflection::method_binder_parameters(self, witness.method)
-            .ok_or_else(|| RuntimeError::Internal("interception handler witness publishes no generic binder".into()))?;
-        let [site_parameter, arm_parameter] = parameters.as_slice() else {
-            return Err(RuntimeError::Internal(format!(
-                "interception handler witness binds {} generic parameters; expected <Site, Arm>",
-                parameters.len()
-            ))
-            .into());
-        };
+        // Site and Arm bind by the compiler-projected stable roles of the
+        // selected callable, never by binder position or spelling.
+        let witness = &handler.witness;
+        let site_parameter = &handler.spec.site_parameter;
+        let arm_parameter = &handler.spec.arm_parameter;
         let type_environment = self
             .runtime_type_environments
             .get(witness.type_environment)
@@ -509,6 +516,12 @@ impl VM {
         let access_class = request.access_class;
         let access_origin = request.access_origin;
         let exact_handler = request.handler.clone();
+        let transform = request.transform.clone();
+        let external_contract = request.external_contract.clone();
+        let caller_environment = request.caller_environment;
+        if transform.is_some() && !matches!(exact_handler, InterceptionHandler::Generated(_)) {
+            return Err(RuntimeError::Internal("a transforming interception requires the generated exact handler".into()).into());
+        }
         let roots = self.stack.len();
         self.stack.push(interceptor);
         let result = (|| {
@@ -530,11 +543,32 @@ impl VM {
                 // independently certified Rekey result metadata is present.
                 self.check_interception_value(value, call.result_type)?;
                 Ok(value)
-            } else if let InterceptionHandler::Witness(witness) = &exact_handler {
-                let value = self.drive_witness_interception_handler(interceptor, invocation, &call, witness, access_class, access_origin)?;
+            } else if let InterceptionHandler::Generated(handler) = &exact_handler {
+                let expected_kind = if transform.is_some() { InterceptionHandlerKind::Transformer } else { InterceptionHandlerKind::Interceptor };
+                if handler.spec.kind != expected_kind {
+                    return Err(RuntimeError::Internal(format!(
+                        "generated proxy delivers to a {:?} handler where a {expected_kind:?} is required",
+                        handler.spec.kind
+                    ))
+                    .into());
+                }
+                // A transforming handler's result authority is the Rekey of
+                // the actually selected source arm, built before the handler
+                // runs and independently of its declared return type.
+                let expected = match transform.as_deref() {
+                    Some(transform) => self.rekey_selected_arm(transform, &call)?,
+                    None => call.result_type,
+                };
+                let value = self.drive_generated_interception_handler(interceptor, invocation, &call, handler, access_class, access_origin)?;
                 self.stack.push(value);
-                // The witness returns `Arm::Result` of the retained arm.
-                self.check_interception_value(value, call.result_type)?;
+                // Ordinary: `Arm::Result`. Transforming: `Rekey<Arm, T>::Result`.
+                self.check_interception_value(value, expected)?;
+                // The transformed caller called the generated surface; its own
+                // mapped result contract is the separate return boundary.
+                if let Some(external) = external_contract.as_ref() {
+                    let caller_result = self.external_caller_result(external, caller_environment)?;
+                    self.check_interception_value(value, caller_result)?;
+                }
                 Ok(value)
             } else {
                 // Compatibility path for existing native/manual callers.
@@ -577,6 +611,62 @@ impl VM {
         })();
         self.stack.truncate(roots);
         result
+    }
+
+    /// Builds the result-only `Rekey<Arm, T>` of the actually selected source
+    /// arm and returns its result.
+    ///
+    /// The pre-lowered `F<Arm::Result>` recipe is grounded with the stable
+    /// law `Arm` parameter bound to the captured intercepted source arm key;
+    /// the target key keeps that arm's selector, `G` and pack and changes only
+    /// the surface and the result. Nothing here reads the handler's declared
+    /// return type or the caller Site.
+    fn rekey_selected_arm(
+        &mut self,
+        transform: &crate::vm::proxy::ProxyTransformSpec,
+        call: &InterceptionCall,
+    ) -> Result<RuntimeTypeRef, RuntimeError> {
+        if call.surface != transform.source_surface {
+            return Err(RuntimeError::Internal("transforming proxy call is not indexed by its source surface".into()));
+        }
+        let witness = crate::typing::environment::ground_result_rekey_witness(
+            transform.mapped_result,
+            transform.arm_parameter.clone(),
+            call.arm_key,
+            transform.source_surface,
+            transform.target_surface,
+            &transform.law_environment,
+            &mut self.runtime_typing_context,
+            &self.typing_registry,
+        )
+        .ok_or_else(|| RuntimeError::Message("transforming proxy cannot ground the selected arm's Rekey result".into()))?;
+        let target_key = self
+            .runtime_typing_context
+            .overlay
+            .rekey_result_call_key(call.arm_key, &witness)
+            .ok_or_else(|| RuntimeError::Internal("transforming proxy cannot construct the selected arm's Rekey key".into()))?;
+        match crate::typing::inspect::overlay_node(&self.runtime_typing_context, target_key) {
+            Some(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(key)) => Ok(key.result),
+            _ => Err(RuntimeError::Internal("Rekey did not produce a ground call key".into())),
+        }
+    }
+
+    /// The result index `R` of a transformed caller's `Message<TSel, A, R>`.
+    fn external_caller_result(
+        &mut self,
+        contract: &DataConstructionLoweringSpec,
+        caller_environment: RuntimeTypeEnvironmentId,
+    ) -> PhResult<RuntimeTypeRef> {
+        if contract.constructor.owner != telos_semantic::caller_contract::message_declaration() {
+            return Err(RuntimeError::Internal("transformed caller contract is not a Message".into()).into());
+        }
+        let exact_type = self.data_spec_exact_type(contract, caller_environment)?;
+        let arguments = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, exact_type)
+            .ok_or_else(|| RuntimeError::Internal("transformed caller contract is not an applied Message".into()))?;
+        let [_selector, _pack, result] = arguments.as_slice() else {
+            return Err(RuntimeError::Internal("transformed caller contract has no TSel/A/R indices".into()).into());
+        };
+        Ok(*result)
     }
 
     pub(crate) fn interception_call(&self, receiver: Value, proceed: bool) -> Result<Arc<InterceptionCall>, RuntimeError> {

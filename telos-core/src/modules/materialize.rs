@@ -297,6 +297,15 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
         remap_for_requirement(&mut spec.iterator, pool_id);
         remap_for_requirement(&mut spec.next, pool_id);
     }
+    for spec in lowering.proxy_creation_sites.values_mut() {
+        let spec = Arc::make_mut(spec);
+        if let Some(transform) = &mut spec.transform {
+            *transform = remap_runtime_type_ref(*transform, pool_id);
+        }
+        if let Some(handler) = &mut spec.handler {
+            remap_trait_invocation(&mut Arc::make_mut(handler).handler_invocation, pool_id);
+        }
+    }
     for arm in lowering.route_arms.values_mut() {
         for expected in Arc::make_mut(&mut arm.expected).iter_mut() {
             for atom in expected.atoms.iter_mut() {
@@ -1110,6 +1119,12 @@ impl VM {
             // their callable metadata is bound after initialization below.
             self.pending_metadata_pool = Some((metadata_pool_id, metadata_bundle.clone()));
             self.pending_metadata_project_universe = Some(program.project_universe.clone());
+            self.pending_route_arm_lowering = program
+                .modules
+                .iter()
+                .filter(|(id, _)| !id.project.is_universe())
+                .map(|(id, compiled)| (id.clone(), compiled.lowering.clone()))
+                .collect();
         }
 
         Ok(())
@@ -1146,6 +1161,24 @@ impl VM {
             .filter(|record| record.declaration.module == stable_module && record.declaration.path.last().is_some_and(|name| name.as_ref() == class_name))
         {
             self.bind_declaration_method_semantics(class_id, metadata_pool_id, &metadata_bundle, declaration);
+            // Route arms are not entries of the method dictionary. A class
+            // reached during its own module's initializer has not had the
+            // post-initialization route-arm pass yet, so bind its arms here.
+            // This is best effort: the post-initialization pass re-runs the
+            // binding and reports any inconsistency.
+            if let (Some(lowering), Some(projects)) = (
+                self.pending_route_arm_lowering.get(&module_id).cloned(),
+                self.pending_metadata_project_universe.clone(),
+            ) {
+                let identity_context = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
+                let _ = self.bind_route_arm_metadata_for_class(
+                    class_id,
+                    &declaration.declaration,
+                    &lowering.route_arms,
+                    &identity_context,
+                    &lowering.callable_signatures,
+                );
+            }
         }
         Ok(())
     }

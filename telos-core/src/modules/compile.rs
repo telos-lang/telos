@@ -2508,6 +2508,18 @@ impl ProgramCompiler {
                         type_test_targets.insert(literal.result_type);
                     }
                 }
+                // A transforming proxy's closed result map `F` is creation
+                // evidence: the generated proxy grounds the canonical Rekey
+                // law with it, so its runtime form must exist on the send.
+                for expression in analysis.expressions.values() {
+                    if let Some(transform) = expression
+                        .call_specialization
+                        .as_ref()
+                        .and_then(|specialization| super::semantic_lowering::proxy_transform_argument(&analyzed.semantic.store, specialization))
+                    {
+                        type_test_targets.insert(transform);
+                    }
+                }
             }
             if let Some(source) = analyzed.sources.get(id) {
                 for (_, ty) in super::semantic_lowering::block_literal_type_roots(id, &analyzed.semantic, &source.program) {
@@ -3013,7 +3025,7 @@ impl ProgramCompiler {
         >::new();
         for (module, site, callable, stable_callable, parameter, stable_parameter, ty, key) in &stable_call_root_specs {
             let root = runtime_root_ref(module, key)?;
-            let recipe = if telos_semantic::checker::associated::contains_any_type_parameter(&analyzed.semantic.store, *ty) {
+            let recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(&analyzed.semantic.store, *ty) {
                 RuntimeTypeRecipe::Template(root)
             } else {
                 RuntimeTypeRecipe::Closed(root)
@@ -3030,7 +3042,7 @@ impl ProgramCompiler {
         let mut runtime_trait_environment_bindings = BTreeMap::<ModuleId, super::semantic_lowering::RuntimeTraitEnvironmentBindings>::new();
         for (module, site, source_impl, requirement, stable_parameter, ty, key) in &stable_trait_root_specs {
             let root = runtime_root_ref(module, key)?;
-            let recipe = if telos_semantic::checker::associated::contains_any_type_parameter(&analyzed.semantic.store, *ty) {
+            let recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(&analyzed.semantic.store, *ty) {
                 RuntimeTypeRecipe::Template(root)
             } else {
                 RuntimeTypeRecipe::Closed(root)

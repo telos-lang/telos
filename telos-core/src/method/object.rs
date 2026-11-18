@@ -473,12 +473,15 @@ pub struct ProxyStubRuntimeSpec {
 #[derive(Debug, Clone)]
 pub enum ProxyStubDelivery {
     /// Capture the call and deliver it to the interceptor held in
-    /// `interceptor_slot` (`Proxy(of:via:)`).
+    /// `interceptor_slot` (`Proxy(of:via:)`, `Proxy.transforming`).
     Intercept {
-        /// Hidden instance slot holding the interceptor.
+        /// Hidden instance slot holding the interceptor or transformer.
         interceptor_slot: u16,
-        /// How the stub finds the handler entry on the interceptor.
-        handler: crate::vm::interception::InterceptionHandler,
+        /// Compiler-certified exact handler. Mandatory: a generated stub has
+        /// no lookup fallback.
+        handler: std::sync::Arc<crate::vm::proxy::GeneratedProxyHandler>,
+        /// Result-mapping construction product of a transforming proxy.
+        transform: Option<std::sync::Arc<crate::vm::proxy::ProxyTransformSpec>>,
     },
     /// Send straight to the target under the creator's authority, with no
     /// handler (`Capability.attenuate`).

@@ -153,6 +153,7 @@ impl VM {
             typing_registry: _,
             pending_metadata_pool: _,
             pending_metadata_project_universe: _,
+            pending_route_arm_lowering: _,
             runtime_type_environments: _,
             runtime_conformance_environments,
             runtime_existential_evidence,

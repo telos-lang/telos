@@ -4256,7 +4256,29 @@ fn apply_generic_callable(
             ));
         } else {
             let mut instantiation = crate::types::instantiation::GenericInstantiation::default();
-            for (&parameter, &ty) in generics.parameters.iter().zip(explicit.iter()) {
+            for (index, (&parameter, &(ty, argument_range))) in generics.parameters.iter().zip(explicit.iter()).enumerate() {
+                // A proper argument keeps the pre-existing behavior; only a
+                // constructor argument must match its binder's kind exactly.
+                let expected_kind = generics.parameter_kinds.get(index).copied().unwrap_or(KindId::TYPE);
+                let actual_kind = ctx.store.kind_of(ty);
+                if actual_kind != KindId::TYPE && actual_kind != expected_kind {
+                    let message = if expected_kind == KindId::TYPE {
+                        "type constructor requires type arguments and cannot be used directly as a value type".to_owned()
+                    } else {
+                        format!(
+                            "type argument has kind `{}`, but the type parameter expects kind `{}`",
+                            ctx.store.format_kind(actual_kind),
+                            ctx.store.format_kind(expected_kind)
+                        )
+                    };
+                    ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::AnnotationUnsaturatedConstructor,
+                        message,
+                        argument_range,
+                    ));
+                    continue;
+                }
                 if !fixed_generics.iter().any(|(fixed, _)| *fixed == parameter) {
                     fixed_generics.push((parameter, ty));
                     instantiation.bind_type(parameter, ty);

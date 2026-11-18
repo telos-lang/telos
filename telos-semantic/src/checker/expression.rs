@@ -4557,7 +4557,8 @@ fn emit_missing_module_route(ctx: &mut CheckingContext<'_>, module: &ModuleId, s
 /// Only plain type arguments are supported; pack expansions, static values and
 /// inference holes leave the corresponding callee parameters to inference. An
 /// argument that fails to resolve has already been reported by annotation
-/// resolution, and aborts fixing for this call.
+/// resolution, and aborts fixing for this call. Arguments may have any kind;
+/// generic application checks each against its binder's kind.
 fn record_explicit_method_type_arguments(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr) {
     if call.type_arguments.is_empty() {
         return;
@@ -4568,11 +4569,11 @@ fn record_explicit_method_type_arguments(ctx: &mut CheckingContext<'_>, call: &M
         let telos_ast::ast::GenericArgumentSyntax::Single(annotation) = argument else {
             return;
         };
-        let (knowledge, _) = ctx.resolve_type_annotation(&resolver, annotation);
+        let (knowledge, _) = ctx.resolve_type_argument_annotation(&resolver, annotation);
         let Some(ty) = knowledge.ty() else {
             return;
         };
-        resolved.push(ty);
+        resolved.push((ty, annotation.range));
     }
     ctx.explicit_method_type_arguments.insert(call.range, resolved);
 }

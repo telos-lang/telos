@@ -25,7 +25,7 @@ pub fn universe_declaration(key: UniverseKey) -> DeclarationId {
 pub fn is_proxy_creation_callable(callable: &crate::identity::CallableId) -> bool {
     proxy_of_target_parameter(callable).is_some()
         || attenuation_surface_parameter(callable).is_some()
-        || class_member_of(callable, UniverseKey::Proxy, "transforming(target,via)")
+        || proxy_transforming_callable(callable)
 }
 
 /// Whether `callable` is the class-side member `selector` of the Universe
@@ -45,6 +45,29 @@ fn class_member_of(callable: &crate::identity::CallableId, key: UniverseKey, sel
 /// runtime generic argument.
 pub fn proxy_of_target_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
     class_member_of(callable, UniverseKey::Proxy, "call(of,via)").then_some(0)
+}
+
+/// Index of the transform parameter `F: Type -> Type` of
+/// `Proxy.transforming<T, F, X>(target:via:)`, identified by Universe identity.
+///
+/// `F` is the result map of the generated surface `T::Surface::MapResults<F>`.
+/// It is creation evidence: lowering exports its closed runtime form on the
+/// creating send so the generated proxy can ground the canonical result-only
+/// `Rekey` law against each selected source arm.
+pub fn proxy_transform_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
+    proxy_transforming_callable(callable).then_some(1)
+}
+
+/// Index of the target parameter `T` of a generated-proxy creation callable
+/// that wraps a target with a handler: `Proxy(of:via:)` or
+/// `Proxy.transforming(target:via:)`. The promised source surface is
+/// `T::Surface` (PROXY-SHAPE-FROM-S).
+pub fn proxy_handler_target_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
+    proxy_of_target_parameter(callable).or_else(|| proxy_transforming_callable(callable).then_some(0))
+}
+
+fn proxy_transforming_callable(callable: &crate::identity::CallableId) -> bool {
+    class_member_of(callable, UniverseKey::Proxy, "transforming(target,via)")
 }
 
 /// Index of the creation-evidence surface parameter `P` of

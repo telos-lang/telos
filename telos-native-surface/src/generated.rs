@@ -1,7 +1,7 @@
 #![doc = r" Generated canonical native surface records."]
 #[doc = r" Number of authored `#[primitive]` declarations scanned by the surface"]
 #[doc = r" generator."]
-pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 493usize;
+pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 495usize;
 use crate::{NativeMemberKind, NativeReturnShape, NativeSurfaceRecord};
 use telos_native_meta::*;
 pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
@@ -24901,6 +24901,123 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             trust: NativeTrust::Ordinary,
             docs: Some(
                 " Signature: `Proxy::rawSynthesize(_,_)`\n\n Builds an intercepting proxy over the target. The stub shape is the\n promised surface `T::Surface` (PROXY-SHAPE-FROM-S): a structural `T`\n supplies compiler-certified creation evidence on the send that called\n `Proxy(of:via:)`, and a nominal `T` is shaped from its reified class. The\n target's own class never shapes the proxy. The handler is the witness that\n `Proxy(of:via:)` proved for `I |= Intercept<T::Surface>`. The proxy carries\n the authority of the module that called `Proxy(of:via:)`\n (PROXY-AUTHORITY).",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Proxy,
+                side: NativeDispatch::Class,
+                selector: "rawTransform(_,_)",
+                arm: "",
+            },
+            visibility: NativeVisibility::Internal,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[
+                    ::telos_native_meta::TypeExprSpec::Parameter("T"),
+                    ::telos_native_meta::TypeExprSpec::Parameter("X"),
+                ],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "T",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "X",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                ],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[
+                        ::telos_native_meta::TypeExprSpec::Parameter("T"),
+                        ::telos_native_meta::TypeExprSpec::Parameter("X"),
+                    ],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Signature: `Proxy::rawTransform(_,_)`\n\n Builds a result-mapping proxy over the target for\n `Proxy.transforming<T, F, X>(target:via:)`. The exposed surface is\n `T::Surface::MapResults<F>`; the stub shape is that of `T::Surface`\n (PROXY-SHAPE-FROM-S). The creating send must carry compiler-certified\n creation evidence: the exact `TransformSend` handler witness with its\n stable `Site`/`Arm` roles, and the closed transform `F`. The mapped-result\n recipe is the canonical result-only `Rekey` law\n (`Proxy.rekeyedResult`), grounded later against each actually selected\n source arm. Without that evidence creation fails closed.",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Proxy,
+                side: NativeDispatch::Class,
+                selector: "rekeyLawUnreachable()",
+                arm: "",
+            },
+            visibility: NativeVisibility::Internal,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Never,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Never,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Signature: `Proxy::rekeyLawUnreachable()`\n\n Body of the type-level law `Proxy.rekeyedResult`. The law's published\n return type is the canonical result-only `Rekey` recipe `F<Arm::Result>`;\n the law itself is never a runtime operation, so reaching it always fails.",
             ),
             conceptual: None,
         },

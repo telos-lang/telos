@@ -1104,8 +1104,9 @@ pub struct CheckingContext<'a> {
     pub(crate) call_publication_owners: BTreeMap<ExpressionId, Vec<(super::sequence_publication::PublicationOwner, bool)>>,
     /// Resolved explicit method type arguments (`value.method<T>(...)`) keyed by
     /// call-site range. Application fixes the callee's own generic parameters to
-    /// these types instead of inferring them.
-    pub(crate) explicit_method_type_arguments: BTreeMap<SourceRange, Vec<TypeId>>,
+    /// these types instead of inferring them. Each argument keeps its source
+    /// range so a kind mismatch against the callee binder points at it.
+    pub(crate) explicit_method_type_arguments: BTreeMap<SourceRange, Vec<(TypeId, SourceRange)>>,
     pub associated_resolutions: crate::checker::associated::AssociatedResolutionIndex,
     pub callable_reference_resolutions: crate::checker::associated::CallableReferenceResolutionIndex,
     pub family_applications: crate::checker::associated::FamilyApplicationResolutionIndex,
@@ -2852,6 +2853,27 @@ impl<'a> CheckingContext<'a> {
         resolver: &dyn TypeResolver,
         annotation: &telos_ast::ast::TypeAnnotation,
     ) -> (TypeKnowledge, crate::checker::causal::CausalInvalidity) {
+        self.resolve_annotation_with_kind(resolver, annotation, true)
+    }
+
+    /// Resolves one explicit generic argument annotation of any kind and
+    /// publishes all diagnostics under the current checker ownership frame.
+    ///
+    /// The kind is checked later against the callee binder it fixes.
+    pub fn resolve_type_argument_annotation(
+        &mut self,
+        resolver: &dyn TypeResolver,
+        annotation: &telos_ast::ast::TypeAnnotation,
+    ) -> (TypeKnowledge, crate::checker::causal::CausalInvalidity) {
+        self.resolve_annotation_with_kind(resolver, annotation, false)
+    }
+
+    fn resolve_annotation_with_kind(
+        &mut self,
+        resolver: &dyn TypeResolver,
+        annotation: &telos_ast::ast::TypeAnnotation,
+        require_proper: bool,
+    ) -> (TypeKnowledge, crate::checker::causal::CausalInvalidity) {
         let mut roots = Vec::new();
         crate::phase_evidence::collect_type_annotation_roots(annotation, &mut roots);
         for root in roots {
@@ -2893,7 +2915,11 @@ impl<'a> CheckingContext<'a> {
             site.with_type_level_binding_overrides(&self.type_level_binding_overrides)
                 .with_generic_evidence(self.effective_generic_evidence().into_owned()),
         );
-        let mut knowledge = crate::types::annotation::resolve_type_annotation(self.store, self.declarations, resolver, &site, annotation, &mut diagnostics);
+        let mut knowledge = if require_proper {
+            crate::types::annotation::resolve_type_annotation(self.store, self.declarations, resolver, &site, annotation, &mut diagnostics)
+        } else {
+            crate::types::annotation::resolve_type_argument_annotation(self.store, self.declarations, resolver, &site, annotation, &mut diagnostics)
+        };
         if let Some(ty) = knowledge.ty() {
             let normalized = self.normalize_static_type_applications_deep(ty);
             if normalized != ty {

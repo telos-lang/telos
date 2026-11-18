@@ -2,7 +2,7 @@
 //!
 //! Specified in docs/spec/lang/dispatch/typed-interception.md.
 
-from universe.callable.dispatch import Intercept, TransformSend, Protocol
+from universe.callable.dispatch import Intercept, Intercepted, TransformSend
 
 /// Synthesizes transparent behavioral proxies over existing targets.
 export class Proxy {
@@ -27,11 +27,55 @@ export class Proxy {
   /// @returns The generated proxy.
   internal native Self.rawSynthesize<T, I>(_ target: T, _ interceptor: I) -> T::Surface
 
-  Self.transforming<T, U, X>(target: T, via transformer: X) -> U
-    where U |= Protocol, X |= TransformSend<T::Surface, U>
+  /// Wraps `target` in a generated result-mapping proxy whose exposed
+  /// surface is `T::Surface::MapResults<F>`. Every routable entry is delivered
+  /// to `transformer`, which handles the selected source arm and returns that
+  /// arm's mapped result `F<Arm::Result>` (result-only `Rekey`). The target
+  /// is still reached only through `Invocation.proceed`, which reselects the
+  /// target arm on every call.
+  ///
+  /// The transform is named explicitly: the compiler certifies the exact
+  /// result map at this creating send and the generated proxy carries it, so
+  /// a handler result is checked against the actually selected source arm and
+  /// never against the caller site's broad result.
+  ///
+  /// @param target — The value to wrap.
+  /// @param transformer — The handler that receives every intercepted call.
+  /// @returns A proxy exposing the result-mapped surface.
+  Self.transforming<T, F: Type -> Type, X>(target: T, via transformer: X) -> T::Surface::MapResults<F>
+    where X |= TransformSend<T::Surface, T::Surface::MapResults<F>>
   {
-    target
+    Proxy.rawTransform<T, X>(target, transformer)
   }
+
+  /// Builds the generated result-mapping proxy type and instance. The static
+  /// evidence (the exact `TransformSend` witness and the transform `F`) is
+  /// read from the send that called `transforming(target:via:)`; this member
+  /// only performs synthesis and fails closed without that evidence.
+  ///
+  /// @param target — The value to wrap.
+  /// @param transformer — The handler that receives every intercepted call.
+  /// @returns The generated proxy.
+  internal native Self.rawTransform<T, X>(_ target: T, _ transformer: X) -> Dynamic
+
+  /// Canonical result-only `Rekey` law of `MapResults<F>`:
+  /// `Rekey<Arm, S::Surface::MapResults<F>>::Result = F<Arm::Result>`.
+  ///
+  /// Never called. Its compiled return type is the pre-lowered, `Arm`-indexed
+  /// mapped-result recipe a transforming proxy grounds against the actually
+  /// selected source arm. Calling it fails.
+  ///
+  /// @returns Nothing; the member always fails.
+  internal Self.rekeyedResult<F: Type -> Type, S, Arm>() -> F<Arm::Result>
+    where Arm |= Intercepted<S>
+  {
+    Proxy.rekeyLawUnreachable()
+  }
+
+  /// Body of `rekeyedResult`; always fails.
+  ///
+  /// @returns Never.
+  internal native Self.rekeyLawUnreachable() -> Never
 }
 
 /// Restricts target authority by closed-surface attenuation.

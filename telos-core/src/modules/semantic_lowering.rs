@@ -1062,10 +1062,22 @@ pub struct ModuleLoweringSemantics {
 /// required, routable, non-reserved entries. The instruction never carries the
 /// target's class, and `S` never becomes a runtime generic argument: the VM
 /// builds the stub shape from this evidence alone (capabilities.md section 1).
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+///
+/// A handler-bearing creation (`Proxy(of:via:)`,
+/// `Proxy.transforming(target:via:)`) also carries the exact handler
+/// invocation the checker proved for its `Intercept`/`TransformSend` bound,
+/// with the selected callable's stable `Site`/`Arm` roles. Generated proxies
+/// require it: no generated stub resolves its handler by lookup.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProxyCreationSpec {
-    /// Encoded selectors that receive forwarding stubs, sorted and unique.
-    pub selectors: Box<[Box<str>]>,
+    /// Encoded selectors that receive stubs, sorted and unique, when the
+    /// static surface is a ground structural row. `None` for a nominal
+    /// surface, which the VM shapes from the reified nominal class.
+    pub selectors: Option<Box<[Box<str>]>>,
+    /// Exact handler invocation proved at this creating send.
+    pub handler: Option<Arc<InterceptionHandlerInvocationSpec>>,
+    /// Closed runtime form of the result map `F` of a transforming creation.
+    pub transform: Option<RuntimeTypeRef>,
 }
 
 /// The closed reserved root selector set (surfaces.md, "The implicit routed
@@ -1095,7 +1107,26 @@ pub(crate) fn proxy_creation_surface_parameter(callable: &telos_semantic::identi
 /// of a generated-proxy creation call: attenuation's static-only `P`, or
 /// `Proxy(of:via:)`'s runtime `T`.
 pub(crate) fn proxy_creation_evidence_parameter(callable: &telos_semantic::identity::CallableId) -> Option<u32> {
-    proxy_creation_surface_parameter(callable).or_else(|| telos_semantic::core_surface::proxy_of_target_parameter(callable))
+    proxy_creation_surface_parameter(callable).or_else(|| telos_semantic::core_surface::proxy_handler_target_parameter(callable))
+}
+
+/// The closed result map `F` bound at a `Proxy.transforming<T, F, X>` call,
+/// when it is an exportable runtime type form. `None` for every other call.
+pub fn proxy_transform_argument(
+    store: &telos_semantic::types::store::TypeStore,
+    specialization: &telos_semantic::checker::analysis::CallSpecialization,
+) -> Option<TypeId> {
+    let index = telos_semantic::core_surface::proxy_transform_parameter(&specialization.callable)?;
+    specialization.bindings.iter().find_map(|(parameter, argument)| match argument {
+        telos_semantic::types::store::StaticArgument::Term(ty)
+            if store.type_parameter(*parameter).index == index
+                && !telos_semantic::checker::associated::contains_any_type_parameter(store, *ty)
+                && telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(store, *ty) =>
+        {
+            Some(*ty)
+        }
+        _ => None,
+    })
 }
 
 /// Whether `parameter` of `callable`, bound to `argument`, is proxy-creation
@@ -1115,7 +1146,7 @@ pub(crate) fn is_static_only_proxy_surface(
     if proxy_creation_surface_parameter(callable) == Some(index) {
         return true;
     }
-    telos_semantic::core_surface::proxy_of_target_parameter(callable) == Some(index)
+    telos_semantic::core_surface::proxy_handler_target_parameter(callable) == Some(index)
         && matches!(argument, telos_semantic::types::store::StaticArgument::Term(ty)
             if telos_semantic::core_surface::ground_attenuation_surface(store, *ty).is_some())
 }
@@ -1134,8 +1165,30 @@ pub(crate) fn is_static_only_proxy_surface(
 /// closed at runtime.
 fn project_proxy_creation(
     specialization: &telos_semantic::checker::analysis::CallSpecialization,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> Result<Option<Arc<ProxyCreationSpec>>, ProjectionError> {
+    let store = &snapshot.store;
+    let selectors = project_proxy_creation_selectors(specialization, store);
+    let handler = project_proxy_creation_handler(specialization, snapshot, projects)?;
+    let transform = proxy_transform_argument(store, specialization).and_then(|ty| runtime_data_type_roots.get(&ty).copied());
+    if selectors.is_none() && handler.is_none() && transform.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(Arc::new(ProxyCreationSpec {
+        selectors,
+        handler,
+        transform,
+    })))
+}
+
+/// Selector-set evidence of a structural creation surface (see
+/// [`project_proxy_creation`]).
+fn project_proxy_creation_selectors(
+    specialization: &telos_semantic::checker::analysis::CallSpecialization,
     store: &telos_semantic::types::store::TypeStore,
-) -> Option<Arc<ProxyCreationSpec>> {
+) -> Option<Box<[Box<str>]>> {
     use telos_semantic::types::store::StaticArgument;
 
     let index = proxy_creation_evidence_parameter(&specialization.callable)?;
@@ -1164,9 +1217,60 @@ fn project_proxy_creation(
         .collect::<Vec<_>>();
     selectors.sort();
     selectors.dedup();
-    Some(Arc::new(ProxyCreationSpec {
-        selectors: selectors.into_boxed_slice(),
-    }))
+    Some(selectors.into_boxed_slice())
+}
+
+/// Exact handler invocation proved for the `Intercept`/`TransformSend` bound
+/// of a handler-bearing creation call.
+///
+/// Only exact conformance evidence is projected: the checker already selected
+/// the handler impl for the concrete handler type, so the selection, its
+/// requirement targets and the selected callable's stable `Site`/`Arm` roles
+/// are copied from that proof. A forwarded or derived bound has no exact
+/// witness at this send; the creation then carries no handler and the
+/// generated proxy fails closed instead of rediscovering one.
+fn project_proxy_creation_handler(
+    specialization: &telos_semantic::checker::analysis::CallSpecialization,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+) -> Result<Option<Arc<InterceptionHandlerInvocationSpec>>, ProjectionError> {
+    if telos_semantic::core_surface::proxy_handler_target_parameter(&specialization.callable).is_none() {
+        return Ok(None);
+    }
+    let ids = telos_semantic::core_surface::identity::DispatchUniverseIds::new();
+    for conformance in specialization.conformances.iter() {
+        let telos_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence } = &conformance.source else {
+            continue;
+        };
+        if !ids.is_interception_handler_trait(&evidence.exact_trait_ref.declaration) {
+            continue;
+        }
+        let Some((requirement, template)) = evidence.requirements.iter().find(|(requirement, _)| {
+            requirement.side == telos_semantic::identity::DispatchSide::Instance
+                && matches!(requirement.selector.encode().as_str(), "intercept(around)" | "transformSend(around)")
+        }) else {
+            continue;
+        };
+        let view = evidence
+            .requirement_views
+            .get(requirement)
+            .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(requirement.clone()))?;
+        let selection = telos_semantic::trait_dispatch::TraitDispatchSelection {
+            source_impl: evidence.source_impl.clone(),
+            source_head: evidence.source_head.clone(),
+            exact_target: evidence.exact_target,
+            exact_trait_ref: evidence.exact_trait_ref.clone(),
+            requirement: requirement.clone(),
+            callable: telos_semantic::trait_dispatch::selected_callable(template),
+            signature: view.signature.clone(),
+            evidence_fingerprint: evidence.fingerprint,
+            evidence: telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(Arc::clone(evidence)),
+            selection: template.clone(),
+            requirement_targets: evidence.requirements.clone(),
+        };
+        return Ok(project_interception_handler_invocation_spec(&selection, snapshot, projects)?.map(Arc::new));
+    }
+    Ok(None)
 }
 
 /// Semantic expected-type atoms for one route slot, projected to runtime handles.
@@ -1499,7 +1603,7 @@ fn build_variant_construction_spec(
         pool: crate::typing::MetadataPoolId(u32::MAX),
         node: runtime_root.form,
     });
-    let type_recipe = if telos_semantic::checker::associated::contains_any_type_parameter(&snapshot.store, result_type) {
+    let type_recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(&snapshot.store, result_type) {
         RuntimeTypeRecipe::Template(runtime_type)
     } else {
         RuntimeTypeRecipe::Closed(runtime_type)
@@ -1613,7 +1717,7 @@ fn build_data_construction_spec_with_info(
         pool: crate::typing::MetadataPoolId(u32::MAX),
         node: runtime_root.form,
     });
-    let type_recipe = if telos_semantic::checker::associated::contains_any_type_parameter(&snapshot.store, result_type) {
+    let type_recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(&snapshot.store, result_type) {
         RuntimeTypeRecipe::Template(runtime_type)
     } else {
         RuntimeTypeRecipe::Closed(runtime_type)
@@ -2274,7 +2378,7 @@ pub(crate) fn project_module_lowering_with_source(
             {
                 // A site analyzed twice with disagreeing evidence keeps none,
                 // so the creation fails closed.
-                let spec = project_proxy_creation(specialization, &snapshot.store);
+                let spec = project_proxy_creation(specialization, snapshot, projects, runtime_data_type_roots)?;
                 proxy_creation_sites
                     .entry(CallEnvironmentSite::for_expression(expression))
                     .and_modify(|previous: &mut Option<Arc<ProxyCreationSpec>>| {
@@ -4840,7 +4944,7 @@ fn collect_anonymous_product_body<S: AstSiteSink>(body: &MemberBody, out: &mut S
 }
 
 fn runtime_type_recipe_for(store: &telos_semantic::types::store::TypeStore, ty: TypeId, runtime_type: RuntimeTypeRef) -> RuntimeTypeRecipe {
-    if telos_semantic::checker::associated::contains_any_type_parameter(store, ty) {
+    if telos_semantic::checker::associated::contains_type_parameter_through_projections(store, ty) {
         RuntimeTypeRecipe::Template(runtime_type)
     } else {
         RuntimeTypeRecipe::Closed(runtime_type)
@@ -5013,7 +5117,7 @@ fn project_anonymous_products(
         let Some(runtime_type) = runtime_type_roots.get(&range).copied() else {
             continue;
         };
-        let type_recipe = if telos_semantic::checker::associated::contains_any_type_parameter(&snapshot.store, type_id) {
+        let type_recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(&snapshot.store, type_id) {
             RuntimeTypeRecipe::Template(runtime_type)
         } else {
             RuntimeTypeRecipe::Closed(runtime_type)

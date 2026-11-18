@@ -6552,11 +6552,40 @@ pub fn resolve_type_annotation(
     annotation: &TypeAnnotation,
     diagnostics: &mut Vec<SemanticDiagnostic>,
 ) -> TypeKnowledge {
+    resolve_type_annotation_form(store, declarations, resolver, site, annotation, true, diagnostics)
+}
+
+/// Resolves an AST [`TypeAnnotation`] used as an explicit generic argument
+/// into semantic [`TypeKnowledge`] of any kind.
+///
+/// Unlike [`resolve_type_annotation`], an unsaturated constructor such as
+/// `Dual` is admitted here: whether its kind fits is decided against the
+/// callee binder the argument is applied to, which is not known yet.
+pub fn resolve_type_argument_annotation(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
+    site: &TypeFormationSite,
+    annotation: &TypeAnnotation,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> TypeKnowledge {
+    resolve_type_annotation_form(store, declarations, resolver, site, annotation, false, diagnostics)
+}
+
+fn resolve_type_annotation_form(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
+    site: &TypeFormationSite,
+    annotation: &TypeAnnotation,
+    require_proper: bool,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> TypeKnowledge {
     let current_module = &site.module;
     let form_res = resolve_type_form(store, declarations, resolver, site, annotation, diagnostics);
     match form_res {
         TypeFormResolution::Ready(ty) => {
-            if store.kind_of(ty) != KindId::TYPE {
+            if require_proper && store.kind_of(ty) != KindId::TYPE {
                 diagnostics.push(SemanticDiagnostic::error_in(
                     current_module.clone(),
                     DiagnosticCode::AnnotationUnsaturatedConstructor,

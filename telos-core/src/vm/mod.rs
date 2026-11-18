@@ -354,6 +354,11 @@ pub struct VM {
     pub(crate) pending_metadata_pool: Option<(crate::typing::MetadataPoolId, Arc<telos_type_meta::SemanticMetadataBundle>)>,
     /// Project identity context retained while non-Universe metadata bindings are pending.
     pub(crate) pending_metadata_project_universe: Option<Arc<telos_modules::ProjectUniverse>>,
+    /// Typed-route lowering of each non-Universe module, retained while
+    /// metadata bindings are pending so a route arm reached during its own
+    /// module's initializer can bind its callable metadata on demand.
+    pub(crate) pending_route_arm_lowering:
+        std::collections::BTreeMap<telos_modules::ModuleId, Arc<crate::modules::semantic_lowering::ModuleLoweringSemantics>>,
     /// Interned generic substitutions used to instantiate runtime type recipes.
     pub runtime_type_environments: crate::typing::RuntimeTypeEnvironmentRegistry,
     /// Interned executable conformance environments selected by semantics.

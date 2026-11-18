@@ -5,6 +5,7 @@
 //! the internal natives here, which build the generated proxy type.
 
 use crate::error::{PhResult, RuntimeError};
+use crate::modules::semantic_lowering::InterceptionHandlerKind;
 use crate::value::Value;
 use crate::vm::VM;
 
@@ -29,12 +30,62 @@ pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
         .into());
     };
     let authority = vm.proxy_creator_authority();
-    let handler = vm.proxy_creator_handler_witness("intercept(around)");
     let surface = vm.current_native_generic_type(0);
-    let only = vm
-        .proxy_creation_site()
-        .map(|(spec, _)| spec.selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>());
-    vm.synthesize_proxy(*target, Some(*interceptor), handler, surface, only.as_deref(), authority)
+    let creation = vm.proxy_creation_site().map(|(spec, _)| spec);
+    let only = creation
+        .as_ref()
+        .and_then(|spec| spec.selectors.as_ref())
+        .map(|selectors| selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>());
+    let handler = vm.proxy_creation_handler(creation.as_deref(), InterceptionHandlerKind::Interceptor)?;
+    vm.synthesize_proxy(*target, Some((*interceptor, handler)), None, surface, only.as_deref(), authority)
+}
+
+/// Signature: `Proxy::rawTransform(_,_)`
+///
+/// Builds a result-mapping proxy over the target for
+/// `Proxy.transforming<T, F, X>(target:via:)`. The exposed surface is
+/// `T::Surface::MapResults<F>`; the stub shape is that of `T::Surface`
+/// (PROXY-SHAPE-FROM-S). The creating send must carry compiler-certified
+/// creation evidence: the exact `TransformSend` handler witness with its
+/// stable `Site`/`Arm` roles, and the closed transform `F`. The mapped-result
+/// recipe is the canonical result-only `Rekey` law
+/// (`Proxy.rekeyedResult`), grounded later against each actually selected
+/// source arm. Without that evidence creation fails closed.
+#[telos_native_macros::primitive(Proxy, "rawTransform(_,_)", side = class, visibility = internal, types = "<T, X>(T, X) -> Unknown")]
+pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let [target, transformer] = args else {
+        return Err(RuntimeError::Arity {
+            signature: "Proxy.rawTransform(_,_)",
+            found: args.len(),
+            expected: 2,
+        }
+        .into());
+    };
+    let authority = vm.proxy_creator_authority();
+    let surface = vm.current_native_generic_type(0);
+    let Some((creation, _)) = vm.proxy_creation_site() else {
+        return Err(RuntimeError::Message(
+            "Proxy.transforming has no compiler-certified creation evidence at this call site".into(),
+        )
+        .into());
+    };
+    let only = creation
+        .selectors
+        .as_ref()
+        .map(|selectors| selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>());
+    let handler = vm.proxy_creation_handler(Some(&creation), InterceptionHandlerKind::Transformer)?;
+    let law = vm.proxy_rekey_law(*receiver)?;
+    vm.synthesize_proxy(*target, Some((*transformer, handler)), Some((&creation, law)), surface, only.as_deref(), authority)
+}
+
+/// Signature: `Proxy::rekeyLawUnreachable()`
+///
+/// Body of the type-level law `Proxy.rekeyedResult`. The law's published
+/// return type is the canonical result-only `Rekey` recipe `F<Arm::Result>`;
+/// the law itself is never a runtime operation, so reaching it always fails.
+#[telos_native_macros::primitive(Proxy, "rekeyLawUnreachable()", side = class, visibility = internal, types = "() -> Never")]
+pub fn proxy_rekey_law_unreachable(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(RuntimeError::Message("Proxy.rekeyedResult is a type-level Rekey law and cannot be called".into()).into())
 }
 
 /// Signature: `Capability::rawAttenuate(_)`
@@ -62,6 +113,12 @@ pub fn capability_raw_attenuate(vm: &mut VM, _receiver: &Value, args: &[Value]) 
         )
         .into());
     };
-    let only = spec.selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>();
+    let Some(selectors) = spec.selectors.as_ref() else {
+        return Err(RuntimeError::Message(
+            "Capability.attenuate(_) has no compiler-certified surface selectors at this call site".into(),
+        )
+        .into());
+    };
+    let only = selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>();
     vm.synthesize_proxy(*target, None, None, None, Some(&only), authority)
 }

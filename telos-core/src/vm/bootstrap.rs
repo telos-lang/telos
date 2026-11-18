@@ -90,6 +90,7 @@ impl VM {
                 typing_registry: crate::typing::RuntimeTypingRegistry::new(),
                 pending_metadata_pool: None,
                 pending_metadata_project_universe: None,
+                pending_route_arm_lowering: std::collections::BTreeMap::new(),
                 runtime_type_environments: crate::typing::RuntimeTypeEnvironmentRegistry::new(),
                 runtime_conformance_environments: crate::typing::RuntimeConformanceEnvironmentRegistry::new(),
                 runtime_existential_evidence: crate::typing::conformance_environment::RuntimeExistentialEvidenceRegistry::new(),

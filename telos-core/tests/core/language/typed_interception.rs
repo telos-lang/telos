@@ -300,9 +300,11 @@ let narrow = A1()
             arguments: vec![argument],
             type_arguments: Some(Vec::new()),
             surface,
-            site_contract: None,
+            source_site_contract: None,
+            external_contract: None,
             caller_environment: RuntimeTypeEnvironmentId::EMPTY,
             handler: InterceptionHandler::Lookup,
+            transform: None,
             access_class: None,
             access_origin: Default::default(),
         })
@@ -394,9 +396,11 @@ let alternate = Vault()
             arguments: Vec::new(),
             type_arguments: Some(Vec::new()),
             surface,
-            site_contract: None,
+            source_site_contract: None,
+            external_contract: None,
             caller_environment: RuntimeTypeEnvironmentId::EMPTY,
             handler: InterceptionHandler::Lookup,
+            transform: None,
             access_class: Some(hidden.class(&vm)),
             access_origin: Default::default(),
         })
@@ -461,9 +465,11 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         arguments: vec![Value::int(7), Value::bool(false)],
         type_arguments: Some(Vec::new()),
         surface,
-        site_contract: Some(contract),
+        source_site_contract: Some(contract),
+        external_contract: None,
         caller_environment: RuntimeTypeEnvironmentId::EMPTY,
         handler: InterceptionHandler::Lookup,
+        transform: None,
         access_class: None,
         access_origin: Default::default(),
     };
@@ -855,4 +861,165 @@ let local = if proxy.toString != "secret-target" { 1 } else { 0 }
 let calls = gate.calls
 "#;
     assert_eq!(run_project_ints("proxyreserved", source, &["computed", "local", "calls"]), vec![Some(2), Some(1), Some(1)]);
+}
+
+/// Builder/`Dual<+T>` typed-interception fixture (TI-N1 shape): three
+/// covariant arms over `Node`, a result map `Dual`, and a `TransformSend`
+/// handler whose result expression is substituted per test.
+const DUAL_BUILDER_PRELUDE: &str = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercepted, Invocation, Rekey, TransformSend
+
+base class Node {}
+class Expr is Node {}
+class Stmt is Node {}
+
+base class BuildResult {}
+class ExprResult is BuildResult {}
+class StmtResult is BuildResult {}
+
+class Dual<+T> {
+  _first: T
+  _second: T
+  init Self(_ first: T, _ second: T) {
+    _first = first
+    _second = second
+  }
+  first -> T { _first }
+  second -> T { _second }
+}
+
+class Builder {
+  mut _arm: Int
+  init Self() { _arm = 0 }
+  arm -> Int { _arm }
+  build(_ node: Node) -> BuildResult {
+    _arm = 1
+    BuildResult()
+  }
+  build(_ node: Expr) -> ExprResult {
+    _arm = 2
+    ExprResult()
+  }
+  build(_ node: Stmt) -> StmtResult {
+    _arm = 3
+    StmtResult()
+  }
+}
+
+class Doubler {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  note() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+
+impl<S> TransformSend<S, S::Surface::MapResults<Dual>> for Doubler {
+  transformSend<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Rekey<Arm, S::Surface::MapResults<Dual>>::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>, Rekey<Arm, S::Surface::MapResults<Dual>> |= Call<S::Surface::MapResults<Dual>>
+  {
+    self.note()
+    let result = inv.proceed()
+    {HANDLER_RESULT}
+  }
+}
+
+"#;
+
+const DUAL_BUILDER_RUN: &str = r#"
+let builder = Builder()
+let doubler = Doubler()
+let proxy = Proxy.transforming<Builder, Dual, Doubler>(target: builder, via: doubler)
+let broad: Node = Expr()
+let out: Dual<BuildResult> = proxy.build(broad)
+let observed: Any = out
+let exprPair = if observed is Dual<ExprResult> { 1 } else { 0 }
+let stmtPair = if observed is Dual<StmtResult> { 1 } else { 0 }
+let selectedArm = builder.arm
+let calls = doubler.calls
+"#;
+
+fn dual_builder_source(handler_result: &str) -> String {
+    format!("{}{}", DUAL_BUILDER_PRELUDE.replace("{HANDLER_RESULT}", handler_result), DUAL_BUILDER_RUN)
+}
+
+/// TI-P2/P4/P5 production pipeline: a broad `Node` caller argument selects
+/// the `Expr` source arm at runtime; the transformer is delivered through the
+/// compiler-certified exact handler; Proceed reselects the target; the
+/// handler result is checked against `Rekey<Arm, Builder::Surface::MapResults<Dual>>::Result`
+/// = `Dual<ExprResult>`; and the caller's static `Dual<BuildResult>` admits it.
+#[test]
+fn transforming_proxy_rekeys_selected_arm_result() {
+    assert_eq!(
+        run_project_ints("dualbuilder", &dual_builder_source("Dual(result, result)"), &["exprPair", "stmtPair", "selectedArm", "calls"]),
+        vec![Some(1), Some(0), Some(2), Some(1)],
+        "Expr arm selected, one transformer call, value is the Expr arm's Rekey result"
+    );
+}
+
+/// TI-M01 (Site-only mutant): the handler returns the TI-N1 mixed pair, which
+/// `F(Site::Result) = Dual<BuildResult>` and the caller's static result both
+/// admit, but which lies outside the selected arm's `Rekey` result
+/// `Dual<ExprResult>`. The generated proxy must reject it at the handler
+/// return boundary.
+#[test]
+fn transforming_proxy_rejects_site_only_mixed_result() {
+    let (_scratch, program) = compile_capability_project(
+        "dualsiteonly",
+        &dual_builder_source("Dual<BuildResult>(ExprResult(), StmtResult())"),
+    );
+    let program = program.expect("TI-M01 mutant passes static checking; the runtime Rekey gate must reject it");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    let error = vm.run_compiled(&program).expect_err("Site-only mixed result must not reach the caller");
+    let text = format!("{error:?}");
+    assert!(text.contains("value does not satisfy the selected interception contract"), "{text}");
+}
+
+/// A transforming creation without its compiler-certified evidence (here:
+/// reached reflectively, so the creating send carries none) fails closed
+/// rather than returning the target or rediscovering a handler.
+#[test]
+fn transforming_proxy_requires_creation_evidence() {
+    let source = format!(
+        "{}{}",
+        DUAL_BUILDER_PRELUDE.replace("{HANDLER_RESULT}", "Dual(result, result)"),
+        r#"
+let attempt = (|| { Proxy.rawTransform<Builder, Doubler>(Builder(), Doubler()) }).attempt().isErr
+let failed = if attempt { 1 } else { 0 }
+"#
+    );
+    let (_scratch, program) = compile_capability_project("dualnoevidence", &source);
+    if let Ok(program) = program {
+        let mut vm = vm_support::universe_vm();
+        vm.trace_format_json = true;
+        vm.run_compiled(&program).expect("fail-closed creation is an ordinary error");
+        let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+        let failed = vm.get_or_intern("failed");
+        assert_eq!(vm.heap.module(module).get(failed).and_then(|value| value.as_int()), Some(1));
+    }
+}
+
+/// Scratch driver (temporary): compiles and runs `$TELOS_PROBE_SOURCE`.
+#[test]
+#[ignore]
+fn scratch_probe_driver() {
+    let path = std::env::var("TELOS_PROBE_SOURCE").expect("TELOS_PROBE_SOURCE");
+    let source = std::fs::read_to_string(&path).expect("probe source");
+    let (_scratch, program) = compile_capability_project("scratchprobe", &source);
+    let program = match program {
+        Ok(program) => program,
+        Err(error) => panic!("COMPILE ERROR:\n{error}"),
+    };
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    if let Err(error) = vm.run_compiled(&program) {
+        panic!("RUN ERROR: {error:?}");
+    }
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    for name in std::env::var("TELOS_PROBE_BINDINGS").unwrap_or_default().split(',').filter(|name| !name.is_empty()) {
+        let symbol = vm.get_or_intern(name);
+        let value = vm.heap.module(module).get(symbol);
+        eprintln!("BINDING {name} = {:?}", value.map(|value| (value.as_int(), value.as_bool())));
+    }
 }

@@ -2387,7 +2387,7 @@ impl VM {
 
     /// Resolves a trait selection whose `Self` is `receiver`, so an override on
     /// the receiver's dynamic class wins over the statically selected callable.
-    fn resolve_conformance_method_in_world(
+    pub(super) fn resolve_conformance_method_in_world(
         &mut self,
         callable: &telos_semantic::identity::CallableId,
         selector: &telos_common::selector::Selector,

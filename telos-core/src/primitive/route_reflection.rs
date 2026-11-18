@@ -1216,6 +1216,9 @@ pub(crate) fn instantiate_route_arm(
     arguments: &[Value],
     context: &str,
 ) -> PhResult<InstantiatedArm> {
+    // An arm reached during its declaring module's initializer may not have
+    // its callable metadata bound yet; its templates come from that metadata.
+    vm.ensure_method_semantics(arm)?;
     let binder = candidate_binder(vm, candidates)?;
     let position = candidates.iter().position(|candidate| *candidate == arm)
         .ok_or_else(|| RuntimeError::Internal(format!("{context}: selected arm is not a route candidate")))?;
@@ -1736,7 +1739,7 @@ fn candidate_binder(vm: &VM, methods: &[ObjRef]) -> Result<CandidateBinder, Runt
 /// Uninstantiated declared result template of one arm. The declaration-owned
 /// requirement (schema 18) wins; older bundles fall back to the published
 /// result, which is never wider than the declared one.
-fn arm_result_template(vm: &VM, method: ObjRef) -> Option<crate::typing::RuntimeTypeRef> {
+pub(crate) fn arm_result_template(vm: &VM, method: ObjRef) -> Option<crate::typing::RuntimeTypeRef> {
     let callable = vm.typing_registry.method_semantics.get(method)?;
     let record = vm.typing_registry.get_pool(callable.pool)?.bundle.callables.get(callable.record.0 as usize)?;
     let slot = record.declared_return_type.as_ref().unwrap_or(&record.return_type);
