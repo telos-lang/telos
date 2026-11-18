@@ -2,9 +2,9 @@
 
 ## Typed mediation for runtime-selected overloads, with a mechanized boundary
 
-**Telos research manuscript · revised 18 November 2026**
+**Telos research manuscript · revised 19 November 2026**
 
-**Evidence status.** The negative results, the mediation calculus and its metatheory, and the finite instantiation over the shared dispatch kernel are mechanized in Coq 8.20.1 with no axioms and no admitted lemmas (run record `probes/evidence/runs/2026-11-18-p3-ratified/`: 18 libraries compile, 215 of 215 theorems closed under the global context, mutation controls fail as required). Production correspondence, the executable reference model and the evaluation are **not** complete; Section 9 states what is and is not established. Claim-to-evidence rows live in `probes/evidence/claim-ledger.md`.
+**Evidence status.** The negative results, the mediation calculus and its metatheory, and the finite instantiation over the shared dispatch kernel are mechanized in Coq 8.20.1 with no axioms and no admitted lemmas (run record `probes/evidence/runs/2026-11-18-p3-ratified/`: 18 libraries compile, 215 of 215 theorems closed under the global context, mutation controls fail as required). The executable reference model checks the ratified semantics (run `probes/evidence/runs/2026-11-18-p3-model/`). Production correspondence is a source audit with two of six obligations met, and the evaluation is **not** done; Section 9 states what is and is not established. Claim-to-evidence rows live in `probes/evidence/claim-ledger.md`.
 
 ## Abstract
 
@@ -396,18 +396,18 @@ research/paper/probes/formal/gate-p3.sh all
 
 ## 9. Implementation status
 
-Telos implements the dispatch kernel the paper relies on. The mediation path is partly implemented and has not been re-audited against the ratified design; the most recent source audits predate commit `70371773a`, which changed proxy synthesis and the interception VM path. The table states what the earlier audits found and what the ratified design now requires. None of it is promoted as evidence.
+Telos implements the dispatch kernel the paper relies on. The production proxy and interception path was re-audited against the ratified design in `production-correspondence-ratified.md` (run record `probes/evidence/runs/2026-11-19-p3-production-audit/`). That audit read the source at commit `70371773a`, which last changed proxy synthesis and the interception VM, and ran the focused typed-interception tests. No Rust source was changed and no production trace was acquired, because no trace emitter exists. Of the six obligations, two are met, two are partial and two are missing.
 
-| Obligation | Pre-`70371773a` source audit | Ratified requirement |
-|---|---|---|
-| Site/Arm construction (TI-P1) | `capture_intercepted_call` derives Site from the caller message contract and Arm from the selected route arm, and checks Arm result <: Site result | unchanged; trace evidence unrun |
-| Continuation re-selection (TI-P3) | `resume_interception` performs a fresh selection under the captured `G` and checks the retained result | unchanged; trace evidence unrun |
-| Transforming mediation (TI-P2) | blockers recorded for Rekey metadata transport | Rekey obligations obsolete; stubs must carry the admitted exposed route set and `MappedArmOf` provenance |
-| Handler delivery (TI-P4/P5) | exact handler-witness transport incomplete; a legacy selector-text path reachable | live proven requirement send, no text fallback |
-| Finality (TI-P10) | finality not transported; bypass gate absent | no bypass branch may exist |
-| Stack unwind evidence (TI-P6) | VM has generation-stamped frame tokens but no per-Proceed correlation | continuation-token instrumentation |
-| Escaped continuation (TI-P8) | publication does not validate active continuation dependencies | dependency registration, publication-time validation, lifetime-correct release |
-| No-op allocation (TI-E1) | Invocation heap-allocated unconditionally | optimization plus allocation benchmark |
+| Obligation | Ratified rules | Production at `70371773a` | Verdict |
+|---|---|---|---|
+| Site/Arm construction (TI-P1, TI-P5C) | INT-SITE-ARM, INT-PROVEN-SITE-RESULT, INT-CHECKED-SITE-RESULT | `capture_intercepted_call` aligns selector and `G` and uses the selected arm. Statically bound sends carry no caller contract, so the VM synthesizes Site from Arm. No proven/checked site mode: whenever a contract is present, Arm result <: Site result is required before the handler runs. The arm is selected in the target's route set, not `S`'s, and the caller's `G` is re-inferred at capture | partial |
+| Proceed (TI-P3) | INT-PROCEED-LIVE, INT-TARGET-RESELECTS, INT-PROCEED-G | `resume_interception` selects the target afresh in the current world under the captured `G` and checks the result against the retained arm | met (plain proxies) |
+| Transforming mediation (TI-P2, TI-P2P, TI-P6T) | XFORM-NO-REKEY, XFORM-NO-SOURCE-PRESELECT, SOUND-XFORM-EXPOSED-SELECT | still the withdrawn result-only Rekey design: source-arm preselection, runtime `rekey_selected_arm`, no exposed route set, no `MappedArmOf`, no `Transformation` capability. Both Rekey-era production probes are rejected at compile time (`TransformSend` conformance unsatisfied) | missing |
+| No final-route bypass (TI-P10) | FINAL-INHERITANCE-ONLY, PROXY-FINAL-MEDIATED | no finality branch on the stub or delivery path; a probe observes a `final` call reaching the interceptor | met |
+| Handler delivery (TI-P4, TI-P5) | PROXY-HANDLER-LIVE, PROXY-NO-TEXT-FALLBACK | generated stubs activate a witness frozen at proxy creation, not a live send of the proven requirement. The selector-text `Lookup` path remains but is reachable only from Rust callers | missing (live send); partial (text fallback) |
+| Continuations and allocation (TI-P6, TI-P8, TI-E1) | trace contract, INT-PROCEED-ESCAPABLE, representation | no per-Proceed continuation token; source cannot acquire a Proceed (the Universe `Invocation` has no `continuation`) and nothing registers its world dependencies; every Invocation is heap-allocated | missing |
+
+The focused test run selected 17 tests: 14 passed, 2 failed and 1 is ignored. Both failures are transforming tests whose fixtures do not type-check, so the production control for TI-N1 is recorded as FAILED rather than as a runtime rejection. In the claim ledger's production column, TI-P10 is CHECKED_IMPLEMENTATION for intercepting proxies only, observed through a side-effect counter rather than a schema-3 trace. TI-P3 is INCONCLUSIVE because its probe exercises reselection and repeatability but not the retained-result bound or a world change. TI-P11 remains AUTHORED_NOT_RUN. Every other P3 row is BLOCKED on a named missing prerequisite. The audit's follow-ups list the implementation work in dependency order: transport the caller's call key and site mode to stubs; deliver through a live proven requirement send; implement the ratified transforming path and remove Rekey; add `Invocation.continuation`, per-Proceed tokens and dependency registration; then add a trace emitter and acquire the TI-P1/P3/P6/P10 traces.
 
 The executable Python reference model (`probes/model/interception_machine.py`) and the schema-3 runtime trace oracle implement the ratified semantics. An exhaustive sweep over enumerated handler programs finds no preservation, progress or termination violation, and the model equivalents of the Coq mutation controls are rejected (run `probes/evidence/runs/2026-11-18-p3-model`). This is model evidence only; no production trace has been acquired.
 
@@ -434,7 +434,7 @@ A primary-source novelty comparison against Join Point Interfaces and typed oper
 - **Finite instantiation.** The kernel is a finite type universe with an explicit subtype table. Generic route families, symbolic transformed surfaces (XFORM-ADMISSION-PREMISE) and rest-lane mapping are covered only by the abstract calculus and the finite rest lemmas.
 - **Argument maps in the finite model.** Theorem 12 covers arbitrary `FA` for selection and provenance; argument lowering (`LowerArguments`) and its pack-shape theorem (SOUND-XFORM-LOWER-SHAPE) are not mechanized.
 - **Authority.** Section 7.5 is a scoped model; the explicit-forward deputy rule is not modelled.
-- **Production.** Section 9. No production, model, trace or benchmark evidence is claimed.
+- **Production.** Section 9. The production path is source-audited, not traced: only the final-route result (TI-P10, intercepting proxies) is observed in production, and the ratified transforming path, live handler delivery and continuation tokens are not implemented. No benchmark evidence is claimed.
 
 ## 12. Conclusion
 

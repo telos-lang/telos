@@ -11,7 +11,7 @@
 - Finite instantiation over `FiniteDispatchCore`: TI-P1 construction, TI-P3 re-selection, selection naturality, result-only exposed selection equals the image of source selection, exposed-arm provenance, finite transformation theorem, finite total correctness with every machine premise discharged.
 - Composition: TI-P6 stacks, TI-P6T staged transformed stacks, TI-P8 live Proceed over the P1 seed, TI-P9 rest/fixed G, TI-P11 scoped authority.
 
-**Manuscript.** [paper.md](paper.md) rewritten against the ratified design and the checked proofs.
+**Manuscript.** [paper.md](paper.md) rewritten against the ratified design and the checked proofs; Section 9 reports the ratified production re-audit.
 
 ## Findings of this revision
 
@@ -22,7 +22,7 @@
 
 ## Not done
 
-- **Production re-audit.** Commit `70371773a` changed proxy synthesis and the interception VM. Re-audit against the ratified obligations: transforming stubs select in the exposed route set and carry `MappedArmOf` provenance; no final bypass branch; live proven handler delivery with no selector-text fallback; continuation-token correlation for nested Proceed; dependency registration for escaped Proceed; Invocation allocation (TI-E1).
+- **Production implementation.** The re-audit is done ([production-correspondence-ratified.md](production-correspondence-ratified.md), run `../probes/evidence/runs/2026-11-19-p3-production-audit/`): Proceed reselection (plain proxies) and no final-route bypass are met; Site/Arm construction is partial; transforming exposed-arm selection with `MappedArmOf`, live proven handler delivery (selector-text fallback partial), continuation tokens, escaped-Proceed dependency registration and allocation-free Invocation (TI-E1) are missing. Two transforming production tests fail to compile (`TransformSend` conformance). Implementation order is in the audit's follow-ups.
 - **Formal extensions.** `LowerArguments` pack-shape theorem (SOUND-XFORM-LOWER-SHAPE); explicit-forward deputy rule in the authority model; generic route families and symbolic transformed surfaces in the finite instantiation.
 - **Evaluation.** Interceptor corpus, dispatch-agreement differential, opacity attack suite, allocation and latency protocol (gates G5–G7).
 - **Novelty.** Primary-source comparison against Join Point Interfaces and typed operation-algebra transformations (gate G1).

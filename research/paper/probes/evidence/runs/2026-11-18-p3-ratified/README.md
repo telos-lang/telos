@@ -130,3 +130,9 @@ the ratified semantics and with this formal model until updated. Production
 code changed in `70371773a` (proxy synthesis and interception VM paths); it
 was not re-audited, so every production row in the claim ledger predates that
 commit.
+
+Later runs (the exclusions above describe this run only): the Python model and
+trace oracle were realigned with the ratified semantics in
+[`2026-11-18-p3-model`](../2026-11-18-p3-model/README.md), and the production
+path was re-audited at `70371773a` in
+[`2026-11-19-p3-production-audit`](../2026-11-19-p3-production-audit/README.md).
