@@ -1,0 +1,55 @@
+{
+  "schema_version": 3,
+  "template_only": false,
+  "paper": "typed-interception",
+  "type_universe": [
+    "Builder", "Expr", "ExprId", "LazyExpr", "WrappedExprId"
+  ],
+  "subtype_pairs": [],
+  "calls": {
+    "generic-transformed-family": {
+      "site": {
+        "selector": "route",
+        "generic": "G:T=Expr",
+        "arguments": ["LazyExpr"],
+        "result": "WrappedExprId"
+      },
+      "site_mode": "proven",
+      "exposed_arm": {
+        "arm_id": "route[T]@G=Expr@exposed",
+        "selector": "route",
+        "generic": "G:T=Expr",
+        "arguments": ["LazyExpr"],
+        "result": "WrappedExprId"
+      },
+      "source_arm": {
+        "arm_id": "route[T]@G=Expr",
+        "selector": "route",
+        "generic": "G:T=Expr",
+        "arguments": ["Expr"],
+        "result": "ExprId"
+      },
+      "transform": {
+        "argument_map": [["Expr", "LazyExpr"]],
+        "result_map": [["ExprId", "WrappedExprId"]]
+      },
+      "exact_call": {
+        "receiver": "Builder",
+        "selector": "route",
+        "generic": "G:T=Expr",
+        "arguments": ["LazyExpr"]
+      },
+      "parent_invocation_id": null,
+      "parent_proceed_id": null,
+      "target_final": false,
+      "expected_proceed_count": 0,
+      "caller_result_bounds": ["WrappedExprId"],
+      "caller_representation_claim": "exact"
+    }
+  },
+  "review": {
+    "source": "fixed-G transformed generic-family coherence",
+    "reviewer": "",
+    "notes": "The source and exposed arms are one ground instantiation of the same symbolic family; no mapped-side generic reinference is permitted."
+  }
+}
