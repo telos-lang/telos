@@ -551,9 +551,10 @@ impl VM {
         receiver_idx: usize,
         arity: usize,
         selector: Symbol,
-        site_contract: Option<Arc<DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
         caller_environment: RuntimeTypeEnvironmentId,
     ) -> VmDriveResult<()> {
+        let site_contract = send_site.as_ref().and_then(|site| site.checked_contract()).cloned();
         let spec = self
             .heap
             .method(method)

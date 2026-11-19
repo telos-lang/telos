@@ -398,10 +398,10 @@ impl VM {
         selector: Symbol,
         arity: usize,
         source_range: SourceRange,
-        site_contract: Option<Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let layout = self.invocation_layout_for_selector(selector, arity)?;
-        self.dispatch_selector_window_as_at_site(receiver_idx, selector, layout, source_range, self.current_caller_authority(), site_contract)
+        self.dispatch_selector_window_as_at_site(receiver_idx, selector, layout, source_range, self.current_caller_authority(), send_site)
             .map(|_| ())
     }
 
@@ -445,6 +445,37 @@ impl VM {
         caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<()> {
+        let caller_selector = self.heap.method(method).signature.selector;
+        self.call_rest_method_as_with_environments_at_site(
+            receiver,
+            method,
+            receiver_idx,
+            positional_count,
+            labels,
+            caller_selector,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn call_rest_method_as_with_environments_at_site(
+        &mut self,
+        receiver: &Value,
+        method: crate::heap::ObjRef,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        caller_selector: Symbol,
+        source_range: SourceRange,
+        caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let layout = self.heap.method(method).signature.rest.clone().expect("rest lookup only returns rest methods");
         let total = self.stack.len() - receiver_idx - 1;
@@ -494,17 +525,17 @@ impl VM {
             }
         }
         let local_arity = self.stack.len() - receiver_idx - 1;
-        let selector = self.heap.method(method).signature.selector;
-        self.call_method_with_selector_as_and_environments(
+        self.call_method_with_selector_as_and_environments_at_site(
             receiver,
             method,
             local_arity,
-            selector,
+            caller_selector,
             None,
             source_range,
             caller_authority,
             type_environment,
             conformance_environment,
+            send_site,
         )
     }
 
@@ -603,6 +634,36 @@ impl VM {
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> VmDriveResult<()> {
+        self.activate_rest_method_as_with_environment_at_site(
+            receiver,
+            method,
+            receiver_idx,
+            positional_count,
+            labels,
+            selector,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn activate_rest_method_as_with_environment_at_site(
+        &mut self,
+        receiver: &Value,
+        method: crate::heap::ObjRef,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        selector: Symbol,
+        source_range: SourceRange,
+        caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+    ) -> VmDriveResult<()> {
         let total = self.stack.len() - receiver_idx - 1;
         let signature = self.heap.method(method).signature.clone();
         crate::method::InvocationLayout::validate_signature_shape(&signature, positional_count, labels, false)?;
@@ -619,7 +680,7 @@ impl VM {
             self.heap.method(method).kind,
             crate::method::MethodKind::Primitive(crate::method::PrimitiveFn::Shape(_))
         ) {
-            return self.call_method_with_selector_as_and_environments(
+            return self.call_method_with_selector_as_and_environments_at_site(
                 receiver,
                 method,
                 total,
@@ -629,18 +690,21 @@ impl VM {
                 caller_authority,
                 type_environment,
                 conformance_environment,
+                send_site,
             );
         }
-        self.call_rest_method_as_with_environments(
+        self.call_rest_method_as_with_environments_at_site(
             receiver,
             method,
             receiver_idx,
             positional_count,
             labels,
+            selector,
             source_range,
             caller_authority,
             type_environment,
             conformance_environment,
+            send_site,
         )
     }
 
@@ -656,7 +720,33 @@ impl VM {
         source_range: SourceRange,
         caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
     ) -> VmDriveResult<()> {
-        self.activate_rest_world_binding_as_with_environment(
+        self.activate_rest_world_binding_as_at_site(
+            receiver,
+            binding,
+            receiver_idx,
+            positional_count,
+            labels,
+            selector,
+            source_range,
+            caller_authority,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn activate_rest_world_binding_as_at_site(
+        &mut self,
+        receiver: &Value,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        selector: Symbol,
+        source_range: SourceRange,
+        caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+    ) -> VmDriveResult<()> {
+        self.activate_rest_world_binding_as_with_environment_at_site(
             receiver,
             binding,
             receiver_idx,
@@ -667,11 +757,12 @@ impl VM {
             caller_authority,
             crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
             crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            send_site,
         )
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn activate_rest_world_binding_as_with_environment(
+    pub(crate) fn activate_rest_world_binding_as_with_environment_at_site(
         &mut self,
         receiver: &Value,
         binding: &super::dispatch_world::WorldMethodBinding,
@@ -683,6 +774,7 @@ impl VM {
         caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let total = self.stack.len() - receiver_idx - 1;
         let method = match self.resolve_world_binding_method(binding, total, caller_authority)? {
@@ -704,7 +796,7 @@ impl VM {
             self.heap.method(method).kind,
             crate::method::MethodKind::Primitive(crate::method::PrimitiveFn::Shape(_))
         ) {
-            return self.call_method_with_selector_as_and_environments(
+            return self.call_method_with_selector_as_and_environments_at_site(
                 receiver,
                 method,
                 total,
@@ -714,18 +806,21 @@ impl VM {
                 caller_authority,
                 type_environment,
                 conformance_environment,
+                send_site,
             );
         }
-        self.call_rest_method_as_with_environments(
+        self.call_rest_method_as_with_environments_at_site(
             receiver,
             method,
             receiver_idx,
             positional_count,
             labels,
+            selector,
             source_range,
             caller_authority,
             type_environment,
             conformance_environment,
+            send_site,
         )
     }
     /// Validates all rest-specific installation invariants before mutating
@@ -2066,6 +2161,7 @@ impl VM {
         // still a live Family dispatch. Defer recipe validation and
         // materialization until the Family has derived its selector and
         // selected the captured receiver's actual method.
+        let send_site = callable.chunk.send_site_at(cache_ip).cloned();
         if let Some(recipe) = call_environment
             && self.resolve_symbol(selector_sym) == "call(***)"
             && receiver.as_obj().is_some_and(|id| matches!(self.heap.get(id), Object::Family(_)))
@@ -2077,7 +2173,7 @@ impl VM {
                 super::send::FamilyInvocationKind::Method,
                 source_range,
                 Some(recipe),
-                callable.chunk.send_site_at(cache_ip).and_then(|site| site.checked_contract()).cloned(),
+                send_site,
                 &dispatch_world,
             )?;
             return Ok(());
@@ -2103,7 +2199,7 @@ impl VM {
                 layout.clone(),
                 callable.chunk.span_at(cache_ip),
                 self.current_caller_authority(),
-                callable.chunk.send_site_at(cache_ip).and_then(|site| site.checked_contract()).cloned(),
+                send_site,
                 dispatch_world.clone(),
             )?;
             return Ok(());
@@ -2142,17 +2238,16 @@ impl VM {
                     .map(|label| self.interner.intern(label))
                     .collect::<Vec<_>>();
                 if !matches!(kind, SignatureKind::Method(_)) {
-                    let contract = callable.chunk.send_site_at(cache_ip).and_then(|site| site.checked_contract()).cloned();
-                    return self.forward_does_not_understand_with_contract_in_world(
+                    return self.forward_does_not_understand_with_site_in_world(
                         receiver_idx,
                         selector_sym,
                         source_range,
                         caller_authority,
-                        contract,
+                        send_site,
                         &dispatch_world,
                     );
                 }
-                self.activate_rest_method_as_with_environment(
+                self.activate_rest_method_as_with_environment_at_site(
                     &receiver,
                     method,
                     receiver_idx,
@@ -2163,9 +2258,10 @@ impl VM {
                     caller_authority,
                     type_environment,
                     conformance_environment,
+                    send_site,
                 )?;
             } else {
-                self.call_method_with_selector_as_and_environments(
+                self.call_method_with_selector_as_and_environments_at_site(
                     &receiver,
                     method,
                     arity,
@@ -2175,6 +2271,7 @@ impl VM {
                     caller_authority,
                     type_environment,
                     conformance_environment,
+                    send_site,
                 )?;
             }
             return Ok(());
@@ -2198,7 +2295,7 @@ impl VM {
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, selected)?;
             }
-            self.call_method_with_selector_as_and_environments(
+            self.call_method_with_selector_as_and_environments_at_site(
                 &receiver,
                 selected,
                 arity,
@@ -2208,6 +2305,7 @@ impl VM {
                 caller_authority,
                 type_environment,
                 conformance_environment,
+                send_site,
             )?;
             return Ok(());
         }
@@ -2252,7 +2350,7 @@ impl VM {
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, selected)?;
             }
-            self.activate_rest_method_as_with_environment(
+            self.activate_rest_method_as_with_environment_at_site(
                 &receiver,
                 selected,
                 receiver_idx,
@@ -2263,15 +2361,15 @@ impl VM {
                 caller_authority,
                 type_environment,
                 conformance_environment,
+                send_site,
             )?;
         } else {
-            let contract = callable.chunk.send_site_at(cache_ip).and_then(|site| site.checked_contract()).cloned();
-            self.forward_does_not_understand_with_contract_in_world(
+            self.forward_does_not_understand_with_site_in_world(
                 receiver_idx,
                 selector_sym,
                 source_range,
                 caller_authority,
-                contract,
+                send_site,
                 &dispatch_world,
             )?;
         }        Ok(())
@@ -3349,6 +3447,7 @@ impl VM {
                     // one immutable world now and keep exact/rest/dNU lookup inside it.
                     let dispatch_world = self.capture_dispatch_world();
                     let caller_authority = self.current_caller_authority();
+                    let send_site = callable.chunk.send_site_at(ip).cloned();
 
                     let exact = parent.and_then(|class| {
                         dispatch_world
@@ -3363,7 +3462,18 @@ impl VM {
                         };
                         let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                         let frames_before = self.frames.len();
-                        self.call_method(&receiver, method, argc, source_range)?;
+                        self.call_method_with_selector_as_and_environments_at_site(
+                            &receiver,
+                            method,
+                            argc,
+                            selector_sym,
+                            None,
+                            source_range,
+                            caller_authority,
+                            crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+                            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                            send_site,
+                        )?;
                         if self.frames.len() > frames_before {
                             self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                         }
@@ -3398,7 +3508,7 @@ impl VM {
                         if let Some(binding) = rest {
                             let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                             let frames_before = self.frames.len();
-                            self.activate_rest_world_binding_as(
+                            self.activate_rest_world_binding_as_at_site(
                                 &receiver,
                                 &binding,
                                 receiver_idx,
@@ -3407,18 +3517,18 @@ impl VM {
                                 selector_sym,
                                 source_range,
                                 caller_authority,
+                                send_site,
                             )?;
                             if self.frames.len() > frames_before {
                                 self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                             }
                         } else {
-                            let contract = callable.chunk.send_site_at(ip).and_then(|site| site.checked_contract()).cloned();
-                            self.forward_does_not_understand_with_contract_in_world(
+                            self.forward_does_not_understand_with_site_in_world(
                                 receiver_idx,
                                 selector_sym,
                                 source_range,
                                 caller_authority,
-                                contract,
+                                send_site,
                                 &dispatch_world,
                             )?;
                         }
@@ -4229,8 +4339,8 @@ impl VM {
                     let selector = self.dynamic_pack_selector(base, PackSendKind::Method, positionals.len(), &labels)?;
                     self.stack.extend(positionals);
                     self.stack.extend(values);
-                    let contract = callable.chunk.send_site_at(ip).and_then(|site| site.checked_contract()).cloned();
-                    self.invoke_dynamic_selector(receiver_idx, selector, arity, callable.chunk.span_at(ip), contract)?;
+                    let send_site = callable.chunk.send_site_at(ip).cloned();
+                    self.invoke_dynamic_selector(receiver_idx, selector, arity, callable.chunk.span_at(ip), send_site)?;
                 }
                 Bytecode::IsVariant(variant_idx) => {
                     let variant_id = callable.chunk.executable_semantics.variant_target(variant_idx);
@@ -4754,8 +4864,8 @@ impl VM {
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth += 1;
                     }
-                    let contract = callable.chunk.send_site_at(ip).and_then(|site| site.checked_contract()).cloned();
-                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, contract);
+                    let send_site = callable.chunk.send_site_at(ip).cloned();
+                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, send_site);
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth -= 1;
                     }
@@ -4794,8 +4904,8 @@ impl VM {
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth += 1;
                     }
-                    let contract = callable.chunk.send_site_at(ip).and_then(|site| site.checked_contract()).cloned();
-                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, contract);
+                    let send_site = callable.chunk.send_site_at(ip).cloned();
+                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, send_site);
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth -= 1;
                     }
@@ -4841,6 +4951,7 @@ impl VM {
                     // exactly one immutable dispatch world.
                     let dispatch_world = self.capture_dispatch_world();
                     let caller_authority = self.current_caller_authority();
+                    let send_site = callable.chunk.send_site_at(ip).cloned();
                     let exact = parent.and_then(|class| {
                         dispatch_world
                             .world()
@@ -4853,7 +4964,18 @@ impl VM {
                         };
                         let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                         let frames_before = self.frames.len();
-                        self.call_method(&receiver, method, arity, range)?;
+                        self.call_method_with_selector_as_and_environments_at_site(
+                            &receiver,
+                            method,
+                            arity,
+                            selector,
+                            None,
+                            range,
+                            caller_authority,
+                            crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+                            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                            send_site,
+                        )?;
                         if self.frames.len() > frames_before {
                             self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                         }
@@ -4888,7 +5010,7 @@ impl VM {
                         if let Some(binding) = rest {
                             let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                             let frames_before = self.frames.len();
-                            self.activate_rest_world_binding_as(
+                            self.activate_rest_world_binding_as_at_site(
                                 &receiver,
                                 &binding,
                                 receiver_idx,
@@ -4897,18 +5019,18 @@ impl VM {
                                 selector,
                                 range,
                                 caller_authority,
+                                send_site,
                             )?;
                             if self.frames.len() > frames_before {
                                 self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                             }
                         } else {
-                            let contract = callable.chunk.send_site_at(ip).and_then(|site| site.checked_contract()).cloned();
-                            self.forward_does_not_understand_with_contract_in_world(
+                            self.forward_does_not_understand_with_site_in_world(
                                 receiver_idx,
                                 selector,
                                 range,
                                 caller_authority,
-                                contract,
+                                send_site,
                                 &dispatch_world,
                             )?;
                         }

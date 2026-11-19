@@ -698,7 +698,7 @@ impl VM {
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
-        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let method = match self.resolve_world_binding_method(binding, arity, caller_authority)? {
             WorldBindingResolution::Selected(method) => method,
@@ -714,7 +714,7 @@ impl VM {
             caller_authority,
             type_environment,
             conformance_environment,
-            site_contract,
+            send_site,
         )
     }
 
@@ -808,7 +808,7 @@ impl VM {
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
-        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let method = if matches!(self.heap.method(method).kind, MethodKind::RouteHead) {
             self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
@@ -935,7 +935,7 @@ impl VM {
             }
             MethodKind::Primitive(PrimitiveFn::Legacy(_)) => unreachable!("legacy primitive returned above"),
             MethodKind::RouteHead => unreachable!("route head resolved to an exact arm above"),
-            MethodKind::ProxyStub => self.activate_proxy_stub(method, receiver_idx, arity, selector, site_contract, type_environment),
+            MethodKind::ProxyStub => self.activate_proxy_stub(method, receiver_idx, arity, selector, send_site, type_environment),
             MethodKind::ModuleProjection(projection) => match projection {
                 crate::method::ModuleProjection::BindingGet(binding) => {
                     if arity != 0 {
@@ -1017,7 +1017,7 @@ impl VM {
                         target_authority,
                         type_environment,
                         conformance_environment,
-                        site_contract,
+                        send_site,
                     )
                 }
             },
@@ -1160,7 +1160,7 @@ impl VM {
         layout: InvocationLayout,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<CallOutcome> {
         let capture = self.capture_dispatch_world();
         self.dispatch_shape_at_as_in_world(
@@ -1169,7 +1169,7 @@ impl VM {
             layout,
             source_range,
             caller_authority,
-            site_contract,
+            send_site,
             capture,
         )
     }
@@ -1182,7 +1182,7 @@ impl VM {
         layout: InvocationLayout,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
         capture: DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
@@ -1200,7 +1200,7 @@ impl VM {
                 caller_authority,
                 crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
                 crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-                site_contract.clone(),
+                send_site,
             )?;
         } else {
             let (name, _, kind) = decode_selector(self.resolve_symbol(selector));
@@ -1222,7 +1222,7 @@ impl VM {
                 None
             };
             if let Some(binding) = rest {
-                self.activate_rest_world_binding_as(
+                self.activate_rest_world_binding_as_at_site(
                     &receiver,
                     &binding,
                     receiver_idx,
@@ -1231,14 +1231,15 @@ impl VM {
                     selector,
                     source_range,
                     caller_authority,
+                    send_site,
                 )?;
             } else {
-                self.forward_does_not_understand_with_contract_in_world(
+                self.forward_does_not_understand_with_site_in_world(
                     receiver_idx,
                     selector,
                     source_range,
                     caller_authority,
-                    site_contract,
+                    send_site,
                     &capture,
                 )?;
             }
@@ -1273,7 +1274,7 @@ impl VM {
         layout: InvocationLayout,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
         let capture = self.capture_dispatch_world();
@@ -1283,7 +1284,7 @@ impl VM {
             layout,
             source_range,
             caller_authority,
-            site_contract,
+            send_site,
             capture,
         )
     }
@@ -1296,7 +1297,7 @@ impl VM {
         layout: InvocationLayout,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
         capture: DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
@@ -1318,7 +1319,7 @@ impl VM {
                 invocation,
                 source_range,
                 None,
-                site_contract,
+                send_site,
                 &capture,
             );
         }
@@ -1328,7 +1329,7 @@ impl VM {
             layout,
             source_range,
             caller_authority,
-            site_contract,
+            send_site,
             capture,
         )
     }
@@ -1945,7 +1946,7 @@ impl VM {
         invocation: FamilyInvocationKind,
         source_range: SourceRange,
         call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
-        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
         capture: &DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
         view.layout().validate_window(view.receiver_index(), self.stack.len())?;
@@ -2185,7 +2186,7 @@ impl VM {
             view.layout().clone(),
             source_range,
             view.caller_authority(),
-            site_contract,
+            send_site,
             capture.clone(),
         )
     }
@@ -2305,17 +2306,17 @@ impl VM {
         self.forward_does_not_understand_as(receiver_idx, selector, source_range, caller_authority)
     }
 
-    /// Forwards a miss from a send site that carries a caller contract, so the
-    /// reified message keeps the site's `A` and `R` (MSG-CALLER-TYPED).
+    /// Forwards a miss from a send site that carries boundary metadata, so a
+    /// Checked site keeps the caller's own `A` and `R` (MSG-CALLER-TYPED).
     pub(super) fn forward_does_not_understand_at_site(
         &mut self,
         receiver_idx: usize,
         selector: Symbol,
         source_range: SourceRange,
-        contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let caller_authority = self.current_caller_authority();
-        self.forward_does_not_understand_with_contract(receiver_idx, selector, source_range, caller_authority, contract)
+        self.forward_does_not_understand_with_site(receiver_idx, selector, source_range, caller_authority, send_site)
     }
 
     /// Forwards a miss while preserving authority of code that initiated the send.
@@ -2326,36 +2327,36 @@ impl VM {
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
     ) -> VmDriveResult<()> {
-        self.forward_does_not_understand_with_contract(receiver_idx, selector, source_range, caller_authority, None)
+        self.forward_does_not_understand_with_site(receiver_idx, selector, source_range, caller_authority, None)
     }
 
-    fn forward_does_not_understand_with_contract(
+    fn forward_does_not_understand_with_site(
         &mut self,
         receiver_idx: usize,
         selector: Symbol,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-        contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let capture = self.capture_dispatch_world();
-        self.forward_does_not_understand_with_contract_in_world(
+        self.forward_does_not_understand_with_site_in_world(
             receiver_idx,
             selector,
             source_range,
             caller_authority,
-            contract,
+            send_site,
             &capture,
         )
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn forward_does_not_understand_with_contract_in_world(
+    pub(crate) fn forward_does_not_understand_with_site_in_world(
         &mut self,
         receiver_idx: usize,
         selector: Symbol,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-        contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
         capture: &DispatchWorldCapture,
     ) -> VmDriveResult<()> {
         let receiver = self.stack[receiver_idx];
@@ -2381,7 +2382,8 @@ impl VM {
             )
             .into());
         }
-        let message = self.reify_message(selector, &args, contract.as_deref())?;
+        let contract = send_site.as_ref().and_then(|site| site.checked_contract()).map(|spec| &**spec);
+        let message = self.reify_message(selector, &args, contract)?;
         self.stack.truncate(receiver_idx + 1);
         self.stack.push(message);
 
