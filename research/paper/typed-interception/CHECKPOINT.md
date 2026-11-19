@@ -92,3 +92,19 @@ A fourth non-Rust paper-side pass extended authority, live-world release semanti
 - Extended the ratified mutation controls through TI-M103.
 
 No Cargo command, full Python model suite, Coq gate, benchmark, or GitHub Actions workflow was run in this pass. New Python controls remain **AUTHORED_NOT_RUN** until the focused quick-check command is actually executed.
+
+
+## Paper-side mapped-admission and generic-family pass (2026-11-19)
+
+A fifth non-Rust paper-side pass closed several transformed-surface formation and symbolic generic-family evidence gaps. It does **not** promote proof or production status.
+
+- Added `test_interception_mapped_admission_negatives.py`, covering incomplete FA/FR maps, mapped types outside the declared universe, result transformations that break route monotonicity, and guarded routes under nonidentity argument mapping. These complement the existing domain-collapse admission control.
+- Added `interception_generic_families.py` and focused controls. A symbolic arm family is grounded from one fixed binder environment `G`; uniform argument/result mapping commutes with grounding by construction. A deliberate mutant discards fixed `G` and re-infers a different environment after mapping.
+- Added schema-3 future manifests `generic-transformed-family.json` and `transformed-stack.json`. The first preregisters a single fixed generic instantiation shared by source and exposed arms; the second preregisters the staged stack invariant that the child Site equals the parent SourceArm rather than the parent ExposedArm.
+- Expanded the future-evidence coverage audit to require both new manifests.
+- Added TI-P2h to the conjunctive subclaim ledger: symbolic generic route families must retain one fixed `G`, mapping/instantiation must commute, and mapped-side re-inference is forbidden.
+- Updated `PROOF-ARCHITECTURE.md` to make generic-family coherence a formal transformation obligation rather than an incidental fixture.
+- Extended the ratified mutation controls through TI-M109, adding incomplete-map, unknown-type, mapped-monotonicity, guard-transport, generic-reinference and transformed-stack/source-arm mutants.
+- Updated the model README to document the post-ratification extension layer.
+
+No Cargo command, full Python model suite, Coq gate, benchmark, or GitHub Actions workflow was run in this pass. New Python controls remain **AUTHORED_NOT_RUN**; `TypedInterceptionGenericFamilies.v` remains **AUTHORED_NOT_RUN / UNCHECKED** until the pinned Coq gate and assumption audit run.
