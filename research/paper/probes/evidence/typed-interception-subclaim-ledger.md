@@ -10,7 +10,7 @@ This ledger decomposes the production-facing parent claims whose previous rows b
 |---|---|---|---|---|
 | TI-P1a | captured Site is the initiating caller Site, not reconstructed from the selected Arm or a broad route surrogate | checked model / checked proof | **BLOCKED** | proven production path still uses a route-contract Site rather than demonstrating the canonical caller key; Dynamic caller Site transport fails under TI-P5C |
 | TI-P1b | Site selector = Arm selector = exact incoming selector | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded plain/stacked/final traces | rest-selector production coverage still separate under TI-P9 |
-| TI-P1c | one fixed generic descriptor `G` is preserved through Site and Arm without re-inference | checked model / checked proof | **INCONCLUSIVE** | recorded traces agree where `G` is present, but no production generic differential proves absence of re-inference |
+| TI-P1c | one fixed generic descriptor `G` is preserved through Site and Arm without re-inference | checked central model / checked central proof; symbolic transformed-family extension authored | **INCONCLUSIVE** | recorded traces agree where `G` is present, but no production generic differential proves absence of re-inference; preregistered `generic-transformed-family.json` |
 | TI-P1d | interception Arm is selected from promised surface `S`, not from hidden target extras | checked model / checked proof | **CHECKED_IMPLEMENTATION** for nominal `S` only | structural `S` adversarial case remains unclosed |
 | TI-P1e | Site arguments retain caller pack while Arm arguments retain selected declared pack; they may differ | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded broad-Site/narrow-Arm cases | checked caller-pack transport remains blocked by TI-P5C |
 | TI-P1f | at proven sites, selected Arm result refines Site result | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded proven traces | none for the traced plain subset |
@@ -28,6 +28,7 @@ This ledger decomposes the production-facing parent claims whose previous rows b
 | TI-P2e | `ExposedArm.Result = FR<Source.Result>` | checked model / checked proof | **BLOCKED** | no ratified transformed production path |
 | TI-P2f | mapped caller values are never source-preselected before lowering | focused nonidentity-FA model control authored | **BLOCKED** | production still needs exposed-first selection |
 | TI-P2g | no executable Rekey lookup participates in transformed mediation | model/oracle forbid Rekey events; static ratification audit authored | **BLOCKED** | executable/runtime Rekey residue remains until migration |
+| TI-P2h | symbolic generic route families are grounded from one fixed `G`; uniform mapping and instantiation commute and no mapped-side re-inference occurs | symbolic Python generic-family model authored; Coq `TypedInterceptionGenericFamilies` authored but unchecked | **BLOCKED** | no production generic transformed-family correspondence trace; preregistered `generic-transformed-family.json` |
 
 **Parent TI-P2:** **BLOCKED** in production. No subset result may promote it.
 
