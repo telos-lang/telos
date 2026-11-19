@@ -1,0 +1,20 @@
+$ exact-blob Python unittest run
+source_revision=e158e651f0c7878fb5a45231fca969d5d79c67b4
+python=3.13.5
+modules:
+  research.paper.probes.model.test_interception_live_handler
+  research.paper.probes.model.test_interception_structural_surface
+
+LiveHandlerRequirementTests: 6 tests ... OK
+StructuralPromisedSurfaceTests: 6 tests ... OK
+
+----------------------------------------------------------------------
+Ran 12 tests in 0.010s
+
+OK
+
+tests=12
+failures=0
+errors=0
+skipped=0
+exit=0
