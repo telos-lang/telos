@@ -2,4 +2,7 @@ expose .support
 expose .core
 expose .choices
 expose .engine
+expose .integration
+expose .property
 expose .blocked
+expose .main

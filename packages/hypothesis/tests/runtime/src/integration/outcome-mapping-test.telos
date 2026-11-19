@@ -1,0 +1,142 @@
+from hypothesis.choices.choice import Choice
+from hypothesis.choices.example import Example
+from hypothesis.core.failure import Failure, PropertyFailureOrigin
+from hypothesis.core.health import HealthFailure
+from hypothesis.core.phase import Phase
+from hypothesis.core.result import PropertyResult
+from hypothesis.core.statistics import Statistics
+from hypothesis.integration.outcome import OutcomeAdapter
+from testkit import (
+  FailureDetail,
+  FailureOrigin,
+  PropertyFailureDetail,
+  SourceIdentity,
+  Suite,
+  TestId,
+  TestLane,
+  TestOutcome,
+)
+
+fn require(_ cond: Bool, _ msg: String) -> Unit {
+  if not cond { throw Error(msg) }
+}
+
+let suite = Suite("integration.outcome_mapping")
+
+suite.case("maps Passed, Falsified, Flaky, GaveUp, and Errored per frozen table") {
+  let testId = TestId(lane: TestLane::Runtime, namespace: "hypothesis", path: ["prop", "case"])
+  let stats = Statistics(
+    attemptedExamples: 12,
+    validExamples: 10,
+    discardedExamples: 2,
+    shrinkEvaluations: 5,
+    acceptedShrinks: 1,
+    verificationReplays: 2,
+  )
+  let emptyExample = Example(choices: List<Choice>())
+
+  // Passed -> TestOutcome::Passed
+  let passedOut = OutcomeAdapter.toTestOutcome(
+    PropertyResult<Int>::Passed(stats),
+    testId: testId,
+    counterexample: "",
+  )
+  match passedOut {
+    TestOutcome::Passed(p) => require(p.test.sameId(testId), "Passed must preserve TestId")
+    _ => require(false, "Passed must map to TestOutcome::Passed")
+  }
+
+  // Falsified with assertion site -> TestOutcome::Failed(Assertion) + PropertyFalsified
+  let site = SourceIdentity(package: "pkg", path: "tests/p.telos", site: "assert:7")
+  let failure = Failure(
+    exampleIndex: 3,
+    phase: Phase::Generate,
+    origin: PropertyFailureOrigin(kind: #assertionFailed, property: #myProp, site: Option::Some(site)),
+    message: "boom",
+  )
+  let falsifiedOut = OutcomeAdapter.toTestOutcome(
+    PropertyResult<Int>::Falsified(42, failure, emptyExample, stats),
+    testId: testId,
+    counterexample: "42",
+  )
+  match falsifiedOut {
+    TestOutcome::Failed(f) => {
+      require(f.origin.sameOrigin(FailureOrigin::Assertion(testId, site)), "Falsified must map assertion site")
+      match f.detail {
+        FailureDetail::Property(p) => match p {
+          PropertyFailureDetail::PropertyFalsified(cex, kind, prop, att, val, disc, se, acc, vr) => {
+            require(not (cex != "42"), "counterexample mismatch")
+            require(kind == #assertionFailed, "originKind mismatch")
+            require(prop == #myProp, "originProperty mismatch")
+            require(att == 12 and val == 10 and disc == 2 and se == 5 and acc == 1 and vr == 2, "stats mismatch")
+          }
+          _ => require(false, "expected PropertyFalsified")
+        }
+        _ => require(false, "expected FailureDetail::Property")
+      }
+    }
+    _ => require(false, "Falsified must map to TestOutcome::Failed")
+  }
+
+  // Flaky -> TestOutcome::Failed(PropertyFlaky)
+  let flakyOut = OutcomeAdapter.toTestOutcome(
+    PropertyResult<Int>::Flaky(42, emptyExample, stats),
+    testId: testId,
+    counterexample: "42",
+  )
+  match flakyOut {
+    TestOutcome::Failed(f) => match f.detail {
+      FailureDetail::Property(p) => match p {
+        PropertyFailureDetail::PropertyFlaky(att, val, disc, se, acc, vr) => {
+          require(att == 12 and val == 10 and disc == 2 and se == 5 and acc == 1 and vr == 2, "flaky stats")
+        }
+        _ => require(false, "expected PropertyFlaky")
+      }
+      _ => require(false, "expected Property")
+    }
+    _ => require(false, "Flaky must map to TestOutcome::Failed")
+  }
+
+  // GaveUp -> TestOutcome::Failed(PropertyGaveUp), never Passed
+  let gaveUpOut = OutcomeAdapter.toTestOutcome(
+    PropertyResult<Int>::GaveUp("too many discards", HealthFailure::TooManyDiscards(101, 100), stats),
+    testId: testId,
+    counterexample: "",
+  )
+  match gaveUpOut {
+    TestOutcome::Failed(f) => match f.detail {
+      FailureDetail::Property(p) => match p {
+        PropertyFailureDetail::PropertyGaveUp(hk, detail, att, val, disc, _, _, _) => {
+          require(hk == #tooManyDiscards, "expected #tooManyDiscards")
+          require(not (detail != "too many discards"), "expected detail")
+          require(att == 12 and val == 10 and disc == 2, "gaveUp stats")
+        }
+        _ => require(false, "expected PropertyGaveUp")
+      }
+      _ => require(false, "expected Property")
+    }
+    _ => require(false, "GaveUp must map to TestOutcome::Failed")
+  }
+
+  // Errored -> TestOutcome::Failed(PropertyErrored)
+  let erroredOut = OutcomeAdapter.toTestOutcome(
+    PropertyResult<Int>::Errored("provider crashed", stats),
+    testId: testId,
+    counterexample: "",
+  )
+  match erroredOut {
+    TestOutcome::Failed(f) => match f.detail {
+      FailureDetail::Property(p) => match p {
+        PropertyFailureDetail::PropertyErrored(reason, att, val, disc, _, _, _) => {
+          require(not (reason != "provider crashed"), "expected reason")
+          require(att == 12 and val == 10 and disc == 2, "errored stats")
+        }
+        _ => require(false, "expected PropertyErrored")
+      }
+      _ => require(false, "expected Property")
+    }
+    _ => require(false, "Errored must map to TestOutcome::Failed")
+  }
+}
+
+export suite

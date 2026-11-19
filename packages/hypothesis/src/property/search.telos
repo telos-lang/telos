@@ -25,6 +25,13 @@ class SearchEngine<T, S>
     _specification = specification
   }
 
+  private deadlineExpired(_ deadline: Option<Deadline>) -> Bool {
+    match deadline {
+      Option::Some(d) => d.isExpired
+      Option::None => false
+    }
+  }
+
   /// Runs bounded generation and shrinks the first falsifying example.
   run<P>(
     settings: SettingsModule.Settings,
@@ -147,25 +154,20 @@ class SearchEngine<T, S>
     // Phase 3: edge examples (counted in attempted/valid/discarded; tagged Phase::Edge).
     let mut edgeIndex = 0
     while edgeIndex < edgeProviders.size and valid < maxExamples {
-      match deadline {
-        Option::Some(d) => {
-          if d.isExpired {
-            let statistics = Statistics(
-              attemptedExamples: attempted,
-              validExamples: valid,
-              discardedExamples: discarded,
-              shrinkEvaluations: 0,
-              acceptedShrinks: 0,
-              verificationReplays: 0
-            )
-            return PropertyResult<T>::GaveUp(
-              "deadline exhausted",
-              HealthFailure::DeadlineExhausted(valid, maxExamples),
-              statistics
-            )
-          }
-        }
-        Option::None => ()
+      if self.deadlineExpired(deadline) {
+        let statistics = Statistics(
+          attemptedExamples: attempted,
+          validExamples: valid,
+          discardedExamples: discarded,
+          shrinkEvaluations: 0,
+          acceptedShrinks: 0,
+          verificationReplays: 0
+        )
+        return PropertyResult<T>::GaveUp(
+          "deadline exhausted",
+          HealthFailure::DeadlineExhausted(valid, maxExamples),
+          statistics
+        )
       }
       if attempted >= maxAttempts {
         let statistics = Statistics(
@@ -255,25 +257,20 @@ class SearchEngine<T, S>
     // Phase 4: fresh generation.
     let mut exampleIndex = 0
     while valid < maxExamples {
-      match deadline {
-        Option::Some(d) => {
-          if d.isExpired {
-            let statistics = Statistics(
-              attemptedExamples: attempted,
-              validExamples: valid,
-              discardedExamples: discarded,
-              shrinkEvaluations: 0,
-              acceptedShrinks: 0,
-              verificationReplays: 0
-            )
-            return PropertyResult<T>::GaveUp(
-              "deadline exhausted",
-              HealthFailure::DeadlineExhausted(valid, maxExamples),
-              statistics
-            )
-          }
-        }
-        Option::None => ()
+      if self.deadlineExpired(deadline) {
+        let statistics = Statistics(
+          attemptedExamples: attempted,
+          validExamples: valid,
+          discardedExamples: discarded,
+          shrinkEvaluations: 0,
+          acceptedShrinks: 0,
+          verificationReplays: 0
+        )
+        return PropertyResult<T>::GaveUp(
+          "deadline exhausted",
+          HealthFailure::DeadlineExhausted(valid, maxExamples),
+          statistics
+        )
       }
       if attempted >= maxAttempts {
         let statistics = Statistics(

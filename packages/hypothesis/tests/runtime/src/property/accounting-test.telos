@@ -1,0 +1,268 @@
+from hypothesis.choices.choice import Choice
+from hypothesis.choices.data import DrawData
+from hypothesis.choices.example import Example
+from hypothesis.choices.provider import ChoiceProviderFactory, ReplayChoiceProvider
+from hypothesis.core.assume import Assume
+from hypothesis.core.health import Deadline, HealthFailure
+from hypothesis.core.phase import Phase
+from hypothesis.core.result import PropertyResult
+from hypothesis.core.settings import Settings
+from hypothesis.core.statistics import Statistics
+from hypothesis.property.search import SearchEngine
+from hypothesis.property.specification import PropertySpec
+from hypothesis.strategies.primitives import IntStrategy
+from testkit import Suite
+from universe.time.duration import Duration
+from universe.time.testing import ManualClock
+import hypothesis_tests.support.test as Testing
+
+class Scripted {
+  Self.exampleWith(_ value: Int) -> Example {
+    Example(choices: [Choice::Integer(value, 0, 100, 0)])
+  }
+
+  /// Builds a ReplayChoiceProvider factory that returns `1` (pass), `0` (discard), or `2` (falsify).
+  Self.factoryFrom(_ codes: List<Int>) -> ChoiceProviderFactory<ReplayChoiceProvider> {
+    ChoiceProviderFactory<ReplayChoiceProvider>(create: |index: Int| {
+      let code = if index < codes.size { codes[index] } else { 1 }
+      ReplayChoiceProvider(example: Scripted.exampleWith(code))
+    })
+  }
+
+  Self.spec() -> PropertySpec<Int, IntStrategy> {
+    PropertySpec<Int, IntStrategy>(
+      strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+      property: |v: Int| {
+        if v == 0 { Assume.that(false) }
+        v != 2
+      },
+      identity: #scriptedProp,
+    )
+  }
+
+  Self.assertStats(
+    _ stats: Statistics,
+    attempted: Int,
+    valid: Int,
+    discarded: Int,
+    label: String,
+  ) -> Unit {
+    Testing.Test.expect(stats.attemptedExamples == attempted, label + ": attemptedExamples")
+    Testing.Test.expect(stats.validExamples == valid, label + ": validExamples")
+    Testing.Test.expect(stats.discardedExamples == discarded, label + ": discardedExamples")
+    Testing.Test.expect(stats.generatedExamples == attempted, label + ": compat generatedExamples")
+    Testing.Test.expect(stats.discards == discarded, label + ": compat discards")
+  }
+}
+
+let suite = Suite("property.accounting")
+
+// B-G1: accounting-no-discard
+suite.case("B-G1: accounting with no discards") {
+  let engine = SearchEngine<Int, IntStrategy>(specification: Scripted.spec())
+  let settings = Settings.defaults
+  let result = engine.run(settings: settings, factory: Scripted.factoryFrom(List<Int>()))
+  match result {
+    PropertyResult::Passed(stats) => Scripted.assertStats(stats, attempted: 100, valid: 100, discarded: 0, label: "B-G1")
+    _ => Testing.Test.expect(false, "B-G1: expected Passed")
+  }
+}
+
+// B-G2 & B-G4: discard-accounting-900-100 & max-examples-is-valid-count
+suite.case("B-G2/G4: 900 discards and 100 valid examples") {
+  let mut codes = List<Int>()
+  let mut i = 0
+  while i < 900 {
+    codes.append(0)
+    i += 1
+  }
+  let mut j = 0
+  while j < 100 {
+    codes.append(1)
+    j += 1
+  }
+  let engine = SearchEngine<Int, IntStrategy>(specification: Scripted.spec())
+  let settings = Settings.with(maxExamples: 100, maxDiscards: 900, maxShrinkEvaluations: 50, maxAcceptedShrinks: 10)
+  let result = engine.run(settings: settings, factory: Scripted.factoryFrom(codes))
+  match result {
+    PropertyResult::Passed(stats) => Scripted.assertStats(stats, attempted: 1000, valid: 100, discarded: 900, label: "B-G2")
+    _ => Testing.Test.expect(false, "B-G2: expected Passed")
+  }
+}
+
+// B-G3: discard-then-falsify (10 passes, 3 discards, falsifier -> valid=11, discarded=3)
+suite.case("B-G3: discard then falsify counts falsifier as valid before shrink") {
+  let mut codes = List<Int>()
+  let mut i = 0
+  while i < 10 {
+    codes.append(1)
+    i += 1
+  }
+  codes.append(0)
+  codes.append(0)
+  codes.append(0)
+  codes.append(2)
+  let engine = SearchEngine<Int, IntStrategy>(specification: Scripted.spec())
+  let result = engine.run(settings: Settings.defaults, factory: Scripted.factoryFrom(codes))
+  match result {
+    PropertyResult::Falsified(_, _, _, stats) => {
+      Scripted.assertStats(stats, attempted: 14, valid: 11, discarded: 3, label: "B-G3")
+      Testing.Test.expect(stats.verificationReplays == 2, "B-G3: verificationReplays == 2")
+    }
+    _ => Testing.Test.expect(false, "B-G3: expected Falsified")
+  }
+}
+
+// B-G5: discard-limit-boundary-{minus1,eq,plus1}
+suite.case("B-G5: discard limit boundary limit-1, limit, limit+1") {
+  let engine = SearchEngine<Int, IntStrategy>(specification: Scripted.spec())
+  let settings = Settings.with(maxExamples: 2, maxDiscards: 3, maxShrinkEvaluations: 10, maxAcceptedShrinks: 5)
+
+  // limit - 1 = 2 discards + 2 passes -> Passed
+  let rMinus1 = engine.run(settings: settings, factory: Scripted.factoryFrom([0, 0, 1, 1]))
+  match rMinus1 {
+    PropertyResult::Passed(stats) => Scripted.assertStats(stats, attempted: 4, valid: 2, discarded: 2, label: "B-G5-minus1")
+    _ => Testing.Test.expect(false, "B-G5 minus1: expected Passed")
+  }
+
+  // == limit = 3 discards + 2 passes -> Passed (3 tolerated)
+  let rEq = engine.run(settings: settings, factory: Scripted.factoryFrom([0, 0, 0, 1, 1]))
+  match rEq {
+    PropertyResult::Passed(stats) => Scripted.assertStats(stats, attempted: 5, valid: 2, discarded: 3, label: "B-G5-eq")
+    _ => Testing.Test.expect(false, "B-G5 eq: expected Passed")
+  }
+
+  // limit + 1 = 4 discards -> GaveUp(TooManyDiscards)
+  let rPlus1 = engine.run(settings: settings, factory: Scripted.factoryFrom([0, 0, 0, 0, 1, 1]))
+  match rPlus1 {
+    PropertyResult::GaveUp(_, health, stats) => {
+      Scripted.assertStats(stats, attempted: 4, valid: 0, discarded: 4, label: "B-G5-plus1")
+      match health {
+        HealthFailure::TooManyDiscards(d, lim) => {
+          Testing.Test.expect(d == 4 and lim == 3, "B-G5 plus1: TooManyDiscards(4, 3)")
+        }
+        _ => Testing.Test.expect(false, "B-G5 plus1: expected TooManyDiscards")
+      }
+    }
+    _ => Testing.Test.expect(false, "B-G5 plus1: expected GaveUp")
+  }
+}
+
+// B-G6: attempt-limit-boundary
+suite.case("B-G6: stricter maxAttempts triggers AttemptsExhausted") {
+  let engine = SearchEngine<Int, IntStrategy>(specification: Scripted.spec())
+  let settings = Settings(
+    maxExamples: 3,
+    maxDiscards: 100,
+    maxAttempts: 4,
+    maxShrinkEvaluations: 10,
+    maxAcceptedShrinks: 5,
+  )
+  // 2 discards + 2 passes = 4 attempts, valid=2 < 3 -> next iteration hits attempted >= 4
+  let res = engine.run(settings: settings, factory: Scripted.factoryFrom([0, 0, 1, 1, 1]))
+  match res {
+    PropertyResult::GaveUp(_, health, stats) => {
+      Scripted.assertStats(stats, attempted: 4, valid: 2, discarded: 2, label: "B-G6")
+      match health {
+        HealthFailure::AttemptsExhausted(att, lim) => {
+          Testing.Test.expect(att == 4 and lim == 4, "B-G6: AttemptsExhausted(4, 4)")
+        }
+        _ => Testing.Test.expect(false, "B-G6: expected AttemptsExhausted")
+      }
+    }
+    _ => Testing.Test.expect(false, "B-G6: expected GaveUp")
+  }
+}
+
+// B-G7 & B-G8: explicit-examples-isolation & edge-examples-count-valid
+suite.case("B-G7/G8: explicit examples do not touch counters; edge examples count as valid") {
+  let engine = SearchEngine<Int, IntStrategy>(specification: Scripted.spec())
+  let settings = Settings.with(maxExamples: 5, maxDiscards: 10, maxShrinkEvaluations: 10, maxAcceptedShrinks: 5)
+  let explicit = [Scripted.exampleWith(1), Scripted.exampleWith(1)]
+  let edges = [ReplayChoiceProvider(example: Scripted.exampleWith(1))]
+  let res = engine.runPhases(
+    settings: settings,
+    factory: Scripted.factoryFrom(List<Int>()),
+    explicitExamples: explicit,
+    edgeProviders: edges,
+    deadline: Option::None,
+  )
+  match res {
+    PropertyResult::Passed(stats) => {
+      // 1 edge + 4 fresh = 5 valid, 5 attempted; 2 explicit did not change counters
+      Scripted.assertStats(stats, attempted: 5, valid: 5, discarded: 0, label: "B-G7/G8")
+    }
+    _ => Testing.Test.expect(false, "B-G7/G8: expected Passed")
+  }
+
+  // Edge falsifier is tagged Phase::Edge
+  let edgeFail = engine.runPhases(
+    settings: settings,
+    factory: Scripted.factoryFrom(List<Int>()),
+    explicitExamples: List<Example>(),
+    edgeProviders: [ReplayChoiceProvider(example: Scripted.exampleWith(2))],
+    deadline: Option::None,
+  )
+  match edgeFail {
+    PropertyResult::Falsified(_, failure, _, stats) => {
+      Scripted.assertStats(stats, attempted: 1, valid: 1, discarded: 0, label: "B-G8-edge-fail")
+      match failure.phase {
+        Phase::Edge => ()
+        _ => Testing.Test.expect(false, "B-G8: expected Phase::Edge")
+      }
+    }
+    _ => Testing.Test.expect(false, "B-G8: expected Falsified")
+  }
+}
+
+// B-G9, B-G10, B-G11: shrink-evaluation-count, accepted-shrink-count, verification-replay-count
+suite.case("B-G9/G10/G11: shrink evaluations, accepted shrinks, and verification replays") {
+  let spec = PropertySpec<Int, IntStrategy>(
+    strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+    property: |v: Int| { v < 10 },
+    identity: #shrinkCounterProp,
+  )
+  let engine = SearchEngine<Int, IntStrategy>(specification: spec)
+  let settings = Settings.with(maxExamples: 1, maxDiscards: 10, maxShrinkEvaluations: 100, maxAcceptedShrinks: 20)
+  let factory = ChoiceProviderFactory<ReplayChoiceProvider>(create: |_: Int| {
+    ReplayChoiceProvider(example: Scripted.exampleWith(50))
+  })
+  let res = engine.run(settings: settings, factory: factory)
+  match res {
+    PropertyResult::Falsified(val, _, _, stats) => {
+      Testing.Test.expect(val == 10, "expected minimal falsifier 10")
+      Testing.Test.expect(stats.attemptedExamples == 1, "attemptedExamples == 1")
+      Testing.Test.expect(stats.validExamples == 1, "validExamples == 1")
+      Testing.Test.expect(stats.acceptedShrinks > 0, "acceptedShrinks > 0")
+      Testing.Test.expect(stats.shrinkEvaluations >= stats.acceptedShrinks, "shrinkEvaluations >= acceptedShrinks")
+      Testing.Test.expect(stats.verificationReplays == 2, "verificationReplays == 2")
+    }
+    _ => Testing.Test.expect(false, "B-G9..G11: expected Falsified")
+  }
+}
+
+// Deadline check hook
+suite.case("deadline-health-not-pass: expired deadline yields GaveUp(DeadlineExhausted)") {
+  let clock = ManualClock(0)
+  let deadline = Deadline(clock: clock, budget: Duration.milliseconds(10))
+  clock.advance(Duration.milliseconds(20))
+  let engine = SearchEngine<Int, IntStrategy>(specification: Scripted.spec())
+  let res = engine.runPhases(
+    settings: Settings.defaults,
+    factory: Scripted.factoryFrom(List<Int>()),
+    explicitExamples: List<Example>(),
+    edgeProviders: List<ReplayChoiceProvider>(),
+    deadline: Option::Some(deadline),
+  )
+  match res {
+    PropertyResult::GaveUp(_, health, _) => match health {
+      HealthFailure::DeadlineExhausted(v, req) => {
+        Testing.Test.expect(v == 0 and req == 100, "DeadlineExhausted(0, 100)")
+      }
+      _ => Testing.Test.expect(false, "expected DeadlineExhausted")
+    }
+    _ => Testing.Test.expect(false, "expected GaveUp on expired deadline")
+  }
+}
+
+export suite
