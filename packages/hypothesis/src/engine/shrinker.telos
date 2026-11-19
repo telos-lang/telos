@@ -30,9 +30,9 @@ class Shrinker<T, S>
     initialValue: T,
     initialFailure: Failure,
     initialExample: Example,
-    maxShrinkSteps: Int,
-    generatedExamples: Int,
-    initialDiscards: Int
+    maxShrinkEvaluations: Int,
+    maxAcceptedShrinks: Int,
+    initialStatistics: Statistics,
   ) -> PropertyResult<T>
   {
     let evaluator = Evaluator<T, S>()
@@ -41,10 +41,9 @@ class Shrinker<T, S>
     let mut currentExample = initialExample
     let mut accepted = 0
     let mut evaluations = 0
-    let mut discards = initialDiscards
     let mut changed = true
 
-    while changed and accepted < maxShrinkSteps {
+    while changed and accepted < maxAcceptedShrinks and evaluations < maxShrinkEvaluations {
       changed = false
       let currentComplexity = ExampleComplexity.of(
         example: currentExample
@@ -52,7 +51,7 @@ class Shrinker<T, S>
       let proposals = self.candidates(example: currentExample)
       let mut proposalIndex = 0
 
-      while proposalIndex < proposals.size and not changed {
+      while proposalIndex < proposals.size and not changed and accepted < maxAcceptedShrinks and evaluations < maxShrinkEvaluations {
         let proposal = proposals[proposalIndex]
 
         if ExampleComplexity.of(example: proposal).lessThan(
@@ -89,7 +88,6 @@ class Shrinker<T, S>
             }
             ExampleStatus::Discarded(_) => {
               evaluations += 1
-              discards += 1
             }
             ExampleStatus::Errored(_) => {
               evaluations += 1
@@ -124,26 +122,13 @@ class Shrinker<T, S>
       phase: Phase::Verify
     )
 
-    if match verifyA {
-      ExampleStatus::Discarded(_) => true
-      _ => false
-    } {
-      discards += 1
-    }
-    if match verifyB {
-      ExampleStatus::Discarded(_) => true
-      _ => false
-    } {
-      discards += 1
-    }
-
     let statistics = Statistics(
-      attemptedExamples: generatedExamples,
-      validExamples: generatedExamples - initialDiscards,
-      discardedExamples: discards,
-      shrinkEvaluations: evaluations,
-      acceptedShrinks: accepted,
-      verificationReplays: 2
+      attemptedExamples: initialStatistics.attemptedExamples,
+      validExamples: initialStatistics.validExamples,
+      discardedExamples: initialStatistics.discardedExamples,
+      shrinkEvaluations: initialStatistics.shrinkEvaluations + evaluations,
+      acceptedShrinks: initialStatistics.acceptedShrinks + accepted,
+      verificationReplays: initialStatistics.verificationReplays + 2
     )
 
     match verifyA {

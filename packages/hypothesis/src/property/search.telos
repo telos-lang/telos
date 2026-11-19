@@ -104,9 +104,16 @@ class SearchEngine<T, S>
             initialValue: value,
             initialFailure: failure,
             initialExample: example,
-            maxShrinkSteps: settings.maxAcceptedShrinks,
-            generatedExamples: 0,
-            initialDiscards: 0
+            maxShrinkEvaluations: settings.maxShrinkEvaluations,
+            maxAcceptedShrinks: settings.maxAcceptedShrinks,
+            initialStatistics: Statistics(
+              attemptedExamples: 0,
+              validExamples: 0,
+              discardedExamples: 0,
+              shrinkEvaluations: 0,
+              acceptedShrinks: 0,
+              verificationReplays: 0
+            )
           )
         }
         ExampleStatus::Errored(reason) => {
@@ -183,9 +190,16 @@ class SearchEngine<T, S>
             initialValue: value,
             initialFailure: failure,
             initialExample: example,
-            maxShrinkSteps: settings.maxAcceptedShrinks,
-            generatedExamples: attempted,
-            initialDiscards: discarded
+            maxShrinkEvaluations: settings.maxShrinkEvaluations,
+            maxAcceptedShrinks: settings.maxAcceptedShrinks,
+            initialStatistics: Statistics(
+              attemptedExamples: attempted,
+              validExamples: valid,
+              discardedExamples: discarded,
+              shrinkEvaluations: 0,
+              acceptedShrinks: 0,
+              verificationReplays: 0
+            )
           )
         }
         ExampleStatus::Errored(reason) => {
@@ -262,9 +276,16 @@ class SearchEngine<T, S>
             initialValue: value,
             initialFailure: failure,
             initialExample: example,
-            maxShrinkSteps: settings.maxAcceptedShrinks,
-            generatedExamples: attempted,
-            initialDiscards: discarded
+            maxShrinkEvaluations: settings.maxShrinkEvaluations,
+            maxAcceptedShrinks: settings.maxAcceptedShrinks,
+            initialStatistics: Statistics(
+              attemptedExamples: attempted,
+              validExamples: valid,
+              discardedExamples: discarded,
+              shrinkEvaluations: 0,
+              acceptedShrinks: 0,
+              verificationReplays: 0
+            )
           )
         }
 
