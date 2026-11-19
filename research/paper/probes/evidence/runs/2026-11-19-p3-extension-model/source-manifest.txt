@@ -1,0 +1,26 @@
+source_revision: e0bce3e16e3fa9b2b8aa4a7bb7c9a7147fc753de
+branch: next
+python: 3.13.5 (GCC 14.2.0), stdlib unittest, sequential
+acquired_utc: 2026-11-19T08:59:09Z
+checkout_mode: exact GitHub blobs reconstructed in isolated sandbox; git clone unavailable because sandbox DNS could not resolve github.com
+git_blob_verification: all eight executed files MATCHED GitHub blob SHA-1
+
+sources (sha256, repository-relative):
+32d84e898ccb2abeceb822f2e79e7aad598a12aceee1e5d1b8404b58eb178f68  research/paper/probes/model/interception_generic_families.py
+b5a539714cf48855d21f890b34fdbe646286e6ae9df630a0b1f8b5a4ecabc9cc  research/paper/probes/model/test_interception_generic_families.py
+362059e94af2ef099b6ccdac3de554327de511235b61144c448af42cd799bf3d  research/paper/probes/model/interception_forward_authority.py
+f3684433d4296664ffeb584075e506c95267d7b7013a803dd99fcbc7f24f829b  research/paper/probes/model/test_interception_forward_authority.py
+cc1e523978eb987842b8a76e7a8e92694a6426d788e87f7ee39e2544571383ae  research/paper/probes/model/interception_lower_arguments.py
+de55aeb9e71001bbe96dccd3538eae43097e9fa736ae56c9bbb1544507cfcbef  research/paper/probes/model/test_interception_lower_arguments.py
+438bb085eb45b89e99e824799aa122996b9a426b009316b2284f618a13f01ddd  research/paper/probes/model/interception_evidence_roles.py
+9384cff97fc3167f38d85d6fc609f32c3a85e46b38dbb65384ef6cbd7c8d094e  research/paper/probes/model/test_interception_evidence_roles.py
+
+git blob sha1 (repository current at execution revision):
+29760eb98711463c25c3a48f0f938735548a7646  research/paper/probes/model/interception_generic_families.py
+33d246dca68d02f7786a313a643a9c9d76d33e05  research/paper/probes/model/test_interception_generic_families.py
+030aba367dd4e9dce0b35a9de56c2711f4a4a3e9  research/paper/probes/model/interception_forward_authority.py
+4d1e3c35ba999e0a25b1c0a0006e86d2a027775c  research/paper/probes/model/test_interception_forward_authority.py
+9ad47973f199ebe8ace84b1d1bb85b656fefa381  research/paper/probes/model/interception_lower_arguments.py
+40172a102e087929473e55bb41f6d8305574b3e8  research/paper/probes/model/test_interception_lower_arguments.py
+fe812951c95031eeb95070ed4cb2b84050fdfa4a  research/paper/probes/model/interception_evidence_roles.py
+a441ae72da993db56d00302404601fe8186b05ff  research/paper/probes/model/test_interception_evidence_roles.py
