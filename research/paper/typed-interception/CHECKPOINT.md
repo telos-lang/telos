@@ -58,3 +58,19 @@ A second non-Rust paper-side pass hardened evidence granularity and static corre
 - `PROOF-ARCHITECTURE.md` and `formal/README.md` now describe ExposedArm/Source provenance, checked-site boundaries, mediated final routes, and the authored-but-unchecked formal extensions accurately.
 
 No broad suite, P3 Coq gate, Cargo command, benchmark, or GitHub Actions workflow was executed in this pass. The four newly added Coq libraries remain **AUTHORED_NOT_RUN / UNCHECKED** pending the pinned Coq environment.
+
+
+## Paper-side schema-3 and generated-differential pass (2026-11-19)
+
+A third non-Rust paper-side pass hardened the schema-3 evidence contract and future production expectations. It does **not** promote proof or production status.
+
+- Migrated `typed-interception-manifest-template.json` and `typed-interception-trace-template.json` from schema 2 to schema 3; removed pre-ratification `arm`, `entry_target_arm`, `handler_mode`, `handler_result_bound`, `caller_result_type` and `rekey_arm` fields.
+- Replaced the pre-ratification `trace-contract.md` with the current schema-3 Site/ExposedArm/SourceArm contract, checked/proven boundary rules, mediated final-route semantics, transformed provenance requirements and forbidden Rekey/source-preselection events.
+- Added `validate_typed_interception_manifest.py` plus focused unit controls so independently authored manifests can be checked before any trace is acquired.
+- Added six future production manifests: Site/Arm pack separation, nonidentity-FA transformation, mapped provenance collision, rest exact selectors, checked boundary, and more-specific Proceed reselection.
+- Added deterministic transformed-route generators and seed-bounded differential controls covering declaration-order independence, exposed-first selection, retained provenance, fixed `G`, and source-arm Proceed reselection.
+- Added canonical template regression guards and a normative paper consistency audit; both are wired into the fast paper-side check and the static readiness report.
+- Fixed two escaped-newline authoring defects discovered during this pass in `quick_typed_interception_checks.py` / `report_typed_interception_readiness.py` / mutation-control markdown; the final files no longer contain those artifacts.
+- Extended ratified mutation controls through TI-M100.
+
+No Cargo command, full Python model suite, Coq gate, benchmark, or GitHub Actions workflow was run in this pass. The new Python controls are **AUTHORED_NOT_RUN** until the focused quick-check command is executed; the four new Coq extensions remain **AUTHORED_NOT_RUN / UNCHECKED**.
