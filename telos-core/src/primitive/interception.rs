@@ -78,3 +78,13 @@ pub fn proceed_call_with(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate
     let arguments = *args.first().ok_or(RuntimeError::Arity { signature: "Proceed.call(with)", found: args.len(), expected: 1 })?;
     vm.resume_interception(*receiver, None, Some(arguments), true, None)
 }
+
+/// First-class repeatable continuation for the selected source arm.
+///
+/// The VM mints a fresh `Proceed` for each acquisition, registers its
+/// declared-arm contract as a persistent world dependency and releases that
+/// dependency when the capability is collected (INT-PROCEED-ESCAPABLE).
+#[telos_native_macros::primitive(Invocation, "continuation")]
+pub fn invocation_continuation(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.capture_proceed(*receiver).map_err(Into::into)
+}

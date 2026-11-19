@@ -144,6 +144,10 @@ impl VM {
             // Generated proxy types are cached independently of any live
             // proxy instance, so the cache itself keeps them alive.
             proxy_types,
+            // Continuation leases are weak and hold only class handles whose
+            // owning `Proceed` already traces the target; trace events are
+            // strings. Neither is a root.
+            interception_state: _,
             // Product shape/descriptor registries contain Rust-side metadata
             // and no heap handles; their product values are traced through
             // the heap object's ProductStorage below.

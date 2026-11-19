@@ -1,7 +1,7 @@
 #![doc = r" Generated canonical native surface records."]
 #[doc = r" Number of authored `#[primitive]` declarations scanned by the surface"]
 #[doc = r" generator."]
-pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 495usize;
+pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 496usize;
 use crate::{NativeMemberKind, NativeReturnShape, NativeSurfaceRecord};
 use telos_native_meta::*;
 pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
@@ -24511,6 +24511,57 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             trust: NativeTrust::Ordinary,
             docs: Some(
                 " Checked view of the already-evaluated arguments at the selected arm's pack.\n\n The immutable Pack is built from GC-owned captured argument values.",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Getter,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Invocation,
+                side: NativeDispatch::Instance,
+                selector: "continuation",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " First-class repeatable continuation for the selected source arm.\n\n The VM mints a fresh `Proceed` for each acquisition, registers its\n declared-arm contract as a persistent world dependency and releases that\n dependency when the capability is collected (INT-PROCEED-ESCAPABLE).",
             ),
             conceptual: None,
         },

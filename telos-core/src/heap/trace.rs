@@ -478,7 +478,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                     }
                     call
                 }
-                super::InterceptionPayload::Proceed { call } => call,
+                super::InterceptionPayload::Proceed { call, .. } => call,
             };
             trace_value(call.target, push);
             push(call.arm);

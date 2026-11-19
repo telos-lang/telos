@@ -13,6 +13,7 @@ from universe.selector import Selector
 from universe.message import Message
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.type.type import Type
+from .function import Proceed
 
 /// Compiler-derived for every behavior-bearing type. No user conformances.
 export trait Behavioral {
@@ -88,8 +89,8 @@ export trait Call<S> {
 }
 
 /// Compiler-derived refinement for a call key that may be delivered to a
-/// typed interception handler. Target-effective finality is checked at send
-/// time and is not part of this static evidence.
+/// typed interception handler. Finality limits inheritance only and plays no
+/// part in mediation (FINAL-INHERITANCE-ONLY).
 export trait Intercepted<S> |= Call<S> {}
 
 /// The corresponding call key against another surface, preserving selected-arm
@@ -140,4 +141,8 @@ export primitive class Invocation<
 
   /// Starts a fresh live send to `target` under the selected arm contract.
   native forward(to target: S) -> Arm::Result
+
+  /// First-class repeatable continuation for the selected source arm. Every
+  /// call starts a fresh live target send; it may escape the handler.
+  native continuation -> Proceed<S, Arm>
 }

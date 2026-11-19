@@ -140,6 +140,7 @@ impl VM {
                 adt_registry: crate::adt::RuntimeAdtRegistry::new(),
                 data_registry: crate::data::RuntimeDataRegistry::new(),
                 proxy_types: HashMap::new(),
+                interception_state: Default::default(),
                 product_shapes: crate::product::ProductShapeRegistry::new(),
                 anonymous_product_descriptors: crate::product::RuntimeAnonymousProductDescriptorRegistry::new(),
                 execution_control: None,

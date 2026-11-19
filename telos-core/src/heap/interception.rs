@@ -30,7 +30,8 @@ pub struct InterceptionCall {
     pub(crate) arm: ObjRef,
     /// `Arm::Arguments` by physical slot; `None` lanes are entry-checked only.
     pub(crate) argument_types: Box<[Option<RuntimeTypeRef>]>,
-    /// `Arm::Result`, proved to refine the caller's `Site::Result`.
+    /// `Arm::Result`. At a proven site it refines `Site::Result`; at a checked
+    /// site no such fact exists (INT-CHECKED-SITE-RESULT).
     pub(crate) result_type: RuntimeTypeRef,
     /// Exposed surface `S`; `forward(to:)` targets must satisfy it.
     pub(crate) surface: RuntimeTypeRef,
@@ -39,13 +40,35 @@ pub struct InterceptionCall {
     /// Ground `Arm` key: selected-arm lanes and `Arm::Result`; `Intercepted<S>`.
     pub(crate) arm_key: RuntimeTypeRef,
     /// Caller `Message<A, R>` recipe, closed before the capability escapes.
-    /// `None` when the initiating send carried no caller contract; the site
-    /// key then equals the selected arm's pack and result.
+    /// `None` at a proven site, whose Site is the declared contract of `S`'s
+    /// route under the fixed `G`.
     pub(crate) site_contract: Option<Arc<DataConstructionLoweringSpec>>,
+    /// `Site::Result`, the caller-visible result contract.
+    pub(crate) site_result: RuntimeTypeRef,
+    /// Whether the initiating site was proven or a checked boundary.
+    pub(crate) site_mode: InterceptionSiteMode,
+    /// Invocation identity, unique within one VM.
+    pub(crate) id: u64,
+    /// Token of the Proceed activation whose target send reached this
+    /// interception, when it is nested inside another handler's continuation.
+    pub(crate) parent_continuation: Option<ContinuationToken>,
     /// Captured lexical authority class for every fresh target send.
     pub(crate) access_class: Option<ClassId>,
     /// Captured lexical authority origin for every fresh target send.
     pub(crate) access_origin: RuntimeAccessOrigin,
+}
+
+/// How the initiating send site relates `Arm::Result` to `Site::Result`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InterceptionSiteMode {
+    /// A statically bound send against `S` (`Site |= Call<S>`): the selected
+    /// arm's result refines the Site result, so delivery needs no outer check
+    /// (INT-PROVEN-SITE-RESULT).
+    Proven,
+    /// A Dynamic or Message boundary send: the Site keeps the caller's result
+    /// contract and the final value is checked against it after the handler
+    /// returns (INT-CHECKED-SITE-RESULT).
+    Checked,
 }
 
 /// Runtime-private payload. No stack indices survive an intercepted activation.
@@ -62,7 +85,50 @@ pub enum InterceptionPayload {
     Proceed {
         /// Shared captured call.
         call: Arc<InterceptionCall>,
+        /// Persistent world dependency of this escaped continuation. The VM
+        /// registry holds it weakly, so collecting the `Proceed` releases it.
+        lease: Arc<ContinuationLease>,
     },
+}
+
+/// Correlation token of one Proceed activation.
+///
+/// Every `proceed`, `forward` and continuation call starts a fresh live
+/// target send and gets a new token; an interception reached by that send
+/// records it as its parent, so nested handler entries correlate with the
+/// continuation that caused them.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct ContinuationToken {
+    /// Display sequence of the fiber that ran the activation.
+    pub fiber_seq: u32,
+    /// Frame depth at which the activation started.
+    pub frame_index: u32,
+    /// Dispatch-world generation the activation's target send observed.
+    pub generation: u64,
+    /// Activation ordinal, unique within one VM.
+    pub ordinal: u64,
+}
+
+/// Declared-arm contract an escaped `Proceed` relies on (persistent proof
+/// dependency, worlds.md section 3).
+///
+/// Every later activation reselects in the target's class under the fixed `G`
+/// and must stay within `result`. Publication that would install, for the
+/// same selector on that class or an ancestor, an arm whose declared result
+/// does not refine `result` is refused while the lease is alive
+/// (WORLD-PROOF-STABLE).
+#[derive(Debug)]
+pub struct ContinuationLease {
+    /// Runtime class of the hidden target at acquisition.
+    pub(crate) target_class: ClassId,
+    /// Exact selector of the retained arm.
+    pub(crate) selector: Symbol,
+    /// Fixed `G` of the retained arm.
+    pub(crate) type_arguments: Box<[RuntimeTypeRef]>,
+    /// Physical arity of the selector.
+    pub(crate) arity: usize,
+    /// Retained `Arm::Result` bound.
+    pub(crate) result: RuntimeTypeRef,
 }
 
 /// Identity-bearing source-owned Invocation or Proceed object.

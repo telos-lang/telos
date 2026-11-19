@@ -573,6 +573,9 @@ pub struct VM {
     /// Generated proxy types, keyed by every input that shapes their stubs
     /// (INT-STUB-PER-ROUTE). Target identity is never part of the key.
     pub(crate) proxy_types: HashMap<proxy::ProxyTypeKey, ClassId>,
+    /// Interception identities, the active continuation stack, escaped-
+    /// continuation dependencies and the optional schema-3 trace.
+    pub(crate) interception_state: interception::InterceptionRuntimeState,
     /// Product shape registry for Tuple and Record shapes (LANG005.C1.P3).
     pub product_shapes: crate::product::ProductShapeRegistry,
     /// Anonymous product descriptor registry (LANG005.C1.P3).

@@ -84,7 +84,7 @@ pub use data::DataObject;
 pub use fiber::{FiberConsumer, FiberConsumerMode, FiberObject, FiberStatus};
 pub use indexed_dict::IndexedDictObject;
 pub use instance::InstanceObject;
-pub use interception::{InterceptionCall, InterceptionObject, InterceptionPayload};
+pub use interception::{ContinuationLease, ContinuationToken, InterceptionCall, InterceptionObject, InterceptionPayload, InterceptionSiteMode};
 pub use list::{ListCapacityError, ListObject, MAX_LIST_CAPACITY, MAX_LIST_CAPACITY_BYTES};
 pub use map::MapObject;
 pub use module::{MAIN_MODULE_NAME, MAX_GLOBALS, ModuleId, ModuleKind, ModuleObject, RuntimeExportRef};

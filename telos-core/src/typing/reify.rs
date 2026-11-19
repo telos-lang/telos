@@ -83,6 +83,12 @@ impl crate::vm::VM {
     ) -> Result<(), RuntimeError> {
         let Some(object) = value.as_obj() else { return Ok(()) };
         if self.heap.retained_runtime_type(object).is_some() { return Ok(()) }
+        // Invocation and Proceed carry their exact applied type intrinsically
+        // in their ground indices (INT-REIFIED); a native that returns one
+        // (`Invocation.continuation`) has nothing to specialize.
+        if matches!(self.heap.try_get(object), Some(crate::heap::Object::Interception(_))) {
+            return Ok(());
+        }
         let Some(callable) = self.typing_registry.method_semantics.get(method) else {
             return Ok(());
         };

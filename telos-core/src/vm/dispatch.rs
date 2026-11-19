@@ -764,6 +764,9 @@ impl VM {
     /// before either mutation so a duplicate rest family cannot leave the
     /// two indexes out of sync.
     pub(crate) fn install_method_binding(&mut self, target_class: crate::heap::ClassId, selector: Symbol, method: ObjRef) -> PhResult<()> {
+        // WORLD-PROOF-STABLE: an escaped continuation's retained result bound
+        // must survive this publication.
+        self.validate_continuation_dependencies(target_class, selector, method)?;
         if let Some(crate::method::MethodRoute::Arm(arm)) = self.heap.method(method).route.as_deref() {
             let (rank, arm_count) = (usize::from(arm.rank), usize::from(arm.arm_count));
             return self.install_route_arm(target_class, selector, method, rank, arm_count);

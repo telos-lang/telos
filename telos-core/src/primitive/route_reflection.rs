@@ -1189,12 +1189,6 @@ pub(crate) fn fix_route_generics(
     }
 }
 
-/// Arity of a route's uniform generic binder (zero when monomorphic).
-pub(crate) fn route_binder_arity(vm: &VM, candidates: &[ObjRef]) -> PhResult<usize> {
-    let binder = candidate_binder(vm, candidates)?;
-    Ok(if binder.signature.is_none() { 0 } else { binder.arm_binders.first().map_or(0, Vec::len) })
-}
-
 /// One selected arm instantiated under the route's already-fixed `G`.
 pub(crate) struct InstantiatedArm {
     /// Environment binding the arm's own callable-owned binder to `G`.
@@ -1273,6 +1267,83 @@ pub(crate) fn instantiate_route_arm(
         environment: vm.runtime_type_environments.intern(environment),
         argument_types: argument_types.into_boxed_slice(),
         result_type,
+    })
+}
+
+/// Declared contract of one route arm under fixed `generics`, without any
+/// argument values.
+///
+/// Returns the instantiated parameter types by selector slot (`None` for a
+/// rest lane or an unpublished slot) and the instantiated declared result
+/// (`None` when unpublished). Unlike [`instantiate_route_arm`] it checks no
+/// evaluated argument, so it describes arms that were not selected.
+pub(crate) fn instantiate_route_arm_contract(
+    vm: &mut VM,
+    candidates: &[ObjRef],
+    arm: ObjRef,
+    generics: &[crate::typing::RuntimeTypeRef],
+    arity: usize,
+    context: &str,
+) -> PhResult<(Box<[Option<crate::typing::RuntimeTypeRef>]>, Option<crate::typing::RuntimeTypeRef>)> {
+    vm.ensure_method_semantics(arm)?;
+    let binder = candidate_binder(vm, candidates)?;
+    let position = candidates.iter().position(|candidate| *candidate == arm)
+        .ok_or_else(|| RuntimeError::Internal(format!("{context}: arm is not a route candidate")))?;
+    let environment = if binder.signature.is_none() {
+        crate::typing::RuntimeTypeEnvironment::new(Vec::new())
+    } else {
+        let parameters = binder.arm_binders.get(position).cloned().unwrap_or_default();
+        if parameters.len() != generics.len() {
+            return Err(RuntimeError::Message(format!("{context}: fixed type arguments do not match the arm binder")).into());
+        }
+        crate::typing::RuntimeTypeEnvironment::new(parameters.into_iter().zip(generics.iter().copied()).collect())
+    };
+    let mut argument_types = vec![None; arity];
+    for (slot, template) in arm_templates(vm, arm) {
+        if slot >= arity {
+            continue;
+        }
+        argument_types[slot] = crate::typing::instantiate_type_recipe(
+            crate::typing::RuntimeTypeRecipe::Template(template),
+            &environment,
+            &mut vm.runtime_typing_context,
+            &vm.typing_registry,
+        );
+    }
+    let result_type = arm_result_template(vm, arm).and_then(|template| {
+        crate::typing::instantiate_type_recipe(
+            crate::typing::RuntimeTypeRecipe::Template(template),
+            &environment,
+            &mut vm.runtime_typing_context,
+            &vm.typing_registry,
+        )
+    });
+    Ok((argument_types.into_boxed_slice(), result_type))
+}
+
+/// The route generic arguments `G` already fixed in `environment` for one of
+/// `candidates`.
+///
+/// A statically bound generic send materializes its callee's binder in the
+/// environment it hands to the activated method. When every parameter of one
+/// candidate arm's binder is bound there, those bindings are the caller's
+/// fixed `G` in binder order (INT-G-PRESERVED). `None` means the environment
+/// fixes no complete binder, so `G` must still be inferred.
+pub(crate) fn fixed_route_generics_in_environment(
+    vm: &VM,
+    candidates: &[ObjRef],
+    environment: crate::typing::RuntimeTypeEnvironmentId,
+) -> Option<Vec<crate::typing::RuntimeTypeRef>> {
+    let binder = candidate_binder(vm, candidates).ok()?;
+    if binder.signature.is_none() {
+        return None;
+    }
+    let environment = vm.runtime_type_environments.get(environment)?;
+    binder.arm_binders.iter().find_map(|parameters| {
+        if parameters.is_empty() {
+            return None;
+        }
+        parameters.iter().map(|parameter| environment.get(parameter)).collect::<Option<Vec<_>>>()
     })
 }
 

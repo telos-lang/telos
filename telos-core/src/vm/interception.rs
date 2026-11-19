@@ -9,18 +9,15 @@
 
 use std::sync::Arc;
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
-use crate::heap::{ClassId, InterceptionCall, InterceptionObject, InterceptionPayload, ObjRef, Object};
+use crate::heap::{ClassId, ContinuationLease, ContinuationToken, InterceptionCall, InterceptionObject, InterceptionPayload, InterceptionSiteMode, ObjRef, Object};
 use crate::interner::Symbol;
 use crate::method::{ArgumentView, RuntimeAccessOrigin, SignatureKind};
-use crate::chunk::ExecutableInterceptionHandlerSpec;
 use crate::modules::semantic_lowering::{DataConstructionLoweringSpec, InterceptionHandlerKind};
-use crate::primitive::route_reflection::{InstantiatedArm, ReflectedMembership, fix_route_generics, instantiate_route_arm, reflected_value_membership, route_binder_arity};
+use crate::primitive::route_reflection::{InstantiatedArm, ReflectedMembership, fix_route_generics, instantiate_route_arm, reflected_value_membership};
 use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
+use crate::vm::proxy::GeneratedProxyHandler;
 use crate::value::Value;
 use super::VM;
-
-/// Selector of the handler entry on `Intercept<S>`.
-const INTERCEPT_SELECTOR: &str = "intercept(around)";
 
 /// One intercepted call as presented by a proxy or rest stub.
 ///
@@ -41,15 +38,14 @@ pub struct InterceptionRequest {
     /// Exposed surface `S`: the target must satisfy it, it indexes both call
     /// keys, and every `forward(to:)` target is checked against it.
     pub surface: RuntimeTypeRef,
-    /// Source handler Site contract: the initiating `Message<TSel, A, R>` on
-    /// the source surface `S`, from which `Site |= Call<S>` is built.
+    /// Checked-site caller contract: the initiating `Message<TSel, A, R>` of a
+    /// send the checker could not bind statically. Its presence makes the
+    /// site a checked boundary: the final value is checked against `R` after
+    /// the handler returns, and no `Arm::Result <: R` fact is assumed.
     ///
-    /// `None` when no source-surface caller contract exists: the initiating
-    /// send site carries none (the compiler keeps one only where it is
-    /// unambiguous), or the caller called a transformed surface, whose
-    /// contract is not a source contract. The site key then takes the
-    /// selected arm's pack and result, which is the most the VM knows about
-    /// the source call and trivially satisfies INT-SITE-ARM.
+    /// `None` at a proven site (a statically bound send, or a caller with no
+    /// contract): the Site is then the declared contract of `S`'s route under
+    /// the fixed `G`, which every selected arm refines.
     pub source_site_contract: Option<Arc<DataConstructionLoweringSpec>>,
     /// External mapped caller contract of a transforming proxy: the
     /// `Message<TSel, A, R>` the caller used against the generated surface.
@@ -59,8 +55,6 @@ pub struct InterceptionRequest {
     /// Environment the caller contract is instantiated under. The stub passes
     /// its own activation environment; a native caller passes its native one.
     pub caller_environment: RuntimeTypeEnvironmentId,
-    /// How the handler entry is found on the interceptor.
-    pub handler: InterceptionHandler,
     /// Result-mapping construction product of a transforming proxy. When
     /// present, the handler result is checked against the `Rekey` result of
     /// the actually selected source arm instead of `Arm::Result`.
@@ -71,24 +65,88 @@ pub struct InterceptionRequest {
     pub access_origin: RuntimeAccessOrigin,
 }
 
-/// How an intercepted call finds the handler entry on its interceptor.
-#[derive(Clone, Debug, Default)]
-pub enum InterceptionHandler {
-    /// Resolve `intercept(around:)` on the interceptor by ordinary lookup and
-    /// bind `<Site, Arm>` (or `<S, Site, Arm>`) by binder arity.
-    ///
-    /// This is the path of native and test callers that hold no evidence. It
-    /// is not proof of exact handler identity, and it cannot see a handler
-    /// that exists only as a trait witness.
-    #[default]
-    Lookup,
-    /// Compiler-projected exact trait invocation with stable Site/Arm binder
-    /// identities.
-    Projected(Arc<ExecutableInterceptionHandlerSpec>),
-    /// The exact handler of a generated proxy: the compiler-projected handler
-    /// invocation with stable `Site`/`Arm` roles, and the creating call's
-    /// materialized witness of that same selection.
-    Generated(Arc<crate::vm::proxy::GeneratedProxyHandler>),
+/// Interception bookkeeping owned by one VM: identities, the active
+/// continuation stack, escaped-continuation dependencies and the optional
+/// schema-3 trace.
+#[derive(Debug, Default)]
+pub struct InterceptionRuntimeState {
+    /// Next invocation identity or continuation ordinal.
+    next_ordinal: u64,
+    /// Tokens of the Proceed activations currently running, innermost last.
+    active_continuations: Vec<ContinuationToken>,
+    /// Weak registry of escaped-continuation dependencies. An entry that no
+    /// longer upgrades belongs to a collected `Proceed` and is released.
+    leases: Vec<std::sync::Weak<ContinuationLease>>,
+    /// Recorder of typed-interception events, when enabled.
+    trace: Option<InterceptionTrace>,
+}
+
+impl InterceptionRuntimeState {
+    fn next(&mut self) -> u64 {
+        self.next_ordinal += 1;
+        self.next_ordinal
+    }
+
+    /// Number of escaped-continuation dependencies still alive.
+    pub fn live_continuation_dependencies(&self) -> usize {
+        self.leases.iter().filter(|lease| lease.strong_count() != 0).count()
+    }
+}
+
+/// Recorder of schema-3 typed-interception trace events.
+///
+/// Events follow `research/paper/probes/runtime/interception_trace_oracle.py`:
+/// `interception_enter`, `(proceed_select target_return)*`, `handler_return`,
+/// then `deliver` or `boundary_reject`. Types are rendered with the runtime
+/// type display. The recorder observes the VM; it never changes a result.
+#[derive(Debug, Default)]
+pub struct InterceptionTrace {
+    events: Vec<serde_json::Value>,
+    seq: u64,
+    names: std::collections::HashMap<u64, String>,
+    proceeds: std::collections::HashMap<u64, usize>,
+}
+
+impl InterceptionTrace {
+    /// Recorded events in sequence order.
+    pub fn events(&self) -> &[serde_json::Value] {
+        &self.events
+    }
+
+    /// The schema-3 trace document of the recorded events.
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({ "schema_version": 3, "events": self.events })
+    }
+
+    fn name(&mut self, id: u64) -> String {
+        let next = self.names.len() + 1;
+        self.names.entry(id).or_insert_with(|| format!("call{next}")).clone()
+    }
+
+    fn push(&mut self, kind: &str, id: u64, mut fields: serde_json::Map<String, serde_json::Value>) {
+        self.seq += 1;
+        let invocation = self.name(id);
+        fields.insert("seq".into(), self.seq.into());
+        fields.insert("kind".into(), kind.into());
+        fields.insert("invocation_id".into(), invocation.into());
+        self.events.push(serde_json::Value::Object(fields));
+    }
+
+    fn proceed_id(&mut self, id: u64) -> String {
+        let invocation = self.name(id);
+        let count = self.proceeds.entry(id).or_insert(0);
+        *count += 1;
+        format!("{invocation}/proceed{count}")
+    }
+}
+
+fn token_json(token: ContinuationToken) -> serde_json::Value {
+    serde_json::json!({
+        "fiber_seq": token.fiber_seq,
+        "frame_index": token.frame_index,
+        "generation": token.generation,
+        "ordinal": token.ordinal,
+    })
 }
 
 /// How a resolved send obtains its generic arguments.
@@ -97,22 +155,14 @@ pub(super) enum GenericSupply {
     Infer,
     /// Already-fixed `G`.
     Fixed(Vec<RuntimeTypeRef>),
-    /// A handler `intercept<Site, Arm>`; an impl-level `S` precedes them when the
-    /// published binder also carries it.
-    Handler { surface: RuntimeTypeRef, site: RuntimeTypeRef, arm: RuntimeTypeRef },
 }
 
 impl GenericSupply {
-    fn arguments(self, arity: usize, context: &str) -> PhResult<Option<Vec<RuntimeTypeRef>>> {
-        Ok(match self {
+    fn arguments(self) -> Option<Vec<RuntimeTypeRef>> {
+        match self {
             Self::Infer => None,
             Self::Fixed(arguments) => Some(arguments),
-            Self::Handler { surface, site, arm } => Some(match arity {
-                2 => vec![site, arm],
-                3 => vec![surface, site, arm],
-                _ => return Err(RuntimeError::Message(format!("{context}: handler binder must be <Site, Arm> or <S, Site, Arm>")).into()),
-            }),
-        })
+        }
     }
 }
 
@@ -121,6 +171,17 @@ pub(super) struct ResolvedTarget {
     arm: ObjRef,
     generics: Box<[RuntimeTypeRef]>,
     instantiated: InstantiatedArm,
+    /// Every arm of the resolved route (the one method of a direct binding).
+    candidates: Vec<ObjRef>,
+}
+
+/// Where the source arm of a capture is selected.
+pub(super) enum ArmSelection {
+    /// The receiver's own runtime class: an ordinary live target send.
+    Receiver,
+    /// The class of the nominal surface `S` (PROXY-ONE-SURFACE): capture
+    /// selects among `S`'s arms, never among a subclass target's.
+    Surface(ClassId),
 }
 
 impl VM {
@@ -175,8 +236,29 @@ impl VM {
         access_origin: RuntimeAccessOrigin,
         context: &str,
     ) -> PhResult<ResolvedTarget> {
+        self.resolve_interception_route(target, ArmSelection::Receiver, selector, arguments, supply, access_class, access_origin, context)
+    }
+
+    /// [`Self::resolve_interception_target`] with an explicit arm-selection
+    /// class. Only capture selects in the surface's class; every target send
+    /// selects in the receiver's.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn resolve_interception_route(
+        &mut self,
+        target: Value,
+        selection: ArmSelection,
+        selector: Symbol,
+        arguments: &[Value],
+        supply: GenericSupply,
+        access_class: Option<ClassId>,
+        access_origin: RuntimeAccessOrigin,
+        context: &str,
+    ) -> PhResult<ResolvedTarget> {
         let layout = self.invocation_layout_for_selector(selector, arguments.len())?;
-        let target_class = target.class(self);
+        let target_class = match selection {
+            ArmSelection::Receiver => target.class(self),
+            ArmSelection::Surface(class) => class,
+        };
         let capture = self.capture_dispatch_world();
         let binding = match capture.world().lookup_method(&self.heap, target_class, selector) {
             Some(binding) => binding,
@@ -212,7 +294,7 @@ impl VM {
         };
         // Generic-before-arm: G is fixed once over the route; no arm is tested
         // before it is (ROUTE-G-FIRST), and every arm sees the same G.
-        let supplied = supply.arguments(route_binder_arity(self, &candidates)?, context)?;
+        let supplied = supply.arguments();
         let generics = fix_route_generics(self, &candidates, supplied, arguments, context)?;
         let arm = match &binding {
             super::dispatch_world::WorldMethodBinding::Direct(method) => *method,
@@ -226,7 +308,7 @@ impl VM {
             }
         };
         let instantiated = instantiate_route_arm(self, &candidates, arm, &generics, arguments, context)?;
-        Ok(ResolvedTarget { arm, generics, instantiated })
+        Ok(ResolvedTarget { arm, generics, instantiated, candidates })
     }
 
     /// Activates a resolved target arm and drives it to completion. The caller
@@ -280,11 +362,26 @@ impl VM {
             self.stack.push(request.target);
             self.stack.extend_from_slice(&request.arguments);
             self.check_interception_value(request.target, request.surface)?;
-            let resolved = self.resolve_interception_target(
+            // PROXY-ONE-SURFACE: a nominal `S` owns the route the source arm
+            // is selected in. A structural `S` has no runtime class, so its
+            // certified entries are resolved on the target that proved it.
+            let selection = match crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, request.surface) {
+                Some(class) => ArmSelection::Surface(class),
+                None => ArmSelection::Receiver,
+            };
+            // INT-G-PRESERVED: the caller's already-fixed `G` wins; a bound
+            // generic send carries it in the callee environment it supplied.
+            let supply = match request.type_arguments.clone() {
+                Some(generics) => GenericSupply::Fixed(generics),
+                None => self.caller_fixed_generics(request.target, &selection, request.selector, request.caller_environment)
+                    .map_or(GenericSupply::Infer, GenericSupply::Fixed),
+            };
+            let resolved = self.resolve_interception_route(
                 request.target,
+                selection,
                 request.selector,
                 &request.arguments,
-                request.type_arguments.clone().map_or(GenericSupply::Infer, GenericSupply::Fixed),
+                supply,
                 request.access_class,
                 request.access_origin,
                 "interception capture",
@@ -296,19 +393,14 @@ impl VM {
             let lanes = resolved.instantiated.argument_types.iter().zip(request.arguments.iter())
                 .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
                 .collect::<Box<[_]>>();
-            let selector = telos_common::selector::Selector::decode(self.resolve_symbol(request.selector));
-            let elements = selector.slots.iter().zip(lanes.iter()).map(|(slot, ty)| {
-                crate::typing::overlay::RuntimeTupleElement {
-                    label: match slot {
-                        telos_common::selector::SelectorSlot::Label(label) => Some(label.clone().into_boxed_str()),
-                        _ => None,
-                    },
-                    ty: *ty,
-                }
-            }).collect::<Box<[_]>>();
-            let arm_pack = self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements));
-            let (site_pack, site_result, contract) = match request.source_site_contract.as_ref() {
+            let arm_pack = self.selector_pack_type(request.selector, &lanes);
+            let (site_pack, site_result, contract, site_mode) = match request.source_site_contract.as_ref() {
                 Some(site_contract) => {
+                    // A caller contract exists only for a send the checker
+                    // could not bind statically: a checked boundary site.
+                    // INT-CHECKED-SITE-RESULT: no `Arm::Result <: Site::Result`
+                    // fact is required or fabricated here; the outer boundary
+                    // checks the final value against `Site::Result`.
                     // Close the caller's Message<TSel, A, R> under the initiating
                     // environment before the capability can outlive that activation.
                     let exact_type = self.data_spec_exact_type(site_contract, request.caller_environment)?;
@@ -319,19 +411,26 @@ impl VM {
                     };
                     // The transport contract currently carries the broad Selector type;
                     // exact selector identity remains in request.selector and the call keys.
-                    let (site_pack, site_result) = (*site_pack, *site_result);
-                    if !crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result) {
-                        return Err(RuntimeError::Message("selected interception result does not refine the caller result".into()).into());
-                    }
                     let mut contract = (**site_contract).clone();
                     contract.exact_type = None;
                     contract.type_recipe = RuntimeTypeRecipe::Closed(exact_type);
-                    (site_pack, site_result, Some(Arc::new(contract)))
+                    (*site_pack, *site_result, Some(Arc::new(contract)), InterceptionSiteMode::Checked)
                 }
-                // No caller contract: the site knows exactly what the selected
-                // arm knows, so Arm::Result <: Site::Result holds by identity.
-                None => (arm_pack, result_type, None),
+                // A statically bound send carries no caller contract: the
+                // checker proved it against `S`'s entry. The Site is that
+                // route's declared contract under the fixed `G`, so
+                // `Arm::Result <: Site::Result` is a route fact, never a copy
+                // of the selected arm (INT-PROVEN-SITE-RESULT).
+                None => {
+                    let (site_pack, site_result) = self.surface_route_site(request.selector, &resolved, &lanes)?;
+                    (site_pack, site_result, None, InterceptionSiteMode::Proven)
+                }
             };
+            if site_mode == InterceptionSiteMode::Proven
+                && !crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result)
+            {
+                return Err(RuntimeError::Internal("selected interception arm does not refine its surface route result".into()).into());
+            }
             let site_key = self.call_key_type(request.surface, request.selector, &resolved.generics, crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack), site_result, false);
             let arm_key = self.call_key_type(request.surface, request.selector, &resolved.generics, crate::typing::overlay::RuntimeCallKeyPack::Caller(arm_pack), result_type, true);
             let call = InterceptionCall {
@@ -346,9 +445,20 @@ impl VM {
                 site_key,
                 arm_key,
                 site_contract: contract,
+                site_result,
+                site_mode,
+                id: self.interception_state.next(),
+                parent_continuation: self.interception_state.active_continuations.last().copied(),
                 access_class: request.access_class,
                 access_origin: request.access_origin,
             };
+            if self.interception_state.trace.is_some() {
+                let receiver = crate::typing::reify::runtime_type_of_value(self, request.target);
+                let actuals = request.arguments.iter()
+                    .map(|argument| crate::typing::reify::runtime_type_of_value(self, *argument))
+                    .collect::<Vec<_>>();
+                self.trace_interception_enter(&call, site_pack, &lanes, receiver, &actuals);
+            }
             let class = self.interception_class(telos_native_meta::UniverseKey::Invocation)?;
             Ok(Value::obj(self.heap.alloc(Object::Interception(Box::new(InterceptionObject {
                 class,
@@ -358,6 +468,108 @@ impl VM {
         })();
         self.stack.truncate(roots);
         result
+    }
+
+    /// `Pack` type of `lanes` laid out by `selector`'s physical slots.
+    fn selector_pack_type(&mut self, selector: Symbol, lanes: &[RuntimeTypeRef]) -> RuntimeTypeRef {
+        let selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
+        let elements = selector.slots.iter().zip(lanes.iter()).map(|(slot, ty)| {
+            crate::typing::overlay::RuntimeTupleElement {
+                label: match slot {
+                    telos_common::selector::SelectorSlot::Label(label) => Some(label.clone().into_boxed_str()),
+                    _ => None,
+                },
+                ty: *ty,
+            }
+        }).collect::<Box<[_]>>();
+        self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements))
+    }
+
+    /// The caller's already-fixed route `G`, read from the callee environment
+    /// a statically bound generic send supplied (INT-G-PRESERVED).
+    fn caller_fixed_generics(
+        &mut self,
+        target: Value,
+        selection: &ArmSelection,
+        selector: Symbol,
+        environment: RuntimeTypeEnvironmentId,
+    ) -> Option<Vec<RuntimeTypeRef>> {
+        if environment == RuntimeTypeEnvironmentId::EMPTY {
+            return None;
+        }
+        let class = match selection {
+            ArmSelection::Receiver => target.class(self),
+            ArmSelection::Surface(class) => *class,
+        };
+        let capture = self.capture_dispatch_world();
+        let candidates = match capture.world().lookup_method(&self.heap, class, selector)? {
+            super::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms.iter().copied().collect::<Option<Vec<_>>>()?,
+            super::dispatch_world::WorldMethodBinding::Direct(method) => vec![method],
+        };
+        crate::primitive::route_reflection::fixed_route_generics_in_environment(self, &candidates, environment)
+    }
+
+    /// Declared Site contract of a proven send against `S`'s route under the
+    /// fixed `G`: per-slot join of every arm's parameter type and the join of
+    /// every arm's result.
+    ///
+    /// The checker bound the send against this route, and the selected arm is
+    /// one of its arms, so the selected `Arm::Result` refines the joined
+    /// result by construction. A slot or result that some arm does not
+    /// publish falls back to the selected arm's lane and to `Any`; neither is
+    /// a fact derived from the selected arm's result.
+    fn surface_route_site(
+        &mut self,
+        selector: Symbol,
+        resolved: &ResolvedTarget,
+        arm_lanes: &[RuntimeTypeRef],
+    ) -> PhResult<(RuntimeTypeRef, RuntimeTypeRef)> {
+        let arity = arm_lanes.len();
+        let mut lanes: Vec<Option<Vec<RuntimeTypeRef>>> = vec![Some(Vec::new()); arity];
+        let mut results: Option<Vec<RuntimeTypeRef>> = Some(Vec::new());
+        for &arm in &resolved.candidates {
+            let (arguments, result) = crate::primitive::route_reflection::instantiate_route_arm_contract(
+                self,
+                &resolved.candidates,
+                arm,
+                &resolved.generics,
+                arity,
+                "interception site",
+            )?;
+            for (lane, declared) in lanes.iter_mut().zip(arguments.iter()) {
+                match (lane.as_mut(), declared) {
+                    (Some(members), Some(declared)) => members.push(*declared),
+                    _ => *lane = None,
+                }
+            }
+            match (results.as_mut(), result) {
+                (Some(members), Some(result)) => members.push(result),
+                _ => results = None,
+            }
+        }
+        let lanes = lanes.into_iter().zip(arm_lanes.iter())
+            .map(|(members, fallback)| members.map_or(*fallback, |members| self.runtime_join(members)))
+            .collect::<Vec<_>>();
+        let pack = self.selector_pack_type(selector, &lanes);
+        let result = match results {
+            Some(members) => self.runtime_join(members),
+            None => self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Any".into())),
+        };
+        Ok((pack, result))
+    }
+
+    /// Union of `members` with duplicates removed; a single member is itself.
+    fn runtime_join(&mut self, mut members: Vec<RuntimeTypeRef>) -> RuntimeTypeRef {
+        let mut unique = Vec::with_capacity(members.len());
+        for member in members.drain(..) {
+            if !unique.contains(&member) {
+                unique.push(member);
+            }
+        }
+        match unique.as_slice() {
+            [single] => *single,
+            _ => self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Union(unique.into_boxed_slice())),
+        }
     }
 
     /// Exact selector of the call key bound to `parameter` in the active
@@ -389,101 +601,56 @@ impl VM {
         )))
     }
 
-    /// Executes the compiler-selected exact ordinary interception handler.
+    /// Live proven send of the handler requirement (PROXY-HANDLER-LIVE).
     ///
-    /// The selected trait witness identity and all conformance slots come from
-    /// `ExecutableInterceptionHandlerSpec`; Site/Arm are added only by stable
-    /// selected-callable parameter identity. The proxy creator's captured
-    /// authority remains the send authority (PROXY-AUTHORITY).
-    fn drive_exact_interception_handler(
-        &mut self,
-        interceptor: Value,
-        invocation: Value,
-        call: &InterceptionCall,
-        spec: &ExecutableInterceptionHandlerSpec,
-        access_class: Option<ClassId>,
-        access_origin: RuntimeAccessOrigin,
-    ) -> VmDriveResult<Value> {
-        if spec.kind == InterceptionHandlerKind::Transformer {
-            return Err(RuntimeError::Internal(
-                "exact Transformer delivery requires compiler-certified Rekey result metadata".into(),
-            )
-            .into());
-        }
-
-        let source_range = telos_common::range::SourceRange::default();
-        let capture = self.capture_dispatch_world_for_send_site(source_range);
-        let ground_bindings = [
-            (spec.site_parameter.clone(), call.site_key),
-            (spec.arm_parameter.clone(), call.arm_key),
-        ];
-        let (conformance_environment, binding, type_environment) =
-            self.materialize_trait_environment_with_ground_bindings_in_world(
-                interceptor,
-                &spec.handler_invocation,
-                &ground_bindings,
-                &capture,
-            )?;
-
-        let selector = self
-            .interner
-            .intern(&spec.handler_invocation.requirement.selector.encode());
-        let layout = self.invocation_layout_for_selector(selector, 1)?;
-        self.stack.push(interceptor);
-        self.stack.push(invocation);
-        let base_frames = self.frames.len();
-
-        self.call_world_binding_with_selector_as_and_environments(
-            &interceptor,
-            &binding,
-            1,
-            selector,
-            Some(layout),
-            source_range,
-            (access_class, access_origin),
-            type_environment,
-            conformance_environment,
-        )?;
-        self.check_native_reentry()?;
-        self.enter_native_reentry();
-        let result = self.run_until(base_frames);
-        self.leave_native_reentry();
-
-        result
-    }
-
-    /// Executes the handler witness that the proxy's creating site proved.
-    ///
-    /// The witness method is the one conformance evidence selected, so no
-    /// lookup runs and a same-named ordinary member of the interceptor is
-    /// never mistaken for the handler. Its callable binds exactly
-    /// `<Site, Arm>`; both are bound to the ground call keys built at capture
-    /// on top of the bindings the evidence already fixed for the impl.
+    /// The proxy retains the conformance application (the compiler-selected
+    /// requirement callable, the impl bindings and the conformance slots its
+    /// creating call proved), never a frozen body. Each delivery resolves that
+    /// callable on the interceptor in the dispatch world current at this send,
+    /// so a legitimate subclass or behavior update is observed. Resolution is
+    /// keyed by the selected callable's identity, never by selector text
+    /// (PROXY-NO-TEXT-FALLBACK). `Site` and `Arm` bind to the ground call keys
+    /// built at capture by binder position of the requirement
+    /// (PROXY-HANDLER-GROUND).
     fn drive_generated_interception_handler(
         &mut self,
         interceptor: Value,
         invocation: Value,
         call: &InterceptionCall,
-        handler: &crate::vm::proxy::GeneratedProxyHandler,
+        handler: &GeneratedProxyHandler,
         access_class: Option<ClassId>,
         access_origin: RuntimeAccessOrigin,
     ) -> VmDriveResult<Value> {
-        // Site and Arm bind by the compiler-projected stable roles of the
-        // selected callable, never by binder position or spelling.
-        let witness = &handler.witness;
-        let site_parameter = &handler.spec.site_parameter;
-        let arm_parameter = &handler.spec.arm_parameter;
+        let crate::chunk::ExecutableTraitSelectionTarget::Callable(callable) = &handler.spec.handler_invocation.selection else {
+            return Err(RuntimeError::Internal("generated proxy handler selection is not a callable".into()).into());
+        };
+        let source_range = telos_common::range::SourceRange::default();
+        let capture = self.capture_dispatch_world_for_send_site(source_range);
+        let binding = self.resolve_conformance_method_in_world(callable, &callable.selector, interceptor, &capture)?;
+        let method = binding.head();
+        let (site_parameter, arm_parameter) = if method == handler.witness.method {
+            (handler.spec.site_parameter.clone(), handler.spec.arm_parameter.clone())
+        } else {
+            // A live override binds its own parameters; the requirement's
+            // Site/Arm roles keep their binder positions.
+            let binder = crate::primitive::route_reflection::method_binder_parameters(self, method)
+                .ok_or_else(|| RuntimeError::Message("live interception handler publishes no generic binder".into()))?;
+            if binder.len() != handler.binder_arity {
+                return Err(RuntimeError::Message("live interception handler does not bind the requirement's Site/Arm".into()).into());
+            }
+            (binder[handler.site_position].clone(), binder[handler.arm_position].clone())
+        };
         let type_environment = self
             .runtime_type_environments
-            .get(witness.type_environment)
+            .get(handler.witness.type_environment)
             .cloned()
-            .ok_or_else(|| RuntimeError::Internal("interception handler witness type environment is unavailable".into()))?
-            .with_binding_checked(site_parameter.clone(), call.site_key)
-            .and_then(|environment| environment.with_binding_checked(arm_parameter.clone(), call.arm_key))
-            .ok_or_else(|| RuntimeError::Internal("interception handler witness already binds Site or Arm differently".into()))?;
+            .ok_or_else(|| RuntimeError::Internal("interception handler evidence type environment is unavailable".into()))?
+            .with_binding_checked(site_parameter, call.site_key)
+            .and_then(|environment| environment.with_binding_checked(arm_parameter, call.arm_key))
+            .ok_or_else(|| RuntimeError::Internal("interception handler evidence already binds Site or Arm differently".into()))?;
         let type_environment = self.runtime_type_environments.intern(type_environment);
 
-        let selector = self.heap.method(witness.method).signature.selector;
+        let selector = self.heap.method(method).signature.selector;
         let layout = self.invocation_layout_for_selector(selector, 1)?;
         self.check_native_reentry()?;
         let receiver_index = self.stack.len();
@@ -493,11 +660,11 @@ impl VM {
         let view = ArgumentView::from_layout(receiver_index, layout, access_class, access_origin);
         self.activate_captured_binding_as_with_environment(
             interceptor,
-            &witness.world_binding(),
+            &binding,
             view,
-            telos_common::range::SourceRange::default(),
+            source_range,
             type_environment,
-            witness.conformance_environment,
+            handler.witness.conformance_environment,
         )?;
         self.enter_native_reentry();
         let result = self.run_until(frames);
@@ -505,22 +672,32 @@ impl VM {
         result
     }
 
-    /// Captures the call and delivers the invocation to
-    /// `interceptor.intercept(around:)`.
+    /// Captures the call and delivers the invocation to the proxy's proven
+    /// handler requirement.
     ///
     /// The handler's `Site` and `Arm` are the ground call keys built at
-    /// capture (INT-REIFIED), so `around` runs under a fully fixed `G` and its
-    /// `Arm::Result` reduces through the key. No erased instantiation is ever
-    /// inferred (INT-NO-ERASURE).
-    pub fn deliver_interception(&mut self, interceptor: Value, request: InterceptionRequest) -> VmDriveResult<Value> {
+    /// capture (INT-REIFIED), so the handler runs under a fully fixed `G` and
+    /// its `Arm::Result` reduces through the key. No erased instantiation is
+    /// ever inferred (INT-NO-ERASURE), and no handler is found by selector
+    /// text.
+    pub fn deliver_interception(
+        &mut self,
+        interceptor: Value,
+        handler: &Arc<GeneratedProxyHandler>,
+        request: InterceptionRequest,
+    ) -> VmDriveResult<Value> {
         let access_class = request.access_class;
         let access_origin = request.access_origin;
-        let exact_handler = request.handler.clone();
         let transform = request.transform.clone();
         let external_contract = request.external_contract.clone();
         let caller_environment = request.caller_environment;
-        if transform.is_some() && !matches!(exact_handler, InterceptionHandler::Generated(_)) {
-            return Err(RuntimeError::Internal("a transforming interception requires the generated exact handler".into()).into());
+        let expected_kind = if transform.is_some() { InterceptionHandlerKind::Transformer } else { InterceptionHandlerKind::Interceptor };
+        if handler.spec.kind != expected_kind {
+            return Err(RuntimeError::Internal(format!(
+                "generated proxy delivers to a {:?} handler where a {expected_kind:?} is required",
+                handler.spec.kind
+            ))
+            .into());
         }
         let roots = self.stack.len();
         self.stack.push(interceptor);
@@ -528,89 +705,52 @@ impl VM {
             let invocation = self.capture_intercepted_call(request)?;
             self.stack.push(invocation);
             let call = self.interception_call(invocation, false)?;
-            if let InterceptionHandler::Projected(spec) = &exact_handler {
-                let value = self.drive_exact_interception_handler(
-                    interceptor,
-                    invocation,
-                    &call,
-                    spec,
-                    access_class,
-                    access_origin,
-                )?;
-                self.stack.push(value);
-                // Exact ordinary Interceptor returns under the retained source
-                // Arm contract. Transformer delivery is rejected above until
-                // independently certified Rekey result metadata is present.
-                self.check_interception_value(value, call.result_type)?;
-                Ok(value)
-            } else if let InterceptionHandler::Generated(handler) = &exact_handler {
-                let expected_kind = if transform.is_some() { InterceptionHandlerKind::Transformer } else { InterceptionHandlerKind::Interceptor };
-                if handler.spec.kind != expected_kind {
-                    return Err(RuntimeError::Internal(format!(
-                        "generated proxy delivers to a {:?} handler where a {expected_kind:?} is required",
-                        handler.spec.kind
-                    ))
-                    .into());
-                }
-                // A transforming handler's result authority is the Rekey of
-                // the actually selected source arm, built before the handler
-                // runs and independently of its declared return type.
-                let expected = match transform.as_deref() {
-                    Some(transform) => self.rekey_selected_arm(transform, &call)?,
-                    None => call.result_type,
-                };
-                let value = self.drive_generated_interception_handler(interceptor, invocation, &call, handler, access_class, access_origin)?;
-                self.stack.push(value);
-                // Ordinary: `Arm::Result`. Transforming: `Rekey<Arm, T>::Result`.
-                self.check_interception_value(value, expected)?;
-                // The transformed caller called the generated surface; its own
-                // mapped result contract is the separate return boundary.
-                if let Some(external) = external_contract.as_ref() {
-                    let caller_result = self.external_caller_result(external, caller_environment)?;
-                    self.check_interception_value(value, caller_result)?;
-                }
-                Ok(value)
-            } else {
-                // Compatibility path for existing native/manual callers.
-                // Generated proxy synthesis must supply an exact descriptor and
-                // must not rely on this arity-based handler rediscovery.
-                let selector = self.interner.intern(INTERCEPT_SELECTOR);
-                let receiver_index = self.stack.len();
-                self.stack.push(interceptor);
-                self.stack.push(invocation);
-                let resolved = self.resolve_interception_target(
-                    interceptor,
-                    selector,
-                    &[invocation],
-                    GenericSupply::Handler {
-                        surface: call.surface,
-                        site: call.site_key,
-                        arm: call.arm_key,
-                    },
-                    access_class,
-                    access_origin,
-                    "interception handler delivery",
-                )?;
-                let value = self.drive_interception_arm(
-                    interceptor,
-                    &resolved,
-                    receiver_index,
-                    selector,
-                    1,
-                    access_class,
-                    access_origin,
-                )?;
-                self.stack.push(value);
-                let expected = resolved
-                    .instantiated
-                    .result_type
-                    .unwrap_or(call.result_type);
-                self.check_interception_value(value, expected)?;
-                Ok(value)
+            // A transforming handler's result authority is the Rekey of
+            // the actually selected source arm, built before the handler
+            // runs and independently of its declared return type.
+            let expected = match transform.as_deref() {
+                Some(transform) => self.rekey_selected_arm(transform, &call)?,
+                None => call.result_type,
+            };
+            let value = self.drive_generated_interception_handler(interceptor, invocation, &call, handler, access_class, access_origin)?;
+            self.stack.push(value);
+            self.trace_value_event("handler_return", &call, value, None);
+            // Ordinary: `Arm::Result`. Transforming: `Rekey<Arm, T>::Result`.
+            self.check_interception_value(value, expected)?;
+            // The transformed caller called the generated surface; its own
+            // mapped result contract is the separate return boundary.
+            if let Some(external) = external_contract.as_ref() {
+                let caller_result = self.external_caller_result(external, caller_environment)?;
+                self.check_interception_value(value, caller_result)?;
             }
+            self.check_checked_site_boundary(&call, value)?;
+            Ok(value)
         })();
         self.stack.truncate(roots);
         result
+    }
+
+    /// INT-CHECKED-SITE-RESULT: the outer boundary of a checked site checks
+    /// the handler's final value against the caller's `Site::Result`. A
+    /// proven site needs no check (INT-PROVEN-SITE-RESULT).
+    fn check_checked_site_boundary(&mut self, call: &InterceptionCall, value: Value) -> Result<(), RuntimeError> {
+        if call.site_mode != InterceptionSiteMode::Checked {
+            self.trace_value_event("deliver", call, value, Some("none"));
+            return Ok(());
+        }
+        match reflected_value_membership(self, value, call.site_result) {
+            ReflectedMembership::Member => {
+                self.trace_value_event("deliver", call, value, Some("site_result"));
+                Ok(())
+            }
+            ReflectedMembership::NotMember => {
+                self.trace_value_event("boundary_reject", call, value, Some("site_result"));
+                Err(RuntimeError::Message("interception boundary rejected: value does not satisfy the checked caller result".into()))
+            }
+            ReflectedMembership::Unavailable => Err(RuntimeError::Message(
+                "interception boundary requires unavailable runtime membership evidence".into(),
+            )),
+        }
     }
 
     /// Builds the result-only `Rekey<Arm, T>` of the actually selected source
@@ -675,7 +815,7 @@ impl VM {
         match object {
             Some(Object::Interception(object)) => match (&object.payload, proceed) {
                 (InterceptionPayload::Invocation { call, .. }, false)
-                | (InterceptionPayload::Proceed { call }, true) => Ok(Arc::clone(call)),
+                | (InterceptionPayload::Proceed { call, .. }, true) => Ok(Arc::clone(call)),
                 _ => Err(RuntimeError::Type { expected, found: receiver.type_name() }),
             },
             _ => Err(RuntimeError::Type { expected, found: receiver.type_name() }),
@@ -683,16 +823,31 @@ impl VM {
     }
 
     /// Creates a repeatable continuation retaining the complete selected-arm contract.
+    ///
+    /// The continuation's declared-arm contract is registered as a persistent
+    /// world dependency (INT-PROCEED-ESCAPABLE, WORLD-PROOF-STABLE). The VM
+    /// registry holds it weakly, so the dependency is released exactly when
+    /// the `Proceed` is collected.
     pub fn capture_proceed(&mut self, invocation: Value) -> Result<Value, RuntimeError> {
         let call = self.interception_call(invocation, false)?;
         let roots = self.stack.len();
         self.stack.push(invocation);
         let result = (|| {
             let class = self.interception_class(telos_native_meta::UniverseKey::Proceed)?;
+            let lease = Arc::new(ContinuationLease {
+                target_class: call.target.class(self),
+                selector: call.selector,
+                type_arguments: call.type_arguments.clone(),
+                arity: call.arguments.len(),
+                result: call.result_type,
+            });
+            let leases = &mut self.interception_state.leases;
+            leases.retain(|lease| lease.strong_count() != 0);
+            leases.push(Arc::downgrade(&lease));
             Ok(Value::obj(self.heap.alloc(Object::Interception(Box::new(InterceptionObject {
                 class,
                 indices: Box::new([call.surface, call.arm_key]),
-                payload: InterceptionPayload::Proceed { call },
+                payload: InterceptionPayload::Proceed { call, lease },
             })))))
         })();
         self.stack.truncate(roots);
@@ -802,6 +957,16 @@ impl VM {
                 target_access_origin,
                 "interception target send",
             )?;
+            // Every activation is a fresh live send with its own token; an
+            // interception it reaches records the token as its parent.
+            let token = ContinuationToken {
+                fiber_seq: self.heap.fiber(self.current).seq,
+                frame_index: u32::try_from(self.frames.len()).unwrap_or(u32::MAX),
+                generation: self.world_version,
+                ordinal: self.interception_state.next(),
+            };
+            let proceed_id = self.trace_proceed_select(&call, token, &resolved, &arguments);
+            self.interception_state.active_continuations.push(token);
             let value = self.drive_interception_arm(
                 target,
                 &resolved,
@@ -810,14 +975,196 @@ impl VM {
                 arguments.len(),
                 target_access_class,
                 target_access_origin,
-            )?;
+            );
+            self.interception_state.active_continuations.pop();
+            let value = value?;
             self.stack.push(value);
+            if let Some(proceed_id) = proceed_id {
+                self.trace_target_return(&call, token, proceed_id, value);
+            }
             // ROUTE-MONOTONE: a fresh, more-specific arm still returns Arm::Result.
             self.check_interception_value(value, call.result_type)?;
             Ok(value)
         })();
         self.stack.truncate(roots);
         result
+    }
+
+    /// Starts recording a schema-3 interception trace, replacing any trace
+    /// already being recorded.
+    pub fn enable_interception_trace(&mut self) {
+        self.interception_state.trace = Some(InterceptionTrace::default());
+    }
+
+    /// Stops recording and returns the recorded trace, if one was enabled.
+    pub fn take_interception_trace(&mut self) -> Option<InterceptionTrace> {
+        self.interception_state.trace.take()
+    }
+
+    /// Interception bookkeeping of this VM.
+    pub fn interception_state(&self) -> &InterceptionRuntimeState {
+        &self.interception_state
+    }
+
+    /// Refuses a method installation that would break a live escaped
+    /// continuation's retained result bound (WORLD-PROOF-STABLE).
+    ///
+    /// A live `Proceed` for `selector` whose target class is `class` or one
+    /// of its subclasses may later select `method`. Its declared result under
+    /// the continuation's fixed `G` must refine the retained `Arm::Result`;
+    /// a method that publishes no result, or does not accept that `G`, is
+    /// refused while such a continuation is alive.
+    pub(crate) fn validate_continuation_dependencies(&mut self, class: ClassId, selector: Symbol, method: ObjRef) -> PhResult<()> {
+        let leases = self.interception_state.leases.iter().filter_map(std::sync::Weak::upgrade).collect::<Vec<_>>();
+        for lease in leases {
+            if lease.selector != selector || !self.class_descends_from(lease.target_class, class) {
+                continue;
+            }
+            let refines = crate::primitive::route_reflection::instantiate_route_arm_contract(
+                self,
+                &[method],
+                method,
+                &lease.type_arguments,
+                lease.arity,
+                "continuation dependency",
+            )
+            .ok()
+            .and_then(|(_, result)| result)
+            .is_some_and(|result| crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result, lease.result));
+            if !refines {
+                return Err(RuntimeError::Message(format!(
+                    "publication of {} would widen the result an escaped Proceed retains",
+                    self.resolve_symbol(selector)
+                ))
+                .into());
+            }
+        }
+        Ok(())
+    }
+
+    fn class_descends_from(&self, mut class: ClassId, ancestor: ClassId) -> bool {
+        loop {
+            if class == ancestor {
+                return true;
+            }
+            match self.heap.class(class).superclass {
+                Some(parent) => class = parent,
+                None => return false,
+            }
+        }
+    }
+
+    fn trace_type(&self, ty: RuntimeTypeRef) -> String {
+        crate::typing::inspect::display(&self.runtime_typing_context, &self.typing_registry, &self.heap, ty)
+    }
+
+    fn trace_generic(&self, generics: &[RuntimeTypeRef]) -> serde_json::Value {
+        if generics.is_empty() {
+            serde_json::Value::Null
+        } else {
+            format!("<{}>", generics.iter().map(|ty| self.trace_type(*ty)).collect::<Vec<_>>().join(", ")).into()
+        }
+    }
+
+    fn trace_arm_id(&self, arm: ObjRef) -> String {
+        let method = self.heap.method(arm);
+        let holder = method.holder.map(|holder| self.heap.class(holder).name.to_string()).unwrap_or_else(|| "?".into());
+        let rank = match method.route.as_deref() {
+            Some(crate::method::MethodRoute::Arm(arm)) => format!("#{}", arm.rank),
+            _ => String::new(),
+        };
+        format!("{holder}.{}{rank}", self.resolve_symbol(method.signature.selector))
+    }
+
+    fn trace_key(&self, selector: Symbol, generics: &[RuntimeTypeRef], lanes: &[RuntimeTypeRef], result: RuntimeTypeRef, arm: Option<ObjRef>) -> serde_json::Value {
+        let mut key = serde_json::json!({
+            "selector": self.resolve_symbol(selector),
+            "generic": self.trace_generic(generics),
+            "arguments": lanes.iter().map(|ty| self.trace_type(*ty)).collect::<Vec<_>>(),
+            "result": self.trace_type(result),
+        });
+        if let Some(arm) = arm {
+            key["arm_id"] = self.trace_arm_id(arm).into();
+        }
+        key
+    }
+
+    fn trace_interception_enter(&mut self, call: &InterceptionCall, site_pack: RuntimeTypeRef, arm_lanes: &[RuntimeTypeRef], receiver: RuntimeTypeRef, actuals: &[RuntimeTypeRef]) {
+        let site_lanes = crate::typing::inspect::children(&self.runtime_typing_context, &self.typing_registry, site_pack)
+            .filter(|lanes| lanes.len() == arm_lanes.len())
+            .unwrap_or_else(|| arm_lanes.to_vec());
+        let site = self.trace_key(call.selector, &call.type_arguments, &site_lanes, call.site_result, None);
+        let arm = self.trace_key(call.selector, &call.type_arguments, arm_lanes, call.result_type, Some(call.arm));
+        let exact = serde_json::json!({
+            "receiver": self.trace_type(receiver),
+            "selector": self.resolve_symbol(call.selector),
+            "generic": self.trace_generic(&call.type_arguments),
+            "arguments": actuals.iter().map(|ty| self.trace_type(*ty)).collect::<Vec<_>>(),
+        });
+        let mut fields = serde_json::Map::new();
+        fields.insert("site".into(), site);
+        // A plain interception's exposed arm is its source arm.
+        fields.insert("exposed_arm".into(), arm.clone());
+        fields.insert("source_arm".into(), arm);
+        fields.insert("exact_call".into(), exact);
+        fields.insert("site_mode".into(), match call.site_mode {
+            InterceptionSiteMode::Proven => "proven",
+            InterceptionSiteMode::Checked => "checked",
+        }.into());
+        if let Some(parent) = call.parent_continuation {
+            fields.insert("parent_continuation_token".into(), token_json(parent));
+        }
+        if let Some(trace) = self.interception_state.trace.as_mut() {
+            trace.push("interception_enter", call.id, fields);
+        }
+    }
+
+    fn trace_value_event(&mut self, kind: &str, call: &InterceptionCall, value: Value, check: Option<&str>) {
+        if self.interception_state.trace.is_none() {
+            return;
+        }
+        let ty = crate::typing::reify::runtime_type_of_value(self, value);
+        let mut fields = serde_json::Map::new();
+        fields.insert("result_type".into(), self.trace_type(ty).into());
+        if let Some(check) = check {
+            fields.insert("check".into(), check.into());
+        }
+        if let Some(trace) = self.interception_state.trace.as_mut() {
+            trace.push(kind, call.id, fields);
+        }
+    }
+
+    fn trace_proceed_select(&mut self, call: &InterceptionCall, token: ContinuationToken, resolved: &ResolvedTarget, arguments: &[Value]) -> Option<String> {
+        self.interception_state.trace.as_ref()?;
+        let result = resolved.instantiated.result_type?;
+        let lanes = resolved.instantiated.argument_types.iter().zip(arguments.iter())
+            .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
+            .collect::<Vec<_>>();
+        let actuals = arguments.iter().map(|argument| crate::typing::reify::runtime_type_of_value(self, *argument)).collect::<Vec<_>>();
+        let target = self.trace_key(call.selector, &resolved.generics, &lanes, result, Some(resolved.arm));
+        let actuals = actuals.iter().map(|ty| self.trace_type(*ty)).collect::<Vec<_>>();
+        let trace = self.interception_state.trace.as_mut()?;
+        let proceed_id = trace.proceed_id(call.id);
+        let mut fields = serde_json::Map::new();
+        fields.insert("proceed_id".into(), proceed_id.clone().into());
+        fields.insert("continuation_token".into(), token_json(token));
+        fields.insert("target_arm".into(), target);
+        fields.insert("arguments".into(), actuals.into());
+        trace.push("proceed_select", call.id, fields);
+        Some(proceed_id)
+    }
+
+    fn trace_target_return(&mut self, call: &InterceptionCall, token: ContinuationToken, proceed_id: String, value: Value) {
+        let ty = crate::typing::reify::runtime_type_of_value(self, value);
+        let result_type = self.trace_type(ty);
+        if let Some(trace) = self.interception_state.trace.as_mut() {
+            let mut fields = serde_json::Map::new();
+            fields.insert("proceed_id".into(), proceed_id.into());
+            fields.insert("continuation_token".into(), token_json(token));
+            fields.insert("result_type".into(), result_type.into());
+            fields.insert("return_to".into(), "handler".into());
+            trace.push("target_return", call.id, fields);
+        }
     }
 
     fn interception_pack_arguments(&mut self, selector: Symbol, pack: Value) -> Result<Vec<Value>, RuntimeError> {
@@ -914,5 +1261,51 @@ mod tests {
         let vm = VM::new_kernel();
         assert!(vm.interception_call(Value::int(1), false).is_err());
         assert!(vm.interception_call(Value::int(1), true).is_err());
+    }
+
+    /// WORLD-PROOF-STABLE: while an escaped continuation's lease is alive, a
+    /// publication on its target class (or an ancestor) whose result does not
+    /// refine the retained bound is refused; once the lease is released the
+    /// same publication is admitted.
+    #[test]
+    fn live_continuation_lease_refuses_unproven_publication_until_released() {
+        use crate::heap::{ContinuationLease, Object};
+        use crate::method::{MethodKind, MethodObject, Signature};
+        use std::sync::Arc;
+
+        let mut vm = VM::new();
+        let module = vm.create_module("main", "continuation_lease");
+        let closure = vm.compile_closure_as(module, "let marker = 0\n", crate::compiler::lib::UnitKind::File).expect("test closure");
+        let target = vm.universe.classes.object_class;
+        let selector = selector(&mut vm, "leased", &[], SignatureKind::Method(0));
+        let other = selector_named(&mut vm, "unrelated");
+        let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new_with_arity(selector, SignatureKind::Method(0), 0, None),
+            MethodKind::Closure(closure),
+        ))));
+        let result = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, target);
+        let lease = Arc::new(ContinuationLease { target_class: target, selector, type_arguments: Box::new([]), arity: 0, result });
+        vm.interception_state.leases.push(Arc::downgrade(&lease));
+        assert_eq!(vm.interception_state().live_continuation_dependencies(), 1);
+
+        assert!(
+            vm.validate_continuation_dependencies(target, selector, method).is_err(),
+            "a method without a refining declared result must be refused while the lease is alive"
+        );
+        assert!(
+            vm.validate_continuation_dependencies(target, other, method).is_ok(),
+            "an unrelated selector is not constrained by the lease"
+        );
+
+        drop(lease);
+        assert_eq!(vm.interception_state().live_continuation_dependencies(), 0);
+        assert!(
+            vm.validate_continuation_dependencies(target, selector, method).is_ok(),
+            "a released lease no longer constrains publication"
+        );
+    }
+
+    fn selector_named(vm: &mut VM, name: &str) -> crate::interner::Symbol {
+        selector(vm, name, &[], SignatureKind::Method(0))
     }
 }

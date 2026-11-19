@@ -14,7 +14,7 @@
 use std::sync::Arc;
 
 use super::VM;
-use super::interception::{GenericSupply, InterceptionHandler, InterceptionRequest};
+use super::interception::{GenericSupply, InterceptionRequest};
 use crate::chunk::ExecutableInterceptionHandlerSpec;
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{ClassId, InstanceObject, ObjRef, Object};
@@ -72,20 +72,29 @@ pub struct ProxyTypeKey {
     shape: Box<[(Symbol, ObjRef)]>,
 }
 
-/// Exact handler of one generated proxy type.
+/// Retained handler evidence of one generated proxy type
+/// (PROXY-HANDLER-REQUIREMENT).
 ///
-/// Generated proxies never resolve their handler by lookup. The compiler
-/// projected the exact handler invocation at the creating send (handler kind,
-/// selected callable and its stable `Site`/`Arm` roles); the creating call's
-/// conformance evidence materialized the same selection as `witness`, with
-/// the impl bindings of that call. Synthesis checks that both name one
-/// method and that the witness binds exactly the projected roles.
+/// The compiler projected the exact handler invocation at the creating send
+/// (handler kind, selected requirement callable and its stable `Site`/`Arm`
+/// roles); the creating call's conformance evidence materialized the same
+/// selection as `witness`, with the impl bindings of that call. Synthesis
+/// checks that both name one method and that the witness binds exactly the
+/// projected roles. Delivery never activates the witness method as a frozen
+/// body: it resolves the selected callable live on every send and keeps only
+/// the witness's impl bindings and conformance slots.
 #[derive(Debug, Clone)]
 pub struct GeneratedProxyHandler {
     /// Compiler-projected exact handler invocation with stable roles.
     pub spec: Arc<ExecutableInterceptionHandlerSpec>,
     /// The selected witness as materialized by the creating call.
     pub witness: RuntimeConformanceSlot,
+    /// Arity of the requirement's generic binder.
+    pub binder_arity: usize,
+    /// Binder position of the `Site` role.
+    pub site_position: usize,
+    /// Binder position of the `Arm` role.
+    pub arm_position: usize,
 }
 
 /// Canonical result-only `Rekey` law of `MapResults<F>`, read from the
@@ -203,18 +212,16 @@ impl VM {
         let witness = self.proxy_creator_handler_witness(&selector).ok_or_else(|| {
             RuntimeError::Internal(format!("generated proxy creation has no conformance witness for `{selector}`"))
         })?;
-        let mut binder = crate::primitive::route_reflection::method_binder_parameters(self, witness.method)
+        let binder = crate::primitive::route_reflection::method_binder_parameters(self, witness.method)
             .ok_or_else(|| RuntimeError::Internal("generated proxy handler witness publishes no generic binder".into()))?;
-        let mut roles = vec![spec.site_parameter.clone(), spec.arm_parameter.clone()];
-        binder.sort();
-        roles.sort();
-        if binder != roles {
+        let position = |role: &StableTypeParameterRef| binder.iter().position(|parameter| parameter == role);
+        let (Some(site_position), Some(arm_position), 2) = (position(&spec.site_parameter), position(&spec.arm_parameter), binder.len()) else {
             return Err(RuntimeError::Internal(
                 "generated proxy handler witness does not bind the compiler-projected Site/Arm roles".into(),
             )
             .into());
-        }
-        Ok(Arc::new(GeneratedProxyHandler { spec, witness }))
+        };
+        Ok(Arc::new(GeneratedProxyHandler { spec, witness, binder_arity: binder.len(), site_position, arm_position }))
     }
 
     /// The canonical result-only `Rekey` law, read from the compiled
@@ -429,8 +436,8 @@ impl VM {
     /// for a structural surface, which has no runtime type form, the target's
     /// exact runtime type stands in, since the creating site proved the target
     /// satisfies `S`. `handler` is the witness the creating site proved for the
-    /// interceptor; without one the stubs resolve the handler by lookup. The
-    /// creator's authority is captured in every stub (PROXY-AUTHORITY).
+    /// interceptor; an intercepting or transforming proxy without one fails closed.
+    /// The creator's authority is captured in every stub (PROXY-AUTHORITY).
     pub(crate) fn synthesize_proxy(
         &mut self,
         target: Value,
@@ -581,6 +588,7 @@ impl VM {
                 };
                 self.deliver_interception(
                     interceptor,
+                    handler,
                     InterceptionRequest {
                         target,
                         selector,
@@ -590,7 +598,6 @@ impl VM {
                         source_site_contract,
                         external_contract,
                         caller_environment,
-                        handler: InterceptionHandler::Generated(Arc::clone(handler)),
                         transform: transform.clone(),
                         access_class: spec.access_class,
                         access_origin: spec.access_origin,
