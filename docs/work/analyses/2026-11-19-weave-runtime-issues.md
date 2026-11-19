@@ -1,7 +1,7 @@
 # Weave runtime: open issues after consolidation, 2026-11-19
 
 Branch `next`, worktree `/Users/altunhasanli/telos-lang/.worktrees/next`. Everything below is committed on local `next`. Nothing has been pushed.
-The earlier handoff, [2026-11-19-weave-transforming-proxies-handoff.md](2026-11-19-weave-transforming-proxies-handoff.md), has the per-change detail for the semantic and lowering work. Its line "Nothing is committed" is now out of date.
+The earlier handoff, [2026-11-19-weave-transforming-proxies-handoff.md](2026-11-19-weave-transforming-proxies-handoff.md), has the per-change detail for the semantic and lowering work. Two things in it are now out of date: its line "Nothing is committed", and its change 3 (the `reduce_mapped_rekey_result` Rekey law), which was deleted by the XFORM fusion.
 
 Cargo rules: `-j 2`, `RUST_TEST_THREADS=2`, `RUSTFLAGS=''`, and no `cargo fmt`. The scripts are not executable, so run them as `bash scripts/test.sh …`.
 
@@ -13,14 +13,20 @@ Cargo rules: `-j 2`, `RUST_TEST_THREADS=2`, `RUSTFLAGS=''`, and no `cargo fmt`. 
 | `777c36ad2` | Runtime fixes for weave (catch semantics, checked-entry argument checks, nested-raise ownership, `argumentTypes` / `decode<B>()`, structural ADT-case `==` / `hash`, module identity equality), plus in-flight checker, metadata and compiler-artifact work from earlier sessions. Committed as found. |
 | `45885794e` | Weave package fixes, Universe tweaks (`size` instead of `count`), `packages/proto` edits, and a refreshed `artifacts/universe.telosc`. |
 | `2c05b8d77` | Merge of `fix/checked-dispatch-return-boundary` (`a29ca86ab`: weave probes, scripts, typed-interception plan, checked-dispatch handoff). The conflicts were all in weave and were resolved to `next`'s side. |
-| `1bd6efbe8` | **History-only** merge (`-s ours`) of `worktree-agent-a9fe8925ca79a7e06` (`cd73abc06`, `0af9d355f`). None of its content is applied. See "Unported agent work". |
+| `1bd6efbe8` | History-only merge (`-s ours`) of `worktree-agent-a9fe8925ca79a7e06`. Its content was ported afterwards by the next three commits. |
+| `0d2efb6ef` | Port of `cd73abc06`: live per-send handler conformance (PROXY-HANDLER-LIVE), carried on `ExecutableProxyCreationHandler::Exact` and persisted in the schema-11 portable record. |
+| `9548137d8` | Port of `0af9d355f`, fused with `next`: the ratified uniform transformer design (XFORM). See "Transformer design fusion". |
+| `2c102b83a` | Weave transformers and `Weaver.transforming` moved to `TransformSend<S, Same, FR>`; the `transform_send` probe now passes. |
+| merge of `origin/next` | Remote doc-only commits `2b8d20679` and `3944a14de` (typed attribute model specs). Local `next` now contains all of `origin/next`. |
 
 ## Gate status
 
 | Gate | Result |
 |---|---|
-| `archon check` on weave | `no errors` (also rechecked after the merges, at `1bd6efbe8`) |
-| `archon test` on weave | 44 passed, 43 failed, 0 crashes (before the merges) |
+| `archon check` on weave | `no errors` at `2c102b83a` (after the XFORM migration) |
+| `archon test` on weave | 44 passed, 43 failed, 0 crashes at `2c102b83a`, the same count and failure mix as before the ports |
+| `cargo test -p telos-core --test core typed_interception` | 30 passed, 0 failed, 2 ignored at `9548137d8` |
+| `telos-native-surface-gen --check` | current (497 primitive declarations) |
 | `scripts/test.sh core --no-fail-fast` | **RED**: `--lib` has 433 passed / 13 failed; `--test core` has 719 / 434 (26 ignored); `--test language-corpus` has 16 / 59. The other targets pass. |
 | Clean-HEAD control for the core gate | **Not run.** First the disk was full (1.9 GiB free). After space was freed, the run was stopped mid-build to wrap up. Until a control runs, no core failure is attributed to these commits. |
 | `scripts/test.sh workspace`, benches, `archon run --example service_stack` | Not run |
@@ -48,9 +54,9 @@ To run the control, check out the parent of `39774045b` (`318447105`) in a tempo
 ## Weave runtime failures (43)
 
 - **Regression from the ADT-case hash (fix first):** 7 × `<data TypeConstructor> does not understand 'hash'` (dispatch, multimethod, memo). The structural AdtCase hash sends `hash` to every component. Either fall back to identity for components that don't understand `hash`, or find out why `TypeDescriptor.hash = structuralHash` isn't the method selected.
-- 6 × `Proxy.transforming could not ground its result transform at this call site` (`vm/proxy.rs`).
+- 6 × `Proxy.transforming could not ground its result transform at this call site` (`vm/proxy.rs`, `synthesize_proxy`). All six transformer cases fail here. They go through the generic `Weaver.transforming<F, X>`, so `FR` reaches creation as a `RuntimeTypeRecipe::Template`, and grounding it in the creator frame's type environment fails. That environment apparently doesn't bind `F`. Direct, non-generic creation works (the `typed_interception` transforming tests).
 - 6 × `<class SurfaceCompat> does not understand 'admits(_,_,_)'`. The call is `admits(arm, required, viewer: viewer)`, so the selector should be `admits(_,_,viewer)`. Check how that call site's selector is lowered.
-- 2 × `generated proxy creation has no conformance witness for intercept(around)`. The unported agent work below targets this.
+- 2 × `generated proxy creation has no conformance witness for intercept(around)` (laws and stress: stacked `Weaver.with` layers). This is the `Forwarded` handler path (`proxy_creator_handler_witness` finds no witness in the creator's conformance environment). The live-conformance port does not change it: `Forwarded` handlers carry an empty live spec.
 - Rewrite case: `type-test target has no ground runtime witness in this frame`. It gets past `SelectorPattern.from(_)` now.
 - Implicit-self `iter` inside a native-class body misses: `MutMap.entries/keys/values`, and `LatencyStats … does not understand 'iter'`.
 - `0 does not understand 'compare(_)'` (memo ttl).
@@ -72,24 +78,26 @@ To run the control, check out the parent of `39774045b` (`318447105`) in a tempo
 - In `Lru`, a `match` with `Option::None => return ()` gives `callable pattern variant candidate is duplicated` at publication.
 - An exact `SelectorPattern` encodes as exact-selector text, so `SelectorPattern::try_decode_pattern` can't decode it back. That's fine while these patterns stay runtime-only, but it must be handled before one is written into an artifact.
 
-## Unported agent work
+## Transformer design fusion
 
-`worktree-agent-a9fe8925ca79a7e06` came from the same base, `318447105`. It holds:
+The agent branch implemented the ratified `transformers.md`. `next` had a `Rekey` bridge that the spec forbids (XFORM-NO-REKEY), so the agent's design wins on the API. `next`'s proxy-creation machinery wins on runtime plumbing. What each side contributed:
 
-- `cd73abc06` `fix(core): resolve the proxy handler conformance live per send`
-- `0af9d355f`: uncommitted work from that worktree, saved as found and not built.
+| Area | Taken from | Notes |
+|---|---|---|
+| Universe API: `Proxy.transforming<S, T, FA, FR, X>(of:via:)`, `TransformSend<S, FA, FR>`, `Transformation`, `MappedArmOf`, `TransformedSurface`, `Invocation.forward(to:with:)`, `Proxy.mappedResult` | agent | `Rekey` and `rekeyedResult` removed |
+| Exposed-arm call keys, handler result checked against `FR<ExposedArm::Source::Result>`, `Transformation` capability, non-identity `FA` fails closed | agent | debug `eprintln!` removed |
+| Executable creation handlers (`Exact` invocation slots, `Forwarded` evidence from generic wrappers), `FR` as `Closed`/`Template` recipe grounded in the creator environment, stacked-proxy arm selection, `truncate_native_roots` | `next` | `argument_map_identity` added to the executable and the portable spec |
+| Exposed-arm monotonicity check | fused | `relation::subtype` with the `inspect` fallback. The agent's `inspect`-only version failed both of its transforming tests. |
+| Checker grounding of `C::Surface::MapResults<F>` receivers | both | `next`'s `ground_surface_operator_receiver` first, then the agent's `ground_mapped_surface_receiver` |
+| TMAP-IDENTITY and behavioral-surface grounding inside surface-operator normalization | agent | `telos-semantic/src/types/projection.rs` |
+| Checker `Rekey` witness law (`reduce_mapped_rekey_result`) | deleted | Required and candidate returns are both `ExposedArm::Result` |
+| Creation-evidence test | fused | Base fail-closed form (raw synthesis, no creating send), plus a new positive test for forwarded evidence through a generic wrapper. The agent's version had asserted that this forwarding fails. |
 
-It reworks the API to `Proxy.transforming<S, T, FA: Type -> Type, FR: Type -> Type, X>(of:via:) -> TransformedSurface<S, FA, FR>`, with an argument map, TMAP-IDENTITY, and live per-send handler conformance. `next` and weave keep `transforming<T, F, X>(target:via:)` with `RuntimeTypeRecipe` templates.
+Open follow-ups from the fusion:
 
-The two designs conflict in these files:
-
-- `modules/semantic_lowering.rs`
-- `vm/proxy.rs`
-- `vm/interception.rs`
-- `primitive/proxy.rs`
-- `checker/context.rs` (two different surface-grounding helpers)
-
-Porting it means choosing one design. Its live-conformance part likely addresses the `intercept(around)` witness failures. The commits stay reachable from `next` through `1bd6efbe8^2`.
+- `Forwarded` handlers carry no live spec. Live per-send conformance applies only to exact creation sites.
+- `ExecutableInterceptionHandlerSpec` (`chunk.rs`) still carries `live` from the cherry-pick. Check whether anything still reads that transport type.
+- Spec gap: ratified `transformers.md` says creation "proves the exact TransformSend application" but doesn't say whether a `where`-clause witness forwarded from an exact outer site counts. This fusion treats it as proof. Ratify or reject that explicitly.
 
 ## Cleanup done
 
@@ -99,4 +107,5 @@ Porting it means choosing one design. Its live-conformance part likely addresses
   - one detached kilo pool worktree at `main`
   - this session's control checkout
 - Deleted the local branches `fix/checked-dispatch-return-boundary` and `worktree-agent-a9fe8925ca79a7e06`. Both are fully contained in `next`.
-- Kept: the primary checkout `/Users/altunhasanli/telos-lang/telos` on `main`, and all remote branches. `origin/next` is behind local `next`. `origin/tmp/full-validation-20261119` exists only on the remote.
+- Kept: the primary checkout `/Users/altunhasanli/telos-lang/telos` on `main`, and all remote branches. Local `next` contains all of `origin/next` and is ahead of it (nothing pushed). `origin/tmp/full-validation-20261119` exists only on the remote.
+- The core-gate figures above predate the XFORM fusion. Re-run `scripts/test.sh core` together with the clean-HEAD control.
