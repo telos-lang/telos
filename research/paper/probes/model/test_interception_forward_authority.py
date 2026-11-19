@@ -9,6 +9,7 @@ from .interception_forward_authority import (
     can_proceed,
     forward_authority,
     proceed_authority,
+    unsafe_forward_authority_using_any_target_grant,
 )
 
 
@@ -75,6 +76,17 @@ class ExplicitForwardAuthorityTests(unittest.TestCase):
                     for grant in forward_authority(target, grants)
                 )
             )
+
+    def test_target_only_mutant_leaks_hidden_creator_authority(self):
+        grants = (self.hidden,)
+        self.assertEqual(
+            unsafe_forward_authority_using_any_target_grant(
+                "hidden",
+                grants,
+            ),
+            (self.hidden,),
+        )
+        self.assertEqual(forward_authority("hidden", grants), ())
 
 
 if __name__ == "__main__":
