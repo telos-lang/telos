@@ -1,0 +1,2 @@
+expose .harness_compat_test
+expose .structured_before_render_test

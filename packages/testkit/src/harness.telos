@@ -1,3 +1,10 @@
+from .assertion import AssertionRaised
+from .failure import AssertionFailure, FailureDetail, TestFailure
+from .identity import TestId, TestLane
+from .legacy import LegacyRenderer
+from .origin import FailureOrigin
+from .outcome import PassedTest, SkippedTest, TestOutcome
+from .phase import ErrorType
 from .suite import Suite
 
 /// Runs explicitly registered suites and reports each case to `archon test`.
@@ -32,30 +39,51 @@ class Harness {
     }
   }
 
-  private runCase(_ suite: Suite, _ index: Int) -> Unit {
+  /// Evaluates a single case into a structured `TestOutcome` before rendering.
+  evaluateCase(_ suite: Suite, _ index: Int) -> TestOutcome {
     let name = suite.nameAt(index)
+    let testId = TestId(lane: TestLane::Runtime, namespace: "", path: [suite.name, name])
     let skipReason = suite.skipReasonAt(index)
     if skipReason != "" {
-      self.report("skip", suite, name, skipReason)
-      return
+      return TestOutcome::Skipped(SkippedTest(test: testId, reason: skipReason))
     }
-    let mut failure = ""
-    let mut failed = false
+    let mut outcome: TestOutcome = TestOutcome::Passed(PassedTest(test: testId))
     try {
       suite.bodyAt(index).call()
     } catch error {
-      failed = true
-      failure = error.message
+      outcome = self.classifyError(testId, error)
     }
-    if failed {
-      self.report("fail", suite, name, failure)
-    } else {
-      self.report("pass", suite, name, "")
-    }
+    outcome
   }
 
-  private report(_ kind: String, _ suite: Suite, _ name: String, _ message: String) -> Unit {
-    System.print("##archon-test\t" + kind + "\t" + suite.name + "\t" + name + "\t" + message)
+  private classifyError(_ testId: TestId, _ error: Error) -> TestOutcome {
+    if error is AssertionRaised {
+      let origin = FailureOrigin::Assertion(testId, error.site)
+      let failure = AssertionFailure(
+        origin: origin,
+        relation: error.relation,
+        actual: error.actual,
+        expected: error.expected,
+        message: error.detailMessage,
+      )
+      return TestOutcome::Failed(TestFailure(
+        origin: origin,
+        detail: FailureDetail::Assertion(failure),
+        message: Option::Some(error.message),
+      ))
+    }
+    let errorType = ErrorType(qualifiedName: error.class.name)
+    let origin = FailureOrigin::Raised(testId, errorType, Option::None)
+    TestOutcome::Failed(TestFailure(
+      origin: origin,
+      detail: FailureDetail::Raised(errorType, error.message),
+      message: Option::Some(error.message),
+    ))
+  }
+
+  private runCase(_ suite: Suite, _ index: Int) -> Unit {
+    let outcome = self.evaluateCase(suite, index)
+    System.print(LegacyRenderer.render(outcome))
   }
 }
 

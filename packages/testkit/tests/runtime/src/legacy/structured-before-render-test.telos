@@ -1,0 +1,78 @@
+from testkit import (
+  AssertionRaised,
+  AssertionRelation,
+  FailureDetail,
+  FailureOrigin,
+  Harness,
+  LegacyRenderer,
+  SourceIdentity,
+  Suite,
+  TestId,
+  TestLane,
+  TestOutcome,
+  TestValue,
+)
+from testkit_tests.support.check import Check
+
+let suite = Suite("legacy.structured_before_render")
+
+suite.case("structured AssertionRaised outcome is built before legacy rendering") {
+  let inner = Suite("s")
+  let site = SourceIdentity(package: "pkg", path: "tests/a.telos", site: "assert:42")
+  inner.case("c") {
+    throw AssertionRaised(
+      site: site,
+      relation: AssertionRelation::Equal,
+      actual: TestValue(rendered: "1", typeName: "Int"),
+      expected: TestValue(rendered: "2", typeName: "Int"),
+      message: Option::Some("expected 2"),
+    )
+  }
+
+  let h = Harness()
+  let outcome = h.evaluateCase(inner, 0)
+
+  let expectedTest = TestId(lane: TestLane::Runtime, namespace: "", path: ["s", "c"])
+  let expectedOrigin = FailureOrigin::Assertion(expectedTest, site)
+
+  match outcome {
+    TestOutcome::Failed(failure) => {
+      Check.require(failure.origin.sameOrigin(expectedOrigin), "expected Assertion origin")
+      match failure.detail {
+        FailureDetail::Assertion(a) => {
+          Check.require(not (a.actual.rendered != "1"), "expected actual rendered")
+          Check.require(not (a.expected.rendered != "2"), "expected expected rendered")
+        }
+        _ => Check.require(false, "expected FailureDetail::Assertion")
+      }
+    }
+    _ => Check.require(false, "expected TestOutcome::Failed")
+  }
+
+  let rendered = LegacyRenderer.render(outcome)
+  Check.require(not (rendered != "##archon-test\tfail\ts\tc\texpected 2"), "unexpected rendered line: " + rendered)
+}
+
+suite.case("plain Error produces Raised origin with ErrorType and None site") {
+  let inner = Suite("s")
+  inner.case("plain") {
+    throw Error("plain failure")
+  }
+
+  let h = Harness()
+  let outcome = h.evaluateCase(inner, 0)
+  match outcome {
+    TestOutcome::Failed(failure) => {
+      match failure.detail {
+        FailureDetail::Raised(errType, msg) => {
+          Check.require(not (errType.qualifiedName != "Error"), "expected ErrorType(Error), got " + errType.qualifiedName)
+          Check.require(not (msg != "plain failure"), "expected message")
+        }
+        _ => Check.require(false, "expected FailureDetail::Raised")
+      }
+    }
+    _ => Check.require(false, "expected TestOutcome::Failed")
+  }
+}
+
+export suite
