@@ -4,9 +4,9 @@
   Status: AUTHORED_NOT_RUN / UNCHECKED.
 
   Proceed is allowed to use the creator grant retained for the hidden target.
-  Explicit forward(to:) instead filters authority for the explicitly named
-  target.  Therefore a hidden-target creator grant cannot authorize forwarding
-  to a distinct explicit target.
+  Explicit forward(to:) instead requires an ExplicitTargetGrant for the
+  explicitly named target. Hidden-target creator authority is never promoted
+  into explicit forwarding authority, even when target identities coincide.
 *)
 
 From Coq Require Import List Arith Bool.
