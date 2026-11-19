@@ -89,3 +89,16 @@ For typed-interception production claims that bundle multiple semantic obligatio
 A parent may be reported `CHECKED_IMPLEMENTATION` only when every required child is itself supported by production evidence at the same or explicitly compatible revision. Partial success must be reported at child granularity and the parent remains `INCONCLUSIVE`, `BLOCKED`, or `FAILED` as appropriate.
 
 Model or proof evidence for one child does not substitute for production evidence for another child.
+
+
+## Multi-phase experiment acquisition
+
+Preregistered typed-interception scenarios that span multiple world states, publications, authority changes, artifact phases, or invocations use three distinct artifacts:
+
+1. the **experiment plan** records what will be attempted and which observations are required/forbidden before execution;
+2. the generic **run record** records the concrete execution environment, revision, command, timestamps, selected tests and raw artifact paths;
+3. the **experiment result** adjudicates every planned step and observation against preserved evidence.
+
+The result must bind the exact plan bytes and exact run-record bytes by SHA-256. A result classified `PASS` is admissible only when every planned step is `PASS`, every required observation is observed, every forbidden observation is absent, and each adjudication carries at least one evidence reference. Plan text, expected values, or a successful command exit are not substitutes for observed result evidence.
+
+Use `evidence/typed-interception-experiment-result-template.json` and `evidence/validate_typed_interception_experiment_result.py`. A validated result record still requires reviewer interpretation before any production claim is promoted.
