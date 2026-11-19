@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "template_only": true,
   "paper": "typed-interception",
   "revision": "",
@@ -14,20 +14,22 @@
         "arguments": [],
         "result": ""
       },
-      "arm": {
+      "site_mode": "proven",
+      "exposed_arm": {
         "arm_id": "",
         "selector": "",
         "generic": null,
         "arguments": [],
         "result": ""
       },
-      "entry_target_arm": {
+      "source_arm": {
         "arm_id": "",
         "selector": "",
         "generic": null,
         "arguments": [],
         "result": ""
       },
+      "transform": null,
       "exact_call": {
         "receiver": "",
         "selector": "",
@@ -38,12 +40,8 @@
       "parent_proceed_id": null,
       "target_final": false,
       "expected_proceed_count": 0,
-      "handler_mode": "ordinary",
-      "handler_result_bound": "",
       "caller_result_bounds": [],
-      "caller_result_type": "",
-      "caller_representation_claim": "safe",
-      "rekey_arm": null
+      "caller_representation_claim": "safe"
     }
   },
   "review": {
