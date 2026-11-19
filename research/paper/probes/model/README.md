@@ -53,7 +53,11 @@ The current paper-side extension layer includes several intentionally narrow mod
 - `interception_generators.py` — deterministic nonidentity-FA transformed-route families used to check exposed-first selection, retained provenance and declaration-order independence.
 - `interception_generic_families.py` — symbolic generic arm families with one fixed binder environment `G`; mapping and instantiation commute structurally and a deliberate mapped-side reinference mutant is observable.
 - `interception_forward_authority.py` — explicit-forward confused-deputy model separating hidden creator authority from explicit-target grants.
+- `interception_lower_arguments.py` — typed `LowerArguments<FA>` pack traversal preserving order, labels, rest topology, assigned RHS lane and source slot types without requiring a value-level inverse law.
+- `interception_evidence_roles.py` — authority-role separation for proven/checked sites, declared/selected arms and mapped provenance.
 - `interception_live_proceed.py` — escaped Proceed retention, fresh-world invocation, dependency-protected publication and explicit release.
 - `test_interception_mapped_admission_negatives.py` — negative transformed-surface formation corpus: missing FA/FR rows, unknown mapped types, result-monotonicity breakage, domain collapse, and guarded nonidentity-FA routes.
 
 These modules are research correspondence controls. They do not establish production behavior, and the symbolic generic/authority Coq extensions remain separately gated.
+
+The standalone generic-family, forward-authority, LowerArguments and evidence-role controls were checked in `../evidence/runs/2026-11-19-p3-extension-model/`: 29/29 tests passed from byte-identical `next` blobs. Dispatch-dependent extension tests remain outside that bounded run.
