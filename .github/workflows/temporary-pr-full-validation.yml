@@ -1,0 +1,83 @@
+name: Temporary full validation
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  RUSTFLAGS: ""
+  RUSTC_WRAPPER: ""
+  TELOS_UNIVERSE_ARTIFACT_STRICT: "1"
+  TELOS_UNIVERSE_SOURCE: "embedded"
+  RUST_TEST_THREADS: "2"
+
+jobs:
+  validate:
+    name: Full Python and Cargo
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Python version
+        run: python3 --version
+
+      - id: model
+        name: Full Python model suite
+        continue-on-error: true
+        working-directory: research/paper/probes
+        run: python3 -I -m unittest discover -s model -t . -p 'test_*.py' -v
+
+      - id: probes
+        name: Full Python probes suite
+        continue-on-error: true
+        run: python3 -I -m unittest discover -s research/paper/probes -t . -p 'test_*.py' -v
+
+      - id: quick
+        name: Typed-interception focused Python check
+        continue-on-error: true
+        run: python3 research/paper/probes/quick_typed_interception_checks.py
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-07-10
+          components: rustc-codegen-cranelift-preview
+
+      - uses: Swatinem/rust-cache@v2
+
+      - id: cargo_build
+        name: Cargo build workspace
+        continue-on-error: true
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          build --workspace --all-targets -j 2
+
+      - id: cargo_test
+        name: Cargo test workspace
+        continue-on-error: true
+        run: >-
+          cargo +nightly-2026-07-10
+          --config 'build.rustc-wrapper=""'
+          test --workspace --all-targets -j 2
+
+      - name: Gate summary
+        env:
+          MODEL: ${{ steps.model.outcome }}
+          PROBES: ${{ steps.probes.outcome }}
+          QUICK: ${{ steps.quick.outcome }}
+          CARGO_BUILD: ${{ steps.cargo_build.outcome }}
+          CARGO_TEST: ${{ steps.cargo_test.outcome }}
+        run: |
+          printf 'model=%s\nprobes=%s\nquick=%s\ncargo_build=%s\ncargo_test=%s\n' \
+            "$MODEL" "$PROBES" "$QUICK" "$CARGO_BUILD" "$CARGO_TEST"
+          test "$MODEL" = success
+          test "$PROBES" = success
+          test "$QUICK" = success
+          test "$CARGO_BUILD" = success
+          test "$CARGO_TEST" = success
