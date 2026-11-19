@@ -18,3 +18,7 @@ python3 research/paper/probes/evidence/validate_typed_interception_experiment_pl
 ```
 
 Validation checks preregistration completeness only. Production promotion still requires raw artifacts and a complete run record at a named revision.
+
+## Acquired result contract
+
+When one of these preregistered scenarios is actually executed, the observation must be recorded with `../typed-interception-experiment-result-template.json` and validated by `../validate_typed_interception_experiment_result.py`. A result is bound to the exact plan bytes and exact generic run-record bytes by SHA-256. `PASS` requires every planned step to pass, every required observation to be present, every forbidden observation to be absent, and evidence references for every adjudication. The result record is therefore not interchangeable with the preregistration plan or the generic run record.
