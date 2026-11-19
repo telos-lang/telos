@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "template_only": true,
+  "paper": "typed-interception",
+  "scenario_kind": "",
+  "claim_ids": [],
+  "repository_revision": "",
+  "plan_path": "",
+  "plan_sha256": "",
+  "run_record_path": "",
+  "run_record_sha256": "",
+  "classification": "INCONCLUSIVE",
+  "steps": [],
+  "required_observations": [],
+  "forbidden_observations": [],
+  "reason": "Template only; no experiment result has been acquired.",
+  "review": {
+    "reviewer": "",
+    "notes": ""
+  }
+}
