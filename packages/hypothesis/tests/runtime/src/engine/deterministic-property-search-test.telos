@@ -55,7 +55,7 @@ match result {
     { throw Error("threshold property unexpectedly passed") }
   PropertyResult::Flaky(_, _, _) =>
     { throw Error("deterministic threshold property became flaky") }
-  PropertyResult::GaveUp(_, _) =>
+  PropertyResult::GaveUp(_, _, _) =>
     { throw Error("search gave up before finding the scripted failure") }
   PropertyResult::Errored(reason, _) =>
     { throw Error("search errored: " + reason) }

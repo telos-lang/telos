@@ -1,4 +1,5 @@
 import .failure as Failures
+from .health import HealthFailure
 import .statistics as StatisticsModule
 import ..choices.example as Examples
 
@@ -27,6 +28,7 @@ data PropertyResult<T> {
   /// The search could not evaluate a usable example within its limits.
   GaveUp(
     _ reason: String,
+    _ health: HealthFailure,
     _ statistics: StatisticsModule.Statistics
   )
 

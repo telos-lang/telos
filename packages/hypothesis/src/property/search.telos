@@ -1,4 +1,5 @@
 import ..core.settings as SettingsModule
+from ..core.health import Deadline, HealthFailure
 from ..core.statistics import Statistics
 from ..core.result import PropertyResult
 from ..core.phase import Phase
@@ -39,6 +40,7 @@ class SearchEngine<T, S>
       factory: factory,
       explicitExamples: noExplicit,
       edgeProviders: noEdge,
+      deadline: Option::None,
     )
   }
 
@@ -48,6 +50,7 @@ class SearchEngine<T, S>
     factory: ChoiceProviderFactory<P>,
     explicitExamples: List<Example>,
     edgeProviders: List<P>,
+    deadline: Option<Deadline>,
   ) -> PropertyResult<T>
       where
         P |= ChoiceProvider
@@ -76,7 +79,11 @@ class SearchEngine<T, S>
       } else {
         "maxShrinkSteps must not be negative"
       }
-      return PropertyResult<T>::GaveUp(reason, statistics)
+      return PropertyResult<T>::GaveUp(
+        reason,
+        HealthFailure::AttemptsExhausted(0, maxAttempts),
+        statistics
+      )
     }
 
     // Phase 1: explicit examples (counters unchanged for attempted/valid/discarded).
@@ -140,6 +147,26 @@ class SearchEngine<T, S>
     // Phase 3: edge examples (counted in attempted/valid/discarded; tagged Phase::Edge).
     let mut edgeIndex = 0
     while edgeIndex < edgeProviders.size and valid < maxExamples {
+      match deadline {
+        Option::Some(d) => {
+          if d.isExpired {
+            let statistics = Statistics(
+              attemptedExamples: attempted,
+              validExamples: valid,
+              discardedExamples: discarded,
+              shrinkEvaluations: 0,
+              acceptedShrinks: 0,
+              verificationReplays: 0
+            )
+            return PropertyResult<T>::GaveUp(
+              "deadline exhausted",
+              HealthFailure::DeadlineExhausted(valid, maxExamples),
+              statistics
+            )
+          }
+        }
+        Option::None => ()
+      }
       if attempted >= maxAttempts {
         let statistics = Statistics(
           attemptedExamples: attempted,
@@ -149,7 +176,11 @@ class SearchEngine<T, S>
           acceptedShrinks: 0,
           verificationReplays: 0
         )
-        return PropertyResult<T>::GaveUp("attempt budget exhausted", statistics)
+        return PropertyResult<T>::GaveUp(
+          "attempt budget exhausted",
+          HealthFailure::AttemptsExhausted(attempted, maxAttempts),
+          statistics
+        )
       }
       attempted += 1
       let edgeData = DrawData<P>(
@@ -177,7 +208,11 @@ class SearchEngine<T, S>
               acceptedShrinks: 0,
               verificationReplays: 0
             )
-            return PropertyResult<T>::GaveUp("discard budget exceeded", statistics)
+            return PropertyResult<T>::GaveUp(
+              "discard budget exceeded",
+              HealthFailure::TooManyDiscards(discarded, maxDiscards),
+              statistics
+            )
           }
         }
         ExampleStatus::Falsified(value, failure, example) => {
@@ -220,6 +255,26 @@ class SearchEngine<T, S>
     // Phase 4: fresh generation.
     let mut exampleIndex = 0
     while valid < maxExamples {
+      match deadline {
+        Option::Some(d) => {
+          if d.isExpired {
+            let statistics = Statistics(
+              attemptedExamples: attempted,
+              validExamples: valid,
+              discardedExamples: discarded,
+              shrinkEvaluations: 0,
+              acceptedShrinks: 0,
+              verificationReplays: 0
+            )
+            return PropertyResult<T>::GaveUp(
+              "deadline exhausted",
+              HealthFailure::DeadlineExhausted(valid, maxExamples),
+              statistics
+            )
+          }
+        }
+        Option::None => ()
+      }
       if attempted >= maxAttempts {
         let statistics = Statistics(
           attemptedExamples: attempted,
@@ -229,7 +284,11 @@ class SearchEngine<T, S>
           acceptedShrinks: 0,
           verificationReplays: 0
         )
-        return PropertyResult<T>::GaveUp("attempt budget exhausted", statistics)
+        return PropertyResult<T>::GaveUp(
+          "attempt budget exhausted",
+          HealthFailure::AttemptsExhausted(attempted, maxAttempts),
+          statistics
+        )
       }
 
       attempted += 1
@@ -261,7 +320,11 @@ class SearchEngine<T, S>
               acceptedShrinks: 0,
               verificationReplays: 0
             )
-            return PropertyResult<T>::GaveUp("discard budget exceeded", statistics)
+            return PropertyResult<T>::GaveUp(
+              "discard budget exceeded",
+              HealthFailure::TooManyDiscards(discarded, maxDiscards),
+              statistics
+            )
           }
         }
 

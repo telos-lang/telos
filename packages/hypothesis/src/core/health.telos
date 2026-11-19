@@ -1,0 +1,31 @@
+from universe.time.clock import Clock, Instant
+from universe.time.duration import Duration
+
+/// Structured reason a property search could not satisfy its example target.
+data HealthFailure {
+  TooManyDiscards(_ discarded: Int, _ limit: Int),
+  AttemptsExhausted(_ attempted: Int, _ limit: Int),
+  GenerationErrors(_ count: Int),
+  SizeGrowth(_ observed: Int, _ limit: Int),
+  NoBaseBranch(_ strategy: String),
+  PersistedIncompatible(_ count: Int),
+  DeadlineExhausted(_ validSoFar: Int, _ required: Int),
+  SparseFilter(_ discarded: Int, _ attempted: Int, _ hint: String),
+}
+
+/// Monotonic deadline hook using an injectable `Clock`.
+class Deadline {
+  _clock: Clock
+  _limit: Instant
+
+  init Self(clock: Clock, budget: Duration) {
+    _clock = clock
+    _limit = clock.now.plus(budget)
+  }
+
+  isExpired -> Bool {
+    _clock.now > _limit
+  }
+}
+
+export (HealthFailure, Deadline)
