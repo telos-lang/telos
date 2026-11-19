@@ -101,7 +101,10 @@ fn variant_id(vm: &VM, owner: &DeclarationId, name: &str, arity: usize) -> Resul
     {
         return Ok(variant);
     }
-    Err(RuntimeError::Internal(format!("canonical Universe variant {}::{name} is not registered", owner.name)))
+    Err(RuntimeError::Internal(format!(
+        "canonical Universe variant {}::{name} is not registered",
+        owner.name
+    )))
 }
 
 pub(crate) fn construct_variant(vm: &mut VM, owner: &DeclarationId, name: &str, payload: Vec<Value>) -> Result<Value, RuntimeError> {
@@ -231,45 +234,45 @@ fn dispatch_route_for_method(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
     let route_owner = routes_declaration("DispatchRoute");
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
-      if let Some(rest) = signature.rest {
-        let shape_owner = routes_declaration("ParameterShape");
-        let lane_owner = routes_declaration("LaneTail");
-        let (positional_open, labeled_open) = match rest.mode() {
-            crate::method::RestMode::Positional { .. } => (true, false),
-            crate::method::RestMode::Labeled { .. } => (false, true),
-            crate::method::RestMode::Split { .. } | crate::method::RestMode::Complete { .. } => (true, true),
-        };
-        let positional_tail = construct_variant(vm, &lane_owner, if positional_open { "Open" } else { "Closed" }, Vec::new())?;
-        vm.stack.push(positional_tail);
-        let labeled_tail = construct_variant(vm, &lane_owner, if labeled_open { "Open" } else { "Closed" }, Vec::new())?;
-        vm.stack.push(labeled_tail);
-        let labels = rest.fixed_labels().iter().copied().map(Value::symbol).collect::<Vec<_>>();
-        let labels = positional_pack(vm, labels)?;
-        vm.stack.push(labels);
-        let shape = vm.construct_registered_data_named(
-            &shape_owner,
-            [
-                ("positionalCount", Value::int(i64::from(rest.fixed_positionals()))),
-                ("positionalTail", positional_tail),
-                ("labels", labels),
-                ("labeledTail", labeled_tail),
-            ],
-        )?;
-        vm.stack.push(shape);
-        let (base, _, _) = crate::method::decode_selector(&selector_text);
-        if base.is_empty() || base == "[]" || base == "[]=" {
-            return Err(RuntimeError::Internal("rest method selector has no named base".into()).into());
+        if let Some(rest) = signature.rest {
+            let shape_owner = routes_declaration("ParameterShape");
+            let lane_owner = routes_declaration("LaneTail");
+            let (positional_open, labeled_open) = match rest.mode() {
+                crate::method::RestMode::Positional { .. } => (true, false),
+                crate::method::RestMode::Labeled { .. } => (false, true),
+                crate::method::RestMode::Split { .. } | crate::method::RestMode::Complete { .. } => (true, true),
+            };
+            let positional_tail = construct_variant(vm, &lane_owner, if positional_open { "Open" } else { "Closed" }, Vec::new())?;
+            vm.stack.push(positional_tail);
+            let labeled_tail = construct_variant(vm, &lane_owner, if labeled_open { "Open" } else { "Closed" }, Vec::new())?;
+            vm.stack.push(labeled_tail);
+            let labels = rest.fixed_labels().iter().copied().map(Value::symbol).collect::<Vec<_>>();
+            let labels = positional_pack(vm, labels)?;
+            vm.stack.push(labels);
+            let shape = vm.construct_registered_data_named(
+                &shape_owner,
+                [
+                    ("positionalCount", Value::int(i64::from(rest.fixed_positionals()))),
+                    ("positionalTail", positional_tail),
+                    ("labels", labels),
+                    ("labeledTail", labeled_tail),
+                ],
+            )?;
+            vm.stack.push(shape);
+            let (base, _, _) = crate::method::decode_selector(&selector_text);
+            if base.is_empty() || base == "[]" || base == "[]=" {
+                return Err(RuntimeError::Internal("rest method selector has no named base".into()).into());
+            }
+            let base = Value::symbol(vm.get_or_intern(&base));
+            vm.stack.push(base);
+            Ok(construct_variant(vm, &route_owner, "RestMethod", vec![base, shape])?)
+        } else {
+            let selector = Selector::try_decode_exact(&selector_text)
+                .map_err(|_| RuntimeError::Internal(format!("method selector `{selector_text}` is not canonical")))?;
+            let selector = selector_value(vm, &selector)?;
+            vm.stack.push(selector);
+            Ok(construct_variant(vm, &route_owner, "Exact", vec![selector])?)
         }
-        let base = Value::symbol(vm.get_or_intern(&base));
-        vm.stack.push(base);
-        Ok(construct_variant(vm, &route_owner, "RestMethod", vec![base, shape])?)
-      } else {
-        let selector = Selector::try_decode_exact(&selector_text)
-            .map_err(|_| RuntimeError::Internal(format!("method selector `{selector_text}` is not canonical")))?;
-        let selector = selector_value(vm, &selector)?;
-        vm.stack.push(selector);
-        Ok(construct_variant(vm, &route_owner, "Exact", vec![selector])?)
-      }
     })();
     vm.stack.truncate(rooted);
     result
@@ -278,12 +281,7 @@ fn dispatch_route_for_method(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
 /// Returns direct or effective method declarations in deterministic selector
 /// and arm order, with visibility filtered at acquisition. Route heads never
 /// appear as DynamicMethod entries; their executable arms do.
-fn visible_methods(
-    vm: &VM,
-    behavior: ClassId,
-    include_inherited: bool,
-    authority: (Option<ClassId>, RuntimeAccessOrigin),
-) -> PhResult<Vec<ObjRef>> {
+fn visible_methods(vm: &VM, behavior: ClassId, include_inherited: bool, authority: (Option<ClassId>, RuntimeAccessOrigin)) -> PhResult<Vec<ObjRef>> {
     let capture = vm.capture_dispatch_world();
     let mut exact_seen = HashSet::<String>::new();
     let mut rest_seen = HashSet::<String>::new();
@@ -368,7 +366,8 @@ pub(crate) fn alloc_method_table(
         }
         let entries = positional_pack(vm, handles)?;
         vm.stack.push(entries);
-        vm.construct_registered_data_named(&dynamic_route_declaration("MethodTable"), [("entries", entries)]).map_err(Into::into)
+        vm.construct_registered_data_named(&dynamic_route_declaration("MethodTable"), [("entries", entries)])
+            .map_err(Into::into)
     })();
     vm.stack.truncate(rooted);
     result
@@ -442,9 +441,11 @@ fn dynamic_method_parts_checked(vm: &VM, receiver: &Value) -> PhResult<(ObjRef, 
 
 /// Exact semantic callable metadata attached to a live method object.
 fn method_callable_signature_ref(vm: &VM, method: ObjRef) -> PhResult<crate::typing::handle::RuntimeCallableSignatureRef> {
-    let callable = vm.typing_registry.method_semantics.get(method).ok_or_else(|| {
-        RuntimeError::Message("method reflection requires retained semantic callable metadata".into())
-    })?;
+    let callable = vm
+        .typing_registry
+        .method_semantics
+        .get(method)
+        .ok_or_else(|| RuntimeError::Message("method reflection requires retained semantic callable metadata".into()))?;
     Ok(crate::typing::handle::RuntimeCallableSignatureRef {
         pool: callable.pool,
         record: callable.record,
@@ -462,7 +463,10 @@ fn reify_method_signature(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
 /// Stable callable owner attached to one runtime method.
 fn method_callable_owner(vm: &VM, method: ObjRef) -> PhResult<telos_type_meta::identity::StableCallableOwnerRef> {
     let handle = method_callable_signature_ref(vm, method)?;
-    let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
+    let loaded = vm
+        .typing_registry
+        .get_pool(handle.pool)
+        .ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
     let record = loaded
         .bundle
         .callables
@@ -586,10 +590,7 @@ fn reify_route_set_descriptor(vm: &mut VM, methods: &[ObjRef]) -> PhResult<Value
                 None => vm.none_value(),
             };
             vm.stack.push(origin);
-            let arm = vm.construct_registered_data_named(
-                &routes_declaration("RouteDescriptor"),
-                [("signature", signature), ("origin", origin)],
-            )?;
+            let arm = vm.construct_registered_data_named(&routes_declaration("RouteDescriptor"), [("signature", signature), ("origin", origin)])?;
             vm.stack.push(arm);
             arms.push(arm);
         }
@@ -604,7 +605,10 @@ fn reify_route_set_descriptor(vm: &mut VM, methods: &[ObjRef]) -> PhResult<Value
 /// Reads declaration-owned constness from retained callable metadata.
 fn reflected_method_is_const(vm: &VM, method: ObjRef) -> PhResult<bool> {
     let handle = method_callable_signature_ref(vm, method)?;
-    let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
+    let loaded = vm
+        .typing_registry
+        .get_pool(handle.pool)
+        .ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
     let record = loaded
         .bundle
         .callables
@@ -620,7 +624,10 @@ fn reflected_method_is_const(vm: &VM, method: ObjRef) -> PhResult<bool> {
 /// Reads compiler-owned intrinsic declaration state from retained metadata.
 pub(crate) fn reflected_method_is_intrinsic(vm: &VM, method: ObjRef) -> PhResult<bool> {
     let handle = method_callable_signature_ref(vm, method)?;
-    let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
+    let loaded = vm
+        .typing_registry
+        .get_pool(handle.pool)
+        .ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
     let record = loaded
         .bundle
         .callables
@@ -636,9 +643,9 @@ pub(crate) use crate::typing::membership::{ReflectedMembership, reflected_value_
 /// Filters the exact retained attributes of one method by the active native
 /// generic parameter `T`.
 fn reflected_method_attributes_typed(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
-    let target = vm.current_native_generic_type(0).ok_or_else(|| {
-        RuntimeError::Message("typed attribute reflection has no reified generic argument for T".into())
-    })?;
+    let target = vm
+        .current_native_generic_type(0)
+        .ok_or_else(|| RuntimeError::Message("typed attribute reflection has no reified generic argument for T".into()))?;
     let attributes = vm.heap.method(method).attributes.clone();
     let mut selected = Vec::new();
     for attribute in attributes {
@@ -646,10 +653,9 @@ fn reflected_method_attributes_typed(vm: &mut VM, method: ObjRef) -> PhResult<Va
             ReflectedMembership::Member => selected.push(attribute),
             ReflectedMembership::NotMember => {}
             ReflectedMembership::Unavailable => {
-                return Err(RuntimeError::Message(
-                    "typed attribute reflection requires runtime membership evidence for the requested generic type".into(),
-                )
-                .into());
+                return Err(
+                    RuntimeError::Message("typed attribute reflection requires runtime membership evidence for the requested generic type".into()).into(),
+                );
             }
         }
     }
@@ -659,7 +665,10 @@ fn reflected_method_attributes_typed(vm: &mut VM, method: ObjRef) -> PhResult<Va
 /// Reads declaration-owned finality from retained callable metadata.
 pub(crate) fn reflected_method_is_final(vm: &VM, method: ObjRef) -> PhResult<bool> {
     let handle = method_callable_signature_ref(vm, method)?;
-    let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
+    let loaded = vm
+        .typing_registry
+        .get_pool(handle.pool)
+        .ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
     let record = loaded
         .bundle
         .callables
@@ -685,7 +694,12 @@ fn implementation_kind_value(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
             let result = (|| -> PhResult<Value> {
                 let projection_kind = construct_variant(vm, &routes_declaration("ModuleProjectionKind"), projection_kind, Vec::new())?;
                 vm.stack.push(projection_kind);
-                Ok(construct_variant(vm, &routes_declaration("ImplementationKind"), "ModuleProjection", vec![projection_kind])?)
+                Ok(construct_variant(
+                    vm,
+                    &routes_declaration("ImplementationKind"),
+                    "ModuleProjection",
+                    vec![projection_kind],
+                )?)
             })();
             vm.stack.truncate(rooted);
             return result;
@@ -910,7 +924,11 @@ fn rest_route_accepts(vm: &VM, route: Value, selector: &Selector) -> Option<bool
         })
         .collect::<Vec<_>>();
     let positional_ok = if positional_open { positional >= count } else { positional == count };
-    let labels_ok = if labeled_open { labels.starts_with(&fixed_labels) } else { labels == fixed_labels };
+    let labels_ok = if labeled_open {
+        labels.starts_with(&fixed_labels)
+    } else {
+        labels == fixed_labels
+    };
     Some(positional_ok && labels_ok)
 }
 
@@ -954,8 +972,7 @@ pub fn surface_descriptor_resolve(vm: &mut VM, receiver: &Value, args: &[Value])
                 continue;
             }
             let field = |name: &str| component(name).ok_or_else(|| RuntimeError::Internal(format!("RestSurfaceEntry lost its {name}")));
-            let (presence, declaration, routable, is_final) =
-                (field("presence")?, field("declaration")?, field("routable")?, field("isFinal")?);
+            let (presence, declaration, routable, is_final) = (field("presence")?, field("declaration")?, field("routable")?, field("isFinal")?);
             vm.stack.extend([route, presence, declaration]);
             let routes = positional_pack(vm, vec![declaration]).map_err(|error| RuntimeError::Message(format!("surface route pack failed: {error:?}")))?;
             vm.stack.push(routes);
@@ -1001,11 +1018,7 @@ pub fn type_descriptor_surface(_vm: &mut VM, _receiver: &Value, _args: &[Value])
 /// the shared source-owned descriptor reifier. Runtime-only/generated forms
 /// fail explicitly rather than being reconstructed from display names.
 #[telos_native_macros::primitive(TypeDescriptor, "call(of)", side = class)]
-pub fn type_descriptor_of(
-    vm: &mut VM,
-    _receiver: &Value,
-    args: &[Value],
-) -> PhResult<Value> {
+pub fn type_descriptor_of(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let value = *args.first().ok_or(RuntimeError::Arity {
         signature: "TypeDescriptor.of(_)",
         expected: 1,
@@ -1022,14 +1035,10 @@ pub fn type_descriptor_of(
 /// reads T by stable generic-parameter identity and uses the same descriptor
 /// reifier as metadata and value reflection.
 #[telos_native_macros::primitive(TypeDescriptor, "reflect()", side = class)]
-pub fn type_descriptor_reflect(
-    vm: &mut VM,
-    _receiver: &Value,
-    _args: &[Value],
-) -> PhResult<Value> {
-    let handle = vm.current_native_generic_type(0).ok_or_else(|| {
-        RuntimeError::Message("TypeDescriptor.reflect<T>() has no active reified binding for T".into())
-    })?;
+pub fn type_descriptor_reflect(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let handle = vm
+        .current_native_generic_type(0)
+        .ok_or_else(|| RuntimeError::Message("TypeDescriptor.reflect<T>() has no active reified binding for T".into()))?;
     crate::typing::descriptor_materialize::reify_runtime_type(vm, handle)
         .map_err(|error| RuntimeError::Message(format!("generic type T cannot be reified exactly: {error:?}")).into())
 }
@@ -1050,11 +1059,7 @@ pub fn type_descriptor_hash(vm: &mut VM, receiver: &Value, args: &[Value]) -> cr
 /// Placeholder: viewer-scoped subtype checking requires a semantic surface
 /// lookup with authority filtering, not yet available at runtime.
 #[telos_native_macros::primitive(TypeDescriptor, "isSubtype(of,viewedFrom)")]
-pub fn type_descriptor_is_subtype(
-    _vm: &mut VM,
-    _receiver: &Value,
-    _args: &[Value],
-) -> PhResult<Value> {
+pub fn type_descriptor_is_subtype(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Err(not_implemented(
         "TypeDescriptor#isSubtype(of:viewedFrom:)",
         "viewer-scoped semantic surface lookup for subtype checking",
@@ -1131,12 +1136,7 @@ pub fn dynamic_method_attributes(vm: &mut VM, receiver: &Value, _args: &[Value])
 /// its declared parameter type with `G` substituted (DSP-DYNAMIC-ENTRY-CHECKED);
 /// missing membership evidence is an explicit error, never an admission.
 /// Monomorphic arms keep the empty environment.
-fn captured_generic_environment(
-    vm: &mut VM,
-    method: ObjRef,
-    _message: Value,
-    arguments: &[Value],
-) -> PhResult<crate::typing::RuntimeTypeEnvironmentId> {
+fn captured_generic_environment(vm: &mut VM, method: ObjRef, _message: Value, arguments: &[Value]) -> PhResult<crate::typing::RuntimeTypeEnvironmentId> {
     const CONTEXT: &str = "DynamicMethod#invoke(_:on:)";
     method_generic_environment(vm, method, None, arguments, CONTEXT)
 }
@@ -1174,7 +1174,10 @@ pub(crate) fn fix_route_generics(
         return Ok(Box::default());
     }
     let actuals = if supplied.is_none() {
-        arguments.iter().map(|argument| crate::typing::reify::runtime_type_of_value(vm, *argument)).collect::<Vec<_>>()
+        arguments
+            .iter()
+            .map(|argument| crate::typing::reify::runtime_type_of_value(vm, *argument))
+            .collect::<Vec<_>>()
     } else {
         Vec::new()
     };
@@ -1214,7 +1217,9 @@ pub(crate) fn instantiate_route_arm(
     // its callable metadata bound yet; its templates come from that metadata.
     vm.ensure_method_semantics(arm)?;
     let binder = candidate_binder(vm, candidates)?;
-    let position = candidates.iter().position(|candidate| *candidate == arm)
+    let position = candidates
+        .iter()
+        .position(|candidate| *candidate == arm)
         .ok_or_else(|| RuntimeError::Internal(format!("{context}: selected arm is not a route candidate")))?;
     let environment = if binder.signature.is_none() {
         crate::typing::RuntimeTypeEnvironment::new(Vec::new())
@@ -1236,7 +1241,11 @@ pub(crate) fn instantiate_route_arm(
             &mut vm.runtime_typing_context,
             &vm.typing_registry,
         )
-        .ok_or_else(|| RuntimeError::Message(format!("{context}: parameter {slot} type cannot be instantiated under the fixed generic arguments")))?;
+        .ok_or_else(|| {
+            RuntimeError::Message(format!(
+                "{context}: parameter {slot} type cannot be instantiated under the fixed generic arguments"
+            ))
+        })?;
         match reflected_value_membership(vm, argument, declared) {
             ReflectedMembership::Member => {}
             ReflectedMembership::NotMember => {
@@ -1287,7 +1296,9 @@ pub(crate) fn instantiate_route_arm_contract(
 ) -> PhResult<(Box<[Option<crate::typing::RuntimeTypeRef>]>, Option<crate::typing::RuntimeTypeRef>)> {
     vm.ensure_method_semantics(arm)?;
     let binder = candidate_binder(vm, candidates)?;
-    let position = candidates.iter().position(|candidate| *candidate == arm)
+    let position = candidates
+        .iter()
+        .position(|candidate| *candidate == arm)
         .ok_or_else(|| RuntimeError::Internal(format!("{context}: arm is not a route candidate")))?;
     let environment = if binder.signature.is_none() {
         crate::typing::RuntimeTypeEnvironment::new(Vec::new())
@@ -1353,11 +1364,7 @@ pub(crate) fn fixed_route_generics_in_environment(
 /// typed-arm admission are checks only. No lookup or sibling-arm selection is
 /// performed after the DynamicMethod has been acquired.
 #[telos_native_macros::primitive(DynamicMethod, "invoke(_,on)", types = "<TSel, A, R>(Message<TSel, A, R>, on: Any) -> R where TSel <: Selector, A <: Pack<***: Any>", effects = [reflection])]
-pub fn dynamic_method_invoke(
-    vm: &mut VM,
-    receiver: &Value,
-    args: &[Value],
-) -> crate::error::VmDriveResult<Value> {
+pub fn dynamic_method_invoke(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     if args.len() != 2 {
         return Err(RuntimeError::Arity {
             signature: "DynamicMethod#invoke(_:on:)",
@@ -1366,8 +1373,7 @@ pub fn dynamic_method_invoke(
         }
         .into());
     }
-    let (method, declaration_route) = dynamic_method_parts_checked(vm, receiver)
-        .map_err(crate::error::VmDriveError::classify)?;
+    let (method, declaration_route) = dynamic_method_parts_checked(vm, receiver).map_err(crate::error::VmDriveError::classify)?;
     let message = args[0];
     let target = args[1];
 
@@ -1400,6 +1406,7 @@ pub fn dynamic_method_invoke(
     }
     let type_environment = captured_generic_environment(vm, method, message, &physical_arguments).map_err(crate::error::VmDriveError::classify)?;
 
+    let viewer_module = vm.current_viewer_module();
     let result = vm.invoke_captured_method_with_selector(
         method,
         target,
@@ -1410,21 +1417,7 @@ pub fn dynamic_method_invoke(
     )?;
 
     if let Some(expected) = expected_result {
-        match reflected_value_membership(vm, result, expected) {
-            ReflectedMembership::Member => {}
-            ReflectedMembership::NotMember => {
-                return Err(RuntimeError::Message(
-                    "DynamicMethod result does not satisfy the Message expected result type".into(),
-                )
-                .into());
-            }
-            ReflectedMembership::Unavailable => {
-                return Err(RuntimeError::Message(
-                    "DynamicMethod result validation requires runtime membership evidence for the Message expected result type".into(),
-                )
-                .into());
-            }
-        }
+        return Ok(vm.check_result_boundary(selector_symbol, result, expected, viewer_module, "DynamicMethod result validation")?);
     }
     Ok(result)
 }
@@ -1541,9 +1534,7 @@ fn captured_method_admits_values(vm: &VM, method: ObjRef, arguments: &[Value]) -
             }
             Ok(true)
         }
-        Some(crate::method::MethodRoute::Head { .. }) => {
-            Err(RuntimeError::Internal("DynamicMethod cannot directly wrap a route head".into()))
-        }
+        Some(crate::method::MethodRoute::Head { .. }) => Err(RuntimeError::Internal("DynamicMethod cannot directly wrap a route head".into())),
     }
 }
 
@@ -1567,7 +1558,10 @@ fn choose_methods(vm: &VM, methods: &[ObjRef], arguments: &RouteView) -> Result<
             _ => return Err(RuntimeError::Internal("captured route arm lost its predicate table".into())),
         }
     }
-    let mut slots = runtimes.first().map(|runtime| runtime.slots.iter().map(|(slot, _)| *slot).collect::<Vec<_>>()).unwrap_or_default();
+    let mut slots = runtimes
+        .first()
+        .map(|runtime| runtime.slots.iter().map(|(slot, _)| *slot).collect::<Vec<_>>())
+        .unwrap_or_default();
     slots.sort_unstable();
     let classes = arguments.iter().map(|argument| descriptor_class(vm, argument)).collect::<Vec<_>>();
     let mut oracle = |rank: u16, slot: u16| {
@@ -1579,7 +1573,10 @@ fn choose_methods(vm: &VM, methods: &[ObjRef], arguments: &RouteView) -> Result<
             crate::method::RuntimeRoutePredicate::NominalAnyOf { first, rest } => match classes.get(usize::from(slot)).copied().flatten() {
                 None => Admission::Undecided,
                 Some(class) => {
-                    if std::iter::once(first).chain(rest.iter()).any(|candidate| class_in_ancestry(vm, class, *candidate)) {
+                    if std::iter::once(first)
+                        .chain(rest.iter())
+                        .any(|candidate| class_in_ancestry(vm, class, *candidate))
+                    {
                         Admission::Admits
                     } else {
                         Admission::Rejects
@@ -1607,9 +1604,8 @@ fn choose_arm(vm: &VM, snapshot: &DynamicRouteSnapshot, arguments: &RouteView) -
 fn snapshot_method_handle(vm: &VM, snapshot: &DynamicRouteSnapshot, rank: usize) -> PhResult<Value> {
     let class = vm.universe.classes.dynamic_method_view_class;
     let view = view_of(vm, &snapshot.methods_view, "DynamicMethodView", class)?;
-    view.get(rank).ok_or_else(|| {
-        RuntimeError::Internal(format!("captured DynamicMethodView has no handle for arm rank {rank}")).into()
-    })
+    view.get(rank)
+        .ok_or_else(|| RuntimeError::Internal(format!("captured DynamicMethodView has no handle for arm rank {rank}")).into())
 }
 
 /// Bare `Object` instance standing in for an opaque failure descriptor.
@@ -1637,8 +1633,22 @@ fn type_view_argument(vm: &VM, args: &[Value], index: usize, signature: &'static
 #[telos_native_macros::primitive(DynamicRoute, "resolve(typeArguments,for)")]
 pub fn dynamic_route_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let snapshot = route_snapshot(vm, receiver)?;
-    let type_arguments = type_view_argument(vm, args, 0, "resolve(typeArguments:for:)", vm.universe.classes.type_argument_view_class, "TypeArgumentView")?;
-    let arguments = type_view_argument(vm, args, 1, "resolve(typeArguments:for:)", vm.universe.classes.type_descriptor_view_class, "TypeDescriptorView")?;
+    let type_arguments = type_view_argument(
+        vm,
+        args,
+        0,
+        "resolve(typeArguments:for:)",
+        vm.universe.classes.type_argument_view_class,
+        "TypeArgumentView",
+    )?;
+    let arguments = type_view_argument(
+        vm,
+        args,
+        1,
+        "resolve(typeArguments:for:)",
+        vm.universe.classes.type_descriptor_view_class,
+        "TypeDescriptorView",
+    )?;
     let owner = routes_declaration("RouteMethodSelection");
     let fixed = type_arguments.iter().collect::<Vec<Value>>();
     let descriptors = arguments.iter().collect::<Vec<Value>>();
@@ -1671,7 +1681,14 @@ pub fn dynamic_route_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
 #[telos_native_macros::primitive(DynamicRoute, "resolveDynamic(for)")]
 pub fn dynamic_route_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let snapshot = route_snapshot(vm, receiver)?;
-    let arguments = type_view_argument(vm, args, 0, "resolveDynamic(for:)", vm.universe.classes.type_descriptor_view_class, "TypeDescriptorView")?;
+    let arguments = type_view_argument(
+        vm,
+        args,
+        0,
+        "resolveDynamic(for:)",
+        vm.universe.classes.type_descriptor_view_class,
+        "TypeDescriptorView",
+    )?;
     let owner = routes_declaration("DynamicRouteResolution");
     let descriptors = arguments.iter().collect::<Vec<Value>>();
     let generics = match fix_descriptor_route_generics(vm, &snapshot.methods, None, &descriptors, "DynamicRoute#resolveDynamic(for:)")? {
@@ -1718,8 +1735,7 @@ mod tests {
     fn dynamic_method_reflects_its_captured_route_and_kind() {
         let mut vm = VM::new();
         let selector = vm.get_or_intern("toString");
-        let method = lookup_method_in_hierarchy(&vm.heap, vm.universe.classes.object_class, selector)
-            .expect("Object#toString is installed");
+        let method = lookup_method_in_hierarchy(&vm.heap, vm.universe.classes.object_class, selector).expect("Object#toString is installed");
         let route = dispatch_route_for_method(&mut vm, method).expect("route descriptor is constructible");
         let dynamic_method = alloc_dynamic_method(&mut vm, method, route);
 
@@ -1772,7 +1788,10 @@ enum GenericPhase {
 fn method_generic_signature(vm: &VM, method: ObjRef) -> Option<crate::typing::handle::RuntimeGenericSignatureRef> {
     let callable = vm.typing_registry.method_semantics.get(method)?;
     let record = vm.typing_registry.get_pool(callable.pool)?.bundle.callables.get(callable.record.0 as usize)?;
-    Some(crate::typing::handle::RuntimeGenericSignatureRef { pool: callable.pool, id: record.generic_signature? })
+    Some(crate::typing::handle::RuntimeGenericSignatureRef {
+        pool: callable.pool,
+        id: record.generic_signature?,
+    })
 }
 
 /// Stable identities of the generic parameters `method`'s own callable binds,
@@ -1804,7 +1823,10 @@ fn candidate_binder(vm: &VM, methods: &[ObjRef]) -> Result<CandidateBinder, Runt
     if generic != 0 && (generic != signatures.len() || arm_binders.windows(2).any(|pair| pair[0].len() != pair[1].len())) {
         return Err(RuntimeError::Message("route arms do not share one uniform generic binder".into()));
     }
-    Ok(CandidateBinder { signature: signatures.first().copied().flatten(), arm_binders })
+    Ok(CandidateBinder {
+        signature: signatures.first().copied().flatten(),
+        arm_binders,
+    })
 }
 
 /// Uninstantiated declared result template of one arm. The declaration-owned
@@ -1815,9 +1837,10 @@ pub(crate) fn arm_result_template(vm: &VM, method: ObjRef) -> Option<crate::typi
     let record = vm.typing_registry.get_pool(callable.pool)?.bundle.callables.get(callable.record.0 as usize)?;
     let slot = record.declared_return_type.as_ref().unwrap_or(&record.return_type);
     match slot {
-        telos_type_meta::declaration::PublishedTypeSlot::Known { form, .. } => {
-            Some(crate::typing::RuntimeTypeRef::Base { pool: callable.pool, node: *form })
-        }
+        telos_type_meta::declaration::PublishedTypeSlot::Known { form, .. } => Some(crate::typing::RuntimeTypeRef::Base {
+            pool: callable.pool,
+            node: *form,
+        }),
         _ => None,
     }
 }
@@ -1828,7 +1851,11 @@ fn arm_templates(vm: &VM, method: ObjRef) -> Vec<(usize, crate::typing::RuntimeT
     let Some(callable) = vm.typing_registry.method_semantics.get(method) else {
         return Vec::new();
     };
-    let Some(record) = vm.typing_registry.get_pool(callable.pool).and_then(|pool| pool.bundle.callables.get(callable.record.0 as usize)) else {
+    let Some(record) = vm
+        .typing_registry
+        .get_pool(callable.pool)
+        .and_then(|pool| pool.bundle.callables.get(callable.record.0 as usize))
+    else {
         return Vec::new();
     };
     let mut templates = Vec::new();
@@ -1837,7 +1864,13 @@ fn arm_templates(vm: &VM, method: ObjRef) -> Vec<(usize, crate::typing::RuntimeT
             break;
         }
         if let telos_type_meta::declaration::PublishedTypeSlot::Known { form, .. } = &parameter.ty {
-            templates.push((slot, crate::typing::RuntimeTypeRef::Base { pool: callable.pool, node: *form }));
+            templates.push((
+                slot,
+                crate::typing::RuntimeTypeRef::Base {
+                    pool: callable.pool,
+                    node: *form,
+                },
+            ));
         }
     }
     templates
@@ -1857,16 +1890,29 @@ fn project_descriptors(vm: &mut VM, descriptors: &[Value], context: &str) -> Res
 /// validates `fixed` when supplied (fixed-`G`), otherwise infers once from the
 /// argument descriptors (Dynamic-`G`). Descriptors are projected only when the
 /// route is generic, so monomorphic resolution never depends on projection.
-fn fix_descriptor_route_generics(vm: &mut VM, methods: &[ObjRef], fixed: Option<&[Value]>, arguments: &[Value], context: &str) -> Result<GenericPhase, RuntimeError> {
+fn fix_descriptor_route_generics(
+    vm: &mut VM,
+    methods: &[ObjRef],
+    fixed: Option<&[Value]>,
+    arguments: &[Value],
+    context: &str,
+) -> Result<GenericPhase, RuntimeError> {
     let binder = candidate_binder(vm, methods)?;
     if binder.signature.is_none() {
         return Ok(match fixed {
-            Some(fixed) if !fixed.is_empty() => GenericPhase::Instantiation(telos_semantic::route_kernel::GenericInstantiationFailure::Arity { expected: 0, actual: fixed.len() }),
+            Some(fixed) if !fixed.is_empty() => GenericPhase::Instantiation(telos_semantic::route_kernel::GenericInstantiationFailure::Arity {
+                expected: 0,
+                actual: fixed.len(),
+            }),
             _ => GenericPhase::Fixed(Box::default()),
         });
     }
     let supplied = fixed.map(|fixed| project_descriptors(vm, fixed, context)).transpose()?;
-    let actuals = if supplied.is_none() { project_descriptors(vm, arguments, context)? } else { Vec::new() };
+    let actuals = if supplied.is_none() {
+        project_descriptors(vm, arguments, context)?
+    } else {
+        Vec::new()
+    };
     solve_route_generics(vm, methods, binder, supplied, &actuals, context)
 }
 
@@ -1884,7 +1930,10 @@ fn solve_route_generics(
     use telos_semantic::route_kernel::{GenericInstantiationFailure, infer_generic_arguments, validate_generic_arguments};
     if binder.signature.is_none() {
         return Ok(match supplied {
-            Some(supplied) if !supplied.is_empty() => GenericPhase::Instantiation(GenericInstantiationFailure::Arity { expected: 0, actual: supplied.len() }),
+            Some(supplied) if !supplied.is_empty() => GenericPhase::Instantiation(GenericInstantiationFailure::Arity {
+                expected: 0,
+                actual: supplied.len(),
+            }),
             _ => GenericPhase::Fixed(Box::default()),
         });
     }
@@ -1971,16 +2020,24 @@ pub fn method_table_lookup(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
 #[telos_native_macros::primitive(MethodTable, "resolve(_,typeArguments,for)", types = "(Selector, typeArguments: Unknown, for: Unknown) -> Unknown", effects = [reflection])]
 pub fn method_table_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let selector = selector_argument(vm, args, "resolve(_,typeArguments:for:)")?;
-    let type_arguments = pack_positionals(vm, *args.get(1).ok_or(RuntimeError::Arity {
-        signature: "resolve(_,typeArguments:for:)",
-        expected: 3,
-        found: args.len(),
-    })?, "PositionalPack<TypeDescriptor>")?;
-    let arguments = pack_positionals(vm, *args.get(2).ok_or(RuntimeError::Arity {
-        signature: "resolve(_,typeArguments:for:)",
-        expected: 3,
-        found: args.len(),
-    })?, "PositionalPack<TypeDescriptor>")?;
+    let type_arguments = pack_positionals(
+        vm,
+        *args.get(1).ok_or(RuntimeError::Arity {
+            signature: "resolve(_,typeArguments:for:)",
+            expected: 3,
+            found: args.len(),
+        })?,
+        "PositionalPack<TypeDescriptor>",
+    )?;
+    let arguments = pack_positionals(
+        vm,
+        *args.get(2).ok_or(RuntimeError::Arity {
+            signature: "resolve(_,typeArguments:for:)",
+            expected: 3,
+            found: args.len(),
+        })?,
+        "PositionalPack<TypeDescriptor>",
+    )?;
     let entries = method_table_entries(vm, receiver)?;
     let exact = exact_methods(&entries, vm, &selector);
     let candidates = if exact.is_empty() { rest_methods(&entries, vm, &selector) } else { exact };
@@ -1994,7 +2051,10 @@ pub fn method_table_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> Ph
     match fix_descriptor_route_generics(vm, &methods, Some(&type_arguments), &arguments, "MethodTable#resolve(_:typeArguments:for:)")? {
         GenericPhase::Fixed(_) => {}
         GenericPhase::Instantiation(failure) => {
-            return Err(RuntimeError::Message(format!("MethodTable#resolve(_:typeArguments:for:): generic arguments do not instantiate the route: {failure:?}")).into());
+            return Err(RuntimeError::Message(format!(
+                "MethodTable#resolve(_:typeArguments:for:): generic arguments do not instantiate the route: {failure:?}"
+            ))
+            .into());
         }
         GenericPhase::Inference(failure) => {
             return Err(RuntimeError::Internal(format!("fixed-G resolution reported an inference failure: {failure:?}")).into());
@@ -2017,11 +2077,15 @@ pub fn method_table_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> Ph
 #[telos_native_macros::primitive(MethodTable, "resolveDynamic(_,for)", types = "(Selector, for: Unknown) -> Unknown", effects = [reflection])]
 pub fn method_table_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let selector = selector_argument(vm, args, "resolveDynamic(_:for:)")?;
-    let arguments = pack_positionals(vm, *args.get(1).ok_or(RuntimeError::Arity {
-        signature: "resolveDynamic(_:for:)",
-        expected: 2,
-        found: args.len(),
-    })?, "PositionalPack<TypeDescriptor>")?;
+    let arguments = pack_positionals(
+        vm,
+        *args.get(1).ok_or(RuntimeError::Arity {
+            signature: "resolveDynamic(_:for:)",
+            expected: 2,
+            found: args.len(),
+        })?,
+        "PositionalPack<TypeDescriptor>",
+    )?;
     let entries = method_table_entries(vm, receiver)?;
     let exact = exact_methods(&entries, vm, &selector);
     let candidates = if exact.is_empty() { rest_methods(&entries, vm, &selector) } else { exact };
@@ -2037,7 +2101,10 @@ pub fn method_table_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Value
             return Err(RuntimeError::Message(format!("MethodTable#resolveDynamic(_:for:): generic arguments cannot be inferred: {failure:?}")).into());
         }
         GenericPhase::Instantiation(failure) => {
-            return Err(RuntimeError::Message(format!("MethodTable#resolveDynamic(_:for:): generic arguments do not instantiate the route: {failure:?}")).into());
+            return Err(RuntimeError::Message(format!(
+                "MethodTable#resolveDynamic(_:for:): generic arguments do not instantiate the route: {failure:?}"
+            ))
+            .into());
         }
     };
     let argument_view = RouteView::new(arguments.into());
@@ -2053,11 +2120,7 @@ pub fn method_table_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Value
         vm.stack.push(type_arguments);
         let resolution = vm.construct_registered_data_named(
             &dynamic_route_declaration("MethodResolution"),
-            [
-                ("selector", args[0]),
-                ("method", selected),
-                ("typeArguments", type_arguments),
-            ],
+            [("selector", args[0]), ("method", selected), ("typeArguments", type_arguments)],
         )?;
         vm.stack.push(resolution);
         Ok(resolution.wrap_some()?)

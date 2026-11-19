@@ -12,5 +12,6 @@ PASS
 call1:proven:plain:delivered:proceed=1
 exit=0
 == checked-reject
-FAIL: call1: traced Site differs from manifest
-exit=1
+PASS
+call1:checked:plain:rejected:proceed=1
+exit=0

@@ -53,8 +53,9 @@ impl<'vm> Compiler<'vm> {
         authority: InvocationAuthority,
         site: crate::modules::semantic_lowering::CallEnvironmentSite,
     ) -> Result<(), CompilerError> {
-        if authority == InvocationAuthority::CompilerInternal {
+        let emitted = if authority == InvocationAuthority::CompilerInternal {
             self.emit(Bytecode::InvokeCompilerInternal(arity, selector_idx), range);
+            false
         } else if let Some(recipe) = self.lowering().and_then(|lowering| lowering.call_environment_recipes.get(&site)).cloned() {
             let recipe_idx = self
                 .functions
@@ -64,38 +65,39 @@ impl<'vm> Compiler<'vm> {
                 .executable_semantics
                 .add_call_environment_recipe(recipe, range)?;
             self.emit(Bytecode::InvokeSpecialized(arity, selector_idx, recipe_idx), range);
+            true
         } else {
             self.emit(Bytecode::Invoke(arity, selector_idx), range);
-            // An unbound send can miss; attach the caller contract the checker
-            // published so the miss reifies this site's own `Message<A, R>`.
-            if let Some(contract) = self.lowering().and_then(|lowering| lowering.send_site_contracts.get(&site)).cloned() {
+            true
+        };
+        if emitted {
+            self.attach_send_site_semantics(site);
+            // A generated-proxy creation send carries the compiler-certified
+            // surface evidence its native reads from this exact instruction.
+            if let Some(spec) = self.lowering().and_then(|lowering| lowering.proxy_creation_sites.get(&site)).cloned() {
                 let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
                 let ip = chunk.code.len() - 1;
-                chunk.register_send_site_contract_at(ip, contract);
+                chunk.register_proxy_creation_site_at(ip, spec);
             }
-        }
-        // A generated-proxy creation send carries the compiler-certified
-        // surface evidence its native reads from this exact instruction.
-        if authority != InvocationAuthority::CompilerInternal
-            && let Some(spec) = self.lowering().and_then(|lowering| lowering.proxy_creation_sites.get(&site)).cloned()
-        {
-            let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
-            let ip = chunk.code.len() - 1;
-            chunk.register_proxy_creation_site_at(ip, spec);
         }
         Ok(())
     }
 
-    /// Attaches an existing caller contract to the send instruction just emitted
-    /// for a source expression at `range`.
-    pub(crate) fn attach_send_site_contract_at_range(&mut self, range: SourceRange) {
-        let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
-        let Some(contract) = self.lowering().and_then(|lowering| lowering.send_site_contracts.get(&site)).cloned() else {
+    /// Attaches explicit send-site boundary metadata for `site` to the send
+    /// instruction most recently appended to the active chunk.
+    pub(crate) fn attach_send_site_semantics(&mut self, site: crate::modules::semantic_lowering::CallEnvironmentSite) {
+        let Some(send_site) = self.lowering().and_then(|lowering| lowering.send_sites.get(&site)).cloned() else {
             return;
         };
         let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
         let ip = chunk.code.len() - 1;
-        chunk.register_send_site_contract_at(ip, contract);
+        chunk.register_send_site_at(ip, send_site);
+    }
+
+    /// Attaches explicit send-site boundary metadata to the send instruction
+    /// just emitted for a source expression at `range`.
+    pub(crate) fn attach_send_site_at_range(&mut self, range: SourceRange) {
+        self.attach_send_site_semantics(crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range));
     }
 
     /// Emits the explicit executable trait invocation selected by semantic
@@ -220,9 +222,10 @@ impl<'vm> Compiler<'vm> {
         let trait_selected = lowering.trait_invocations.iter().any(|(site, spec)| {
             site.range == range && site.interpolation_site == interpolation_site && spec.selection.requirement.selector.to_string() == selector_text
         });
-        let existential = lowering.existential_requirement_invocations.iter().any(|(site, spec)| {
-            site.range == range && site.interpolation_site == interpolation_site && spec.requirement.selector.to_string() == selector_text
-        });
+        let existential = lowering
+            .existential_requirement_invocations
+            .iter()
+            .any(|(site, spec)| site.range == range && site.interpolation_site == interpolation_site && spec.requirement.selector.to_string() == selector_text);
         let conditional = lowering
             .conditional_invocations
             .iter()
@@ -347,7 +350,7 @@ impl<'vm> Compiler<'vm> {
         }
         let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
         self.emit(Bytecode::SuperSend(argc, selector_idx), range);
-        self.attach_send_site_contract_at_range(range);
+        self.attach_send_site_at_range(range);
         Ok(())
     }
 
@@ -698,5 +701,142 @@ impl<'vm> Compiler<'vm> {
         let selector_sym = self.vm.interner.intern(name);
         let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
         self.emit_invoke(0, selector_idx, range, InvocationAuthority::CompilerInternal)
+    }
+}
+
+#[cfg(test)]
+mod send_site_attachment_tests {
+    use super::*;
+    use crate::chunk::{ExecutableSendSite, SendBoundaryKind};
+    use crate::modules::semantic_lowering::{CallEnvironmentSite, DataConstructionLoweringSpec, ModuleLoweringSemantics};
+    use crate::typing::RuntimeCallEnvironmentRecipe;
+    use crate::vm::VM;
+    use std::sync::Arc;
+    use telos_common::range::SourceRange;
+    use telos_modules::{ModuleId, ModuleKind};
+    use telos_semantic::identity::{CallableId, DataConstructorId, DeclarationId, DispatchSide};
+    use telos_semantic::metadata::stable_identity::to_stable_callable;
+
+    fn sample_checked_site() -> ExecutableSendSite {
+        let contract = Arc::new(DataConstructionLoweringSpec {
+            constructor: DataConstructorId::new(telos_semantic::caller_contract::message_declaration()),
+            exact_type: None,
+            type_recipe: crate::typing::RuntimeTypeRecipe::Closed(crate::typing::RuntimeTypeRef::Overlay(crate::typing::RuntimeOverlayTypeId(0))),
+            layout: crate::product::ProductLayoutSpec::new(Vec::new()),
+            argument_to_component: Box::new([]),
+            component_to_logical: Box::new([]),
+        });
+        let recipe = contract.type_recipe;
+        ExecutableSendSite::Checked {
+            caller_contract: Arc::new(crate::chunk::CheckedCallSiteSpec {
+                message_construction: contract,
+                arguments: recipe,
+                result: recipe,
+            }),
+        }
+    }
+
+    #[test]
+    fn emit_invoke_at_site_attaches_send_sites_orthogonally() {
+        let mut vm = VM::new_kernel();
+        let module_id = ModuleId::universe_root();
+        let module = vm.create_module_with_id(module_id.clone(), ModuleKind::Module, "site_test", "<test>");
+        let selector_sym = vm.get_or_intern("pick(_)");
+        let invoke_range = SourceRange::new(10, 20);
+        let specialized_range = SourceRange::new(30, 40);
+        let proven_range = SourceRange::new(50, 60);
+        let internal_range = SourceRange::new(70, 80);
+
+        let mut lowering = ModuleLoweringSemantics::new(module_id.clone());
+        lowering
+            .send_sites
+            .insert(CallEnvironmentSite::source_range(invoke_range), sample_checked_site());
+        lowering
+            .send_sites
+            .insert(CallEnvironmentSite::source_range(specialized_range), sample_checked_site());
+        lowering
+            .send_sites
+            .insert(CallEnvironmentSite::source_range(proven_range), ExecutableSendSite::Proven);
+        lowering
+            .send_sites
+            .insert(CallEnvironmentSite::source_range(internal_range), sample_checked_site());
+        let target_callable = CallableId::new(
+            DeclarationId::new(module_id, "Target".into()),
+            telos_common::selector::Selector::getter("pick").expect("selector"),
+            DispatchSide::Instance,
+        );
+        lowering.call_environment_recipes.insert(
+            CallEnvironmentSite::source_range(specialized_range),
+            Arc::new(RuntimeCallEnvironmentRecipe {
+                callable: to_stable_callable(&target_callable),
+                bindings: Box::new([]),
+                conformance_slots: Box::new([]),
+            }),
+        );
+
+        let mut compiler = Compiler::new_with_bindings(&mut vm, module, 0, UnitKind::File, None);
+        compiler.lowering = Some(Arc::new(lowering));
+        let selector_idx = compiler.add_constant(Value::symbol(selector_sym), invoke_range).expect("constant");
+
+        compiler
+            .emit_invoke_at_site(
+                1,
+                selector_idx,
+                invoke_range,
+                InvocationAuthority::Ordinary,
+                CallEnvironmentSite::source_range(invoke_range),
+            )
+            .expect("emit Invoke");
+        let invoke_ip = compiler.functions.last().unwrap().chunk.code.len() - 1;
+
+        compiler
+            .emit_invoke_at_site(
+                1,
+                selector_idx,
+                specialized_range,
+                InvocationAuthority::Ordinary,
+                CallEnvironmentSite::source_range(specialized_range),
+            )
+            .expect("emit InvokeSpecialized");
+        let specialized_ip = compiler.functions.last().unwrap().chunk.code.len() - 1;
+
+        compiler
+            .emit_invoke_at_site(
+                1,
+                selector_idx,
+                proven_range,
+                InvocationAuthority::Ordinary,
+                CallEnvironmentSite::source_range(proven_range),
+            )
+            .expect("emit Proven Invoke");
+        let proven_ip = compiler.functions.last().unwrap().chunk.code.len() - 1;
+
+        compiler
+            .emit_invoke_at_site(
+                1,
+                selector_idx,
+                internal_range,
+                InvocationAuthority::CompilerInternal,
+                CallEnvironmentSite::source_range(internal_range),
+            )
+            .expect("emit InvokeCompilerInternal");
+        let internal_ip = compiler.functions.last().unwrap().chunk.code.len() - 1;
+
+        let chunk = &compiler.functions.last().unwrap().chunk;
+        assert!(matches!(chunk.code[invoke_ip], Bytecode::Invoke(1, _)));
+        assert_eq!(chunk.send_site_at(invoke_ip).map(ExecutableSendSite::boundary), Some(SendBoundaryKind::Checked));
+
+        assert!(matches!(chunk.code[specialized_ip], Bytecode::InvokeSpecialized(1, _, _)));
+        assert_eq!(
+            chunk.send_site_at(specialized_ip).map(ExecutableSendSite::boundary),
+            Some(SendBoundaryKind::Checked),
+            "InvokeSpecialized must preserve Checked boundary metadata"
+        );
+
+        assert!(matches!(chunk.code[proven_ip], Bytecode::Invoke(1, _)));
+        assert_eq!(chunk.send_site_at(proven_ip).map(ExecutableSendSite::boundary), Some(SendBoundaryKind::Proven));
+
+        assert!(matches!(chunk.code[internal_ip], Bytecode::InvokeCompilerInternal(1, _)));
+        assert!(chunk.send_site_at(internal_ip).is_none());
     }
 }

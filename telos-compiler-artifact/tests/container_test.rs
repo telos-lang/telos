@@ -193,8 +193,8 @@ fn query_image_schema_v1_is_rejected_after_typed_product_upgrade() {
 
 #[test]
 fn container_directory_uses_the_shared_allocation_transaction() {
-    use telos_type_meta::allocation::AllocationBudget;
     use std::alloc::Layout;
+    use telos_type_meta::allocation::AllocationBudget;
 
     let mut builder = TeloscContainerBuilder::new(create_sample_header());
     for (kind, bytes) in [
@@ -490,11 +490,12 @@ fn whole_artifact_digest_mismatch_is_rejected() {
 }
 
 #[test]
-fn executable_section_admits_v7_and_v8_schemas() {
+fn executable_section_admits_v7_through_v10_schemas() {
     for schema in [
         telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V7,
         telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V8,
         telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V9,
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V10,
     ] {
         let mut builder = TeloscContainerBuilder::new(create_sample_header());
         builder.add_section(SectionKind::ModuleWorld, module_world_schema(), SectionFlags::REQUIRED, b"m".to_vec());

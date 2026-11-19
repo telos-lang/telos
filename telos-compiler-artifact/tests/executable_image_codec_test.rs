@@ -10,9 +10,8 @@ use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
 use telos_compiler_artifact::executable::module::{PortableBootstrapModuleV1, PortableBootstrapPlanV1, PortableModuleV1, PortableSourceMapV1};
 use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, PortableClassRecipeV2};
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, ExecutablePrototypeLimitsV1, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteContractV1, PrototypeId, PrototypeOwnerV1, RestKindV1,
-    SemanticPoolId, SourceMapId,
-    UpvalueCaptureV1,
+    ConstantId, ExecutablePrototypeLimitsV1, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteKindV1, PortableSendSiteV2, PrototypeId, PrototypeOwnerV1,
+    RestKindV1, SemanticPoolId, SourceMapId, UpvalueCaptureV1,
 };
 use telos_compiler_artifact::executable::semantic::{
     PortableCallEnvironmentV1, PortableConformanceSlotV1, PortableExistentialAlternativeV1, PortableExistentialEvidenceRecipeV1, PortableExistentialPackSpecV1,
@@ -115,7 +114,7 @@ fn image() -> ExecutableImageV1 {
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
             spans: vec![SpanV1 { start: 0, end: 0 }],
-            send_site_contracts: Vec::new(),
+            send_sites: Vec::new(),
         }],
         constants: Vec::new(),
         semantic_pools: vec![empty_semantic_pool()],
@@ -165,63 +164,116 @@ fn container_header(capabilities: TeloscCapabilities) -> TeloscHeaderV2 {
     }
 }
 
-#[test]
-fn prototype_send_site_contracts_round_trip_in_schema_seven_row_codec() {
-    let mut prototype = image().prototypes.remove(0);
-    prototype.code[0] = PortableInstructionV1::Invoke {
-        operand0: 0,
-        operand1: 0,
-    };
-    prototype.send_site_contracts = vec![PortableSendSiteContractV1 {
-        instruction: 0,
-        construction: 7,
-    }];
-    let bytes = prototype.encode().unwrap();
+fn checked_site(instruction: u32, construction: u32) -> PortableSendSiteV2 {
+    PortableSendSiteV2 {
+        instruction,
+        kind: PortableSendSiteKindV1::Checked { construction },
+    }
+}
+
+fn proven_site(instruction: u32) -> PortableSendSiteV2 {
+    PortableSendSiteV2 {
+        instruction,
+        kind: PortableSendSiteKindV1::Proven,
+    }
+}
+
+fn decode_prototype(bytes: &[u8]) -> Result<PortablePrototypeV1, ArtifactError> {
     let mut budget = AllocationBudget::new(1024 * 1024);
-    let decoded = PortablePrototypeV1::decode(
-        &bytes,
-        &ValidationLimits::default(),
-        &ExecutablePrototypeLimitsV1::default(),
-        &mut budget,
-    )
-    .unwrap();
-    assert_eq!(decoded, prototype);
+    PortablePrototypeV1::decode(bytes, &ValidationLimits::default(), &ExecutablePrototypeLimitsV1::default(), &mut budget)
+}
+
+fn two_send_prototype() -> PortablePrototypeV1 {
+    let mut prototype = image().prototypes.remove(0);
+    prototype.code = vec![
+        PortableInstructionV1::Invoke { operand0: 0, operand1: 0 },
+        PortableInstructionV1::InvokeSpecialized {
+            operand0: 0,
+            operand1: 0,
+            operand2: 0,
+        },
+        PortableInstructionV1::Return {},
+    ];
+    prototype.spans = vec![SpanV1 { start: 0, end: 0 }; 3];
+    prototype
+}
+
+#[test]
+fn prototype_send_sites_round_trip_proven_and_checked_rows_in_schema_ten() {
+    let mut prototype = two_send_prototype();
+    prototype.send_sites = vec![checked_site(0, 7), proven_site(1)];
+    let bytes = prototype.encode().unwrap();
+    assert_eq!(decode_prototype(&bytes).unwrap(), prototype);
+}
+
+#[test]
+fn prototype_send_site_rejects_unknown_kind_tag() {
+    let mut prototype = two_send_prototype();
+    prototype.send_sites = vec![proven_site(1)];
+    let mut bytes = prototype.encode().unwrap();
+    // The last row is (u32 instruction, u8 tag) for a proven site.
+    let tag = bytes.len() - 1;
+    assert_eq!(bytes[tag], 0);
+    bytes[tag] = 2;
+    assert!(matches!(
+        decode_prototype(&bytes),
+        Err(ArtifactError::Codec(CodecError::InvalidTag {
+            type_name: "PortableSendSiteKindV1",
+            tag: 2,
+        }))
+    ));
+}
+
+#[test]
+fn prototype_send_site_accepts_invoke_specialized() {
+    let mut prototype = two_send_prototype();
+    prototype.send_sites = vec![checked_site(1, 3)];
+    let bytes = prototype.encode().unwrap();
+    assert_eq!(decode_prototype(&bytes).unwrap(), prototype);
 }
 
 #[test]
 fn prototype_send_site_contract_rejects_non_send_instruction() {
-    let mut prototype = image().prototypes.remove(0);
-    prototype.send_site_contracts = vec![PortableSendSiteContractV1 {
-        instruction: 0,
-        construction: 7,
-    }];
+    let mut prototype = two_send_prototype();
+    prototype.send_sites = vec![proven_site(2)];
     assert!(prototype.encode().is_err());
 }
 
 #[test]
 fn executable_schema_below_seven_rejects_send_site_contract_metadata() {
     let mut image = image();
-    image.prototypes[0].send_site_contracts = vec![PortableSendSiteContractV1 {
-        instruction: 0,
-        construction: 0,
-    }];
+    image.prototypes[0].send_sites = vec![checked_site(0, 0)];
     assert!(image.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
 }
 
 #[test]
 fn executable_schema_seven_rejects_absent_send_site_construction() {
     let mut image = image();
-    image.compatibility = ExecutableCompatibilityV1::current_v7(
-        CompilationProfileV1::Debug,
-        &image.native_anchors,
-        &image.primordial_roles,
-    )
-    .unwrap();
-    image.prototypes[0].send_site_contracts = vec![PortableSendSiteContractV1 {
-        instruction: 0,
-        construction: 0,
-    }];
+    image.compatibility = ExecutableCompatibilityV1::current_v7(CompilationProfileV1::Debug, &image.native_anchors, &image.primordial_roles).unwrap();
+    image.prototypes[0].send_sites = vec![checked_site(0, 0)];
     assert!(image.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
+}
+
+#[test]
+fn executable_schema_below_ten_rejects_proven_send_site_rows() {
+    let mut image = image();
+    image.compatibility = ExecutableCompatibilityV1::current_v9(CompilationProfileV1::Debug, &image.native_anchors, &image.primordial_roles).unwrap();
+    image.prototypes[0] = two_send_prototype();
+    image.prototypes[0].send_sites = vec![proven_site(1)];
+    assert!(image.requires_executable_schema_v10());
+    assert!(image.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
+}
+
+#[test]
+fn executable_schema_ten_round_trips_proven_send_site_rows() {
+    let mut image = image();
+    image.compatibility = ExecutableCompatibilityV1::current_v10(CompilationProfileV1::Debug, &image.native_anchors, &image.primordial_roles).unwrap();
+    image.prototypes[0] = two_send_prototype();
+    image.prototypes[0].send_sites = vec![proven_site(0), proven_site(1)];
+    let bytes = image.encode().unwrap();
+    let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, image);
 }
 
 #[test]
@@ -243,12 +295,18 @@ fn reified_type_test_targets_round_trip_and_require_schema_eight() {
 
     let mut original = image();
     original.compatibility = ExecutableCompatibilityV1::current_v8(CompilationProfileV1::Debug, &[], &[]).unwrap();
-    original.semantic_pools[0].type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
+    original.semantic_pools[0]
+        .type_recipes
+        .push(PortableTypeRecipeV1::Special { name: "Any".into() });
     original.semantic_pools[0].type_tests.push(PortableReifiedTypeTestV1 {
         target: PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) },
         viewer: module_ref(),
     });
-    original.prototypes[0].code = vec![PortableInstructionV1::Nil {}, PortableInstructionV1::TypeTestReified { index: 0, negated: true }, PortableInstructionV1::Return {}];
+    original.prototypes[0].code = vec![
+        PortableInstructionV1::Nil {},
+        PortableInstructionV1::TypeTestReified { index: 0, negated: true },
+        PortableInstructionV1::Return {},
+    ];
     original.prototypes[0].spans = vec![SpanV1 { start: 0, end: 0 }; 3];
     let bytes = original.encode().unwrap();
     let mut budget = AllocationBudget::new(4 * 1024 * 1024);
@@ -265,8 +323,12 @@ fn exact_value_types_round_trip_and_require_schema_nine() {
 
     let mut original = image();
     original.compatibility = ExecutableCompatibilityV1::current_v9(CompilationProfileV1::Debug, &[], &[]).unwrap();
-    original.semantic_pools[0].type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
-    original.semantic_pools[0].exact_value_types.push(PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) });
+    original.semantic_pools[0]
+        .type_recipes
+        .push(PortableTypeRecipeV1::Special { name: "Any".into() });
+    original.semantic_pools[0]
+        .exact_value_types
+        .push(PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) });
     original.prototypes[0].code = vec![
         PortableInstructionV1::Nil {},
         PortableInstructionV1::RetainRuntimeType { index: 0 },
@@ -279,7 +341,10 @@ fn exact_value_types_round_trip_and_require_schema_nine() {
     assert_eq!(decoded, original);
 
     original.compatibility = ExecutableCompatibilityV1::current_v8(CompilationProfileV1::Debug, &[], &[]).unwrap();
-    assert!(original.encode().is_err(), "schema 8 cannot carry exact value type retention instructions or entries");
+    assert!(
+        original.encode().is_err(),
+        "schema 8 cannot carry exact value type retention instructions or entries"
+    );
 }
 
 #[test]
@@ -944,12 +1009,17 @@ fn schema_four_round_trips_bottom_intrinsics_and_probe_control() {
             kind: PortableBottomIntrinsicV1::Unreachable,
         },
     ]);
-    image.validate_structure(&ExecutableImageLimitsV1::default()).expect("schema 4 accepts probe control and intrinsics");
+    image
+        .validate_structure(&ExecutableImageLimitsV1::default())
+        .expect("schema 4 accepts probe control and intrinsics");
     let bytes = image.encode().expect("schema 4 encodes");
     let mut budget = AllocationBudget::new(64 * 1024);
     let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).expect("schema 4 decodes");
     assert_eq!(decoded.prototypes[0].code, image.prototypes[0].code);
-    assert_eq!(decoded.compatibility.executable_schema, telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V4);
+    assert_eq!(
+        decoded.compatibility.executable_schema,
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V4
+    );
 }
 
 #[test]
@@ -959,17 +1029,20 @@ fn schema_four_instructions_are_rejected_under_older_schemas() {
         kind: PortableBottomIntrinsicV1::Unsupported,
     }]);
     image.compatibility = ExecutableCompatibilityV1::current_with_existentials(CompilationProfileV1::Debug, &[], &[]).unwrap();
-    assert!(image.validate_structure(&ExecutableImageLimitsV1::default()).is_err(), "schema 3 cannot carry bottom intrinsics");
+    assert!(
+        image.validate_structure(&ExecutableImageLimitsV1::default()).is_err(),
+        "schema 3 cannot carry bottom intrinsics"
+    );
     image.compatibility = ExecutableCompatibilityV1::current(CompilationProfileV1::Debug, &[], &[]).unwrap();
-    assert!(image.validate_structure(&ExecutableImageLimitsV1::default()).is_err(), "schema 2 cannot carry bottom intrinsics");
+    assert!(
+        image.validate_structure(&ExecutableImageLimitsV1::default()).is_err(),
+        "schema 2 cannot carry bottom intrinsics"
+    );
 }
 
 #[test]
 fn schema_four_rejects_retired_unsupported_jump_and_mismatched_abi() {
-    let image = schema_four_image(vec![
-        PortableInstructionV1::JumpIfUnsupported { operand0: 1 },
-        PortableInstructionV1::Return {},
-    ]);
+    let image = schema_four_image(vec![PortableInstructionV1::JumpIfUnsupported { operand0: 1 }, PortableInstructionV1::Return {}]);
     let error = image.validate_structure(&ExecutableImageLimitsV1::default()).unwrap_err();
     assert!(error.to_string().contains("JumpIfUnsupported"), "{error}");
 
@@ -995,7 +1068,10 @@ fn bottom_intrinsic_decoder_rejects_invalid_kind_tag() {
 #[test]
 fn intrinsic_context_metadata_round_trips_and_rejects_invalid_wire_tag() {
     let mut prototype = image().prototypes.remove(0);
-    prototype.owner = PrototypeOwnerV1::Nested { parent: PrototypeId(0), ordinal: 0 };
+    prototype.owner = PrototypeOwnerV1::Nested {
+        parent: PrototypeId(0),
+        ordinal: 0,
+    };
     prototype.needs_intrinsic_context = true;
     let bytes = prototype.encode().unwrap();
     let mut budget = AllocationBudget::new(1024 * 1024);

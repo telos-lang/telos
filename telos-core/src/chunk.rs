@@ -4,19 +4,167 @@ use crate::heap::ClassId;
 use crate::interner::Symbol;
 use crate::modules::semantic_lowering::{
     AnonymousProductConstructionLoweringSpec, DataConstructionLoweringSpec, DataDeclarationLoweringSpec, EnumLoweringSpec, ExecutableFamilyCandidateSet,
-    ExecutableFamilyDescriptor, ExecutableInvocationTarget, ExistentialPackSpec, ExistentialRequirementInvocationSpec,
-    InterceptionHandlerInvocationSpec, InterceptionHandlerKind, TraitInvocationSpec, TraitRequirementInvocationSpec, VariantConstructionLoweringSpec,
+    ExecutableFamilyDescriptor, ExecutableInvocationTarget, ExistentialPackSpec, ExistentialRequirementInvocationSpec, InterceptionHandlerInvocationSpec,
+    InterceptionHandlerKind, TraitInvocationSpec, TraitRequirementInvocationSpec, VariantConstructionLoweringSpec,
 };
 use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe};
 use crate::value::Value;
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_semantic::identity::{DataConstructorId, VariantId};
 use telos_semantic::identity::{DeclarationId, DispatchSide};
 use telos_semantic::types::family::FamilyOperationShape;
 use telos_type_meta::StableTypeParameterRef;
-use std::cell::Cell;
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+
+/// Static-versus-checked boundary classification for an executable send site.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SendBoundaryKind {
+    /// Statically proven call site; caller and target contract align without
+    /// a Dynamic return-boundary check.
+    Proven,
+    /// Dynamic / unbound send site whose caller contract must be enforced at
+    /// dispatch and return boundaries.
+    Checked,
+    /// Send in a chunk whose rows are authoritative but which has no row.
+    Unrecorded,
+}
+
+/// Placeholder pool naming nodes of a source-only exact metadata bundle.
+///
+/// Source lowering does not know which pool an exact bundle will occupy; the
+/// VM installs the bundle on first use and rebinds handles under this pool to
+/// it. Portable projection never accepts a handle under this pool.
+pub const EXACT_BUNDLE_PLACEHOLDER_POOL: crate::typing::MetadataPoolId = crate::typing::MetadataPoolId(u32::MAX);
+
+/// Caller contract of one checked send site: the caller's
+/// `Message<TSel, A, R>` (typed-dispatch.md, "The send site").
+///
+/// `A` and `R` are split out of the caller's `Message` type once, when the
+/// site is lowered or materialized, so dispatch and return boundaries never
+/// reverse-inspect `Message` type arguments at a send. The whole message
+/// construction stays for consumers that reify the message value
+/// (`doesNotUnderstand`, `Invocation.message`).
+///
+/// Both recipes share the coordinate space of the message's own type root.
+/// When `message_construction.exact_type` is present they name nodes of that
+/// source exact bundle under [`EXACT_BUNDLE_PLACEHOLDER_POOL`], and the VM
+/// rebinds them to the installed bundle. Otherwise they name nodes of the
+/// relocated pool the message recipe names.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CheckedCallSiteSpec {
+    /// The caller's `Message<TSel, A, R>` data construction.
+    pub message_construction: Arc<DataConstructionLoweringSpec>,
+    /// Caller argument pack `A`.
+    pub arguments: RuntimeTypeRecipe,
+    /// Caller expected result `R`.
+    pub result: RuntimeTypeRecipe,
+}
+
+impl CheckedCallSiteSpec {
+    /// Splits `A` and `R` out of a source-lowered `Message` construction,
+    /// reading the root of its exact metadata bundle.
+    pub fn from_exact_message(message_construction: Arc<DataConstructionLoweringSpec>) -> Result<Self, String> {
+        let bundle = message_construction
+            .exact_type
+            .clone()
+            .ok_or_else(|| "checked caller contract has no exact Message metadata".to_string())?;
+        let root = bundle
+            .runtime_roots
+            .first()
+            .ok_or_else(|| "checked caller contract has no exact Message root".to_string())?
+            .form;
+        Self::split(message_construction, &bundle.types, EXACT_BUNDLE_PLACEHOLDER_POOL, root)
+    }
+
+    /// Splits `A` and `R` out of a materialized `Message` construction whose
+    /// type recipe already names an installed pool.
+    pub fn from_relocated_message(
+        message_construction: Arc<DataConstructionLoweringSpec>,
+        registry: &crate::typing::registry::RuntimeTypingRegistry,
+    ) -> Result<Self, String> {
+        let (RuntimeTypeRecipe::Closed(root) | RuntimeTypeRecipe::Template(root)) = message_construction.type_recipe;
+        let crate::typing::RuntimeTypeRef::Base { pool, node } = root else {
+            return Err("checked caller contract Message root is not a metadata node".into());
+        };
+        let loaded = registry
+            .get_pool(pool)
+            .ok_or_else(|| format!("checked caller contract names absent metadata pool {}", pool.0))?;
+        Self::split(message_construction, &loaded.bundle.types, pool, node)
+    }
+
+    fn split(
+        message_construction: Arc<DataConstructionLoweringSpec>,
+        types: &[telos_type_meta::type_node::TypeNodeEntry],
+        pool: crate::typing::MetadataPoolId,
+        root: telos_type_meta::type_node::TypeNodeId,
+    ) -> Result<Self, String> {
+        use telos_type_meta::type_node::{StaticArgumentRef, TypeNode};
+        if message_construction.constructor.owner != telos_semantic::caller_contract::message_declaration() {
+            return Err("checked caller contract is not a Message".into());
+        }
+        let Some(TypeNode::Applied { arguments, .. }) = types.get(root.0 as usize).map(|entry| &entry.form) else {
+            return Err("checked caller contract is not an applied Message".into());
+        };
+        let [_selector, StaticArgumentRef::Term(arguments), StaticArgumentRef::Term(result)] = &**arguments else {
+            return Err("checked caller contract has no TSel/A/R type indices".into());
+        };
+        let recipe = |node| {
+            let ty = crate::typing::RuntimeTypeRef::Base { pool, node };
+            match message_construction.type_recipe {
+                RuntimeTypeRecipe::Closed(_) => RuntimeTypeRecipe::Closed(ty),
+                RuntimeTypeRecipe::Template(_) => RuntimeTypeRecipe::Template(ty),
+            }
+        };
+        Ok(Self {
+            arguments: recipe(*arguments),
+            result: recipe(*result),
+            message_construction,
+        })
+    }
+}
+
+/// Explicit dispatch-boundary metadata for one executable call site.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ExecutableSendSite {
+    /// Statically proven site; no caller contract is enforced at runtime.
+    Proven,
+    /// Checked site enforcing its caller contract at dispatch and return.
+    Checked {
+        /// The caller's split `Message<TSel, A, R>` contract.
+        caller_contract: Arc<CheckedCallSiteSpec>,
+    },
+    /// Dispatch-time marker for a send that has no row in a chunk whose rows
+    /// are authoritative (see [`Chunk::send_sites_recorded`]). It is never
+    /// registered or persisted. Interception fails closed on it instead of
+    /// assuming a proven site.
+    Unrecorded,
+}
+
+impl ExecutableSendSite {
+    /// Static-versus-checked classification of this site.
+    pub fn boundary(&self) -> SendBoundaryKind {
+        match self {
+            Self::Proven => SendBoundaryKind::Proven,
+            Self::Checked { .. } => SendBoundaryKind::Checked,
+            Self::Unrecorded => SendBoundaryKind::Unrecorded,
+        }
+    }
+
+    /// The checked caller contract, or `None` for a proven or unrecorded site.
+    pub fn checked_site(&self) -> Option<&Arc<CheckedCallSiteSpec>> {
+        match self {
+            Self::Proven | Self::Unrecorded => None,
+            Self::Checked { caller_contract } => Some(caller_contract),
+        }
+    }
+
+    /// The caller `Message` construction of a checked site.
+    pub fn checked_contract(&self) -> Option<&Arc<DataConstructionLoweringSpec>> {
+        self.checked_site().map(|site| &site.message_construction)
+    }
+}
 
 /// Cached resolution for an `InvokeResolvedAssociated` target.
 #[derive(Debug, Clone, Copy)]
@@ -159,9 +307,7 @@ impl ExecutableInterceptionHandlerSpec {
     pub(crate) fn from_semantic(spec: &InterceptionHandlerInvocationSpec) -> Self {
         Self {
             kind: spec.kind,
-            handler_invocation: ExecutableTraitInvocationSpec::from_semantic(
-                &spec.handler_invocation,
-            ),
+            handler_invocation: ExecutableTraitInvocationSpec::from_semantic(&spec.handler_invocation),
             site_parameter: spec.ground_bindings.site_parameter.clone(),
             arm_parameter: spec.ground_bindings.arm_parameter.clone(),
         }
@@ -227,10 +373,7 @@ impl ExecutableSemanticPool {
         if let Some(&index) = self.variant_target_index.get(variant) {
             return Ok(index);
         }
-        let index = u16::try_from(self.variant_targets.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
-            kind: "VariantTarget",
-            span,
-        })?;
+        let index = u16::try_from(self.variant_targets.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow { kind: "VariantTarget", span })?;
         self.variant_targets.push(variant.clone());
         self.variant_target_index.insert(variant.clone(), index);
         Ok(index)
@@ -401,26 +544,16 @@ impl ExecutableSemanticPool {
         &self.runtime_trait_invocations[index as usize]
     }
 
-    pub fn add_interception_handler(
-        &mut self,
-        spec: InterceptionHandlerInvocationSpec,
-        span: SourceRange,
-    ) -> Result<u16, CompilerError> {
-        let index = u16::try_from(self.interception_handlers.len()).map_err(|_| {
-            CompilerError::ExecutableSemanticPoolOverflow {
-                kind: "InterceptionHandler",
-                span,
-            }
+    pub fn add_interception_handler(&mut self, spec: InterceptionHandlerInvocationSpec, span: SourceRange) -> Result<u16, CompilerError> {
+        let index = u16::try_from(self.interception_handlers.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
+            kind: "InterceptionHandler",
+            span,
         })?;
-        self.interception_handlers
-            .push(ExecutableInterceptionHandlerSpec::from_semantic(&spec));
+        self.interception_handlers.push(ExecutableInterceptionHandlerSpec::from_semantic(&spec));
         Ok(index)
     }
 
-    pub fn interception_handler(
-        &self,
-        index: u16,
-    ) -> &ExecutableInterceptionHandlerSpec {
+    pub fn interception_handler(&self, index: u16) -> &ExecutableInterceptionHandlerSpec {
         &self.interception_handlers[index as usize]
     }
 
@@ -451,10 +584,7 @@ impl ExecutableSemanticPool {
     }
 
     pub fn add_existential_pack(&mut self, spec: ExistentialPackSpec, span: SourceRange) -> Result<u16, CompilerError> {
-        let index = u16::try_from(self.existential_packs.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
-            kind: "ExistentialPack",
-            span,
-        })?;
+        let index = u16::try_from(self.existential_packs.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow { kind: "ExistentialPack", span })?;
         self.existential_packs.push(spec);
         Ok(index)
     }
@@ -477,10 +607,7 @@ impl ExecutableSemanticPool {
     }
 
     pub fn add_exact_value_type(&mut self, recipe: RuntimeTypeRecipe, span: SourceRange) -> Result<u16, CompilerError> {
-        let index = u16::try_from(self.exact_value_types.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
-            kind: "ExactValueType",
-            span,
-        })?;
+        let index = u16::try_from(self.exact_value_types.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow { kind: "ExactValueType", span })?;
         self.exact_value_types.push(recipe);
         Ok(index)
     }
@@ -553,10 +680,15 @@ pub struct Chunk {
     /// Call-environment recipe pool indices keyed by instruction index (`ip`) for
     /// resolved associated invocations.
     pub resolved_call_environments: HashMap<usize, u16>,
-    /// Caller contracts keyed by the instruction index (`ip`) of an unbound
-    /// send's `Invoke`: the exact `Message<A, R>` construction for that site.
-    /// Read only on the miss path.
-    pub send_site_contracts: HashMap<usize, Arc<DataConstructionLoweringSpec>>,
+    /// Explicit boundary metadata keyed by the instruction index (`ip`) of a send.
+    pub send_sites: HashMap<usize, ExecutableSendSite>,
+    /// Set when `send_sites` is authoritative for every send in this chunk:
+    /// the chunk was materialized from an executable schema 10 artifact,
+    /// which persists proven and checked rows. A send without a row is then
+    /// [`ExecutableSendSite::Unrecorded`]. Source-lowered chunks and Universe
+    /// prototypes (which carry no rows) leave it unset, so a missing row
+    /// keeps meaning a proven site there.
+    pub send_sites_recorded: bool,
     /// Generated-proxy creation evidence keyed by the instruction index (`ip`)
     /// of the creating send. Read by the creation native from its caller frame.
     pub proxy_creation_sites: HashMap<usize, Arc<crate::modules::semantic_lowering::ProxyCreationSpec>>,
@@ -585,7 +717,8 @@ impl Chunk {
             variant_constructions: HashMap::new(),
             variant_construction_caches: HashMap::new(),
             resolved_call_environments: HashMap::new(),
-            send_site_contracts: HashMap::new(),
+            send_sites: HashMap::new(),
+            send_sites_recorded: false,
             proxy_creation_sites: HashMap::new(),
             type_test_surfaces: Vec::new(),
             executable_semantics: ExecutableSemanticPool::new(),
@@ -608,14 +741,25 @@ impl Chunk {
             .map(|&index| self.executable_semantics.call_environment_recipe(index))
     }
 
-    /// Attaches the caller contract of the unbound send at `ip`.
-    pub fn register_send_site_contract_at(&mut self, ip: usize, contract: Arc<DataConstructionLoweringSpec>) {
-        self.send_site_contracts.insert(ip, contract);
+    /// Attaches explicit boundary metadata for the send at `ip`.
+    pub fn register_send_site_at(&mut self, ip: usize, site: ExecutableSendSite) {
+        self.send_sites.insert(ip, site);
     }
 
-    /// The caller contract of the send at `ip`, if the checker published one.
-    pub fn send_site_contract_at(&self, ip: usize) -> Option<&Arc<DataConstructionLoweringSpec>> {
-        self.send_site_contracts.get(&ip)
+    /// Explicit boundary metadata for the send at `ip`, if published.
+    pub fn send_site_at(&self, ip: usize) -> Option<&ExecutableSendSite> {
+        self.send_sites.get(&ip)
+    }
+
+    /// Boundary metadata the VM dispatches the send at `ip` with. A missing
+    /// row is [`ExecutableSendSite::Unrecorded`] when this chunk's rows are
+    /// authoritative, and `None` (a proven site) otherwise.
+    pub fn dispatch_send_site_at(&self, ip: usize) -> Option<ExecutableSendSite> {
+        match self.send_sites.get(&ip) {
+            Some(site) => Some(site.clone()),
+            None if self.send_sites_recorded => Some(ExecutableSendSite::Unrecorded),
+            None => None,
+        }
     }
 
     /// Attaches generated-proxy creation evidence to the send at `ip`.
@@ -1017,5 +1161,133 @@ mod tests {
             old_entry.version, vm.world_version,
             "a heavily-warmed cache must still be busted, not just a lightly-touched one"
         );
+    }
+
+    fn message_like_types(arguments: Vec<telos_type_meta::type_node::StaticArgumentRef>) -> Vec<telos_type_meta::type_node::TypeNodeEntry> {
+        use telos_type_meta::type_node::{TypeNode, TypeNodeEntry, TypeNodeId};
+        let entry = |form| TypeNodeEntry {
+            kind: telos_type_meta::kind::KindNodeId(0),
+            form,
+            structural_fingerprint: telos_type_meta::fingerprint::Fingerprint128([0; 16]),
+        };
+        vec![
+            entry(TypeNode::Unit),
+            entry(TypeNode::Any),
+            entry(TypeNode::Never),
+            entry(TypeNode::Unit),
+            entry(TypeNode::Applied {
+                origin: TypeNodeId(0),
+                arguments: arguments.into_boxed_slice(),
+            }),
+        ]
+    }
+
+    fn message_construction(owner: DeclarationId, recipe: RuntimeTypeRecipe) -> Arc<DataConstructionLoweringSpec> {
+        Arc::new(DataConstructionLoweringSpec {
+            constructor: DataConstructorId::new(owner),
+            exact_type: None,
+            type_recipe: recipe,
+            layout: crate::product::ProductLayoutSpec::new(Vec::new()),
+            argument_to_component: Box::new([]),
+            component_to_logical: Box::new([]),
+        })
+    }
+
+    #[test]
+    fn checked_call_site_spec_splits_message_indices_once() {
+        use crate::typing::{MetadataPoolId, RuntimeTypeRef};
+        use telos_type_meta::type_node::{StaticArgumentRef, TypeNodeId};
+        let pool = MetadataPoolId(7);
+        let types = message_like_types(vec![
+            StaticArgumentRef::Term(TypeNodeId(1)),
+            StaticArgumentRef::Term(TypeNodeId(2)),
+            StaticArgumentRef::Term(TypeNodeId(3)),
+        ]);
+        let owner = telos_semantic::caller_contract::message_declaration();
+        let root = RuntimeTypeRef::Base { pool, node: TypeNodeId(4) };
+        for (message, expect) in [
+            (
+                RuntimeTypeRecipe::Closed(root),
+                RuntimeTypeRecipe::Closed as fn(RuntimeTypeRef) -> RuntimeTypeRecipe,
+            ),
+            (RuntimeTypeRecipe::Template(root), RuntimeTypeRecipe::Template),
+        ] {
+            let spec = CheckedCallSiteSpec::split(message_construction(owner.clone(), message), &types, pool, TypeNodeId(4)).expect("split Message");
+            // `A` and `R` are the second and third Message indices, in the
+            // message's own coordinate space and recipe kind.
+            assert_eq!(spec.arguments, expect(RuntimeTypeRef::Base { pool, node: TypeNodeId(2) }));
+            assert_eq!(spec.result, expect(RuntimeTypeRef::Base { pool, node: TypeNodeId(3) }));
+            assert_eq!(spec.message_construction.type_recipe, message);
+        }
+    }
+
+    #[test]
+    fn checked_call_site_spec_rejects_non_message_contracts() {
+        use crate::typing::{MetadataPoolId, RuntimeTypeRef};
+        use telos_type_meta::type_node::{StaticArgumentRef, TypeNodeId};
+        let pool = MetadataPoolId(0);
+        let root = RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool, node: TypeNodeId(4) });
+        let message = telos_semantic::caller_contract::message_declaration();
+        let well_formed = message_like_types(vec![
+            StaticArgumentRef::Term(TypeNodeId(1)),
+            StaticArgumentRef::Term(TypeNodeId(2)),
+            StaticArgumentRef::Term(TypeNodeId(3)),
+        ]);
+        let other = DeclarationId::new(message.module.clone(), "Other".into());
+        assert!(CheckedCallSiteSpec::split(message_construction(other, root), &well_formed, pool, TypeNodeId(4)).is_err());
+        assert!(CheckedCallSiteSpec::split(message_construction(message.clone(), root), &well_formed, pool, TypeNodeId(1)).is_err());
+        let dynamic_result = message_like_types(vec![
+            StaticArgumentRef::Term(TypeNodeId(1)),
+            StaticArgumentRef::Term(TypeNodeId(2)),
+            StaticArgumentRef::DynamicType,
+        ]);
+        assert!(CheckedCallSiteSpec::split(message_construction(message.clone(), root), &dynamic_result, pool, TypeNodeId(4)).is_err());
+        let two_indices = message_like_types(vec![StaticArgumentRef::Term(TypeNodeId(1)), StaticArgumentRef::Term(TypeNodeId(2))]);
+        assert!(CheckedCallSiteSpec::split(message_construction(message.clone(), root), &two_indices, pool, TypeNodeId(4)).is_err());
+        // An artifact-relocated contract must name an installed pool.
+        let registry = crate::typing::registry::RuntimeTypingRegistry::default();
+        assert!(CheckedCallSiteSpec::from_relocated_message(message_construction(message.clone(), root), &registry).is_err());
+        // A source contract without its exact bundle cannot be split.
+        assert!(CheckedCallSiteSpec::from_exact_message(message_construction(message, root)).is_err());
+    }
+
+    #[test]
+    fn executable_send_site_explicitly_distinguishes_proven_and_checked() {
+        let owner = telos_semantic::caller_contract::message_declaration();
+        let contract = Arc::new(DataConstructionLoweringSpec {
+            constructor: DataConstructorId::new(owner),
+            exact_type: None,
+            type_recipe: crate::typing::RuntimeTypeRecipe::Closed(crate::typing::RuntimeTypeRef::Overlay(crate::typing::RuntimeOverlayTypeId(0))),
+            layout: crate::product::ProductLayoutSpec::new(Vec::new()),
+            argument_to_component: Box::new([]),
+            component_to_logical: Box::new([]),
+        });
+
+        let checked = ExecutableSendSite::Checked {
+            caller_contract: Arc::new(CheckedCallSiteSpec {
+                message_construction: Arc::clone(&contract),
+                arguments: contract.type_recipe,
+                result: contract.type_recipe,
+            }),
+        };
+        assert_eq!(checked.boundary(), SendBoundaryKind::Checked);
+        assert!(checked.checked_contract().is_some());
+
+        let proven = ExecutableSendSite::Proven;
+        assert_eq!(proven.boundary(), SendBoundaryKind::Proven);
+        assert!(proven.checked_contract().is_none());
+
+        let mut chunk = Chunk::new();
+        chunk.register_send_site_at(3, checked);
+        chunk.register_send_site_at(7, proven);
+        assert_eq!(chunk.send_site_at(3).map(ExecutableSendSite::boundary), Some(SendBoundaryKind::Checked));
+        assert!(chunk.send_site_at(3).and_then(ExecutableSendSite::checked_contract).is_some());
+        assert_eq!(chunk.send_site_at(7).map(ExecutableSendSite::boundary), Some(SendBoundaryKind::Proven));
+        assert!(chunk.send_site_at(7).and_then(ExecutableSendSite::checked_contract).is_none());
+        assert!(chunk.send_site_at(11).is_none());
+        assert_eq!(chunk.dispatch_send_site_at(11), None, "a missing row is proven outside recorded chunks");
+        chunk.send_sites_recorded = true;
+        assert_eq!(chunk.dispatch_send_site_at(11), Some(ExecutableSendSite::Unrecorded));
+        assert_eq!(chunk.dispatch_send_site_at(7), Some(ExecutableSendSite::Proven));
     }
 }

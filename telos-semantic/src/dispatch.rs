@@ -9,9 +9,9 @@ use crate::types::evidence::TypeKnowledge;
 use crate::types::id::TypeId;
 use crate::types::relation::TypeHierarchy;
 use crate::types::specialization::ReceiverSpecializationStep;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use telos_common::selector::Selector;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
-use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DispatchTarget {
@@ -572,6 +572,13 @@ impl SurfaceDispatchResolver {
         let Some(signature) = member_surface.callable_signatures.get_mut(&callable.selector) else {
             return false;
         };
+        if signature.route.is_some() {
+            // A certified route's entry row is the union of every arm result
+            // (`route_entry_signature`). Every arm shares the entry selector, so
+            // writing one arm's return here would make the row depend on body
+            // analysis order and unsoundly narrow it to that arm.
+            return false;
+        }
         if signature.return_type == return_type {
             return false;
         }

@@ -37,7 +37,7 @@
       "continuation_token": {
         "fiber_seq": 1,
         "frame_index": 2,
-        "generation": 3672,
+        "generation": 3674,
         "ordinal": 2
       },
       "invocation_id": "call1",
@@ -56,7 +56,7 @@
       "continuation_token": {
         "fiber_seq": 1,
         "frame_index": 2,
-        "generation": 3672,
+        "generation": 3674,
         "ordinal": 2
       },
       "invocation_id": "call1",

@@ -199,10 +199,7 @@ impl DataConstructorShapeAdapter {
                                 parameter: expansion_parameter,
                                 label: label.into(),
                             })
-                        } else if matches!(
-                            expansion.mode,
-                            telos_ast::ast::ExpansionMode::Labeled | telos_ast::ast::ExpansionMode::Complete
-                        ) {
+                        } else if matches!(expansion.mode, telos_ast::ast::ExpansionMode::Labeled | telos_ast::ast::ExpansionMode::Complete) {
                             Some(DataConstructorArgumentRole::LabeledPack {
                                 parameter: expansion_parameter,
                                 label: label.into(),
@@ -876,9 +873,7 @@ pub(crate) fn rest_expansion_candidate_slots(arguments: &[ApplicationArgument<'_
     let mut slots = Vec::with_capacity(arguments.len());
     for argument in arguments {
         match argument {
-            ApplicationArgument::Positional { .. } | ApplicationArgument::PreAnalyzed { label: None, .. } => {
-                slots.push(SelectorSlot::Positional)
-            }
+            ApplicationArgument::Positional { .. } | ApplicationArgument::PreAnalyzed { label: None, .. } => slots.push(SelectorSlot::Positional),
             ApplicationArgument::Labeled { label, .. } | ApplicationArgument::PreAnalyzed { label: Some(label), .. } => {
                 slots.push(SelectorSlot::Label((*label).to_string()))
             }
@@ -889,11 +884,7 @@ pub(crate) fn rest_expansion_candidate_slots(arguments: &[ApplicationArgument<'_
     Some(slots)
 }
 
-fn can_bind_expansion(
-    mode: ExpansionMode,
-    parameters: &[CallableParameter],
-    bound: &[bool],
-) -> Option<usize> {
+fn can_bind_expansion(mode: ExpansionMode, parameters: &[CallableParameter], bound: &[bool]) -> Option<usize> {
     let rest_idx = match mode {
         ExpansionMode::Positional => {
             let fixed_bound = parameters
@@ -915,9 +906,7 @@ fn can_bind_expansion(
         }
         ExpansionMode::Complete => {
             let fixed_bound = parameters.iter().enumerate().all(|(i, p)| p.rest != RestMode::None || bound[i]);
-            fixed_bound
-                .then(|| parameters.iter().position(|p| p.rest == RestMode::Complete))
-                .flatten()
+            fixed_bound.then(|| parameters.iter().position(|p| p.rest == RestMode::Complete)).flatten()
         }
     }?;
     matches!(
@@ -934,10 +923,7 @@ pub(crate) fn bind_static_arguments(
     arguments: &[ApplicationArgument<'_>],
     parameters: &[CallableParameter],
 ) -> Result<ArgumentBindingPlan, Vec<ArgumentShapeFailure>> {
-    if arguments
-        .iter()
-        .any(|argument| matches!(argument, ApplicationArgument::DynamicLabel { .. }))
-    {
+    if arguments.iter().any(|argument| matches!(argument, ApplicationArgument::DynamicLabel { .. })) {
         return Err(vec![ArgumentShapeFailure::DynamicShape]);
     }
 
@@ -1367,10 +1353,7 @@ fn project_lane(store: &mut crate::types::store::TypeStore, lane: TypeId, mode: 
 
 /// The single expansion argument that forwards a whole pack into a whole-pack
 /// lane, as in `target(***arguments)`.
-fn whole_pack_forwarded_argument<'a, 'b>(
-    lane_args: &'b [(usize, ApplicationArgument<'a>, TypedExpression)],
-    mode: RestMode,
-) -> Option<&'b TypedExpression> {
+fn whole_pack_forwarded_argument<'a, 'b>(lane_args: &'b [(usize, ApplicationArgument<'a>, TypedExpression)], mode: RestMode) -> Option<&'b TypedExpression> {
     let [(_, ApplicationArgument::Expansion { mode: expansion, .. }, typed)] = lane_args else {
         return None;
     };
@@ -1403,7 +1386,9 @@ fn apply_whole_pack_lane<'a>(
         let mut labeled = Vec::new();
         for (_, argument, typed) in lane_args {
             if matches!(argument, ApplicationArgument::Expansion { .. } | ApplicationArgument::DynamicLabel { .. }) {
-                ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+                ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(
+                    UnknownReason::InferenceBlocked,
+                )));
                 return;
             }
             let Some(term) = lane_argument_term(ctx, typed, context, session) else {
@@ -1488,7 +1473,9 @@ fn check_whole_pack_lane_non_generic<'a>(
         let mut labeled = Vec::new();
         for (_, argument, typed) in lane_args {
             if matches!(argument, ApplicationArgument::Expansion { .. } | ApplicationArgument::DynamicLabel { .. }) {
-                ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+                ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(
+                    UnknownReason::InferenceBlocked,
+                )));
                 return;
             }
             let Some(ty) = typed.knowledge.ty() else {
@@ -2150,11 +2137,11 @@ fn apply_generic_callable_in_context(
                 || arguments_contain_contextual_block(args)
                 || (arguments_contain_contextual_sequence(args) && ctx.is_sequence_family_type(expected_ty)))
         {
-            let lexically_equivalent = session_handle
-                .borrow()
-                .materialize(return_term, ctx.store)
-                .ok()
-                .is_some_and(|return_ty| ctx.effective_generic_evidence().are_types_equivalent(ctx.store, return_ty, expected_ty).is_proven());
+            let lexically_equivalent = session_handle.borrow().materialize(return_term, ctx.store).ok().is_some_and(|return_ty| {
+                ctx.effective_generic_evidence()
+                    .are_types_equivalent(ctx.store, return_ty, expected_ty)
+                    .is_proven()
+            });
             if !lexically_equivalent {
                 let expected_term = InferenceTerm::Canonical(expected_ty);
                 let term_to_constrain = session_handle.borrow().term_for_expected(return_term);
@@ -2599,9 +2586,7 @@ fn apply_generic_callable_in_context(
                     ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(reason.clone())));
                 }
             }
-            TypeKnowledge::Dynamic(_)
-                if parameter_index == 0 && callable.as_ref().is_some_and(crate::core_surface::is_proxy_creation_callable) =>
-            {
+            TypeKnowledge::Dynamic(_) if parameter_index == 0 && callable.as_ref().is_some_and(crate::core_surface::is_proxy_creation_callable) => {
                 // PROXY-TARGET-NOT-DYNAMIC: creation captures creator
                 // authority and promises proven sends to the target, which a
                 // Dynamic target cannot supply. It is not a checked boundary.
@@ -2984,8 +2969,12 @@ fn apply_generic_callable_in_context(
                         let mat = session_handle.borrow().materialize(term_to_constrain, ctx.store);
                         mat.ok().is_some_and(|return_ty| {
                             let norm_return = ctx.normalize_static_type_applications_deep(return_ty);
-                            let norm_return = crate::checker::iteration::normalize_projection(ctx, norm_return).type_id().unwrap_or(norm_return);
-                            ctx.effective_generic_evidence().are_types_equivalent(ctx.store, norm_return, expected_ty).is_proven()
+                            let norm_return = crate::checker::iteration::normalize_projection(ctx, norm_return)
+                                .type_id()
+                                .unwrap_or(norm_return);
+                            ctx.effective_generic_evidence()
+                                .are_types_equivalent(ctx.store, norm_return, expected_ty)
+                                .is_proven()
                         })
                     });
                     if !lexically_equivalent {
@@ -3084,7 +3073,10 @@ fn apply_generic_callable_in_context(
                             proof
                         } else {
                             let proof = ctx.effective_generic_evidence().are_types_equivalent(ctx.store, left_ty, right_ty);
-                            if proof.is_proven() && !ctx.flow.proofs.positive.is_empty() && !ctx.generic_evidence.are_types_equivalent(ctx.store, left_ty, right_ty).is_proven() {
+                            if proof.is_proven()
+                                && !ctx.flow.proofs.positive.is_empty()
+                                && !ctx.generic_evidence.are_types_equivalent(ctx.store, left_ty, right_ty).is_proven()
+                            {
                                 if let Some(deps) = ctx.generic_evidence.branch_equivalence_dependencies(&ctx.flow.proofs, &left_term, &right_term) {
                                     ctx.record_proof_dependencies(deps.positive);
                                 } else {
@@ -3990,10 +3982,18 @@ impl<'a> ParameterUseWalker<'a> {
             }
             TypeData::Lambda(lambda) => self.visit_lambda(lambda),
             TypeData::Existential { trait_ref, associated } => {
-                trait_ref.arguments.iter().copied().any(|argument| self.visit_type(argument))
-                    || associated.iter().any(|(_, ty)| self.visit_type(*ty))
+                trait_ref.arguments.iter().copied().any(|argument| self.visit_type(argument)) || associated.iter().any(|(_, ty)| self.visit_type(*ty))
             }
-            TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::Exact(_) | TypeData::TypeForm(_) | TypeData::BoundType(_) => false,
+            TypeData::Never
+            | TypeData::Unit
+            | TypeData::Any
+            | TypeData::ClassObject { .. }
+            | TypeData::Nominal { .. }
+            | TypeData::SelfType(_)
+            | TypeData::ConstInt(_)
+            | TypeData::Exact(_)
+            | TypeData::TypeForm(_)
+            | TypeData::BoundType(_) => false,
         }
     }
 
@@ -4114,13 +4114,13 @@ impl<'a> ParameterUseWalker<'a> {
             ScopedTypeData::PackProjection { subject, .. } => self.visit_scoped_type(subject),
             ScopedTypeData::TypeMemberProjection(proj) => {
                 let subj = match proj.subject {
-                    crate::types::type_lambda::ScopedProjectionSubject::Type(ty)
-                    | crate::types::type_lambda::ScopedProjectionSubject::RecordRow(ty) => ty,
+                    crate::types::type_lambda::ScopedProjectionSubject::Type(ty) | crate::types::type_lambda::ScopedProjectionSubject::RecordRow(ty) => ty,
                 };
                 self.visit_scoped_type(subj)
                     || proj.arguments.iter().any(|arg| match arg {
-                        crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty)
-                        | crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(ty) => self.visit_scoped_type(*ty),
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty) | crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(ty) => {
+                            self.visit_scoped_type(*ty)
+                        }
                         crate::types::type_lambda::ScopedTypeMemberArgument::Const(_) => false,
                     })
             }
@@ -4202,9 +4202,7 @@ fn substitute_signature_types(
         knowledge: &TypeKnowledge,
         instantiation: &crate::types::instantiation::GenericInstantiation,
     ) -> TypeKnowledge {
-        knowledge.map_type(|ty| {
-            crate::types::materialize_type(store, ty, instantiation, crate::types::RowMaterializationMode::RequireSolvedTail).unwrap_or(ty)
-        })
+        knowledge.map_type(|ty| crate::types::materialize_type(store, ty, instantiation, crate::types::RowMaterializationMode::RequireSolvedTail).unwrap_or(ty))
     }
     signature.return_type = substitute(ctx.store, &signature.return_type, instantiation);
     for parameter in &mut signature.parameters {
@@ -4596,7 +4594,10 @@ fn discharge_generic_obligations_with_instantiation(
                             || evidence.are_equivalent(&norm_left_term, &norm_right_term).is_proven()
                             || evidence.are_types_equivalent(ctx.store, norm_left, norm_right).is_proven();
                         if is_equiv && !ctx.flow.proofs.positive.is_empty() {
-                            if let Some(deps) = ctx.generic_evidence.branch_equivalence_dependencies(&ctx.flow.proofs, &norm_left_term, &norm_right_term) {
+                            if let Some(deps) = ctx
+                                .generic_evidence
+                                .branch_equivalence_dependencies(&ctx.flow.proofs, &norm_left_term, &norm_right_term)
+                            {
                                 ctx.record_proof_dependencies(deps.positive);
                             }
                         }
@@ -4760,7 +4761,10 @@ fn publish_call_specialization(
         };
         let Some(argument) = argument else {
             if std::env::var_os("TELOS_DEBUG_TY").is_some() {
-                eprintln!("[SPEC] no projected argument for {} at {call_range:?}", ctx.store.type_parameter(parameter).name);
+                eprintln!(
+                    "[SPEC] no projected argument for {} at {call_range:?}",
+                    ctx.store.type_parameter(parameter).name
+                );
             }
             return;
         };
@@ -4856,10 +4860,7 @@ fn publish_call_specialization(
 }
 
 fn canonical_callable_generics(ctx: &CheckingContext<'_>, callable: &CallableId) -> Option<crate::types::parameter::GenericSignature> {
-    if let Some(generics) = ctx
-        .resolve_callable_signature(callable)
-        .and_then(|signature| signature.generics.clone())
-    {
+    if let Some(generics) = ctx.resolve_callable_signature(callable).and_then(|signature| signature.generics.clone()) {
         return Some(generics);
     }
     let owner = callable.try_declaration_owner()?;
@@ -4960,7 +4961,11 @@ fn fixed_generics_with_impl_parameters(ctx: &CheckingContext<'_>, target: &Calla
                 .find(|(fixed_parameter, _)| *fixed_parameter == owner_parameter)
                 .map(|&(_, ty)| ty)
                 .or_else(|| {
-                    match target.specialization.as_ref().and_then(|dispatch| dispatch.environment.argument(owner_parameter)) {
+                    match target
+                        .specialization
+                        .as_ref()
+                        .and_then(|dispatch| dispatch.environment.argument(owner_parameter))
+                    {
                         Some(crate::types::store::StaticArgument::Term(ty)) => Some(ty),
                         _ => None,
                     }
@@ -5005,7 +5010,11 @@ fn finalize_owner_call_specialization(ctx: &mut CheckingContext<'_>, target: &Ca
     let callable_has_generic_domains = target.signature.generics.as_ref().is_some_and(|signature| !signature.parameters.is_empty());
     if ctx.call_status_is_recorded() || (callable_has_generic_domains && existing.is_none()) {
         if std::env::var_os("TELOS_DEBUG_TY").is_some() {
-            eprintln!("[OWNERSPEC] {} skipped status_recorded={} at {call_range:?}", callable.selector.encode(), ctx.call_status_is_recorded());
+            eprintln!(
+                "[OWNERSPEC] {} skipped status_recorded={} at {call_range:?}",
+                callable.selector.encode(),
+                ctx.call_status_is_recorded()
+            );
         }
         return;
     }
@@ -5068,7 +5077,11 @@ pub(crate) fn apply_resolved_callable(
 ) -> CallCheckResult {
     let mut result = apply_resolved_callable_unnormalized(ctx, target, premise, arguments, expected, call_range);
     if std::env::var_os("TELOS_DEBUG_TY").is_some() && target.signature.selector.encode().starts_with('*') {
-        eprintln!("[APPLY *] {:?} {:?}", result.knowledge.ty().map(|t| (ctx.store.format_type(t), ctx.store.get(t).clone())), result.knowledge);
+        eprintln!(
+            "[APPLY *] {:?} {:?}",
+            result.knowledge.ty().map(|t| (ctx.store.format_type(t), ctx.store.get(t).clone())),
+            result.knowledge
+        );
     }
     // A result such as `Quantity<<K as ProductKind<R>>::Output, N>` is
     // concrete once its projection subjects are; publish the normalized
@@ -5156,7 +5169,11 @@ fn apply_route_call(
 
     let mut typed_arguments = Vec::with_capacity(arguments.len());
     for (index, argument) in arguments.iter().copied().enumerate() {
-        let slot = plan.bindings.iter().find(|binding| binding.argument_index == index).map(|binding| binding.parameter_index);
+        let slot = plan
+            .bindings
+            .iter()
+            .find(|binding| binding.argument_index == index)
+            .map(|binding| binding.parameter_index);
         // A shared slot type is a sound contextual expectation; a
         // discriminating slot synthesizes so the route can select.
         let common = slot.and_then(|slot| {
@@ -5204,7 +5221,11 @@ fn apply_route_call(
             }
         };
     }
-    if incomplete || typed_arguments.iter().any(|typed| !typed.status.is_ready() && !matches!(typed.status, AnalysisStatus::DynamicBoundary(_))) {
+    if incomplete
+        || typed_arguments
+            .iter()
+            .any(|typed| !typed.status.is_ready() && !matches!(typed.status, AnalysisStatus::DynamicBoundary(_)))
+    {
         // An unresolved argument already carries its own cause; do not add
         // route diagnostics on top of it.
         return analyze_unresolved_application(ctx, premise, &pre_analyzed, UnresolvedApplicationReason::PremiseUnknown);
@@ -6110,6 +6131,15 @@ pub(crate) fn apply_union_resolved_call(
         ctx.finish_inference_context(owner.0);
     }
     let local_type = local_type_from_arguments(ctx, knowledge.ty(), &local_types);
+    if all_found {
+        ctx.stage_proven_call();
+    } else {
+        let mut caller_arguments = crate::caller_contract::CallerArgumentSlots::default();
+        for (argument, typed) in arguments.iter().copied().zip(&typed_arguments) {
+            push_caller_argument_slot(&mut caller_arguments, argument, typed.knowledge.ty());
+        }
+        ctx.stage_caller_arguments(caller_arguments);
+    }
     let result = CallCheckResult {
         knowledge,
         status,
@@ -6124,6 +6154,15 @@ pub(crate) fn apply_union_resolved_call(
     result
 }
 
+fn push_caller_argument_slot(caller_arguments: &mut crate::caller_contract::CallerArgumentSlots, argument: ApplicationArgument<'_>, ty: Option<TypeId>) {
+    match argument {
+        ApplicationArgument::Positional { .. } => caller_arguments.push(None, ty),
+        ApplicationArgument::Labeled { label, .. } => caller_arguments.push(Some(label), ty),
+        ApplicationArgument::PreAnalyzed { label, .. } => caller_arguments.push(label, ty),
+        ApplicationArgument::DynamicLabel { .. } | ApplicationArgument::Expansion { .. } => caller_arguments.mark_dynamic_shape(),
+    }
+}
+
 fn analyze_unbound_arguments(ctx: &mut CheckingContext<'_>, arguments: &[ApplicationArgument<'_>]) -> CallCapture {
     ctx.begin_call_causal_capture();
     // An unbound application is the only send that can reach the Dynamic
@@ -6131,12 +6170,7 @@ fn analyze_unbound_arguments(ctx: &mut CheckingContext<'_>, arguments: &[Applica
     let mut caller_arguments = crate::caller_contract::CallerArgumentSlots::default();
     for argument in arguments.iter().copied() {
         let typed = analyze_application_argument(ctx, argument, &ExpectedType::None);
-        match argument {
-            ApplicationArgument::Positional { .. } => caller_arguments.push(None, typed.knowledge.ty()),
-            ApplicationArgument::Labeled { label, .. } => caller_arguments.push(Some(label), typed.knowledge.ty()),
-            ApplicationArgument::PreAnalyzed { label, .. } => caller_arguments.push(label, typed.knowledge.ty()),
-            ApplicationArgument::DynamicLabel { .. } | ApplicationArgument::Expansion { .. } => caller_arguments.mark_dynamic_shape(),
-        }
+        push_caller_argument_slot(&mut caller_arguments, argument, typed.knowledge.ty());
         if !typed.status.is_ready() {
             ctx.record_call_status(typed.status);
         }
@@ -6245,7 +6279,10 @@ pub(crate) fn analyze_unresolved_application(
 }
 
 fn emit_trait_dispatch_ambiguity(ctx: &mut CheckingContext<'_>, range: SourceRange) -> Option<crate::identity::DiagnosticCauseId> {
-    let Some(candidates) = ctx.trait_dispatch_candidates_for_current_expression().filter(|candidates| !candidates.is_empty()) else {
+    let Some(candidates) = ctx
+        .trait_dispatch_candidates_for_current_expression()
+        .filter(|candidates| !candidates.is_empty())
+    else {
         // A send through generic bounds or abstract `Self` has no exact
         // evidence, but its ambiguity is just as invalid.
         let requirements = ctx.ambiguous_trait_requirements_for_current_expression()?.to_vec();

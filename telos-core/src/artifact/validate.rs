@@ -8,9 +8,7 @@ use telos_compiler_artifact::ArtifactError;
 use telos_compiler_artifact::executable::compatibility::{CompilationProfileV1, PortableNativeAnchorV1, PrimordialRoleV1};
 use telos_compiler_artifact::executable::constant::{ConstantRecipeV1, MethodSignatureV1, RestLayoutV1, RestModeV1, StableClassRefV1};
 use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
-use telos_compiler_artifact::executable::instruction::{
-    ControlFlowKindV1, OPCODE_MANIFEST_V1, OperandDomainV1, PortableInstructionV1, PortableOperandValueV1,
-};
+use telos_compiler_artifact::executable::instruction::{ControlFlowKindV1, OPCODE_MANIFEST_V1, OperandDomainV1, PortableInstructionV1, PortableOperandValueV1};
 use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, PortableLinkedReadV1};
 use telos_compiler_artifact::executable::prototype::{PortablePrototypeV1, PrototypeOwnerV1, UpvalueCaptureV1};
 use telos_compiler_artifact::executable::semantic::{
@@ -337,7 +335,12 @@ impl<'a> ExecutableValidationContext<'a> {
             .iter()
             .flat_map(|(_, surface)| surface.iter().map(|(_, member)| to_stable_callable(&member.callable)))
             .collect();
-        implementations.extend(snapshot.conformance_index.iter().map(|(implementation, _)| to_stable_impl(&implementation.source_impl)));
+        implementations.extend(
+            snapshot
+                .conformance_index
+                .iter()
+                .map(|(implementation, _)| to_stable_impl(&implementation.source_impl)),
+        );
         implementations.extend(
             snapshot
                 .conformance_witness_plans
@@ -488,13 +491,16 @@ impl<'a> ExecutableValidationContext<'a> {
 /// owner named by its semantic pools must be in `admitted_conformance`, the
 /// conformance implementations of the composed world. Other semantic owner
 /// resolution is checked at installation.
-/// Executable images must be schema 5, 6, or 7: older schemas decode for inspection only.
-/// Schema 7 retains typed send-site caller contracts while keeping bytecode ABI 5.
+/// Executable images must be schema 5 through 10: older schemas decode for inspection only.
+/// Schema 7 retains typed send-site caller contracts while keeping bytecode ABI 5; schema 10
+/// persists explicit proven and checked send-site rows.
 fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9};
+    use telos_compiler_artifact::executable::{
+        EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
+    };
     if !matches!(
         image.compatibility.executable_schema,
-        EXECUTABLE_SCHEMA_V5 | EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 | EXECUTABLE_SCHEMA_V8 | EXECUTABLE_SCHEMA_V9
+        EXECUTABLE_SCHEMA_V5 | EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 | EXECUTABLE_SCHEMA_V8 | EXECUTABLE_SCHEMA_V9 | EXECUTABLE_SCHEMA_V10
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -528,9 +534,7 @@ fn validate_bilateral_probe_shape(prototype_index: usize, prototype: &PortablePr
             let Some(body) = code.get(invoke) else {
                 return Err(malformed(index, "arm has no invocation"));
             };
-            if body.control_flow_kind() != ControlFlowKindV1::Fallthrough
-                || matches!(body, I::ArmBilateralCandidate { .. } | I::DisarmBilateralCandidate {})
-            {
+            if body.control_flow_kind() != ControlFlowKindV1::Fallthrough || matches!(body, I::ArmBilateralCandidate { .. } | I::DisarmBilateralCandidate {}) {
                 return Err(malformed(index, "arm must be followed by one fallthrough invocation"));
             }
             if !matches!(code.get(disarm), Some(I::DisarmBilateralCandidate {})) {
@@ -601,7 +605,12 @@ pub(crate) fn validate_package_executable_image(
 pub(crate) fn admitted_conformance_owners<'a>(snapshots: impl IntoIterator<Item = &'a telos_semantic::SemanticSnapshot>) -> BTreeSet<StableImplRef> {
     let mut owners = BTreeSet::new();
     for snapshot in snapshots {
-        owners.extend(snapshot.conformance_index.iter().map(|(implementation, _)| to_stable_impl(&implementation.source_impl)));
+        owners.extend(
+            snapshot
+                .conformance_index
+                .iter()
+                .map(|(implementation, _)| to_stable_impl(&implementation.source_impl)),
+        );
         owners.extend(
             snapshot
                 .conformance_witness_plans
@@ -786,11 +795,7 @@ fn validate_native_anchors(image: &ExecutableImageV1) -> Result<(), ExecutableVa
     Ok(())
 }
 
-fn expected_native_signature(
-    binding_key: &str,
-    selector_text: &str,
-    supports_rest: bool,
-) -> Result<MethodSignatureV1, ExecutableValidationError> {
+fn expected_native_signature(binding_key: &str, selector_text: &str, supports_rest: bool) -> Result<MethodSignatureV1, ExecutableValidationError> {
     use telos_common::selector::{Selector, SelectorKind, SelectorSlot};
     use telos_compiler_artifact::executable::constant::MethodSignatureKindV1;
 
@@ -886,11 +891,9 @@ fn expected_module_function_anchor(
 ) -> Result<PortableNativeAnchorV1, ExecutableValidationError> {
     let key = descriptor.key;
     let binding_key = crate::native::registry::module_function_binding_key(key);
-    let module_id = crate::native::registry::module_function_module_id(key).map_err(|reason| {
-        ExecutableValidationError::InvalidHostNativeDescriptor {
-            binding_key: binding_key.clone(),
-            reason,
-        }
+    let module_id = crate::native::registry::module_function_module_id(key).map_err(|reason| ExecutableValidationError::InvalidHostNativeDescriptor {
+        binding_key: binding_key.clone(),
+        reason,
     })?;
     let signature = expected_native_signature(&binding_key, key.selector, false)?;
     let owner = StableClassRefV1 {
@@ -1147,7 +1150,10 @@ fn validate_class_policy_authority(
                 detail: "executable class recipe is sealed but not a base class".to_owned(),
             });
         }
-        let source_declared = matches!(row.allocation, telos_compiler_artifact::executable::module::PortableClassAllocationV1::SourceDeclared);
+        let source_declared = matches!(
+            row.allocation,
+            telos_compiler_artifact::executable::module::PortableClassAllocationV1::SourceDeclared
+        );
         if row.class.side == StableDispatchSide::Instance && source_declared {
             let declaration = telos_semantic::metadata::stable_identity::from_stable_declaration(&row.class.declaration).map_err(|error| {
                 ExecutableValidationError::InvalidClassLayout {
@@ -1203,7 +1209,12 @@ fn validate_class_policy_authority(
         // canonical facts for the declaration they must agree. Runtime-only
         // case classes (`True`, `Some`, ...) have no declaration row and are
         // governed by their parent's policy instead.
-        if row.class.side == StableDispatchSide::Instance && matches!(row.allocation, telos_compiler_artifact::executable::module::PortableClassAllocationV1::Primordial { .. }) {
+        if row.class.side == StableDispatchSide::Instance
+            && matches!(
+                row.allocation,
+                telos_compiler_artifact::executable::module::PortableClassAllocationV1::Primordial { .. }
+            )
+        {
             let declaration = telos_semantic::metadata::stable_identity::from_stable_declaration(&row.class.declaration).map_err(|error| {
                 ExecutableValidationError::InvalidClassLayout {
                     class: row.class.clone(),
@@ -1228,7 +1239,11 @@ fn validate_class_policy_authority(
                 // canonically abstract class must still be abstract.
                 let derived_sum = snapshot.enum_semantics.enum_info(&declaration).is_some();
                 let expected = instantiation.is_effectively_abstract();
-                let agrees = if derived_sum { row.is_abstract || !expected } else { row.is_abstract == expected };
+                let agrees = if derived_sum {
+                    row.is_abstract || !expected
+                } else {
+                    row.is_abstract == expected
+                };
                 if !agrees {
                     return Err(ExecutableValidationError::InvalidClassLayout {
                         class: row.class.clone(),
@@ -1267,8 +1282,13 @@ fn validate_class_policy_authority(
                         })
                 });
                 (policy.is_base, policy.is_sealed, variant_edge)
-            } else if !image.modules.iter().any(|module| module.identity.project == superclass.declaration.module.project)
-                && let Some(upstream) = prefixes.iter().find_map(|prefix| prefix.classes.iter().find(|candidate| &candidate.class == superclass))
+            } else if !image
+                .modules
+                .iter()
+                .any(|module| module.identity.project == superclass.declaration.module.project)
+                && let Some(upstream) = prefixes
+                    .iter()
+                    .find_map(|prefix| prefix.classes.iter().find(|candidate| &candidate.class == superclass))
             {
                 // Upstream superclasses (for example `universe.object::Object` inside
                 // a package image) were already validated against their owning prefix
@@ -1318,7 +1338,10 @@ fn is_sum_variant_edge(context: &ExecutableValidationContext<'_>, parent: &Stabl
         child.declaration.module == parent.declaration.module
             && variants.iter().any(|variant| {
                 variant.owner == parent.declaration
-                    && context.enum_variant_names.get(variant).is_some_and(|name| child.declaration.path.last().map(|last| last.as_ref()) == Some(name.as_ref()))
+                    && context
+                        .enum_variant_names
+                        .get(variant)
+                        .is_some_and(|name| child.declaration.path.last().map(|last| last.as_ref()) == Some(name.as_ref()))
             })
     })
 }
@@ -1751,7 +1774,10 @@ fn snapshot_route_sets(snapshot: &telos_semantic::SemanticSnapshot) -> BTreeMap<
                     telos_semantic::identity::DispatchSide::Instance => StableDispatchSide::Instance,
                     telos_semantic::identity::DispatchSide::Class => StableDispatchSide::Class,
                 };
-                sets.insert((to_stable_declaration(owner), stable_side, arm.source_callable.selector.encode()), Arc::clone(route));
+                sets.insert(
+                    (to_stable_declaration(owner), stable_side, arm.source_callable.selector.encode()),
+                    Arc::clone(route),
+                );
             }
         }
     }
@@ -1862,8 +1888,10 @@ fn validate_typed_routes(
                     open_class = Some(to_stable_declaration(&telos_modules::DeclarationId::new(module, name.into())));
                 }
                 PortableInstructionV1::Constant { operand0 } => {
-                    if let Some(ConstantRecipeV1::Class { reference }) =
-                        prototype.constants.get(usize::from(operand0)).and_then(|constant| image.constants.get(constant.0 as usize))
+                    if let Some(ConstantRecipeV1::Class { reference }) = prototype
+                        .constants
+                        .get(usize::from(operand0))
+                        .and_then(|constant| image.constants.get(constant.0 as usize))
                         && reference.side == StableDispatchSide::Instance
                     {
                         open_class = Some(reference.declaration.clone());
@@ -1872,14 +1900,23 @@ fn validate_typed_routes(
                 PortableInstructionV1::FinalizeClass {} => open_class = None,
                 PortableInstructionV1::RouteArm { rank, arm_count, slots } => {
                     let constant = method_constant_at(instruction_index, instruction_index.checked_sub(1))?;
-                    let Some(ConstantRecipeV1::Method { recipe }) = image.constants.get(constant as usize) else { unreachable!() };
+                    let Some(ConstantRecipeV1::Method { recipe }) = image.constants.get(constant as usize) else {
+                        unreachable!()
+                    };
                     // The next instruction installs the arm on the open class
                     // block; it fixes the entry's holder, side and selector.
-                    let Some(PortableInstructionV1::Method { operand0, operand1: class_side }) = prototype.code.get(instruction_index + 1) else {
+                    let Some(PortableInstructionV1::Method {
+                        operand0,
+                        operand1: class_side,
+                    }) = prototype.code.get(instruction_index + 1)
+                    else {
                         return Err(invalid(instruction_index, "typed route arm is not installed by the next instruction".into()));
                     };
                     if symbol_at(*operand0) != Some(recipe.signature.selector.as_str()) {
-                        return Err(invalid(instruction_index, "typed route arm installation selector differs from its method".into()));
+                        return Err(invalid(
+                            instruction_index,
+                            "typed route arm installation selector differs from its method".into(),
+                        ));
                     }
                     let declaration = open_class
                         .clone()
@@ -1887,7 +1924,11 @@ fn validate_typed_routes(
                     if recipe.holder.as_ref().is_some_and(|holder| holder.declaration != declaration) {
                         return Err(invalid(instruction_index, "typed route arm holder differs from its installing class".into()));
                     }
-                    let side = if *class_side { StableDispatchSide::Class } else { StableDispatchSide::Instance };
+                    let side = if *class_side {
+                        StableDispatchSide::Class
+                    } else {
+                        StableDispatchSide::Instance
+                    };
                     let entry = (declaration, side, recipe.signature.selector.clone());
                     let set = sets
                         .get(&entry)
@@ -1902,12 +1943,25 @@ fn validate_typed_routes(
                         .map(|signature| signature.implementation == telos_common::modifier::ImplementationKind::Native)
                         .ok_or_else(|| invalid(instruction_index, "certified route arm has no callable signature".into()))?;
                     if native != matches!(recipe.body, MethodBodyV1::Native { .. }) {
-                        return Err(invalid(instruction_index, "typed route arm body kind differs from its certified callable".into()));
+                        return Err(invalid(
+                            instruction_index,
+                            "typed route arm body kind differs from its certified callable".into(),
+                        ));
                     }
                     if !ranks.entry(entry.clone()).or_default().insert(rank) {
                         return Err(invalid(instruction_index, "typed route arm rank is marked twice".into()));
                     }
-                    if arms.insert(constant, CertifiedRouteArm { entry, rank, set: Arc::clone(set) }).is_some() {
+                    if arms
+                        .insert(
+                            constant,
+                            CertifiedRouteArm {
+                                entry,
+                                rank,
+                                set: Arc::clone(set),
+                            },
+                        )
+                        .is_some()
+                    {
                         return Err(invalid(instruction_index, "typed route arm method is marked twice".into()));
                     }
                 }
@@ -2334,12 +2388,15 @@ fn classify_prototype_activation_roles(image: &ExecutableImageV1) -> Result<Vec<
 
     for (index, prototype) in image.prototypes.iter().enumerate() {
         if roles[index].block_template && !prototype.needs_intrinsic_context {
-            if prototype.code.iter().any(|op| matches!(op,
-                PortableInstructionV1::BottomIntrinsic {
-                    kind: telos_compiler_artifact::executable::instruction::PortableBottomIntrinsicV1::Unsupported
-                        | telos_compiler_artifact::executable::instruction::PortableBottomIntrinsicV1::Unimplemented,
-                }
-            )) {
+            if prototype.code.iter().any(|op| {
+                matches!(
+                    op,
+                    PortableInstructionV1::BottomIntrinsic {
+                        kind: telos_compiler_artifact::executable::instruction::PortableBottomIntrinsicV1::Unsupported
+                            | telos_compiler_artifact::executable::instruction::PortableBottomIntrinsicV1::Unimplemented,
+                    }
+                )
+            }) {
                 return Err(ExecutableValidationError::InvalidPrototypeLayout {
                     prototype: index,
                     detail: "block bottom intrinsic lacks lexical context metadata".to_owned(),
@@ -5385,7 +5442,11 @@ mod tests {
     fn portable_typed_route_instructions_fail_closed_without_certified_metadata() {
         let (mut image, context) = field_method_fixture(&["Example"], false, 0, 1);
         for instruction in [
-            PortableInstructionV1::RouteArm { rank: 0, arm_count: 2, slots: 1 },
+            PortableInstructionV1::RouteArm {
+                rank: 0,
+                arm_count: 2,
+                slots: 1,
+            },
             PortableInstructionV1::RouteArmSlot { slot: 0, count: 1 },
         ] {
             image.prototypes[0].code = vec![instruction];
@@ -5398,30 +5459,52 @@ mod tests {
     fn intrinsic_context_chain_stops_at_a_method_boundary() {
         use telos_compiler_artifact::executable::instruction::{PortableBottomIntrinsicV1, PortableInstructionV1 as I};
         let (mut image, _) = field_method_fixture(&["Example"], false, 0, 1);
-        image.prototypes[2].code = vec![I::BottomIntrinsic { kind: PortableBottomIntrinsicV1::Unsupported }];
+        image.prototypes[2].code = vec![I::BottomIntrinsic {
+            kind: PortableBottomIntrinsicV1::Unsupported,
+        }];
         image.prototypes[2].needs_intrinsic_context = true;
         assert!(!image.prototypes[1].needs_intrinsic_context);
         classify_prototype_activation_roles(&image).expect("a member invocation mints context for its nested block");
         image.prototypes[2].needs_intrinsic_context = false;
-        assert!(classify_prototype_activation_roles(&image).is_err(), "the block itself must capture the context");
+        assert!(
+            classify_prototype_activation_roles(&image).is_err(),
+            "the block itself must capture the context"
+        );
 
         let mut inner = image.prototypes[2].clone();
-        inner.owner = PrototypeOwnerV1::Nested { parent: telos_compiler_artifact::executable::prototype::PrototypeId(2), ordinal: 0 };
+        inner.owner = PrototypeOwnerV1::Nested {
+            parent: telos_compiler_artifact::executable::prototype::PrototypeId(2),
+            ordinal: 0,
+        };
         inner.needs_intrinsic_context = true;
         image.prototypes.push(inner);
-        let child_template = image.constants.iter().find(|constant| matches!(constant,
-            ConstantRecipeV1::ClosureTemplate { prototype, .. } if prototype.0 == 2
-        )).unwrap().clone();
-        let ConstantRecipeV1::ClosureTemplate { prototype, .. } = &child_template else { unreachable!() };
+        let child_template = image
+            .constants
+            .iter()
+            .find(|constant| {
+                matches!(constant,
+                    ConstantRecipeV1::ClosureTemplate { prototype, .. } if prototype.0 == 2
+                )
+            })
+            .unwrap()
+            .clone();
+        let ConstantRecipeV1::ClosureTemplate { prototype, .. } = &child_template else {
+            unreachable!()
+        };
         assert_eq!(prototype.0, 2);
         let mut inner_template = child_template;
-        let ConstantRecipeV1::ClosureTemplate { prototype, .. } = &mut inner_template else { unreachable!() };
+        let ConstantRecipeV1::ClosureTemplate { prototype, .. } = &mut inner_template else {
+            unreachable!()
+        };
         prototype.0 = 3;
         let constant = telos_compiler_artifact::executable::prototype::ConstantId(image.constants.len() as u32);
         image.constants.push(inner_template);
         image.prototypes[2].constants = vec![constant];
         image.prototypes[2].code = vec![I::Closure { operand0: 0 }];
-        assert!(classify_prototype_activation_roles(&image).is_err(), "an enclosing block must propagate context to its child");
+        assert!(
+            classify_prototype_activation_roles(&image).is_err(),
+            "an enclosing block must propagate context to its child"
+        );
         image.prototypes[2].needs_intrinsic_context = true;
         classify_prototype_activation_roles(&image).expect("a fully marked nested chain is valid");
     }
@@ -5532,7 +5615,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
-            send_site_contracts: Vec::new(),
+            send_sites: Vec::new(),
             spans: vec![],
         };
         let root = PortablePrototypeV1 {
@@ -5552,7 +5635,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
-            send_site_contracts: Vec::new(),
+            send_sites: Vec::new(),
             spans: vec![],
         };
         let child = PortablePrototypeV1 {
@@ -5575,7 +5658,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
-            send_site_contracts: Vec::new(),
+            send_sites: Vec::new(),
             spans: vec![],
         };
         let mut image = empty_image();
@@ -6063,7 +6146,8 @@ mod tests {
         };
         let (is_base, sealed, is_abstract) = recipe;
         let mut image = empty_image();
-        image.compatibility = telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        image.compatibility =
+            telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &[], &[]).unwrap();
         image.classes.push(PortableClassRecipeV2 {
             class,
             allocation,
@@ -6126,16 +6210,28 @@ mod tests {
 
     #[test]
     fn class_policy_authority_rejects_missing_rows_instead_of_skipping() {
-        assert!(class_policy_fixture((true, false, false), None, product(false)).is_err(), "missing inheritance policy");
-        assert!(class_policy_fixture((true, false, false), open_policy(), None).is_err(), "missing instantiation facts");
+        assert!(
+            class_policy_fixture((true, false, false), None, product(false)).is_err(),
+            "missing inheritance policy"
+        );
+        assert!(
+            class_policy_fixture((true, false, false), open_policy(), None).is_err(),
+            "missing instantiation facts"
+        );
     }
 
     #[test]
     fn class_policy_authority_rejects_each_independently_mutated_recipe_flag() {
         assert!(class_policy_fixture((false, false, false), open_policy(), product(false)).is_err(), "is_base");
         assert!(class_policy_fixture((true, true, false), open_policy(), product(false)).is_err(), "sealed");
-        assert!(class_policy_fixture((true, false, true), open_policy(), product(false)).is_err(), "abstract flipped on");
-        assert!(class_policy_fixture((true, false, false), open_policy(), product(true)).is_err(), "abstract flipped off");
+        assert!(
+            class_policy_fixture((true, false, true), open_policy(), product(false)).is_err(),
+            "abstract flipped on"
+        );
+        assert!(
+            class_policy_fixture((true, false, false), open_policy(), product(true)).is_err(),
+            "abstract flipped off"
+        );
     }
 
     #[test]
@@ -6258,7 +6354,7 @@ mod tests {
                 local_names: vec![],
                 source: SourceMapId(0),
                 semantics: SemanticPoolId(0),
-                send_site_contracts: Vec::new(),
+                send_sites: Vec::new(),
                 spans: vec![],
             };
             validate_prototype_control_flow(&image, &context, 0, &prototype).unwrap();
@@ -6306,7 +6402,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
-            send_site_contracts: Vec::new(),
+            send_sites: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_operands(&image, &context, 0, &oob_pack_proto).unwrap_err();
@@ -6332,7 +6428,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
-            send_site_contracts: Vec::new(),
+            send_sites: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_operands(&image, &context, 0, &oob_invoke_proto).unwrap_err();
@@ -6358,7 +6454,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
-            send_site_contracts: Vec::new(),
+            send_sites: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_stack(&image, 0, &underflow_pack_proto, PrototypeActivationRoles::default()).unwrap_err();
@@ -6384,7 +6480,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
-            send_site_contracts: Vec::new(),
+            send_sites: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_stack(&image, 0, &underflow_invoke_proto, PrototypeActivationRoles::default()).unwrap_err();
@@ -6487,7 +6583,7 @@ mod tests {
             family_candidate_sets: vec![],
             trait_invocations: vec![],
             trait_requirement_invocations: vec![],
-        type_parameter_class_receivers: vec![],
+            type_parameter_class_receivers: vec![],
             type_tests: vec![],
             exact_value_types: vec![],
             existential_requirement_invocations: vec![],
@@ -6703,7 +6799,7 @@ mod tests {
             local_names: Vec::new(),
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
-            send_site_contracts: Vec::new(),
+            send_sites: Vec::new(),
         }
     }
 
@@ -6711,7 +6807,10 @@ mod tests {
     fn bilateral_probe_shape_accepts_arm_invoke_disarm_and_rejects_malformed_regions() {
         use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
         let invoke = || I::Pop {};
-        let arm = |offset: i32| I::ArmBilateralCandidate { arity: 1, decline_offset: offset };
+        let arm = |offset: i32| I::ArmBilateralCandidate {
+            arity: 1,
+            decline_offset: offset,
+        };
 
         let well_formed = probe_prototype(vec![arm(3), invoke(), I::DisarmBilateralCandidate {}, I::Return {}]);
         validate_bilateral_probe_shape(0, &well_formed).expect("arm, invocation and disarm form a probe region");
@@ -6759,5 +6858,4 @@ mod tests {
         image.compatibility = ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &[], &[]).unwrap();
         require_executable_schema(&image).expect("schema 5 is executable");
     }
-
 }

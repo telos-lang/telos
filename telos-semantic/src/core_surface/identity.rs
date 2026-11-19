@@ -23,9 +23,7 @@ pub fn universe_declaration(key: UniverseKey) -> DeclarationId {
 /// never by name text. Each such callable takes its proxy target as its
 /// first value parameter (PROXY-TARGET-NOT-DYNAMIC applies to it).
 pub fn is_proxy_creation_callable(callable: &crate::identity::CallableId) -> bool {
-    proxy_of_target_parameter(callable).is_some()
-        || attenuation_surface_parameter(callable).is_some()
-        || proxy_transforming_callable(callable)
+    proxy_of_target_parameter(callable).is_some() || attenuation_surface_parameter(callable).is_some() || proxy_transforming_callable(callable)
 }
 
 /// Whether `callable` is the class-side member `selector` of the Universe
@@ -310,7 +308,9 @@ pub struct DispatchUniverseIds {
     pub accepts: DeclarationId,
     pub applies: DeclarationId,
     pub call_key: DeclarationId,
+    pub call_site: DeclarationId,
     pub call: DeclarationId,
+    pub arm_of: DeclarationId,
     pub intercepted: DeclarationId,
     /// Intrinsic arm-correspondence type constructor used by typed interception.
     ///
@@ -347,7 +347,9 @@ impl DispatchUniverseIds {
             accepts: DeclarationId::new(module.clone(), "Accepts".into()),
             applies: DeclarationId::new(module.clone(), "Applies".into()),
             call_key: DeclarationId::new(module.clone(), "CallKey".into()),
+            call_site: DeclarationId::new(module.clone(), "CallSite".into()),
             call: DeclarationId::new(module.clone(), "Call".into()),
+            arm_of: DeclarationId::new(module.clone(), "ArmOf".into()),
             intercepted: DeclarationId::new(module.clone(), "Intercepted".into()),
             rekey: DeclarationId::new(module.clone(), "Rekey".into()),
             interceptor: DeclarationId::new(module.clone(), "Intercept".into()),
@@ -363,7 +365,9 @@ impl DispatchUniverseIds {
             || decl == &self.understands
             || decl == &self.accepts
             || decl == &self.applies
+            || decl == &self.call_site
             || decl == &self.call
+            || decl == &self.arm_of
             || decl == &self.intercepted
     }
 
@@ -393,8 +397,7 @@ impl DispatchUniverseIds {
 
     pub fn is_canonical_interception_handler_trait(decl: &DeclarationId) -> bool {
         static IDS: std::sync::OnceLock<DispatchUniverseIds> = std::sync::OnceLock::new();
-        IDS.get_or_init(DispatchUniverseIds::new)
-            .is_interception_handler_trait(decl)
+        IDS.get_or_init(DispatchUniverseIds::new).is_interception_handler_trait(decl)
     }
 }
 
@@ -407,7 +410,19 @@ mod dispatch_identity_tests {
     #[test]
     fn compiler_owned_dispatch_capabilities_use_full_universe_identity() {
         let ids = DispatchUniverseIds::new();
-        for name in ["Behavioral", "Protocol", "CallShape", "Responds", "Understands", "Accepts", "Applies", "Call", "Intercepted"] {
+        for name in [
+            "Behavioral",
+            "Protocol",
+            "CallShape",
+            "Responds",
+            "Understands",
+            "Accepts",
+            "Applies",
+            "CallSite",
+            "Call",
+            "ArmOf",
+            "Intercepted",
+        ] {
             let canonical = DeclarationId::new(universe_module(&["callable", "dispatch"]), name.into());
             assert!(ids.is_dispatch_capability(&canonical), "{name}");
 
@@ -430,8 +445,7 @@ mod dispatch_identity_tests {
         assert!(ids.is_interception_handler_trait(&ids.transformer));
         assert!(!ids.is_interception_handler_trait(&ids.call));
 
-        let rekey_other_module =
-            DeclarationId::new(universe_module(&["type", "other_dispatch"]), "Rekey".into());
+        let rekey_other_module = DeclarationId::new(universe_module(&["type", "other_dispatch"]), "Rekey".into());
         assert!(!ids.is_rekey(&rekey_other_module));
     }
 }

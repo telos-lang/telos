@@ -95,7 +95,9 @@ pub(crate) fn bootstrap_vm_with_output(
     project_universe_static_constants(&mut vm, artifact).map_err(VmBootstrapError::Runtime)?;
     vm.materialize_universe_artifact_linkage(&artifact.formal_image)
         .map_err(VmBootstrapError::Runtime)?;
-    ExecutableMaterializer::new(&mut vm, executable).install().map_err(VmBootstrapError::Execution)?;
+    ExecutableMaterializer::new(&mut vm, executable)
+        .install()
+        .map_err(VmBootstrapError::Execution)?;
     for (id, linked) in artifact.formal_image.linked().modules.iter() {
         vm.materialize_module_function_routes_for_module(id, &linked.interface)
             .map_err(VmBootstrapError::Runtime)?;
@@ -134,8 +136,9 @@ fn project_universe_static_constants(vm: &mut VM, artifact: &crate::modules::can
             .get(id)
             .ok_or_else(|| crate::error::RuntimeError::Internal(format!("Universe artifact module {id} is not materialized")))?
             .object;
-        let runtime_route_type_roots = crate::modules::semantic_lowering::runtime_route_type_roots_from_metadata(id, snapshot, &identity, &artifact.metadata)
-            .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact route type-root projection failed for {id}: {error}")))?;
+        let runtime_route_type_roots =
+            crate::modules::semantic_lowering::runtime_route_type_roots_from_metadata(id, snapshot, &identity, &artifact.metadata)
+                .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact route type-root projection failed for {id}: {error}")))?;
         let route_arms = crate::modules::semantic_lowering::project_route_arms(snapshot, id, &runtime_route_type_roots)
             .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact typed-route projection failed for {id}: {error}")))?;
         let mut lowering = crate::modules::semantic_lowering::ModuleLoweringSemantics::new(id.clone());
@@ -274,7 +277,8 @@ impl<'a> ExecutableMaterializer<'a> {
                 return Err(internal(format!(
                     "artifact eager module {module_id} left preallocated class {} unconsumed",
                     self.vm.resolve_symbol(key.name)
-                )).into());
+                ))
+                .into());
             }
         }
         Ok(())
@@ -531,7 +535,10 @@ impl<'a> ExecutableMaterializer<'a> {
         lexical_class: Option<crate::heap::ClassId>,
         super_anchor: Option<crate::heap::ClassId>,
     ) -> PhResult<crate::heap::ObjRef> {
-        let needs_intrinsic_context = self.image.prototypes.get(prototype.0 as usize)
+        let needs_intrinsic_context = self
+            .image
+            .prototypes
+            .get(prototype.0 as usize)
             .ok_or_else(|| internal(format!("artifact prototype {} is absent", prototype.0)))?
             .needs_intrinsic_context;
         let callable = self.materialize_callable(prototype, module)?;
@@ -568,19 +575,33 @@ impl<'a> ExecutableMaterializer<'a> {
             .get(row.semantics.0 as usize)
             .ok_or_else(|| internal(format!("artifact semantic pool {} is absent", row.semantics.0)))?;
         chunk.executable_semantics = super::semantic_materialize::materialize_semantic_pool(self.vm, semantic_pool, &row.constants)?;
-        for contract in &row.send_site_contracts {
-            let construction = chunk
-                .executable_semantics
-                .data_constructions
-                .get(contract.construction as usize)
-                .cloned()
-                .ok_or_else(|| {
-                    internal(format!(
-                        "artifact prototype {} send-site contract references absent data construction {}",
-                        id.0, contract.construction
-                    ))
-                })?;
-            chunk.register_send_site_contract_at(contract.instruction as usize, construction);
+        // Schema 10 persists the proven and checked rows of every send, so
+        // the rows are authoritative: a send that reaches interception
+        // without one fails closed instead of being trusted as proven.
+        chunk.send_sites_recorded = self.image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V10;
+        for site in &row.send_sites {
+            let send_site = match site.kind {
+                telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Proven => crate::chunk::ExecutableSendSite::Proven,
+                telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Checked { construction } => {
+                    let caller_contract = chunk
+                        .executable_semantics
+                        .data_constructions
+                        .get(construction as usize)
+                        .cloned()
+                        .ok_or_else(|| {
+                            internal(format!(
+                                "artifact prototype {} send-site contract references absent data construction {construction}",
+                                id.0
+                            ))
+                        })?;
+                    let caller_contract = crate::chunk::CheckedCallSiteSpec::from_relocated_message(caller_contract, &self.vm.typing_registry)
+                        .map_err(|error| internal(format!("artifact prototype {} send-site contract: {error}", id.0)))?;
+                    crate::chunk::ExecutableSendSite::Checked {
+                        caller_contract: std::sync::Arc::new(caller_contract),
+                    }
+                }
+            };
+            chunk.register_send_site_at(site.instruction as usize, send_site);
         }
         for (index, instruction) in row.code.into_iter().enumerate() {
             let span = row.spans.get(index).map_or_else(SourceRange::default, |span| {
@@ -773,11 +794,7 @@ impl<'a> ExecutableMaterializer<'a> {
     ///
     /// A native arm gets its own method object for its exact typed primitive;
     /// the selector-level installed method belongs to no single arm.
-    fn materialize_route_arm_method(
-        &mut self,
-        recipe: MethodRecipeV1,
-        arm: &super::validate::CertifiedRouteArmRef,
-    ) -> PhResult<crate::heap::ObjRef> {
+    fn materialize_route_arm_method(&mut self, recipe: MethodRecipeV1, arm: &super::validate::CertifiedRouteArmRef) -> PhResult<crate::heap::ObjRef> {
         let method = match recipe.body {
             MethodBodyV1::Native { anchor } => {
                 let anchor = self
@@ -808,11 +825,10 @@ impl<'a> ExecutableMaterializer<'a> {
 
     /// The runtime lowering the owner module projected for one certified
     /// route arm, matched by route entry and canonical rank.
-    fn certified_route_arm_lowering(
-        &self,
-        arm: &super::validate::CertifiedRouteArmRef,
-    ) -> PhResult<crate::modules::semantic_lowering::RouteArmLoweringSpec> {
-        let entry = telos_semantic::metadata::stable_identity::from_stable_callable(&arm.entry).map_err(internal)?.entry();
+    fn certified_route_arm_lowering(&self, arm: &super::validate::CertifiedRouteArmRef) -> PhResult<crate::modules::semantic_lowering::RouteArmLoweringSpec> {
+        let entry = telos_semantic::metadata::stable_identity::from_stable_callable(&arm.entry)
+            .map_err(internal)?
+            .entry();
         let module = self
             .vm
             .module_registry

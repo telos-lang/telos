@@ -1,6 +1,6 @@
-use crate::error::VmDriveResult;
 use crate::bytecode::{Bytecode, PackAccess, PackSendKind};
 use crate::callable::Callable;
+use crate::error::VmDriveResult;
 use crate::error::{PhError, PhResult, RuntimeError};
 use crate::frame::{CallContext, CallFrame, FrameToken};
 use crate::heap::BlockObject;
@@ -12,9 +12,9 @@ use crate::method::{ArgumentView, InvocationLayout, MethodKind, SignatureKind, d
 use crate::value::Value;
 use crate::value::{FALSE, TRUE};
 use crate::vm::control::{ControlStepOutcome, Transfer};
-use telos_common::range::SourceRange;
 use std::rc::Rc;
 use std::sync::Arc;
+use telos_common::range::SourceRange;
 #[cfg(feature = "vm-trace")]
 use tracing::{Level, debug, span};
 
@@ -398,10 +398,10 @@ impl VM {
         selector: Symbol,
         arity: usize,
         source_range: SourceRange,
-        site_contract: Option<Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let layout = self.invocation_layout_for_selector(selector, arity)?;
-        self.dispatch_selector_window_as_at_site(receiver_idx, selector, layout, source_range, self.current_caller_authority(), site_contract)
+        self.dispatch_selector_window_as_at_site(receiver_idx, selector, layout, source_range, self.current_caller_authority(), send_site)
             .map(|_| ())
     }
 
@@ -445,6 +445,37 @@ impl VM {
         caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<()> {
+        let caller_selector = self.heap.method(method).signature.selector;
+        self.call_rest_method_as_with_environments_at_site(
+            receiver,
+            method,
+            receiver_idx,
+            positional_count,
+            labels,
+            caller_selector,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn call_rest_method_as_with_environments_at_site(
+        &mut self,
+        receiver: &Value,
+        method: crate::heap::ObjRef,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        caller_selector: Symbol,
+        source_range: SourceRange,
+        caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let layout = self.heap.method(method).signature.rest.clone().expect("rest lookup only returns rest methods");
         let total = self.stack.len() - receiver_idx - 1;
@@ -494,17 +525,17 @@ impl VM {
             }
         }
         let local_arity = self.stack.len() - receiver_idx - 1;
-        let selector = self.heap.method(method).signature.selector;
-        self.call_method_with_selector_as_and_environments(
+        self.call_method_with_selector_as_and_environments_at_site(
             receiver,
             method,
             local_arity,
-            selector,
+            caller_selector,
             None,
             source_range,
             caller_authority,
             type_environment,
             conformance_environment,
+            send_site,
         )
     }
 
@@ -603,6 +634,36 @@ impl VM {
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> VmDriveResult<()> {
+        self.activate_rest_method_as_with_environment_at_site(
+            receiver,
+            method,
+            receiver_idx,
+            positional_count,
+            labels,
+            selector,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn activate_rest_method_as_with_environment_at_site(
+        &mut self,
+        receiver: &Value,
+        method: crate::heap::ObjRef,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        selector: Symbol,
+        source_range: SourceRange,
+        caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+    ) -> VmDriveResult<()> {
         let total = self.stack.len() - receiver_idx - 1;
         let signature = self.heap.method(method).signature.clone();
         crate::method::InvocationLayout::validate_signature_shape(&signature, positional_count, labels, false)?;
@@ -619,7 +680,7 @@ impl VM {
             self.heap.method(method).kind,
             crate::method::MethodKind::Primitive(crate::method::PrimitiveFn::Shape(_))
         ) {
-            return self.call_method_with_selector_as_and_environments(
+            return self.call_method_with_selector_as_and_environments_at_site(
                 receiver,
                 method,
                 total,
@@ -629,18 +690,21 @@ impl VM {
                 caller_authority,
                 type_environment,
                 conformance_environment,
+                send_site,
             );
         }
-        self.call_rest_method_as_with_environments(
+        self.call_rest_method_as_with_environments_at_site(
             receiver,
             method,
             receiver_idx,
             positional_count,
             labels,
+            selector,
             source_range,
             caller_authority,
             type_environment,
             conformance_environment,
+            send_site,
         )
     }
 
@@ -656,7 +720,33 @@ impl VM {
         source_range: SourceRange,
         caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
     ) -> VmDriveResult<()> {
-        self.activate_rest_world_binding_as_with_environment(
+        self.activate_rest_world_binding_as_at_site(
+            receiver,
+            binding,
+            receiver_idx,
+            positional_count,
+            labels,
+            selector,
+            source_range,
+            caller_authority,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn activate_rest_world_binding_as_at_site(
+        &mut self,
+        receiver: &Value,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        selector: Symbol,
+        source_range: SourceRange,
+        caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+    ) -> VmDriveResult<()> {
+        self.activate_rest_world_binding_as_with_environment_at_site(
             receiver,
             binding,
             receiver_idx,
@@ -667,11 +757,12 @@ impl VM {
             caller_authority,
             crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
             crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            send_site,
         )
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn activate_rest_world_binding_as_with_environment(
+    pub(crate) fn activate_rest_world_binding_as_with_environment_at_site(
         &mut self,
         receiver: &Value,
         binding: &super::dispatch_world::WorldMethodBinding,
@@ -683,6 +774,7 @@ impl VM {
         caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let total = self.stack.len() - receiver_idx - 1;
         let method = match self.resolve_world_binding_method(binding, total, caller_authority)? {
@@ -704,7 +796,7 @@ impl VM {
             self.heap.method(method).kind,
             crate::method::MethodKind::Primitive(crate::method::PrimitiveFn::Shape(_))
         ) {
-            return self.call_method_with_selector_as_and_environments(
+            return self.call_method_with_selector_as_and_environments_at_site(
                 receiver,
                 method,
                 total,
@@ -714,18 +806,21 @@ impl VM {
                 caller_authority,
                 type_environment,
                 conformance_environment,
+                send_site,
             );
         }
-        self.call_rest_method_as_with_environments(
+        self.call_rest_method_as_with_environments_at_site(
             receiver,
             method,
             receiver_idx,
             positional_count,
             labels,
+            selector,
             source_range,
             caller_authority,
             type_environment,
             conformance_environment,
+            send_site,
         )
     }
     /// Validates all rest-specific installation invariants before mutating
@@ -785,7 +880,14 @@ impl VM {
     /// One selector keeps exactly one dictionary row (TD-WORLD-ENTRY-ONE): the
     /// first arm installs a fresh head and later arms fill their canonical
     /// rank. A head of a different shape (a redefinition) is replaced.
-    pub(crate) fn install_route_arm(&mut self, target_class: crate::heap::ClassId, selector: Symbol, method: ObjRef, rank: usize, arm_count: usize) -> PhResult<()> {
+    pub(crate) fn install_route_arm(
+        &mut self,
+        target_class: crate::heap::ClassId,
+        selector: Symbol,
+        method: ObjRef,
+        rank: usize,
+        arm_count: usize,
+    ) -> PhResult<()> {
         if rank >= arm_count {
             return Err(RuntimeError::Internal("typed route arm rank exceeds its arm count".into()).into());
         }
@@ -837,19 +939,15 @@ impl VM {
     /// `head` supplies stable route metadata/authority. Arm membership comes
     /// exclusively from `arms`; callers retaining an older world therefore do
     /// not observe later in-place mutations of the legacy route-head object.
-    pub(crate) fn select_route_arms(
-        &self,
-        head: ObjRef,
-        arms: &[Option<ObjRef>],
-        arity: usize,
-    ) -> Result<RouteSelection, RuntimeError> {
-        if !matches!(
-            self.heap.method(head).route.as_deref(),
-            Some(crate::method::MethodRoute::Head { .. })
-        ) {
+    pub(crate) fn select_route_arms(&self, head: ObjRef, arms: &[Option<ObjRef>], arity: usize) -> Result<RouteSelection, RuntimeError> {
+        if !matches!(self.heap.method(head).route.as_deref(), Some(crate::method::MethodRoute::Head { .. })) {
             return Err(RuntimeError::Internal("captured route head lost route identity".into()));
         }
-        let base = self.stack.len().checked_sub(arity).ok_or_else(|| RuntimeError::Internal("route selection stack underflow".into()))?;
+        let base = self
+            .stack
+            .len()
+            .checked_sub(arity)
+            .ok_or_else(|| RuntimeError::Internal("route selection stack underflow".into()))?;
         if arms.is_empty() {
             return Err(RuntimeError::Internal("typed route head has no arms".into()));
         }
@@ -867,7 +965,10 @@ impl VM {
             if usize::from(runtime.rank) != rank || usize::from(runtime.arm_count) != arms.len() {
                 return Err(RuntimeError::Internal("typed route arm rank or count is inconsistent".into()));
             }
-            let expected = runtime.expected.as_ref().ok_or_else(|| RuntimeError::Internal("typed route diagnostic product is not initialized".into()))?;
+            let expected = runtime
+                .expected
+                .as_ref()
+                .ok_or_else(|| RuntimeError::Internal("typed route diagnostic product is not initialized".into()))?;
             if let Some(previous) = expected_product {
                 if previous != expected.as_ref() {
                     return Err(RuntimeError::Internal("typed route arms disagree on diagnostic product".into()));
@@ -891,12 +992,16 @@ impl VM {
         }
         let slots = slot_order.unwrap_or_default();
         let expected = expected_product.ok_or_else(|| RuntimeError::Internal("typed route diagnostic product is absent".into()))?;
-        if expected.len() != slots.len() || expected.iter().zip(&slots).any(|(product, slot)| {
-            product.slot != *slot || product.arm_atoms.len() != arms.len() || product.arm_always.len() != arms.len()
-                || product.subtype_of.len() != product.atoms.len()
-                || product.arm_atoms.iter().flatten().any(|atom| usize::from(*atom) >= product.atoms.len())
-                || product.subtype_of.iter().flatten().any(|atom| usize::from(*atom) >= product.atoms.len())
-        }) {
+        if expected.len() != slots.len()
+            || expected.iter().zip(&slots).any(|(product, slot)| {
+                product.slot != *slot
+                    || product.arm_atoms.len() != arms.len()
+                    || product.arm_always.len() != arms.len()
+                    || product.subtype_of.len() != product.atoms.len()
+                    || product.arm_atoms.iter().flatten().any(|atom| usize::from(*atom) >= product.atoms.len())
+                    || product.subtype_of.iter().flatten().any(|atom| usize::from(*atom) >= product.atoms.len())
+            })
+        {
             return Err(RuntimeError::Internal("typed route diagnostic product has an invalid shape".into()));
         }
         for (rank, (_, runtime)) in viable.iter().enumerate() {
@@ -917,7 +1022,11 @@ impl VM {
                     .chain(rest.iter())
                     .any(|class| crate::typing::membership::value_in_class_ancestry(self, self.stack[base + usize::from(slot)], *class)),
             };
-            if admits { telos_semantic::route_kernel::Admission::Admits } else { telos_semantic::route_kernel::Admission::Rejects }
+            if admits {
+                telos_semantic::route_kernel::Admission::Admits
+            } else {
+                telos_semantic::route_kernel::Admission::Rejects
+            }
         };
         match telos_semantic::route_kernel::select_least_arm(viable.len(), &slots, &mut oracle) {
             telos_semantic::route_kernel::LeastArm::Selected(rank) => Ok(RouteSelection::Selected(viable[usize::from(rank)].0)),
@@ -931,11 +1040,7 @@ impl VM {
         }
     }
     /// Composes the frontier's expected type from semantic atoms and certified relations.
-    pub(crate) fn route_miss_expected_type(
-        &mut self,
-        head: ObjRef,
-        frontier: &RouteMissFrontier,
-    ) -> Result<crate::typing::RuntimeTypeRef, RuntimeError> {
+    pub(crate) fn route_miss_expected_type(&mut self, head: ObjRef, frontier: &RouteMissFrontier) -> Result<crate::typing::RuntimeTypeRef, RuntimeError> {
         let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(head).route.as_deref() else {
             return Err(RuntimeError::Internal("route head has no arm table".into()));
         };
@@ -949,18 +1054,24 @@ impl VM {
         arms: &[Option<ObjRef>],
         frontier: &RouteMissFrontier,
     ) -> Result<crate::typing::RuntimeTypeRef, RuntimeError> {
-        if !matches!(
-            self.heap.method(head).route.as_deref(),
-            Some(crate::method::MethodRoute::Head { .. })
-        ) {
+        if !matches!(self.heap.method(head).route.as_deref(), Some(crate::method::MethodRoute::Head { .. })) {
             return Err(RuntimeError::Internal("captured route head lost route identity".into()));
         }
-        let first = arms.first().copied().flatten().ok_or_else(|| RuntimeError::Internal("typed route has no first arm".into()))?;
+        let first = arms
+            .first()
+            .copied()
+            .flatten()
+            .ok_or_else(|| RuntimeError::Internal("typed route has no first arm".into()))?;
         let Some(crate::method::MethodRoute::Arm(arm)) = self.heap.method(first).route.as_deref() else {
             return Err(RuntimeError::Internal("typed route arm lost its diagnostic product".into()));
         };
-        let expected = arm.expected.as_ref().ok_or_else(|| RuntimeError::Internal("typed route expected types are not initialized".into()))?;
-        let product = expected.iter().find(|entry| entry.slot == frontier.slot)
+        let expected = arm
+            .expected
+            .as_ref()
+            .ok_or_else(|| RuntimeError::Internal("typed route expected types are not initialized".into()))?;
+        let product = expected
+            .iter()
+            .find(|entry| entry.slot == frontier.slot)
             .ok_or_else(|| RuntimeError::Internal("typed route expected slot is absent".into()))?;
         if product.arm_atoms.len() != arms.len() || product.arm_always.len() != arms.len() || product.subtype_of.len() != product.atoms.len() {
             return Err(RuntimeError::Internal("typed route diagnostic product has an invalid shape".into()));
@@ -968,29 +1079,49 @@ impl VM {
         let mut chosen = vec![false; product.atoms.len()];
         for rank in &frontier.viable_ranks {
             let index = usize::from(*rank);
-            if *product.arm_always.get(index).ok_or_else(|| RuntimeError::Internal("typed route diagnostic rank is invalid".into()))? {
+            if *product
+                .arm_always
+                .get(index)
+                .ok_or_else(|| RuntimeError::Internal("typed route diagnostic rank is invalid".into()))?
+            {
                 return Err(RuntimeError::Internal("unconditional route arm cannot fail admission".into()));
             }
-            for atom in product.arm_atoms.get(index).ok_or_else(|| RuntimeError::Internal("typed route diagnostic rank is invalid".into()))?.iter() {
-                *chosen.get_mut(usize::from(*atom)).ok_or_else(|| RuntimeError::Internal("typed route diagnostic atom is invalid".into()))? = true;
+            for atom in product
+                .arm_atoms
+                .get(index)
+                .ok_or_else(|| RuntimeError::Internal("typed route diagnostic rank is invalid".into()))?
+                .iter()
+            {
+                *chosen
+                    .get_mut(usize::from(*atom))
+                    .ok_or_else(|| RuntimeError::Internal("typed route diagnostic atom is invalid".into()))? = true;
             }
         }
         let mut members = Vec::new();
         for (index, &selected) in chosen.iter().enumerate() {
-            if !selected { continue; }
+            if !selected {
+                continue;
+            }
             let relations = &product.subtype_of[index];
             if relations.iter().any(|other| usize::from(*other) >= chosen.len()) {
                 return Err(RuntimeError::Internal("typed route diagnostic relation is invalid".into()));
             }
-            let subsumed = relations.iter().copied().map(usize::from).any(|other| {
-                other != index && chosen[other] && (!product.subtype_of[other].contains(&(index as u16)) || other < index)
-            });
-            if !subsumed { members.push(product.atoms[index]); }
+            let subsumed = relations
+                .iter()
+                .copied()
+                .map(usize::from)
+                .any(|other| other != index && chosen[other] && (!product.subtype_of[other].contains(&(index as u16)) || other < index));
+            if !subsumed {
+                members.push(product.atoms[index]);
+            }
         }
         match members.len() {
             0 => Err(RuntimeError::Internal("typed route diagnostic frontier is empty".into())),
             1 => Ok(members[0]),
-            _ => Ok(self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Union(members.into_boxed_slice()))),
+            _ => Ok(self
+                .runtime_typing_context
+                .overlay
+                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Union(members.into_boxed_slice()))),
         }
     }
     /// Builds a [`CallFrame`] stamped with a fresh, monotonically-increasing
@@ -1133,13 +1264,14 @@ impl VM {
         if !is_live {
             return Err(RuntimeError::DeadFrameError.into());
         }
-        let home_stack_offset = self.frames[token.frame_index].stack_offset;
+        let home = self.frames[token.frame_index];
         let return_value = self.surface_absence(return_value);
-        self.close_upvalues_from(home_stack_offset);
-        self.stack.truncate(home_stack_offset);
-        self.stack.push(return_value);
+        self.close_upvalues_from(home.stack_offset);
+        self.stack.truncate(home.stack_offset);
         self.frames.truncate(token.frame_index);
         self.prune_bilateral_dispatch_world_owner();
+        let return_value = self.finalize_frame_return(&home, return_value)?;
+        self.stack.push(return_value);
         Ok(())
     }
 
@@ -1666,7 +1798,11 @@ impl VM {
             if self.trace_format_json {
                 let mut json = format!("{{\"ev\":\"switch\",\"from\":{},\"to\":{}", from_seq, to_seq);
                 if let Some(f) = from_file {
-                    json.push_str(&format!(",\"from_at\":{{\"file\":\"{}.telos\",\"line\":{}}}", self.resolve_symbol(f), from_line));
+                    json.push_str(&format!(
+                        ",\"from_at\":{{\"file\":\"{}.telos\",\"line\":{}}}",
+                        self.resolve_symbol(f),
+                        from_line
+                    ));
                 }
                 if let Some(f) = to_file {
                     json.push_str(&format!(",\"to_at\":{{\"file\":\"{}.telos\",\"line\":{}}}", self.resolve_symbol(f), to_line));
@@ -1797,12 +1933,7 @@ impl VM {
         super::dispatch_world::WorldMethodBinding,
         crate::typing::RuntimeTypeEnvironmentId,
     )> {
-        self.materialize_trait_environment_with_ground_bindings_in_world(
-            receiver,
-            spec,
-            &[],
-            capture,
-        )
+        self.materialize_trait_environment_with_ground_bindings_in_world(receiver, spec, &[], capture)
     }
 
     /// Materializes one compiler-selected trait invocation while extending its
@@ -1834,30 +1965,20 @@ impl VM {
                 }
             }
         }
-        let recipe_type_environment =
-            self.materialize_type_bindings(&bindings.into_iter().collect::<Vec<_>>())?;
+        let recipe_type_environment = self.materialize_type_bindings(&bindings.into_iter().collect::<Vec<_>>())?;
         let mut materialized_type_environment = self
             .runtime_type_environments
             .get(recipe_type_environment)
             .cloned()
-            .ok_or_else(|| {
+            .ok_or_else(|| RuntimeError::Internal(format!("materialized trait type environment {} is unavailable", recipe_type_environment.0)))?;
+        for (parameter, value) in ground_bindings.iter() {
+            materialized_type_environment = materialized_type_environment.with_binding_checked(parameter.clone(), *value).ok_or_else(|| {
                 RuntimeError::Internal(format!(
-                    "materialized trait type environment {} is unavailable",
-                    recipe_type_environment.0
+                    "late trait ground binding for {parameter:?} disagrees with compiler-projected type environment"
                 ))
             })?;
-        for (parameter, value) in ground_bindings.iter() {
-            materialized_type_environment = materialized_type_environment
-                .with_binding_checked(parameter.clone(), *value)
-                .ok_or_else(|| {
-                    RuntimeError::Internal(format!(
-                        "late trait ground binding for {parameter:?} disagrees with compiler-projected type environment"
-                    ))
-                })?;
         }
-        let type_environment = self
-            .runtime_type_environments
-            .intern(materialized_type_environment);
+        let type_environment = self.runtime_type_environments.intern(materialized_type_environment);
         let is_trait_default = spec.selection_is_trait_default;
         let max_req_slot = if is_trait_default {
             spec.requirement_slots.iter().map(|(_, slot)| *slot as usize + 1).max().unwrap_or(0)
@@ -1937,8 +2058,7 @@ impl VM {
         let receiver = self.stack[receiver_idx];
         let source_range = callable.chunk.span_at(self.frames.last().map(|frame| frame.ip.saturating_sub(1)).unwrap_or(0));
         let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
-        let (conformance_environment, binding, type_environment) =
-            self.materialize_trait_environment_in_world(receiver, &spec, &dispatch_world)?;
+        let (conformance_environment, binding, type_environment) = self.materialize_trait_environment_in_world(receiver, &spec, &dispatch_world)?;
         let selector = self.interner.intern(&spec.requirement.selector.encode());
         let layout = self.invocation_layout_for_selector(selector, arity as usize)?;
         self.call_world_binding_with_selector_as_and_environments(
@@ -2066,6 +2186,7 @@ impl VM {
         // still a live Family dispatch. Defer recipe validation and
         // materialization until the Family has derived its selector and
         // selected the captured receiver's actual method.
+        let send_site = callable.chunk.dispatch_send_site_at(cache_ip);
         if let Some(recipe) = call_environment
             && self.resolve_symbol(selector_sym) == "call(***)"
             && receiver.as_obj().is_some_and(|id| matches!(self.heap.get(id), Object::Family(_)))
@@ -2077,7 +2198,7 @@ impl VM {
                 super::send::FamilyInvocationKind::Method,
                 source_range,
                 Some(recipe),
-                callable.chunk.send_site_contract_at(cache_ip).cloned(),
+                send_site,
                 &dispatch_world,
             )?;
             return Ok(());
@@ -2103,7 +2224,7 @@ impl VM {
                 layout.clone(),
                 callable.chunk.span_at(cache_ip),
                 self.current_caller_authority(),
-                callable.chunk.send_site_contract_at(cache_ip).cloned(),
+                send_site,
                 dispatch_world.clone(),
             )?;
             return Ok(());
@@ -2142,17 +2263,16 @@ impl VM {
                     .map(|label| self.interner.intern(label))
                     .collect::<Vec<_>>();
                 if !matches!(kind, SignatureKind::Method(_)) {
-                    let contract = callable.chunk.send_site_contract_at(cache_ip).cloned();
-                    return self.forward_does_not_understand_with_contract_in_world(
+                    return self.forward_does_not_understand_with_site_in_world(
                         receiver_idx,
                         selector_sym,
                         source_range,
                         caller_authority,
-                        contract,
+                        send_site,
                         &dispatch_world,
                     );
                 }
-                self.activate_rest_method_as_with_environment(
+                self.activate_rest_method_as_with_environment_at_site(
                     &receiver,
                     method,
                     receiver_idx,
@@ -2163,9 +2283,10 @@ impl VM {
                     caller_authority,
                     type_environment,
                     conformance_environment,
+                    send_site,
                 )?;
             } else {
-                self.call_method_with_selector_as_and_environments(
+                self.call_method_with_selector_as_and_environments_at_site(
                     &receiver,
                     method,
                     arity,
@@ -2175,15 +2296,13 @@ impl VM {
                     caller_authority,
                     type_environment,
                     conformance_environment,
+                    send_site,
                 )?;
             }
             return Ok(());
         }
 
-        if let Some(binding) = dispatch_world
-            .world()
-            .lookup_method(&self.heap, receiver_class, selector_sym)
-        {
+        if let Some(binding) = dispatch_world.world().lookup_method(&self.heap, receiver_class, selector_sym) {
             let selected = match self.resolve_world_binding_method(&binding, arity, caller_authority)? {
                 super::send::WorldBindingResolution::Selected(method) => method,
                 super::send::WorldBindingResolution::Consumed => return Ok(()),
@@ -2198,7 +2317,7 @@ impl VM {
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, selected)?;
             }
-            self.call_method_with_selector_as_and_environments(
+            self.call_method_with_selector_as_and_environments_at_site(
                 &receiver,
                 selected,
                 arity,
@@ -2208,6 +2327,7 @@ impl VM {
                 caller_authority,
                 type_environment,
                 conformance_environment,
+                send_site,
             )?;
             return Ok(());
         }
@@ -2221,18 +2341,9 @@ impl VM {
             .collect::<Vec<_>>();
         let rest = if matches!(kind, SignatureKind::Method(_)) {
             let base = self.interner.intern(&name);
-            dispatch_world
-                .world()
-                .lookup_rest_method(&self.heap, receiver_class, base)
-                .filter(|binding| {
-                    InvocationLayout::validate_signature_shape(
-                        &self.heap.method(binding.head()).signature,
-                        positional_count,
-                        &labels,
-                        false,
-                    )
-                    .is_ok()
-                })
+            dispatch_world.world().lookup_rest_method(&self.heap, receiver_class, base).filter(|binding| {
+                InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positional_count, &labels, false).is_ok()
+            })
         } else {
             None
         };
@@ -2252,7 +2363,7 @@ impl VM {
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, selected)?;
             }
-            self.activate_rest_method_as_with_environment(
+            self.activate_rest_method_as_with_environment_at_site(
                 &receiver,
                 selected,
                 receiver_idx,
@@ -2263,18 +2374,12 @@ impl VM {
                 caller_authority,
                 type_environment,
                 conformance_environment,
+                send_site,
             )?;
         } else {
-            let contract = callable.chunk.send_site_contract_at(cache_ip).cloned();
-            self.forward_does_not_understand_with_contract_in_world(
-                receiver_idx,
-                selector_sym,
-                source_range,
-                caller_authority,
-                contract,
-                &dispatch_world,
-            )?;
-        }        Ok(())
+            self.forward_does_not_understand_with_site_in_world(receiver_idx, selector_sym, source_range, caller_authority, send_site, &dispatch_world)?;
+        }
+        Ok(())
     }
 
     /// Confirms that a specialized callsite still dispatches to the canonical
@@ -2597,7 +2702,11 @@ impl VM {
         };
 
         let dispatch_world = self.capture_dispatch_world();
-        let caller_conformance_env_id = self.frames.last().map(|f| f.conformance_environment).unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+        let caller_conformance_env_id = self
+            .frames
+            .last()
+            .map(|f| f.conformance_environment)
+            .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
         let mut views = Vec::with_capacity(evidence_recipe.views.len());
         for view_recipe in evidence_recipe.views.iter() {
             let mut slots = Vec::with_capacity(view_recipe.slots.len());
@@ -2616,12 +2725,12 @@ impl VM {
 
         let evidence = crate::typing::conformance_environment::RuntimeExistentialEvidence::new(views);
         let evidence_id = self.runtime_existential_evidence.intern(evidence);
-        let carrier_ref = self.heap.alloc(crate::heap::Object::Existential(Box::new(
-            crate::heap::ExistentialCarrierObject {
+        let carrier_ref = self
+            .heap
+            .alloc(crate::heap::Object::Existential(Box::new(crate::heap::ExistentialCarrierObject {
                 underlying,
                 evidence: evidence_id,
-            },
-        )));
+            })));
         self.stack.push(Value::existential(carrier_ref));
         Ok(())
     }
@@ -2634,17 +2743,18 @@ impl VM {
             .checked_sub(arity as usize + 1)
             .ok_or_else(|| RuntimeError::Internal("existential requirement stack underflow".into()))?;
         let receiver_val = self.stack[receiver_idx];
-        let carrier = self.existential_carrier(receiver_val).ok_or_else(|| {
-            RuntimeError::Internal(format!("existential dispatch target is not an existential carrier: {:?}", receiver_val.tag()))
-        })?;
+        let carrier = self
+            .existential_carrier(receiver_val)
+            .ok_or_else(|| RuntimeError::Internal(format!("existential dispatch target is not an existential carrier: {:?}", receiver_val.tag())))?;
         let carrier_evidence = carrier.evidence;
         let underlying = carrier.underlying;
         self.stack[receiver_idx] = underlying;
 
         let slot_entry = {
-            let evidence = self.runtime_existential_evidence.get(carrier_evidence).ok_or_else(|| {
-                RuntimeError::Internal(format!("stale or missing existential evidence {:?}", carrier_evidence))
-            })?;
+            let evidence = self
+                .runtime_existential_evidence
+                .get(carrier_evidence)
+                .ok_or_else(|| RuntimeError::Internal(format!("stale or missing existential evidence {:?}", carrier_evidence)))?;
 
             let view = evidence
                 .views
@@ -2653,9 +2763,8 @@ impl VM {
                 .or_else(|| evidence.view_for(&spec.trait_ref))
                 .ok_or_else(|| RuntimeError::Internal(format!("existential evidence has no view for trait {:?}", spec.trait_ref)))?;
 
-            view.slot(spec.slot).ok_or_else(|| {
-                RuntimeError::Internal(format!("no active conformance target for existential requirement {:?}", spec.requirement))
-            })?
+            view.slot(spec.slot)
+                .ok_or_else(|| RuntimeError::Internal(format!("no active conformance target for existential requirement {:?}", spec.requirement)))?
         };
 
         let source_range = callable.chunk.span_at(self.frames.last().map(|frame| frame.ip.saturating_sub(1)).unwrap_or(0));
@@ -2682,7 +2791,10 @@ impl VM {
         let type_environment = if slot_entry.type_environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
             slot_entry.type_environment
         } else {
-            self.frames.last().map(|frame| frame.type_environment).unwrap_or(crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY)
+            self.frames
+                .last()
+                .map(|frame| frame.type_environment)
+                .unwrap_or(crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY)
         };
         let method_conf_env = slot_entry.conformance_environment;
 
@@ -2707,12 +2819,12 @@ impl VM {
             } else {
                 if let Some(last) = self.stack.last_mut() {
                     if !last.is_existential() {
-                        let carrier_ref = self.heap.alloc(crate::heap::Object::Existential(Box::new(
-                            crate::heap::ExistentialCarrierObject {
+                        let carrier_ref = self
+                            .heap
+                            .alloc(crate::heap::Object::Existential(Box::new(crate::heap::ExistentialCarrierObject {
                                 underlying: *last,
                                 evidence: carrier_evidence,
-                            },
-                        )));
+                            })));
                         *last = Value::existential(carrier_ref);
                     }
                 }
@@ -2873,11 +2985,14 @@ impl VM {
                     // own activation. The member itself mints the context from
                     // its live frame.
                     let intrinsic_context = needs_intrinsic_context.then(|| {
-                        self.heap.closure(closure_id).intrinsic_context.unwrap_or_else(|| crate::heap::IntrinsicContext {
-                            receiver: self.stack[stack_offset],
-                            selector: self.heap.closure(closure_id).callable.name_sym,
-                            home: self.current_frame_token(),
-                        })
+                        self.heap
+                            .closure(closure_id)
+                            .intrinsic_context
+                            .unwrap_or_else(|| crate::heap::IntrinsicContext {
+                                receiver: self.stack[stack_offset],
+                                selector: self.heap.closure(closure_id).callable.name_sym,
+                                home: self.current_frame_token(),
+                            })
                     });
 
                     let mut upvalues = Vec::with_capacity(descriptors.len());
@@ -2911,12 +3026,9 @@ impl VM {
                         .last()
                         .map(|frame| frame.conformance_environment)
                         .unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
-                    let block = self.heap.alloc(Object::Block(BlockObject::with_environments(
-                        new_closure,
-                        token,
-                        type_env,
-                        conformance_env,
-                    )));
+                    let block = self
+                        .heap
+                        .alloc(Object::Block(BlockObject::with_environments(new_closure, token, type_env, conformance_env)));
                     self.stack.push(Value::obj(block));
                 }
                 // `Bytecode::Nil` pushes immediate `None` (the surface
@@ -3349,12 +3461,9 @@ impl VM {
                     // one immutable world now and keep exact/rest/dNU lookup inside it.
                     let dispatch_world = self.capture_dispatch_world();
                     let caller_authority = self.current_caller_authority();
+                    let send_site = callable.chunk.dispatch_send_site_at(ip);
 
-                    let exact = parent.and_then(|class| {
-                        dispatch_world
-                            .world()
-                            .lookup_method(&self.heap, class, selector_sym)
-                    });
+                    let exact = parent.and_then(|class| dispatch_world.world().lookup_method(&self.heap, class, selector_sym));
 
                     if let Some(binding) = exact {
                         let method = match self.resolve_world_binding_method(&binding, argc, caller_authority)? {
@@ -3363,7 +3472,18 @@ impl VM {
                         };
                         let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                         let frames_before = self.frames.len();
-                        self.call_method(&receiver, method, argc, source_range)?;
+                        self.call_method_with_selector_as_and_environments_at_site(
+                            &receiver,
+                            method,
+                            argc,
+                            selector_sym,
+                            None,
+                            source_range,
+                            caller_authority,
+                            crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+                            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                            send_site,
+                        )?;
                         if self.frames.len() > frames_before {
                             self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                         }
@@ -3378,19 +3498,10 @@ impl VM {
                         let rest = if matches!(kind, SignatureKind::Method(_)) {
                             let base = self.interner.intern(&name);
                             parent
-                                .and_then(|class| {
-                                    dispatch_world
-                                        .world()
-                                        .lookup_rest_method(&self.heap, class, base)
-                                })
+                                .and_then(|class| dispatch_world.world().lookup_rest_method(&self.heap, class, base))
                                 .filter(|binding| {
-                                    InvocationLayout::validate_signature_shape(
-                                        &self.heap.method(binding.head()).signature,
-                                        positional_count,
-                                        &labels,
-                                        false,
-                                    )
-                                    .is_ok()
+                                    InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positional_count, &labels, false)
+                                        .is_ok()
                                 })
                         } else {
                             None
@@ -3398,7 +3509,7 @@ impl VM {
                         if let Some(binding) = rest {
                             let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                             let frames_before = self.frames.len();
-                            self.activate_rest_world_binding_as(
+                            self.activate_rest_world_binding_as_at_site(
                                 &receiver,
                                 &binding,
                                 receiver_idx,
@@ -3407,18 +3518,18 @@ impl VM {
                                 selector_sym,
                                 source_range,
                                 caller_authority,
+                                send_site,
                             )?;
                             if self.frames.len() > frames_before {
                                 self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                             }
                         } else {
-                            let contract = callable.chunk.send_site_contract_at(ip).cloned();
-                            self.forward_does_not_understand_with_contract_in_world(
+                            self.forward_does_not_understand_with_site_in_world(
                                 receiver_idx,
                                 selector_sym,
                                 source_range,
                                 caller_authority,
-                                contract,
+                                send_site,
                                 &dispatch_world,
                             )?;
                         }
@@ -3621,7 +3732,11 @@ impl VM {
                         if self.heap.as_class(class_id).is_some() {
                             let instance_ref = self.allocate_class_instance(class_id);
                             let value = Value::obj(instance_ref);
-                            let environment = self.frames.last().map(|frame| frame.type_environment).unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+                            let environment = self
+                                .frames
+                                .last()
+                                .map(|frame| frame.type_environment)
+                                .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
                             self.retain_class_runtime_type(value, class_id, environment)?;
                             self.stack.push(value);
                         } else if self.heap.as_instance(class_id).is_some() {
@@ -3824,7 +3939,11 @@ impl VM {
                     let lhs = self.pop()?;
                     self.stack.push(Value::bool(self.semantic_same(lhs, rhs)));
                 }
-                Bytecode::RaiseUnsupported { operator: _, direct, reflected: _ } => {
+                Bytecode::RaiseUnsupported {
+                    operator: _,
+                    direct,
+                    reflected: _,
+                } => {
                     self.finish_bilateral_dispatch_world(callable.chunk.span_at(ip));
                     // Bilateral exhaustion: the error carries the original
                     // operands in source order and the direct operator selector.
@@ -4061,8 +4180,7 @@ impl VM {
                     let invocation = callable.chunk.executable_semantics.trait_invocation(target_idx).clone();
                     let receiver = self.pop()?;
                     let dispatch_world = self.capture_dispatch_world();
-                    let (conformance_environment, binding, _) =
-                        self.materialize_trait_environment_in_world(receiver, &invocation, &dispatch_world)?;
+                    let (conformance_environment, binding, _) = self.materialize_trait_environment_in_world(receiver, &invocation, &dispatch_world)?;
                     let bound_ref = self.heap.alloc(Object::BoundMethod(crate::heap::BoundMethodObject::from_binding(
                         &binding,
                         receiver,
@@ -4229,8 +4347,8 @@ impl VM {
                     let selector = self.dynamic_pack_selector(base, PackSendKind::Method, positionals.len(), &labels)?;
                     self.stack.extend(positionals);
                     self.stack.extend(values);
-                    let contract = callable.chunk.send_site_contract_at(ip).cloned();
-                    self.invoke_dynamic_selector(receiver_idx, selector, arity, callable.chunk.span_at(ip), contract)?;
+                    let send_site = callable.chunk.dispatch_send_site_at(ip);
+                    self.invoke_dynamic_selector(receiver_idx, selector, arity, callable.chunk.span_at(ip), send_site)?;
                 }
                 Bytecode::IsVariant(variant_idx) => {
                     let variant_id = callable.chunk.executable_semantics.variant_target(variant_idx);
@@ -4352,26 +4470,12 @@ impl VM {
                     let return_value = self.surface_absence(return_value);
                     let popped = self.frames.pop().unwrap();
                     self.prune_bilateral_dispatch_world_owner();
-                    let return_value = if let Some(evidence_id) = popped.erases_self_result_with_evidence {
-                        if !return_value.is_existential() {
-                            let carrier_ref = self.heap.alloc(crate::heap::Object::Existential(Box::new(
-                                crate::heap::ExistentialCarrierObject {
-                                    underlying: return_value,
-                                    evidence: evidence_id,
-                                },
-                            )));
-                            Value::existential(carrier_ref)
-                        } else {
-                            return_value
-                        }
-                    } else {
-                        return_value
-                    };
                     // Close any upvalues that still alias this frame's window so
                     // escaping closures survive the frame's disappearance
                     // (ADR-0013). Must run before the stack is truncated.
                     self.close_upvalues_from(popped.stack_offset);
                     self.stack.truncate(popped.stack_offset);
+                    let return_value = self.finalize_frame_return(&popped, return_value)?;
 
                     if self.control_stack.top().is_some_and(|c| c.callback_floor == self.frames.len()) {
                         match self.step_control_transfer(Transfer::Returned(return_value))? {
@@ -4754,8 +4858,8 @@ impl VM {
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth += 1;
                     }
-                    let contract = callable.chunk.send_site_contract_at(ip).cloned();
-                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, contract);
+                    let send_site = callable.chunk.dispatch_send_site_at(ip);
+                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, send_site);
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth -= 1;
                     }
@@ -4794,8 +4898,8 @@ impl VM {
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth += 1;
                     }
-                    let contract = callable.chunk.send_site_contract_at(ip).cloned();
-                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, contract);
+                    let send_site = callable.chunk.dispatch_send_site_at(ip);
+                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, send_site);
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth -= 1;
                     }
@@ -4841,11 +4945,8 @@ impl VM {
                     // exactly one immutable dispatch world.
                     let dispatch_world = self.capture_dispatch_world();
                     let caller_authority = self.current_caller_authority();
-                    let exact = parent.and_then(|class| {
-                        dispatch_world
-                            .world()
-                            .lookup_method(&self.heap, class, selector)
-                    });
+                    let send_site = callable.chunk.dispatch_send_site_at(ip);
+                    let exact = parent.and_then(|class| dispatch_world.world().lookup_method(&self.heap, class, selector));
                     if let Some(binding) = exact {
                         let method = match self.resolve_world_binding_method(&binding, arity, caller_authority)? {
                             super::send::WorldBindingResolution::Selected(method) => method,
@@ -4853,7 +4954,18 @@ impl VM {
                         };
                         let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                         let frames_before = self.frames.len();
-                        self.call_method(&receiver, method, arity, range)?;
+                        self.call_method_with_selector_as_and_environments_at_site(
+                            &receiver,
+                            method,
+                            arity,
+                            selector,
+                            None,
+                            range,
+                            caller_authority,
+                            crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+                            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                            send_site,
+                        )?;
                         if self.frames.len() > frames_before {
                             self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                         }
@@ -4868,19 +4980,10 @@ impl VM {
                         let rest = if matches!(kind, SignatureKind::Method(_)) {
                             let base = self.interner.intern(&name);
                             parent
-                                .and_then(|class| {
-                                    dispatch_world
-                                        .world()
-                                        .lookup_rest_method(&self.heap, class, base)
-                                })
+                                .and_then(|class| dispatch_world.world().lookup_rest_method(&self.heap, class, base))
                                 .filter(|binding| {
-                                    InvocationLayout::validate_signature_shape(
-                                        &self.heap.method(binding.head()).signature,
-                                        positional_count,
-                                        &labels,
-                                        false,
-                                    )
-                                    .is_ok()
+                                    InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positional_count, &labels, false)
+                                        .is_ok()
                                 })
                         } else {
                             None
@@ -4888,7 +4991,7 @@ impl VM {
                         if let Some(binding) = rest {
                             let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                             let frames_before = self.frames.len();
-                            self.activate_rest_world_binding_as(
+                            self.activate_rest_world_binding_as_at_site(
                                 &receiver,
                                 &binding,
                                 receiver_idx,
@@ -4897,20 +5000,13 @@ impl VM {
                                 selector,
                                 range,
                                 caller_authority,
+                                send_site,
                             )?;
                             if self.frames.len() > frames_before {
                                 self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                             }
                         } else {
-                            let contract = callable.chunk.send_site_contract_at(ip).cloned();
-                            self.forward_does_not_understand_with_contract_in_world(
-                                receiver_idx,
-                                selector,
-                                range,
-                                caller_authority,
-                                contract,
-                                &dispatch_world,
-                            )?;
+                            self.forward_does_not_understand_with_site_in_world(receiver_idx, selector, range, caller_authority, send_site, &dispatch_world)?;
                         }
                     }
                 }
@@ -5261,7 +5357,9 @@ impl VM {
                         .filter(|id| matches!(self.heap.get(*id), Object::Method(_)))
                         .ok_or_else(|| RuntimeError::Internal("typed route arm operand is not a method".into()))?;
                     let expected = match self.heap.method(method).route.as_deref() {
-                        Some(crate::method::MethodRoute::Arm(arm)) if arm.rank == rank && arm.arm_count == arm_count && arm.expected_slots == slots => arm.expected.clone(),
+                        Some(crate::method::MethodRoute::Arm(arm)) if arm.rank == rank && arm.arm_count == arm_count && arm.expected_slots == slots => {
+                            arm.expected.clone()
+                        }
                         _ => None,
                     };
                     self.heap.method_mut(method).route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
@@ -5295,7 +5393,10 @@ impl VM {
                                 crate::method::RuntimeRoutePredicate::Always
                             } else {
                                 let first = classes.remove(0);
-                                crate::method::RuntimeRoutePredicate::NominalAnyOf { first, rest: classes.into_boxed_slice() }
+                                crate::method::RuntimeRoutePredicate::NominalAnyOf {
+                                    first,
+                                    rest: classes.into_boxed_slice(),
+                                }
                             };
                             arm.slots.push((slot, predicate));
                         }
@@ -5320,9 +5421,18 @@ impl VM {
                 }
                 Bytecode::TypeTestReified { index, negated } => {
                     let subject = self.pop()?;
-                    let spec = callable.chunk.executable_semantics.type_tests.get(index as usize).cloned()
+                    let spec = callable
+                        .chunk
+                        .executable_semantics
+                        .type_tests
+                        .get(index as usize)
+                        .cloned()
                         .ok_or_else(|| RuntimeError::Internal("missing reified type-test target".into()))?;
-                    let environment = self.frames.last().ok_or_else(|| RuntimeError::Internal("type test has no frame".into()))?.type_environment;
+                    let environment = self
+                        .frames
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("type test has no frame".into()))?
+                        .type_environment;
                     let matched = crate::typing::membership::value_satisfies_reified(self, subject, &spec, environment)?;
                     self.stack.push(if matched != negated { TRUE } else { FALSE });
                 }
@@ -5347,12 +5457,7 @@ impl VM {
                         .get(environment)
                         .cloned()
                         .ok_or_else(|| RuntimeError::Internal("missing frame type environment".into()))?;
-                    if let Some(exact) = crate::typing::instantiate_ground_type_recipe(
-                        recipe,
-                        &env,
-                        &mut self.runtime_typing_context,
-                        &self.typing_registry,
-                    ) {
+                    if let Some(exact) = crate::typing::instantiate_ground_type_recipe(recipe, &env, &mut self.runtime_typing_context, &self.typing_registry) {
                         self.retain_value_runtime_type(value, exact);
                     }
                 }
@@ -5364,7 +5469,11 @@ impl VM {
                         .get(index as usize)
                         .cloned()
                         .ok_or_else(|| RuntimeError::Internal("missing TypeTestSurface spec in chunk".into()))?;
-                    let environment = self.frames.last().ok_or_else(|| RuntimeError::Internal("type test has no frame".into()))?.type_environment;
+                    let environment = self
+                        .frames
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("type test has no frame".into()))?
+                        .type_environment;
                     let matched = crate::typing::membership::value_satisfies_surface(self, subject, &spec, environment)?;
                     self.stack.push(if matched != negated { TRUE } else { FALSE });
                 }
@@ -5476,7 +5585,13 @@ mod tests {
             rank: 0,
             arm_count: 1,
             expected_slots: 1,
-            slots: vec![(0, crate::method::RuntimeRoutePredicate::NominalAnyOf { first: admitted_class, rest: Box::default() })],
+            slots: vec![(
+                0,
+                crate::method::RuntimeRoutePredicate::NominalAnyOf {
+                    first: admitted_class,
+                    rest: Box::default(),
+                },
+            )],
             expected: Some(vec![expected].into()),
         })));
         let arm = vm.heap.alloc(Object::Method(Box::new(arm)));
@@ -5498,7 +5613,9 @@ mod tests {
         if let Some(crate::method::MethodRoute::Arm(runtime)) = vm.heap.method_mut(arm).route.as_deref_mut() {
             runtime.expected_slots = 2;
         }
-        let error = vm.call_method(&receiver, head, 1, Default::default()).expect_err("incomplete predicates must fail");
+        let error = vm
+            .call_method(&receiver, head, 1, Default::default())
+            .expect_err("incomplete predicates must fail");
         assert!(error.to_string().contains("not initialized"));
         assert!(vm.pending_candidate_probe.is_some());
         assert_eq!(vm.frames[0].ip, 0);
@@ -5509,14 +5626,17 @@ mod tests {
             Some(crate::method::MethodRoute::Arm(runtime)) => runtime.expected.take(),
             _ => unreachable!("test arm"),
         };
-        let error = vm.call_method(&receiver, head, 1, Default::default()).expect_err("missing diagnostic metadata must fail");
+        let error = vm
+            .call_method(&receiver, head, 1, Default::default())
+            .expect_err("missing diagnostic metadata must fail");
         assert!(error.to_string().contains("diagnostic product"));
         assert!(vm.pending_candidate_probe.is_some());
         if let Some(crate::method::MethodRoute::Arm(runtime)) = vm.heap.method_mut(arm).route.as_deref_mut() {
             runtime.expected = saved_expected;
         }
 
-        vm.call_method(&receiver, head, 1, Default::default()).expect("admission miss declines the candidate");
+        vm.call_method(&receiver, head, 1, Default::default())
+            .expect("admission miss declines the candidate");
         assert_eq!(vm.frames[0].ip, 19);
         assert!(vm.stack.is_empty());
         assert!(vm.pending_candidate_probe.is_none());
@@ -5532,18 +5652,23 @@ mod tests {
         let signature = Signature::new(selector, SignatureKind::Method(2), 2);
         let a_type = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, a);
         let b_type = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, b);
-        let expected: Arc<[crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec]> = (0..2).map(|slot| {
-            crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec {
-                slot, atoms: vec![a_type, b_type].into(),
+        let expected: Arc<[crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec]> = (0..2)
+            .map(|slot| crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec {
+                slot,
+                atoms: vec![a_type, b_type].into(),
                 subtype_of: vec![vec![0].into(), vec![1].into()].into(),
                 arm_atoms: vec![vec![0].into(), vec![1].into()].into(),
                 arm_always: vec![false, false].into(),
-            }
-        }).collect::<Vec<_>>().into();
+            })
+            .collect::<Vec<_>>()
+            .into();
         let mut arms = Vec::new();
         for (rank, (first, second)) in [(a, a), (b, b)].into_iter().enumerate() {
             let mut arm = MethodObject::new_single(signature.clone(), MethodKind::RouteHead);
-            let predicate = |class| crate::method::RuntimeRoutePredicate::NominalAnyOf { first: class, rest: Box::default() };
+            let predicate = |class| crate::method::RuntimeRoutePredicate::NominalAnyOf {
+                first: class,
+                rest: Box::default(),
+            };
             arm.route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
                 rank: rank as u16,
                 arm_count: 2,
@@ -5585,16 +5710,30 @@ mod tests {
         let signature = Signature::new(selector, SignatureKind::Method(1), 1);
         let mut arm = MethodObject::new_single(signature.clone(), MethodKind::RouteHead);
         arm.route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
-            rank: 0, arm_count: 3, expected_slots: 1, slots: Vec::new(), expected: Some(vec![product].into()),
+            rank: 0,
+            arm_count: 3,
+            expected_slots: 1,
+            slots: Vec::new(),
+            expected: Some(vec![product].into()),
         })));
         let arm = vm.heap.alloc(Object::Method(Box::new(arm)));
         let mut head = MethodObject::new_single(signature, MethodKind::RouteHead);
-        head.route = Some(Box::new(crate::method::MethodRoute::Head { arms: vec![Some(arm), None, None] }));
+        head.route = Some(Box::new(crate::method::MethodRoute::Head {
+            arms: vec![Some(arm), None, None],
+        }));
         let head = vm.heap.alloc(Object::Method(Box::new(head)));
-        let mut frontier = super::RouteMissFrontier { slot: 0, actual: Value::nil(), viable_ranks: vec![0, 1] };
+        let mut frontier = super::RouteMissFrontier {
+            slot: 0,
+            actual: Value::nil(),
+            viable_ranks: vec![0, 1],
+        };
         let union = vm.route_miss_expected_type(head, &frontier).expect("two independent atoms");
-        let crate::typing::RuntimeTypeRef::Overlay(id) = union else { panic!("union must be an overlay") };
-        assert!(matches!(vm.runtime_typing_context.overlay.type_node(id), Some(crate::typing::overlay::RuntimeOverlayTypeNode::Union(members)) if members.as_ref() == &types[..2]));
+        let crate::typing::RuntimeTypeRef::Overlay(id) = union else {
+            panic!("union must be an overlay")
+        };
+        assert!(
+            matches!(vm.runtime_typing_context.overlay.type_node(id), Some(crate::typing::overlay::RuntimeOverlayTypeNode::Union(members)) if members.as_ref() == &types[..2])
+        );
         frontier.viable_ranks = vec![0, 2];
         assert_eq!(vm.route_miss_expected_type(head, &frontier).expect("certified subtype is subsumed"), types[2]);
     }

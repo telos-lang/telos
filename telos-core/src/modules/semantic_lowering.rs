@@ -18,8 +18,7 @@ use telos_semantic::checker::associated::{
 };
 use telos_semantic::enum_semantics::VariantShape;
 use telos_semantic::identity::{
-    BindingId, CallableId, DataComponentId, DataConstructorId, ExpressionId, ImplId, InvocationTargetId, SemanticTargetId,
-    VariantFieldId, VariantId,
+    BindingId, CallableId, DataComponentId, DataConstructorId, ExpressionId, ImplId, InvocationTargetId, SemanticTargetId, VariantFieldId, VariantId,
 };
 use telos_semantic::snapshot::SemanticSnapshot;
 use telos_semantic::types::denotation::{AssociatedValueDenotation, SemanticDenotation};
@@ -152,11 +151,17 @@ pub enum ExecutableInvocationTarget {
 /// declaration-backed nominal type form is its ordinary class object.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RuntimeTypeFormValueSpec {
-    ClassObject { declaration: DeclarationId },
+    ClassObject {
+        declaration: DeclarationId,
+    },
     /// Stable runtime parameter identity. The value is the nominal class bound
     /// to this parameter in the active runtime type environment.
-    TypeParameter { parameter: telos_type_meta::StableTypeParameterRef },
-    StaticOnlyProjection { projection: telos_semantic::types::id::TypeId },
+    TypeParameter {
+        parameter: telos_type_meta::StableTypeParameterRef,
+    },
+    StaticOnlyProjection {
+        projection: telos_semantic::types::id::TypeId,
+    },
 }
 
 /// Target of a member entry in an executable family descriptor.
@@ -605,7 +610,6 @@ pub struct TraitInvocationSpec {
     pub call_environment_recipe: Option<Arc<RuntimeCallEnvironmentRecipe>>,
 }
 
-
 /// Compiler-projected late generic roles for canonical typed-interception
 /// handler requirements.
 ///
@@ -617,7 +621,6 @@ pub struct InterceptionHandlerGroundBindings {
     pub site_parameter: telos_type_meta::StableTypeParameterRef,
     pub arm_parameter: telos_type_meta::StableTypeParameterRef,
 }
-
 
 /// Canonical typed-interception handler mode selected by the compiler.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -653,9 +656,7 @@ pub(crate) fn project_interception_handler_ground_bindings(
     } else {
         "transformSend(around)"
     };
-    if selection.requirement.side != telos_semantic::identity::DispatchSide::Instance
-        || selection.requirement.selector.encode() != handler_selector
-    {
+    if selection.requirement.side != telos_semantic::identity::DispatchSide::Instance || selection.requirement.selector.encode() != handler_selector {
         return Ok(None);
     }
     if selection.exact_trait_ref.declaration != selection.requirement.owner {
@@ -665,40 +666,28 @@ pub(crate) fn project_interception_handler_ground_bindings(
     }
 
     let selected_callable = selection.callable.as_ref().ok_or_else(|| {
-        ProjectionError::InvalidInterceptionHandlerGroundBindings(
-            "canonical interception handler requirement selected no callable witness".into(),
-        )
+        ProjectionError::InvalidInterceptionHandlerGroundBindings("canonical interception handler requirement selected no callable witness".into())
     })?;
     let selected_signature = snapshot.callable_signatures.get(selected_callable).ok_or_else(|| {
-        ProjectionError::InvalidInterceptionHandlerGroundBindings(
-            format!("selected interception handler callable {selected_callable:?} has no canonical signature"),
-        )
+        ProjectionError::InvalidInterceptionHandlerGroundBindings(format!(
+            "selected interception handler callable {selected_callable:?} has no canonical signature"
+        ))
     })?;
     let required_generics = selection.signature.generics.as_ref().ok_or_else(|| {
-        ProjectionError::InvalidInterceptionHandlerGroundBindings(
-            "canonical interception around requirement lost its Site/Arm generic signature".into(),
-        )
+        ProjectionError::InvalidInterceptionHandlerGroundBindings("canonical interception around requirement lost its Site/Arm generic signature".into())
     })?;
     let selected_generics = selected_signature.generics.as_ref().ok_or_else(|| {
-        ProjectionError::InvalidInterceptionHandlerGroundBindings(
-            "selected interception handler callable lost its Site/Arm generic signature".into(),
-        )
+        ProjectionError::InvalidInterceptionHandlerGroundBindings("selected interception handler callable lost its Site/Arm generic signature".into())
     })?;
     if required_generics.parameters.len() != 2 || selected_generics.parameters.len() != 2 {
-        return Err(ProjectionError::InvalidInterceptionHandlerGroundBindings(
-            format!(
-                "canonical interception around generic correspondence must be exactly Site/Arm (required {}, selected {})",
-                required_generics.parameters.len(),
-                selected_generics.parameters.len(),
-            ),
-        ));
+        return Err(ProjectionError::InvalidInterceptionHandlerGroundBindings(format!(
+            "canonical interception around generic correspondence must be exactly Site/Arm (required {}, selected {})",
+            required_generics.parameters.len(),
+            selected_generics.parameters.len(),
+        )));
     }
 
-    for (&required, &selected) in required_generics
-        .parameters
-        .iter()
-        .zip(selected_generics.parameters.iter())
-    {
+    for (&required, &selected) in required_generics.parameters.iter().zip(selected_generics.parameters.iter()) {
         let required_data = snapshot.store.type_parameter(required);
         let selected_data = snapshot.store.type_parameter(selected);
         if required_data.kind != selected_data.kind {
@@ -717,14 +706,9 @@ pub(crate) fn project_interception_handler_ground_bindings(
         }
     }
 
-    let mut exporter = telos_semantic::metadata::MetadataExporter::new(
-        &snapshot.store,
-        None,
-        None,
-        None,
-        telos_type_meta::header::MetadataProfile::RuntimePublic,
-    )
-    .with_project_universe(projects);
+    let mut exporter =
+        telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
+            .with_project_universe(projects);
     let site_parameter = exporter
         .export_type_parameter(selected_generics.parameters[0])
         .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
@@ -732,10 +716,7 @@ pub(crate) fn project_interception_handler_ground_bindings(
         .export_type_parameter(selected_generics.parameters[1])
         .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
 
-    Ok(Some(InterceptionHandlerGroundBindings {
-        site_parameter,
-        arm_parameter,
-    }))
+    Ok(Some(InterceptionHandlerGroundBindings { site_parameter, arm_parameter }))
 }
 
 /// Exact compiler-owned handler invocation plus the selected callable's late
@@ -762,9 +743,7 @@ pub(crate) fn project_interception_handler_invocation_spec(
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
 ) -> Result<Option<InterceptionHandlerInvocationSpec>, ProjectionError> {
-    let Some(ground_bindings) =
-        project_interception_handler_ground_bindings(selection, snapshot, projects)?
-    else {
+    let Some(ground_bindings) = project_interception_handler_ground_bindings(selection, snapshot, projects)? else {
         return Ok(None);
     };
     let ids = telos_semantic::core_surface::identity::DispatchUniverseIds::new();
@@ -821,7 +800,11 @@ pub enum ContextualClassReceiver {
     TypeParameter(telos_type_meta::StableTypeParameterRef),
 }
 
-pub type RuntimeTraitEnvironmentKey = (CallEnvironmentSite, telos_semantic::identity::ConformanceHeadId, telos_semantic::traits::TraitRequirementId);
+pub type RuntimeTraitEnvironmentKey = (
+    CallEnvironmentSite,
+    telos_semantic::identity::ConformanceHeadId,
+    telos_semantic::traits::TraitRequirementId,
+);
 pub type RuntimeTraitEnvironmentBindings = BTreeMap<RuntimeTraitEnvironmentKey, Box<[(telos_type_meta::StableTypeParameterRef, RuntimeTypeRecipe)]>>;
 
 /// Abstract requirement call inside a trait default. The active runtime
@@ -1046,10 +1029,10 @@ pub struct ModuleLoweringSemantics {
     pub runtime_attributes: BTreeSet<SourceRange>,
     /// Local classes with canonical marker conformance, for tier-hook validation.
     pub attribute_classes: BTreeSet<DeclarationId>,
-    /// Caller contracts of sends the checker left unbound, keyed by send site.
-    /// Each is the exact `Message<A, R>` construction for that site, so a
-    /// terminal miss reifies the caller's own `A` and `R` (MSG-CALLER-TYPED).
-    pub send_site_contracts: BTreeMap<CallEnvironmentSite, Arc<DataConstructionLoweringSpec>>,
+    /// Explicit boundary classifications (`Proven` or `Checked`) for send
+    /// expressions in this module, keyed by send site. Checked sites always carry
+    /// the exact `Message<A, R>` construction projected from the checker.
+    pub send_sites: BTreeMap<CallEnvironmentSite, crate::chunk::ExecutableSendSite>,
     /// Creation evidence of generated-proxy creation sends, keyed by send
     /// site. Each is projected from the checker's static surface, never from
     /// the target's class (CAP-CLOSED, G-VM2).
@@ -1176,11 +1159,7 @@ fn project_proxy_creation(
     if selectors.is_none() && handler.is_none() && transform.is_none() {
         return Ok(None);
     }
-    Ok(Some(Arc::new(ProxyCreationSpec {
-        selectors,
-        handler,
-        transform,
-    })))
+    Ok(Some(Arc::new(ProxyCreationSpec { selectors, handler, transform })))
 }
 
 /// Selector-set evidence of a structural creation surface (see
@@ -1441,7 +1420,7 @@ impl ModuleLoweringSemantics {
             abstract_classes: BTreeMap::new(),
             runtime_attributes: BTreeSet::new(),
             attribute_classes: BTreeSet::new(),
-            send_site_contracts: BTreeMap::new(),
+            send_sites: BTreeMap::new(),
             proxy_creation_sites: BTreeMap::new(),
         }
     }
@@ -1505,13 +1484,13 @@ pub enum ProjectionError {
     SymbolicDataProductShape { constructor: DataConstructorId },
     #[error("data constructor {constructor:?} is missing a complete argument mapping")]
     MissingDataArgumentMapping { constructor: DataConstructorId },
-    /// A Data-construction type root required by the module's static-value census is absent
+    /// A Data-construction type root required by the module's census is absent
     /// from portable metadata (or the source-side root map), so projection fails closed.
     #[error("portable metadata is missing runtime Data type root `{key}` for module {module}")]
     MissingRuntimeDataTypeRoot { module: ModuleId, key: String },
     /// The number of exported Data-construction roots for a module differs from the number of
     /// census entries it must bind, so ordinal binding would be ambiguous.
-    #[error("module {module} exports {found} runtime Data type roots but its static-value census requires {expected}")]
+    #[error("module {module} exports {found} runtime Data type roots but its census requires {expected}")]
     RuntimeDataTypeRootCountMismatch { module: ModuleId, expected: usize, found: usize },
     #[error("static Data value graph could not be projected: {0}")]
     StaticDataProjection(String),
@@ -1523,6 +1502,8 @@ pub enum ProjectionError {
     StaticAssociatedResultInRuntimeContext,
     #[error("invalid canonical interception handler ground-binding projection: {0}")]
     InvalidInterceptionHandlerGroundBindings(String),
+    #[error("ambiguous checked/proven send site at {0:?}")]
+    AmbiguousSendSite(CallEnvironmentSite),
 }
 
 fn contains_exact_case(store: &telos_semantic::types::TypeStore, ty: TypeId) -> bool {
@@ -1586,12 +1567,11 @@ fn build_variant_construction_spec(
     arity: u8,
     portable_runtime_type: Option<RuntimeTypeRef>,
 ) -> Result<Arc<VariantConstructionLoweringSpec>, ProjectionError> {
-    let exporter =
-        telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
-            .with_project_universe(projects)
-            .with_algebraic_semantics(&snapshot.data_semantics, &snapshot.enum_semantics)
-            .with_class_instantiation(&snapshot.class_instantiation)
-            .with_associated_static_domains(snapshot.associated_static_domains.as_ref());
+    let exporter = telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
+        .with_project_universe(projects)
+        .with_algebraic_semantics(&snapshot.data_semantics, &snapshot.enum_semantics)
+        .with_class_instantiation(&snapshot.class_instantiation)
+        .with_associated_static_domains(snapshot.associated_static_domains.as_ref());
     let metadata = exporter
         .build_bundle(&[(&variant.owner.module, "variant", result_type)])
         .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
@@ -1665,12 +1645,11 @@ fn build_data_construction_spec_with_info(
             constructor: constructor.clone(),
         });
     }
-    let exporter =
-        telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
-            .with_project_universe(projects)
-            .with_algebraic_semantics(&snapshot.data_semantics, &snapshot.enum_semantics)
-            .with_class_instantiation(&snapshot.class_instantiation)
-            .with_associated_static_domains(snapshot.associated_static_domains.as_ref());
+    let exporter = telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
+        .with_project_universe(projects)
+        .with_algebraic_semantics(&snapshot.data_semantics, &snapshot.enum_semantics)
+        .with_class_instantiation(&snapshot.class_instantiation)
+        .with_associated_static_domains(snapshot.associated_static_domains.as_ref());
     let metadata = exporter
         .build_bundle(&[(&constructor.owner.module, "data", result_type)])
         .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
@@ -1714,7 +1693,7 @@ fn build_data_construction_spec_with_info(
         .first()
         .ok_or_else(|| ProjectionError::DataTypeMetadata("missing runtime data type root".to_string()))?;
     let runtime_type = portable_runtime_type.unwrap_or(RuntimeTypeRef::Base {
-        pool: crate::typing::MetadataPoolId(u32::MAX),
+        pool: crate::chunk::EXACT_BUNDLE_PLACEHOLDER_POOL,
         node: runtime_root.form,
     });
     let type_recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(&snapshot.store, result_type) {
@@ -2123,11 +2102,11 @@ pub(crate) fn project_module_lowering_with_source(
     let mut sequence_literals = BTreeMap::new();
     let mut block_types = BTreeMap::new();
     let mut type_tests = BTreeMap::new();
-    let mut send_site_contracts = BTreeMap::new();
+    let mut send_sites = BTreeMap::new();
     let mut proxy_creation_sites = BTreeMap::<CallEnvironmentSite, Option<Arc<ProxyCreationSpec>>>::new();
-    // First message type seen per send site; a disagreeing later contract
-    // makes the site ambiguous and drops it.
-    let mut ambiguous_send_sites = BTreeMap::new();
+    // First checked message type seen per send site, used to fail closed if
+    // repeated analysis of the same site produces conflicting contracts.
+    let mut checked_send_site_types = BTreeMap::new();
     let mut unreachable_statements = BTreeSet::new();
     let mut detached_methods = BTreeMap::new();
     let mut resolved_invocations = BTreeMap::new();
@@ -2155,7 +2134,10 @@ pub(crate) fn project_module_lowering_with_source(
             if let telos_ast::ast::Statement::Function(function) = statement {
                 if let Some(callable) = telos_semantic::module_functions::callable_id_for_function_in(module.clone(), &program.statements, function) {
                     if let Some(table) = snapshot.module_function_tables.get(module) {
-                        if table.by_selector(&callable.selector).is_some_and(|decl| decl.callable().is_some_and(|entry| entry.same_entry(&callable))) {
+                        if table
+                            .by_selector(&callable.selector)
+                            .is_some_and(|decl| decl.callable().is_some_and(|entry| entry.same_entry(&callable)))
+                        {
                             detached_methods.insert(
                                 callable.clone(),
                                 DetachedMethodSpec {
@@ -2268,8 +2250,8 @@ pub(crate) fn project_module_lowering_with_source(
             callable_references.insert(site, spec);
         }
 
-        let generic_evidence = super::compile::callable_generic_evidence(snapshot, callable_id)
-            .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?;
+        let generic_evidence =
+            super::compile::callable_generic_evidence(snapshot, callable_id).map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?;
 
         for lane in analysis.for_iteration_lanes.values() {
             let iterator = project_for_iteration_requirement(&lane.iterator, &generic_evidence, &requirement_slots, snapshot)?;
@@ -2350,7 +2332,11 @@ pub(crate) fn project_module_lowering_with_source(
                                 telos_semantic::checker::SequenceExpansionResolution::TuplePositionals { extent }
                                 | telos_semantic::checker::SequenceExpansionResolution::VectorStorage { extent } => *extent,
                             };
-                            snapshot.store.exact_int_value(extent).and_then(|value| u32::try_from(value.to_bigint()).ok()).map(|count| (*range, count))
+                            snapshot
+                                .store
+                                .exact_int_value(extent)
+                                .and_then(|value| u32::try_from(value.to_bigint()).ok())
+                                .map(|count| (*range, count))
                         })
                         .collect(),
                     exact_type,
@@ -2362,16 +2348,16 @@ pub(crate) fn project_module_lowering_with_source(
             if let Some(intrinsic) = expression.bottom_intrinsic {
                 bottom_intrinsics.insert(expression.range, intrinsic);
             }
-            if let Some(contract) = expression.caller_contract.as_ref() {
-                project_send_site_contract(
+            if let Some(boundary) = expression.call_boundary.as_ref() {
+                project_send_site(
                     expression,
-                    contract,
+                    boundary,
                     snapshot,
                     projects,
                     runtime_data_type_roots,
-                    &mut send_site_contracts,
-                    &mut ambiguous_send_sites,
-                );
+                    &mut send_sites,
+                    &mut checked_send_site_types,
+                )?;
             }
             if let Some(specialization) = expression.call_specialization.as_ref()
                 && proxy_creation_evidence_parameter(&specialization.callable).is_some()
@@ -2488,8 +2474,7 @@ pub(crate) fn project_module_lowering_with_source(
                     );
                 }
                 Some(telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(selection)) => {
-                    let slot_key =
-                        telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(selection.conformance.clone(), selection.requirement.clone());
+                    let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(selection.conformance.clone(), selection.requirement.clone());
                     let requirement_slot = caller_evidence_slot_for(&generic_evidence, callable_id, &slot_key, snapshot)
                         .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()))?;
                     let site = LoweringSite::new(source_id.clone(), expression.range, LoweringSiteKind::TraitRequirementInvoke);
@@ -2642,8 +2627,7 @@ pub(crate) fn project_module_lowering_with_source(
                 && telos_semantic::artifact::projection::is_module_behavior_callable(callable)
                 && expression.status.is_ready()
             {
-                let arity = u8::try_from(callable.selector.slots.len())
-                    .map_err(|_| ProjectionError::ArityOverflow(callable.selector.slots.len()))?;
+                let arity = u8::try_from(callable.selector.slots.len()).map_err(|_| ProjectionError::ArityOverflow(callable.selector.slots.len()))?;
                 let spec = ResolvedInvocationSpec {
                     target: ExecutableInvocationTarget::Behavioral {
                         lookup_owner: callable.declaration_owner().clone(),
@@ -2652,9 +2636,7 @@ pub(crate) fn project_module_lowering_with_source(
                         rest_mode: executable_rest_mode(snapshot, callable),
                     },
                     arity,
-                    call_environment_recipe: runtime_call_environment_recipes
-                        .get(&CallEnvironmentSite::for_expression(expression))
-                        .cloned(),
+                    call_environment_recipe: runtime_call_environment_recipes.get(&CallEnvironmentSite::for_expression(expression)).cloned(),
                 };
                 let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ResolvedInvoke);
                 if let Some(previous) = resolved_invocations.get(&site) {
@@ -2708,10 +2690,13 @@ pub(crate) fn project_module_lowering_with_source(
                         .map(move |product| (owner.clone(), product))
                 })
         })
-        .fold(BTreeMap::<DeclarationId, Vec<telos_semantic::signature::StoredPropertyProduct>>::new(), |mut by_owner, (owner, product)| {
-            by_owner.entry(owner).or_default().push(product);
-            by_owner
-        });
+        .fold(
+            BTreeMap::<DeclarationId, Vec<telos_semantic::signature::StoredPropertyProduct>>::new(),
+            |mut by_owner, (owner, product)| {
+                by_owner.entry(owner).or_default().push(product);
+                by_owner
+            },
+        );
 
     if let Some(program) = source_program {
         for (range, ty) in block_literal_type_roots(module, snapshot, program) {
@@ -2797,7 +2782,7 @@ pub(crate) fn project_module_lowering_with_source(
             .filter(|(declaration, _)| &declaration.module == module)
             .map(|(declaration, product)| (declaration.clone(), product.is_effectively_abstract()))
             .collect(),
-        send_site_contracts,
+        send_sites,
         proxy_creation_sites: proxy_creation_sites
             .into_iter()
             .filter_map(|(site, spec)| spec.map(|spec| (site, spec)))
@@ -2805,47 +2790,61 @@ pub(crate) fn project_module_lowering_with_source(
     })
 }
 
-/// Projects one caller contract into the exact `Message<A, R>` construction
-/// used when the send misses.
-///
-/// A site keeps a contract only when it is unambiguous: two unbound sends that
-/// share a site but disagree on `Message<A, R>` leave the site without one, so
-/// the runtime never reifies the wrong caller's types. A contract whose
-/// message type has no concrete product shape is likewise omitted. An omitted
-/// contract is not an error: such a miss reifies the unparameterized message.
-fn project_send_site_contract(
+/// Projects one expression's [`CallBoundaryAnalysis`] into an explicit
+/// [`crate::chunk::ExecutableSendSite`] (`Proven` or `Checked { caller_contract }`),
+/// failing closed whenever a Checked contract cannot be projected or two
+/// analyses of the same site disagree.
+fn project_send_site(
     expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
-    contract: &telos_semantic::caller_contract::CallerSendContract,
+    boundary: &telos_semantic::caller_contract::CallBoundaryAnalysis,
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
     runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
-    send_site_contracts: &mut BTreeMap<CallEnvironmentSite, Arc<DataConstructionLoweringSpec>>,
-    ambiguous_send_sites: &mut BTreeMap<CallEnvironmentSite, TypeId>,
-) {
+    send_sites: &mut BTreeMap<CallEnvironmentSite, crate::chunk::ExecutableSendSite>,
+    checked_send_site_types: &mut BTreeMap<CallEnvironmentSite, TypeId>,
+) -> Result<(), ProjectionError> {
     let site = CallEnvironmentSite::for_expression(expression);
-    match ambiguous_send_sites.get(&site) {
-        Some(previous) if *previous == contract.message_type => return,
-        Some(_) => {
-            send_site_contracts.remove(&site);
-            return;
+    match boundary {
+        telos_semantic::caller_contract::CallBoundaryAnalysis::Proven => {
+            if checked_send_site_types.contains_key(&site) {
+                return Err(ProjectionError::AmbiguousSendSite(site));
+            }
+            send_sites.insert(site, crate::chunk::ExecutableSendSite::Proven);
+            Ok(())
         }
-        None => {
-            ambiguous_send_sites.insert(site, contract.message_type);
+        telos_semantic::caller_contract::CallBoundaryAnalysis::Checked(contract) => {
+            match checked_send_site_types.get(&site) {
+                Some(previous) if *previous == contract.message_type => return Ok(()),
+                Some(_) => return Err(ProjectionError::AmbiguousSendSite(site)),
+                None => {
+                    if matches!(send_sites.get(&site), Some(crate::chunk::ExecutableSendSite::Proven)) {
+                        return Err(ProjectionError::AmbiguousSendSite(site));
+                    }
+                    checked_send_site_types.insert(site, contract.message_type);
+                }
+            }
+            let constructor = DataConstructorId::new(telos_semantic::caller_contract::message_declaration());
+            let construction = build_data_construction_spec(
+                snapshot,
+                projects,
+                &constructor,
+                contract.message_type,
+                MESSAGE_COMPONENT_COUNT,
+                None,
+                runtime_data_type_roots.get(&contract.message_type).copied(),
+            )?;
+            // Split `A` and `R` out of the caller Message once, here, so no
+            // send has to reverse-inspect the Message type.
+            let caller_contract = crate::chunk::CheckedCallSiteSpec::from_exact_message(construction).map_err(ProjectionError::DataTypeMetadata)?;
+            send_sites.insert(
+                site,
+                crate::chunk::ExecutableSendSite::Checked {
+                    caller_contract: Arc::new(caller_contract),
+                },
+            );
+            Ok(())
         }
     }
-    let constructor = DataConstructorId::new(telos_semantic::caller_contract::message_declaration());
-    let Ok(construction) = build_data_construction_spec(
-        snapshot,
-        projects,
-        &constructor,
-        contract.message_type,
-        MESSAGE_COMPONENT_COUNT,
-        None,
-        runtime_data_type_roots.get(&contract.message_type).copied(),
-    ) else {
-        return;
-    };
-    send_site_contracts.insert(site, construction);
 }
 
 /// Component count of `Message<TSel, A, R>`: `selector`, `arguments`.
@@ -2891,21 +2890,23 @@ fn project_route_set(
         .expected_slots
         .iter()
         .map(|slot| {
-        let atoms = slot
+            let atoms = slot
                 .atoms
                 .iter()
                 .map(|atom| {
                     roots.get(&atom.ty).copied().ok_or_else(|| ProjectionError::MissingRuntimeDataTypeRoot {
-            module: route.entry.module().clone(), key: "typed-route expected atom".into(),
+                        module: route.entry.module().clone(),
+                        key: "typed-route expected atom".into(),
                     })
                 })
                 .collect::<Result<Vec<_>, _>>()?
                 .into_boxed_slice();
             Ok(RouteExpectedSlotLoweringSpec {
-            slot: slot.slot, atoms,
-            subtype_of: slot.atoms.iter().map(|atom| atom.subtype_of.clone()).collect(),
-            arm_atoms: slot.arm_atoms.clone(),
-            arm_always: slot.arm_always.clone(),
+                slot: slot.slot,
+                atoms,
+                subtype_of: slot.atoms.iter().map(|atom| atom.subtype_of.clone()).collect(),
+                arm_atoms: slot.arm_atoms.clone(),
+                arm_always: slot.arm_always.clone(),
             })
         })
         .collect::<Result<Vec<_>, ProjectionError>>()?
@@ -2987,8 +2988,7 @@ fn static_value_contains_surface(
             .get_tuple(*tid)
             .is_ok_and(|elems| elems.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited))),
         StaticValueData::Sequence(sid) => values.get_sequence(*sid).is_ok_and(|seq| {
-            type_contains_surface(store, seq.result_type, visited)
-                || seq.elements.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited))
+            type_contains_surface(store, seq.result_type, visited) || seq.elements.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited))
         }),
         StaticValueData::Record(rid) => values
             .get_record(*rid)
@@ -3013,11 +3013,7 @@ fn static_value_contains_surface(
     }
 }
 
-fn type_contains_surface(
-    store: &telos_semantic::types::store::TypeStore,
-    ty: TypeId,
-    visited: &mut std::collections::HashSet<TypeId>,
-) -> bool {
+fn type_contains_surface(store: &telos_semantic::types::store::TypeStore, ty: TypeId, visited: &mut std::collections::HashSet<TypeId>) -> bool {
     use telos_semantic::types::store::{AnonymousTupleRemainder, StaticArgument, TypeData};
 
     if !visited.insert(ty) {
@@ -3050,8 +3046,7 @@ fn type_contains_surface(
         }
         TypeData::Record(row_id) => record_row_contains_surface(store, *row_id, visited),
         TypeData::Callable(callable) => {
-            callable.parameters.iter().any(|p| type_contains_surface(store, p.ty, visited))
-                || type_contains_surface(store, callable.return_type, visited)
+            callable.parameters.iter().any(|p| type_contains_surface(store, p.ty, visited)) || type_contains_surface(store, callable.return_type, visited)
         }
         TypeData::Exact(val_id) => static_value_contains_surface(store, *val_id, visited),
         TypeData::LabeledTypePack(elems) => elems.iter().any(|e| type_contains_surface(store, e.element, visited)),
@@ -3295,11 +3290,7 @@ pub(super) fn collect_type_test_runtime_roots(
     out
 }
 
-fn flatten_surface_union_members(
-    store: &telos_semantic::types::store::TypeStore,
-    ty: TypeId,
-    out: &mut Vec<TypeId>,
-) {
+fn flatten_surface_union_members(store: &telos_semantic::types::store::TypeStore, ty: TypeId, out: &mut Vec<TypeId>) {
     use telos_semantic::types::store::TypeData;
 
     if let TypeData::Union(members) = store.get(ty) {
@@ -3378,10 +3369,7 @@ fn project_type_test(
             TypeTestLoweringOperation::NominalAncestry { classes: classes.clone() }
         }
         TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Surface { classes, surfaces, viewer }) => {
-            let classes = classes
-                .iter()
-                .map(telos_semantic::metadata::stable_identity::to_stable_declaration)
-                .collect();
+            let classes = classes.iter().map(telos_semantic::metadata::stable_identity::to_stable_declaration).collect();
             let mut reified = Vec::new();
             let mut projected_surfaces = Vec::new();
             let mut terms = Vec::new();
@@ -3549,9 +3537,7 @@ fn project_surface_record_spec(
             }
         }
         RecordRowTail::Parameter(_) | RecordRowTail::Projection(_) => {
-            return Err(ProjectionError::DataTypeMetadata(
-                "surface record row tail is not ground for type test".into(),
-            ));
+            return Err(ProjectionError::DataTypeMetadata("surface record row tail is not ground for type test".into()));
         }
     };
     Ok(crate::typing::membership::SurfaceRecordSpec {
@@ -3591,11 +3577,7 @@ fn project_surface_static_value(
                 .ok_or_else(|| ProjectionError::DataTypeMetadata("missing static symbol value".into()))?
                 .into(),
         )),
-        StaticValueData::Type(ty) => Ok(SurfaceStaticValueSpec::Type(Box::new(project_surface_type_term(
-            store,
-            runtime_types,
-            *ty,
-        )?))),
+        StaticValueData::Type(ty) => Ok(SurfaceStaticValueSpec::Type(Box::new(project_surface_type_term(store, runtime_types, *ty)?))),
         StaticValueData::Tuple(tid) => {
             let elems = values.get_tuple(*tid).map_err(|e| ProjectionError::DataTypeMetadata(e.to_string()))?;
             let projected = elems
@@ -3971,10 +3953,7 @@ fn project_existential_pack(
         }
     };
 
-    Ok(ExistentialPackSpec {
-        target_trait_ref,
-        recipe,
-    })
+    Ok(ExistentialPackSpec { target_trait_ref, recipe })
 }
 
 pub(crate) fn project_static_constants(
@@ -4026,7 +4005,10 @@ fn static_value_children(
     use telos_semantic::static_value::StaticValueData;
 
     let children = match store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))? {
-        StaticValueData::Tuple(id) => store.get_tuple(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?.to_vec(),
+        StaticValueData::Tuple(id) => store
+            .get_tuple(*id)
+            .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+            .to_vec(),
         StaticValueData::Sequence(id) => store
             .get_sequence(*id)
             .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
@@ -4045,7 +4027,9 @@ fn static_value_children(
             components.iter().map(|(_, child)| *child).collect()
         }
         StaticValueData::Variant(id) => {
-            let variant = store.get_variant(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let variant = store
+                .get_variant(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
             let mut fields = variant.fields.iter().collect::<Vec<_>>();
             fields.sort_by_key(|(field, _)| field.index);
             fields.iter().map(|(_, child)| *child).collect()
@@ -4120,11 +4104,8 @@ fn project_static_constant_runtime_descriptor(
     }
 
     let data = store.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
-    let child = |value| project_static_constant_runtime_descriptor(module, snapshot,
-            projects,
-            runtime_data_type_roots,
-            upstream_contracts,
-            artifact_runtime, value);
+    let child =
+        |value| project_static_constant_runtime_descriptor(module, snapshot, projects, runtime_data_type_roots, upstream_contracts, artifact_runtime, value);
     let projected = match data {
         StaticValueData::Tuple(id) => StaticConstantRuntimeDescriptor::Tuple(
             store
@@ -4136,7 +4117,9 @@ fn project_static_constant_runtime_descriptor(
                 .into(),
         ),
         StaticValueData::Sequence(id) => {
-            let sequence = store.get_sequence(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let sequence = store
+                .get_sequence(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
             let kind = match sequence.family() {
                 telos_semantic::static_value::StaticSequenceFamily::Vector => SequenceMaterializationKind::Vector,
                 telos_semantic::static_value::StaticSequenceFamily::Array => SequenceMaterializationKind::FrozenArray,
@@ -4179,7 +4162,9 @@ fn project_static_constant_runtime_descriptor(
             }
         }
         StaticValueData::Variant(id) => {
-            let variant = store.get_variant(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let variant = store
+                .get_variant(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
             let info = snapshot
                 .enum_semantics
                 .variant_info(&variant.variant)
@@ -4247,11 +4232,7 @@ fn project_static_constant_runtime_descriptor(
                 Some(portable_runtime_type),
             )?)
             .clone();
-            let actual_component_ids = data
-                .components
-                .iter()
-                .map(|(component, _)| component.clone())
-                .collect::<Vec<_>>();
+            let actual_component_ids = data.components.iter().map(|(component, _)| component.clone()).collect::<Vec<_>>();
             let canonical_component_ids = info.components.iter().map(|component| component.id.clone()).collect::<Vec<_>>();
             let constructor_parameter_ids = info
                 .constructor
@@ -4346,11 +4327,9 @@ fn project_type_form_values(
                 projected.insert(expression.range, RuntimeTypeFormValueSpec::ClassObject { declaration });
             } else if let telos_semantic::types::store::TypeData::Parameter(parameter) = snapshot.store.get(*form) {
                 let stable =
-                    telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None,
-                    None,
-                    None, telos_type_meta::header::MetadataProfile::RuntimePublic)
+                    telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
                         .with_project_universe(projects)
-                .export_type_parameter(*parameter);
+                        .export_type_parameter(*parameter);
                 match stable {
                     Ok(stable) => {
                         projected.insert(expression.range, RuntimeTypeFormValueSpec::TypeParameter { parameter: stable });
@@ -5353,7 +5332,9 @@ fn collect_associated_data_construction_roots(
 pub fn route_expected_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Vec<TypeId> {
     let mut atoms = BTreeMap::<DeclarationId, TypeId>::new();
     let mut collect = |route: &telos_semantic::routes::DeclaredRouteSet| {
-        if route.entry.module() != module { return; }
+        if route.entry.module() != module {
+            return;
+        }
         for slot in route.expected_slots.iter() {
             for atom in slot.atoms.iter() {
                 if let TypeData::Nominal { declaration } = snapshot.store.get(atom.ty) {
@@ -5363,14 +5344,20 @@ pub fn route_expected_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot)
         }
     };
     for (declaration, surface) in snapshot.surfaces.iter() {
-        if &declaration.module != module { continue; }
+        if &declaration.module != module {
+            continue;
+        }
         for side in [telos_semantic::identity::DispatchSide::Instance, telos_semantic::identity::DispatchSide::Class] {
             for signature in surface.surface(side).callable_signatures.values() {
-                if let Some(route) = signature.route.as_ref() { collect(route); }
+                if let Some(route) = signature.route.as_ref() {
+                    collect(route);
+                }
             }
         }
     }
-    for route in snapshot.module_routes.values() { collect(route); }
+    for route in snapshot.module_routes.values() {
+        collect(route);
+    }
     atoms.into_values().collect()
 }
 
@@ -5379,10 +5366,18 @@ pub(crate) fn route_expected_runtime_root_key(ordinal: usize) -> String {
     format!("route-expected-{ordinal}")
 }
 
-/// Returns every exact data-construction result type that executable lowering
-/// may materialize in this module. Root order follows canonical semantic
+/// Returns every exact data-construction result type that executable *body*
+/// lowering may materialize in this module, derived from the module's
+/// executable analyses. Root order follows canonical semantic
 /// traversal/first occurrence. Store-local TypeId values are used only for
 /// same-snapshot duplicate detection and never as a portable ordering key.
+///
+/// These roots are exported under `data_construction_runtime_root_key` and
+/// consumed only by source-backed lowering, which bakes their portable
+/// runtime type references into the executable image. A source-free load has
+/// no executable analyses to recompute this census from, so it never rebinds
+/// these roots to `TypeId`s; it only checks their key shape. Static constants
+/// have their own census, [`static_data_construction_type_roots`].
 pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Result<Vec<TypeId>, ProjectionError> {
     let mut seen = BTreeSet::new();
     let mut roots = Vec::new();
@@ -5422,10 +5417,28 @@ pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
             {
                 push_data_construction_root(*basis_type, &mut seen, &mut roots);
             }
+            if let Some(contract) = expression.call_boundary.as_ref().and_then(|boundary| boundary.checked()) {
+                push_data_construction_root(contract.message_type, &mut seen, &mut roots);
+            }
         }
     }
+    Ok(roots)
+}
+
+/// Returns every exact Data result type reachable from this module's
+/// successful static-constant values, in canonical value-graph order.
+///
+/// This census is independent of `data_construction_type_roots`: it reads
+/// only the static-constant table and static-value store, both of which a
+/// source-free artifact snapshot reconstructs. Source compilation exports
+/// these roots under `static_data_construction_runtime_root_key`, and both
+/// the source and the artifact path bind them by ordinal, so a static Data
+/// value's portable runtime type is recovered without source.
+pub fn static_data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Result<Vec<TypeId>, ProjectionError> {
     let values = snapshot.static_values();
     let mut seen_values = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    let mut roots = Vec::new();
     for product in snapshot.static_constants().module_constants(module) {
         if !product.is_successful() {
             continue;
@@ -5449,10 +5462,7 @@ fn collect_static_data_construction_roots(
     if !seen_values.insert(value.value_id()) {
         return Ok(());
     }
-    if let StaticValueData::Data(id) = values
-        .get(value)
-        .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
-    {
+    if let StaticValueData::Data(id) = values.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))? {
         let data = values.get_data(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
         push_data_construction_root(data.result_type, seen_types, roots);
     }
@@ -5462,14 +5472,28 @@ fn collect_static_data_construction_roots(
     Ok(())
 }
 
-/// Returns the canonical metadata root key shared by source projection and
-/// source-free artifact reconstruction for one module-local Data recipe.
+/// Returns the canonical metadata root key for one module-local Data recipe
+/// from the body census ([`data_construction_type_roots`]).
 pub(crate) fn data_construction_runtime_root_key(ordinal: usize) -> String {
     format!("data-construction-{ordinal}")
 }
 
-/// Rebinds a module's canonical Data-construction root census to the exact
-/// runtime roots carried by a validated artifact metadata bundle.
+/// Returns the canonical metadata root key shared by source projection and
+/// source-free artifact reconstruction for one module-local static Data
+/// recipe from [`static_data_construction_type_roots`].
+pub(crate) fn static_data_construction_runtime_root_key(ordinal: usize) -> String {
+    format!("static-data-construction-{ordinal}")
+}
+
+/// Rebinds a module's static-constant Data root census to the exact runtime
+/// roots carried by a validated artifact metadata bundle.
+///
+/// Only the static census is rebound: it is the only Data census a
+/// source-free snapshot can recompute, and static-constant projection is the
+/// only load-time consumer. Body-derived roots were already resolved into the
+/// executable image at compile time; they are still checked to form the
+/// exact ordinal key set `data-construction-0..n`, so a hostile artifact
+/// cannot smuggle gapped or duplicated body roots past the loader.
 pub(crate) fn runtime_data_type_roots_from_metadata(
     module: &ModuleId,
     snapshot: &SemanticSnapshot,
@@ -5477,14 +5501,22 @@ pub(crate) fn runtime_data_type_roots_from_metadata(
     metadata: &telos_type_meta::SemanticMetadataBundle,
 ) -> Result<BTreeMap<TypeId, RuntimeTypeRef>, ProjectionError> {
     let stable_module = telos_semantic::metadata::stable_identity::to_stable_module_with_context(module, identity);
-    let census = data_construction_type_roots(module, snapshot)?;
-    let module_roots = metadata
-        .runtime_roots
-        .iter()
-        .filter(|root| root.module == stable_module && root.local_key.0.starts_with(DATA_CONSTRUCTION_ROOT_PREFIX))
-        .map(|root| (root.local_key.0.as_ref(), root.form))
-        .collect::<Vec<_>>();
-    bind_data_construction_roots(module, &census, &module_roots, data_construction_runtime_root_key)
+    let prefixed_roots = |prefix: &str| {
+        metadata
+            .runtime_roots
+            .iter()
+            .filter(|root| root.module == stable_module && root.local_key.0.starts_with(prefix))
+            .map(|root| (root.local_key.0.as_ref(), root.form))
+            .collect::<Vec<_>>()
+    };
+    require_ordinal_root_keys(module, &prefixed_roots(DATA_CONSTRUCTION_ROOT_PREFIX), data_construction_runtime_root_key)?;
+    let census = static_data_construction_type_roots(module, snapshot)?;
+    bind_data_construction_roots(
+        module,
+        &census,
+        &prefixed_roots(STATIC_DATA_CONSTRUCTION_ROOT_PREFIX),
+        static_data_construction_runtime_root_key,
+    )
 }
 
 /// Rebinds a module's canonical route expected-atom census
@@ -5513,6 +5545,26 @@ const ROUTE_EXPECTED_ROOT_PREFIX: &str = "route-expected-";
 
 /// Key prefix shared by every ordinal key from [`data_construction_runtime_root_key`].
 const DATA_CONSTRUCTION_ROOT_PREFIX: &str = "data-construction-";
+
+/// Key prefix shared by every ordinal key from [`static_data_construction_runtime_root_key`].
+/// It does not start with [`DATA_CONSTRUCTION_ROOT_PREFIX`], so the two censuses never mix.
+const STATIC_DATA_CONSTRUCTION_ROOT_PREFIX: &str = "static-data-construction-";
+
+/// Checks that a module's prefixed roots form exactly the ordinal key set
+/// `root_key(0)..root_key(n)`, where `n` is the number of roots.
+///
+/// With `n` roots, any duplicated or out-of-range key leaves some ordinal
+/// below `n` without a root, which fails closed with
+/// [`ProjectionError::MissingRuntimeDataTypeRoot`].
+fn require_ordinal_root_keys(module: &ModuleId, module_roots: &[(&str, TypeNodeId)], root_key: fn(usize) -> String) -> Result<(), ProjectionError> {
+    for ordinal in 0..module_roots.len() {
+        let key = root_key(ordinal);
+        if !module_roots.iter().any(|(candidate, _)| *candidate == key.as_str()) {
+            return Err(ProjectionError::MissingRuntimeDataTypeRoot { module: module.clone(), key });
+        }
+    }
+    Ok(())
+}
 
 /// Binds a module's Data-construction census to its exported runtime roots, by ordinal.
 ///
@@ -5760,14 +5812,7 @@ fn project_associated_resolution(
         AssociatedResolutionKind::ExactValue { member, value_type } => {
             let spec = match member {
                 AssociatedMemberId::Variant(v) => {
-                    let construction = build_variant_construction_spec(
-                        snapshot,
-                        projects,
-                        v,
-                        *value_type,
-                        0,
-                        None,
-                    ).ok();
+                    let construction = build_variant_construction_spec(snapshot, projects, v, *value_type, 0, None).ok();
                     AssociatedLoweringSpec::SingletonLoad {
                         variant: v.clone(),
                         construction,
@@ -5825,14 +5870,7 @@ fn project_associated_resolution(
                         telos_semantic::types::store::TypeData::Callable(call) => call.return_type,
                         _ => *callable_type,
                     };
-                    let construction = build_variant_construction_spec(
-                        snapshot,
-                        projects,
-                        &vc.variant,
-                        result_type,
-                        arity,
-                        None,
-                    ).ok();
+                    let construction = build_variant_construction_spec(snapshot, projects, &vc.variant, result_type, arity, None).ok();
                     AssociatedLoweringSpec::MakeVariantConstructorThunk {
                         variant: vc.variant.clone(),
                         operation: variant_constructor_operation(snapshot, &vc.variant)?,
@@ -5859,15 +5897,14 @@ fn project_associated_resolution(
             for member in members.iter() {
                 let (target, member_kind) = match (&member.member, &member.target) {
                     (AssociatedMemberId::Variant(variant), None) => {
-                        let construction = build_variant_construction_spec(
-                            snapshot,
-                            projects,
-                            variant,
-                            member.value_type,
-                            0,
-                            None,
-                        ).ok();
-                        (ExecutableFamilyTarget::Singleton { variant: variant.clone(), construction }, FamilyMemberTypeKind::Value)
+                        let construction = build_variant_construction_spec(snapshot, projects, variant, member.value_type, 0, None).ok();
+                        (
+                            ExecutableFamilyTarget::Singleton {
+                                variant: variant.clone(),
+                                construction,
+                            },
+                            FamilyMemberTypeKind::Value,
+                        )
                     }
                     (AssociatedMemberId::DataConstructor(dc), _) | (_, Some(InvocationTargetId::DataConstructor(dc))) => {
                         let target = project_data_constructor_target(snapshot, projects, dc, member.value_type, None, runtime_data_type_roots)?;
@@ -5896,16 +5933,12 @@ fn project_associated_resolution(
                             telos_semantic::types::store::TypeData::Callable(call) => call.return_type,
                             _ => member.value_type,
                         };
-                        let construction = build_variant_construction_spec(
-                            snapshot,
-                            projects,
-                            &vc.variant,
-                            result_type,
-                            arity,
-                            None,
-                        ).ok();
+                        let construction = build_variant_construction_spec(snapshot, projects, &vc.variant, result_type, arity, None).ok();
                         (
-                            ExecutableFamilyTarget::VariantConstructor { variant: vc.variant.clone(), construction },
+                            ExecutableFamilyTarget::VariantConstructor {
+                                variant: vc.variant.clone(),
+                                construction,
+                            },
                             FamilyMemberTypeKind::Callable,
                         )
                     }
@@ -5948,14 +5981,7 @@ fn project_associated_resolution(
                         .variant_info(&vc.variant)
                         .ok_or_else(|| ProjectionError::MissingVariantMetadata(vc.variant.clone()))?;
                     let arity = u8::try_from(vinfo.fields.len()).map_err(|_| ProjectionError::ArityOverflow(vinfo.fields.len()))?;
-                    let construction = build_variant_construction_spec(
-                        snapshot,
-                        projects,
-                        &vc.variant,
-                        *result_type,
-                        arity,
-                        None,
-                    ).ok();
+                    let construction = build_variant_construction_spec(snapshot, projects, &vc.variant, *result_type, arity, None).ok();
                     AssociatedLoweringSpec::ConstructVariant {
                         variant: vc.variant.clone(),
                         arity,
@@ -6035,12 +6061,10 @@ fn project_associated_resolution(
         }
         AssociatedResolutionKind::CallKeySelector { parameter, .. } => {
             let parameter =
-                telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None,
-                None,
-                None, telos_type_meta::header::MetadataProfile::RuntimePublic)
+                telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
                     .with_project_universe(projects)
-            .export_type_parameter(*parameter)
-            .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
+                    .export_type_parameter(*parameter)
+                    .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
             Ok((LoweringSiteKind::AssociatedLookup, AssociatedLoweringSpec::LoadCallKeySelector { parameter }))
         }
     }
@@ -6092,9 +6116,13 @@ fn project_callable_reference_resolution(
             let (_, spec) = project_associated_resolution(associated, snapshot, projects, runtime_data_type_roots)?;
             match spec {
                 AssociatedLoweringSpec::MakeResolvedBoundMethod { target } => Ok(CallableReferenceLoweringSpec::MakeResolvedBoundMethod { target }),
-                AssociatedLoweringSpec::MakeVariantConstructorThunk { variant, operation,
+                AssociatedLoweringSpec::MakeVariantConstructorThunk {
+                    variant,
+                    operation,
                     construction,
-                } => Ok(CallableReferenceLoweringSpec::MakeVariantConstructorThunk { variant, operation,
+                } => Ok(CallableReferenceLoweringSpec::MakeVariantConstructorThunk {
+                    variant,
+                    operation,
                     construction,
                 }),
                 AssociatedLoweringSpec::MakeDataConstructorThunk {
@@ -6239,7 +6267,10 @@ fn project_derived_antecedent_slots(
                                 )));
                             }
                             if matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { .. })
-                                || matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. })
+                                || matches!(
+                                    selection,
+                                    telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. }
+                                )
                             {
                                 return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
                                     "conditional inherent selections in derived antecedent slots are not supported without specialized runtime environment",
@@ -6265,7 +6296,10 @@ fn project_derived_antecedent_slots(
                                 )));
                             }
                             if matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { .. })
-                                || matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. })
+                                || matches!(
+                                    selection,
+                                    telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. }
+                                )
                             {
                                 return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
                                     "conditional inherent selections in derived antecedent slots are not supported without specialized runtime environment",
@@ -6293,8 +6327,8 @@ fn project_derived_antecedent_slots(
                     }
                 }
             }
-            (GenericConstraint::Equivalent { .. }, NestedGenericEvidence::Equivalent)
-            | (GenericConstraint::Subtype { .. }, NestedGenericEvidence::Subtype) => {}
+            (GenericConstraint::Equivalent { .. }, NestedGenericEvidence::Equivalent) | (GenericConstraint::Subtype { .. }, NestedGenericEvidence::Subtype) => {
+            }
             _ => {
                 return Err(ProjectionError::GenericEvidenceLayout(format!(
                     "derived nested proof at source constraint {index} does not align with its source constraint"
@@ -6392,8 +6426,7 @@ pub(crate) fn project_antecedent_slots(
                         },
                     ) => {
                         let layout_key = telos_semantic::generic_evidence::GenericConformanceKey::new(subject.clone(), trait_ref.clone());
-                        let proof_key =
-                            telos_semantic::generic_evidence::GenericConformanceKey::new(normalized_subject.clone(), normalized_trait_ref.clone());
+                        let proof_key = telos_semantic::generic_evidence::GenericConformanceKey::new(normalized_subject.clone(), normalized_trait_ref.clone());
                         let prerequisite = prerequisite_proofs
                             .get(&proof_key)
                             .ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("missing published exact proof for {proof_key:?}")))?;
@@ -6414,7 +6447,10 @@ pub(crate) fn project_antecedent_slots(
                                 .cloned()
                                 .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(slot_key.requirement.clone()))?;
                             if matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { .. })
-                                || matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. })
+                                || matches!(
+                                    selection,
+                                    telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. }
+                                )
                             {
                                 return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
                                     "conditional inherent selections in exact antecedent slots are not supported without specialized runtime environment",
@@ -6479,9 +6515,8 @@ fn forwarding_antecedent_recipe(
     for antecedent in projected {
         match antecedent {
             ProjectedAntecedentSlot::Selection { slot, selection, selector } => {
-                let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
-                    ProjectionError::GenericEvidenceLayout(format!("antecedent slot {slot} selects a non-callable runtime requirement"))
-                })?;
+                let callable = telos_semantic::trait_dispatch::selected_callable(selection)
+                    .ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("antecedent slot {slot} selects a non-callable runtime requirement")))?;
                 slots[*slot as usize] = Some(RuntimeConformanceSlotRecipe::Selection {
                     callable,
                     selector: selector.clone(),
@@ -6489,12 +6524,14 @@ fn forwarding_antecedent_recipe(
                 });
             }
             ProjectedAntecedentSlot::Assumed {
-                slot, conformance, requirement, ..
+                slot,
+                conformance,
+                requirement,
+                ..
             } => {
                 let key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
-                let caller_slot = caller_evidence_slot_for(caller_evidence, caller_callable, &key, snapshot).ok_or_else(|| {
-                    ProjectionError::GenericEvidenceLayout(format!("assumed antecedent slot {slot} has no caller slot for {key:?}"))
-                })?;
+                let caller_slot = caller_evidence_slot_for(caller_evidence, caller_callable, &key, snapshot)
+                    .ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("assumed antecedent slot {slot} has no caller slot for {key:?}")))?;
                 slots[*slot as usize] = Some(RuntimeConformanceSlotRecipe::Forwarded(caller_slot));
             }
         }
@@ -6684,12 +6721,10 @@ fn project_contextual_realization(
                     .slot_for(&slot_key)
                     .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()))?;
                 let stable_parameter =
-                    telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None,
-                    None,
-                    None, telos_type_meta::header::MetadataProfile::RuntimePublic)
+                    telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
                         .with_project_universe(projects)
-                .export_type_parameter(*parameter)
-                .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
+                        .export_type_parameter(*parameter)
+                        .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
                 Ok((
                     ContextualClassReceiver::TypeParameter(stable_parameter),
                     ForIterationRequirementSpec::Requirement(TraitRequirementInvocationSpec {
@@ -7221,8 +7256,8 @@ pub(crate) fn caller_evidence_slot_for(
 #[cfg(test)]
 mod tests {
     use super::{
-        ProjectedAntecedentSlot, ProjectionError, classify_realization_prerequisite_projection, contains_exact_case, project_derived_antecedent_slots, static_data_argument_mapping,
-        static_value_children,
+        ProjectedAntecedentSlot, ProjectionError, classify_realization_prerequisite_projection, contains_exact_case, project_derived_antecedent_slots,
+        static_data_argument_mapping, static_value_children,
     };
     use crate::typing::RuntimeTypeRef;
     use std::collections::BTreeMap;
@@ -7234,7 +7269,9 @@ mod tests {
         AssumedConformanceEvidence, AssumedConformanceOrigin, DerivedConformanceEvidence, DerivedConformanceOrigin, GenericConformanceEvidence,
         GenericConformanceKey, GenericEvidenceLayout, GenericEvidenceSlotKey, NestedGenericEvidence,
     };
-    use telos_semantic::identity::{CallableId, DataComponentId, DataConstructorId, DeclarationId, DispatchSide, ImplId, ImplLocalId, VariantFieldId, VariantId};
+    use telos_semantic::identity::{
+        CallableId, DataComponentId, DataConstructorId, DeclarationId, DispatchSide, ImplId, ImplLocalId, VariantFieldId, VariantId,
+    };
     use telos_semantic::impls::{ConformanceEvidence, RequirementSelectionTemplate};
     use telos_semantic::static_value::StaticValueStore;
     use telos_semantic::traits::{TraitRef, TraitRequirementId};
@@ -7279,7 +7316,9 @@ mod tests {
         let key = GenericConformanceKey::new(TypeTerm::Canonical(TypeId::DUMMY), TraitRef::new(trait_declaration, Box::<[TypeId]>::default()));
         NestedGenericEvidence::Conformance(GenericConformanceEvidence::Assumed(AssumedConformanceEvidence {
             key,
-            origin: AssumedConformanceOrigin::GenericParameter { owner: TypeParameterOwner::Declaration(owner) },
+            origin: AssumedConformanceOrigin::GenericParameter {
+                owner: TypeParameterOwner::Declaration(owner),
+            },
         }))
     }
 
@@ -7352,11 +7391,10 @@ mod tests {
         let owner = DeclarationId::new(module.clone(), "Caller".into());
         let assumed_conformance_key = GenericConformanceKey::new(TypeTerm::Canonical(TypeId::DUMMY), trait_ref.clone());
         let assumed_nested = [
-            NestedGenericEvidence::Conformance(GenericConformanceEvidence::Assumed(
-                AssumedConformanceEvidence {
-                    key: assumed_conformance_key.clone(),
-                    origin: AssumedConformanceOrigin::GenericParameter {
-                        owner: TypeParameterOwner::Declaration(owner.clone()),
+            NestedGenericEvidence::Conformance(GenericConformanceEvidence::Assumed(AssumedConformanceEvidence {
+                key: assumed_conformance_key.clone(),
+                origin: AssumedConformanceOrigin::GenericParameter {
+                    owner: TypeParameterOwner::Declaration(owner.clone()),
                 },
             })),
             NestedGenericEvidence::Equivalent,
@@ -7439,21 +7477,12 @@ mod tests {
         let second = DataComponentId::new(owner.clone(), 1);
         let canonical = [first.clone(), second.clone()];
 
-        let reordered = static_data_argument_mapping(
-            &owner,
-            &constructor,
-            &[second.clone(), first.clone()],
-            &canonical,
-            &canonical,
-            &[0, 1],
-            2,
-        )
-        .expect("out-of-order reconstructed components map by canonical ID");
+        let reordered = static_data_argument_mapping(&owner, &constructor, &[second.clone(), first.clone()], &canonical, &canonical, &[0, 1], 2)
+            .expect("out-of-order reconstructed components map by canonical ID");
         assert_eq!(&*reordered, &[1, 0]);
 
         assert!(
-            static_data_argument_mapping(&owner, &constructor, &[first.clone(), first.clone()], &canonical, &canonical, &[0, 1], 2)
-                .is_err(),
+            static_data_argument_mapping(&owner, &constructor, &[first.clone(), first.clone()], &canonical, &canonical, &[0, 1], 2).is_err(),
             "duplicate component IDs cannot hide a missing component"
         );
         assert!(
@@ -7717,7 +7746,13 @@ mod tests {
         assert!(matches!(missing, Err(ProjectionError::MissingRuntimeDataTypeRoot { .. })));
 
         let mut roots = BTreeMap::new();
-        roots.insert(ty, RuntimeTypeRef::Base { pool: crate::typing::MetadataPoolId(0), node: root_node(3) });
+        roots.insert(
+            ty,
+            RuntimeTypeRef::Base {
+                pool: crate::typing::MetadataPoolId(0),
+                node: root_node(3),
+            },
+        );
         assert!(super::static_data_runtime_root(&module, &roots, ty, &constructor).is_ok());
     }
 
@@ -7733,15 +7768,32 @@ mod tests {
         )
         .expect("complete census binds");
 
-        assert_eq!(roots.get(&unit), Some(&RuntimeTypeRef::Base { pool: crate::typing::MetadataPoolId(0), node: root_node(4) }));
-        assert_eq!(roots.get(&never), Some(&RuntimeTypeRef::Base { pool: crate::typing::MetadataPoolId(0), node: root_node(5) }));
+        assert_eq!(
+            roots.get(&unit),
+            Some(&RuntimeTypeRef::Base {
+                pool: crate::typing::MetadataPoolId(0),
+                node: root_node(4)
+            })
+        );
+        assert_eq!(
+            roots.get(&never),
+            Some(&RuntimeTypeRef::Base {
+                pool: crate::typing::MetadataPoolId(0),
+                node: root_node(5)
+            })
+        );
     }
 
     #[test]
     fn census_root_count_mismatch_fails_closed() {
         let module = ModuleId::universe_root();
         let (unit, never) = census_types();
-        let result = super::bind_data_construction_roots(&module, &[unit, never], &[("data-construction-0", root_node(4))], super::data_construction_runtime_root_key);
+        let result = super::bind_data_construction_roots(
+            &module,
+            &[unit, never],
+            &[("data-construction-0", root_node(4))],
+            super::data_construction_runtime_root_key,
+        );
         assert!(matches!(
             result,
             Err(ProjectionError::RuntimeDataTypeRootCountMismatch { expected: 2, found: 1, .. })
@@ -7775,9 +7827,46 @@ mod tests {
         }
     }
 
+    #[test]
+    fn body_root_keys_must_form_exact_ordinal_set() {
+        let module = ModuleId::universe_root();
+        assert!(super::require_ordinal_root_keys(&module, &[], super::data_construction_runtime_root_key).is_ok());
+        assert!(
+            super::require_ordinal_root_keys(
+                &module,
+                &[("data-construction-1", root_node(5)), ("data-construction-0", root_node(4))],
+                super::data_construction_runtime_root_key,
+            )
+            .is_ok()
+        );
+        for hostile in [
+            &[("data-construction-0", root_node(4)), ("data-construction-2", root_node(5))][..],
+            &[("data-construction-0", root_node(4)), ("data-construction-0", root_node(5))][..],
+        ] {
+            match super::require_ordinal_root_keys(&module, hostile, super::data_construction_runtime_root_key) {
+                Err(ProjectionError::MissingRuntimeDataTypeRoot { key, .. }) => assert_eq!(key, "data-construction-1"),
+                other => panic!("expected missing ordinal-1 body root, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn static_and_body_root_prefixes_are_disjoint() {
+        let static_key = super::static_data_construction_runtime_root_key(0);
+        assert!(static_key.starts_with(super::STATIC_DATA_CONSTRUCTION_ROOT_PREFIX));
+        assert!(!static_key.starts_with(super::DATA_CONSTRUCTION_ROOT_PREFIX));
+        let body_key = super::data_construction_runtime_root_key(0);
+        assert!(body_key.starts_with(super::DATA_CONSTRUCTION_ROOT_PREFIX));
+        assert!(!body_key.starts_with(super::STATIC_DATA_CONSTRUCTION_ROOT_PREFIX));
+    }
+
     /// A reconstructed user-enum variant value. `intern_variant_reconstructed` checks neither
     /// the enum table nor the result kind, so the value needs no VM.
-    fn user_variant(values: &mut StaticValueStore, name: &str, fields: Vec<telos_semantic::static_value::StaticValueRef>) -> telos_semantic::static_value::StaticValueRef {
+    fn user_variant(
+        values: &mut StaticValueStore,
+        name: &str,
+        fields: Vec<telos_semantic::static_value::StaticValueRef>,
+    ) -> telos_semantic::static_value::StaticValueRef {
         let owner = DeclarationId::new(ModuleId::universe_root(), "UserEnum".into());
         let slots = vec![SelectorSlot::Positional; fields.len()];
         let variant = VariantId::new(owner, Selector::method(name, slots).expect("variant selector"));
@@ -7787,7 +7876,9 @@ mod tests {
             .enumerate()
             .map(|(index, value)| (VariantFieldId::new(variant.clone(), index as u32), value))
             .collect();
-        values.intern_variant_reconstructed(variant, result_type, fields).expect("reconstructed user variant")
+        values
+            .intern_variant_reconstructed(variant, result_type, fields)
+            .expect("reconstructed user variant")
     }
 
     fn requires_registration(
@@ -7990,19 +8081,11 @@ mod tests {
             Selector::method("identity", vec![SelectorSlot::Positional]).expect("method selector"),
             DispatchSide::Instance,
         );
-        let init_callable = CallableId::new(
-            owner.clone(),
-            Selector::getter("<module-init>").expect("init selector"),
-            DispatchSide::Instance,
-        );
+        let init_callable = CallableId::new(owner.clone(), Selector::getter("<module-init>").expect("init selector"), DispatchSide::Instance);
         let call_range = SourceRange { start: 10, end: 21 };
 
         let expr_id = ExpressionId::new(BodyId(0), LocalExpressionId(1));
-        let mut expr_analysis = ExpressionAnalysis::ready(
-            expr_id,
-            call_range,
-            TypeKnowledge::established(int_ty, EvidenceOrigin::GenericInference),
-        );
+        let mut expr_analysis = ExpressionAnalysis::ready(expr_id, call_range, TypeKnowledge::established(int_ty, EvidenceOrigin::GenericInference));
         expr_analysis.callable = Some(identity_callable.clone());
         let mut expressions = ExpressionAnalysisIndex::default();
         expressions.insert_source(expr_id, expr_analysis).expect("insert expression");
@@ -8077,14 +8160,9 @@ mod tests {
         });
         let recipes = BTreeMap::from([(call_range, recipe.clone())]);
 
-        let lowering = super::build_module_lowering_semantics_with_runtime_types_and_calls(
-            &module,
-            &snapshot,
-            &ProjectUniverse::new(),
-            &BTreeMap::new(),
-            &recipes,
-        )
-        .expect("lowering projection should succeed");
+        let lowering =
+            super::build_module_lowering_semantics_with_runtime_types_and_calls(&module, &snapshot, &ProjectUniverse::new(), &BTreeMap::new(), &recipes)
+                .expect("lowering projection should succeed");
 
         let site = super::LoweringSite::new(
             SourceId(module.to_string().into_boxed_str()),
@@ -8102,6 +8180,105 @@ mod tests {
                 operation: super::behavioral_operation(&identity_callable),
                 rest_mode: super::ExecutableRestMode::None,
             }
+        );
+    }
+
+    #[test]
+    fn checked_send_site_with_unprojectable_contract_fails_projection() {
+        use std::sync::Arc;
+        use telos_common::range::SourceRange;
+        use telos_common::selector::Selector;
+        use telos_modules::{ModuleId, ProjectUniverse};
+        use telos_semantic::checker::analysis::{
+            BodyExitFacts, CallableAnalysis, CallableAnalysisStatus, CallableAnalysisTable, ExpressionAnalysis, ExpressionAnalysisIndex,
+        };
+        use telos_semantic::identity::{BodyId, CallableId, DispatchSide, ExpressionId, LocalExpressionId, module_behavior_declaration};
+        use telos_semantic::snapshot::SemanticSnapshot;
+        use telos_semantic::types::evidence::{DynamicReason, TypeKnowledge};
+
+        let store = TypeStore::new();
+        let any_ty = store.any();
+        let module = ModuleId::universe_root();
+        let owner = module_behavior_declaration(module.clone());
+        let callable = CallableId::new(owner, Selector::method("run", vec![]).expect("selector parses"), DispatchSide::Instance);
+        let range = SourceRange { start: 10, end: 20 };
+        let expr_id = ExpressionId::new(BodyId(0), LocalExpressionId(1));
+        let mut expr = ExpressionAnalysis::ready(expr_id, range, TypeKnowledge::Dynamic(DynamicReason::ExplicitEscape));
+        expr.call_boundary = Some(telos_semantic::caller_contract::CallBoundaryAnalysis::Checked(
+            telos_semantic::caller_contract::CallerSendContract {
+                message_type: any_ty,
+                arguments: any_ty,
+                result: any_ty,
+            },
+        ));
+        let mut expressions = ExpressionAnalysisIndex::default();
+        expressions.insert_source(expr_id, expr).expect("insert expression");
+        let analysis = Arc::new(CallableAnalysis {
+            callable: callable.clone(),
+            body_range: range,
+            body_source_owner: None,
+            expressions,
+            bindings: Default::default(),
+            binding_origins: Default::default(),
+            for_iteration_lanes: Default::default(),
+            positional_expansions: Default::default(),
+            known_invalid_positional_expansions: Default::default(),
+            sequence_literals: Default::default(),
+            type_tests: Default::default(),
+            existential_coercions: Default::default(),
+            unreachable_statements: Default::default(),
+            proof_predicates: Default::default(),
+            associated_resolutions: Default::default(),
+            callable_reference_resolutions: Default::default(),
+            family_applications: Default::default(),
+            match_resolutions: Default::default(),
+            pattern_site_resolutions: Default::default(),
+            local_proof_graph: Default::default(),
+            flow_graph: Default::default(),
+            entry_flow: Default::default(),
+            exits: BodyExitFacts::default(),
+            return_validation: telos_semantic::signature::ReturnContractValidation::Unchecked,
+            diagnostics: Arc::new([]),
+            internal_incidents: Arc::new([]),
+            explanations: Default::default(),
+            return_explanation: None,
+            dependencies: Arc::new([]),
+            semantic_dependencies: Arc::new([]),
+            constructor_super_initializer: None,
+            dependency_fingerprint: telos_semantic::db::ProductFingerprint::new(0),
+            status: CallableAnalysisStatus::Complete,
+            observed_import_phases: Default::default(),
+        });
+        let mut callable_analyses = CallableAnalysisTable::default();
+        callable_analyses.insert_source(callable, analysis).expect("insert callable analysis");
+
+        let mut snapshot = SemanticSnapshot::new(
+            telos_semantic::identity::WorkspaceId(0),
+            Default::default(),
+            0,
+            Arc::new(store),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+        );
+        snapshot.callable_analyses = Arc::new(callable_analyses);
+
+        let err = super::build_module_lowering_semantics_with_runtime_types_and_calls(
+            &module,
+            &snapshot,
+            &ProjectUniverse::new(),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        )
+        .expect_err("unprojectable Checked contract must fail projection rather than be omitted");
+        assert!(
+            matches!(err, super::ProjectionError::MissingDataMetadata(_)),
+            "expected MissingDataMetadata failure, got {err:?}"
         );
     }
 }

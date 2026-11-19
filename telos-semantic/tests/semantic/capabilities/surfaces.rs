@@ -35,7 +35,7 @@ fn interceptor_conformance_satisfies_proxy_surface_bound() {
     let (analysis, module) = analyze_universe_client(
         r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Interceptor, Invocation
 
 class Target {
     init Self() {}
@@ -44,7 +44,7 @@ class Target {
 data Gate()
 impl<S> Interceptor<S> for Gate {
     around<Site, Arm>(_ inv: Invocation<S, Site, Arm>) -> Arm::Result
-        where Site |= Call<S>, Arm |= Intercepted<S>
+        where Site |= CallSite<S>, Arm |= Intercepted<S>
     { inv.proceed() }
 }
 class Probe {
@@ -56,7 +56,9 @@ class Probe {
     );
     let diagnostics = analysis.snapshot.diagnostics_for(&module).unwrap_or(&[]);
     assert!(
-        diagnostics.iter().all(|diagnostic| diagnostic.severity != telos_semantic::diagnostic::DiagnosticSeverity::Error),
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != telos_semantic::diagnostic::DiagnosticSeverity::Error),
         "{diagnostics:#?}"
     );
 }
@@ -200,10 +202,7 @@ fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, t
         display_path: path,
     };
     let source: std::sync::Arc<str> = std::sync::Arc::from(source);
-    let publication = telos_semantic::session::SemanticWorkspaceSession::from_image(
-        telos_semantic::identity::WorkspaceId::from_raw(1),
-        image.clone(),
-    )
+    let publication = telos_semantic::session::SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId::from_raw(1), image.clone())
         .apply_module_mutations([telos_modules::WorkspaceSourceBatchMutation::SetOverlay {
             source: location.clone(),
             text: std::sync::Arc::clone(&source),
@@ -216,7 +215,12 @@ fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, t
         .module_for_source(&location.source_id)
         .expect("user module identity")
         .clone();
-    (telos_semantic::SemanticAnalysis { snapshot: publication.snapshot }, module)
+    (
+        telos_semantic::SemanticAnalysis {
+            snapshot: publication.snapshot,
+        },
+        module,
+    )
 }
 
 #[test]

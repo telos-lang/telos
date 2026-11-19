@@ -3,14 +3,13 @@
 //! The graph capture owns constant, semantic-pool and source-map relocation.
 //! This adapter copies the existing emitter output and carries no VM handles.
 
+use super::instruction::portable_from_chunk_instruction;
 use crate::callable::Callable;
 use crate::chunk::Chunk;
 use crate::interner::Interner;
 use crate::parameters::{ParameterShape, RestKind};
-use super::instruction::portable_from_chunk_instruction;
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteContractV1, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId,
-    UpvalueCaptureV1,
+    ConstantId, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteV2, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId, UpvalueCaptureV1,
 };
 use telos_compiler_artifact::module_world::SpanV1;
 
@@ -20,7 +19,7 @@ pub struct PrototypeRelocations {
     pub constants: Vec<ConstantId>,
     pub source: SourceMapId,
     pub semantics: SemanticPoolId,
-    pub send_site_contracts: Vec<PortableSendSiteContractV1>,
+    pub send_sites: Vec<PortableSendSiteV2>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -97,7 +96,9 @@ pub fn project_callable_prototype(
         variant_construction_caches: _,
         resolved_call_environments: _,
         // Projected through relocations into the prototype's semantic pool.
-        send_site_contracts: _,
+        send_sites: _,
+        // Implied by the executable schema on load; never persisted.
+        send_sites_recorded: _,
         proxy_creation_sites,
         type_test_surfaces: _,
         executable_semantics,
@@ -136,12 +137,10 @@ pub fn project_callable_prototype(
         .copied()
         .enumerate()
         .map(|(instruction, opcode)| {
-            portable_from_chunk_instruction(opcode, executable_semantics).map_err(|index| {
-                ExecutableProjectionError::InvalidConditionalInvocation {
-                    owner: Box::new(owner.clone()),
-                    instruction,
-                    index,
-                }
+            portable_from_chunk_instruction(opcode, executable_semantics).map_err(|index| ExecutableProjectionError::InvalidConditionalInvocation {
+                owner: Box::new(owner.clone()),
+                instruction,
+                index,
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -186,7 +185,7 @@ pub fn project_callable_prototype(
                 end: span.end as u64,
             })
             .collect(),
-        send_site_contracts: relocations.send_site_contracts,
+        send_sites: relocations.send_sites,
     };
     Ok(projected)
 }
@@ -247,10 +246,7 @@ pub fn project_class_reference(
 }
 
 /// Copies the emitter's complete calling shape, including rest storage slots.
-pub fn project_method_signature(
-    signature: &crate::method::Signature,
-    interner: &Interner,
-) -> telos_compiler_artifact::executable::constant::MethodSignatureV1 {
+pub fn project_method_signature(signature: &crate::method::Signature, interner: &Interner) -> telos_compiler_artifact::executable::constant::MethodSignatureV1 {
     use crate::method::{RestMode, Signature, SignatureKind};
     use telos_compiler_artifact::executable::constant::{MethodSignatureKindV1, MethodSignatureV1, RestLayoutV1, RestModeV1};
 
@@ -370,7 +366,7 @@ mod tests {
                 constants: Vec::new(),
                 source: SourceMapId(0),
                 semantics: SemanticPoolId(0),
-                send_site_contracts: Vec::new(),
+                send_sites: Vec::new(),
             },
         )
         .unwrap_err();

@@ -7,19 +7,19 @@
 //! alone, whatever order its dependencies are given in.
 
 use super::modules_package_chain_support::{ImportTarget, authority_of, full_universe, module_named, package, remove_package_source};
+use std::path::Path;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::modules::semantic_lowering::LoweringSiteKind;
 use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
 use telos_core::vm::{BufferedOutput, VM};
-use std::path::Path;
 
 #[test]
 fn generic_reified_type_tests_survive_source_free_package_loading() {
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V8, PORTABLE_BYTECODE_ABI_V6};
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V10, PORTABLE_BYTECODE_ABI_V7};
     use telos_compiler_artifact::section::SectionKind;
     use telos_type_meta::allocation::AllocationBudget;
 
@@ -48,9 +48,16 @@ fn generic_reified_type_tests_survive_source_free_package_loading() {
         &mut budget,
     )
     .expect("decode reified membership executable");
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V8);
-    assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V6);
-    assert!(image.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| matches!(instruction, PortableInstructionV1::TypeTestReified { .. })));
+    // Proven send-site rows select schema 10, which keeps bytecode ABI 7.
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V10);
+    assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V7);
+    assert!(
+        image
+            .prototypes
+            .iter()
+            .flat_map(|prototype| &prototype.code)
+            .any(|instruction| matches!(instruction, PortableInstructionV1::TypeTestReified { .. }))
+    );
     assert!(image.semantic_pools.iter().any(|pool| !pool.type_tests.is_empty()));
     image.encode().expect("re-encode reified membership executable");
 
@@ -69,7 +76,7 @@ fn literal_reified_type_tests_match_source_after_package_loading_without_source(
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V9, PORTABLE_BYTECODE_ABI_V7};
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V10, PORTABLE_BYTECODE_ABI_V7};
     use telos_compiler_artifact::section::SectionKind;
     use telos_type_meta::allocation::AllocationBudget;
 
@@ -91,7 +98,12 @@ System.print(Probe.accept<((String) -> Bool)>(predicate))
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
     let universe = full_universe(&limits, scratch.path());
-    let project = package(&scratch.path().join("packages"), "literaltypes", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let project = package(
+        &scratch.path().join("packages"),
+        "literaltypes",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
 
     let source_program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.clone())).expect("compile source");
     let mut source_vm = universe.new_vm().expect("source VM");
@@ -109,10 +121,17 @@ System.print(Probe.accept<((String) -> Bool)>(predicate))
         &limits,
         &ExecutableImageLimitsV1::default(),
         &mut budget,
-    ).expect("decode executable");
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V9);
+    )
+    .expect("decode executable");
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V10);
     assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V7);
-    assert!(image.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| matches!(instruction, PortableInstructionV1::RetainRuntimeType { .. })));
+    assert!(
+        image
+            .prototypes
+            .iter()
+            .flat_map(|prototype| &prototype.code)
+            .any(|instruction| matches!(instruction, PortableInstructionV1::RetainRuntimeType { .. }))
+    );
     assert!(image.semantic_pools.iter().any(|pool| !pool.exact_value_types.is_empty()));
 
     std::fs::remove_dir_all(project.join("src")).expect("remove package source");
@@ -137,14 +156,15 @@ fn nested_static_data_survives_source_free_package_loading() {
         &[],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", include_str!("../../fixtures/language/static-data/static_data_product_nested.telos")),
+            (
+                "main.telos",
+                include_str!("../../fixtures/language/static-data/static_data_product_nested.telos"),
+            ),
         ],
     );
-    let artifact = build_full_package_telosc(&package, &universe, &[], &limits)
-        .expect("build package with static Data products");
+    let artifact = build_full_package_telosc(&package, &universe, &[], &limits).expect("build package with static Data products");
     std::fs::remove_dir_all(package.join("src")).expect("remove source before loading");
-    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits)
-        .expect("load package without source");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load package without source");
     let mut vm = universe.new_vm().expect("source-free Universe VM");
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -174,11 +194,9 @@ fn value_type_argument_survives_source_free_package_loading() {
             ("main.telos", "const corner: Vector<Int, 3> = [3, 5, 7]\nSystem.print(corner)\n"),
         ],
     );
-    let artifact = build_full_package_telosc(&package, &universe, &[], &limits)
-        .expect("build package with a value type argument");
+    let artifact = build_full_package_telosc(&package, &universe, &[], &limits).expect("build package with a value type argument");
     std::fs::remove_dir_all(package.join("src")).expect("remove source before loading");
-    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits)
-        .expect("load package without source");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load package without source");
     let mut vm = universe.new_vm().expect("source-free Universe VM");
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -219,12 +237,13 @@ fn imported_static_data_survives_source_free_package_chain() {
         ],
     );
     let provider = build_full_package_telosc(&provider, &universe, &[], &limits)
-        .expect("build provider artifact").bytes;
+        .expect("build provider artifact")
+        .bytes;
     let consumer = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider), &limits)
-        .expect("build consumer against provider artifact").bytes;
+        .expect("build consumer against provider artifact")
+        .bytes;
     remove_package_source(&root);
-    let loaded = load_package_telosc_from_bytes(&consumer, &universe, std::slice::from_ref(&provider), &limits)
-        .expect("load package chain without source");
+    let loaded = load_package_telosc_from_bytes(&consumer, &universe, std::slice::from_ref(&provider), &limits).expect("load package chain without source");
     let mut vm = universe.new_vm().expect("source-free Universe VM");
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -236,7 +255,11 @@ fn imported_static_data_survives_source_free_package_chain() {
     let provider_authority = authority_of(&provider, &limits);
     let consumer_authority = authority_of(&consumer, &limits);
     let data = module_named(&provider_authority, "data");
-    let bounds: Vec<_> = consumer_authority.imports.iter().filter(|import| import.local_name.as_ref() == "bounds").collect();
+    let bounds: Vec<_> = consumer_authority
+        .imports
+        .iter()
+        .filter(|import| import.local_name.as_ref() == "bounds")
+        .collect();
     assert_eq!(bounds.len(), 1, "one lexical `bounds` binding: {:?}", consumer_authority.imports);
     assert_eq!(
         bounds[0].target,
@@ -246,7 +269,10 @@ fn imported_static_data_survives_source_free_package_chain() {
         },
         "the import keeps the provider's canonical binding",
     );
-    assert!(consumer_authority.external_modules.contains(&data), "consumer references the provider data module");
+    assert!(
+        consumer_authority.external_modules.contains(&data),
+        "consumer references the provider data module"
+    );
     assert!(!consumer_authority.modules.contains(&data), "consumer never owns the provider data module");
 }
 
@@ -275,16 +301,20 @@ fn module_alias_over_artifact_module_reads_exported_value() {
         &["aliasprovider"],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "import aliasprovider.consts as C\n\nlet answer = C.base + 1\nSystem.print(answer)\n"),
+            (
+                "main.telos",
+                "import aliasprovider.consts as C\n\nlet answer = C.base + 1\nSystem.print(answer)\n",
+            ),
         ],
     );
     let provider = build_full_package_telosc(&provider, &universe, &[], &limits)
-        .expect("build provider artifact").bytes;
+        .expect("build provider artifact")
+        .bytes;
     let consumer = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider), &limits)
-        .expect("module alias receiver over an artifact module is not a lexical value miss").bytes;
+        .expect("module alias receiver over an artifact module is not a lexical value miss")
+        .bytes;
     remove_package_source(&root);
-    let loaded = load_package_telosc_from_bytes(&consumer, &universe, std::slice::from_ref(&provider), &limits)
-        .expect("load package chain without source");
+    let loaded = load_package_telosc_from_bytes(&consumer, &universe, std::slice::from_ref(&provider), &limits).expect("load package chain without source");
     let mut vm = universe.new_vm().expect("source-free Universe VM");
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -324,12 +354,13 @@ fn value_type_argument_survives_source_free_package_chain() {
         ],
     );
     let provider = build_full_package_telosc(&provider, &universe, &[], &limits)
-        .expect("build provider artifact").bytes;
+        .expect("build provider artifact")
+        .bytes;
     let consumer = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider), &limits)
-        .expect("build consumer against provider artifact").bytes;
+        .expect("build consumer against provider artifact")
+        .bytes;
     remove_package_source(&root);
-    let loaded = load_package_telosc_from_bytes(&consumer, &universe, std::slice::from_ref(&provider), &limits)
-        .expect("load package chain without source");
+    let loaded = load_package_telosc_from_bytes(&consumer, &universe, std::slice::from_ref(&provider), &limits).expect("load package chain without source");
     let mut vm = universe.new_vm().expect("source-free Universe VM");
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -339,7 +370,11 @@ fn value_type_argument_survives_source_free_package_chain() {
     let provider_authority = authority_of(&provider, &limits);
     let consumer_authority = authority_of(&consumer, &limits);
     let shapes = module_named(&provider_authority, "shapes");
-    let corner: Vec<_> = consumer_authority.imports.iter().filter(|import| import.local_name.as_ref() == "corner").collect();
+    let corner: Vec<_> = consumer_authority
+        .imports
+        .iter()
+        .filter(|import| import.local_name.as_ref() == "corner")
+        .collect();
     assert_eq!(corner.len(), 1, "one lexical `corner` binding: {:?}", consumer_authority.imports);
     assert_eq!(
         corner[0].target,
@@ -468,9 +503,17 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
     // dependencies in another order observes the same stable authority.
     let top_authority = authority_of(&top, &limits);
     let reordered = build(&top_dir, &[&keys, &left, &right]);
-    assert_eq!(authority_of(&reordered, &limits), top_authority, "dependency order must not change canonical authority");
+    assert_eq!(
+        authority_of(&reordered, &limits),
+        top_authority,
+        "dependency order must not change canonical authority"
+    );
     let unique: std::collections::BTreeSet<_> = top_authority.external_modules.iter().collect();
-    assert_eq!(unique.len(), top_authority.external_modules.len(), "each dependency module has one canonical owner");
+    assert_eq!(
+        unique.len(),
+        top_authority.external_modules.len(),
+        "each dependency module has one canonical owner"
+    );
 
     // Loading has no package sources available, including transitive ones.
     remove_package_source(&root);
@@ -539,8 +582,7 @@ if second != 42 { unreachable() }
 if left.trace != 12 { unreachable() }
 "#;
     let package = package(&root, "bilateral", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
-    let source_program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into()))
-        .expect("compile the source program");
+    let source_program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into())).expect("compile the source program");
     let mut source_vm = universe.new_vm().expect("fresh source VM");
     let source_output = BufferedOutput::new();
     let source_captured = source_output.handle();
@@ -555,5 +597,156 @@ if left.trace != 12 { unreachable() }
     let captured = output.handle();
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).expect("execute bilateral package without source");
-    assert_eq!(captured.bytes(), source_captured.bytes(), "source and source-free V4 must preserve results and effects");
+    assert_eq!(
+        captured.bytes(),
+        source_captured.bytes(),
+        "source and source-free V4 must preserve results and effects"
+    );
+}
+
+/// C9 / schema 10: a package compiled to `.telosc` persists both proven and
+/// checked send-site rows, and a source-free load still enforces the checked
+/// caller contract of a `Dynamic` send at its result boundary.
+#[test]
+fn checked_send_site_boundary_survives_source_free_package_loading() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1;
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V10, PORTABLE_BYTECODE_ABI_V7};
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let source = r#"
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let leaked = Opaque.pass(Target())
+let accepted: Int = leaked.pick(true)
+System.print(accepted)
+let rejected: Int = leaked.pick(false)
+System.print(rejected)
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "checkedsites",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build package");
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("package container");
+    let mut budget = AllocationBudget::new(128 * 1024 * 1024);
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).expect("executable section"),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut budget,
+    )
+    .expect("decode executable");
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V10);
+    assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V7);
+    let sites = image.prototypes.iter().flat_map(|prototype| &prototype.send_sites).collect::<Vec<_>>();
+    assert!(sites.iter().any(|site| site.kind == PortableSendSiteKindV1::Proven), "proven rows persist");
+    assert!(
+        sites.iter().any(|site| matches!(site.kind, PortableSendSiteKindV1::Checked { .. })),
+        "checked rows persist"
+    );
+
+    std::fs::remove_dir_all(project.join("src")).expect("remove package source");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load package without source");
+    let mut vm = universe.new_vm().expect("source-free VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    let error = loaded.install_into(&mut vm).expect_err("checked site rejects a String result");
+    let rendered = format!("{error:?}");
+    assert_eq!(captured.bytes(), b"1\n", "the accepted result runs before the rejected one: {rendered}");
+    assert!(
+        rendered.contains("expected Int, got String as the result of pick(_)"),
+        "checked boundary error names the site: {rendered}"
+    );
+}
+
+/// Matrix case 11: corrupt checked send-site metadata fails closed. The
+/// executable codec refuses a contract index outside the prototype's pool
+/// and one naming a construction that is not the canonical `Message`.
+#[test]
+fn corrupt_checked_send_site_contract_fails_artifact_loading_closed() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1;
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    // The initializer's semantic pool holds two data constructions: the
+    // caller `Message` of the checked send and `Point`.
+    let source = r#"
+data Point(_ x: Int, _ y: Int)
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let point = Point(1, 2)
+let leaked = Opaque.pass(Target())
+let accepted: Int = leaked.pick(true)
+System.print(accepted)
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "corruptsites",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build package");
+    std::fs::remove_dir_all(project.join("src")).expect("remove package source");
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("package container");
+    let mut budget = AllocationBudget::new(128 * 1024 * 1024);
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).expect("executable section"),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut budget,
+    )
+    .expect("decode executable");
+    let corrupt = |rewrite: &dyn Fn(u32) -> u32| {
+        let mut image = image.clone();
+        let mut corrupted = 0;
+        for site in image.prototypes.iter_mut().flat_map(|prototype| prototype.send_sites.iter_mut()) {
+            if let PortableSendSiteKindV1::Checked { construction } = &mut site.kind {
+                *construction = rewrite(*construction);
+                corrupted += 1;
+            }
+        }
+        assert_eq!(corrupted, 1, "the Dynamic send persisted one checked row");
+        image
+    };
+
+    let out_of_range = corrupt(&|_| u32::MAX);
+    let error = out_of_range.encode().expect_err("the codec refuses an absent contract construction");
+    assert!(format!("{error:?}").contains("absent data construction"), "{error:?}");
+
+    let foreign = corrupt(&|construction| {
+        assert!(construction <= 1, "two data constructions in the initializer pool");
+        1 - construction
+    });
+    let error = foreign.encode().expect_err("the codec refuses a non-Message caller contract");
+    assert!(format!("{error:?}").contains("must reference canonical universe.message::Message"), "{error:?}");
+
+    // The intact artifact still runs its checked site source-free.
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load intact package");
+    let mut vm = universe.new_vm().expect("source-free VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("intact checked site runs");
+    assert_eq!(captured.bytes(), b"1\n");
 }

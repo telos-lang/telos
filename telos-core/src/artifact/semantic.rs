@@ -3,15 +3,15 @@
 use crate::chunk::ExecutableSemanticPool;
 use crate::modules::semantic_lowering::{DataConstructionLoweringSpec, ExecutableFamilyTarget, ExecutableInvocationTarget, ExecutableRestMode};
 use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeConformanceSlotRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
+use std::sync::Arc;
 use telos_compiler_artifact::executable::constant::{SelectorPatternV1, StableClassRefV1};
-use telos_compiler_artifact::executable::prototype::{ConstantId, PortableSendSiteContractV1};
+use telos_compiler_artifact::executable::prototype::{ConstantId, PortableSendSiteKindV1, PortableSendSiteV2};
 use telos_compiler_artifact::executable::semantic::*;
 use telos_semantic::impls::RequirementSelectionTemplate;
 use telos_semantic::metadata::stable_identity::{to_stable_callable, to_stable_declaration, to_stable_impl, to_stable_module, to_stable_variant};
 use telos_semantic::snapshot::SemanticSnapshot;
 use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::generic::StableTypeParameterOwnerRef;
-use std::sync::Arc;
 
 #[derive(Debug)]
 pub(crate) struct SemanticProjectionError {
@@ -28,7 +28,7 @@ fn fail<T>(family: &'static str, reason: impl Into<String>) -> ProjectionResult<
 #[derive(Debug)]
 pub(crate) struct ProjectedSemanticPool {
     pub pool: PortableSemanticPoolV1,
-    pub send_site_contracts: Vec<PortableSendSiteContractV1>,
+    pub send_sites: Vec<PortableSendSiteV2>,
 }
 
 pub(crate) fn project_semantic_pool(
@@ -36,7 +36,7 @@ pub(crate) fn project_semantic_pool(
     snapshot: &SemanticSnapshot,
     source: &ExecutableSemanticPool,
     constants: &[ConstantId],
-    send_site_contracts: &std::collections::HashMap<usize, Arc<DataConstructionLoweringSpec>>,
+    send_sites: &std::collections::HashMap<usize, crate::chunk::ExecutableSendSite>,
 ) -> ProjectionResult<ProjectedSemanticPool> {
     // Keep this exhaustive so every emitter-pool field gets an explicit
     // portable, reconstructed, or runtime-only disposition.
@@ -194,13 +194,16 @@ pub(crate) fn project_semantic_pool(
         });
     }
     for invocation in &source.existential_requirement_invocations {
-        project.output.existential_requirement_invocations.push(PortableExistentialRequirementInvocationV1 {
-            trait_ref: to_stable_declaration(&invocation.trait_ref.declaration),
-            requirement: portable_trait_requirement(&invocation.requirement),
-            view_hint: invocation.view_hint,
-            slot: invocation.slot,
-            erases_self_result: invocation.erases_self_result,
-        });
+        project
+            .output
+            .existential_requirement_invocations
+            .push(PortableExistentialRequirementInvocationV1 {
+                trait_ref: to_stable_declaration(&invocation.trait_ref.declaration),
+                requirement: portable_trait_requirement(&invocation.requirement),
+                view_hint: invocation.view_hint,
+                slot: invocation.slot,
+                erases_self_result: invocation.erases_self_result,
+            });
     }
     for pack in &source.existential_packs {
         let portable = project.existential_pack(pack)?;
@@ -217,17 +220,25 @@ pub(crate) fn project_semantic_pool(
         let portable = project.runtime_type_recipe(recipe)?;
         project.output.exact_value_types.push(portable);
     }
-    let mut site_rows = send_site_contracts.iter().collect::<Vec<_>>();
+    let mut site_rows = send_sites.iter().collect::<Vec<_>>();
     site_rows.sort_by_key(|(instruction, _)| **instruction);
-    let mut portable_send_site_contracts = Vec::with_capacity(site_rows.len());
-    for (&instruction, contract) in site_rows {
-        let construction = project.ensure_data_construction(contract)?;
-        portable_send_site_contracts.push(PortableSendSiteContractV1 {
+    let mut portable_send_sites = Vec::with_capacity(site_rows.len());
+    for (&instruction, site) in site_rows {
+        let kind = match site {
+            crate::chunk::ExecutableSendSite::Proven => PortableSendSiteKindV1::Proven,
+            crate::chunk::ExecutableSendSite::Checked { caller_contract } => PortableSendSiteKindV1::Checked {
+                construction: project.ensure_data_construction(&caller_contract.message_construction)?,
+            },
+            crate::chunk::ExecutableSendSite::Unrecorded => {
+                return fail("send_sites", "an unrecorded dispatch marker is never a persisted send-site row");
+            }
+        };
+        portable_send_sites.push(PortableSendSiteV2 {
             instruction: u32::try_from(instruction).map_err(|_| SemanticProjectionError {
-                family: "send_site_contracts",
+                family: "send_sites",
                 reason: format!("send-site instruction {instruction} exceeds u32"),
             })?,
-            construction,
+            kind,
         });
     }
 
@@ -235,7 +246,7 @@ pub(crate) fn project_semantic_pool(
     canonicalize_type_recipe_ids(&mut output)?;
     Ok(ProjectedSemanticPool {
         pool: output,
-        send_site_contracts: portable_send_site_contracts,
+        send_sites: portable_send_sites,
     })
 }
 
@@ -1519,21 +1530,19 @@ impl SemanticPoolProjector<'_> {
                     evidence: self.existential_evidence(ev)?,
                 }]
             }
-            crate::modules::semantic_lowering::ExistentialPackRecipe::Union { alternatives } => {
-                alternatives
-                    .iter()
-                    .map(|(disc, ev)| {
-                        let discriminator = match disc {
-                            crate::modules::semantic_lowering::RuntimeDiscriminator::Class(decl) => Some(decl.clone()),
-                            crate::modules::semantic_lowering::RuntimeDiscriminator::Any => None,
-                        };
-                        Ok(PortableExistentialAlternativeV1 {
-                            discriminator,
-                            evidence: self.existential_evidence(ev)?,
-                        })
+            crate::modules::semantic_lowering::ExistentialPackRecipe::Union { alternatives } => alternatives
+                .iter()
+                .map(|(disc, ev)| {
+                    let discriminator = match disc {
+                        crate::modules::semantic_lowering::RuntimeDiscriminator::Class(decl) => Some(decl.clone()),
+                        crate::modules::semantic_lowering::RuntimeDiscriminator::Any => None,
+                    };
+                    Ok(PortableExistentialAlternativeV1 {
+                        discriminator,
+                        evidence: self.existential_evidence(ev)?,
                     })
-                    .collect::<ProjectionResult<Vec<_>>>()?
-            }
+                })
+                .collect::<ProjectionResult<Vec<_>>>()?,
         };
         Ok(PortableExistentialPackSpecV1 {
             target_trait_ref: to_stable_declaration(&spec.target_trait_ref.declaration),
@@ -1541,7 +1550,10 @@ impl SemanticPoolProjector<'_> {
         })
     }
 
-    fn existential_evidence(&mut self, ev: &crate::modules::semantic_lowering::ExistentialEvidenceRecipe) -> ProjectionResult<PortableExistentialEvidenceRecipeV1> {
+    fn existential_evidence(
+        &mut self,
+        ev: &crate::modules::semantic_lowering::ExistentialEvidenceRecipe,
+    ) -> ProjectionResult<PortableExistentialEvidenceRecipeV1> {
         let mut views = Vec::with_capacity(ev.views.len());
         for view in ev.views.iter() {
             let mut slots = Vec::new();
@@ -1765,9 +1777,18 @@ mod type_recipe_canonicalization_tests {
         use telos_type_meta::header::MetadataProfile;
 
         let snapshot = SemanticSnapshot::new(
-            WorkspaceId(0), SemanticRevision(0), 0, Default::default(), Default::default(),
-            Default::default(), Default::default(), Default::default(), Default::default(),
-            Default::default(), Default::default(), Default::default(),
+            WorkspaceId(0),
+            SemanticRevision(0),
+            0,
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
+            Default::default(),
         );
         let module = telos_modules::ModuleId::universe_root();
         let exact_type = MetadataExporter::new(&snapshot.store, None, None, None, MetadataProfile::RuntimePublic)
@@ -1787,14 +1808,8 @@ mod type_recipe_canonicalization_tests {
         });
         let mut source = ExecutableSemanticPool::new();
         source.add_data_construction(spec, Default::default()).expect("construction fits in pool");
-        let error = project_semantic_pool(
-            &crate::vm::VM::new_kernel(),
-            &snapshot,
-            &source,
-            &[],
-            &std::collections::HashMap::new(),
-        )
-        .expect_err("a source-only type recipe cannot be persisted");
+        let error = project_semantic_pool(&crate::vm::VM::new_kernel(), &snapshot, &source, &[], &std::collections::HashMap::new())
+            .expect_err("a source-only type recipe cannot be persisted");
         assert_eq!(error.family, "type_recipes");
         assert!(error.reason.contains("unresolved"), "unexpected error: {error:?}");
     }
@@ -1837,7 +1852,10 @@ mod type_recipe_canonicalization_tests {
         assert_ne!(first, second);
         let projected = project_semantic_pool(&vm, &snapshot, &source, &[], &std::collections::HashMap::new()).unwrap();
         assert_eq!(projected.pool.call_environments.len(), 2);
-        assert_eq!(projected.pool.call_environments[first as usize], projected.pool.call_environments[second as usize]);
+        assert_eq!(
+            projected.pool.call_environments[first as usize],
+            projected.pool.call_environments[second as usize]
+        );
     }
 
     fn canonical(digest: u8) -> PortableTypeRecipeV1 {

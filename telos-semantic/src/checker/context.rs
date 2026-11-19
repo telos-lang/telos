@@ -27,14 +27,14 @@ use crate::types::rigid::{LocalConstraint, LocalType, RigidArena};
 use crate::types::specialization::SpecializationControl;
 use crate::types::specialization::{ReceiverSpecialization, ReceiverSpecializationFailure, specialize_receiver_to_owner};
 use crate::types::store::{TypeData, TypeStore};
-use telos_common::modifier::Visibility;
-use telos_common::range::SourceRange;
-use telos_common::selector::Selector;
-use telos_native_surface::NATIVE_SURFACES;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
+use telos_common::modifier::Visibility;
+use telos_common::range::SourceRange;
+use telos_common::selector::Selector;
+use telos_native_surface::NATIVE_SURFACES;
 
 /// Branch proof assumptions stay diagnostic-only until D7 validates every
 /// dependency at expression, binding, join, return, closure, and loop
@@ -486,10 +486,7 @@ impl TypeResolver for TrackingTypeResolver<'_> {
     ) -> ModuleRouteResolution<crate::module_functions::ModuleBehaviorRoute> {
         let route = self.inner.resolve_internal_module_route(module, selector);
         if is_query_owned_module(module) {
-            record_query_dependency(
-                &self.dependencies,
-                SemanticDependency::ModuleBehaviorRoute(module.clone(), selector.clone()),
-            );
+            record_query_dependency(&self.dependencies, SemanticDependency::ModuleBehaviorRoute(module.clone(), selector.clone()));
         }
         route
     }
@@ -733,10 +730,7 @@ impl<'a> TrackingTypeHierarchy<'a> {
         self
     }
 
-    fn with_member_surfaces(
-        mut self,
-        member_surfaces: Option<Arc<crate::parent_map::ParentMap<DeclarationId, crate::surface::DeclarationSurface>>>,
-    ) -> Self {
+    fn with_member_surfaces(mut self, member_surfaces: Option<Arc<crate::parent_map::ParentMap<DeclarationId, crate::surface::DeclarationSurface>>>) -> Self {
         self.member_surfaces = member_surfaces;
         self
     }
@@ -1015,17 +1009,18 @@ pub enum EvaluationPhase {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReceiverContext {
     None,
-    Instance {
-        owner: DeclarationId,
-        receiver_type: TypeId,
-    },
-    Class {
-        owner: DeclarationId,
-        receiver_type: TypeId,
-    },
-    Module {
-        module: ModuleId,
-    },
+    Instance { owner: DeclarationId, receiver_type: TypeId },
+    Class { owner: DeclarationId, receiver_type: TypeId },
+    Module { module: ModuleId },
+}
+
+/// Staged call-boundary state collected while analyzing a send expression.
+#[derive(Clone, Debug)]
+enum StagedCallBoundary {
+    /// All receiver routes resolved statically.
+    Proven,
+    /// Unbound / Dynamic send with caller argument slots recorded.
+    Unbound(crate::caller_contract::CallerArgumentSlots),
 }
 
 pub struct CheckingContext<'a> {
@@ -1188,11 +1183,11 @@ pub struct CheckingContext<'a> {
     inference_frames: Vec<(crate::checker::inference::InferenceContextId, crate::checker::inference::InferenceFrameId)>,
     symbolic_inference_results: BTreeMap<ExpressionId, crate::checker::typed_expr::SymbolicInferenceResult>,
     call_specializations: BTreeMap<ExpressionId, crate::checker::analysis::CallSpecialization>,
-    /// Caller argument facts of unbound sends still being analyzed, keyed by
+    /// Staged call-boundary facts of sends still being analyzed, keyed by
     /// the owning send expression.
-    staged_caller_arguments: BTreeMap<ExpressionId, crate::caller_contract::CallerArgumentSlots>,
-    /// Caller contracts formed for the next expression publication.
-    caller_contracts: BTreeMap<ExpressionId, crate::caller_contract::CallerSendContract>,
+    staged_call_boundaries: BTreeMap<ExpressionId, StagedCallBoundary>,
+    /// Resolved boundary classifications formed for the next expression publication.
+    call_boundaries: BTreeMap<ExpressionId, crate::caller_contract::CallBoundaryAnalysis>,
     pub(crate) consumed_proof_dependencies: RefCell<crate::proof_fact::ProofDependencySet>,
 }
 
@@ -1379,8 +1374,8 @@ impl<'a> CheckingContext<'a> {
             inference_frames: Vec::new(),
             symbolic_inference_results: BTreeMap::new(),
             call_specializations: BTreeMap::new(),
-            staged_caller_arguments: BTreeMap::new(),
-            caller_contracts: BTreeMap::new(),
+            staged_call_boundaries: BTreeMap::new(),
+            call_boundaries: BTreeMap::new(),
             consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
@@ -1408,7 +1403,8 @@ impl<'a> CheckingContext<'a> {
         let semantic_dependencies = Rc::new(RefCell::new(BTreeSet::new()));
         Self {
             store,
-            hierarchy: TrackingTypeHierarchy::new(hierarchy, declarations, semantic_dependencies.clone()).with_member_surfaces(Some(dispatch.surfaces().clone())),
+            hierarchy: TrackingTypeHierarchy::new(hierarchy, declarations, semantic_dependencies.clone())
+                .with_member_surfaces(Some(dispatch.surfaces().clone())),
             resolver: TrackingTypeResolver::new(resolver, semantic_dependencies.clone()),
             declarations,
             current_module,
@@ -1519,8 +1515,8 @@ impl<'a> CheckingContext<'a> {
             inference_frames: Vec::new(),
             symbolic_inference_results: BTreeMap::new(),
             call_specializations: BTreeMap::new(),
-            staged_caller_arguments: BTreeMap::new(),
-            caller_contracts: BTreeMap::new(),
+            staged_call_boundaries: BTreeMap::new(),
+            call_boundaries: BTreeMap::new(),
             consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
@@ -1643,8 +1639,8 @@ impl<'a> CheckingContext<'a> {
             inference_frames: self.inference_frames.clone(),
             symbolic_inference_results: self.symbolic_inference_results.clone(),
             call_specializations: self.call_specializations.clone(),
-            staged_caller_arguments: self.staged_caller_arguments.clone(),
-            caller_contracts: self.caller_contracts.clone(),
+            staged_call_boundaries: self.staged_call_boundaries.clone(),
+            call_boundaries: self.call_boundaries.clone(),
             consumed_proof_dependencies: RefCell::new(self.consumed_proof_dependencies.borrow().clone()),
         }
     }
@@ -1842,8 +1838,14 @@ impl<'a> CheckingContext<'a> {
         self.resolver.resolve_internal_module_route(module, selector)
     }
 
-    pub(crate) fn module_binding_fact(&self, module: &ModuleId, symbol: &telos_modules::linker::SymbolId) -> Option<&crate::module_bindings::ModuleBindingFact> {
-        self.module_value_bindings.and_then(|bindings| bindings.get(module)).and_then(|index| index.get(symbol))
+    pub(crate) fn module_binding_fact(
+        &self,
+        module: &ModuleId,
+        symbol: &telos_modules::linker::SymbolId,
+    ) -> Option<&crate::module_bindings::ModuleBindingFact> {
+        self.module_value_bindings
+            .and_then(|bindings| bindings.get(module))
+            .and_then(|index| index.get(symbol))
     }
 
     /// Projects the current checker scope into the shared access relation.
@@ -1992,7 +1994,8 @@ impl<'a> CheckingContext<'a> {
 
     /// Records statements the checker skips because control flow cannot reach them.
     pub(crate) fn record_statements_skipped_as_unreachable(&mut self, statements: &[telos_ast::ast::Statement]) {
-        self.skipped_unreachable_statements.extend(statements.iter().map(telos_ast::ast::Statement::range));
+        self.skipped_unreachable_statements
+            .extend(statements.iter().map(telos_ast::ast::Statement::range));
     }
 
     /// Records a brace-less branch expression the checker reached, keyed by
@@ -2671,7 +2674,16 @@ impl<'a> CheckingContext<'a> {
             return;
         }
         if std::env::var_os("TELOS_DEBUG_TY").is_some() {
-            eprintln!("[CALLSTATUS] {status:?} {}", std::backtrace::Backtrace::force_capture().to_string().lines().filter(|l| l.contains("telos_semantic::checker")).take(6).collect::<Vec<_>>().join(" | "));
+            eprintln!(
+                "[CALLSTATUS] {status:?} {}",
+                std::backtrace::Backtrace::force_capture()
+                    .to_string()
+                    .lines()
+                    .filter(|l| l.contains("telos_semantic::checker"))
+                    .take(6)
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            );
         }
         if let Some(frame) = self.call_dependency_frames.last_mut() {
             frame.status = Some(status);
@@ -2890,21 +2902,35 @@ impl<'a> CheckingContext<'a> {
         if let (Some(crate::identity::CallableOwnerId::Conformance(impl_id)), Some(view)) =
             (self.current_callable.as_ref().map(|callable| &callable.owner), self.conformance_semantics)
         {
-            let contexts = view.conformance_index.iter()
+            let contexts = view
+                .conformance_index
+                .iter()
                 .filter(|(head_id, _)| &head_id.source_impl == impl_id)
                 .map(|(_, contribution)| (&contribution.trait_ref, contribution.target_head))
-                .chain(view.derived_conformance_rules.iter().filter(|rule| &rule.impl_id == impl_id).map(|rule| (&rule.trait_ref, rule.target_template)))
+                .chain(
+                    view.derived_conformance_rules
+                        .iter()
+                        .filter(|rule| &rule.impl_id == impl_id)
+                        .map(|rule| (&rule.trait_ref, rule.target_template)),
+                )
                 .filter_map(|(trait_ref, target)| {
                     let surface = view.trait_surfaces.get(&trait_ref.declaration)?;
-                    Some((crate::types::annotation::AssociatedTypeFormationContext {
-                        trait_ref: trait_ref.clone(),
-                        associated_types: surface.associated_types.values()
-                            .map(|requirement| (requirement.name.to_string(), requirement.requirement.clone()))
-                            .collect(),
-                    }, target))
-                }).collect::<Vec<_>>();
+                    Some((
+                        crate::types::annotation::AssociatedTypeFormationContext {
+                            trait_ref: trait_ref.clone(),
+                            associated_types: surface
+                                .associated_types
+                                .values()
+                                .map(|requirement| (requirement.name.to_string(), requirement.requirement.clone()))
+                                .collect(),
+                        },
+                        target,
+                    ))
+                })
+                .collect::<Vec<_>>();
             if let Some((_, target)) = contexts.first() {
-                site = site.with_self_type_override(*target)
+                site = site
+                    .with_self_type_override(*target)
                     .with_associated_type_contexts(contexts.into_iter().map(|(context, _)| context).collect());
             }
         }
@@ -3022,8 +3048,7 @@ impl<'a> CheckingContext<'a> {
             return None;
         };
 
-        let static_args: Vec<crate::static_eval::StaticArgument> =
-            arguments.iter().map(|&ty| crate::static_eval::StaticArgument::Kinded(ty)).collect();
+        let static_args: Vec<crate::static_eval::StaticArgument> = arguments.iter().map(|&ty| crate::static_eval::StaticArgument::Kinded(ty)).collect();
         let mut values = self.resolver.static_values_store().unwrap_or_else(crate::static_value::StaticValueStore::new);
         let mut budget = crate::types::outcome::QueryBudget::default();
         let cancellation = crate::types::outcome::CancellationToken::new();
@@ -3084,10 +3109,7 @@ impl<'a> CheckingContext<'a> {
                 arguments,
                 result_kind,
             } => {
-                let normalized_args: Vec<TypeId> = arguments
-                    .iter()
-                    .map(|&arg| self.normalize_static_type_applications_deep(arg))
-                    .collect();
+                let normalized_args: Vec<TypeId> = arguments.iter().map(|&arg| self.normalize_static_type_applications_deep(arg)).collect();
                 if let Some(reduced) = self.evaluate_static_type_application(&definition, &normalized_args) {
                     return self.normalize_static_type_applications_deep(reduced);
                 }
@@ -3152,10 +3174,7 @@ impl<'a> CheckingContext<'a> {
                 if changed {
                     let kind = self.store.kind_of(ty);
                     tuple.elements = normalized_elements.into_boxed_slice();
-                    self.store.intern_with_kind(
-                        TypeData::Tuple(tuple),
-                        kind,
-                    )
+                    self.store.intern_with_kind(TypeData::Tuple(tuple), kind)
                 } else {
                     ty
                 }
@@ -3167,11 +3186,7 @@ impl<'a> CheckingContext<'a> {
     /// Runs a checker operation with additional lexical type-form bindings.
     /// Existing overlays are restored afterward, so nested static loops shadow
     /// the outer row only for the duration of their own body analysis.
-    pub(crate) fn with_type_level_binding_overrides<R>(
-        &mut self,
-        overrides: &BTreeMap<String, TypeLevelBinding>,
-        run: impl FnOnce(&mut Self) -> R,
-    ) -> R {
+    pub(crate) fn with_type_level_binding_overrides<R>(&mut self, overrides: &BTreeMap<String, TypeLevelBinding>, run: impl FnOnce(&mut Self) -> R) -> R {
         let previous = self.type_level_binding_overrides.clone();
         self.type_level_binding_overrides.extend(overrides.clone());
         let result = run(self);
@@ -3348,7 +3363,10 @@ impl<'a> CheckingContext<'a> {
         if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
             let left_term = crate::types::parameter::TypeTerm::Canonical(actual);
             let right_term = crate::types::parameter::TypeTerm::Canonical(expected);
-            if let Some(deps) = self.generic_evidence.branch_equivalence_dependencies(&self.flow.proofs, &left_term, &right_term) {
+            if let Some(deps) = self
+                .generic_evidence
+                .branch_equivalence_dependencies(&self.flow.proofs, &left_term, &right_term)
+            {
                 self.record_proof_dependencies(deps.positive);
                 return true;
             }
@@ -3372,14 +3390,26 @@ impl<'a> CheckingContext<'a> {
     ) -> RelationApplication {
         let actual_norm = if let Some(ty) = actual.ty() {
             let norm = self.normalize_static_type_applications_deep(ty);
-            if norm != ty { Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow)) } else { None }
-        } else { None };
+            if norm != ty {
+                Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let actual = actual_norm.as_ref().unwrap_or(actual);
 
         let expected_norm = if let Some(ty) = expected.ty() {
             let norm = self.normalize_static_type_applications_deep(ty);
-            if norm != ty { Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow)) } else { None }
-        } else { None };
+            if norm != ty {
+                Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let expected = expected_norm.as_ref().unwrap_or(expected);
 
         let mut outcome = match (actual.ty(), expected.ty()) {
@@ -3413,8 +3443,14 @@ impl<'a> CheckingContext<'a> {
         let expected = self.normalize_static_type_applications_deep(expected);
         let actual_norm = if let Some(ty) = actual.ty() {
             let norm = self.normalize_static_type_applications_deep(ty);
-            if norm != ty { Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow)) } else { None }
-        } else { None };
+            if norm != ty {
+                Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let actual = actual_norm.as_ref().unwrap_or(actual);
         let outcome = self.check_knowledge_against_type(actual, expected);
         let explanation = Some(self.record_type_relation(actual, expected, &outcome, range));
@@ -3430,8 +3466,14 @@ impl<'a> CheckingContext<'a> {
         let expected = self.normalize_static_type_applications_deep(expected);
         let actual_norm = if let Some(ty) = actual.ty() {
             let norm = self.normalize_static_type_applications_deep(ty);
-            if norm != ty { Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow)) } else { None }
-        } else { None };
+            if norm != ty {
+                Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let actual = actual_norm.as_ref().unwrap_or(actual);
         if actual.ty().is_some_and(|actual_ty| self.lexical_types_equivalent(actual_ty, expected)) {
             RelationOutcome::proven(())
@@ -3465,8 +3507,14 @@ impl<'a> CheckingContext<'a> {
         let expected = self.normalize_static_type_applications_deep(expected);
         let actual_norm = if let Some(ty) = actual.ty() {
             let norm = self.normalize_static_type_applications_deep(ty);
-            if norm != ty { Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow)) } else { None }
-        } else { None };
+            if norm != ty {
+                Some(TypeKnowledge::established(norm, crate::types::evidence::EvidenceOrigin::Flow))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let actual = actual_norm.as_ref().unwrap_or(actual);
         let outcome = self.check_knowledge_against_type(actual, expected);
         let explanation = Some(self.record_type_relation(actual, expected, &outcome, range));
@@ -3500,7 +3548,7 @@ impl<'a> CheckingContext<'a> {
         // Consume the per-analysis publication so a later re-analysis cannot
         // accidentally inherit a specialization from an older solution.
         analysis.call_specialization = self.call_specializations.remove(&id);
-        analysis.caller_contract = self.caller_contracts.remove(&id);
+        analysis.call_boundary = self.call_boundaries.remove(&id);
         analysis.conditional_dispatch = self.resolved_conditional_dispatches.get(&id).cloned();
         analysis.conditional_capability = self.resolved_conditional_capabilities.get(&id).cloned();
         analysis.alternate_conditional_capability = self.resolved_alternate_conditional_capabilities.get(&id).cloned();
@@ -3543,6 +3591,9 @@ impl<'a> CheckingContext<'a> {
             if let Some(specialization) = self.call_specializations.remove(&id) {
                 analysis.call_specialization = Some(specialization);
             }
+            if let Some(boundary) = self.call_boundaries.remove(&id) {
+                analysis.call_boundary = Some(boundary);
+            }
             analysis.conditional_dispatch = self.resolved_conditional_dispatches.get(&id).cloned();
             analysis.conditional_capability = self.resolved_conditional_capabilities.get(&id).cloned();
             analysis.alternate_conditional_capability = self.resolved_alternate_conditional_capabilities.get(&id).cloned();
@@ -3566,82 +3617,114 @@ impl<'a> CheckingContext<'a> {
     /// arguments have already been published and popped.
     pub(crate) fn stage_caller_arguments(&mut self, slots: crate::caller_contract::CallerArgumentSlots) {
         if let Some(owner) = self.current_expression_id() {
-            self.staged_caller_arguments.insert(owner, slots);
+            self.staged_call_boundaries.insert(owner, StagedCallBoundary::Unbound(slots));
         }
     }
 
-    /// Forms the erased-selector caller contract `Message<Selector, A, R>` for an unbound send, ready
-    /// for [`Self::publish_expression_analysis`].
+    /// Explicitly marks the send under analysis as statically proven (e.g. a
+    /// union call whose every arm resolved statically, even across distinct
+    /// callables).
+    pub(crate) fn stage_proven_call(&mut self) {
+        if let Some(owner) = self.current_expression_id() {
+            self.staged_call_boundaries.insert(owner, StagedCallBoundary::Proven);
+        }
+    }
+
+    /// Resolves the explicit [`CallBoundaryAnalysis`] (`Proven` or
+    /// `Checked(CallerSendContract)`) for expression `id`, ready for
+    /// [`Self::publish_expression_analysis`].
     ///
     /// `expected_result` is the site's contextual expectation; an absent or
     /// improper expectation records `Any` (typed-dispatch.md, "The send site").
-    /// No contract is formed when the send was bound after all, when its pack
-    /// shape is dynamic, or when the active Universe declares no `Message`.
-    pub(crate) fn resolve_caller_contract(&mut self, id: ExpressionId, expected_result: Option<TypeId>, bound: bool) {
-        let Some(staged) = self.staged_caller_arguments.remove(&id) else {
-            return;
-        };
-        if bound {
-            return;
-        }
-        let Some(slots) = staged.static_slots() else {
-            return;
-        };
-        let message = crate::caller_contract::message_declaration();
-        if self.data_info(&message).is_none() {
-            return;
-        }
-        let Some(origin) = self.declaration_info(&message).map(|info| info.form) else {
-            return;
-        };
-        let any = self.store.any();
-        let mut positionals = Vec::new();
-        let mut labeled = Vec::new();
-        for slot in slots {
-            let ty = slot.ty.filter(|ty| self.store.is_proper_type(*ty)).unwrap_or(any);
-            match &slot.label {
-                Some(label) => labeled.push(crate::types::store::LabeledTypePackElement {
-                    label: label.clone(),
-                    element: ty,
-                }),
-                None => positionals.push(ty),
+    pub(crate) fn resolve_call_boundary(&mut self, id: ExpressionId, expected_result: Option<TypeId>, bound: bool) {
+        let staged = self.staged_call_boundaries.remove(&id);
+        match (staged, bound) {
+            (_, true) | (Some(StagedCallBoundary::Proven), false) => {
+                self.call_boundaries.insert(id, crate::caller_contract::CallBoundaryAnalysis::Proven);
             }
+            (Some(StagedCallBoundary::Unbound(staged)), false) => {
+                let message = crate::caller_contract::message_declaration();
+                if self.data_info(&message).is_none() {
+                    return;
+                }
+                let Some(origin) = self.declaration_info(&message).map(|info| info.form) else {
+                    self.publish_analysis_incident("checked send boundary cannot find Message static form");
+                    return;
+                };
+                let any = self.store.any();
+                let arguments = if let Some(slots) = staged.static_slots() {
+                    let mut positionals = Vec::new();
+                    let mut labeled = Vec::new();
+                    let mut seen_labels = std::collections::HashSet::new();
+                    let mut duplicate_label = false;
+                    for slot in slots {
+                        let ty = slot
+                            .ty
+                            .filter(|ty| self.store.is_proper_type(*ty) && crate::metadata::export::MetadataExporter::is_type_form_exportable(self.store, *ty))
+                            .unwrap_or(any);
+                        match &slot.label {
+                            Some(label) => {
+                                if !seen_labels.insert(label.clone()) {
+                                    duplicate_label = true;
+                                    break;
+                                }
+                                labeled.push(crate::types::store::PackTypeElement {
+                                    label: Some(label.clone()),
+                                    ty,
+                                });
+                            }
+                            None => positionals.push(crate::types::store::PackTypeElement { label: None, ty }),
+                        }
+                    }
+                    if duplicate_label {
+                        // Malformed user call with duplicate labels falls back
+                        // to the open top pack rather than aborting analysis.
+                        self.store.classifier_of_kind(crate::types::id::KindId::COMPLETE_TYPE_PACK)
+                    } else {
+                        positionals.extend(labeled);
+                        let Ok(arguments) = self.store.pack(positionals.into_boxed_slice()) else {
+                            self.publish_analysis_incident("checked send boundary failed to build caller Pack");
+                            return;
+                        };
+                        arguments
+                    }
+                } else {
+                    // Dynamic-shape expansion packs (`*args`) have no static slot list;
+                    // classify arguments at the open top pack `Pack<***: Any>` so the
+                    // caller's expected result contract `R` is still preserved and enforced.
+                    self.store.classifier_of_kind(crate::types::id::KindId::COMPLETE_TYPE_PACK)
+                };
+                let result = expected_result.filter(|ty| self.store.is_proper_type(*ty)).unwrap_or(any);
+                let selector_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
+                let Some(selector_type) = self.core_type(&selector_decl) else {
+                    self.publish_analysis_incident("checked send boundary cannot resolve Selector core type");
+                    return;
+                };
+                let Ok(message_type) = self.store.apply_static_form(
+                    origin,
+                    &[
+                        // The erased transport contract deliberately uses the broad
+                        // Selector type. Exact selector identity still lives in the
+                        // send-site/call-key path and may later refine this index.
+                        crate::types::store::StaticArgument::Term(selector_type),
+                        crate::types::store::StaticArgument::Term(arguments),
+                        crate::types::store::StaticArgument::Term(result),
+                    ],
+                ) else {
+                    self.publish_analysis_incident("checked send boundary failed to instantiate Message<Selector, A, R>");
+                    return;
+                };
+                self.call_boundaries.insert(
+                    id,
+                    crate::caller_contract::CallBoundaryAnalysis::Checked(crate::caller_contract::CallerSendContract {
+                        message_type,
+                        arguments,
+                        result,
+                    }),
+                );
+            }
+            (None, false) => {}
         }
-        let result = expected_result.filter(|ty| self.store.is_proper_type(*ty)).unwrap_or(any);
-        let selector_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
-        let Some(selector_type) = self.core_type(&selector_decl) else {
-            return;
-        };
-        let Ok(positionals) = self.store.type_pack(positionals.into_boxed_slice()) else {
-            return;
-        };
-        let Ok(labeled) = self.store.labeled_type_pack(labeled.into_boxed_slice()) else {
-            return;
-        };
-        let Ok(arguments) = self.store.complete_type_pack(positionals, labeled) else {
-            return;
-        };
-        let Ok(message_type) = self.store.apply_static_form(
-            origin,
-            &[
-                // The erased transport contract deliberately uses the broad
-                // Selector type. Exact selector identity still lives in the
-                // send-site/call-key path and may later refine this index.
-                crate::types::store::StaticArgument::Term(selector_type),
-                crate::types::store::StaticArgument::Term(arguments),
-                crate::types::store::StaticArgument::Term(result),
-            ],
-        ) else {
-            return;
-        };
-        self.caller_contracts.insert(
-            id,
-            crate::caller_contract::CallerSendContract {
-                message_type,
-                arguments,
-                result,
-            },
-        );
     }
 
     pub(crate) fn take_call_specialization(&mut self, id: ExpressionId) -> Option<crate::checker::analysis::CallSpecialization> {
@@ -4333,12 +4416,10 @@ impl<'a> CheckingContext<'a> {
         loop {
             match self.store.get_kind(kind) {
                 crate::types::kind::KindData::StaticDomain(_) => return true,
-                crate::types::kind::KindData::Arrow { result, .. } => {
-                    match self.store.get(*result) {
-                        crate::types::store::TypeData::TypeForm(k) => kind = *k,
-                        _ => return false,
-                    }
-                }
+                crate::types::kind::KindData::Arrow { result, .. } => match self.store.get(*result) {
+                    crate::types::store::TypeData::TypeForm(k) => kind = *k,
+                    _ => return false,
+                },
                 _ => return false,
             }
         }
@@ -4407,15 +4488,16 @@ impl<'a> CheckingContext<'a> {
                 TypeData::ExactCase { enum_type, .. } => self.dispatch_owner_for_lookup(*enum_type, lookup),
                 // The top type owns the universal `Any` surface (`class`,
                 // `toString`, `==`, `perform`, ...): every value answers it.
-                TypeData::Any => Some((crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any), DispatchSide::Instance)),
+                TypeData::Any => Some((
+                    crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any),
+                    DispatchSide::Instance,
+                )),
                 TypeData::Unit
                 | TypeData::Tuple(_)
                 | TypeData::TupleFromPacks { .. }
                 | TypeData::Record(_)
                 | TypeData::Pack(_)
-                | TypeData::PackFromPacks { .. } => {
-                    crate::impls::structural_behavior_owner(self.store, receiver).map(|owner| (owner, DispatchSide::Instance))
-                }
+                | TypeData::PackFromPacks { .. } => crate::impls::structural_behavior_owner(self.store, receiver).map(|owner| (owner, DispatchSide::Instance)),
                 _ => None,
             },
         }
@@ -4569,7 +4651,12 @@ impl<'a> CheckingContext<'a> {
     ) {
         if let Some(expression) = self.current_expression_id() {
             match alternate.and_then(|alternate| alternate.conditional_capability.clone()) {
-                Some(capability) if resolved.conditional_capability.as_ref().is_none_or(|selected| selected.selection != capability.selection) => {
+                Some(capability)
+                    if resolved
+                        .conditional_capability
+                        .as_ref()
+                        .is_none_or(|selected| selected.selection != capability.selection) =>
+                {
                     self.resolved_alternate_conditional_capabilities.insert(expression, capability);
                 }
                 _ => {
@@ -6033,10 +6120,7 @@ impl<'a> CheckingContext<'a> {
         result
     }
 
-    pub(crate) fn merge_static_iteration_products(
-        &mut self,
-        products: crate::checker::static_iteration::StaticIterationScopedProductIndex,
-    ) {
+    pub(crate) fn merge_static_iteration_products(&mut self, products: crate::checker::static_iteration::StaticIterationScopedProductIndex) {
         for (path, products) in products {
             let current = self.static_iteration_products.entry(path).or_default();
             current.expressions.extend(products.expressions);
@@ -6051,17 +6135,11 @@ impl<'a> CheckingContext<'a> {
         }
     }
 
-    fn active_static_iteration_products_mut(
-        &mut self,
-    ) -> Option<&mut crate::checker::static_iteration::StaticIterationScopedProducts> {
+    fn active_static_iteration_products_mut(&mut self) -> Option<&mut crate::checker::static_iteration::StaticIterationScopedProducts> {
         if self.phase != EvaluationPhase::Static || self.current_static_body_owner.is_none() || self.static_iteration_path.is_empty() {
             return None;
         }
-        Some(
-            self.static_iteration_products
-                .entry(self.static_iteration_path.clone())
-                .or_default(),
-        )
+        Some(self.static_iteration_products.entry(self.static_iteration_path.clone()).or_default())
     }
 
     pub fn record_data_declaration_dependency(&self, decl: &DeclarationId) {
@@ -6391,10 +6469,10 @@ mod tests {
     use crate::types::relation::MapTypeHierarchy;
     use crate::types::store::TypeStore;
     use crate::types::type_member::{TypeMemberDeclarationId, TypeMemberSelector};
-    use telos_common::range::SourceRange;
     use std::cell::RefCell;
     use std::collections::BTreeSet;
     use std::rc::Rc;
+    use telos_common::range::SourceRange;
 
     struct IdentityOnlyTypeResolver(TypeMemberDeclarationId);
 
@@ -6640,9 +6718,7 @@ mod tests {
         let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
         let provider = ModuleId::synthetic(
             alloc.allocate(),
-            telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("math").unwrap(),
-            ]),
+            telos_modules::identity::ModulePath::from_components(vec![telos_modules::identity::ModuleComponent::from_identifier("math").unwrap()]),
         );
         let selector = telos_common::selector::Selector::method("sqrt", [telos_common::selector::SelectorSlot::Positional]).unwrap();
         let binding = telos_modules::linker::SymbolicImportBinding {
@@ -6670,7 +6746,8 @@ mod tests {
         };
 
         let mut mock = MockRouteTypeResolver::default();
-        mock.imported.insert((current_module.clone(), "sqrt".to_string(), selector.clone()), binding.clone());
+        mock.imported
+            .insert((current_module.clone(), "sqrt".to_string(), selector.clone()), binding.clone());
         mock.routes.insert((provider.clone(), selector.clone()), route.clone());
 
         let dependencies = Rc::new(RefCell::new(BTreeSet::new()));
@@ -6678,12 +6755,23 @@ mod tests {
 
         let resolved_cap = tracking.resolve_imported_capability(&current_module, "sqrt", &selector);
         assert_eq!(resolved_cap, Some(binding));
-        assert!(dependencies.borrow().contains(&crate::checker::analysis::SemanticDependency::LinkedName(current_module.clone(), "sqrt".to_string())));
-        assert!(dependencies.borrow().contains(&crate::checker::analysis::SemanticDependency::PublicExport(provider.clone(), selector.encode())));
+        assert!(dependencies.borrow().contains(&crate::checker::analysis::SemanticDependency::LinkedName(
+            current_module.clone(),
+            "sqrt".to_string()
+        )));
+        assert!(
+            dependencies
+                .borrow()
+                .contains(&crate::checker::analysis::SemanticDependency::PublicExport(provider.clone(), selector.encode()))
+        );
 
         let resolved_route = tracking.resolve_module_route(&provider, &selector);
         assert_eq!(resolved_route, ModuleRouteResolution::AvailablePresent(route));
-        assert!(dependencies.borrow().contains(&crate::checker::analysis::SemanticDependency::PublicExport(provider.clone(), selector.encode())));
+        assert!(
+            dependencies
+                .borrow()
+                .contains(&crate::checker::analysis::SemanticDependency::PublicExport(provider.clone(), selector.encode()))
+        );
     }
 
     #[test]
@@ -6691,9 +6779,7 @@ mod tests {
         let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
         let provider = ModuleId::synthetic(
             alloc.allocate(),
-            telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("math").unwrap(),
-            ]),
+            telos_modules::identity::ModulePath::from_components(vec![telos_modules::identity::ModuleComponent::from_identifier("math").unwrap()]),
         );
         let selector = telos_common::selector::Selector::method("unknown", []).unwrap();
         let mock = MockRouteTypeResolver::default();
@@ -6702,9 +6788,11 @@ mod tests {
 
         let resolved_route = tracking.resolve_module_route(&provider, &selector);
         assert!(matches!(resolved_route, ModuleRouteResolution::AvailableAbsent));
-        assert!(dependencies
-            .borrow()
-            .contains(&crate::checker::analysis::SemanticDependency::PublicExport(provider, selector.encode())));
+        assert!(
+            dependencies
+                .borrow()
+                .contains(&crate::checker::analysis::SemanticDependency::PublicExport(provider, selector.encode()))
+        );
     }
 
     #[test]
@@ -6713,14 +6801,16 @@ mod tests {
         let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
         let provider = ModuleId::synthetic(
             alloc.allocate(),
-            telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("math").unwrap(),
-            ]),
+            telos_modules::identity::ModulePath::from_components(vec![telos_modules::identity::ModuleComponent::from_identifier("math").unwrap()]),
         );
-        let selector = telos_common::selector::Selector::method("add", [
-            telos_common::selector::SelectorSlot::Positional,
-            telos_common::selector::SelectorSlot::Positional,
-        ]).unwrap();
+        let selector = telos_common::selector::Selector::method(
+            "add",
+            [
+                telos_common::selector::SelectorSlot::Positional,
+                telos_common::selector::SelectorSlot::Positional,
+            ],
+        )
+        .unwrap();
         let route = telos_modules::interface::LinkedModuleRoute {
             public_selector: selector.clone(),
             target: telos_modules::interface::LinkedModuleRouteTarget::Function {
@@ -6798,7 +6888,9 @@ mod tests {
 
         let parsed = telos_ast::parse("math.add(1, 2)\n", 0);
         assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
-        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else {
+            panic!()
+        };
         let typed = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
         assert_eq!(typed.callable, Some(callable));
         assert_eq!(typed.knowledge.ty(), Some(int_ty));
@@ -6816,13 +6908,18 @@ mod tests {
         ctx.receiver_context = crate::checker::context::ReceiverContext::Module { module: current_module };
         let parsed = telos_ast::parse("unsupported()\n", 0);
         assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
-        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else {
+            panic!()
+        };
         let typed = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
         assert_eq!(typed.knowledge.ty(), Some(ctx.store.never()));
         assert_eq!(typed.bottom_intrinsic, Some(crate::bottom_intrinsic::BottomIntrinsic::Unsupported));
         assert!(typed.callable.is_none());
         assert!(!ctx.flow.is_reachable());
-        assert_eq!(ctx.expressions.get(&typed.expression_id.unwrap()).unwrap().bottom_intrinsic, typed.bottom_intrinsic);
+        assert_eq!(
+            ctx.expressions.get(&typed.expression_id.unwrap()).unwrap().bottom_intrinsic,
+            typed.bottom_intrinsic
+        );
     }
 
     #[test]
@@ -6832,36 +6929,29 @@ mod tests {
         let mut store = TypeStore::new();
         let declarations = crate::declarations::DeclarationTypeTable::new();
         let hierarchy = MapTypeHierarchy::new();
-        let mut ctx =
-            CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, current_module.clone());
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, current_module.clone());
         ctx.receiver_context = crate::checker::context::ReceiverContext::Module {
             module: current_module.clone(),
         };
 
         let parsed = telos_ast::parse("module.missing(1)\n", 0);
         assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
-        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else {
+            panic!()
+        };
         let _ = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
 
         let dependencies = ctx.semantic_dependencies_snapshot();
-        let method_selector = telos_common::selector::Selector::method(
-            "missing",
-            [telos_common::selector::SelectorSlot::Positional],
-        )
-        .unwrap();
+        let method_selector = telos_common::selector::Selector::method("missing", [telos_common::selector::SelectorSlot::Positional]).unwrap();
         let getter_selector = telos_common::selector::Selector::getter("missing").unwrap();
-        assert!(
-            dependencies.contains(&crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(
-                current_module.clone(),
-                method_selector,
-            ))
-        );
-        assert!(
-            dependencies.contains(&crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(
-                current_module.clone(),
-                getter_selector,
-            ))
-        );
+        assert!(dependencies.contains(&crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(
+            current_module.clone(),
+            method_selector,
+        )));
+        assert!(dependencies.contains(&crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(
+            current_module.clone(),
+            getter_selector,
+        )));
         assert!(!dependencies.contains(&crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(current_module)));
     }
 
@@ -6872,7 +6962,11 @@ mod tests {
         assert!(source.errors.is_empty(), "parser errors: {:?}", source.errors);
         let surface = std::sync::Arc::new(crate::module_functions::ModuleBehaviorSurface::collect(current_module.clone(), &source.program).table);
         let selector = telos_common::selector::Selector::method("present", [telos_common::selector::SelectorSlot::Positional]).unwrap();
-        let callable = surface.by_selector(&selector).and_then(|route| route.callable()).cloned().expect("internal callable route");
+        let callable = surface
+            .by_selector(&selector)
+            .and_then(|route| route.callable())
+            .cloned()
+            .expect("internal callable route");
         let mut resolver = MockRouteTypeResolver::default();
         resolver.internal_surfaces.insert(current_module.clone(), surface);
 
@@ -6883,11 +6977,16 @@ mod tests {
         ctx.receiver_context = crate::checker::context::ReceiverContext::Module {
             module: current_module.clone(),
         };
-        assert!(ctx.resolve_callable_signature(&callable).is_none(), "the fixture deliberately has no callable signature table");
+        assert!(
+            ctx.resolve_callable_signature(&callable).is_none(),
+            "the fixture deliberately has no callable signature table"
+        );
 
         let parsed = telos_ast::parse("module.present(1)\n", 0);
         assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
-        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else {
+            panic!()
+        };
         let _ = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
 
         assert!(
@@ -6903,9 +7002,7 @@ mod tests {
         let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
         let provider = ModuleId::synthetic(
             alloc.allocate(),
-            telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("api").unwrap(),
-            ]),
+            telos_modules::identity::ModulePath::from_components(vec![telos_modules::identity::ModuleComponent::from_identifier("api").unwrap()]),
         );
         let getter_selector = telos_common::selector::Selector::getter("callback").unwrap();
         let route = telos_modules::interface::LinkedModuleRoute {
@@ -6928,7 +7025,9 @@ mod tests {
 
         let parsed = telos_ast::parse("api.callback(1)\n", 0);
         assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
-        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else {
+            panic!()
+        };
         let _ = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
         assert!(ctx.diagnostics.iter().any(|d| d.code == DiagnosticCode::CallShapeMismatch));
     }
@@ -6939,9 +7038,7 @@ mod tests {
         let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
         let provider = ModuleId::synthetic(
             alloc.allocate(),
-            telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("settings").unwrap(),
-            ]),
+            telos_modules::identity::ModulePath::from_components(vec![telos_modules::identity::ModuleComponent::from_identifier("settings").unwrap()]),
         );
         let getter_selector = telos_common::selector::Selector::getter("precision").unwrap();
         let route = telos_modules::interface::LinkedModuleRoute {
@@ -6968,7 +7065,9 @@ mod tests {
 
         let parsed = telos_ast::parse("settings.precision = 16\n", 0);
         assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
-        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else {
+            panic!()
+        };
         let _ = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
         assert!(ctx.diagnostics.iter().any(|d| d.code == DiagnosticCode::AssignmentToImmutable));
     }
@@ -6979,9 +7078,7 @@ mod tests {
         let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
         let provider = ModuleId::synthetic(
             alloc.allocate(),
-            telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("codec").unwrap(),
-            ]),
+            telos_modules::identity::ModulePath::from_components(vec![telos_modules::identity::ModuleComponent::from_identifier("codec").unwrap()]),
         );
         let canonical_parse_sel = telos_common::selector::Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
         let alias_decode_sel = telos_common::selector::Selector::method("decode", [telos_common::selector::SelectorSlot::Positional]).unwrap();
@@ -7013,7 +7110,8 @@ mod tests {
 
         let mut mock = MockRouteTypeResolver::default();
         mock.aliases.insert((current_module.clone(), "codec".to_string()), provider.clone());
-        mock.imported.insert((current_module.clone(), "decode".to_string(), alias_decode_sel.clone()), import_binding);
+        mock.imported
+            .insert((current_module.clone(), "decode".to_string(), alias_decode_sel.clone()), import_binding);
         mock.routes.insert((provider.clone(), alias_decode_sel), route);
 
         let mut store = TypeStore::new();
@@ -7101,24 +7199,32 @@ mod tests {
 
         // 1. Bare Getter in current module (`answer`) and `module.answer`
         let parsed_getter = telos_ast::parse("answer\n", 0);
-        let telos_ast::ast::Statement::Expr { expr: expr_getter, .. } = &parsed_getter.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr: expr_getter, .. } = &parsed_getter.program.statements[0] else {
+            panic!()
+        };
         let typed_getter = crate::checker::expression::analyze_expression(&mut ctx, expr_getter, &crate::checker::expected::ExpectedType::None);
         assert_eq!(typed_getter.callable, Some(answer_callable.clone()));
         assert_eq!(typed_getter.knowledge.ty(), Some(int_ty));
 
         let parsed_mod_getter = telos_ast::parse("module.answer\n", 0);
-        let telos_ast::ast::Statement::Expr { expr: expr_mod_getter, .. } = &parsed_mod_getter.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr: expr_mod_getter, .. } = &parsed_mod_getter.program.statements[0] else {
+            panic!()
+        };
         let typed_mod_getter = crate::checker::expression::analyze_expression(&mut ctx, expr_mod_getter, &crate::checker::expected::ExpectedType::None);
         assert_eq!(typed_mod_getter.callable, Some(answer_callable));
 
         // 2. Selective imported capability (`decode(1)`) and qualified (`codec.decode(1)`) preserve canonical `#parse(_)` CallableId
         let parsed_unqual = telos_ast::parse("decode(1)\n", 0);
-        let telos_ast::ast::Statement::Expr { expr: expr_unqual, .. } = &parsed_unqual.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr: expr_unqual, .. } = &parsed_unqual.program.statements[0] else {
+            panic!()
+        };
         let typed_unqual = crate::checker::expression::analyze_expression(&mut ctx, expr_unqual, &crate::checker::expected::ExpectedType::None);
         assert_eq!(typed_unqual.callable, Some(parse_callable.clone()));
 
         let parsed_qual = telos_ast::parse("codec.decode(1)\n", 0);
-        let telos_ast::ast::Statement::Expr { expr: expr_qual, .. } = &parsed_qual.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr: expr_qual, .. } = &parsed_qual.program.statements[0] else {
+            panic!()
+        };
         let typed_qual = crate::checker::expression::analyze_expression(&mut ctx, expr_qual, &crate::checker::expected::ExpectedType::None);
         assert_eq!(typed_qual.callable, Some(parse_callable));
         assert!(!ctx.diagnostics.iter().any(|d| d.severity == crate::diagnostic::DiagnosticSeverity::Error));
@@ -7130,9 +7236,7 @@ mod tests {
         let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
         let provider = ModuleId::synthetic(
             alloc.allocate(),
-            telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("settings").unwrap(),
-            ]),
+            telos_modules::identity::ModulePath::from_components(vec![telos_modules::identity::ModuleComponent::from_identifier("settings").unwrap()]),
         );
         let setter_sel = telos_common::selector::Selector::setter("precision").unwrap();
         let fn_setter_sel = telos_common::selector::Selector::setter("mode").unwrap();
@@ -7158,7 +7262,8 @@ mod tests {
         };
 
         let mut mock = MockRouteTypeResolver::default();
-        mock.imported.insert((current_module.clone(), "precision".to_string(), setter_sel), setter_import);
+        mock.imported
+            .insert((current_module.clone(), "precision".to_string(), setter_sel), setter_import);
 
         let mut store = TypeStore::new();
         let declarations = crate::declarations::DeclarationTypeTable::new();
@@ -7217,22 +7322,31 @@ mod tests {
 
         // Setter-only import `precision = 16` succeeds
         let parsed_set = telos_ast::parse("precision = 16\n", 0);
-        let telos_ast::ast::Statement::Expr { expr: expr_set, .. } = &parsed_set.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr: expr_set, .. } = &parsed_set.program.statements[0] else {
+            panic!()
+        };
         let _ = crate::checker::expression::analyze_expression(&mut ctx, expr_set, &crate::checker::expected::ExpectedType::None);
         assert!(!ctx.diagnostics.iter().any(|d| d.severity == crate::diagnostic::DiagnosticSeverity::Error));
 
         // Same-module authored setter function `mode = 1` resolves to `mode_callable`
         let parsed_fn_set = telos_ast::parse("mode = 1\n", 0);
-        let telos_ast::ast::Statement::Expr { expr: expr_fn_set, .. } = &parsed_fn_set.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr: expr_fn_set, .. } = &parsed_fn_set.program.statements[0] else {
+            panic!()
+        };
         let typed_fn_set = crate::checker::expression::analyze_expression(&mut ctx, expr_fn_set, &crate::checker::expected::ExpectedType::None);
         assert_eq!(typed_fn_set.callable, Some(mode_callable));
         assert!(!ctx.diagnostics.iter().any(|d| d.severity == crate::diagnostic::DiagnosticSeverity::Error));
 
         // Reading `precision` without Getter import fails
         let parsed_read = telos_ast::parse("precision\n", 0);
-        let telos_ast::ast::Statement::Expr { expr: expr_read, .. } = &parsed_read.program.statements[0] else { panic!() };
+        let telos_ast::ast::Statement::Expr { expr: expr_read, .. } = &parsed_read.program.statements[0] else {
+            panic!()
+        };
         let typed_read = crate::checker::expression::analyze_expression(&mut ctx, expr_read, &crate::checker::expected::ExpectedType::None);
-        assert!(matches!(typed_read.knowledge, crate::TypeKnowledge::Unknown(crate::UnknownReason::UnresolvedName(_))));
+        assert!(matches!(
+            typed_read.knowledge,
+            crate::TypeKnowledge::Unknown(crate::UnknownReason::UnresolvedName(_))
+        ));
     }
 }
 

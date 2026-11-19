@@ -4,14 +4,14 @@ use super::vm_support;
 use std::sync::Arc;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::modules::semantic_lowering::DataConstructionLoweringSpec;
-use telos_core::typing::descriptor_materialize::{reify_runtime_type, MaterializeError};
+use telos_core::typing::descriptor_materialize::{MaterializeError, reify_runtime_type};
 use telos_core::typing::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeTupleElement, RuntimeTypeEnvironmentId, RuntimeTypeRecipe};
 use telos_core::value::Value;
 use telos_core::vm::interception::InterceptionRequest;
 
 const INVOCATION_SOURCE: &str = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -41,7 +41,7 @@ class Handler {
 
 impl<S> Intercept<S> for Handler {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     let arguments: Any = inv.arguments
     let wrong: Any = false
@@ -160,7 +160,7 @@ fn assert_source_free_route_selection(vm: &mut telos_core::vm::VM, module: telos
 fn proxy_stacking_runs_outer_then_inner_then_unwinds_inner_then_outer() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 protocol Compute {
   compute(_ value: Int) -> Int; ...
@@ -189,7 +189,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.enter()
     let result = inv.proceed()
@@ -227,7 +227,7 @@ let order = trace.value
 fn proxy_of_delivers_calls_to_the_interceptor() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -241,7 +241,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.note()
     inv.proceed()
@@ -269,7 +269,6 @@ let calls = gate.calls
     assert_eq!(vm.heap.module(module).get(calls).and_then(|value| value.as_int()), Some(1));
 }
 
-
 #[test]
 fn proceed_is_repeatable_and_reselects_a_more_specific_target_arm() {
     let source = r#"
@@ -287,14 +286,9 @@ let broad = A()
 let narrow = A1()
 "#;
     let scratch = tempfile::tempdir().expect("temporary project");
-    let project = crate::modules_package_chain_support::package(
-        scratch.path(),
-        "proceedreselect",
-        &[],
-        &[(".telos", "expose .main\n"), ("main.telos", source)],
-    );
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project))
-        .expect("Proceed reselection fixture compiles");
+    let project =
+        crate::modules_package_chain_support::package(scratch.path(), "proceedreselect", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("Proceed reselection fixture compiles");
     let mut vm = vm_support::universe_vm();
     vm.run_compiled(&program).expect("Proceed reselection fixture executes");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
@@ -316,7 +310,7 @@ let narrow = A1()
             arguments: vec![argument],
             type_arguments: Some(Vec::new()),
             surface,
-            source_site_contract: None,
+            source_site: None,
             external_contract: None,
             caller_environment: RuntimeTypeEnvironmentId::EMPTY,
             transform: None,
@@ -329,9 +323,7 @@ let narrow = A1()
     let broad_invocation = capture(&mut vm, broad);
     let narrow_invocation = capture(&mut vm, narrow);
     let arguments_selector = vm.get_or_intern("arguments");
-    let broad_arguments = vm
-        .send_dynamic(broad_invocation, arguments_selector, &[])
-        .expect("broad Invocation arguments");
+    let broad_arguments = vm.send_dynamic(broad_invocation, arguments_selector, &[]).expect("broad Invocation arguments");
     let narrow_arguments = vm
         .send_dynamic(narrow_invocation, arguments_selector, &[])
         .expect("narrow Invocation arguments");
@@ -362,7 +354,6 @@ let narrow = A1()
     );
 }
 
-
 #[test]
 fn forward_to_explicit_target_does_not_borrow_hidden_target_private_authority() {
     let source = r#"
@@ -375,14 +366,9 @@ let hidden = Vault()
 let alternate = Vault()
 "#;
     let scratch = tempfile::tempdir().expect("temporary project");
-    let project = crate::modules_package_chain_support::package(
-        scratch.path(),
-        "forwardauthority",
-        &[],
-        &[(".telos", "expose .main\n"), ("main.telos", source)],
-    );
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project))
-        .expect("forward authority fixture compiles");
+    let project =
+        crate::modules_package_chain_support::package(scratch.path(), "forwardauthority", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("forward authority fixture compiles");
     let mut vm = vm_support::universe_vm();
     vm.run_compiled(&program).expect("forward authority fixture executes");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
@@ -411,7 +397,7 @@ let alternate = Vault()
             arguments: Vec::new(),
             type_arguments: Some(Vec::new()),
             surface,
-            source_site_contract: None,
+            source_site: None,
             external_contract: None,
             caller_environment: RuntimeTypeEnvironmentId::EMPTY,
             transform: None,
@@ -444,18 +430,31 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     let target = vm.heap.module(module).get(target_symbol).expect("target");
     let handler = vm.heap.module(module).get(handler_symbol).expect("handler");
     let surface = telos_core::typing::reify::runtime_type_of_value(vm, target);
-    let int_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: vm.universe.classes.int_class });
-    let bool_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: vm.universe.classes.bool_class });
+    let int_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal {
+        class: vm.universe.classes.int_class,
+    });
+    let bool_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal {
+        class: vm.universe.classes.bool_class,
+    });
     let pack = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Pack(Box::new([
         RuntimeTupleElement { label: None, ty: int_type },
-        RuntimeTupleElement { label: Some("debug".into()), ty: bool_type },
+        RuntimeTupleElement {
+            label: Some("debug".into()),
+            ty: bool_type,
+        },
     ])));
     let message = telos_semantic::caller_contract::message_declaration();
     let message_class = vm.data_registry.behavior_class_for_declaration(&message).expect("Message declaration");
-    let message_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: message_class });
+    let message_type = vm
+        .runtime_typing_context
+        .overlay
+        .type_ref(RuntimeOverlayTypeNode::Nominal { class: message_class });
     let selector_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
     let selector_class = vm.data_registry.behavior_class_for_declaration(&selector_decl).expect("Selector declaration");
-    let selector_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: selector_class });
+    let selector_type = vm
+        .runtime_typing_context
+        .overlay
+        .type_ref(RuntimeOverlayTypeNode::Nominal { class: selector_class });
     let message_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Applied {
         origin: message_type,
         arguments: Box::new([
@@ -479,7 +478,13 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         arguments: vec![Value::int(7), Value::bool(false)],
         type_arguments: Some(Vec::new()),
         surface,
-        source_site_contract: Some(contract),
+        source_site: Some(telos_core::chunk::ExecutableSendSite::Checked {
+            caller_contract: Arc::new(telos_core::chunk::CheckedCallSiteSpec {
+                message_construction: contract,
+                arguments: RuntimeTypeRecipe::Closed(pack),
+                result: RuntimeTypeRecipe::Closed(int_type),
+            }),
+        }),
         external_contract: None,
         caller_environment: RuntimeTypeEnvironmentId::EMPTY,
         transform: None,
@@ -490,9 +495,16 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     // TI-AUTH-06: a real VM-created Invocation does not expose its retained
     // target, selected-arm key, raw call state, or captured authority through
     // guessed ordinary selectors.
-    let invocation = vm
-        .capture_intercepted_call(request.clone())
-        .expect("VM-created Invocation");
+    let invocation = vm.capture_intercepted_call(request.clone()).expect("VM-created Invocation");
+    // A send without a row in a chunk whose rows are authoritative (a
+    // schema-10 artifact prototype) is never trusted as a proven site.
+    let mut unrecorded = request.clone();
+    unrecorded.source_site = Some(telos_core::chunk::ExecutableSendSite::Unrecorded);
+    let error = vm.capture_intercepted_call(unrecorded).expect_err("an unrecorded site fails closed");
+    assert!(
+        format!("{error:?}").contains("interception send site has no recorded boundary row"),
+        "{error:?}"
+    );
     for name in [
         "target",
         "interceptor",
@@ -505,33 +517,25 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         "rawTarget",
     ] {
         let guessed = vm.get_or_intern(name);
-        assert!(
-            vm.send_dynamic(invocation, guessed, &[]).is_err(),
-            "Invocation unexpectedly exposed #{name}"
-        );
+        assert!(vm.send_dynamic(invocation, guessed, &[]).is_err(), "Invocation unexpectedly exposed #{name}");
     }
 
     // TI-AUTH-05: reflecting the exact runtime type of an Invocation must
     // fail closed while runtime CallKey has no canonical public descriptor.
     // Descriptive reflection may later gain a CallKeyDescriptor, but this test
     // must then be replaced by a no-capability-strengthening inverse check.
-    let invocation_type =
-        telos_core::typing::reify::runtime_type_of_value(vm, invocation);
+    let invocation_type = telos_core::typing::reify::runtime_type_of_value(vm, invocation);
     match reify_runtime_type(vm, invocation_type) {
         Err(MaterializeError::UnsupportedRuntimeType(message)) => assert!(
             message.contains("runtime call keys have no canonical TypeDescriptor case"),
             "unexpected CallKey reflection rejection: {message}"
         ),
-        other => panic!(
-            "Invocation type reflection unexpectedly materialized CallKey authority: {other:?}"
-        ),
+        other => panic!("Invocation type reflection unexpectedly materialized CallKey authority: {other:?}"),
     }
 
     // TI-AUTH-08: identity/GC observation may keep a capability alive, but it
     // must not expose the retained target, selected Arm, or authority state.
-    let proceed = vm
-        .capture_proceed(invocation)
-        .expect("VM-created Proceed");
+    let proceed = vm.capture_proceed(invocation).expect("VM-created Proceed");
 
     // TI-AUTH-01/02: ordinary class-side construction cannot mint either
     // native-representation capability. Primary construction is ordinary
@@ -540,10 +544,7 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     let call0 = vm.get_or_intern("call()");
     for capability in [invocation, proceed] {
         let class = capability.class(&vm);
-        assert!(
-            vm.heap.class(class).native_repr,
-            "interception capability class must reject generic allocation"
-        );
+        assert!(vm.heap.class(class).native_repr, "interception capability class must reject generic allocation");
         assert!(
             vm.send_dynamic(Value::obj(class), call0, &[]).is_err(),
             "generic class construction unexpectedly minted interception capability"
@@ -581,12 +582,18 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     };
     let compute = vm.get_or_intern("compute(_,debug)");
     assert_eq!(
-        vm.send_dynamic(proxied, compute, &[Value::int(7), Value::bool(false)]).expect("Invocation handler executes").as_int(),
+        vm.send_dynamic(proxied, compute, &[Value::int(7), Value::bool(false)])
+            .expect("Invocation handler executes")
+            .as_int(),
         Some(8)
     );
     for name in ["argumentsMatch", "argumentsReject", "resultMatch", "resultReject"] {
         let selector = vm.get_or_intern(name);
-        assert_eq!(vm.send_dynamic(handler, selector, &[]).expect("membership observation").as_bool(), Some(true), "{name}");
+        assert_eq!(
+            vm.send_dynamic(handler, selector, &[]).expect("membership observation").as_bool(),
+            Some(true),
+            "{name}"
+        );
     }
 }
 
@@ -636,17 +643,11 @@ let untouched = file.read() == 7
     assert_eq!(flag(&mut vm, "untouched"), Some(true), "target must be untouched");
 }
 
-
 /// Compiles `source` as the entry module of a one-package project. The
 /// returned directory holds the project and must outlive execution.
 fn compile_capability_project(name: &str, source: &str) -> (tempfile::TempDir, Result<telos_core::modules::compile::CompiledProgram, String>) {
     let scratch = tempfile::tempdir().expect("temporary project");
-    let project = crate::modules_package_chain_support::package(
-        scratch.path(),
-        name,
-        &[],
-        &[(".telos", "expose .main\n"), ("main.telos", source)],
-    );
+    let project = crate::modules_package_chain_support::package(scratch.path(), name, &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).map_err(|error| format!("{error:?}"));
     (scratch, program)
 }
@@ -663,7 +664,7 @@ fn capability_attenuate_rejects_dynamic_target() {
         let source = format!(
             r#"
 from universe.proxy import Capability, Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 protocol Reader {{
   read() -> Int
@@ -677,7 +678,7 @@ class Gate {{
 }}
 impl<S> Intercept<S> for Gate {{
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {{
     inv.proceed()
   }}
@@ -689,7 +690,9 @@ class Confiner {{
 }}
 "#
         );
-        let error = compile_capability_project("capabilitydynamic", &source).1.expect_err("Dynamic proxy target must not compile");
+        let error = compile_capability_project("capabilitydynamic", &source)
+            .1
+            .expect_err("Dynamic proxy target must not compile");
         assert!(error.contains("type.proxy.target_dynamic"), "{creation}: {error}");
     }
 }
@@ -742,7 +745,9 @@ class Facets {
   }
 }
 "#;
-    let error = compile_capability_project("capabilitywrapper", source).1.expect_err("generic attenuation wrapper must not compile");
+    let error = compile_capability_project("capabilitywrapper", source)
+        .1
+        .expect_err("generic attenuation wrapper must not compile");
     assert!(error.contains("type.proxy.attenuation_surface_not_ground"), "{error}");
     assert!(error.contains("a generic wrapper cannot forward `P`"), "{error}");
 }
@@ -773,7 +778,7 @@ fn run_project_ints(name: &str, source: &str, bindings: &[&str]) -> Vec<Option<i
 fn proxy_of_mediates_final_target_entries() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -788,7 +793,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.note()
     inv.proceed()
@@ -808,7 +813,7 @@ let calls = gate.calls
 fn proxy_of_shape_follows_static_surface() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 protocol Reader {
   read() -> Int; ...
@@ -827,7 +832,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.note()
     inv.proceed()
@@ -860,7 +865,7 @@ let missed = if wrote { 1 } else { 0 }
 fn proxy_of_keeps_reserved_root_selectors_local() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -875,7 +880,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.note()
     inv.proceed()
@@ -887,7 +892,10 @@ let computed = proxy.compute(1)
 let local = if proxy.toString != "secret-target" { 1 } else { 0 }
 let calls = gate.calls
 "#;
-    assert_eq!(run_project_ints("proxyreserved", source, &["computed", "local", "calls"]), vec![Some(2), Some(1), Some(1)]);
+    assert_eq!(
+        run_project_ints("proxyreserved", source, &["computed", "local", "calls"]),
+        vec![Some(2), Some(1), Some(1)]
+    );
 }
 
 /// Builder/`Dual<+T>` typed-interception fixture (TI-N1 shape): three
@@ -895,7 +903,7 @@ let calls = gate.calls
 /// handler whose result expression is substituted per test.
 const DUAL_BUILDER_PRELUDE: &str = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercepted, Invocation, Rekey, TransformSend
+from universe.callable.dispatch import Call, CallSite, Intercepted, Invocation, Rekey, TransformSend
 
 base class Node {}
 class Expr is Node {}
@@ -943,7 +951,7 @@ class Doubler {
 
 impl<S> TransformSend<S, S::Surface::MapResults<Dual>> for Doubler {
   transformSend<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Rekey<Arm, S::Surface::MapResults<Dual>>::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>, Rekey<Arm, S::Surface::MapResults<Dual>> |= Call<S::Surface::MapResults<Dual>>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>, Rekey<Arm, S::Surface::MapResults<Dual>> |= Call<S::Surface::MapResults<Dual>>
   {
     self.note()
     let result = inv.proceed()
@@ -978,7 +986,11 @@ fn dual_builder_source(handler_result: &str) -> String {
 #[test]
 fn transforming_proxy_rekeys_selected_arm_result() {
     assert_eq!(
-        run_project_ints("dualbuilder", &dual_builder_source("Dual(result, result)"), &["exprPair", "stmtPair", "selectedArm", "calls"]),
+        run_project_ints(
+            "dualbuilder",
+            &dual_builder_source("Dual(result, result)"),
+            &["exprPair", "stmtPair", "selectedArm", "calls"]
+        ),
         vec![Some(1), Some(0), Some(2), Some(1)],
         "Expr arm selected, one transformer call, value is the Expr arm's Rekey result"
     );
@@ -991,10 +1003,7 @@ fn transforming_proxy_rekeys_selected_arm_result() {
 /// return boundary.
 #[test]
 fn transforming_proxy_rejects_site_only_mixed_result() {
-    let (_scratch, program) = compile_capability_project(
-        "dualsiteonly",
-        &dual_builder_source("Dual<BuildResult>(ExprResult(), StmtResult())"),
-    );
+    let (_scratch, program) = compile_capability_project("dualsiteonly", &dual_builder_source("Dual<BuildResult>(ExprResult(), StmtResult())"));
     let program = program.expect("TI-M01 mutant passes static checking; the runtime Rekey gate must reject it");
     let mut vm = vm_support::universe_vm();
     vm.trace_format_json = true;
@@ -1044,7 +1053,11 @@ fn scratch_probe_driver() {
         panic!("RUN ERROR: {error:?}");
     }
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
-    for name in std::env::var("TELOS_PROBE_BINDINGS").unwrap_or_default().split(',').filter(|name| !name.is_empty()) {
+    for name in std::env::var("TELOS_PROBE_BINDINGS")
+        .unwrap_or_default()
+        .split(',')
+        .filter(|name| !name.is_empty())
+    {
         let symbol = vm.get_or_intern(name);
         let value = vm.heap.module(module).get(symbol);
         eprintln!("BINDING {name} = {:?}", value.map(|value| (value.as_int(), value.as_bool())));
@@ -1058,11 +1071,14 @@ fn scratch_probe_driver() {
 /// admitted when the delivered value fits, and rejected only after the
 /// handler ran when it does not.
 #[test]
-#[ignore = "INT-CHECKED-SITE-RESULT gap: a Dynamic send reaches the proxy stub without its caller contract, so the VM classifies it Proven and never runs the boundary check (trace: site_mode proven, check none)"]
 fn checked_site_defers_the_result_check_to_the_outer_boundary() {
+    // The rejection is a structured `TypeError`, which is data rather than an
+    // `Error` subclass, so it is observed with `on(TypeError)` instead of
+    // `attempt()`.
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+from universe.diagnostic.type_error import TypeError
 
 class Target {
   init Self() {}
@@ -1076,7 +1092,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.note()
     inv.proceed()
@@ -1089,15 +1105,23 @@ let proxy = Proxy(of: Target(), via: gate)
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let leaked = Opaque.pass(proxy)
 let narrow: Int = leaked.pick(true)
-let rejected = (|| { let bad: Int = leaked.pick(false); bad }).attempt().isErr
+let error = (|| { let bad: Int = leaked.pick(false); bad }).on(TypeError) |e| { e }
 let calls = gate.calls
-let refused = if rejected { 1 } else { 0 }
 "#;
+    let (_scratch, program) = compile_capability_project("checkedsite", source);
+    let program = program.expect("project compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("project executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&vm, module, "narrow").as_int(), Some(1), "a fitting delivered value is admitted");
     assert_eq!(
-        run_project_ints("checkedsite", source, &["narrow", "refused", "calls"]),
-        vec![Some(1), Some(1), Some(2)],
-        "a checked site must reach the handler and reject only a final value outside the caller result"
+        module_binding(&vm, module, "calls").as_int(),
+        Some(2),
+        "a checked site must reach the handler before the outer boundary rejects"
     );
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "pick(_)", "Int", "String");
 }
 
 /// PROXY-ONE-SURFACE and INT-PROVEN-SITE-RESULT: a statically bound send on a
@@ -1108,7 +1132,7 @@ let refused = if rejected { 1 } else { 0 }
 fn proven_site_selects_the_source_arm_in_the_surface_route() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 base class Shape {
   init Self() {}
@@ -1126,7 +1150,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     let text: Any = "text"
     let armWide = text is Arm::Result
@@ -1160,7 +1184,7 @@ let wide = gate.wide
 fn escaped_continuation_runs_fresh_target_sends_after_the_handler_returned() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 class Target {
   mut _hits: Int
@@ -1186,7 +1210,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.keep(inv.continuation, inv.arguments)
     inv.proceed()
@@ -1227,7 +1251,7 @@ let hits = target.hits
 fn nested_proxy_interception_records_the_outer_proceed_token_as_parent() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 protocol Twice {
   twice(_ n: Int) -> Int; ...
@@ -1241,7 +1265,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     inv.proceed()
   }
@@ -1274,8 +1298,14 @@ let value = outer.twice(5)
     assert_eq!(selects.len(), 2, "one Proceed activation per interception: {events:#?}");
     let (outer_enter, inner_enter) = (enters[0], enters[1]);
     assert_ne!(outer_enter["invocation_id"], inner_enter["invocation_id"]);
-    assert!(outer_enter.get("parent_continuation_token").is_none(), "the outer send has no active continuation");
-    let outer_select = selects.iter().find(|event| event["invocation_id"] == outer_enter["invocation_id"]).expect("outer proceed");
+    assert!(
+        outer_enter.get("parent_continuation_token").is_none(),
+        "the outer send has no active continuation"
+    );
+    let outer_select = selects
+        .iter()
+        .find(|event| event["invocation_id"] == outer_enter["invocation_id"])
+        .expect("outer proceed");
     assert_eq!(
         inner_enter["parent_continuation_token"], outer_select["continuation_token"],
         "the inner capture's parent is the outer Proceed activation"
@@ -1290,7 +1320,7 @@ let value = outer.twice(5)
 fn subclass_intercept_override_is_observed_live() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -1310,7 +1340,7 @@ base class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.noteBase()
     inv.proceed()
@@ -1321,7 +1351,7 @@ class Loud is Gate {
 }
 impl<S> Intercept<S> for Loud {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.noteLoud()
     inv.proceed()
@@ -1347,14 +1377,15 @@ let loud = gate.loud
 
 const TRACE_PRELUDE: &str = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+from universe.diagnostic.type_error import TypeError
 
 class Gate {
   init Self() {}
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     inv.proceed()
   }
@@ -1414,7 +1445,7 @@ class Target {
 }
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let leaked = Opaque.pass(Proxy(of: Target(), via: Gate()))
-let rejected = (|| { let bad: Int = leaked.pick(false); bad }).attempt().isErr
+let rejected = (|| { let bad: Int = leaked.pick(false); bad }).on(TypeError) |e| { e }
 "#,
     ),
 ];
@@ -1441,4 +1472,332 @@ fn emit_production_interception_traces() {
         let source_path = out.join(format!("{name}.telos"));
         std::fs::write(source_path, source).expect("fixture source written");
     }
+}
+
+fn module_binding(vm: &telos_core::vm::VM, module: telos_core::heap::ObjRef, name: &str) -> telos_core::value::Value {
+    let symbol = vm.interner.find(name).unwrap_or_else(|| panic!("missing symbol `{name}`"));
+    vm.heap.module(module).get(symbol).unwrap_or_else(|| panic!("missing module binding `{name}`"))
+}
+
+fn assert_result_type_error(
+    vm: &telos_core::vm::VM,
+    value: telos_core::value::Value,
+    expected_selector: &str,
+    expected_type_name: &str,
+    actual_type_name: &str,
+) {
+    let telos_core::heap::Object::Data(data) = vm.heap.get(value.as_obj().expect("structured TypeError object")) else {
+        panic!("expected a TypeError data value, got {value:?}");
+    };
+    assert_eq!(
+        vm.data_registry
+            .descriptor(data.descriptor)
+            .expect("registered descriptor")
+            .semantic_owner
+            .name
+            .as_ref(),
+        "TypeError"
+    );
+    let expected = vm.get_data_component(value, 0).expect("expected type descriptor");
+    let telos_core::heap::Object::Class(expected_class) = vm.heap.get(expected.as_obj().expect("expected nominal type")) else {
+        panic!("expected a class descriptor for expected type, got {expected:?}");
+    };
+    assert_eq!(expected_class.name, expected_type_name);
+    let actual = vm.get_data_component(value, 1).expect("actual type descriptor");
+    let telos_core::heap::Object::Class(actual_class) = vm.heap.get(actual.as_obj().expect("actual nominal type")) else {
+        panic!("expected a class descriptor for actual type, got {actual:?}");
+    };
+    assert_eq!(actual_class.name, actual_type_name);
+    let site = vm.get_data_component(value, 2).expect("type check site");
+    let variant = vm.runtime_variant_of(site).expect("site variant");
+    let descriptor = vm.adt_registry.variant_descriptor(variant).expect("registered site variant");
+    assert_eq!(descriptor.semantic_id.owner.name.as_ref(), "TypeCheckSite");
+    assert_eq!(descriptor.semantic_id.family().unwrap().base_name.as_ref(), "Result");
+    let selector = vm.case_payload_at(site, 0).expect("site selector");
+    let selector = vm.decode_selector_value(selector).expect("expected a selector");
+    assert_eq!(selector.to_string(), expected_selector);
+}
+
+#[test]
+fn plain_dynamic_source_send_checks_result_boundary() {
+    let source = r#"
+from universe.diagnostic.type_error import TypeError
+
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let leaked = Opaque.pass(Target())
+let good: Int = leaked.pick(true)
+let error = (|| { let bad: Int = leaked.pick(false); bad }).on(TypeError) |e| { e }
+"#;
+    let (_scratch, program) = compile_capability_project("plaindynamicsource", source);
+    let program = program.expect("plain Dynamic fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("plain Dynamic fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let good = module_binding(&vm, module, "good");
+    assert_eq!(good.as_int(), Some(1));
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "pick(_)", "Int", "String");
+}
+
+#[test]
+fn plain_dynamic_warm_inline_cache_preserves_result_check() {
+    let source = r#"
+from universe.diagnostic.type_error import TypeError
+
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+class Caller {
+  Self.callSite(_ target: Dynamic, _ flag: Bool) -> Int {
+    target.pick(flag)
+  }
+}
+
+let leaked = Opaque.pass(Target())
+let cold: Int = Caller.callSite(leaked, true)
+let warmOk: Int = Caller.callSite(leaked, true)
+let error = (|| { Caller.callSite(leaked, false) }).on(TypeError) |e| { e }
+"#;
+    let (_scratch, program) = compile_capability_project("plaindynamicwarm", source);
+    let program = program.expect("warm Dynamic IC fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("warm Dynamic IC fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&vm, module, "cold").as_int(), Some(1));
+    assert_eq!(module_binding(&vm, module, "warmOk").as_int(), Some(1));
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "pick(_)", "Int", "String");
+}
+
+#[test]
+fn plain_dynamic_native_send_checks_result_boundary() {
+    let source = r#"
+from universe.diagnostic.type_error import TypeError
+
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let text = Opaque.pass("hello")
+let good: Bool = text.startsWith("he")
+let error = (|| { let bad: Int = text.startsWith("he"); bad }).on(TypeError) |e| { e }
+"#;
+    let (_scratch, program) = compile_capability_project("plaindynamicnative", source);
+    let program = program.expect("native Dynamic fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("native Dynamic fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&vm, module, "good").as_bool(), Some(true));
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "startsWith(_)", "Int", "True");
+}
+
+#[test]
+fn plain_dynamic_non_local_return_checks_result_boundary() {
+    let source = r#"
+from universe.diagnostic.type_error import TypeError
+
+class Carrier {
+  init Self() {}
+  apply(_ block: () -> (Int | String)) -> Int | String { block.call() }
+  pickNonLocal(_ value: Dynamic) -> Int | String {
+    self.apply(|| { return value })
+  }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let leaked = Opaque.pass(Carrier())
+let good: Int = leaked.pickNonLocal(7)
+let error = (|| { let bad: Int = leaked.pickNonLocal("nope"); bad }).on(TypeError) |e| { e }
+"#;
+    let (_scratch, program) = compile_capability_project("plaindynamicnlr", source);
+    let program = program.expect("non-local return Dynamic fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("non-local return Dynamic fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&vm, module, "good").as_int(), Some(7));
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "pickNonLocal(_)", "Int", "String");
+}
+
+#[test]
+fn checked_dynamic_send_publishes_checked_boundary_with_caller_result_int() {
+    use telos_core::chunk::{ExecutableSendSite, SendBoundaryKind};
+    use telos_core::modules::semantic_lowering::CallEnvironmentSite;
+    use telos_semantic::caller_contract::CallBoundaryAnalysis;
+
+    let source = r#"
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let leaked = Opaque.pass(Target())
+let bad: Int = leaked.pick(false)
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(scratch.path(), "gatep2boundary", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let image = telos_core::modules::universe_artifact_store::configured_universe_artifact()
+        .map(|artifact| artifact.formal_image.clone())
+        .unwrap_or_else(|| {
+            telos_semantic::canonical_image::canonical_universe_formal_image()
+                .expect("canonical Universe formal image")
+                .clone()
+        });
+    telos_semantic::prelude::PreludeTypeMap::initialize_from_snapshot(image.snapshot());
+    let analyzed = telos_core::modules::compile::ProgramAnalyzer::analyze_entry_selection_with_image(EntrySelection::Project(project), image)
+        .expect("Gate P2 fixture analyzes");
+
+    let pick_start = source.find("leaked.pick(false)").expect("pick call span");
+    let pick_end = pick_start + "leaked.pick(false)".len();
+    let pick_range = telos_common::range::SourceRange::new(pick_start, pick_end);
+
+    let pass_start = source.find("Opaque.pass(Target())").expect("pass call span");
+    let pass_end = pass_start + "Opaque.pass(Target())".len();
+    let pass_range = telos_common::range::SourceRange::new(pass_start, pass_end);
+
+    let entry_id = analyzed.linked.entry.clone();
+    let mut found_pick = None;
+    let mut found_pass = None;
+    for (_, callable_analysis) in analyzed
+        .semantic
+        .executable_analyses()
+        .filter(|(callable, _)| *callable.owner.module() == entry_id)
+    {
+        for expr in callable_analysis.expressions.values() {
+            if expr.range == pick_range {
+                found_pick = Some(expr.call_boundary);
+            } else if expr.range == pass_range {
+                found_pass = Some(expr.call_boundary);
+            }
+        }
+    }
+
+    let Some(Some(CallBoundaryAnalysis::Checked(pick_contract))) = found_pick else {
+        panic!("expected Checked caller boundary for Dynamic send, got {found_pick:?}");
+    };
+    assert_eq!(
+        analyzed.semantic.store.format_type(pick_contract.result),
+        "Int",
+        "Dynamic send under `let bad: Int = ...` must record exact caller R = Int"
+    );
+    assert!(
+        matches!(found_pass, Some(Some(CallBoundaryAnalysis::Proven))),
+        "expected Proven boundary for static Opaque.pass(Target()), got {found_pass:?}"
+    );
+
+    let compiled = ProgramCompiler::compile_analyzed(&analyzed).expect("Gate P2 fixture lowers");
+    let send_sites = &compiled.modules.get(&compiled.entry).expect("entry module").lowering.send_sites;
+    assert_eq!(
+        send_sites.get(&CallEnvironmentSite::source_range(pick_range)).map(ExecutableSendSite::boundary),
+        Some(SendBoundaryKind::Checked)
+    );
+    assert_eq!(
+        send_sites.get(&CallEnvironmentSite::source_range(pass_range)).map(ExecutableSendSite::boundary),
+        Some(SendBoundaryKind::Proven)
+    );
+
+    // C10: `A` and `R` are split out of the caller Message once, at lowering.
+    // They name the second and third indices of the exact Message root.
+    let site = send_sites
+        .get(&CallEnvironmentSite::source_range(pick_range))
+        .and_then(ExecutableSendSite::checked_site)
+        .expect("checked caller contract");
+    let bundle = site.message_construction.exact_type.as_ref().expect("source-lowered exact Message bundle");
+    let root = bundle.runtime_roots.first().expect("Message root").form;
+    let telos_type_meta::type_node::TypeNode::Applied { arguments, .. } = &bundle.types[root.0 as usize].form else {
+        panic!("caller contract root is not an applied Message");
+    };
+    let index_node = |recipe: telos_core::typing::RuntimeTypeRecipe| {
+        let (telos_core::typing::RuntimeTypeRecipe::Closed(ty) | telos_core::typing::RuntimeTypeRecipe::Template(ty)) = recipe;
+        match ty {
+            telos_core::typing::RuntimeTypeRef::Base { pool, node } => {
+                assert_eq!(pool, telos_core::chunk::EXACT_BUNDLE_PLACEHOLDER_POOL, "split indices stay in the exact bundle");
+                node
+            }
+            other => panic!("split index is not an exact-bundle node: {other:?}"),
+        }
+    };
+    assert_eq!(
+        arguments.get(1),
+        Some(&telos_type_meta::type_node::StaticArgumentRef::Term(index_node(site.arguments))),
+        "`arguments` is the Message `A` index"
+    );
+    assert_eq!(
+        arguments.get(2),
+        Some(&telos_type_meta::type_node::StaticArgumentRef::Term(index_node(site.result))),
+        "`result` is the Message `R` index"
+    );
+    let telos_type_meta::type_node::TypeNode::Nominal { declaration } = &bundle.types[index_node(site.result).0 as usize].form else {
+        panic!("caller R is not nominal");
+    };
+    assert_eq!(declaration.path.last().map(|name| name.as_ref()), Some("Int"), "caller R = Int");
+}
+
+/// Matrix case 8 (DSP-DYNAMIC-GENERIC-INFER, DSP-RESULT-EXPECTS): a checked
+/// send whose caller result `R` is the enclosing method's type parameter is
+/// a template recipe, instantiated under the caller's reified frame.
+#[test]
+fn checked_generic_send_checks_the_instantiated_caller_result() {
+    let source = r#"
+from universe.diagnostic.type_error import TypeError
+
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+class Caller {
+  Self.expect<T>(_ target: Dynamic, _ flag: Bool, as witness: T) -> T { target.pick(flag) }
+}
+
+let leaked = Opaque.pass(Target())
+let good: Int = Caller.expect(leaked, true, as: 0)
+let error = (|| { Caller.expect(leaked, false, as: 0) }).on(TypeError) |e| { e }
+"#;
+    let (_scratch, program) = compile_capability_project("checkedgeneric", source);
+    let program = program.expect("checked generic fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("checked generic fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&vm, module, "good").as_int(), Some(1));
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "pick(_)", "Int", "String");
+}
+
+/// Matrix case 9: a checked send that reaches a rest-backed method reports
+/// the caller's exact selector in `TypeError(site: Result(...))`.
+#[test]
+fn checked_rest_backed_send_reports_the_exact_caller_selector() {
+    let source = r#"
+from universe.diagnostic.type_error import TypeError
+
+class Target {
+  init Self() {}
+  collect(***items: Int) -> Int | String { "many" }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let leaked = Opaque.pass(Target())
+let error = (|| { let bad: Int = leaked.collect(1, 2); bad }).on(TypeError) |e| { e }
+"#;
+    let (_scratch, program) = compile_capability_project("checkedrest", source);
+    let program = program.expect("rest-backed fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("rest-backed fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "collect(_,_)", "Int", "String");
 }

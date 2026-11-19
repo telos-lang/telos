@@ -47,7 +47,10 @@ pub struct CallerArgumentSlots {
 impl CallerArgumentSlots {
     /// Records one statically shaped argument.
     pub fn push(&mut self, label: Option<&str>, ty: Option<TypeId>) {
-        self.slots.push(CallerArgumentSlot { label: label.map(Box::from), ty });
+        self.slots.push(CallerArgumentSlot {
+            label: label.map(Box::from),
+            ty,
+        });
     }
 
     /// Records an argument whose slot identity is known only at runtime.
@@ -58,6 +61,25 @@ impl CallerArgumentSlots {
     /// Statically shaped slots, or `None` when the pack shape is dynamic.
     pub fn static_slots(&self) -> Option<&[CallerArgumentSlot]> {
         (!self.dynamic_shape).then_some(self.slots.as_slice())
+    }
+}
+
+/// Explicit static-versus-checked boundary classification for one send site.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum CallBoundaryAnalysis {
+    /// Every receiver path for this site is statically proven.
+    Proven,
+    /// Dynamic or unbound send site whose runtime dispatch and return boundary
+    /// must enforce `CallerSendContract`.
+    Checked(CallerSendContract),
+}
+
+impl CallBoundaryAnalysis {
+    pub fn checked(&self) -> Option<&CallerSendContract> {
+        match self {
+            Self::Proven => None,
+            Self::Checked(contract) => Some(contract),
+        }
     }
 }
 

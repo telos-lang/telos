@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_common::selector::Selector;
 use telos_modules::identity::ModuleId;
@@ -12,8 +14,6 @@ use telos_semantic::identity::{BodyId, CallableId, DeclarationId, ExpressionId, 
 use telos_semantic::termination::{TerminationBlockedReason, TerminationEvidence, TerminationKnowledge, analyze_callable_termination, check_cfg_acyclicity};
 use telos_semantic::types::evidence::{DynamicReason, EvidenceOrigin, TypeKnowledge};
 use telos_semantic::types::store::TypeStore;
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 
 const RANGE: SourceRange = SourceRange { start: 0, end: 0 };
 
@@ -100,7 +100,7 @@ fn test_interprocedural_effect_propagation() {
             binding_read_safety: None,
             binding_read: None,
             binding_write: None,
-            caller_contract: None,
+            call_boundary: None,
         },
     );
     let leaf = mock_callable(leaf_id.clone(), leaf_exprs, vec![]);

@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 use telos_ast::parser::parse;
 use telos_common::range::SourceRange;
 use telos_common::selector::Selector;
@@ -13,12 +15,9 @@ use telos_semantic::types::annotation::SimpleTypeResolver;
 use telos_semantic::types::evidence::{TypeKnowledge, UnknownReason};
 use telos_semantic::{
     CallableParameterId, FormalFactRef, FormalSemanticProjection, ModuleId, OccurrenceHint, OccurrenceIndex, OccurrenceKind, OccurrenceRole,
-    SemanticOccurrence, SemanticRevision,
-    SemanticTargetId, SnapshotId, SourceBindingKind, SourceCallableKind, SourceIndexContext, SourceNameResolution, SourceReceiverKind, SourceSemanticIndex,
-    TypeStoreId, WorkspaceId, build_source_scope_index,
+    SemanticOccurrence, SemanticRevision, SemanticTargetId, SnapshotId, SourceBindingKind, SourceCallableKind, SourceIndexContext, SourceNameResolution,
+    SourceReceiverKind, SourceSemanticIndex, TypeStoreId, WorkspaceId, build_source_scope_index,
 };
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 
 use telos_modules::identity::{ImportSiteId, ImportSiteLocalId, ModuleComponent, ModulePath, ResolvedProjectId};
 use telos_modules::resolver::{ImportPathIdentity, ImportResolutionProduct, ResolvedImportPrefix};
@@ -106,7 +105,7 @@ fn bodyless_intrinsic_type_and_generic_parameters_are_indexed() {
     let targets = resolve_type_parameter_source_targets(&module, &parsed.program, &SimpleTypeResolver::new());
     let binder_start = source.find("<T:").expect("generic binder") + 1;
     let binder_range: SourceRange = (binder_start..binder_start + 1).into();
-    let reference_start = source.find("T <:").expect("where-clause type parameter") ;
+    let reference_start = source.find("T <:").expect("where-clause type parameter");
     let reference_range: SourceRange = (reference_start..reference_start + 1).into();
 
     assert_eq!(targets.declarations.get(&binder_range).map(String::as_str), Some("T"));
@@ -137,10 +136,11 @@ fn bodyless_intrinsic_type_and_generic_parameters_are_indexed() {
         module_index.structure.declaration_sources.get(&declaration).map(|info| info.kind),
         Some(telos_semantic::source_index::SourceDeclarationKind::IntrinsicType)
     );
-    assert!(module_index.workspace_symbols().iter().any(|symbol| {
-        symbol.target == SemanticTargetId::Declaration(declaration.clone())
-            && symbol.kind == telos_semantic::EditorSymbolKind::TypeAlias
-    }));
+    assert!(
+        module_index.workspace_symbols().iter().any(|symbol| {
+            symbol.target == SemanticTargetId::Declaration(declaration.clone()) && symbol.kind == telos_semantic::EditorSymbolKind::TypeAlias
+        })
+    );
 }
 
 #[test]
@@ -233,8 +233,7 @@ fn intrinsic_type_member_source_site_targets_canonical_owner_and_selector() {
     );
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let owner = DeclarationId::new(module.clone(), "Tuple".into());
-    let id =
-        telos_semantic::types::type_member::TypeMemberDeclarationId::new(owner, telos_semantic::types::type_member::TypeMemberSelector::named("Entries"));
+    let id = telos_semantic::types::type_member::TypeMemberDeclarationId::new(owner, telos_semantic::types::type_member::TypeMemberSelector::named("Entries"));
     let index = build_source_scope_index(module, &parsed.program, &SourceIndexContext::default());
     let source = index.type_member_sources.get(&id).expect("type member source record");
     assert!(matches!(
@@ -567,19 +566,13 @@ fn resolved_module_source_callables_publish_exact_formal_attachments() {
             source_index.incidents(),
         );
         let attachment = source_index.formal_attachment(callable).expect("canonical formal attachment");
-        let source_callable = module_index
-            .structure
-            .callable_sources
-            .get(callable)
-            .expect("source callable metadata");
+        let source_callable = module_index.structure.callable_sources.get(callable).expect("source callable metadata");
         assert_eq!(source_callable.id, *callable);
 
         let mut actual_local_names = analysis
             .bindings
             .iter()
-            .filter_map(|(binding, state)| {
-                (analysis.binding_origins.get(binding) == Some(&CallableBindingOrigin::BodyLocal)).then_some(state.name.as_str())
-            })
+            .filter_map(|(binding, state)| (analysis.binding_origins.get(binding) == Some(&CallableBindingOrigin::BodyLocal)).then_some(state.name.as_str()))
             .collect::<Vec<_>>();
         actual_local_names.sort_unstable();
         let mut expected_binding_names = expected_binding_names.to_vec();
@@ -611,13 +604,22 @@ fn resolved_module_source_callables_publish_exact_formal_attachments() {
 
         for state in analysis.bindings.values().filter(|state| state.parameter.is_some()) {
             let parameter = state.parameter.as_ref().expect("filtered source parameter");
-            assert_eq!(&parameter.callable, expected_parameter_callable, "declaration parameter owner for `{}`", state.name);
+            assert_eq!(
+                &parameter.callable, expected_parameter_callable,
+                "declaration parameter owner for `{}`",
+                state.name
+            );
             let site = attachment
                 .source_site_for_binding(state.binding)
                 .and_then(|site| source_index.source_site(site))
                 .unwrap_or_else(|| panic!("source parameter `{}` is not attached for {callable:?}", state.name));
             assert_eq!(site.range, state.range, "source parameter `{}` range", state.name);
-            assert_eq!(site.id.owner, SourceOwner::Callable(callable.clone()), "source parameter `{}` owner", state.name);
+            assert_eq!(
+                site.id.owner,
+                SourceOwner::Callable(callable.clone()),
+                "source parameter `{}` owner",
+                state.name
+            );
             let source_parameter = CallableParameterId::new(callable.clone(), parameter.index);
             assert!(
                 source_callable.parameter_sites.contains_key(&source_parameter),
@@ -626,7 +628,12 @@ fn resolved_module_source_callables_publish_exact_formal_attachments() {
             );
         }
         assert_eq!(
-            analysis.bindings.values().filter(|state| state.parameter.is_some()).map(|state| state.name.as_str()).collect::<Vec<_>>(),
+            analysis
+                .bindings
+                .values()
+                .filter(|state| state.parameter.is_some())
+                .map(|state| state.name.as_str())
+                .collect::<Vec<_>>(),
             ["value"],
             "source parameter inventory for {callable:?}"
         );
@@ -695,13 +702,11 @@ fn lexical_scope_preserves_source_order_and_nested_shadowing() {
 #[test]
 fn implicit_self_getter_target_projects_to_bare_read_without_overriding_parameter() {
     let module = ModuleId::universe_root();
-    let source: Arc<str> = Arc::from(
-        "class Probe {\n  value -> Int { 7 }\n  read -> Int { value }\n  shadow(_ value: Int) -> Int { value }\n}\n",
-    );
+    let source: Arc<str> = Arc::from("class Probe {\n  value -> Int { 7 }\n  read -> Int { value }\n  shadow(_ value: Int) -> Int { value }\n}\n");
     let parsed = parse(&source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
-    let result = telos_semantic::analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program))
-        .expect("implicit getter fixture should analyze");
+    let result =
+        telos_semantic::analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("implicit getter fixture should analyze");
 
     let owner = DeclarationId::new(module.clone(), "Probe".into());
     let value_getter = CallableId::new(owner.clone(), Selector::getter("value").unwrap(), DispatchSide::Instance);
@@ -931,11 +936,7 @@ fn plain_initializer_generic_parameters_have_source_targets() {
 
 #[test]
 fn product_expansion_parameters_and_record_remainders_have_source_targets() {
-    let source = concat!(
-        "type Envelope<**Fs> = Record<**Fs>\n",
-        "let { name, **rest } = source\n",
-        "rest\n",
-    );
+    let source = concat!("type Envelope<**Fs> = Record<**Fs>\n", "let { name, **rest } = source\n", "rest\n",);
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let module = ModuleId::universe_root();
@@ -1428,7 +1429,7 @@ fn formal_products_attach_by_callable_and_checker_ids() {
                 binding_read_safety: None,
                 binding_read: Some(binding_id),
                 binding_write: None,
-                caller_contract: None,
+                call_boundary: None,
             },
         )])
         .into(),
@@ -1580,7 +1581,7 @@ fn module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner
                     binding_read_safety: None,
                     binding_read: Some(binding),
                     binding_write: None,
-                    caller_contract: None,
+                    call_boundary: None,
                 },
             )
         })
@@ -1816,8 +1817,9 @@ fn source_index_keeps_same_named_impl_callables_distinct_by_target() {
 #[test]
 fn callable_binding_origins_preserve_shared_module_values_and_local_shadowing() {
     let module = ModuleId::universe_root();
-    let source: Arc<str> =
-        Arc::from("let shared = 1\nclass Reader { Self.first() -> Int { shared } Self.second() -> Int { shared } Self.shadow() -> Int { let shared = 2; shared } }\n");
+    let source: Arc<str> = Arc::from(
+        "let shared = 1\nclass Reader { Self.first() -> Int { shared } Self.second() -> Int { shared } Self.shadow() -> Int { let shared = 2; shared } }\n",
+    );
     let parsed = parse(&source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let result = telos_semantic::analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("module fixture should analyze");

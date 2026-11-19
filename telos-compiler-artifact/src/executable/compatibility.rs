@@ -3,10 +3,8 @@
 use crate::executable::constant::{MethodSignatureV1, StableClassRefV1};
 use crate::executable::{
     EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7,
-    EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, NATIVE_RUNTIME_ABI_V1,
-    PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6,
-    PORTABLE_BYTECODE_ABI_V7,
-    VM_OPERAND_FRAME_ABI_V1,
+    EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3,
+    PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6, PORTABLE_BYTECODE_ABI_V7, VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire, record, tagged};
 use crate::{ArtifactError, BinaryWriter, ValidationLimits};
@@ -144,7 +142,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, EXECUTABLE_SCHEMA_V8, PORTABLE_BYTECODE_ABI_V6)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            EXECUTABLE_SCHEMA_V8,
+            PORTABLE_BYTECODE_ABI_V6,
+        )
     }
 
     /// Builds schema 9 compatibility with exact value type retention bytecode ABI 7.
@@ -153,7 +157,29 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, EXECUTABLE_SCHEMA_V9, PORTABLE_BYTECODE_ABI_V7)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            EXECUTABLE_SCHEMA_V9,
+            PORTABLE_BYTECODE_ABI_V7,
+        )
+    }
+
+    /// Builds schema 10 compatibility: explicit proven and checked send-site
+    /// rows over the unchanged portable bytecode ABI 7.
+    pub fn current_v10(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            EXECUTABLE_SCHEMA_V10,
+            PORTABLE_BYTECODE_ABI_V7,
+        )
     }
 
     fn current_for_schema(

@@ -39,6 +39,11 @@ pub fn trace_frame(frame: &CallFrame, push: &mut impl FnMut(ObjRef)) {
     if let Some(guard) = frame.foreign_receiver_guard {
         push(guard.layout_owner);
     }
+    if let Some(boundary) = frame.checked_return {
+        if let Some(module) = boundary.viewer_module {
+            push(module);
+        }
+    }
     match frame.context {
         CallContext::Instance { instance } => push(instance),
         CallContext::Class { class } => push(class),
@@ -107,8 +112,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 MethodKind::Closure(closure) => push(closure),
                 MethodKind::Primitive(_) => {}
                 MethodKind::ModuleProjection(projection) => match projection {
-                    crate::method::ModuleProjection::BindingGet(binding)
-                    | crate::method::ModuleProjection::BindingSet(binding) => push(binding.module),
+                    crate::method::ModuleProjection::BindingGet(binding) | crate::method::ModuleProjection::BindingSet(binding) => push(binding.module),
                     crate::method::ModuleProjection::StaticConstantGet(reference) => push(reference.module),
                     crate::method::ModuleProjection::ModuleGet(module) => push(module),
                     crate::method::ModuleProjection::ForwardMethod { target_method, receiver } => {

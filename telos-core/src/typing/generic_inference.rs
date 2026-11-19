@@ -107,7 +107,16 @@ impl<'a> RuntimeGenericAlgebra<'a> {
                 (record.parameters.to_vec(), record.constraints.to_vec())
             }
         };
-        Ok(Self { context, registry, heap, universe, signature, parameters, arm_binders: Vec::new(), constraints })
+        Ok(Self {
+            context,
+            registry,
+            heap,
+            universe,
+            signature,
+            parameters,
+            arm_binders: Vec::new(),
+            constraints,
+        })
     }
 
     /// Adds the binders of sibling route arms.
@@ -123,10 +132,11 @@ impl<'a> RuntimeGenericAlgebra<'a> {
     }
 
     fn binder_position(&self, parameter: &StableTypeParameterRef) -> Option<usize> {
-        self.parameters
-            .iter()
-            .position(|candidate| candidate == parameter)
-            .or_else(|| self.arm_binders.iter().find_map(|binder| binder.iter().position(|candidate| candidate == parameter)))
+        self.parameters.iter().position(|candidate| candidate == parameter).or_else(|| {
+            self.arm_binders
+                .iter()
+                .find_map(|binder| binder.iter().position(|candidate| candidate == parameter))
+        })
     }
 
     fn pool(&self) -> Option<MetadataPoolId> {
@@ -167,10 +177,9 @@ impl<'a> RuntimeGenericAlgebra<'a> {
         trait_application: &telos_type_meta::generic::StableTraitApplicationRef,
         arguments: &[RuntimeTypeRef],
     ) -> Option<bool> {
-        let intercepted = crate::typing::environment::is_dispatch_declaration(&trait_application.declaration, "Intercepted");
-        if !intercepted && !crate::typing::environment::is_dispatch_declaration(&trait_application.declaration, "Call") {
-            return None;
-        }
+        use crate::typing::environment::is_dispatch_declaration;
+        use crate::typing::overlay::RuntimeCallEvidenceKind;
+
         let RuntimeTypeRef::Overlay(id) = subject else {
             return None;
         };
@@ -179,11 +188,22 @@ impl<'a> RuntimeGenericAlgebra<'a> {
             // undecided rather than claimed false.
             return None;
         };
+        let kind_matches = if is_dispatch_declaration(&trait_application.declaration, "CallSite") {
+            true
+        } else if is_dispatch_declaration(&trait_application.declaration, "Call") {
+            key.kind == RuntimeCallEvidenceKind::ProvenCall
+        } else if is_dispatch_declaration(&trait_application.declaration, "ArmOf") {
+            matches!(key.kind, RuntimeCallEvidenceKind::DeclaredArm | RuntimeCallEvidenceKind::InterceptedArm)
+        } else if is_dispatch_declaration(&trait_application.declaration, "Intercepted") {
+            key.kind == RuntimeCallEvidenceKind::InterceptedArm
+        } else {
+            return None;
+        };
         let [surface] = trait_application.arguments.as_ref() else {
             return None;
         };
         let surface = self.substitute(RuntimeTypeRef::Base { pool, node: *surface }, arguments)?;
-        if intercepted && !key.intercepted {
+        if !kind_matches {
             return Some(false);
         }
         Some(self.same_type(key.surface, surface))
@@ -296,7 +316,10 @@ impl GenericAlgebra for RuntimeGenericAlgebra<'_> {
                 }
                 GenericConstraintRef::Conforms { subject, trait_application } => {
                     if self.base_parameter(RuntimeTypeRef::Base { pool, node: subject }).as_ref() == Some(&parameter) {
-                        bounds.push(GenericParameterBound::Trait(RuntimeTraitBound { pool, application: trait_application }));
+                        bounds.push(GenericParameterBound::Trait(RuntimeTraitBound {
+                            pool,
+                            application: trait_application,
+                        }));
                     }
                 }
                 GenericConstraintRef::Equivalent { .. } => {}
@@ -310,11 +333,15 @@ impl GenericAlgebra for RuntimeGenericAlgebra<'_> {
     }
 
     fn trait_contains_parameters(&mut self, trait_ref: &RuntimeTraitBound) -> bool {
-        trait_ref
-            .application
-            .arguments
-            .iter()
-            .any(|argument| self.mentions_parameter(RuntimeTypeRef::Base { pool: trait_ref.pool, node: *argument }, 0))
+        trait_ref.application.arguments.iter().any(|argument| {
+            self.mentions_parameter(
+                RuntimeTypeRef::Base {
+                    pool: trait_ref.pool,
+                    node: *argument,
+                },
+                0,
+            )
+        })
     }
 
     fn existential(&mut self, _trait_ref: &RuntimeTraitBound) -> Option<RuntimeTypeRef> {
@@ -341,12 +368,16 @@ impl GenericAlgebra for RuntimeGenericAlgebra<'_> {
         };
         Ok(match constraint {
             GenericConstraintRef::Subtype { lower, upper } => {
-                let lower = self.substitute(RuntimeTypeRef::Base { pool, node: lower }, arguments).ok_or_else(|| unsupported.clone())?;
+                let lower = self
+                    .substitute(RuntimeTypeRef::Base { pool, node: lower }, arguments)
+                    .ok_or_else(|| unsupported.clone())?;
                 let upper = self.substitute(RuntimeTypeRef::Base { pool, node: upper }, arguments).ok_or(unsupported)?;
                 self.subtype(lower, upper)
             }
             GenericConstraintRef::Equivalent { left, right } => {
-                let left = self.substitute(RuntimeTypeRef::Base { pool, node: left }, arguments).ok_or_else(|| unsupported.clone())?;
+                let left = self
+                    .substitute(RuntimeTypeRef::Base { pool, node: left }, arguments)
+                    .ok_or_else(|| unsupported.clone())?;
                 let right = self.substitute(RuntimeTypeRef::Base { pool, node: right }, arguments).ok_or(unsupported)?;
                 match (self.subtype(left, right), self.subtype(right, left)) {
                     (Some(true), Some(true)) => Some(true),
@@ -355,7 +386,9 @@ impl GenericAlgebra for RuntimeGenericAlgebra<'_> {
                 }
             }
             GenericConstraintRef::Conforms { subject, trait_application } => {
-                let subject = self.substitute(RuntimeTypeRef::Base { pool, node: subject }, arguments).ok_or_else(|| unsupported.clone())?;
+                let subject = self
+                    .substitute(RuntimeTypeRef::Base { pool, node: subject }, arguments)
+                    .ok_or_else(|| unsupported.clone())?;
                 self.call_key_conforms(pool, subject, &trait_application, arguments)
             }
         })

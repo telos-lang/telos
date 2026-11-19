@@ -30,7 +30,11 @@ pub const EXECUTABLE_SCHEMA_V6: u32 = 6;
 pub const EXECUTABLE_SCHEMA_V7: u32 = 7;
 /// Executable image schema 8 with reified membership targets and lexical viewers.
 pub const EXECUTABLE_SCHEMA_V8: u32 = 8;
+/// Executable image schema 9 with exact value-type retention and portable bytecode ABI 7.
 pub const EXECUTABLE_SCHEMA_V9: u32 = 9;
+/// Executable image schema 10. Prototype send-site rows carry explicit proven
+/// or checked boundary kinds instead of checked caller contracts only.
+pub const EXECUTABLE_SCHEMA_V10: u32 = 10;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

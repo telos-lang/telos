@@ -26,10 +26,10 @@
           "Bool"
         ],
         "generic": null,
-        "result": "Int | String",
+        "result": "Int",
         "selector": "pick(_)"
       },
-      "site_mode": "proven",
+      "site_mode": "checked",
       "source_arm": {
         "arguments": [
           "Bool"
@@ -46,8 +46,8 @@
       ],
       "continuation_token": {
         "fiber_seq": 1,
-        "frame_index": 5,
-        "generation": 3675,
+        "frame_index": 3,
+        "generation": 3677,
         "ordinal": 2
       },
       "invocation_id": "call1",
@@ -67,8 +67,8 @@
     {
       "continuation_token": {
         "fiber_seq": 1,
-        "frame_index": 5,
-        "generation": 3675,
+        "frame_index": 3,
+        "generation": 3677,
         "ordinal": 2
       },
       "invocation_id": "call1",
@@ -85,9 +85,9 @@
       "seq": 4
     },
     {
-      "check": "none",
+      "check": "site_result",
       "invocation_id": "call1",
-      "kind": "deliver",
+      "kind": "boundary_reject",
       "result_type": "String",
       "seq": 5
     }

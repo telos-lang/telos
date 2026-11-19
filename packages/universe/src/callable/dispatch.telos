@@ -70,8 +70,9 @@ export trait Applies<Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Typ
 /// A key is well-formed only when `S |= Applies<Sel, G, A>`.
 export intrinsic type CallKey<S, Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>>
 
-/// Compiler-derived contract carried by a valid call key for surface `S`.
-export trait Call<S> {
+/// Common projection interface for proven call keys (`Call`), checked
+/// boundary sites (`CallSite`), and instantiated arm evidence (`ArmOf`/`Intercepted`).
+export trait CallSite<S> {
   /// The exact selector in the call key.
   type Sel: Selector
 
@@ -84,14 +85,20 @@ export trait Call<S> {
   /// The argument pack accepted by the call, equal to `Pack`.
   type Arguments: CompletePack<Type>
 
-  /// The caller-visible result type.
+  /// The caller-visible or arm-declared result type.
   type Result
 }
+
+/// Compiler-derived contract carried by a statically proven call key for surface `S`.
+export trait Call<S> |= CallSite<S> {}
+
+/// Canonical instantiated declared-arm evidence on surface `S`.
+export trait ArmOf<S> |= CallSite<S> {}
 
 /// Compiler-derived refinement for a call key that may be delivered to a
 /// typed interception handler. Finality limits inheritance only and plays no
 /// part in mediation (FINAL-INHERITANCE-ONLY).
-export trait Intercepted<S> |= Call<S> {}
+export trait Intercepted<S> |= ArmOf<S> {}
 
 /// The corresponding call key against another surface, preserving selected-arm
 /// correspondence where a mapped surface defines it.
@@ -100,7 +107,7 @@ export intrinsic type Rekey<C, T>
 /// Non-transforming typed interception handler for surface `S`.
 export trait Intercept<S> {
   /// Handles every invocation whose site and selected arm satisfy the bounds.
-  intercept<Site |= Call<S>, Arm |= Intercepted<S>>(
+  intercept<Site |= CallSite<S>, Arm |= Intercepted<S>>(
     around invocation: Invocation<S, Site, Arm>
   ) -> Arm::Result
 }
@@ -108,7 +115,7 @@ export trait Intercept<S> {
 /// Typed interception handler that maps source surface `S` to surface `T`.
 export trait TransformSend<S, T> {
   /// Handles one selected source arm and returns its corresponding result on `T`.
-  transformSend<Site |= Call<S>, Arm |= Intercepted<S>>(
+  transformSend<Site |= CallSite<S>, Arm |= Intercepted<S>>(
     around invocation: Invocation<S, Site, Arm>
   ) -> Rekey<Arm, T>::Result
     where Rekey<Arm, T> |= Call<T>
@@ -118,7 +125,7 @@ export trait TransformSend<S, T> {
 /// this value or choose its type indices.
 export primitive class Invocation<
   S,
-  Site |= Call<S>,
+  Site |= CallSite<S>,
   Arm |= Intercepted<S>
 > is Object {
   /// Checked view of the already-evaluated arguments at the selected arm's pack.

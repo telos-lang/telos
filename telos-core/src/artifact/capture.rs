@@ -330,9 +330,9 @@ impl ExecutableImageCapture {
             let signature = descriptor.runtime_signature(vm);
             let signature = crate::artifact::project::project_method_signature(&signature, &vm.interner);
             let owner = telos_compiler_artifact::executable::constant::StableClassRefV1 {
-                declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(
-                    &telos_semantic::identity::module_behavior_declaration(module_id),
-                ),
+                declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::identity::module_behavior_declaration(
+                    module_id,
+                )),
                 side: telos_type_meta::identity::StableDispatchSide::Instance,
             };
             let abi = match descriptor.entry {
@@ -771,7 +771,7 @@ impl ExecutableImageCapture {
             source,
             semantics,
             spans: Vec::new(),
-            send_site_contracts: Vec::new(),
+            send_sites: Vec::new(),
         });
         self.prototype_by_closure.insert(closure_ref, prototype_id);
 
@@ -784,7 +784,7 @@ impl ExecutableImageCapture {
             &self.semantic_snapshot,
             &callable.chunk.executable_semantics,
             &constants,
-            &callable.chunk.send_site_contracts,
+            &callable.chunk.send_sites,
         )
         .map_err(|error| ExecutableCaptureError::UnsupportedSemanticProduct {
             module: stable_module.clone(),
@@ -797,7 +797,7 @@ impl ExecutableImageCapture {
             constants,
             source,
             semantics,
-            send_site_contracts: projected_semantics.send_site_contracts,
+            send_sites: projected_semantics.send_sites,
         };
         let mut projected = crate::artifact::project::project_callable_prototype(&callable, &vm.interner, owner, relocations)
             .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
@@ -1061,21 +1061,25 @@ impl ExecutableImageCapture {
             }
             MethodKind::Primitive(_) => {
                 let anchor = if let Some(key) = method.native_key {
-                    self.native_anchor_by_key.get(&key).copied().ok_or_else(|| ExecutableCaptureError::MissingNativeAnchor {
-                        module: to_stable_module(module),
-                        owner: Box::new(owner.clone()),
-                        index: u32::try_from(index).unwrap_or(u32::MAX),
-                        binding_key: crate::native::primitive_binding_key(key),
-                    })?
+                    self.native_anchor_by_key
+                        .get(&key)
+                        .copied()
+                        .ok_or_else(|| ExecutableCaptureError::MissingNativeAnchor {
+                            module: to_stable_module(module),
+                            owner: Box::new(owner.clone()),
+                            index: u32::try_from(index).unwrap_or(u32::MAX),
+                            binding_key: crate::native::primitive_binding_key(key),
+                        })?
                 } else if let Some(key) = method.module_function_key {
-                    self.module_function_anchor_by_key.get(&key).copied().ok_or_else(|| {
-                        ExecutableCaptureError::MissingNativeAnchor {
+                    self.module_function_anchor_by_key
+                        .get(&key)
+                        .copied()
+                        .ok_or_else(|| ExecutableCaptureError::MissingNativeAnchor {
                             module: to_stable_module(module),
                             owner: Box::new(owner.clone()),
                             index: u32::try_from(index).unwrap_or(u32::MAX),
                             binding_key: crate::native::registry::module_function_binding_key(key),
-                        }
-                    })?
+                        })?
                 } else {
                     return Err(self.unsupported(module, owner, index, "native method without stable primitive key"));
                 };
@@ -1091,9 +1095,8 @@ impl ExecutableImageCapture {
                 return Err(self.unsupported(module, owner, index, "runtime proxy stub"));
             }
         };
-        let is_non_module_behavior = |class: &crate::heap::ClassId| {
-            !vm.module_registry.iter().any(|(_, r)| vm.heap.module(r.object).behavior_class == Some(*class))
-        };
+        let is_non_module_behavior =
+            |class: &crate::heap::ClassId| !vm.module_registry.iter().any(|(_, r)| vm.heap.module(r.object).behavior_class == Some(*class));
         let holder = method
             .holder
             .filter(is_non_module_behavior)
@@ -1319,11 +1322,13 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v9() {
+        self.image.compatibility = if self.image.requires_executable_schema_v10() {
+            ExecutableCompatibilityV1::current_v10(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v9() {
             ExecutableCompatibilityV1::current_v9(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v8() {
             ExecutableCompatibilityV1::current_v8(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
-        } else if self.image.requires_executable_schema_v6() || self.image.prototypes.iter().any(|prototype| !prototype.send_site_contracts.is_empty()) {
+        } else if self.image.requires_executable_schema_v6() || self.image.prototypes.iter().any(|prototype| !prototype.send_sites.is_empty()) {
             ExecutableCompatibilityV1::current_v7(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else {
             ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
@@ -1395,7 +1400,12 @@ fn runtime_class_policy_owner(
     // The exact owner of a metaclass is the instance class whose `.class` is it.
     // Prefer that over name or declaration lookup so both rows of a pair share
     // one policy owner (sealed/base/abstract) even for primordial Universe classes.
-    if let Some(owner) = vm.classes.values().copied().find(|candidate| *candidate != class && vm.heap.class(*candidate).class == class) {
+    if let Some(owner) = vm
+        .classes
+        .values()
+        .copied()
+        .find(|candidate| *candidate != class && vm.heap.class(*candidate).class == class)
+    {
         return owner;
     }
     if let Some(instance) = vm.typing_registry.resolve_nominal(&reference.declaration) {
@@ -1409,9 +1419,7 @@ fn runtime_class_policy_owner(
     };
     vm.classes
         .iter()
-        .find_map(|(key, candidate)| {
-            (key.module == metaclass_key.module && vm.interner.lookup(key.name) == instance_name).then_some(*candidate)
-        })
+        .find_map(|(key, candidate)| (key.module == metaclass_key.module && vm.interner.lookup(key.name) == instance_name).then_some(*candidate))
         .unwrap_or(class)
 }
 
