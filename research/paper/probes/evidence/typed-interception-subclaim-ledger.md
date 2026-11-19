@@ -1,6 +1,6 @@
 # Typed-interception conjunctive subclaim ledger
 
-**Status:** live evidence index. Parent promotion is governed by [../EVIDENCE-CONTRACT.md](../EVIDENCE-CONTRACT.md).
+**Status:** human-readable projection of `typed-interception-subclaim-status.json`. Parent promotion is governed by [../EVIDENCE-CONTRACT.md](../EVIDENCE-CONTRACT.md); the JSON record is canonical for automated promotion checks.
 
 This ledger decomposes the production-facing parent claims whose previous rows bundled several independent semantic obligations. A checked theorem or model result does not automatically promote the corresponding production child.
 
@@ -15,7 +15,7 @@ This ledger decomposes the production-facing parent claims whose previous rows b
 | TI-P1e | Site arguments retain caller pack while Arm arguments retain selected declared pack; they may differ | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded broad-Site/narrow-Arm cases | checked caller-pack transport remains blocked by TI-P5C |
 | TI-P1f | at proven sites, selected Arm result refines Site result | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded proven traces | none for the traced plain subset |
 
-**Parent TI-P1:** remains narrower than a full implementation claim until TI-P1a, TI-P1c and structural TI-P1d close.
+**Parent TI-P1:** **INCONCLUSIVE**. The checked implementation evidence is a subset only; full promotion remains forbidden until TI-P1a, TI-P1c and structural TI-P1d close.
 
 ## TI-P2 — transformed mediation
 
