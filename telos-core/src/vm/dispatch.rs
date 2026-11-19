@@ -2437,7 +2437,12 @@ impl VM {
         };
         self.ensure_method_semantics(method)?;
         let selected_selector = self.resolve_symbol(self.heap.method(method).signature.selector);
-        if selected_selector != recipe.callable.selector.as_ref() {
+        // A rest declaration legitimately serves a fixed-arity call site: its
+        // declared selector (`f(_,_,***)`) differs from the caller's (`f(_,_)`).
+        // Dispatch already proved admission, so only exact declarations need
+        // selector identity.
+        let selected_is_rest = self.heap.method(method).signature.rest.is_some();
+        if !selected_is_rest && selected_selector != recipe.callable.selector.as_ref() {
             return Err(RuntimeError::Internal(format!(
                 "specialized call selected `{selected_selector}` for `{}`",
                 recipe.callable.selector

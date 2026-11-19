@@ -166,6 +166,12 @@ fn adt_case_eq(vm: &mut VM, lhs: Value, rhs: Value) -> crate::error::VmDriveResu
 }
 
 fn data_eq(vm: &mut VM, lhs: Value, rhs: Value) -> crate::error::VmDriveResult<Option<bool>> {
+    // `Some(a) == Some(b)` must agree with `a == b`: compare the payloads
+    // through a semantic `==` send, not the low-level `value_eq` shortcut.
+    if lhs.is_some() && rhs.is_some() && lhs.option_depth() == rhs.option_depth() {
+        let (a, b) = (lhs.without_some_wrappers(), rhs.without_some_wrappers());
+        return Ok(Some(crate::primitive::send_eq(vm, a, b)?));
+    }
     if let Some(eq) = adt_case_eq(vm, lhs, rhs)? {
         return Ok(Some(eq));
     }

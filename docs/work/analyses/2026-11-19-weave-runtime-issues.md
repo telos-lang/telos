@@ -141,3 +141,16 @@ Open follow-ups from the fusion:
 - Deleted the local branches `fix/checked-dispatch-return-boundary` and `worktree-agent-a9fe8925ca79a7e06`. Both are fully contained in `next`.
 - Kept: the primary checkout `/Users/altunhasanli/telos-lang/telos` on `main`, and all remote branches. Local `next` contains all of `origin/next` and is ahead of it (nothing pushed). `origin/tmp/full-validation-20261119` exists only on the remote.
 - The core-gate figures above predate the XFORM fusion. Re-run `scripts/test.sh core` together with the clean-HEAD control.
+
+## Follow-up pass, 2026-11-20
+
+Weave `archon test` stays at 60 passed / 27 failed. Two core edits, neither core-gate verified:
+
+- **P12b Option equality (fixed).** `data_eq` in `telos-core/src/primitive/object.rs` now compares `Some` payloads through a semantic `==` send instead of low-level `value_eq`. The `Some(describe(_)) != Some(describe(_))` failure is gone. A different case (`captured route arm lost its predicate table`, `route_reflection.rs` `choose_methods`) now fails in its place; it is likely the rest-reflection family (P11).
+- **P10 rest validator (partial).** `validate_specialized_call` (`vm/dispatch.rs`) no longer requires selector equality for rest declarations. The two cases still fail one step later: `specialized call: selected method has no canonical runtime callable metadata` for `erased(_,_)` / `exact(_,_)`. Rest declaration metadata is bound by exact selector (`modules/materialize.rs` `bind_declaration_method_semantics`) so a rest method has none under the caller's selector. Fix: bind via rest/declaration identity. This is the same root as P11 and the `Circle.radius` reflection loss.
+
+Deferred without change:
+
+- `Behavior.superclass` returns a raw class on `Some` while declared `Option<Class>`. Core fixtures (`class_supertype`, `reflection_superclass_walk_to_root`) and `Behavior.hasInstance` depend on the raw return, so fixing it needs a corpus decision.
+- P16 `TypeTestSurface`: `Chunk::type_test_surfaces` is not part of the artifact schema; needs a portable `SurfaceTestSpec` record.
+- P3/P4/P8/P9/checked-return: higher-kinded `FR` cannot be in a runtime type environment, and generic impl witnesses are built with an empty type environment. Need typed_interception repros first.
