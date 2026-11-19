@@ -74,3 +74,21 @@ A third non-Rust paper-side pass hardened the schema-3 evidence contract and fut
 - Extended ratified mutation controls through TI-M100.
 
 No Cargo command, full Python model suite, Coq gate, benchmark, or GitHub Actions workflow was run in this pass. The new Python controls are **AUTHORED_NOT_RUN** until the focused quick-check command is executed; the four new Coq extensions remain **AUTHORED_NOT_RUN / UNCHECKED**.
+
+
+## Paper-side authority and multi-phase preregistration pass (2026-11-19)
+
+A fourth non-Rust paper-side pass extended authority, live-world release semantics, and preregistered production correspondence. It does **not** promote proof or production status.
+
+- Added explicit escaped-`Proceed` release semantics to `interception_live_proceed.py`: release removes exactly the retained synthetic dependency, preserves unrelated live dependencies, permits a previously blocked incompatible publication after release, and prevents the released capability from resuming.
+- Added focused release controls to `test_interception_live_proceed.py`, covering Wbad rejection while live, release, post-release publication acceptance, and unrelated-dependency preservation.
+- Added `interception_forward_authority.py` and focused controls. `Proceed` may use retained hidden-target authority; explicit `forward(to:)` requires a matching `ExplicitTargetGrant`. Hidden creator authority is never promoted into explicit-forward authority, even when the named target equals the hidden target.
+- Strengthened the authored `TypedInterceptionForwardAuthority.v` development to the same origin-sensitive rule and added lemmas for target restriction, explicit origin, and explicit-grant sufficiency. This Coq extension remains **AUTHORED_NOT_RUN / UNCHECKED**.
+- Added a deliberate target-only forwarding mutant; the Python control demonstrates the confused-deputy leak that the ratified rule forbids.
+- Added schema-1 multi-phase experiment-plan tooling: template, validator, focused tests, and preregistered plans for live Proceed W0/W1/reject/release, live handler override, explicit-forward authority, proxy artifact roundtrip, and structural promised-surface selection.
+- Added `typed_interception_future_evidence_audit.py`, which distinguishes missing preregistration from production implementation blockers and is included in the static readiness report.
+- Extended the fast paper-only check to cover live Proceed, explicit-forward authority, future experiments, and future-evidence coverage.
+- Updated TI-P8e in the conjunctive subclaim ledger to reference the explicit release model and preregistered W0/W1/W2/release experiment.
+- Extended the ratified mutation controls through TI-M103.
+
+No Cargo command, full Python model suite, Coq gate, benchmark, or GitHub Actions workflow was run in this pass. New Python controls remain **AUTHORED_NOT_RUN** until the focused quick-check command is actually executed.
