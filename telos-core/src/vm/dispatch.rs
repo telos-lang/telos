@@ -2077,7 +2077,7 @@ impl VM {
                 super::send::FamilyInvocationKind::Method,
                 source_range,
                 Some(recipe),
-                callable.chunk.send_site_contract_at(cache_ip).cloned(),
+                callable.chunk.send_site_at(cache_ip).and_then(|site| site.checked_contract()).cloned(),
                 &dispatch_world,
             )?;
             return Ok(());
@@ -2103,7 +2103,7 @@ impl VM {
                 layout.clone(),
                 callable.chunk.span_at(cache_ip),
                 self.current_caller_authority(),
-                callable.chunk.send_site_contract_at(cache_ip).cloned(),
+                callable.chunk.send_site_at(cache_ip).and_then(|site| site.checked_contract()).cloned(),
                 dispatch_world.clone(),
             )?;
             return Ok(());
@@ -2142,7 +2142,7 @@ impl VM {
                     .map(|label| self.interner.intern(label))
                     .collect::<Vec<_>>();
                 if !matches!(kind, SignatureKind::Method(_)) {
-                    let contract = callable.chunk.send_site_contract_at(cache_ip).cloned();
+                    let contract = callable.chunk.send_site_at(cache_ip).and_then(|site| site.checked_contract()).cloned();
                     return self.forward_does_not_understand_with_contract_in_world(
                         receiver_idx,
                         selector_sym,
@@ -2265,7 +2265,7 @@ impl VM {
                 conformance_environment,
             )?;
         } else {
-            let contract = callable.chunk.send_site_contract_at(cache_ip).cloned();
+            let contract = callable.chunk.send_site_at(cache_ip).and_then(|site| site.checked_contract()).cloned();
             self.forward_does_not_understand_with_contract_in_world(
                 receiver_idx,
                 selector_sym,
@@ -3412,7 +3412,7 @@ impl VM {
                                 self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                             }
                         } else {
-                            let contract = callable.chunk.send_site_contract_at(ip).cloned();
+                            let contract = callable.chunk.send_site_at(ip).and_then(|site| site.checked_contract()).cloned();
                             self.forward_does_not_understand_with_contract_in_world(
                                 receiver_idx,
                                 selector_sym,
@@ -4229,7 +4229,7 @@ impl VM {
                     let selector = self.dynamic_pack_selector(base, PackSendKind::Method, positionals.len(), &labels)?;
                     self.stack.extend(positionals);
                     self.stack.extend(values);
-                    let contract = callable.chunk.send_site_contract_at(ip).cloned();
+                    let contract = callable.chunk.send_site_at(ip).and_then(|site| site.checked_contract()).cloned();
                     self.invoke_dynamic_selector(receiver_idx, selector, arity, callable.chunk.span_at(ip), contract)?;
                 }
                 Bytecode::IsVariant(variant_idx) => {
@@ -4754,7 +4754,7 @@ impl VM {
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth += 1;
                     }
-                    let contract = callable.chunk.send_site_contract_at(ip).cloned();
+                    let contract = callable.chunk.send_site_at(ip).and_then(|site| site.checked_contract()).cloned();
                     let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, contract);
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth -= 1;
@@ -4794,7 +4794,7 @@ impl VM {
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth += 1;
                     }
-                    let contract = callable.chunk.send_site_contract_at(ip).cloned();
+                    let contract = callable.chunk.send_site_at(ip).and_then(|site| site.checked_contract()).cloned();
                     let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, contract);
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth -= 1;
@@ -4902,7 +4902,7 @@ impl VM {
                                 self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                             }
                         } else {
-                            let contract = callable.chunk.send_site_contract_at(ip).cloned();
+                            let contract = callable.chunk.send_site_at(ip).and_then(|site| site.checked_contract()).cloned();
                             self.forward_does_not_understand_with_contract_in_world(
                                 receiver_idx,
                                 selector,

@@ -18,6 +18,42 @@ use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+/// Static-versus-checked boundary classification for an executable send site.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SendBoundaryKind {
+    /// Statically proven call site; caller and target contract align without
+    /// a Dynamic return-boundary check.
+    Proven,
+    /// Dynamic / unbound send site whose caller contract must be enforced at
+    /// dispatch and return boundaries.
+    Checked,
+}
+
+/// Explicit dispatch-boundary metadata for one executable call site.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ExecutableSendSite {
+    Proven,
+    Checked {
+        caller_contract: Arc<DataConstructionLoweringSpec>,
+    },
+}
+
+impl ExecutableSendSite {
+    pub fn boundary(&self) -> SendBoundaryKind {
+        match self {
+            Self::Proven => SendBoundaryKind::Proven,
+            Self::Checked { .. } => SendBoundaryKind::Checked,
+        }
+    }
+
+    pub fn checked_contract(&self) -> Option<&Arc<DataConstructionLoweringSpec>> {
+        match self {
+            Self::Proven => None,
+            Self::Checked { caller_contract } => Some(caller_contract),
+        }
+    }
+}
+
 /// Cached resolution for an `InvokeResolvedAssociated` target.
 #[derive(Debug, Clone, Copy)]
 pub struct AssociatedTargetCache {
@@ -553,10 +589,8 @@ pub struct Chunk {
     /// Call-environment recipe pool indices keyed by instruction index (`ip`) for
     /// resolved associated invocations.
     pub resolved_call_environments: HashMap<usize, u16>,
-    /// Caller contracts keyed by the instruction index (`ip`) of an unbound
-    /// send's `Invoke`: the exact `Message<A, R>` construction for that site.
-    /// Read only on the miss path.
-    pub send_site_contracts: HashMap<usize, Arc<DataConstructionLoweringSpec>>,
+    /// Explicit boundary metadata keyed by the instruction index (`ip`) of a send.
+    pub send_sites: HashMap<usize, ExecutableSendSite>,
     /// Generated-proxy creation evidence keyed by the instruction index (`ip`)
     /// of the creating send. Read by the creation native from its caller frame.
     pub proxy_creation_sites: HashMap<usize, Arc<crate::modules::semantic_lowering::ProxyCreationSpec>>,
@@ -585,7 +619,7 @@ impl Chunk {
             variant_constructions: HashMap::new(),
             variant_construction_caches: HashMap::new(),
             resolved_call_environments: HashMap::new(),
-            send_site_contracts: HashMap::new(),
+            send_sites: HashMap::new(),
             proxy_creation_sites: HashMap::new(),
             type_test_surfaces: Vec::new(),
             executable_semantics: ExecutableSemanticPool::new(),
@@ -608,14 +642,14 @@ impl Chunk {
             .map(|&index| self.executable_semantics.call_environment_recipe(index))
     }
 
-    /// Attaches the caller contract of the unbound send at `ip`.
-    pub fn register_send_site_contract_at(&mut self, ip: usize, contract: Arc<DataConstructionLoweringSpec>) {
-        self.send_site_contracts.insert(ip, contract);
+    /// Attaches explicit boundary metadata for the send at `ip`.
+    pub fn register_send_site_at(&mut self, ip: usize, site: ExecutableSendSite) {
+        self.send_sites.insert(ip, site);
     }
 
-    /// The caller contract of the send at `ip`, if the checker published one.
-    pub fn send_site_contract_at(&self, ip: usize) -> Option<&Arc<DataConstructionLoweringSpec>> {
-        self.send_site_contracts.get(&ip)
+    /// Explicit boundary metadata for the send at `ip`, if published.
+    pub fn send_site_at(&self, ip: usize) -> Option<&ExecutableSendSite> {
+        self.send_sites.get(&ip)
     }
 
     /// Attaches generated-proxy creation evidence to the send at `ip`.
@@ -1017,5 +1051,39 @@ mod tests {
             old_entry.version, vm.world_version,
             "a heavily-warmed cache must still be busted, not just a lightly-touched one"
         );
+    }
+
+    #[test]
+    fn executable_send_site_explicitly_distinguishes_proven_and_checked() {
+        let owner = telos_semantic::caller_contract::message_declaration();
+        let contract = Arc::new(DataConstructionLoweringSpec {
+            constructor: DataConstructorId::new(owner),
+            exact_type: None,
+            type_recipe: crate::typing::RuntimeTypeRecipe::Closed(crate::typing::RuntimeTypeRef::Overlay(
+                crate::typing::RuntimeOverlayTypeId(0),
+            )),
+            layout: crate::product::ProductLayoutSpec::new(Vec::new()),
+            argument_to_component: Box::new([]),
+            component_to_logical: Box::new([]),
+        });
+
+        let checked = ExecutableSendSite::Checked {
+            caller_contract: Arc::clone(&contract),
+        };
+        assert_eq!(checked.boundary(), SendBoundaryKind::Checked);
+        assert!(checked.checked_contract().is_some());
+
+        let proven = ExecutableSendSite::Proven;
+        assert_eq!(proven.boundary(), SendBoundaryKind::Proven);
+        assert!(proven.checked_contract().is_none());
+
+        let mut chunk = Chunk::new();
+        chunk.register_send_site_at(3, checked);
+        chunk.register_send_site_at(7, proven);
+        assert_eq!(chunk.send_site_at(3).map(ExecutableSendSite::boundary), Some(SendBoundaryKind::Checked));
+        assert!(chunk.send_site_at(3).and_then(ExecutableSendSite::checked_contract).is_some());
+        assert_eq!(chunk.send_site_at(7).map(ExecutableSendSite::boundary), Some(SendBoundaryKind::Proven));
+        assert!(chunk.send_site_at(7).and_then(ExecutableSendSite::checked_contract).is_none());
+        assert!(chunk.send_site_at(11).is_none());
     }
 }

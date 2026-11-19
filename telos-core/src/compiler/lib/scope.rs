@@ -71,7 +71,7 @@ impl<'vm> Compiler<'vm> {
             if let Some(contract) = self.lowering().and_then(|lowering| lowering.send_site_contracts.get(&site)).cloned() {
                 let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
                 let ip = chunk.code.len() - 1;
-                chunk.register_send_site_contract_at(ip, contract);
+                chunk.register_send_site_at(ip, crate::chunk::ExecutableSendSite::Checked { caller_contract: contract });
             }
         }
         // A generated-proxy creation send carries the compiler-certified
@@ -95,7 +95,7 @@ impl<'vm> Compiler<'vm> {
         };
         let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
         let ip = chunk.code.len() - 1;
-        chunk.register_send_site_contract_at(ip, contract);
+        chunk.register_send_site_at(ip, crate::chunk::ExecutableSendSite::Checked { caller_contract: contract });
     }
 
     /// Emits the explicit executable trait invocation selected by semantic

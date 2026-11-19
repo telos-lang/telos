@@ -97,7 +97,7 @@ pub fn project_callable_prototype(
         variant_construction_caches: _,
         resolved_call_environments: _,
         // Projected through relocations into the prototype's semantic pool.
-        send_site_contracts: _,
+        send_sites: _,
         proxy_creation_sites,
         type_test_surfaces: _,
         executable_semantics,

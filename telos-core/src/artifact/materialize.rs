@@ -580,7 +580,12 @@ impl<'a> ExecutableMaterializer<'a> {
                         id.0, contract.construction
                     ))
                 })?;
-            chunk.register_send_site_contract_at(contract.instruction as usize, construction);
+            chunk.register_send_site_at(
+                contract.instruction as usize,
+                crate::chunk::ExecutableSendSite::Checked {
+                    caller_contract: construction,
+                },
+            );
         }
         for (index, instruction) in row.code.into_iter().enumerate() {
             let span = row.spans.get(index).map_or_else(SourceRange::default, |span| {

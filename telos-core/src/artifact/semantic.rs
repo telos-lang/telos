@@ -36,7 +36,7 @@ pub(crate) fn project_semantic_pool(
     snapshot: &SemanticSnapshot,
     source: &ExecutableSemanticPool,
     constants: &[ConstantId],
-    send_site_contracts: &std::collections::HashMap<usize, Arc<DataConstructionLoweringSpec>>,
+    send_sites: &std::collections::HashMap<usize, crate::chunk::ExecutableSendSite>,
 ) -> ProjectionResult<ProjectedSemanticPool> {
     // Keep this exhaustive so every emitter-pool field gets an explicit
     // portable, reconstructed, or runtime-only disposition.
@@ -217,10 +217,13 @@ pub(crate) fn project_semantic_pool(
         let portable = project.runtime_type_recipe(recipe)?;
         project.output.exact_value_types.push(portable);
     }
-    let mut site_rows = send_site_contracts.iter().collect::<Vec<_>>();
+    let mut site_rows = send_sites.iter().collect::<Vec<_>>();
     site_rows.sort_by_key(|(instruction, _)| **instruction);
     let mut portable_send_site_contracts = Vec::with_capacity(site_rows.len());
-    for (&instruction, contract) in site_rows {
+    for (&instruction, site) in site_rows {
+        let Some(contract) = site.checked_contract() else {
+            continue;
+        };
         let construction = project.ensure_data_construction(contract)?;
         portable_send_site_contracts.push(PortableSendSiteContractV1 {
             instruction: u32::try_from(instruction).map_err(|_| SemanticProjectionError {

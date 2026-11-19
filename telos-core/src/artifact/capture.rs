@@ -784,7 +784,7 @@ impl ExecutableImageCapture {
             &self.semantic_snapshot,
             &callable.chunk.executable_semantics,
             &constants,
-            &callable.chunk.send_site_contracts,
+            &callable.chunk.send_sites,
         )
         .map_err(|error| ExecutableCaptureError::UnsupportedSemanticProduct {
             module: stable_module.clone(),
