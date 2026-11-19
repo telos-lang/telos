@@ -105,6 +105,36 @@ pub enum PackageAuthorityRegistrationError {
 }
 
 impl ResolvedProject {
+    /// Returns the directory holding this project's `Archon.toml`, against which
+    /// manifest-relative paths (such as path dependencies) resolve.
+    ///
+    /// For the production world this is [`Self::root_dir`]. A development world
+    /// is rooted at its own source directory, so the manifest directory is that
+    /// directory with the world's manifest-relative source path removed. Returns
+    /// `None` for a project that was not loaded from a manifest, or whose source
+    /// path is not a plain relative path.
+    pub fn manifest_dir(&self) -> Option<PathBuf> {
+        let manifest = self.manifest.as_ref()?;
+        match manifest.world {
+            World::Production => Some(self.root_dir.clone()),
+            World::Development(_) => {
+                let mut dir = self.source_root.clone();
+                for component in manifest.source.components() {
+                    match component {
+                        std::path::Component::Normal(_) => {
+                            if !dir.pop() {
+                                return None;
+                            }
+                        }
+                        std::path::Component::CurDir => {}
+                        _ => return None,
+                    }
+                }
+                Some(dir)
+            }
+        }
+    }
+
     /// Returns whether this resolved project is a synthetic standalone package rather than a persistent project.
     pub const fn is_standalone_package(&self) -> bool {
         !self.persistent_project

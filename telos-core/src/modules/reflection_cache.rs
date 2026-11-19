@@ -204,21 +204,14 @@ impl ReflectionCache {
         requirement: Option<Value>,
         package_info: Value,
         root_package: ObjRef,
-        origin: telos_modules::package_info::PackageOrigin,
+        origin: &std::path::Path,
     ) -> Result<Value, RuntimeError> {
         let requirement = match requirement {
             Some(value) => value.wrap_some()?,
             None => Value::none(),
         };
-        let origin_name = match origin {
-            telos_modules::package_info::PackageOrigin::Builtin => "Builtin",
-            telos_modules::package_info::PackageOrigin::Workspace => "Workspace",
-            telos_modules::package_info::PackageOrigin::Path => "Path",
-            telos_modules::package_info::PackageOrigin::Registry => "Registry",
-            telos_modules::package_info::PackageOrigin::Vendored => "Vendored",
-            telos_modules::package_info::PackageOrigin::Embedded => "Embedded",
-        };
-        let origin = Self::construct_universe_variant(vm, telos_native_meta::UniverseKey::PackageOrigin, origin_name)?;
+        // `ResolvedProjectDependency.origin` is the `Uri` of the resolved package.
+        let origin = Self::construct_uri(vm, &crate::primitive::uri::file_uri(&origin.display().to_string()))?;
         vm.construct_registered_data_named(
             &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::ResolvedProjectDependency),
             [
@@ -547,7 +540,10 @@ impl ReflectionCache {
                     vec![alias, vm.alloc_string_value(package.as_str().to_owned()), vm.alloc_string_value(requirement.to_string())],
                 ),
                 telos_modules::manifest::DependencySpec::Path { path } => {
-                    let path = project.root_dir.join(path).canonicalize().map_err(|error| {
+                    // Path dependencies are manifest-relative; a development world's
+                    // root is its own source directory, not the manifest directory.
+                    let base = project.manifest_dir().unwrap_or_else(|| project.root_dir.clone());
+                    let path = base.join(path).canonicalize().map_err(|error| {
                         RuntimeError::Internal(format!("resolved path dependency is unavailable: {error}"))
                     })?;
                     let uri = Self::construct_uri(vm, &crate::primitive::uri::file_uri(&path.display().to_string()))?;

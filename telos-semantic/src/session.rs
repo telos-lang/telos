@@ -16772,16 +16772,17 @@ mod tests {
         assert!(module_function_products_pending(&module, &native_bodyless, |_| false));
         let math_kernel = ModuleId::universe(ModulePath::from_components(vec![
             ModuleComponent::from_identifier("math").expect("valid module component"),
-            ModuleComponent::from_identifier("float_kernel").expect("valid module component"),
+            ModuleComponent::from_identifier("float").expect("valid module component"),
         ]));
-        let sqrt_bodyless = parse_stmts("native sqrt(value) -> Float\n");
+        let sqrt_bodyless = parse_stmts("native sqrt(_ value: Float) -> Float\n");
         assert!(!module_function_products_pending(&math_kernel, &sqrt_bodyless, |_| false));
         assert!(module_function_products_pending(&module, &sqrt_bodyless, |_| false));
-        let sqrt_wrong_arity = parse_stmts("native sqrt(value, other) -> Float\n");
+        let sqrt_wrong_arity = parse_stmts("native sqrt(_ value: Float, _ other: Float) -> Float\n");
         assert!(module_function_products_pending(&math_kernel, &sqrt_wrong_arity, |_| false));
 
-        // 4. Declaration-only intrinsic (`export intrinsic unsupported() -> Never`) remains pending
-        let unsupported_stmts = parse_stmts("export intrinsic unsupported() -> Never\n");
+        // 4. Declaration-only intrinsic (`export intrinsic opaque() -> Never`) remains pending.
+        // (`unsupported` itself is a reserved bottom-intrinsic name with no module callable.)
+        let unsupported_stmts = parse_stmts("export intrinsic opaque() -> Never\n");
         assert!(module_function_products_pending(&module, &unsupported_stmts, |_| true));
 
         // 5. Foreign module fn remains pending

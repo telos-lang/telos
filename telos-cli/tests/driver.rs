@@ -220,6 +220,8 @@ fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
     );
     let keys_artifact = scratch.path().join("keys.telosc");
     let app_artifact = scratch.path().join("app.telosc");
+    let keys_state = scratch.path().join("keys-state");
+    let app_state = scratch.path().join("app-state");
 
     // check: semantic analysis only, nothing written.
     assert_eq!(
@@ -255,6 +257,8 @@ fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
             path(universe),
             "--output",
             path(&keys_artifact),
+            "--state",
+            path(&keys_state),
         ]),
         0
     );
@@ -276,6 +280,8 @@ fn compile_check_inspect_verify_and_run_from_explicit_inputs() {
             &keys_spec,
             "--output",
             path(&app_artifact),
+            "--state",
+            path(&app_state),
         ]),
         0
     );
@@ -357,9 +363,10 @@ fn authority_and_usage_failures_have_distinct_statuses() {
     assert_eq!(telos(&wrong), 4);
 
     // A dependency digest that does not match its file fails closed (artifact class).
+    let state = scratch.path().join("solo-state");
     let mut compile = vec!["compile"];
     compile.extend(common);
-    compile.extend(["--output", path(&artifact)]);
+    compile.extend(["--output", path(&artifact), "--state", path(&state)]);
     assert_eq!(telos(&compile), 0);
     let bad_spec = format!("solo@0.1.0={}#{}", path(&artifact), "11".repeat(32));
     let other = write_package(
@@ -480,7 +487,8 @@ fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
 
     // Compile retains public documentation by default; it reads back with no source on disk.
     let artifact = scratch.path().join("counting.telosc");
-    assert_eq!(run(with_input(&["compile", "--output", path(&artifact)])), 0);
+    let state = scratch.path().join("counting-state");
+    assert_eq!(run(with_input(&["compile", "--output", path(&artifact), "--state", path(&state)])), 0);
     std::fs::remove_dir_all(scratch.path().join("counting")).expect("remove package source");
     let markdown = scratch.path().join("counting.md");
     assert_eq!(
@@ -515,7 +523,8 @@ fn doc_renders_from_artifact_without_source_and_from_source_with_checks() {
         "--universe",
         path(universe),
     ];
-    let mut compile = vec!["compile", "--documentation", "none", "--output", path(&bare)];
+    let bare_state = scratch.path().join("bare-state");
+    let mut compile = vec!["compile", "--documentation", "none", "--output", path(&bare), "--state", path(&bare_state)];
     compile.extend(input);
     assert_eq!(telos(&compile), 0);
     assert_eq!(telos(&["doc", "artifact", path(&bare)]), 4);

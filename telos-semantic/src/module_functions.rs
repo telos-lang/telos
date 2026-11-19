@@ -441,11 +441,16 @@ mod tests {
     }
 
     #[test]
-    fn duplicate_exact_selector_is_diagnosed_and_neither_candidate_is_selected() {
+    fn repeated_exact_selector_forms_one_typed_route_entry() {
+        // Repeated module functions with one exact selector are typed route arms of one
+        // module behavior entry (TD-MODULE-BODY), not duplicate declarations. Arm overlap
+        // is judged by route analysis; only function/binding collisions are diagnosed here.
         let collection = collect("fn parse(_ value: Int) -> Int = value\nfn parse(_ value: Text) -> Text = value\nfn pi -> Int = 1\n");
-        assert_eq!(collection.diagnostics.len(), 1);
-        assert_eq!(collection.diagnostics[0].code, DiagnosticCode::DeclarationDuplicateSelector);
-        assert!(collection.table.by_named_base("parse").is_none());
+        assert!(collection.diagnostics.is_empty(), "{:?}", collection.diagnostics);
+        let selector = Selector::method("parse", [SelectorSlot::Positional]).unwrap();
+        let route = collection.table.by_selector(&selector).expect("typed route entry");
+        assert_eq!(route.arm_count, 2);
+        assert_eq!(collection.table.by_named_base("parse").map(|selectors| selectors.len()), Some(1));
         assert!(collection.table.by_named_base("pi").is_some());
     }
 

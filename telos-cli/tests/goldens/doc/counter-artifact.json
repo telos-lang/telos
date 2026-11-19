@@ -1,7 +1,7 @@
 {
   "coverage": {
     "documented": 4,
-    "total": 6
+    "total": 7
   },
   "diagnostics": [],
   "entries": [
@@ -22,7 +22,21 @@
       "summary": "A counter that starts at a fixed value."
     },
     {
-      "body": "@returns The current count.",
+      "body": "",
+      "directives": [
+        {
+          "kind": "param",
+          "name": "n",
+          "text": "The initial count."
+        }
+      ],
+      "examples": [],
+      "kind": "callable",
+      "name": "counter.Counter#init call(_)",
+      "summary": "Creates a counter."
+    },
+    {
+      "body": "",
       "directives": [
         {
           "kind": "returns",
@@ -34,20 +48,6 @@
       "kind": "callable",
       "name": "counter.Counter#value",
       "summary": "Reads the count."
-    },
-    {
-      "body": "@param n The initial count.",
-      "directives": [
-        {
-          "kind": "param",
-          "name": "n",
-          "text": "The initial count."
-        }
-      ],
-      "examples": [],
-      "kind": "callable",
-      "name": "counter.Counter::call(_)",
-      "summary": "Creates a counter."
     }
   ],
   "retention": "public",

@@ -541,6 +541,8 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     result
                 } else if let Some(result) = synthesize_implicit_self_getter(ctx, value, expected, *range) {
                     result
+                } else if let Some(result) = synthesize_prelude_option_variant(ctx, value, None, expected, *range) {
+                    result
                 } else {
                     ctx.record_unresolved_lexical_name(value.as_str(), *range);
                     TypedExpression::unknown(UnknownReason::UnresolvedName(value.as_str().into()))
@@ -5312,6 +5314,25 @@ fn synthesize_while_expr(ctx: &mut CheckingContext<'_>, while_expr: &telos_ast::
     typed
 }
 
+/// Prelude case constructors: an otherwise unbound `Some` or `None` with no
+/// contextual owner elaborates exactly as `Option::Some` / `Option::None`.
+/// Locals, imports, module declarations, contextual owners, and implicit
+/// receiver getters are consulted first, so any of them shadows the prelude.
+fn synthesize_prelude_option_variant(
+    ctx: &mut CheckingContext<'_>,
+    name: &str,
+    args: Option<&Vec<PackItem>>,
+    expected: &ExpectedType,
+    range: SourceRange,
+) -> Option<TypedExpression> {
+    if !matches!(name, "Some" | "None") {
+        return None;
+    }
+    let option = crate::core_surface::identity::universe_declaration(telos_native_meta::UniverseKey::Option);
+    let owner_type = ctx.declaration_info(&option)?.form;
+    Some(apply_contextual_variant(ctx, name, args, expected, owner_type, range))
+}
+
 /// Context supplies owners; spelling only selects members within those owners.
 /// Reuse qualified elaboration so shorthand publishes identical semantic targets.
 fn synthesize_contextual_variant(
@@ -6083,6 +6104,9 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
         && let Ok(selector) = Selector::method(&call.name, slots)
         && let Some(result) = synthesize_contextual_variant(ctx, &call.name, &selector, Some(&call.args), expected, call.range)
     {
+        return result;
+    }
+    if let Some(result) = synthesize_prelude_option_variant(ctx, &call.name, Some(&call.args), expected, call.range) {
         return result;
     }
     ctx.record_unresolved_lexical_name(call.name.as_str(), call.name_range.unwrap_or(call.range));

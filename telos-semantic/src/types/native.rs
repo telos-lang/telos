@@ -257,12 +257,18 @@ fn import_native_generic_signature(
                 upper: TypeTerm::Canonical(upper),
             }
         } else {
-            GenericConstraint::Equivalent {
-                left: TypeTerm::Canonical(lower),
-                right: TypeTerm::Canonical(upper),
-            }
+            let (left, right) = (TypeTerm::Canonical(lower), TypeTerm::Canonical(upper));
+            let (left, right) = if crate::types::annotation::portable_term_cmp(store, &left, &right).is_le() {
+                (left, right)
+            } else {
+                (right, left)
+            };
+            GenericConstraint::Equivalent { left, right }
         });
     }
+    // Same canonical conjunction order as source `where` clauses, so native and
+    // source contracts compare equal and neither depends on arena allocation.
+    constraints.sort_by(|left, right| crate::types::annotation::portable_constraint_cmp(store, left, right));
 
     let constraint_shapes = constraints
         .iter()

@@ -10,6 +10,9 @@ pub const TYPE_GRAPH_SCHEMA_V1: u32 = 1;
 pub const TYPE_GRAPH_SCHEMA_V2: u32 = 2;
 /// Type graphs that embed their paired static values (P2 T5): value arguments and `exact(v)`.
 pub const TYPE_GRAPH_SCHEMA_V3: u32 = 3;
+/// Type graphs whose parameter rows carry the binder's value classifier
+/// (`N: Int`, `Sel: Selector`), so imported binders keep their meaning.
+pub const TYPE_GRAPH_SCHEMA_V4: u32 = 4;
 macro_rules! graph_id {
     ($($name:ident),* $(,)?) => { $(
         #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, serde::Serialize)]
@@ -170,7 +173,50 @@ impl Wire for CanonicalTypeRootKey {
 tagged!(#[derive(serde::Serialize)] VarianceV1 { 0 => Covariant, 1 => Contravariant, 2 => Invariant });
 tagged!(#[derive(serde::Serialize)] ParameterModeV1 { 0 => Single, 1 => PositionalPack, 2 => LabeledPack, 3 => CompletePack });
 tagged!(#[derive(serde::Serialize)] ParameterOwnerV1 { 0 => Declaration { owner: StableDeclarationRef }, 1 => Callable { owner: StableCallableRef }, 2 => Impl { owner: StableImplRef } });
-record!(#[derive(serde::Serialize)] ParameterV1 limit max_parameters { owner: ParameterOwnerV1, index: u32, name: String, kind: ArtifactKindId, variance: VarianceV1, mode: ParameterModeV1 });
+/// One type-parameter binder row.
+#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
+pub struct ParameterV1 {
+    pub owner: ParameterOwnerV1,
+    pub index: u32,
+    pub name: String,
+    pub kind: ArtifactKindId,
+    /// Value domain of a Type-kinded value binder (`N: Int`, `Sel: Selector`).
+    pub value_classifier: Option<ArtifactTypeId>,
+    pub variance: VarianceV1,
+    pub mode: ParameterModeV1,
+}
+impl Wire for ParameterV1 {
+    fn collection_limit(limits: &ValidationLimits) -> usize {
+        limits.max_parameters
+    }
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.owner.write(out)?;
+        self.index.write(out)?;
+        self.name.write(out)?;
+        self.kind.write(out)?;
+        self.value_classifier.write(out)?;
+        self.variance.write(out)?;
+        self.mode.write(out)
+    }
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        // Standalone graphs are V4-only. Semantic worlds before V19 embed
+        // parameter rows without a value classifier.
+        let has_value_classifier = input
+            .semantic_world_schema
+            .is_none_or(|schema| schema >= crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V19);
+        input.nested(|input| {
+            Ok(Self {
+                owner: ParameterOwnerV1::read(input)?,
+                index: u32::read(input)?,
+                name: String::read(input)?,
+                kind: ArtifactKindId::read(input)?,
+                value_classifier: if has_value_classifier { Option::<ArtifactTypeId>::read(input)? } else { None },
+                variance: VarianceV1::read(input)?,
+                mode: ParameterModeV1::read(input)?,
+            })
+        })
+    }
+}
 record!(
     #[derive(serde::Serialize)]
     VarianceOverrideV1 {
@@ -357,7 +403,7 @@ record!(#[derive(serde::Serialize)] TypeGraphV1 {
 impl TypeGraphV1 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         let mut out = BinaryWriter::new();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V3);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V4);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -365,7 +411,7 @@ impl TypeGraphV1 {
     /// Encodes the graph and collects the stable projects referenced by its nodes.
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(TYPE_GRAPH_SCHEMA_V3);
+        out.write_u32(TYPE_GRAPH_SCHEMA_V4);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -409,8 +455,9 @@ impl TypeGraphV1 {
                 semantic_world_schema: None,
             };
             let schema = input.reader.read_u32()?;
-            // V1 and V2 graphs have no paired value section; their layout cannot be read as V3.
-            if schema != TYPE_GRAPH_SCHEMA_V3 {
+            // V1 and V2 graphs have no paired value section, and V3 parameter
+            // rows have no value classifier; neither layout can be read as V4.
+            if schema != TYPE_GRAPH_SCHEMA_V4 {
                 return Err(invalid("unsupported type graph schema"));
             }
             let graph = Self::read(&mut input)?;
@@ -527,6 +574,9 @@ impl TypeGraphV1 {
         for (ordinal, parameter) in self.parameters.iter().enumerate() {
             source = Some(("parameters", ordinal));
             index!(parameter.kind, kinds);
+            if let Some(classifier) = parameter.value_classifier {
+                index!(classifier, types);
+            }
         }
         source = None;
         for id in &self.current_parameters {

@@ -1,6 +1,6 @@
 # <ARTIFACT>
 
-Retention: `public`. Coverage: 4/6 symbols documented.
+Retention: `public`. Coverage: 4/7 symbols documented.
 
 ## `counter`
 
@@ -16,23 +16,19 @@ A counter that starts at a fixed value.
 
 Counts *up* from `start`; see [`Counter#value`].
 
+## `counter.Counter#init call(_)`
+
+*callable*
+
+Creates a counter.
+
+- **@param** `n` The initial count.
+
 ## `counter.Counter#value`
 
 *callable*
 
 Reads the count.
 
-@returns The current count.
-
 - **@returns** The current count.
-
-## `counter.Counter::call(_)`
-
-*callable*
-
-Creates a counter.
-
-@param n The initial count.
-
-- **@param** `n` The initial count.
 

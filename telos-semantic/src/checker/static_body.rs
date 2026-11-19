@@ -1271,8 +1271,10 @@ mod tests {
         .evaluate();
         assert_eq!(wrong_kind, StaticEvalOutcome::Invalid(StaticEvalError::InvalidArgumentKind { index: 0 }));
 
+        // Guest evaluation is bounded by static-execution fuel (SEB-SEMANTIC-FUEL),
+        // independently of the ambient query budget.
         let mut limited_values = StaticValueStore::new();
-        let mut limited_budget = QueryBudget::new(0);
+        let mut limited_budget = QueryBudget::default();
         let limited = StaticEvaluator::new(
             &checked,
             &mut limited_values,
@@ -1280,6 +1282,10 @@ mod tests {
             &cancellation,
             &[StaticArgument::Value(argument)],
         )
+        .with_static_limits(crate::static_eval::budget::StaticEvalLimits {
+            max_fuel: 0,
+            ..Default::default()
+        })
         .evaluate();
         assert!(matches!(limited, StaticEvalOutcome::BudgetExceeded(_)));
 

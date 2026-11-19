@@ -495,9 +495,9 @@ impl Wire for CallableBudgetKindV1 {
                 3 => Self::TypeDepth,
                 4 => Self::DiagnosticNotes,
                 5 => Self::ResidualNodes,
-                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18)) => Self::StaticFuel,
-                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18)) => Self::StaticSemanticBytes,
-                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18)) => Self::StaticCallDepth,
+                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18 | SEMANTIC_WORLD_SCHEMA_V19)) => Self::StaticFuel,
+                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18 | SEMANTIC_WORLD_SCHEMA_V19)) => Self::StaticSemanticBytes,
+                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18 | SEMANTIC_WORLD_SCHEMA_V19)) => Self::StaticCallDepth,
                 _ => {
                     return Err(crate::CodecError::CorruptedData("invalid CallableBudgetKindV1 tag for semantic-world schema".into()).into());
                 }
@@ -1880,7 +1880,7 @@ impl Wire for DeclarationSurfaceRecordV1 {
             let instance_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let class_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let fields = Vec::<FieldSignatureV1>::read(input)?;
-            let stored_properties = if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18)) {
+            let stored_properties = if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18 | SEMANTIC_WORLD_SCHEMA_V19)) {
                 Vec::<StoredPropertyFactV1>::read(input)?
             } else {
                 Vec::new()
@@ -4160,6 +4160,9 @@ pub const SEMANTIC_WORLD_SCHEMA_V17: u32 = 17;
 /// Schema V18 transports canonical class instantiation facts: declared
 /// abstractness and unresolved abstract-member requirements.
 pub const SEMANTIC_WORLD_SCHEMA_V18: u32 = 18;
+/// Schema V19 records each type-graph parameter's value classifier
+/// (`N: Int`, `Sel: Selector`); earlier schemas decode it as absent.
+pub const SEMANTIC_WORLD_SCHEMA_V19: u32 = 19;
 
 record!(
     /// Canonical instantiation facts of one class declaration: declared
@@ -4274,7 +4277,7 @@ impl SemanticWorldV4 {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
         self.structural_contracts.validate_current_hierarchy_policy_coverage()?;
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V18);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V19);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -4285,7 +4288,7 @@ impl SemanticWorldV4 {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
         self.structural_contracts.validate_current_hierarchy_policy_coverage()?;
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V18);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V19);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -4322,6 +4325,7 @@ impl SemanticWorldV4 {
                     | SEMANTIC_WORLD_SCHEMA_V16
                     | SEMANTIC_WORLD_SCHEMA_V17
                     | SEMANTIC_WORLD_SCHEMA_V18
+                    | SEMANTIC_WORLD_SCHEMA_V19
             ) {
                 return Err(invalid("unsupported semantic world schema"));
             }

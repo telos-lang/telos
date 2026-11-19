@@ -5811,6 +5811,26 @@ fn resolve_type_member_projection(
     }
 }
 
+/// Orders two constraint operands by their rendered shape, falling back to native
+/// order only when the shapes coincide, so equality orientation does not depend on
+/// the arena's allocation order.
+pub(crate) fn portable_term_cmp(store: &TypeStore, left: &TypeTerm, right: &TypeTerm) -> std::cmp::Ordering {
+    let shape = |term: &TypeTerm| match term {
+        TypeTerm::Canonical(ty) => store.format_type(*ty),
+        TypeTerm::SelfType(self_term) => format!("Self<{:?}:{:?}:{:?}>", self_term.owner, self_term.side, self_term.role),
+        TypeTerm::Infer(variable) => format!("Infer<{variable:?}>"),
+    };
+    shape(left).cmp(&shape(right)).then_with(|| left.cmp(right))
+}
+
+/// Orders the members of a constraint conjunction by their rendered shape, falling
+/// back to native order only when the shapes coincide.
+pub(crate) fn portable_constraint_cmp(store: &TypeStore, left: &GenericConstraint, right: &GenericConstraint) -> std::cmp::Ordering {
+    generic_constraint_shape(store, left)
+        .cmp(&generic_constraint_shape(store, right))
+        .then_with(|| left.cmp(right))
+}
+
 /// Resolves generic parameters and where constraints into a [`GenericSignature`].
 // Each argument is a separate scope/type-resolution input, so grouping them would obscure ownership.
 pub(crate) fn generic_constraint_shape(store: &TypeStore, constraint: &GenericConstraint) -> Box<str> {
@@ -6465,7 +6485,7 @@ pub fn resolve_generic_signature(
                     }
                     let left_term = TypeTerm::Canonical(l_ty);
                     let right_term = TypeTerm::Canonical(r_ty);
-                    let (left, right) = if left_term <= right_term {
+                    let (left, right) = if portable_term_cmp(store, &left_term, &right_term).is_le() {
                         (left_term, right_term)
                     } else {
                         (right_term, left_term)
@@ -6496,7 +6516,7 @@ pub fn resolve_generic_signature(
         let proj_ty = store.associated_projection(s_ty, trait_ref, req_id);
         let left_term = TypeTerm::Canonical(proj_ty);
         let right_term = TypeTerm::Canonical(val_ty);
-        let (left, right) = if left_term <= right_term {
+        let (left, right) = if portable_term_cmp(store, &left_term, &right_term).is_le() {
             (left_term, right_term)
         } else {
             (right_term, left_term)
@@ -6504,8 +6524,10 @@ pub fn resolve_generic_signature(
         constraints.push(GenericConstraint::Equivalent { left, right });
     }
 
-    // Phase 5: Canonical sort and deduplication
-    constraints.sort();
+    // Phase 5: Canonical sort and deduplication. The order must not follow native
+    // TypeIds: a resumed session's arena allocates the same types in another order
+    // than a cold one, and the published signature has to be the same either way.
+    constraints.sort_by(|a, b| portable_constraint_cmp(store, a, b));
     constraints.dedup();
 
     let constraint_shapes = constraints

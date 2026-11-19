@@ -1394,8 +1394,9 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
         if !self.enter(node, inserted)? {
             return Ok(());
         }
-        let kind = self.store.type_parameter(value).kind;
-        let result = self.visit_kind(kind);
+        let data = self.store.type_parameter(value);
+        let (kind, value_classifier) = (data.kind, data.value_classifier);
+        let result = self.visit_kind(kind).and_then(|()| value_classifier.map_or(Ok(()), |classifier| self.visit_type(classifier)));
         self.leave(node, result)
     }
 
@@ -1890,6 +1891,7 @@ impl TypeStore {
                     index: value.index,
                     name: value.name.to_string(),
                     kind: ids.kind(value.kind)?,
+                    value_classifier: value.value_classifier.map(|classifier| ids.ty(classifier)).transpose()?,
                     variance: variance_out(value.variance),
                     mode: mode_out(value.mode),
                 })
@@ -2815,13 +2817,14 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         if !crate::types::parameter::expansion_mode_accepts_kind(mode_in(&data.mode), kind) {
             return Err(invalid("parameter expansion mode has incompatible kind"));
         }
+        let value_classifier = data.value_classifier.map(|classifier| self.ty(classifier)).transpose()?;
         let name = self.allocations.boxed_str(&data.name).map_err(ArtifactError::Allocation)?;
         let param_data = TypeParameterData {
             owner,
             index: data.index,
             name,
             kind,
-            value_classifier: None,
+            value_classifier,
             variance: variance_in(&data.variance),
             mode: mode_in(&data.mode),
             source: None,
@@ -4627,6 +4630,48 @@ mod artifact_owner_catalog_regressions {
         assert_eq!(first_graph, project(&[(0, first)]));
         let bytes = both_graph.encode().unwrap();
         assert_eq!(TypeGraphV1::decode(&bytes, &limits).unwrap(), both_graph);
+    }
+
+    #[test]
+    fn parameter_value_classifiers_survive_type_graph_round_trip() {
+        // A binder like `Sel: Selector` is Type-kinded and carries its value
+        // domain as a classifier. Dropping the classifier on import made a
+        // resumed store disagree with the source that produced it.
+        let limits = ValidationLimits::default();
+        let projects = ProjectUniverse::new();
+        let declaration = DeclarationId::new(ModuleId::universe_root(), "ClassifiedBinder".into());
+        let owner = TypeParameterOwner::Declaration(declaration.clone());
+        let key = CanonicalTypeRootKey {
+            family_tag: CanonicalRootFamilyTag::GenericSignature,
+            owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(&declaration, &StableIdentityContext::new(&projects))),
+            product_subkey: 0,
+        };
+        let mut source = TypeStore::new();
+        let classifier_declaration = DeclarationId::new(ModuleId::universe_root(), "SelectorDomain".into());
+        let classifier = source.nominal_type(classifier_declaration.clone());
+        let parameter = source.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "Sel", KindId::TYPE).with_value_classifier(classifier));
+        let mut roots = TypeExportContext::new(&source, StableIdentityContext::new(&projects));
+        roots.register_parameter_root(roots.expected_lineage(), key.clone(), parameter).unwrap();
+        roots.close_graph(&source, &limits).unwrap();
+        let wire_parameter = roots.parameter(parameter).unwrap();
+        let graph = roots.project_graph(&source, &limits).unwrap();
+        assert!(graph.parameters[wire_parameter.0 as usize].value_classifier.is_some());
+        let decoded = TypeGraphV1::decode(&graph.encode().unwrap(), &limits).unwrap();
+        assert_eq!(decoded, graph);
+
+        let (imported, relocation) = TypeStore::import_type_graph(&decoded, &limits).unwrap();
+        let imported_parameter = relocation.parameter(wire_parameter).unwrap();
+        let imported_classifier = imported
+            .type_parameter(imported_parameter)
+            .value_classifier
+            .expect("imported binder keeps its value classifier");
+        assert!(matches!(imported.get(imported_classifier), TypeData::Nominal { declaration, .. } if *declaration == classifier_declaration));
+
+        // Re-interning the source meaning over the imported arena selects the
+        // imported binder instead of minting a replacement.
+        let mut resumed = imported.fork_from_baseline();
+        let reinterned = resumed.intern_type_parameter(TypeParameterData::new(owner, 0, "Sel", KindId::TYPE).with_value_classifier(imported_classifier));
+        assert_eq!(reinterned, imported_parameter);
     }
 
     #[test]

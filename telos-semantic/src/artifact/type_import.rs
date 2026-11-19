@@ -985,7 +985,9 @@ impl<'a> TypeGraphImporter<'a> {
             if !self.parameter_slots.insert((owner.clone(), row.index)) {
                 return Err(referential("duplicate parameter owner/index in type graph"));
             }
+            let value_classifier = row.value_classifier.map(|classifier| self.type_id(classifier)).transpose()?;
             let data = TypeParameterData::new(owner, row.index, row.name.as_str(), self.kind_id(row.kind)?)
+                .with_optional_value_classifier(value_classifier)
                 .with_variance(map_variance(row.variance.clone()))
                 .with_mode(map_parameter_mode(row.mode.clone()));
             Ok(self.store.intern_type_parameter(data))
