@@ -5396,7 +5396,7 @@ pub(crate) fn route_expected_runtime_root_key(ordinal: usize) -> String {
 /// traversal/first occurrence. Store-local TypeId values are used only for
 /// same-snapshot duplicate detection and never as a portable ordering key.
 ///
-/// These roots are exported under [`data_construction_runtime_root_key`] and
+/// These roots are exported under `data_construction_runtime_root_key` and
 /// consumed only by source-backed lowering, which bakes their portable
 /// runtime type references into the executable image. A source-free load has
 /// no executable analyses to recompute this census from, so it never rebinds
@@ -5452,10 +5452,10 @@ pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
 /// Returns every exact Data result type reachable from this module's
 /// successful static-constant values, in canonical value-graph order.
 ///
-/// This census is independent of [`data_construction_type_roots`]: it reads
+/// This census is independent of `data_construction_type_roots`: it reads
 /// only the static-constant table and static-value store, both of which a
 /// source-free artifact snapshot reconstructs. Source compilation exports
-/// these roots under [`static_data_construction_runtime_root_key`], and both
+/// these roots under `static_data_construction_runtime_root_key`, and both
 /// the source and the artifact path bind them by ordinal, so a static Data
 /// value's portable runtime type is recovered without source.
 pub fn static_data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Result<Vec<TypeId>, ProjectionError> {
@@ -8234,7 +8234,7 @@ mod tests {
         use telos_semantic::snapshot::SemanticSnapshot;
         use telos_semantic::types::evidence::{DynamicReason, TypeKnowledge};
 
-        let mut store = TypeStore::new();
+        let store = TypeStore::new();
         let any_ty = store.any();
         let module = ModuleId::universe_root();
         let owner = module_behavior_declaration(module.clone());
