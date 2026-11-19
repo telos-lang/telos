@@ -24,6 +24,9 @@ from research.paper.probes.analysis.interception_artifact_portability_audit impo
 from research.paper.probes.analysis.interception_ratified_surface_audit import (
     audit_checkout as audit_ratified_surface,
 )
+from research.paper.probes.analysis.typed_interception_paper_consistency_audit import (
+    audit_checkout as audit_paper_consistency,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -44,6 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     root = args.root.resolve()
     surface = audit_ratified_surface(root)
     artifacts = audit_artifacts(root)
+    paper_consistency = audit_paper_consistency(root)
 
     document = {
         "kind": "typed-interception-readiness",
@@ -52,9 +56,10 @@ def main(argv: list[str] | None = None) -> int:
         "audits": {
             "ratified_surface": asdict(surface),
             "artifact_portability": asdict(artifacts),
+            "paper_consistency": asdict(paper_consistency),
         },
     }
-    blockers = tuple(surface.reasons) + tuple(artifacts.reasons)
+    blockers = (\n        tuple(surface.reasons)\n        + tuple(artifacts.reasons)\n        + tuple(paper_consistency.reasons)\n    )
     document["blocker_count"] = len(blockers)
     document["blockers"] = sorted(set(blockers))
 
