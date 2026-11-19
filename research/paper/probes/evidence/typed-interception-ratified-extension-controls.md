@@ -29,6 +29,10 @@
 | TI-M110 | persist process-local overlay/object/world/frame identity in a proxy artifact recipe | `test_process_local_overlay_identity_is_rejected`; `test_nested_process_local_continuation_identity_is_rejected` |
 | TI-M111 | accept an ambiguous portable transform recipe with duplicate source rows | `test_duplicate_transform_source_is_rejected` |
 
+| TI-M112 | promote a conjunctive parent claim from one representative passing subset while another required child is BLOCKED/FAILED/INCONCLUSIVE | `validate_typed_interception_subclaims.py`; checked TI-P1 over-promotion mutant |
+| TI-M113 | let a scoped child such as nominal-`S` TI-P1d silently satisfy a broader structural-surface parent obligation | `validate_typed_interception_subclaims.py`; checked scope-narrowing mutant |
+| TI-M114 | let the cross-paper claim ledger advertise a stronger production state than the canonical child ledger | `validate_claim_ledger_alignment`; checked cross-ledger over-promotion mutant |
+
 The Python controls are executable against the independent paper model/oracle. The Coq additions are intended for `gate-p3.sh`; their claims remain **AUTHORED_NOT_RUN / UNCHECKED** until the Coq gate is actually executed and its assumption audit passes.
 
 
