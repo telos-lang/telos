@@ -1,0 +1,575 @@
+# Attribute specification verification report
+
+Status: **verification companion for the candidate attribute specification**, revised 2026-11-19.
+
+Audit baseline: branch `next` with the first attribute-spec commit
+`2b8d20679c3b23a9ff823d404c10c757145b4297`, plus the current parser,
+compiler, Universe sources and authoritative `docs/spec/` owners inspected
+during this revision.
+
+This report separates three categories:
+
+1. current Telos syntax/semantics reused unchanged;
+2. existing syntax whose semantics this candidate deliberately extends;
+3. entirely new intrinsic attribute capabilities proposed by this subtree.
+
+## 1. Repository sources checked
+
+| Source | Verified concern |
+|---|---|
+| `telos-ast/src/parser.rs` | class/data/trait/impl identifiers, derivation grammar, member bodies, attribute argument grammar, component attribute parsing |
+| `packages/universe/src/attribute.telos` | existing `Attribute` marker trait |
+| `docs/spec/lang/callables/arguments.md` | labels, Packs, `Unit`, closure/call conventions |
+| `docs/spec/lang/dispatch/typed-dispatch.md` | `CallSite<S>`, `Call<S>`, `ArmOf<S>`, `Intercepted<S>`, Pack/result projections |
+| `docs/spec/lang/dispatch/interception.md` | `Invocation<S,Site,Arm>`, opaque target authority, repeatable proceed |
+| `docs/spec/lang/dispatch/surfaces.md` | viewer-relative protocol/surface semantics |
+| `docs/spec/lang/traits/derivation.md` | accepted Eq/Hash derivation laws/ownership |
+| `docs/spec/lang/traits/equality.md` | Eq evidence/law over existing equality |
+| `docs/spec/lang/traits/hashing.md` | Hash/key-equivalence evidence obligations |
+| `docs/spec/lang/objects/data-objects.md` | complete data-component semantic state and representation independence |
+| `docs/decisions/accepted/0105-bounded-syntax-and-construction-model.md` | current `deriving` placement and bounded implemented derivation scope |
+| `telos-core/src/compiler/attributes.rs` | current attribute expansion and implemented `deriving Init` path |
+| concrete-class compiler diagnostics | declaration-only concrete member implementation requirement |
+
+## 2. Current syntax confirmed
+
+### Attribute applications
+
+Current outer attribute syntax is:
+
+```telos
+@signal
+@retry(3)
+@rpc(httpMethod.Get, "/users")
+```
+
+The outer argument list is a positional expression list. It does not parse
+labels. The current parser also does not consume newline tokens inside the
+outer list, so current-syntax examples keep `@name(...)` contiguous.
+
+Therefore:
+
+```telos
+@retry(3)                    // current
+@config("DATABASE_URL")      // current
+
+@retry(maximum: 3)           // not current outer-attribute grammar
+```
+
+Rich labeled configuration remains possible inside one ordinary expression:
+
+```telos
+@route(routeOptions(verb: httpVerb.Get, path: "/users/:id"))
+```
+
+### Lowercase attribute nominal names
+
+Class/data/trait declarations consume ordinary identifiers rather than a
+capitalization-specific token category. Lowercase source-facing types such as
+`signal`, `retry`, `computed`, and `route` are grammar-compatible.
+
+### Trait/conformance syntax
+
+Current forms used by this proposal include:
+
+```telos
+trait A<T> |= B {
+  ...
+}
+
+impl<T> B<T> for X<T>
+  where T |= C
+{
+  ...
+}
+```
+
+### Declaration modifier order
+
+The parser's modifier validation permits the forms used by the proposed
+Universe API:
+
+```telos
+const native selector -> Selector
+native primitive class LayoutSlot<R, T> is Object { ... }
+intrinsic data CallableTarget<...> internal()
+```
+
+In particular, `const` precedes implementation modifiers such as `native`,
+and `native` precedes `primitive`; the candidate examples follow that
+order.
+
+### Unit
+
+The current no-result type is `Unit`, with `()` as the value. Revised
+examples use `Unit`, not `Void`.
+
+### No typed `raises E` clause
+
+The current callable grammar has no source-level typed raises/effect row. The
+candidate therefore preserves ordinary result typing and runtime error
+semantics. APIs that want explicit typed failure use `Result<T,E>`.
+
+### Derivation header grammar
+
+`deriving` is in the class/data header before the body/shape.
+
+A single derivation can be bare:
+
+```telos
+class service deriving Init {
+  ...
+}
+
+data point deriving Eq (
+  x: Int,
+  y: Int,
+)
+```
+
+Multiple derivation names use the parenthesized grammar:
+
+```telos
+data key deriving(Eq, Hash) (
+  id: Int,
+)
+```
+
+Postfix `data X(...) deriving Eq` and bare multi-item
+`deriving Eq, Hash` are not current parser spellings.
+
+## 3. Current derivation implementation versus candidate semantics
+
+The parser can represent general derivation names, but the accepted bounded
+syntax/construction decision explicitly says the implemented source derivation
+program adds only the bounded class `Init` derivation and does not itself add
+general `Eq`, `Hash`, or user-defined derivation hooks.
+
+The accepted trait derivation owner separately specifies the semantic/lawful
+conditions under which Eq/Hash evidence may be compiler-derived.
+
+Therefore the candidate's source policy:
+
+```telos
+data point deriving(Eq, Hash) (
+  x: Int,
+  y: Int,
+)
+```
+
+is **candidate semantics**, not a claim that current `next` already accepts
+and executes explicit Eq/Hash derivation requests end-to-end.
+
+Promotion requires reconciling those owners and implementing the explicit
+request path. The candidate chooses:
+
+- explicit Eq opt-in;
+- explicit Hash opt-in;
+- Hash does not imply Eq;
+- a parenthesized multi-derivation clause is an unordered duplicate-free
+  request set.
+
+## 4. Data-component attribute placement is not fully current
+
+Parser/AST inspection found an asymmetry:
+
+- class members/fields/properties retain attached attributes;
+- data declaration headers retain attributes;
+- sum cases retain attributes;
+- braced data-product parsing can consume pending attributes before a component
+  but the current record-component path does not preserve them;
+- tuple-shaped data-product components do not currently accept the same prefix.
+
+The candidate therefore marks component attributes such as:
+
+```telos
+data packet deriving(Eq, Hash) (
+  @bits(3)
+  flags: Int,
+)
+```
+
+as one explicit parser/AST completion, not current executable syntax.
+
+Required completion: tuple and record data components accept/retain the same
+typed attribute prefix in canonical component metadata.
+
+## 5. Concrete declaration-only members: syntax current, provider semantics new
+
+A declaration-only member parses:
+
+```telos
+databaseUrl -> String
+```
+
+An ordinary concrete class currently requires an implementation and diagnoses a
+missing one.
+
+The candidate adds only this narrow extension:
+
+```telos
+class settings {
+  @config("DATABASE_URL")
+  databaseUrl -> String
+}
+```
+
+The attached uniquely applicable `ImplementationDerive` causes the ordinary
+missing-body diagnostic to be deferred. The declaration is formed first, then
+exactly one provider must satisfy it in the same publication transaction.
+
+No provider may create a method that was absent from source/independently
+authorized derivation.
+
+## 6. Important dispatch/type-system correction: nominal declaration versus surface
+
+The first draft modeled an attribute target roughly as
+`CallableTarget<S,C> where C |= ArmOf<S>`.
+
+That is wrong for declaration attributes.
+
+Accepted dispatch uses `S` as the surface against which caller/arm evidence is
+formed:
+
+```telos
+intrinsic trait CallSite<S> {
+  type Sel: Selector
+  type Generics: PositionalPack<Type>
+  type Arguments: CompletePack<Type>
+  type Result
+}
+
+intrinsic trait ArmOf<S> |= CallSite<S> {}
+intrinsic trait Intercepted<S> |= ArmOf<S> {}
+```
+
+A physical class layout or source method declaration is nominal and exists
+before any particular caller surface/selected runtime arm exists.
+
+The revised API therefore uses declaration targets such as:
+
+```telos
+CallableTarget<R, A: CompletePack<Type>, Out>
+GetterTarget<R, T>
+MutablePropertyTarget<R, T>
+```
+
+where `R` is the nominal host and `A/Out` are the source declaration
+contract.
+
+Runtime `S, Site, Arm` evidence appears only during a real mediated call.
+
+This fixes:
+
+- physical layout accidentally being indexed by a structural surface;
+- one method called through several compatible surfaces;
+- generic method declarations existing before fixed runtime route generics;
+- declaration identity being reconstructed from selected-arm evidence.
+
+## 7. Pack-level correction
+
+The first draft used associated-Pack equality to recognize getters/setters:
+
+```telos
+// removed
+where C::Arguments == Pack<>
+```
+
+That conflated Pack/value/type levels and was unnecessary.
+
+The revised API instead carries declaration shape directly:
+
+```telos
+GetterTarget<R, T>
+SetterTarget<R, T>
+NullaryMethodTarget<R, Out>
+UnaryMethodTarget<R, A, Out>
+```
+
+and retains a general complete Pack only where a general method actually needs
+one:
+
+```telos
+CallableTarget<R, A: CompletePack<Type>, Out>
+```
+
+No `GetterArm`, `SetterArm`, or `NullaryArm` shim is needed.
+
+## 8. Capability split correction
+
+The first draft let layout planning transform/provide executable bodies.
+
+The revised authority model is:
+
+```text
+LayoutDerive / LayoutContext
+    hidden/physical representation only
+
+ImplementationDerive / ImplementationContext
+    existing-body transform + pending-body provision
+
+DynamicBehavior / DynamicContext
+    declaration runtime mediation binding
+
+RegistrationDerive / RegistrationContext
+    typed framework registration
+```
+
+No context grants all metaobject powers.
+
+## 9. Runtime mediation correction
+
+Directly implementing proxy `Intercept<S>` for a declaration attribute would
+freeze one promised surface onto a declaration that may be called through many
+surfaces.
+
+The revised runtime protocol is:
+
+```telos
+trait DeclarationIntercept<R> {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+}
+```
+
+`DeclarationInvocation.underlying` is the accepted
+`Invocation<S,Site,Arm>`. Thus declaration mediation:
+
+- retains real caller surface S;
+- retains actual Site/selected Arm evidence;
+- reuses accepted proceed/forward semantics;
+- does not create a second route kernel;
+- does not build an untyped Message.
+
+The wrapper exists only to add proof that this invocation belongs to the
+nominal declaration host and to authorize access to that attribute
+application's hidden layout state.
+
+## 10. Receiver-state correction
+
+An earlier draft used a pre-bound receiver slot in the dynamic plan. That is
+invalid because binding runs before a runtime receiver exists and would require
+ambient dynamic state.
+
+The revised model freezes only:
+
+```telos
+DynamicLayoutSlot<R, T>
+```
+
+At runtime the VM-created
+`DeclarationInvocation<R,S,Site,Arm>` resolves the opaque slot against its
+hidden receiver:
+
+```telos
+invocation.layoutGetOrInit(
+  slot,
+  || { State() },
+)
+```
+
+This is explicit, re-entrant, and does not disclose the receiver.
+
+## 11. Data-model correction
+
+A mutable class property and a data component are distinct targets.
+
+The revised API has:
+
+```telos
+MutablePropertyTarget<R, T>
+DataComponentTarget<D, T>
+```
+
+Stateful attributes such as signals/locks/breakers use identity-bearing class
+targets with `StatefulLayoutTarget<R>`.
+
+Representation-only attributes such as `@bits` can implement a separate
+`LayoutDerive<D,DataComponentTarget<D,T>>` and must preserve data's complete
+logical component state.
+
+## 12. Registration correction
+
+Registration no longer assumes every framework target is a general
+`CallableTarget`.
+
+The compiler derives:
+
+```telos
+intrinsic trait RegistrationTarget {}
+```
+
+for legal canonical registration targets. A framework can therefore express
+shape in the target type:
+
+```telos
+NullaryMethodTarget<R, Unit>
+UnaryMethodTarget<R, E, Unit>
+CallableTarget<R, A, Out>
+```
+
+without Pack equality or runtime signature guessing.
+
+## 13. Target-view and privilege-evidence corrections
+
+A canonical callable may expose both a general target and a more-specific
+compiler view. Privileged applicability is not selected by source declaration
+order:
+
+```text
+GetterTarget<R,T>
+    refines
+CallableTarget<R,Pack<>,T>
+```
+
+For each attribute/protocol phase the compiler must choose one unique
+most-specific applicable target view. Incomparable matches are a compile-time
+`attribute.target-ambiguous` error. This is what allows generic cross-cutting
+attributes and property-specific attributes to coexist without inventing
+string-based target categories.
+
+The audit also checked Telos supertrait semantics. Because `A |= B` is real
+conformance inheritance, defining every privileged protocol as
+`... |= Attribute` would manufacture parent `Attribute` evidence through
+each privileged path and become coherence-sensitive for an attribute that
+implements several powers.
+
+The revised design therefore keeps evidence orthogonal:
+
+```text
+exact attribute type |= Attribute
+    attachment eligibility
+
+exact attribute type |= LayoutDerive<...>
+exact attribute type |= ImplementationDerive<...>
+exact attribute type |= DynamicBehavior<...>
+exact attribute type |= RegistrationDerive<...>
+    independent privileged capabilities
+```
+
+A privileged protocol conformance never substitutes for the required
+`Attribute` attachment proof.
+
+## 13. Current-language-safe example conventions
+
+| Concern | Revised treatment |
+|---|---|
+| no-result | `Unit` |
+| duration | `Duration.seconds(30)` |
+| outer attribute args | positional and contiguous |
+| rich config | nested ordinary labeled value/call expression |
+| typed recoverable failure | `Result<T,E>` when desired |
+| closed sum | `data X { A B }` |
+| multi derivation grammar | `deriving(Eq, Hash)` |
+| data component attrs | explicit proposed parser/AST completion |
+| concrete body provider | source declaration + provider preflight |
+| physical state owner | nominal host R |
+| runtime dispatch surface | per-call S |
+| runtime declaration mediation | `DeclarationIntercept<R>` wrapping accepted Invocation |
+
+## 15. Deliberate new implementation surface
+
+Current compiler attribute expansion already recognizes/retains user attributes
+for runtime instantiation/attachment. The candidate does **not** replace that
+baseline.
+
+The following are **not** claimed to exist on current `next`:
+
+- general privileged-protocol discovery/execution for user `Attribute` types,
+  including static materialization of publication-affecting configuration;
+- component-attribute retention on both tuple/record data products;
+- `LayoutDerive` / `LayoutContext`;
+- `ImplementationDerive` / `ImplementationContext`;
+- hidden attribute-owned layout slots and storage adapters;
+- pending-provider deferral for concrete declaration-only members;
+- canonical declaration target intrinsic types;
+- `DeclarationIntercept<R>` / `DeclarationInvocation`;
+- declaration-owned dynamic mediation plans;
+- typed registration plans/targets;
+- explicit Eq/Hash request semantics chosen by [deriving.md](deriving.md).
+
+These are the actual language/compiler implementation delta.
+
+## 16. Rejected/changed assumptions from the first draft
+
+| First-draft assumption | Resolution |
+|---|---|
+| all user attributes assumed compile-time materialized | corrected: only privileged/static-consumed applications require static materialization; passive runtime metadata remains allowed |
+| labeled outer attribute args | removed; current grammar is positional |
+| multiline outer attribute list | removed from current-syntax examples |
+| `Void` | replaced by `Unit` |
+| typed `raises E` | removed; no current source clause |
+| postfix derivation | corrected to header placement |
+| bare `deriving Eq, Hash` | corrected to `deriving(Eq, Hash)` |
+| component attributes already fully work | explicitly marked as parser/AST completion |
+| bodyless concrete member already means provider slot | provider deferral explicitly new |
+| `LayoutContext` also mutates implementations | split into `ImplementationDerive` |
+| attribute target = `ArmOf<S>` | corrected to nominal declaration target |
+| physical layout indexed by surface S | corrected to nominal host R |
+| direct declaration use of proxy `Intercept<S>` | replaced by surface-polymorphic `DeclarationIntercept<R>` |
+| pre-bound receiver state | replaced by VM-validated runtime `DeclarationInvocation` host proof |
+| getter/setter recognized by Pack equality | replaced by specialized declaration target types |
+| target-view applicability left implicit | unique most-specific view required; incomparable matches are an error |
+| privileged protocols modeled as `Attribute` supertraits | made orthogonal to `Attribute` attachment evidence to avoid implied-parent/coherence ambiguity |
+| one global source-order wrapper chain across layout/implementation/dynamic phases | corrected to fixed tier precedence; source order is outer-to-inner only within the implementation or dynamic tier |
+| data component treated as mutable property | distinct `DataComponentTarget` |
+| `30.seconds` | replaced by `Duration.seconds(30)` |
+
+## 17. Remaining design decisions before promotion
+
+1. exact static-evaluator admissibility, termination/budget and diagnostic rules
+   for privileged attribute protocol execution;
+2. artifact/fingerprint encoding for canonical target handles and normalized
+   plans;
+3. exact publication closure for class-wide mediation when inherited/external
+   impl declarations contribute behavior;
+4. reflection descriptor names/types for applied attributes, hidden slot
+   provenance and mediation provenance;
+5. whether aggregate layout (for example several `@bits` components sharing
+   one physical word) gets its own narrow protocol;
+6. detailed conflict/provenance diagnostics for multiple legal transforms;
+7. reserved/compiler attribute-name policy during migration from legacy
+   built-in expanders;
+8. exact AST/semantic-product representation of data-component attributes;
+9. accepted-owner amendment/implementation plan for explicit Eq/Hash source
+   derivation requests.
+
+### Executable tier ordering
+
+The audit also corrected an execution-layer inconsistency. An implementation
+transform and a runtime declaration interceptor do not occupy interchangeable
+positions in one wrapper list.
+
+The normative order is:
+
+```text
+dynamic declaration mediation
+  ↓
+implementation transforms
+  ↓
+provided/source/derived body
+```
+
+Source order determines outer-to-inner order only among attributes in the same
+executable tier. This matches the phase model and prevents source ordering from
+pretending that an implementation transform can wrap the dispatch mediation
+that invokes it.
+
+## 18. Verification conclusion
+
+After this audit, the candidate is no longer relying on known-invalid Telos
+source spellings or conflating declaration identity with runtime dispatch
+evidence.
+
+The remaining non-current pieces are explicitly named as proposed intrinsics or
+semantic extensions.
+
+The central safety property is unchanged:
+
+> attributes may derive representation, implementation, runtime policy,
+> metadata and framework registration behind declarations already formed by the
+> compiler; they cannot dynamically manufacture the declarations or nominal
+> conformance evidence on which static typing depends.
