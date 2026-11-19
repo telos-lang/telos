@@ -1,0 +1,9 @@
+class Box {
+  init Self() {}
+
+  bad() -> String {
+    /*@ret*/return 1
+  }
+}
+
+let _ = Box().bad()

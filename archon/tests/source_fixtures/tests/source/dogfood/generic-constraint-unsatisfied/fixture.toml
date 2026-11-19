@@ -1,0 +1,5 @@
+mode = "fail"
+
+[[expect]]
+code = "type.generic.constraint_unsatisfied"
+at   = "call"
