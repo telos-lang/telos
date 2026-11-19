@@ -156,3 +156,33 @@ skipped=0
 This promotes only those five standalone Python model families to **CHECKED_MODEL**. It does not promote dispatch-dependent controls that were not executed in this sandbox, the authored Coq extension files, artifact portability in the production compiler/loader, or any production compiler/VM claim.
 
 No Cargo command, full repository Python suite, Coq gate, benchmark, or GitHub Actions workflow was executed in this pass.
+
+
+## Conjunctive production-promotion audit pass (2026-11-19)
+
+A further paper-side evidence pass made parent-claim promotion machine-checkable and corrected one over-promoted ledger row.
+
+- Added canonical `probes/evidence/typed-interception-subclaim-status.json` for conjunctive production parents TI-P1, TI-P2, TI-P5C and TI-P8.
+- Added `validate_typed_interception_subclaims.py`; parent `CHECKED_IMPLEMENTATION` now requires every required child to be `CHECKED_IMPLEMENTATION` **and** to satisfy the full parent scope. FAILED parents must retain at least one FAILED child.
+- Added cross-ledger validation against `claim-ledger.md`, preventing the public/index row from advertising a stronger production state than the canonical child ledger.
+- Corrected the cross-paper TI-P1 row from `production CHECKED_IMPLEMENTATION` to **`production INCONCLUSIVE`**. The narrower checked subset remains documented, but TI-P1a, TI-P1c and structural TI-P1d still prevent parent promotion.
+- Marked `typed-interception-subclaim-ledger.md` as the human-readable projection of the canonical JSON.
+- Added the claim-promotion audit to `report_typed_interception_readiness.py` and the focused quick-check driver.
+- Updated `EVIDENCE-CONTRACT.md` so TI-P2's conjunctive parent definition includes fixed-`G` symbolic generic-family coherence/no mapped-side reinference.
+- Extended mutation controls through TI-M114 for representative-subset promotion, narrower-scope promotion and cross-ledger divergence.
+- Recorded the run at `probes/evidence/runs/2026-11-19-p3-subclaim-promotion/`.
+
+Actual isolated Python execution matched the exact GitHub blobs for the validator, canonical status JSON and audit wrapper. Results:
+
+```text
+TI-P1   INCONCLUSIVE   3/6 children promotable
+TI-P2   BLOCKED        0/8 children promotable
+TI-P5C  FAILED         1/5 children promotable
+TI-P8   INCONCLUSIVE   2/5 children promotable
+
+all 4 cross-ledger parent states aligned
+4 deliberate promotion mutants rejected
+PASS
+```
+
+This is evidence-bookkeeping validation only. It does not promote any compiler/runtime child, change the checked Coq status, or substitute for production correspondence.
