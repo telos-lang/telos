@@ -101,6 +101,7 @@ impl<'vm> Compiler<'vm> {
                         selectors: spec.selectors.clone(),
                         handler,
                         transform: spec.transform,
+                        argument_map_identity: spec.argument_map_identity,
                     }),
                 );
             }

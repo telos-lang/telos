@@ -391,6 +391,7 @@ record!(PortableProxyCreationSpecV1 {
     selectors: Option<Vec<String>>,
     handler: Option<PortableProxyCreationHandlerV1>,
     transform: Option<PortableRuntimeTypeRecipeV1>,
+    argument_map_identity: bool,
 });
 
 record!(PortableSemanticPoolV1 {

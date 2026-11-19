@@ -667,6 +667,7 @@ impl<'a> ExecutableMaterializer<'a> {
                             .map(|selectors| selectors.iter().map(|s| s.clone().into_boxed_str()).collect()),
                         handler,
                         transform,
+                        argument_map_identity: portable_spec.argument_map_identity,
                     });
                     materialized_specs[spec_index] = Some(Arc::clone(&spec));
                     spec

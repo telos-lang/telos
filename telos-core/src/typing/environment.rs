@@ -158,49 +158,31 @@ pub fn instantiate_ground_type_recipe(
     instantiate_type_ref(ty, env, context, registry, RecipeInstantiationMode::Ground, 0)
 }
 
-/// Grounds one compiler-prelowered result-map recipe against the actual source
-/// Arm and produces the trusted input for result-only runtime Rekey.
+/// Grounds one compiler-prelowered mapped-result recipe `FR<Arm::Result>`
+/// against an actual call key (XFORM-UNIFORM: `ExposedArm::Result ==
+/// FR<ExposedArm::Source::Result>`).
 ///
-/// This helper does not establish mapping provenance. Its caller must obtain
-/// `mapped_result_recipe`, `arm_parameter`, and the source/target surface
-/// identities from compiler-certified proxy/Transformer metadata. Runtime work
-/// here is deliberately limited to:
-///
-/// * requiring an actual intercepted source call key on `source_surface`;
-/// * conflict-checking the compiler-projected stable Arm parameter into the existing exact environment;
-/// * grounding the pre-lowered recipe in strict mode; and
-/// * packaging the closed result for `rekey_result_call_key`.
-///
-/// Raw type lambdas are not evaluated and a missing/wrong Arm binding fails
-/// closed through `instantiate_ground_type_recipe`.
-pub(crate) fn ground_result_rekey_witness(
+/// The recipe, its stable `Arm` parameter and the `FR` binding in
+/// `base_environment` come from compiler-certified transforming-proxy
+/// metadata. Runtime work is limited to conflict-checking the `Arm` binding
+/// into that exact environment and grounding the recipe in strict mode; a
+/// missing or conflicting binding fails closed.
+pub(crate) fn ground_mapped_result(
     mapped_result_recipe: RuntimeTypeRecipe,
     arm_parameter: StableTypeParameterRef,
-    source_arm: RuntimeTypeRef,
-    source_surface: RuntimeTypeRef,
-    target_surface: RuntimeTypeRef,
+    key: RuntimeTypeRef,
     base_environment: &RuntimeTypeEnvironment,
     context: &mut crate::typing::context::TypingContextData,
     registry: &crate::typing::registry::RuntimeTypingRegistry,
-) -> Option<crate::typing::overlay::RuntimeResultRekeyWitness> {
-    let RuntimeTypeRef::Overlay(source_id) = source_arm else {
+) -> Option<RuntimeTypeRef> {
+    let RuntimeTypeRef::Overlay(id) = key else {
         return None;
     };
-    let crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(source_key) = context.overlay.type_node(source_id)? else {
-        return None;
-    };
-    if source_key.kind != crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm || source_key.surface != source_surface {
+    if !matches!(context.overlay.type_node(id)?, crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(_)) {
         return None;
     }
-
-    let environment = base_environment.with_binding_checked(arm_parameter, source_arm)?;
-    let mapped_result = instantiate_ground_type_recipe(mapped_result_recipe, &environment, context, registry)?;
-
-    Some(crate::typing::overlay::RuntimeResultRekeyWitness::new(
-        source_surface,
-        target_surface,
-        mapped_result,
-    ))
+    let environment = base_environment.with_binding_checked(arm_parameter, key)?;
+    instantiate_ground_type_recipe(mapped_result_recipe, &environment, context, registry)
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -229,6 +211,8 @@ pub(crate) const CALL_REQUIREMENT_PACK: u32 = 2;
 pub(crate) const CALL_REQUIREMENT_ARGUMENTS: u32 = 3;
 /// `Call<S>::Result`.
 pub(crate) const CALL_REQUIREMENT_RESULT: u32 = 4;
+/// `MappedArmOf<S, FA, FR>::Source`.
+pub(crate) const MAPPED_ARM_REQUIREMENT_SOURCE: u32 = 0;
 
 /// Whether a stable declaration is Universe `type.dispatch` member `name`.
 pub(crate) fn is_dispatch_declaration(declaration: &telos_type_meta::StableDeclarationRef, name: &str) -> bool {
@@ -251,6 +235,14 @@ pub(crate) fn call_key_projection(
     let Some(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(key)) = context.overlay.type_node(id) else {
         return CallKeyProjection::NotCallKey;
     };
+    // `MappedArmOf<S, FA, FR>::Source` names the source arm retained by an
+    // exposed arm's mapping derivation (XFORM-SOURCE-ARM).
+    if is_dispatch_declaration(&requirement.owner, "MappedArmOf") {
+        return match (requirement.index, key.source) {
+            (MAPPED_ARM_REQUIREMENT_SOURCE, Some(source)) => CallKeyProjection::Reduced(source),
+            _ => CallKeyProjection::NotCallKey,
+        };
+    }
     if !(is_dispatch_declaration(&requirement.owner, "CallSite")
         || is_dispatch_declaration(&requirement.owner, "Call")
         || is_dispatch_declaration(&requirement.owner, "ArmOf")
@@ -1671,86 +1663,23 @@ mod tests {
         let nonkey = RuntimeTypeEnvironment::new(vec![(env.bindings[0].0.clone(), int_type)]);
         assert_eq!(instantiate_ground_type_recipe(result_projection, &nonkey, &mut context, &registry), None);
 
-        let RuntimeTypeRef::Overlay(arm_id) = arm else {
-            panic!("ground Arm must be an overlay key");
-        };
-        let RuntimeOverlayTypeNode::CallKey(source_key) = context.overlay.type_node(arm_id).cloned().expect("source Arm key") else {
-            panic!("ground Arm must remain a call key");
-        };
-        let source_surface = source_key.surface;
-        let target_surface = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("MappedSurface".into()));
-
         let base_environment = RuntimeTypeEnvironment::new(Vec::new());
-        let witness = ground_result_rekey_witness(
-            result_projection,
-            parameter.clone(),
-            arm,
-            source_surface,
-            target_surface,
-            &base_environment,
-            &mut context,
-            &registry,
-        )
-        .expect("Arm::Result recipe should ground against the actual source Arm");
-        let target_key = context
-            .overlay
-            .rekey_result_call_key(arm, &witness)
-            .expect("ground witness should construct target Rekey key");
-        let RuntimeTypeRef::Overlay(target_id) = target_key else {
-            panic!("target Rekey key must be an overlay type");
-        };
-        let RuntimeOverlayTypeNode::CallKey(target) = context.overlay.type_node(target_id).expect("target Rekey key") else {
-            panic!("target Rekey result must be a call key");
-        };
-        assert_eq!(target.surface, target_surface);
-        assert_eq!(target.result, result);
-        assert_eq!(target.selector, source_key.selector);
-        assert_eq!(target.generics, source_key.generics);
-        assert_eq!(target.pack, source_key.pack);
-        assert_eq!(target.kind, crate::typing::overlay::RuntimeCallEvidenceKind::ProvenCall);
-
+        assert_eq!(
+            ground_mapped_result(result_projection, parameter.clone(), arm, &base_environment, &mut context, &registry),
+            Some(result),
+            "Arm::Result recipe grounds against the actual call key"
+        );
         assert!(
-            ground_result_rekey_witness(
-                result_projection,
-                open_tail,
-                arm,
-                source_surface,
-                target_surface,
-                &base_environment,
-                &mut context,
-                &registry,
-            )
-            .is_none(),
+            ground_mapped_result(result_projection, open_tail, arm, &base_environment, &mut context, &registry).is_none(),
             "binding the wrong stable Arm parameter must fail closed"
         );
         assert!(
-            ground_result_rekey_witness(
-                result_projection,
-                parameter.clone(),
-                arm,
-                target_surface,
-                target_surface,
-                &base_environment,
-                &mut context,
-                &registry,
-            )
-            .is_none(),
-            "source-surface mismatch must fail before recipe grounding"
+            ground_mapped_result(result_projection, parameter.clone(), int_type, &base_environment, &mut context, &registry).is_none(),
+            "a non-call-key subject must fail closed"
         );
-
-        let conflicting_environment = RuntimeTypeEnvironment::new(vec![(parameter.clone(), int_type)]);
+        let conflicting_environment = RuntimeTypeEnvironment::new(vec![(parameter, int_type)]);
         assert!(
-            ground_result_rekey_witness(
-                result_projection,
-                parameter,
-                arm,
-                source_surface,
-                target_surface,
-                &conflicting_environment,
-                &mut context,
-                &registry,
-            )
-            .is_none(),
+            ground_mapped_result(result_projection, env.bindings[0].0.clone(), arm, &conflicting_environment, &mut context, &registry).is_none(),
             "late Arm binding must not overwrite a conflicting exact binding"
         );
     }
@@ -1960,6 +1889,7 @@ mod tests {
                 pack,
                 result,
                 kind: crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm,
+                source: None,
             })));
         (key, result)
     }

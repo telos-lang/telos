@@ -1561,6 +1561,15 @@ fn normalize_surface_operator(
     {
         return Some(subject);
     }
+    // TMAP-IDENTITY: an identity recipe maps every surface, including a
+    // symbolic one, to itself.
+    if matches!(operation, IntrinsicTypeOperation::ProtocolMapResults | IntrinsicTypeOperation::ProtocolMapArguments)
+        && let Some(TypeMemberArgument::Type(transform)) = arguments.first()
+        && is_identity_type_map(store, *transform)
+    {
+        return Some(subject);
+    }
+    let subject = ground_behavioral_surface(store, subject, context).unwrap_or(subject);
     let row = ground_row(store, subject)?;
     let argument_type = |index: usize| match arguments.get(index) {
         Some(TypeMemberArgument::Type(ty)) => Some(*ty),
@@ -1632,9 +1641,68 @@ fn normalize_surface_operator(
     Some(store.surface(rebuilt))
 }
 
-/// Rebuilds interceptable arms with `transform` applied to the result or to
-/// each argument. Final and sacred (non-routable) arms keep their routes
-/// (SURF-MAP-SKIPS).
+/// Whether `transform` is an identity type-map recipe (TMAP-IDENTITY): a
+/// one-parameter type form whose body is exactly its parameter.
+pub fn is_identity_type_map(store: &TypeStore, transform: TypeId) -> bool {
+    let TypeData::Lambda(lambda) = store.get(transform) else {
+        return false;
+    };
+    let lambda = store.arena().get_lambda(*lambda);
+    lambda.parameter_kinds.len() == 1
+        && matches!(
+            store.arena().get_scoped(lambda.body),
+            crate::types::type_lambda::ScopedTypeData::Bound { depth: 0, index: 0 }
+        )
+}
+
+/// The ground `Surface` row of a nominal subject's behavioral surface
+/// (`C::Surface`), so a surface operator applied to it can rebuild its
+/// routes. `None` leaves the operator symbolic.
+fn ground_behavioral_surface(store: &mut TypeStore, subject: TypeId, context: &ProjectionNormalizationContext<'_>) -> Option<TypeId> {
+    let TypeData::TypeMemberProjection(projection) = store.get(subject) else {
+        return None;
+    };
+    if derived_surface_operation(&projection.selector) != Some(IntrinsicTypeOperation::BehavioralSurface) {
+        return None;
+    }
+    let ProjectionSubject::Type(nominal) = &projection.subject else {
+        return None;
+    };
+    let nominal = *nominal;
+    if !matches!(store.get(nominal), TypeData::Nominal { .. } | TypeData::Applied { .. }) {
+        return None;
+    }
+    let hierarchy = match &context.mode {
+        ProjectionNormalizationMode::Exact { hierarchy, .. } | ProjectionNormalizationMode::Generic { hierarchy, .. } => *hierarchy,
+        _ => return None,
+    };
+    hierarchy.behavioral_surface(store, nominal)
+}
+
+/// Whether `ty` is a symbolic `MapResults`/`MapArguments` surface operator
+/// whose subject chain ends at a nominal behavioral surface (`C::Surface`).
+///
+/// Declaration-time normalization cannot see member surfaces, so such a type
+/// stays symbolic; a send against it is grounded later against a hierarchy
+/// that can project `C::Surface`.
+pub(crate) fn is_groundable_mapped_surface(store: &TypeStore, ty: TypeId) -> bool {
+    let TypeData::TypeMemberProjection(projection) = store.get(ty) else {
+        return false;
+    };
+    let ProjectionSubject::Type(subject) = &projection.subject else {
+        return false;
+    };
+    match derived_surface_operation(&projection.selector) {
+        Some(IntrinsicTypeOperation::ProtocolMapResults | IntrinsicTypeOperation::ProtocolMapArguments) => {
+            behavioral_surface_subject(store, *subject).is_some() || is_groundable_mapped_surface(store, *subject)
+        }
+        _ => false,
+    }
+}
+
+/// Rebuilds routable arms with `transform` applied to the result or to each
+/// argument. Non-routable arms keep their routes; finality is no exception
+/// (SURF-MAP-UNIFORM: "There is no finality exception").
 fn map_surface_arms(
     store: &mut TypeStore,
     arms: &[crate::types::row::SurfaceRouteArm],
@@ -1644,7 +1712,7 @@ fn map_surface_arms(
 ) -> Option<Box<[crate::types::row::SurfaceRouteArm]>> {
     let mut mapped = Vec::with_capacity(arms.len());
     for arm in arms {
-        if arm.is_final || !arm.routable {
+        if !arm.routable {
             mapped.push(*arm);
             continue;
         }

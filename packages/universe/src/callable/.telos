@@ -29,8 +29,10 @@ export (
   CallKey,
   Call,
   Intercepted,
-  Rekey,
+  MappedArmOf,
+  TransformedSurface,
   Intercept,
   TransformSend,
+  Transformation,
   Invocation
 ) from .dispatch

@@ -311,7 +311,6 @@ let narrow = A1()
             type_arguments: Some(Vec::new()),
             surface,
             source_site: None,
-            external_contract: None,
             caller_environment: RuntimeTypeEnvironmentId::EMPTY,
             transform: None,
             access_class: None,
@@ -398,7 +397,6 @@ let alternate = Vault()
             type_arguments: Some(Vec::new()),
             surface,
             source_site: None,
-            external_contract: None,
             caller_environment: RuntimeTypeEnvironmentId::EMPTY,
             transform: None,
             access_class: Some(hidden.class(&vm)),
@@ -485,7 +483,6 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
                 result: RuntimeTypeRecipe::Closed(int_type),
             }),
         }),
-        external_contract: None,
         caller_environment: RuntimeTypeEnvironmentId::EMPTY,
         transform: None,
         access_class: None,
@@ -898,12 +895,14 @@ let calls = gate.calls
     );
 }
 
-/// Builder/`Dual<+T>` typed-interception fixture (TI-N1 shape): three
-/// covariant arms over `Node`, a result map `Dual`, and a `TransformSend`
-/// handler whose result expression is substituted per test.
+/// Builder/`Dual<+T>` transforming fixture (TI-N1 shape): three covariant
+/// arms over `Node`, the identity argument map `Same`, the result map `Dual`,
+/// and a `TransformSend<S, Same, Dual>` handler whose result expression is
+/// substituted per test. The handler is generic over `S`: the ratified
+/// `TransformSend` takes the source protocol directly (no `S::Surface`).
 const DUAL_BUILDER_PRELUDE: &str = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, CallSite, Intercepted, Invocation, Rekey, TransformSend
+from universe.callable.dispatch import CallSite, Intercepted, MappedArmOf, Transformation, TransformedSurface, TransformSend
 
 base class Node {}
 class Expr is Node {}
@@ -923,6 +922,8 @@ class Dual<+T> {
   first -> T { _first }
   second -> T { _second }
 }
+
+type Same<T> = T
 
 class Builder {
   mut _arm: Int
@@ -949,17 +950,14 @@ class Doubler {
   calls -> Int { _calls }
 }
 
-// Builder-specific on purpose: the generic `impl<S> TransformSend<S::Surface, ...>`
-// form does not conform at `Proxy.transforming<Builder, ...>` (the checker does
-// not invert `S::Surface` to find `S = Builder`). Keep the trait's
-// `Rekey<Arm, T> |= Call<T>` bound; without it `Rekey<Arm, T>::Result` is unresolved.
-impl TransformSend<Builder::Surface, Builder::Surface::MapResults<Dual>> for Doubler {
-  transformSend<Site, Arm>(around inv: Invocation<Builder::Surface, Site, Arm>) -> Rekey<Arm, Builder::Surface::MapResults<Dual>>::Result
-    where Site |= CallSite<Builder::Surface>, Arm |= Intercepted<Builder::Surface>,
-          Rekey<Arm, Builder::Surface::MapResults<Dual>> |= Call<Builder::Surface::MapResults<Dual>>
+impl<S> TransformSend<S, Same, Dual> for Doubler {
+  transformSend<Site, ExposedArm>(around t: Transformation<S, Same, Dual, Site, ExposedArm>) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Dual>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Dual>>,
+          ExposedArm |= MappedArmOf<S, Same, Dual>
   {
     self.note()
-    let result = inv.proceed()
+    let result = t.proceed(with: t.arguments)
     {HANDLER_RESULT}
   }
 }
@@ -969,7 +967,7 @@ impl TransformSend<Builder::Surface, Builder::Surface::MapResults<Dual>> for Dou
 const DUAL_BUILDER_RUN: &str = r#"
 let builder = Builder()
 let doubler = Doubler()
-let proxy = Proxy.transforming<Builder, Dual, Doubler>(target: builder, via: doubler)
+let proxy = Proxy.transforming<Builder::Surface, Builder, Same, Dual, Doubler>(of: builder, via: doubler)
 let broad: Node = Expr()
 let out: Dual<BuildResult> = proxy.build(broad)
 let observed: Any = out
@@ -983,13 +981,16 @@ fn dual_builder_source(handler_result: &str) -> String {
     format!("{}{}", DUAL_BUILDER_PRELUDE.replace("{HANDLER_RESULT}", handler_result), DUAL_BUILDER_RUN)
 }
 
-/// TI-P2/P4/P5 production pipeline: a broad `Node` caller argument selects
-/// the `Expr` source arm at runtime; the transformer is delivered through the
-/// compiler-certified exact handler; Proceed reselects the target; the
-/// handler result is checked against `Rekey<Arm, Builder::Surface::MapResults<Dual>>::Result`
-/// = `Dual<ExprResult>`; and the caller's static `Dual<BuildResult>` admits it.
+/// TI-P2/P2P/P6T production pipeline (transformers.md): a broad `Node` caller
+/// argument selects the `Expr` arm of the admitted exposed route set
+/// `TransformedSurface<Builder::Surface, Same, Dual>` (SOUND-XFORM-EXPOSED-SELECT);
+/// its `MappedArmOf::Source` is the source `Expr` arm; the transformer is
+/// delivered through the compiler-certified exact handler; Proceed retains
+/// that source arm; and the handler result is checked against
+/// `ExposedArm::Result = Dual<ExprResult>`. The caller's static
+/// `Dual<BuildResult>` (the exposed route result) admits it.
 #[test]
-fn transforming_proxy_rekeys_selected_arm_result() {
+fn transforming_proxy_returns_the_selected_exposed_arm_result() {
     assert_eq!(
         run_project_ints(
             "dualbuilder",
@@ -997,19 +998,19 @@ fn transforming_proxy_rekeys_selected_arm_result() {
             &["exprPair", "stmtPair", "selectedArm", "calls"]
         ),
         vec![Some(1), Some(0), Some(2), Some(1)],
-        "Expr arm selected, one transformer call, value is the Expr arm's Rekey result"
+        "Expr exposed arm selected, one transformer call, value is FR of the Expr source result"
     );
 }
 
-/// TI-M01 (Site-only mutant): the handler returns the TI-N1 mixed pair, which
-/// `F(Site::Result) = Dual<BuildResult>` and the caller's static result both
-/// admit, but which lies outside the selected arm's `Rekey` result
+/// TI-N1 control (TI-M01 Site-only mutant): the handler returns the mixed
+/// pair, which `FR<Site::Result> = Dual<BuildResult>` and the caller's static
+/// result both admit but which lies outside the selected exposed arm's result
 /// `Dual<ExprResult>`. The generated proxy must reject it at the handler
-/// return boundary.
+/// return boundary (XFORM-PARAMETRIC backed by the runtime check).
 #[test]
 fn transforming_proxy_rejects_site_only_mixed_result() {
     let (_scratch, program) = compile_capability_project("dualsiteonly", &dual_builder_source("Dual<BuildResult>(ExprResult(), StmtResult())"));
-    let program = program.expect("TI-M01 mutant passes static checking; the runtime Rekey gate must reject it");
+    let program = program.expect("TI-M01 mutant passes static checking; the exposed-arm result gate must reject it");
     let mut vm = vm_support::universe_vm();
     vm.trace_format_json = true;
     let error = vm.run_compiled(&program).expect_err("Site-only mixed result must not reach the caller");
@@ -1017,9 +1018,10 @@ fn transforming_proxy_rejects_site_only_mixed_result() {
     assert!(text.contains("value does not satisfy the selected interception contract"), "{text}");
 }
 
-/// A transforming creation without its compiler-certified evidence (here:
-/// reached reflectively, so the creating send carries none) fails closed
-/// rather than returning the target or rediscovering a handler.
+/// A transforming creation without compiler-certified creation evidence
+/// fails closed rather than returning the target or rediscovering a handler
+/// by selector: calling the raw synthesis member directly has no creating
+/// `Proxy.transforming` send, so it carries no evidence at all.
 #[test]
 fn transforming_proxy_requires_creation_evidence() {
     let source = format!(
@@ -1039,6 +1041,42 @@ let failed = if attempt { 1 } else { 0 }
         let failed = vm.get_or_intern("failed");
         assert_eq!(vm.heap.module(module).get(failed).and_then(|value| value.as_int()), Some(1));
     }
+}
+
+/// A creating send inside generic code forwards the handler evidence its
+/// caller proved: the wrapper's `X |= TransformSend<...>` bound is discharged
+/// at the exact outer call, and its runtime witness reaches the creation
+/// through the wrapper's conformance environment (Forwarded handler). The
+/// generated proxy then behaves exactly as a directly created one.
+#[test]
+fn transforming_proxy_forwards_handler_evidence_through_generic_wrapper() {
+    let source = format!(
+        "{}{}",
+        DUAL_BUILDER_PRELUDE.replace("{HANDLER_RESULT}", "Dual(result, result)"),
+        r#"
+class Wrap {
+  Self.over<X>(_ builder: Builder, via transformer: X) -> TransformedSurface<Builder::Surface, Same, Dual>
+    where X |= TransformSend<Builder::Surface, Same, Dual>
+  {
+    Proxy.transforming<Builder::Surface, Builder, Same, Dual, X>(of: builder, via: transformer)
+  }
+}
+let builder = Builder()
+let doubler = Doubler()
+let proxy = Wrap.over(builder, via: doubler)
+let broad: Node = Expr()
+let out: Dual<BuildResult> = proxy.build(broad)
+let observed: Any = out
+let exprPair = if observed is Dual<ExprResult> { 1 } else { 0 }
+let selectedArm = builder.arm
+let calls = doubler.calls
+"#
+    );
+    assert_eq!(
+        run_project_ints("dualforwarded", &source, &["exprPair", "selectedArm", "calls"]),
+        vec![Some(1), Some(2), Some(1)],
+        "forwarded handler evidence delivers to the transformer once on the selected Expr arm"
+    );
 }
 
 /// Scratch driver (temporary): compiles and runs `$TELOS_PROBE_SOURCE`.

@@ -38,7 +38,17 @@ pub struct InterceptionCall {
     /// Ground `Site` key: caller pack and caller result.
     pub(crate) site_key: RuntimeTypeRef,
     /// Ground `Arm` key: selected-arm lanes and `Arm::Result`; `Intercepted<S>`.
+    /// For a transforming proxy this is the source arm `ExposedArm::Source`,
+    /// which Proceed retains (XFORM-PROCEED-SOURCE).
     pub(crate) arm_key: RuntimeTypeRef,
+    /// Ground `ExposedArm` key of a transforming proxy: the selected arm of
+    /// the admitted exposed route set, whose `MappedArmOf::Source` is
+    /// `arm_key` (XFORM-ARM-EXPOSED). `None` for a plain interception.
+    pub(crate) exposed_arm_key: Option<RuntimeTypeRef>,
+    /// `ExposedArm::Result = FR<ExposedArm::Source::Result>` of a
+    /// transforming proxy; the handler result authority. `None` for a plain
+    /// interception, whose authority is `result_type`.
+    pub(crate) exposed_result: Option<RuntimeTypeRef>,
     /// Caller `Message<A, R>` recipe, closed before the capability escapes.
     /// `None` at a proven site, whose Site is the declared contract of `S`'s
     /// route under the fixed `G`.

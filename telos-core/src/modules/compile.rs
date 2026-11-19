@@ -2513,9 +2513,10 @@ impl ProgramCompiler {
                         type_test_targets.insert(literal.result_type);
                     }
                 }
-                // A transforming proxy's closed result map `F` is creation
-                // evidence: the generated proxy grounds the canonical Rekey
-                // law with it, so its runtime form must exist on the send.
+                // A transforming proxy's closed result map `FR` is creation
+                // evidence: the generated proxy grounds the canonical
+                // mapped-result law with it, so its runtime form must exist
+                // on the send.
                 for expression in analysis.expressions.values() {
                     if let Some(transform) = expression
                         .call_specialization

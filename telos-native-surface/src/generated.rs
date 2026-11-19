@@ -1,7 +1,7 @@
 #![doc = r" Generated canonical native surface records."]
 #[doc = r" Number of authored `#[primitive]` declarations scanned by the surface"]
 #[doc = r" generator."]
-pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 496usize;
+pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 497usize;
 use crate::{NativeMemberKind, NativeReturnShape, NativeSurfaceRecord};
 use telos_native_meta::*;
 pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
@@ -7707,7 +7707,9 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `SelectorPattern.class::from(_)`"),
+            docs: Some(
+                " Signature: `SelectorPattern.class::from(_)`\n\n Unlike `call(_)`, coerces an exact selector (a `Selector` value or exact selector\n text such as `#double(_)`) into the pattern matching only that selector.",
+            ),
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
@@ -22147,7 +22149,9 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `Message.argumentTypes`"),
+            docs: Some(
+                " Signature: `Message.argumentTypes`\n\n Reifies the caller-static argument types from the message's `A`, in\n value/slot order. An unparameterized message, or one whose `A` is not a\n closed pack matching its selector, reports each argument's exact runtime type.",
+            ),
             conceptual: None,
         },
         kind: NativeMemberKind::Getter,
@@ -22245,7 +22249,9 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `Message.decode()`"),
+            docs: Some(
+                " Signature: `Message.decode()`\n\n Checks each argument, in selector slot order, against the matching lane of\n the closed pack type `B`. Returns `Ok(arguments)` when every lane admits its\n value, otherwise `Error(TypeError(site: Argument(selector, slot)))` for the\n first slot that does not.",
+            ),
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
@@ -24242,9 +24248,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(
-                " Viewer-relative subtype relation through the public surface.\n\n Placeholder: viewer-scoped subtype checking requires a semantic surface\n lookup with authority filtering, not yet available at runtime.",
-            ),
+            docs: Some(" Viewer-relative subtype relation through the public surface."),
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
@@ -24350,9 +24354,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(
-                " Behavioral surface of a type descriptor visible to `viewer`.\n\n Callable signatures are reifiable; the remaining blocker is the\n authority-filtered semantic surface lookup for the requested viewer.",
-            ),
+            docs: Some(" Behavioral surface of a type descriptor visible to `viewer`."),
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
@@ -24619,6 +24621,75 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             trust: NativeTrust::Ordinary,
             docs: Some(
                 " Starts a fresh live send to `target` under the selected arm contract.\n\n The explicit target uses the authority of the code that invoked\n `forward(to:)`, never the hidden target's creator authority. The legacy\n native ABI is retained for Universe-artifact compatibility; the VM records\n the gateway caller authority in the active native context before entry.",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Invocation,
+                side: NativeDispatch::Instance,
+                selector: "forward(to,with)",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[],
+                labeled: &[
+                    ::telos_native_meta::LabeledParameterSpec {
+                        label: "to",
+                        ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                    },
+                    ::telos_native_meta::LabeledParameterSpec {
+                        label: "with",
+                        ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                    },
+                ],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[],
+                    labeled: &[
+                        ::telos_native_meta::LabeledParameterSpec {
+                            label: "to",
+                            ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                        },
+                        ::telos_native_meta::LabeledParameterSpec {
+                            label: "with",
+                            ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                        },
+                    ],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Starts a fresh live send to `target` with replacement selected-arm\n arguments under the selected arm contract.\n\n Authority is the caller's, as for `forward(to:)`; the replacement values\n are checked against the captured selected-arm contract. A transforming\n proxy's `Transformation.forward(to:with:)` reaches this with the source arm.",
             ),
             conceptual: None,
         },
@@ -24898,6 +24969,57 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::Proxy,
                 side: NativeDispatch::Class,
+                selector: "mappedResultLawUnreachable()",
+                arm: "",
+            },
+            visibility: NativeVisibility::Internal,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Never,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Never,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Signature: `Proxy::mappedResultLawUnreachable()`\n\n Body of the type-level law `Proxy.mappedResult`. The law's published\n return type is the canonical mapped-result recipe `FR<Arm::Result>`; the\n law itself is never a runtime operation, so reaching it always fails.",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Proxy,
+                side: NativeDispatch::Class,
                 selector: "rawSynthesize(_,_)",
                 arm: "",
             },
@@ -25017,58 +25139,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Signature: `Proxy::rawTransform(_,_)`\n\n Builds a result-mapping proxy over the target for\n `Proxy.transforming<T, F, X>(target:via:)`. The exposed surface is\n `T::Surface::MapResults<F>`; the stub shape is that of `T::Surface`\n (PROXY-SHAPE-FROM-S). The creating send must carry compiler-certified\n creation evidence: the exact `TransformSend` handler witness with its\n stable `Site`/`Arm` roles, and the closed transform `F`. The mapped-result\n recipe is the canonical result-only `Rekey` law\n (`Proxy.rekeyedResult`), grounded later against each actually selected\n source arm. Without that evidence creation fails closed.",
-            ),
-            conceptual: None,
-        },
-        kind: NativeMemberKind::Method,
-        abi: PrimitiveAbi::Value,
-        return_shape: NativeReturnShape::Unknown,
-    },
-    NativeSurfaceRecord {
-        surface: PrimitiveSurfaceSpec {
-            key: PrimitiveKey {
-                owner: UniverseKey::Proxy,
-                side: NativeDispatch::Class,
-                selector: "rekeyLawUnreachable()",
-                arm: "",
-            },
-            visibility: NativeVisibility::Internal,
-            stability: NativeStability::Unspecified,
-            anchor: NativeAnchorPolicy::Required,
-            signature_mode: NativeSignatureMode::Exact,
-            params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[],
-                labeled: &[],
-                rest: None,
-            },
-            returns: &::telos_native_meta::TypeExprSpec::Never,
-            callable: &::telos_native_meta::CallableTypeSpec {
-                type_params: &[],
-                params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[],
-                    labeled: &[],
-                    rest: None,
-                },
-                return_type: &::telos_native_meta::TypeExprSpec::Never,
-                constraints: &[],
-            },
-            raises: ::telos_native_meta::RaisesSpec::Unknown,
-            effects: ::telos_native_meta::EffectSpec::Unknown,
-            flow: ::telos_native_meta::ReturnFlowSpec::Value,
-            termination: TerminationSpec::Unknown,
-            since: None,
-            deprecated_since: None,
-            replacement: None,
-            lifecycle: NativeLifecycleSpec {
-                since: None,
-                deprecated_since: None,
-                replacement: None,
-            },
-            intrinsic: None,
-            trust: NativeTrust::Ordinary,
-            docs: Some(
-                " Signature: `Proxy::rekeyLawUnreachable()`\n\n Body of the type-level law `Proxy.rekeyedResult`. The law's published\n return type is the canonical result-only `Rekey` recipe `F<Arm::Result>`;\n the law itself is never a runtime operation, so reaching it always fails.",
+                " Signature: `Proxy::rawTransform(_,_)`\n\n Builds a transforming proxy over the target for\n `Proxy.transforming<S, T, FA, FR, X>(of:via:)`. The exposed surface is\n `TransformedSurface<S, FA, FR>`; the stub shape is that of `S`\n (PROXY-SHAPE-FROM-S). The creating send must carry compiler-certified\n creation evidence: the exact `TransformSend<S, FA, FR>` handler witness\n with its stable `Site`/`ExposedArm` roles and the closed maps. The\n mapped-result recipe is the canonical law `Proxy.mappedResult`, grounded\n against each selected source arm. Without that evidence creation fails\n closed; a non-identity argument map also fails closed, because this VM\n selects exposed arms only where `FA` leaves the source domains unchanged.",
             ),
             conceptual: None,
         },

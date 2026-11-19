@@ -294,6 +294,7 @@ pub(crate) fn project_semantic_pool(
             selectors: spec.selectors.as_ref().map(|selectors| selectors.iter().map(|s| s.to_string()).collect()),
             handler,
             transform,
+            argument_map_identity: spec.argument_map_identity,
         });
         portable_proxy_creation_sites.push(PortableProxyCreationSiteV1 { instruction, spec: spec_index });
     }

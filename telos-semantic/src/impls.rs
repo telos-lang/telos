@@ -1780,8 +1780,6 @@ pub fn check_witness_compatibility_with_visibility(
         Ok(result) => result,
         Err(result) => return result,
     };
-    let required_return = reduce_mapped_rekey_result(store, &required.signature.generics, required_return);
-    let candidate_return = reduce_mapped_rekey_result(store, &required.signature.generics, candidate_return);
     if let Err(result) = witness_relation_result(check_subtype_bounded(store, hierarchy, candidate_return, required_return, &mut budget, &cancel)) {
         return result;
     }
@@ -1789,88 +1787,6 @@ pub fn check_witness_compatibility_with_visibility(
         requirement: required.requirement.clone(),
         candidate: candidate.callable.clone(),
     })
-}
-
-/// Reduces the mapped-surface Rekey result law used by `TransformSend`.
-///
-/// For a handler arm `Arm` whose declared bound places it on the call-site
-/// family of `S` (`Arm |= CallSite<S>`, `ArmOf<S>` or `Intercepted<S>`), the
-/// corresponding arm on the result-mapped surface `S::Surface::MapResults<F>`
-/// has result `F<Arm::Result>` by construction (the uniform result map of
-/// `MapResults`). This rewrites
-/// `<Rekey<Arm, X::MapResults<F>> as CallSite<_>>::Result`, with `X` equal to
-/// `S` or `S::Surface`, to `F<<Arm as CallSite<S>>::Result>`. Any other type is
-/// returned unchanged, so the relation still decides every other witness.
-///
-/// This is a bridge for the current Universe `TransformSend` declaration,
-/// which still names `Rekey`; the ratified transformer design removes Rekey
-/// (XFORM-NO-REKEY) and states the mapped result directly.
-fn reduce_mapped_rekey_result(store: &mut TypeStore, generics: &Option<GenericSignature>, ty: TypeId) -> TypeId {
-    use crate::core_surface::identity::DispatchUniverseIds;
-    use crate::types::store::StaticArgument;
-    use crate::types::type_member::{ProjectionSubject, TypeMemberArgument, TypeMemberSelector};
-    let TypeData::AssociatedProjection(projection) = store.get(ty).clone() else {
-        return ty;
-    };
-    let ids = DispatchUniverseIds::new();
-    if projection.trait_ref.declaration != ids.call_site {
-        return ty;
-    }
-    let Some((rekey, rekey_arguments)) = store.applied_nominal_static_parts(projection.subject) else {
-        return ty;
-    };
-    let [StaticArgument::Term(arm), StaticArgument::Term(target)] = rekey_arguments.as_slice() else {
-        return ty;
-    };
-    if !ids.is_rekey(&rekey) {
-        return ty;
-    }
-    let (arm, target) = (*arm, *target);
-    let TypeData::TypeMemberProjection(mapped) = store.get(target).clone() else {
-        return ty;
-    };
-    let (ProjectionSubject::Type(mapped_subject), TypeMemberSelector::Named(selector), [TypeMemberArgument::Type(result_map)]) =
-        (&mapped.subject, &mapped.selector, mapped.arguments.as_ref())
-    else {
-        return ty;
-    };
-    if selector.as_ref() != "MapResults" {
-        return ty;
-    }
-    let (mapped_subject, result_map) = (*mapped_subject, *result_map);
-    let Some(generics) = generics else {
-        return ty;
-    };
-    let source_surface = generics.constraints.iter().find_map(|constraint| match constraint {
-        GenericConstraint::Conforms {
-            subject: TypeTerm::Canonical(subject),
-            trait_ref,
-        } if *subject == arm
-            && (trait_ref.declaration == ids.call_site || trait_ref.declaration == ids.arm_of || trait_ref.declaration == ids.intercepted)
-            && trait_ref.arguments.len() == 1 =>
-        {
-            Some(trait_ref.arguments[0])
-        }
-        _ => None,
-    });
-    let Some(source_surface) = source_surface else {
-        return ty;
-    };
-    let names_source_surface = mapped_subject == source_surface
-        || collapse_idempotent_behavioral_surface(store, mapped_subject) == source_surface
-        || matches!(
-            store.get(mapped_subject),
-            TypeData::TypeMemberProjection(surface)
-                if matches!(&surface.selector, TypeMemberSelector::Named(name) if name.as_ref() == "Surface")
-                    && surface.arguments.is_empty()
-                    && matches!(surface.subject, ProjectionSubject::Type(inner) if inner == source_surface)
-        );
-    if !names_source_surface {
-        return ty;
-    }
-    let source_trait = TraitRef::new(projection.trait_ref.declaration.clone(), vec![source_surface].into_boxed_slice());
-    let arm_result = store.associated_projection(arm, source_trait, projection.requirement.clone());
-    store.apply_type_form(result_map, &[arm_result]).unwrap_or(ty)
 }
 
 fn normalize_witness_type(

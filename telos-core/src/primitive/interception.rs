@@ -53,6 +53,26 @@ pub fn invocation_forward(vm: &mut VM, receiver: &Value, args: &[Value]) -> crat
     vm.resume_interception(*receiver, Some(target), None, false, Some(authority))
 }
 
+/// Starts a fresh live send to `target` with replacement selected-arm
+/// arguments under the selected arm contract.
+///
+/// Authority is the caller's, as for `forward(to:)`; the replacement values
+/// are checked against the captured selected-arm contract. A transforming
+/// proxy's `Transformation.forward(to:with:)` reaches this with the source arm.
+#[telos_native_macros::primitive(Invocation, "forward(to,with)")]
+pub fn invocation_forward_with(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    let [target, arguments] = args else {
+        return Err(RuntimeError::Arity {
+            signature: "Invocation.forward(to,with)",
+            found: args.len(),
+            expected: 2,
+        }
+        .into());
+    };
+    let authority = vm.current_native_caller_authority();
+    vm.resume_interception(*receiver, Some(*target), Some(*arguments), false, Some(authority))
+}
+
 /// Continues the intercepted call with its original selected-arm arguments.
 ///
 /// Every call performs a fresh lookup against the captured target.

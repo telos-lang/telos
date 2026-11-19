@@ -100,9 +100,21 @@ export trait ArmOf<S> |= CallSite<S> {}
 /// part in mediation (FINAL-INHERITANCE-ONLY).
 export trait Intercepted<S> |= ArmOf<S> {}
 
-/// The corresponding call key against another surface, preserving selected-arm
-/// correspondence where a mapped surface defines it.
-export intrinsic type Rekey<C, T>
+/// Exposed surface of a uniform transforming proxy: every routable arm of the
+/// source protocol `S` with its arguments mapped by `FA` and its result by
+/// `FR` (XFORM-UNIFORM). `S` is already a `Protocol`.
+export type TransformedSurface<S, FA: Type -> Type, FR: Type -> Type> = S::MapArguments<FA>::MapResults<FR>
+
+/// Compiler-derived mapping provenance of one exposed arm of
+/// `TransformedSurface<S, FA, FR>` (XFORM-CORRESPONDENCE). No user
+/// conformances; the provenance is never inferred from structural equality
+/// of the exposed protocol.
+export trait MappedArmOf<S, FA: Type -> Type, FR: Type -> Type> {
+  /// The declared source arm on `S` the exposed arm was formed from. It is
+  /// declared-arm evidence; it does not claim that source dispatch selected
+  /// it (XFORM-SOURCE-ARM).
+  type Source: Intercepted<S>
+}
 
 /// Non-transforming typed interception handler for surface `S`.
 export trait Intercept<S> {
@@ -112,13 +124,17 @@ export trait Intercept<S> {
   ) -> Arm::Result
 }
 
-/// Typed interception handler that maps source surface `S` to surface `T`.
-export trait TransformSend<S, T> {
-  /// Handles one selected source arm and returns its corresponding result on `T`.
-  transformSend<Site |= CallSite<S>, Arm |= Intercepted<S>>(
-    around invocation: Invocation<S, Site, Arm>
-  ) -> Rekey<Arm, T>::Result
-    where Rekey<Arm, T> |= Call<T>
+/// Uniform transforming handler for source protocol `S`, argument map `FA`
+/// and result map `FR`.
+export trait TransformSend<S, FA: Type -> Type, FR: Type -> Type> {
+  /// Handles one selected exposed arm and returns its result
+  /// `ExposedArm::Result == FR<ExposedArm::Source::Result>`.
+  transformSend<Site, ExposedArm>(
+    around transformation: Transformation<S, FA, FR, Site, ExposedArm>
+  ) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, FA, FR>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, FA, FR>>,
+          ExposedArm |= MappedArmOf<S, FA, FR>
 }
 
 /// VM-constructed typed interception context. Source code cannot construct
@@ -149,7 +165,56 @@ export primitive class Invocation<
   /// Starts a fresh live send to `target` under the selected arm contract.
   native forward(to target: S) -> Arm::Result
 
+  /// Starts a fresh live send to `target` with replacement selected-arm
+  /// arguments under the selected arm contract.
+  native forward(to target: S, with arguments: Arm::Arguments) -> Arm::Result
+
   /// First-class repeatable continuation for the selected source arm. Every
   /// call starts a fresh live target send; it may escape the handler.
   native continuation -> Proceed<S, Arm>
+}
+
+/// VM-constructed typed transformation context for one call of a transforming
+/// proxy. `Site` and `ExposedArm` belong to the exposed surface
+/// `TransformedSurface<S, FA, FR>`; `ExposedArm::Source` is the source arm the
+/// mapping derivation formed the exposed arm from. Source code cannot
+/// construct this value.
+export class Transformation<S, FA: Type -> Type, FR: Type -> Type, Site, ExposedArm> is Object
+  where Site |= CallSite<TransformedSurface<S, FA, FR>>,
+        ExposedArm |= Intercepted<TransformedSurface<S, FA, FR>>,
+        ExposedArm |= MappedArmOf<S, FA, FR>
+{
+  /// The captured call viewed at the exposed surface.
+  _site: Invocation<TransformedSurface<S, FA, FR>, Site, ExposedArm>
+
+  /// The same captured call viewed at the source surface with the retained
+  /// source arm (XFORM-PROCEED-SOURCE).
+  _source: Invocation<S, ExposedArm::Source, ExposedArm::Source>
+
+  /// The selected exposed arm's mapped caller arguments (XFORM-ARGUMENTS-EXPOSED).
+  arguments -> ExposedArm::Arguments { _site.arguments }
+
+  /// Exact selector of the initiating call site.
+  selector -> Selector { _site.selector }
+
+  /// Already-fixed generic arguments from the initiating call site.
+  typeArguments -> PositionalPack<TypeDescriptor> { _site.typeArguments }
+
+  /// Caller-site message projection on the exposed surface.
+  message -> Message<Selector, Site::Arguments, Site::Result> { _site.message }
+
+  /// First-class repeatable continuation for the source arm.
+  continuation -> Proceed<S, ExposedArm::Source> { _source.continuation }
+
+  /// Starts a fresh live target send with source-arm arguments. There is no
+  /// zero-argument form: the caller's arguments are mapped.
+  proceed(with arguments: <ExposedArm::Source as CallSite<S>>::Arguments) -> <ExposedArm::Source as CallSite<S>>::Result {
+    _source.proceed(with: arguments)
+  }
+
+  /// Explicit redirect to `target` with source-arm arguments, under the
+  /// authority legitimate for this explicit target.
+  forward(to target: S, with arguments: <ExposedArm::Source as CallSite<S>>::Arguments) -> <ExposedArm::Source as CallSite<S>>::Result {
+    _source.forward(to: target, with: arguments)
+  }
 }

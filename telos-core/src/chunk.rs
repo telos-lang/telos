@@ -357,8 +357,11 @@ pub struct ExecutableProxyCreationSpec {
     pub selectors: Option<Box<[Box<str>]>>,
     /// Handler evidence proved at this creating send.
     pub handler: Option<ExecutableProxyCreationHandler>,
-    /// Runtime recipe of the result map `F` of a transforming creation.
+    /// Runtime recipe of the result map `FR` of a transforming creation.
     pub transform: Option<RuntimeTypeRecipe>,
+    /// Whether the argument map `FA` of a transforming creation is an
+    /// identity recipe (TMAP-IDENTITY). `false` for every other creation.
+    pub argument_map_identity: bool,
 }
 
 /// Runtime-owned projection of one exact typed-interception handler witness.

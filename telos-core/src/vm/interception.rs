@@ -51,17 +51,14 @@ pub struct InterceptionRequest {
     /// `Some(ExecutableSendSite::Proven)` marks a statically bound site against
     /// `S`'s route (`Call<S>`).
     pub source_site: Option<crate::chunk::ExecutableSendSite>,
-    /// External mapped caller contract of a transforming proxy: the
-    /// `Message<TSel, A, R>` the caller used against the generated surface.
-    /// Only the returned value is checked against its `R`; it never shapes
-    /// `Site`, `Arm` or `Rekey`.
-    pub external_contract: Option<Arc<crate::chunk::CheckedCallSiteSpec>>,
     /// Environment the caller contract is instantiated under. The stub passes
     /// its own activation environment; a native caller passes its native one.
     pub caller_environment: RuntimeTypeEnvironmentId,
-    /// Result-mapping construction product of a transforming proxy. When
-    /// present, the handler result is checked against the `Rekey` result of
-    /// the actually selected source arm instead of `Arm::Result`.
+    /// Construction product of a transforming proxy. When present, `surface`
+    /// is the source surface `S`, the initiating site belongs to the exposed
+    /// surface `TransformedSurface<S, FA, FR>` (XFORM-SITE-EXPOSED), and the
+    /// handler result is checked against the selected exposed arm's result
+    /// `FR<ExposedArm::Source::Result>` instead of `Arm::Result`.
     pub transform: Option<Arc<crate::vm::proxy::ProxyTransformSpec>>,
     /// Creator authority carried by the stub (PROXY-AUTHORITY).
     pub access_class: Option<ClassId>,
@@ -457,7 +454,11 @@ impl VM {
                     (site_pack, site_result, None, InterceptionSiteMode::Proven)
                 }
             };
+            let transform = request.transform.as_deref();
+            // A transforming proxy's checked caller contract is the exposed
+            // caller's: it never constrains the source arm.
             if site_mode == InterceptionSiteMode::Proven
+                && transform.is_none()
                 && !crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result)
                     .unwrap_or_else(|| crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result))
             {
@@ -467,14 +468,6 @@ impl VM {
                 InterceptionSiteMode::Proven => crate::typing::overlay::RuntimeCallEvidenceKind::ProvenCall,
                 InterceptionSiteMode::Checked => crate::typing::overlay::RuntimeCallEvidenceKind::CheckedSite,
             };
-            let site_key = self.call_key_type(
-                request.surface,
-                request.selector,
-                &resolved.generics,
-                crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack),
-                site_result,
-                site_kind,
-            );
             let arm_key = self.call_key_type(
                 request.surface,
                 request.selector,
@@ -482,7 +475,63 @@ impl VM {
                 crate::typing::overlay::RuntimeCallKeyPack::Caller(arm_pack),
                 result_type,
                 crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm,
+                None,
             );
+            let (site_key, site_result, exposed_arm_key, exposed_result) = match transform {
+                None => {
+                    let site_key = self.call_key_type(
+                        request.surface,
+                        request.selector,
+                        &resolved.generics,
+                        crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack),
+                        site_result,
+                        site_kind,
+                        None,
+                    );
+                    (site_key, site_result, None, None)
+                }
+                Some(transform) => {
+                    // XFORM-UNIFORM: the selected exposed arm is the source
+                    // arm rebuilt by the maps. With an identity `FA` its pack
+                    // is the source pack and its result is `FR<R>`.
+                    let exposed_result = self.ground_transformed_result(transform, arm_key)?;
+                    let site_result = match site_mode {
+                        // A proven exposed site is the exposed route's
+                        // declared contract: `FR` of the source route's.
+                        InterceptionSiteMode::Proven => {
+                            let mapped = self.mapped_route_result(transform, request.selector, &resolved.generics, site_pack, site_result, site_kind)?;
+                            // Admitted mapped route monotonicity: the selected
+                            // exposed arm refines the exposed Site.
+                            if !crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, exposed_result, mapped)
+                                .unwrap_or_else(|| crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, exposed_result, mapped))
+                            {
+                                return Err(RuntimeError::Internal("selected exposed arm does not refine its exposed route result".into()).into());
+                            }
+                            mapped
+                        }
+                        InterceptionSiteMode::Checked => site_result,
+                    };
+                    let site_key = self.call_key_type(
+                        transform.exposed_surface,
+                        request.selector,
+                        &resolved.generics,
+                        crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack),
+                        site_result,
+                        site_kind,
+                        None,
+                    );
+                    let exposed_arm_key = self.call_key_type(
+                        transform.exposed_surface,
+                        request.selector,
+                        &resolved.generics,
+                        crate::typing::overlay::RuntimeCallKeyPack::Caller(arm_pack),
+                        exposed_result,
+                        crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm,
+                        Some(arm_key),
+                    );
+                    (site_key, site_result, Some(exposed_arm_key), Some(exposed_result))
+                }
+            };
             let call = InterceptionCall {
                 target: request.target,
                 selector: request.selector,
@@ -494,6 +543,8 @@ impl VM {
                 surface: request.surface,
                 site_key,
                 arm_key,
+                exposed_arm_key,
+                exposed_result,
                 site_contract: contract,
                 site_result,
                 site_mode,
@@ -665,6 +716,7 @@ impl VM {
         pack: crate::typing::overlay::RuntimeCallKeyPack,
         result: RuntimeTypeRef,
         kind: crate::typing::overlay::RuntimeCallEvidenceKind,
+        source: Option<RuntimeTypeRef>,
     ) -> RuntimeTypeRef {
         self.runtime_typing_context
             .overlay
@@ -676,8 +728,75 @@ impl VM {
                     pack,
                     result,
                     kind,
+                    source,
                 },
             )))
+    }
+
+    /// Result of a proven exposed route: the source route result mapped arm
+    /// by arm. `MapResults<FR>` rebuilds each arm, so a route result that is
+    /// the union of its arms' results maps to the union of `FR` of each
+    /// member; a single result maps to `FR` of it.
+    fn mapped_route_result(
+        &mut self,
+        transform: &crate::vm::proxy::ProxyTransformSpec,
+        selector: Symbol,
+        generics: &[RuntimeTypeRef],
+        site_pack: RuntimeTypeRef,
+        site_result: RuntimeTypeRef,
+        site_kind: crate::typing::overlay::RuntimeCallEvidenceKind,
+    ) -> Result<RuntimeTypeRef, RuntimeError> {
+        let members = self.union_members(site_result).unwrap_or_else(|| vec![site_result]);
+        let mut mapped = Vec::with_capacity(members.len());
+        for member in members {
+            let key = self.call_key_type(
+                transform.source_surface,
+                selector,
+                generics,
+                crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack),
+                member,
+                site_kind,
+                None,
+            );
+            mapped.push(self.ground_transformed_result(transform, key)?);
+        }
+        Ok(match mapped.as_slice() {
+            [single] => *single,
+            _ => self
+                .runtime_typing_context
+                .overlay
+                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Union(mapped.into_boxed_slice())),
+        })
+    }
+
+    /// Members of a runtime union type, or `None` when `ty` is not a union.
+    fn union_members(&self, ty: RuntimeTypeRef) -> Option<Vec<RuntimeTypeRef>> {
+        match ty {
+            RuntimeTypeRef::Overlay(_) => match crate::typing::inspect::overlay_node(&self.runtime_typing_context, ty)? {
+                crate::typing::overlay::RuntimeOverlayTypeNode::Union(members) => Some(members.to_vec()),
+                _ => None,
+            },
+            RuntimeTypeRef::Base { pool, node } => match &self.typing_registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form {
+                telos_type_meta::type_node::TypeNode::Union(members) => Some(members.iter().map(|node| RuntimeTypeRef::Base { pool, node: *node }).collect()),
+                _ => None,
+            },
+        }
+    }
+
+    /// `FR<key::Result>` of a transforming proxy: the canonical mapped-result
+    /// law grounded against `key`. This is the mapping derivation's result
+    /// rule (`ExposedArm::Result == FR<ExposedArm::Source::Result>`), not a
+    /// lookup of a corresponding arm: no Rekey exists (XFORM-NO-REKEY).
+    fn ground_transformed_result(&mut self, transform: &crate::vm::proxy::ProxyTransformSpec, key: RuntimeTypeRef) -> Result<RuntimeTypeRef, RuntimeError> {
+        crate::typing::environment::ground_mapped_result(
+            transform.mapped_result,
+            transform.arm_parameter.clone(),
+            key,
+            &transform.law_environment,
+            &mut self.runtime_typing_context,
+            &self.typing_registry,
+        )
+        .ok_or_else(|| RuntimeError::Message("transforming proxy cannot ground the selected arm's mapped result".into()))
     }
 
     /// Live proven send of the handler requirement (PROXY-HANDLER-LIVE).
@@ -746,7 +865,7 @@ impl VM {
         };
         let type_environment = type_environment
             .with_binding_checked(site_parameter, call.site_key)
-            .and_then(|environment| environment.with_binding_checked(arm_parameter, call.arm_key))
+            .and_then(|environment| environment.with_binding_checked(arm_parameter, call.exposed_arm_key.unwrap_or(call.arm_key)))
             .ok_or_else(|| RuntimeError::Internal("interception handler evidence already binds Site or Arm differently".into()))?;
         let type_environment = self.runtime_type_environments.intern(type_environment);
 
@@ -819,8 +938,6 @@ impl VM {
         let access_class = request.access_class;
         let access_origin = request.access_origin;
         let transform = request.transform.clone();
-        let external_contract = request.external_contract.clone();
-        let caller_environment = request.caller_environment;
         let expected_kind = if transform.is_some() {
             InterceptionHandlerKind::Transformer
         } else {
@@ -839,25 +956,26 @@ impl VM {
             let invocation = self.capture_intercepted_call(request)?;
             self.stack.push(invocation);
             let call = self.interception_call(invocation, false)?;
-            // A transforming handler's result authority is the Rekey of
-            // the actually selected source arm, built before the handler
-            // runs and independently of its declared return type.
-            let expected = match transform.as_deref() {
-                Some(transform) => self.rekey_selected_arm(transform, &call)?,
-                None => call.result_type,
+            // A transforming handler receives the `Transformation` capability
+            // over the same captured call.
+            let capability = match transform.as_deref() {
+                Some(_) => {
+                    let transformation = self.transformation_capability(invocation)?;
+                    self.stack.push(transformation);
+                    transformation
+                }
+                None => invocation,
             };
-            let value = self.drive_generated_interception_handler(interceptor, invocation, &call, handler, access_class, access_origin)?;
+            // Ordinary: `Arm::Result`. Transforming: the selected exposed
+            // arm's `ExposedArm::Result`, built before the handler runs and
+            // independently of its declared return type.
+            let expected = call.exposed_result.unwrap_or(call.result_type);
+            let value = self.drive_generated_interception_handler(interceptor, capability, &call, handler, access_class, access_origin)?;
             self.stack.push(value);
             self.trace_value_event("handler_return", &call, value, None);
-            // Ordinary: `Arm::Result`. Transforming: `Rekey<Arm, T>::Result`.
             self.check_interception_value(value, expected)?;
-            // The transformed caller called the generated surface; its own
-            // mapped result contract is the separate return boundary.
-            if let Some(external) = external_contract.as_ref() {
-                let caller_result = self.checked_site_expected_result(external, caller_environment)?;
-                let viewer_module = self.current_viewer_module();
-                self.check_result_boundary(call.selector, value, caller_result, viewer_module, "transformed caller boundary")?;
-            }
+            // A checked exposed site keeps the outer check against its
+            // `Site::Result` (XFORM-CHECKED-RESULT).
             self.check_checked_site_boundary(&call, value)?;
             Ok(value)
         })();
@@ -888,38 +1006,24 @@ impl VM {
         }
     }
 
-    /// Builds the result-only `Rekey<Arm, T>` of the actually selected source
-    /// arm and returns its result.
+    /// Wraps a captured transformed call in the VM-constructed
+    /// `Transformation<S, FA, FR, Site, ExposedArm>` capability.
     ///
-    /// The pre-lowered `F<Arm::Result>` recipe is grounded with the stable
-    /// law `Arm` parameter bound to the captured intercepted source arm key;
-    /// the target key keeps that arm's selector, `G` and pack and changes only
-    /// the surface and the result. Nothing here reads the handler's declared
-    /// return type or the caller Site.
-    fn rekey_selected_arm(&mut self, transform: &crate::vm::proxy::ProxyTransformSpec, call: &InterceptionCall) -> Result<RuntimeTypeRef, RuntimeError> {
-        if call.surface != transform.source_surface {
-            return Err(RuntimeError::Internal("transforming proxy call is not indexed by its source surface".into()));
+    /// Both hidden fields hold the one captured call: `_site` views it at the
+    /// exposed surface (`arguments`, `message`, `typeArguments`) and `_source`
+    /// at the source surface with `ExposedArm::Source` as its arm (`proceed`,
+    /// `forward`, `continuation`). Source code cannot construct the value.
+    fn transformation_capability(&mut self, invocation: Value) -> PhResult<Value> {
+        let ids = telos_semantic::core_surface::identity::DispatchUniverseIds::new();
+        let class = self.resolve_declaration_class(&ids.transformation)?;
+        let field_count = self.heap.class(class).field_count;
+        if field_count != 2 {
+            return Err(RuntimeError::Internal(format!("Universe Transformation must declare exactly its two hidden fields, found {field_count}")).into());
         }
-        let witness = crate::typing::environment::ground_result_rekey_witness(
-            transform.mapped_result,
-            transform.arm_parameter.clone(),
-            call.arm_key,
-            transform.source_surface,
-            transform.target_surface,
-            &transform.law_environment,
-            &mut self.runtime_typing_context,
-            &self.typing_registry,
-        )
-        .ok_or_else(|| RuntimeError::Message("transforming proxy cannot ground the selected arm's Rekey result".into()))?;
-        let target_key = self
-            .runtime_typing_context
-            .overlay
-            .rekey_result_call_key(call.arm_key, &witness)
-            .ok_or_else(|| RuntimeError::Internal("transforming proxy cannot construct the selected arm's Rekey key".into()))?;
-        match crate::typing::inspect::overlay_node(&self.runtime_typing_context, target_key) {
-            Some(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(key)) => Ok(key.result),
-            _ => Err(RuntimeError::Internal("Rekey did not produce a ground call key".into())),
-        }
+        let mut instance = crate::heap::InstanceObject::new(class, field_count);
+        instance.slots[0] = invocation;
+        instance.slots[1] = invocation;
+        Ok(Value::obj(self.heap.alloc(Object::Instance(instance))))
     }
 
     /// The result index `R` of a Checked send's `Message<TSel, A, R>`
@@ -1245,6 +1349,11 @@ impl VM {
             .unwrap_or_else(|| arm_lanes.to_vec());
         let site = self.trace_key(call.selector, &call.type_arguments, &site_lanes, call.site_result, None);
         let arm = self.trace_key(call.selector, &call.type_arguments, arm_lanes, call.result_type, Some(call.arm));
+        // A transforming call's exposed arm carries the mapped result; with
+        // an identity `FA` its lanes are the source lanes.
+        let exposed = call
+            .exposed_result
+            .map(|result| self.trace_key(call.selector, &call.type_arguments, arm_lanes, result, Some(call.arm)));
         let exact = serde_json::json!({
             "receiver": self.trace_type(receiver),
             "selector": self.resolve_symbol(call.selector),
@@ -1254,7 +1363,7 @@ impl VM {
         let mut fields = serde_json::Map::new();
         fields.insert("site".into(), site);
         // A plain interception's exposed arm is its source arm.
-        fields.insert("exposed_arm".into(), arm.clone());
+        fields.insert("exposed_arm".into(), exposed.unwrap_or_else(|| arm.clone()));
         fields.insert("source_arm".into(), arm);
         fields.insert("exact_call".into(), exact);
         fields.insert(
