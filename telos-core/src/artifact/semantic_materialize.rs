@@ -923,6 +923,33 @@ fn product_layout(row: &portable::PortableProductLayoutV1) -> ProductLayoutSpec 
     )
 }
 
+/// Materializes the live handler candidates of one proxy-creation handler
+/// (PROXY-HANDLER-LIVE).
+pub(super) fn interception_handler_live(
+    row: &portable::PortableInterceptionHandlerLiveV1,
+) -> PhResult<crate::modules::semantic_lowering::InterceptionHandlerLiveSpec> {
+    let overrides = row
+        .overrides
+        .iter()
+        .map(|candidate| {
+            Ok(crate::modules::semantic_lowering::InterceptionHandlerOverrideSpec {
+                target: from_stable_declaration(&candidate.target).map_err(internal)?,
+                callable: from_stable_callable(&candidate.callable).map_err(internal)?,
+                binder_renames: candidate
+                    .binder_renames
+                    .iter()
+                    .map(|rename| Ok((type_parameter(&rename.renamed)?, type_parameter(&rename.original)?)))
+                    .collect::<PhResult<Vec<_>>>()?
+                    .into_boxed_slice(),
+            })
+        })
+        .collect::<PhResult<Vec<_>>>()?;
+    Ok(crate::modules::semantic_lowering::InterceptionHandlerLiveSpec {
+        proven_target: row.proven_target.as_ref().map(from_stable_declaration).transpose().map_err(internal)?,
+        overrides: overrides.into_boxed_slice(),
+    })
+}
+
 pub(super) fn type_parameter(row: &portable::PortableTypeParameterRefV1) -> PhResult<StableTypeParameterRef> {
     Ok(StableTypeParameterRef {
         owner: match &row.owner {

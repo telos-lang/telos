@@ -634,6 +634,7 @@ impl<'a> ExecutableMaterializer<'a> {
                                 handler_invocation,
                                 site_parameter,
                                 arm_parameter,
+                                live,
                             } => {
                                 if (*handler_invocation as usize) >= chunk.executable_semantics.runtime_trait_invocations.len() {
                                     return Err(internal(format!(
@@ -646,6 +647,7 @@ impl<'a> ExecutableMaterializer<'a> {
                                     handler_invocation_slot: *handler_invocation,
                                     site_parameter: super::semantic_materialize::type_parameter(site_parameter)?,
                                     arm_parameter: super::semantic_materialize::type_parameter(arm_parameter)?,
+                                    live: super::semantic_materialize::interception_handler_live(live)?,
                                 })
                             }
                             telos_compiler_artifact::executable::semantic::PortableProxyCreationHandlerV1::Forwarded { kind } => {

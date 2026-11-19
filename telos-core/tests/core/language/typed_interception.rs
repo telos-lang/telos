@@ -1317,11 +1317,88 @@ let value = outer.twice(5)
     );
 }
 
+/// PROXY-HANDLER-LIVE negative control: only an exact conformance on the
+/// handler's own class chain can replace the proven one. A subclass that
+/// merely declares a method spelled `intercept(around:)` is not a
+/// conformance (PROXY-NO-TEXT-FALLBACK), and an unrelated class with its own
+/// conformance is not on the chain; both deliveries run the proven base impl.
+#[test]
+fn live_handler_ignores_same_selector_methods_and_unrelated_conformances() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+class Target {
+  init Self() {}
+  twice(_ n: Int) -> Int { n * 2 }
+}
+base class Gate {
+  mut _base: Int
+  mut _sneaky: Int
+  init Self() {
+    _base = 0
+    _sneaky = 0
+  }
+  noteBase() -> Unit { _base = _base + 1 }
+  noteSneaky() -> Unit { _sneaky = _sneaky + 1 }
+  base -> Int { _base }
+  sneaky -> Int { _sneaky }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.noteBase()
+    inv.proceed()
+  }
+}
+class Sneaky is Gate {
+  init Self() { super() }
+  intercept<S, Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.noteSneaky()
+    inv.proceed()
+  }
+}
+class Other {
+  mut _hits: Int
+  init Self() { _hits = 0 }
+  note() -> Unit { _hits = _hits + 1 }
+  hits -> Int { _hits }
+}
+impl<S> Intercept<S> for Other {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.note()
+    inv.proceed()
+  }
+}
+class Make {
+  Self.over(_ target: Target, via gate: Gate) -> Target::Surface {
+    Proxy(of: target, via: gate)
+  }
+}
+let other = Other()
+let gate: Gate = Sneaky()
+let proxy = Make.over(Target(), via: gate)
+let value = proxy.twice(4)
+let base = gate.base
+let sneaky = gate.sneaky
+let otherHits = other.hits
+"#;
+    assert_eq!(
+        run_project_ints("livenegative", source, &["value", "base", "sneaky", "otherHits"]),
+        vec![Some(8), Some(1), Some(0), Some(0)],
+        "a same-selector method or an off-chain conformance must never replace the proven handler"
+    );
+}
+
 /// Live handler delivery: the handler callable is resolved on every send in
 /// the send-site world, so a subclass's own `intercept(around)` is observed
 /// even when the proxy was created through the base handler type.
 #[test]
-#[ignore = "PROXY-HANDLER-LIVE gap: impl methods are detached, so resolve_conformance_method_in_world returns the creation-time impl and never consults the receiver class"]
 fn subclass_intercept_override_is_observed_live() {
     let source = r#"
 from universe.proxy import Proxy

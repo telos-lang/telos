@@ -729,6 +729,44 @@ pub struct InterceptionHandlerInvocationSpec {
     pub kind: InterceptionHandlerKind,
     pub handler_invocation: TraitInvocationSpec,
     pub ground_bindings: InterceptionHandlerGroundBindings,
+    /// Live handler resolution data (PROXY-HANDLER-LIVE); empty when the
+    /// proven handler type is not a nominal class.
+    pub live: InterceptionHandlerLiveSpec,
+}
+
+/// Compiler-certified data for live per-send handler resolution
+/// (PROXY-HANDLER-LIVE, XFORM-HANDLER-LIVE).
+///
+/// Creation proves `I |= Intercept<S>` (or `TransformSend<...>`) for the
+/// handler's static class. Class inheritance and trait conformance are
+/// separate, so a subclass of that class may carry its own exact conformance
+/// to the same trait. Each delivery walks the handler's runtime class chain
+/// up to `proven_target` and runs the nearest such conformance, never a
+/// method found by selector text.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub struct InterceptionHandlerLiveSpec {
+    /// Nominal class targeted by the proven conformance, if any.
+    pub proven_target: Option<DeclarationId>,
+    /// Exact conformances of other classes that apply to every application
+    /// the proven conformance applies to.
+    pub overrides: Box<[InterceptionHandlerOverrideSpec]>,
+}
+
+/// One candidate exact conformance for live handler resolution.
+///
+/// Only a conformance whose trait arguments are distinct, unconstrained impl
+/// binders and whose target is a non-generic nominal class qualifies: it is
+/// applicable to every application of the trait, so selecting it never needs
+/// a proof the creating site did not make.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct InterceptionHandlerOverrideSpec {
+    /// Nominal class the conformance targets.
+    pub target: DeclarationId,
+    /// Conformance-owned witness callable of the handler requirement.
+    pub callable: CallableId,
+    /// Impl binders of this conformance paired with the proven conformance's
+    /// impl binder at the same trait-argument position.
+    pub binder_renames: Box<[(telos_type_meta::StableTypeParameterRef, telos_type_meta::StableTypeParameterRef)]>,
 }
 
 /// Projects the complete exact handler product required by typed interception.
@@ -757,11 +795,115 @@ pub(crate) fn project_interception_handler_invocation_spec(
         ));
     };
     let handler_invocation = project_trait_invocation_spec(selection, snapshot)?;
+    let live = project_interception_handler_live_spec(selection, snapshot, projects)?;
     Ok(Some(InterceptionHandlerInvocationSpec {
         kind,
         handler_invocation,
         ground_bindings,
+        live,
     }))
+}
+
+/// Projects the live handler candidates of one proven handler conformance
+/// (PROXY-HANDLER-LIVE).
+///
+/// The candidates are exact conformances of the same trait whose trait
+/// arguments are distinct, unconstrained impl binders over a non-generic
+/// nominal class. Such a conformance applies to every application of the
+/// trait, in particular to the one the creating site proved. Any other shape
+/// is omitted, so delivery falls back to the proven conformance, which holds
+/// for every subclass by subsumption. Runtime delivery chooses among the
+/// candidates by the handler's class chain only.
+fn project_interception_handler_live_spec(
+    selection: &telos_semantic::trait_dispatch::TraitDispatchSelection,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+) -> Result<InterceptionHandlerLiveSpec, ProjectionError> {
+    use telos_semantic::types::parameter::TypeParameterOwner;
+
+    let store = &snapshot.store;
+    let TypeData::Nominal { declaration: proven_target } = store.get(selection.exact_target) else {
+        return Ok(InterceptionHandlerLiveSpec::default());
+    };
+    let Some(proven) = snapshot.conformance_index.get(&selection.source_head) else {
+        return Ok(InterceptionHandlerLiveSpec::default());
+    };
+    let binder_of = |ty: TypeId, owner: &ImplId| match store.get(ty) {
+        TypeData::Parameter(parameter) => {
+            matches!(&store.type_parameter(*parameter).owner, TypeParameterOwner::Impl(impl_id) if impl_id == owner).then_some(*parameter)
+        }
+        _ => None,
+    };
+    let mut exporter =
+        telos_semantic::metadata::MetadataExporter::new(store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
+            .with_project_universe(projects);
+    let mut overrides = Vec::new();
+    for (head_id, contribution) in snapshot.conformance_index.iter() {
+        if *head_id == selection.source_head
+            || !contribution.is_lookup_eligible()
+            || contribution.trait_ref.declaration != selection.exact_trait_ref.declaration
+            || contribution.trait_ref.arguments.len() != proven.trait_ref.arguments.len()
+        {
+            continue;
+        }
+        let TypeData::Nominal { declaration: target } = store.get(contribution.target_head) else {
+            continue;
+        };
+        if target == proven_target {
+            continue;
+        }
+        let Some(signature) = contribution.generic_signature.as_ref() else {
+            continue;
+        };
+        if !signature.constraints.is_empty() || signature.parameters.len() != contribution.trait_ref.arguments.len() {
+            continue;
+        }
+        let binders = contribution
+            .trait_ref
+            .arguments
+            .iter()
+            .map(|&argument| binder_of(argument, &contribution.impl_id))
+            .collect::<Option<Vec<_>>>();
+        let Some(binders) = binders else {
+            continue;
+        };
+        if binders.iter().collect::<std::collections::BTreeSet<_>>().len() != binders.len() {
+            continue;
+        }
+        let Some(plan) = snapshot.conformance_witness_plans.get(head_id) else {
+            continue;
+        };
+        if !matches!(plan.completeness, telos_semantic::impls::ConformanceCompleteness::Complete) {
+            continue;
+        }
+        let Some(telos_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { callable }) = plan.requirements.get(&selection.requirement)
+        else {
+            continue;
+        };
+        let mut binder_renames = Vec::new();
+        for (&binder, &proven_argument) in binders.iter().zip(proven.trait_ref.arguments.iter()) {
+            let Some(proven_binder) = binder_of(proven_argument, &proven.impl_id) else {
+                continue;
+            };
+            let renamed = exporter
+                .export_type_parameter(binder)
+                .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
+            let original = exporter
+                .export_type_parameter(proven_binder)
+                .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
+            binder_renames.push((renamed, original));
+        }
+        overrides.push(InterceptionHandlerOverrideSpec {
+            target: target.clone(),
+            callable: callable.clone(),
+            binder_renames: binder_renames.into_boxed_slice(),
+        });
+    }
+    overrides.sort_by(|left, right| left.target.cmp(&right.target));
+    Ok(InterceptionHandlerLiveSpec {
+        proven_target: Some(proven_target.clone()),
+        overrides: overrides.into_boxed_slice(),
+    })
 }
 
 /// Compiler-facing projection of one checked contextual algebraic

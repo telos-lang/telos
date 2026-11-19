@@ -261,6 +261,7 @@ pub(crate) fn project_semantic_pool(
                     handler_invocation_slot,
                     site_parameter,
                     arm_parameter,
+                    live,
                 } => {
                     if (*handler_invocation_slot as usize) >= project.output.trait_invocations.len() {
                         return fail(
@@ -276,6 +277,7 @@ pub(crate) fn project_semantic_pool(
                         handler_invocation: *handler_invocation_slot,
                         site_parameter: portable_type_parameter(site_parameter),
                         arm_parameter: portable_type_parameter(arm_parameter),
+                        live: portable_interception_handler_live(live),
                     })
                 }
                 crate::chunk::ExecutableProxyCreationHandler::Forwarded(kind) => Ok(PortableProxyCreationHandlerV1::Forwarded {
@@ -1741,6 +1743,31 @@ fn portable_trait_requirement(requirement: &telos_semantic::traits::TraitRequire
 
 fn trait_requirement_order(left: &PortableTraitRequirementV1, right: &PortableTraitRequirementV1) -> std::cmp::Ordering {
     (&left.owner, &left.selector, left.side).cmp(&(&right.owner, &right.selector, right.side))
+}
+
+fn portable_interception_handler_live(
+    live: &crate::modules::semantic_lowering::InterceptionHandlerLiveSpec,
+) -> telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerLiveV1 {
+    use telos_compiler_artifact::executable::semantic::{PortableInterceptionHandlerLiveV1, PortableInterceptionHandlerOverrideV1, PortableTypeParameterRenameV1};
+    PortableInterceptionHandlerLiveV1 {
+        proven_target: live.proven_target.as_ref().map(to_stable_declaration),
+        overrides: live
+            .overrides
+            .iter()
+            .map(|candidate| PortableInterceptionHandlerOverrideV1 {
+                target: to_stable_declaration(&candidate.target),
+                callable: to_stable_callable(&candidate.callable),
+                binder_renames: candidate
+                    .binder_renames
+                    .iter()
+                    .map(|(renamed, original)| PortableTypeParameterRenameV1 {
+                        renamed: portable_type_parameter(renamed),
+                        original: portable_type_parameter(original),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
 }
 
 fn portable_type_parameter(parameter: &telos_type_meta::StableTypeParameterRef) -> PortableTypeParameterRefV1 {

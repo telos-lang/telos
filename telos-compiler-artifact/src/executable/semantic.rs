@@ -347,6 +347,26 @@ tagged!(PortableInterceptionHandlerKindV1 {
     1 => Transformer,
 });
 
+// One impl-binder rename of a live handler candidate: the candidate
+// conformance's binder takes the proven conformance's binding.
+record!(PortableTypeParameterRenameV1 {
+    renamed: PortableTypeParameterRefV1,
+    original: PortableTypeParameterRefV1,
+});
+
+// One live handler candidate conformance (PROXY-HANDLER-LIVE).
+record!(PortableInterceptionHandlerOverrideV1 {
+    target: StableDeclarationRef,
+    callable: StableCallableRef,
+    binder_renames: Vec<PortableTypeParameterRenameV1>,
+});
+
+// Compiler-certified live handler resolution data (PROXY-HANDLER-LIVE).
+record!(PortableInterceptionHandlerLiveV1 {
+    proven_target: Option<StableDeclarationRef>,
+    overrides: Vec<PortableInterceptionHandlerOverrideV1>,
+});
+
 // Handler evidence attached to one proxy-creation site.
 tagged!(PortableProxyCreationHandlerV1 {
     // Exact handler invocation proved at the creating send.
@@ -355,7 +375,8 @@ tagged!(PortableProxyCreationHandlerV1 {
         kind: PortableInterceptionHandlerKindV1,
         handler_invocation: u32,
         site_parameter: PortableTypeParameterRefV1,
-        arm_parameter: PortableTypeParameterRefV1
+        arm_parameter: PortableTypeParameterRefV1,
+        live: PortableInterceptionHandlerLiveV1
     },
     // Statically verified forwarded/derived `Intercept` or `TransformSend`
     // bound; runtime resolves the witness from the `Proxy` call frame's

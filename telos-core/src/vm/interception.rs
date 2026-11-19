@@ -702,9 +702,13 @@ impl VM {
     ) -> VmDriveResult<Value> {
         let source_range = telos_common::range::SourceRange::default();
         let capture = self.capture_dispatch_world_for_send_site(source_range);
-        let binding = match handler.callable.as_ref() {
-            Some(callable) => self.resolve_conformance_method_in_world(callable, &callable.selector, interceptor, &capture)?,
-            None => super::dispatch_world::WorldMethodBinding::capture(&self.heap, handler.witness.method),
+        // PROXY-HANDLER-LIVE: the nearest certified conformance on the
+        // interceptor's class chain wins over the proven one.
+        let live = self.live_handler_override(interceptor, &handler.live);
+        let binding = match (live, handler.callable.as_ref()) {
+            (Some(candidate), _) => self.resolve_selected_conformance_method_in_world(&candidate.callable, &candidate.callable.selector, &capture)?,
+            (None, Some(callable)) => self.resolve_conformance_method_in_world(callable, &callable.selector, interceptor, &capture)?,
+            (None, None) => super::dispatch_world::WorldMethodBinding::capture(&self.heap, handler.witness.method),
         };
         let method = binding.head();
         let (site_parameter, arm_parameter) = if method == handler.witness.method {
@@ -719,11 +723,28 @@ impl VM {
             }
             (binder[handler.site_position].clone(), binder[handler.arm_position].clone())
         };
-        let type_environment = self
+        let mut type_environment = self
             .runtime_type_environments
             .get(handler.witness.type_environment)
             .cloned()
-            .ok_or_else(|| RuntimeError::Internal("interception handler evidence type environment is unavailable".into()))?
+            .ok_or_else(|| RuntimeError::Internal("interception handler evidence type environment is unavailable".into()))?;
+        // A live candidate conformance binds its own impl binders to the
+        // proven conformance's bindings at the same trait-argument position.
+        // Its conformance slots are empty: candidates carry no where clauses.
+        let conformance_environment = match live {
+            Some(candidate) => {
+                for (renamed, original) in candidate.binder_renames.iter() {
+                    if let Some(value) = type_environment.get(original) {
+                        type_environment = type_environment.with_binding_checked(renamed.clone(), value).ok_or_else(|| {
+                            RuntimeError::Internal("live interception handler impl binder disagrees with the proven conformance".into())
+                        })?;
+                    }
+                }
+                crate::typing::RuntimeConformanceEnvironmentId::EMPTY
+            }
+            None => handler.witness.conformance_environment,
+        };
+        let type_environment = type_environment
             .with_binding_checked(site_parameter, call.site_key)
             .and_then(|environment| environment.with_binding_checked(arm_parameter, call.arm_key))
             .ok_or_else(|| RuntimeError::Internal("interception handler evidence already binds Site or Arm differently".into()))?;
@@ -743,12 +764,47 @@ impl VM {
             view,
             source_range,
             type_environment,
-            handler.witness.conformance_environment,
+            conformance_environment,
         )?;
         self.enter_native_reentry();
         let result = self.run_until(frames);
         self.leave_native_reentry();
         result
+    }
+
+    /// Nearest compiler-certified handler conformance on the interceptor's
+    /// runtime class chain (PROXY-HANDLER-LIVE).
+    ///
+    /// The walk starts at the interceptor's class and stops at the class the
+    /// proven conformance targets: `None` means the proven conformance itself
+    /// is the nearest one. Only classes on that chain are considered, so an
+    /// unrelated class with its own conformance, or a subclass that merely
+    /// declares a method with the requirement's selector, is never chosen
+    /// (PROXY-NO-TEXT-FALLBACK).
+    fn live_handler_override<'h>(
+        &self,
+        interceptor: Value,
+        live: &'h crate::modules::semantic_lowering::InterceptionHandlerLiveSpec,
+    ) -> Option<&'h crate::modules::semantic_lowering::InterceptionHandlerOverrideSpec> {
+        if live.overrides.is_empty() {
+            return None;
+        }
+        let proven = self.resolve_declaration_class(live.proven_target.as_ref()?).ok()?;
+        let mut class = Some(interceptor.class(self));
+        while let Some(current) = class {
+            if current == proven {
+                return None;
+            }
+            if let Some(candidate) = live
+                .overrides
+                .iter()
+                .find(|candidate| self.resolve_declaration_class(&candidate.target).ok() == Some(current))
+            {
+                return Some(candidate);
+            }
+            class = self.heap.class(current).superclass;
+        }
+        None
     }
 
     /// Captures the call and delivers the invocation to the proxy's proven

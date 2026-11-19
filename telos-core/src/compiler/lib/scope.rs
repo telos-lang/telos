@@ -87,6 +87,7 @@ impl<'vm> Compiler<'vm> {
                             handler_invocation_slot: u32::from(slot),
                             site_parameter: handler.ground_bindings.site_parameter.clone(),
                             arm_parameter: handler.ground_bindings.arm_parameter.clone(),
+                            live: handler.live.clone(),
                         })
                     }
                     Some(crate::modules::semantic_lowering::ProxyCreationHandlerSpec::Forwarded(kind)) => {

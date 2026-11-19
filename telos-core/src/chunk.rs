@@ -340,6 +340,8 @@ pub enum ExecutableProxyCreationHandler {
         handler_invocation_slot: u32,
         site_parameter: StableTypeParameterRef,
         arm_parameter: StableTypeParameterRef,
+        /// Compiler-certified live handler candidates (PROXY-HANDLER-LIVE).
+        live: crate::modules::semantic_lowering::InterceptionHandlerLiveSpec,
     },
     /// Statically verified forwarded/derived `Intercept` or `TransformSend`
     /// bound; runtime resolves the witness from `Proxy`'s activation
@@ -369,6 +371,8 @@ pub struct ExecutableInterceptionHandlerSpec {
     pub handler_invocation: ExecutableTraitInvocationSpec,
     pub site_parameter: StableTypeParameterRef,
     pub arm_parameter: StableTypeParameterRef,
+    /// Compiler-certified live handler candidates (PROXY-HANDLER-LIVE).
+    pub live: crate::modules::semantic_lowering::InterceptionHandlerLiveSpec,
 }
 
 impl ExecutableInterceptionHandlerSpec {
@@ -378,6 +382,7 @@ impl ExecutableInterceptionHandlerSpec {
             handler_invocation: ExecutableTraitInvocationSpec::from_semantic(&spec.handler_invocation),
             site_parameter: spec.ground_bindings.site_parameter.clone(),
             arm_parameter: spec.ground_bindings.arm_parameter.clone(),
+            live: spec.live.clone(),
         }
     }
 }

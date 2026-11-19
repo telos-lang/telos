@@ -66,6 +66,8 @@ pub struct ProxyTypeKey {
     handler: Option<RuntimeConformanceSlot>,
     /// Stable `Site`/`Arm` roles of the compiler-selected handler callable.
     roles: Option<(StableTypeParameterRef, StableTypeParameterRef)>,
+    /// Compiler-certified live handler candidates of the creating site.
+    live: Option<crate::modules::semantic_lowering::InterceptionHandlerLiveSpec>,
     /// Closed result map `F` of a transforming proxy.
     transform: Option<RuntimeTypeRef>,
     /// Stubbed selectors with the target method each stub was shaped from.
@@ -93,6 +95,9 @@ pub struct GeneratedProxyHandler {
     pub site_parameter: StableTypeParameterRef,
     /// Stable `Arm` generic parameter of the selected handler callable.
     pub arm_parameter: StableTypeParameterRef,
+    /// Compiler-certified live handler candidates (PROXY-HANDLER-LIVE).
+    /// Empty for a forwarded handler, whose delivery uses the proven witness.
+    pub live: crate::modules::semantic_lowering::InterceptionHandlerLiveSpec,
     /// The selected witness as materialized by the creating call.
     pub witness: RuntimeConformanceSlot,
     /// Arity of the requirement's generic binder.
@@ -234,6 +239,7 @@ impl VM {
                 handler_invocation_slot,
                 site_parameter,
                 arm_parameter,
+                live,
             } => {
                 if *certified_kind != kind {
                     return Err(RuntimeError::Internal(format!(
@@ -268,6 +274,7 @@ impl VM {
                     callable: Some(callable.clone()),
                     site_parameter: site_parameter.clone(),
                     arm_parameter: arm_parameter.clone(),
+                    live: live.clone(),
                     witness,
                     binder_arity: binder.len(),
                     site_position,
@@ -302,6 +309,7 @@ impl VM {
                     callable,
                     site_parameter: binder[0].clone(),
                     arm_parameter: binder[1].clone(),
+                    live: Default::default(),
                     witness,
                     binder_arity: 2,
                     site_position: 0,
@@ -619,6 +627,7 @@ impl VM {
                 roles: handler
                     .as_ref()
                     .map(|handler| (handler.site_parameter.clone(), handler.arm_parameter.clone())),
+                live: handler.as_ref().map(|handler| handler.live.clone()),
                 transform,
                 shape,
             };
