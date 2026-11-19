@@ -1,0 +1,98 @@
+{
+  "schema_version": 3,
+  "template_only": false,
+  "paper": "typed-interception",
+  "type_universe": [
+    "Builder", "Node", "Expr", "Result", "ExprId", "BoxResult", "BoxExprId"
+  ],
+  "subtype_pairs": [
+    ["Expr", "Node"],
+    ["ExprId", "Result"],
+    ["BoxExprId", "BoxResult"]
+  ],
+  "calls": {
+    "outer": {
+      "site": {
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Node"],
+        "result": "BoxResult"
+      },
+      "site_mode": "proven",
+      "exposed_arm": {
+        "arm_id": "add-expr@exposed",
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Expr"],
+        "result": "BoxExprId"
+      },
+      "source_arm": {
+        "arm_id": "add-expr",
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Expr"],
+        "result": "ExprId"
+      },
+      "transform": {
+        "argument_map": null,
+        "result_map": [
+          ["Result", "BoxResult"],
+          ["ExprId", "BoxExprId"]
+        ]
+      },
+      "exact_call": {
+        "receiver": "Builder",
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Expr"]
+      },
+      "parent_invocation_id": null,
+      "parent_proceed_id": null,
+      "target_final": false,
+      "expected_proceed_count": 1,
+      "caller_result_bounds": ["BoxResult"],
+      "caller_representation_claim": "safe"
+    },
+    "inner": {
+      "site": {
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Expr"],
+        "result": "ExprId"
+      },
+      "site_mode": "proven",
+      "exposed_arm": {
+        "arm_id": "target-add-expr",
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Expr"],
+        "result": "ExprId"
+      },
+      "source_arm": {
+        "arm_id": "target-add-expr",
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Expr"],
+        "result": "ExprId"
+      },
+      "transform": null,
+      "exact_call": {
+        "receiver": "Builder",
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Expr"]
+      },
+      "parent_invocation_id": "outer",
+      "parent_proceed_id": "p1",
+      "target_final": false,
+      "expected_proceed_count": 0,
+      "caller_result_bounds": ["ExprId"],
+      "caller_representation_claim": "safe"
+    }
+  },
+  "review": {
+    "source": "TI-P6T staged transformed-stack boundary",
+    "reviewer": "",
+    "notes": "The inner Site is the outer SourceArm exactly. The child completes in ExprId; only the outer handler later produces BoxExprId."
+  }
+}
