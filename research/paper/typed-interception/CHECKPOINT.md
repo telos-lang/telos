@@ -186,3 +186,58 @@ PASS
 ```
 
 This is evidence-bookkeeping validation only. It does not promote any compiler/runtime child, change the checked Coq status, or substitute for production correspondence.
+
+
+## Live-handler, structural-surface, and experiment-result pass (2026-11-19)
+
+This continuation added and executed two standalone semantic controls for production-facing gaps, then hardened how the corresponding future production experiments must be recorded.
+
+### Checked standalone models
+
+Added:
+
+- `model/interception_live_handler.py` and `test_interception_live_handler.py`;
+- `model/interception_structural_surface.py` and `test_interception_structural_surface.py`.
+
+The live-handler model retains semantic handler requirement identity rather than a creation-time body. Each invocation resolves the requirement in the current handler world. Negative controls distinguish frozen-body retention and selector-text lookup.
+
+The structural-surface model makes initial interception selection depend only on structural promised surface `S`. A hidden target may contain a more-specific extra arm, but that arm cannot become the initial intercepted Arm. A later `Proceed` is separate and may select the hidden specialization only when it refines the retained source Arm.
+
+Exact GitHub blobs were reconstructed and Git-blob SHA verified before execution. The first execution harness attempt failed before test import and is not evidence. The clean rerun produced:
+
+```text
+Ran 12 tests in 0.010s
+
+OK
+```
+
+Run record: `probes/evidence/runs/2026-11-19-p3-live-handler-structural-model/`.
+
+Status effect:
+
+- structural TI-P1d gains **CHECKED_MODEL** adversarial evidence, but production remains nominal-`S` only and therefore parent TI-P1 remains **INCONCLUSIVE**;
+- TI-P4 gains **CHECKED_MODEL** live requirement-resolution evidence, but production remains **BLOCKED** because the subclass override is still not observed and the transforming path is not ratified.
+
+### Multi-phase acquired-result contract
+
+Added:
+
+- `evidence/typed-interception-experiment-result-template.json`;
+- `evidence/validate_typed_interception_experiment_result.py`;
+- `evidence/test_validate_typed_interception_experiment_result.py`.
+
+The result record is separate from both preregistration and the generic run record. It binds the exact plan and run record by SHA-256, requires exact step/observation coverage, and prevents a `PASS` when required observations are missing, forbidden observations occur, or evidence references are absent.
+
+The exact validator/test/dependency blobs and the live-handler plan were verified before execution. A first reconstruction attempt stopped on a blob mismatch and is not evidence. The exact-source rerun produced:
+
+```text
+Ran 11 tests in 0.011s
+
+OK
+```
+
+Run record: `probes/evidence/runs/2026-11-19-p3-experiment-result-validator/`.
+
+Mutation controls now extend through TI-M123, covering frozen handler bodies, selector-text delivery authority, hidden-target initial selection, incomplete/forbidden experiment observations, plan/run-record drift, zero-test promotion and evidence-free `PASS` adjudication.
+
+No Cargo, Coq gate, benchmark, full Python suite, or GitHub Actions workflow was run.
