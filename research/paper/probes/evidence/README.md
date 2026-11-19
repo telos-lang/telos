@@ -40,3 +40,5 @@ Evidence status is recorded per run/checkpoint. The schema-3 templates and valid
 ## Conjunctive promotion audit
 
 `runs/2026-11-19-p3-subclaim-promotion/` records the executable parent-promotion audit for TI-P1, TI-P2, TI-P5C and TI-P8. The canonical machine-readable status is `typed-interception-subclaim-status.json`; `validate_typed_interception_subclaims.py` rejects parent over-promotion, narrower child scope masquerading as full scope, failed-parent inconsistency, and cross-ledger status divergence.
+
+`runs/2026-11-19-p3-live-handler-structural-model/` records the exact-source 12/12 Python run for live handler requirement resolution and structural promised-surface adversarial selection. It is `CHECKED_MODEL` only; TI-P4 and structural TI-P1d remain production-open under their preregistered experiments.
