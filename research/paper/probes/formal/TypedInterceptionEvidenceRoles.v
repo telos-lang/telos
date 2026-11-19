@@ -1,7 +1,7 @@
 (** 
   Evidence-role separation regressions for the typed-dispatch lattice.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF, run research/paper/probes/evidence/runs/2026-11-19-p3-extension-formal/.
 
   The source interfaces CallSite, Call, ArmOf, Intercepted and MappedArmOf are
   deliberately not aliases.  This tiny model records the distinctions that a

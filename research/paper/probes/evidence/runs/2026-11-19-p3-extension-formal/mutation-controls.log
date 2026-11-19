@@ -1,0 +1,17 @@
+# Mutation controls on scratch copies of the committed extension sources. Each must fail to compile, or fail the audit.
+== M-FA1-target-only-forward (TypedInterceptionForwardAuthority)
+File "./TypedInterceptionForwardAuthority.v", line 76, characters 2-33:
+Error: Found no subterm matching "?M1105 && false" in Hfilter.
+coqc rc=1
+== M-GF1-drop-result-commutation (TypedInterceptionGenericFamilies)
+File "./TypedInterceptionGenericFamilies.v", line 72, characters 2-13:
+Error:
+coqc rc=1
+== M-LA1-erase-labels (TypedInterceptionLowerArguments)
+File "./TypedInterceptionLowerArguments.v", line 111, characters 2-13:
+Error:
+coqc rc=1
+== M-AX-injected-axiom (TypedInterceptionForwardAuthority)
+coqc rc=0
+TypedInterceptionForwardAuthority.v:125: escape 'Axiom'
+AUDIT FAIL: 1 escape(s)

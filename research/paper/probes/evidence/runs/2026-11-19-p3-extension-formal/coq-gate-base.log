@@ -1,0 +1,19 @@
+The Coq Proof Assistant, version 8.20.1
+compiled with OCaml 5.2.1
+== FiniteDispatchCore
+== ExactCallEncoding
+== BehaviorWorldSeed
+== SemanticProjection
+== MixedWorldMachineOutline
+== FirstResults
+File "./FirstResults.v", line 224, characters 0-197:
+Warning: To avoid stack overflow, large numbers in nat are interpreted as
+applications of Init.Nat.of_num_uint. [abstract-large-number,numbers,default]
+File "./FirstResults.v", line 301, characters 0-228:
+Warning: To avoid stack overflow, large numbers in nat are interpreted as
+applications of Init.Nat.of_num_uint. [abstract-large-number,numbers,default]
+== RegionRouteCore
+== RegionMachine
+GATE OK: 8/8 compile
+AUDIT OK: 217/217 closed under the global context
+exit=0

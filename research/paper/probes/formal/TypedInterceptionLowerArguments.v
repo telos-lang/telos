@@ -1,7 +1,7 @@
 (** 
   Typed pack-shape model for Transformation.lowered(using:).
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF, run research/paper/probes/evidence/runs/2026-11-19-p3-extension-formal/.
 
   This file deliberately proves only the compiler intrinsic's structural
   obligation.  It does not assume that a user-defined LowerArguments mapper is
@@ -124,7 +124,7 @@ Theorem lower_pack_position :
 Proof.
   intros pack.
   unfold lower_pack.
-  now rewrite map_length.
+  now rewrite length_map.
 Qed.
 
 Theorem lower_pack_shape :

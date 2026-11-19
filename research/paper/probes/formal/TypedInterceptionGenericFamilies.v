@@ -1,7 +1,7 @@
 (** 
   Generic-instantiation / transformed-arm commutation lemma.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF, run research/paper/probes/evidence/runs/2026-11-19-p3-extension-formal/.
 
   The production rule fixes G at the caller boundary.  This file isolates the
   algebraic obligation needed by symbolic generic route families: once a
@@ -67,7 +67,7 @@ Theorem instantiate_uniform_map_arm_commutes :
 Proof.
   intros arm.
   destruct arm.
-  simpl.
+  unfold instantiate_arm, uniform_map_arm; simpl.
   rewrite instantiate_map_parameters_commutes.
   rewrite instantiate_result_commutes.
   reflexivity.

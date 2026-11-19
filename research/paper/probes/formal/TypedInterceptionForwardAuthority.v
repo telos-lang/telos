@@ -1,7 +1,7 @@
 (** 
   Explicit-forward confused-deputy boundary for typed interception.
 
-  Status: AUTHORED_NOT_RUN / UNCHECKED.
+  Status: CHECKED_PROOF, run research/paper/probes/evidence/runs/2026-11-19-p3-extension-formal/.
 
   Proceed is allowed to use the creator grant retained for the hidden target.
   Explicit forward(to:) instead requires an ExplicitTargetGrant for the
@@ -126,7 +126,7 @@ Proof.
   apply filter_In.
   split.
   - exact Hin.
-  - simpl.
+  - unfold grant_for_target, is_explicit_target_grant; cbn [grant_target grant_origin].
     rewrite Nat.eqb_refl.
     reflexivity.
 Qed.
