@@ -23,6 +23,8 @@ import unittest
 MODULES = (
     "research.paper.probes.model.test_interception_transform_extensions",
     "research.paper.probes.model.test_interception_generic_families",
+    "research.paper.probes.model.test_interception_evidence_roles",
+    "research.paper.probes.model.test_interception_lower_arguments",
     "research.paper.probes.model.test_interception_mapped_admission_negatives",
     "research.paper.probes.model.test_interception_rest_cache_extensions",
     "research.paper.probes.model.test_interception_generated_differential",
