@@ -3,6 +3,9 @@ name = "hypothesis"
 namespace = "hypothesis"
 version = "0.1.0"
 
+[dependencies]
+testkit = { path = "../testkit" }
+
 [lib]
 
 [[bin]]

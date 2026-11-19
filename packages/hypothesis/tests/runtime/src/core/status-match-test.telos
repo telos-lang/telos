@@ -10,7 +10,7 @@ let example = Examples.Example(choices: choices)
 let failure = Failure(
   exampleIndex: 0,
   phase: Phase::Generate,
-  origin: PropertyFailureOrigin(
+  origin: PropertyFailureOrigin.of(
     kind: #propertyReturnedFalse,
     property: #integerProperty
   ),

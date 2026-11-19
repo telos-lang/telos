@@ -5,7 +5,7 @@ import hypothesis_tests.support.test as Testing
 let first = Failure(
   exampleIndex: 3,
   phase: Phase::Generate,
-  origin: PropertyFailureOrigin(
+  origin: PropertyFailureOrigin.of(
     kind: #propertyReturnedFalse,
     property: #integerProperty
   ),
@@ -14,7 +14,7 @@ let first = Failure(
 let sameOrigin = Failure(
   exampleIndex: 9,
   phase: Phase::Shrink,
-  origin: PropertyFailureOrigin(
+  origin: PropertyFailureOrigin.of(
     kind: #propertyReturnedFalse,
     property: #integerProperty
   ),
@@ -23,7 +23,7 @@ let sameOrigin = Failure(
 let differentOrigin = Failure(
   exampleIndex: 3,
   phase: Phase::Generate,
-  origin: PropertyFailureOrigin(
+  origin: PropertyFailureOrigin.of(
     kind: #propertyReturnedFalse,
     property: #stringProperty
   ),
