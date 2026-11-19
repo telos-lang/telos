@@ -164,7 +164,15 @@ def unsafe_lower_pack_reorders_rest(
             SlotKind.COMPLETE_REST,
         )
     )
-    rest = tuple(slot for slot in lowered if slot not in non_rest)
+    rest = tuple(
+        slot
+        for slot in lowered
+        if slot.kind in (
+            SlotKind.POSITIONAL_REST,
+            SlotKind.LABELED_REST,
+            SlotKind.COMPLETE_REST,
+        )
+    )
     return non_rest + rest
 
 
