@@ -8,6 +8,15 @@ data IntStrategy(min: Int, max: Int, shrinkTowards: Int)
 /// Generates booleans with a preferred shrink value.
 data BoolStrategy(shrinkTowards: Bool)
 
+/// Generates indices in `[0, size)`.
+data IndexStrategy(size: Int, shrinkTowards: Int)
+
+/// Generates byte sequences with length in `[minSize, maxSize]`.
+data BytesStrategy(minSize: Int, maxSize: Int, shrinkTowards: Bytes)
+
+/// Generates strings of length in `[minLength, maxLength]` from `alphabet`.
+data TextStrategy(alphabet: List<String>, minLength: Int, maxLength: Int)
+
 impl StrategyModule.Strategy<Int> for IntStrategy {
   /// Draws an integer from the configured inclusive range.
   draw<P>(drawData: ChoiceData.DrawData<P>) -> Int
@@ -26,4 +35,45 @@ impl StrategyModule.Strategy<Bool> for BoolStrategy {
   }
 }
 
-export (IntStrategy, BoolStrategy)
+impl StrategyModule.Strategy<Int> for IndexStrategy {
+  /// Draws an index in `[0, size)`.
+  draw<P>(drawData: ChoiceData.DrawData<P>) -> Int
+      where P |= Providers.ChoiceProvider
+  {
+    drawData.drawIndex(size: size, shrinkTowards: shrinkTowards)
+  }
+}
+
+impl StrategyModule.Strategy<Bytes> for BytesStrategy {
+  /// Draws a byte sequence within `[minSize, maxSize]`.
+  draw<P>(drawData: ChoiceData.DrawData<P>) -> Bytes
+      where P |= Providers.ChoiceProvider
+  {
+    drawData.drawBytes(minSize: minSize, maxSize: maxSize, shrinkTowards: shrinkTowards)
+  }
+}
+
+impl StrategyModule.Strategy<String> for TextStrategy {
+  /// Draws a length then per-character indices into `alphabet`.
+  draw<P>(drawData: ChoiceData.DrawData<P>) -> String
+      where P |= Providers.ChoiceProvider
+  {
+    if minLength < 0 or maxLength < minLength {
+      throw Error("invalid TextStrategy length bounds")
+    }
+    if alphabet.size == 0 and maxLength > 0 {
+      throw Error("TextStrategy requires a non-empty alphabet when maxLength > 0")
+    }
+    let length = drawData.drawInt(min: minLength, max: maxLength, shrinkTowards: minLength)
+    let mut output = ""
+    let mut i = 0
+    while i < length {
+      let charIndex = drawData.drawIndex(size: alphabet.size, shrinkTowards: 0)
+      output = output + alphabet[charIndex]
+      i += 1
+    }
+    output
+  }
+}
+
+export (IntStrategy, BoolStrategy, IndexStrategy, BytesStrategy, TextStrategy)

@@ -3,6 +3,7 @@ import .buffer as Buffers
 import .request as Requests
 import .choice as Choices
 import .example as Examples
+from .region import Region, RegionKind, RegionToken
 from .request import ChoiceRequest
 from .choice import Choice
 
@@ -12,10 +13,53 @@ class DrawData<P>
 {
   mut _provider: P
   mut _buffer: Buffers.ChoiceBuffer
+  mut _regions: List<Region> = List<Region>()
+  mut _sizeBudget: Int = 64
 
   init Self(provider: P, buffer: Buffers.ChoiceBuffer) {
     _provider = provider
     _buffer = buffer
+  }
+
+  /// Opens a structural region starting at the current choice index.
+  enterRegion(_ kind: RegionKind) -> RegionToken {
+    let index = _regions.size
+    _regions.append(Region(
+      kind: kind,
+      startChoice: _buffer.size,
+      endChoice: _buffer.size,
+    ))
+    RegionToken(index: index)
+  }
+
+  /// Closes the region identified by `token` at the current choice index.
+  exitRegion(_ token: RegionToken) -> Unit {
+    let existing = _regions[token.index]
+    _regions[token.index] = Region(
+      kind: existing.kind,
+      startChoice: existing.startChoice,
+      endChoice: _buffer.size,
+    )
+  }
+
+  /// Recorded structural regions for this draw.
+  regions -> List<Region> = _regions
+
+  /// Remaining shared recursion budget for this draw.
+  remainingSizeBudget -> Int = _sizeBudget
+
+  /// Configures the initial shared recursion budget (only when not yet consumed).
+  setSizeBudget(_ budget: Int) -> Unit {
+    _sizeBudget = budget
+  }
+
+  /// Attempts to consume one unit of the shared recursion budget.
+  tryConsumeSizeBudget() -> Bool {
+    if _sizeBudget <= 0 {
+      return false
+    }
+    _sizeBudget -= 1
+    true
   }
 
   /// Requests and records one normalized primitive choice.
