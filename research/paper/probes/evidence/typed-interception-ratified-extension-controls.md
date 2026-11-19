@@ -9,12 +9,16 @@
 | TI-M91 | recover mapped source provenance by structural reverse search instead of retained derivation identity | `test_structurally_equal_exposed_arms_keep_distinct_source_provenance`; `test_provenance_collision_keeps_each_source_identity` |
 | TI-M92 | re-infer or replace the fixed generic descriptor during transformed mediation | `test_fixed_generic_is_shared_by_site_exposed_and_source`; schema-3 generic mismatch control |
 | TI-M93 | let `Transformation.lowered` change labels, position, rest topology, assigned lane, or source slot typing | `TypedInterceptionLowerArguments.lower_pack_*` theorem family |
-| TI-M94 | let explicit `forward(to:)` spend the hidden-target creator grant | `TypedInterceptionForwardAuthority.explicit_forward_does_not_use_hidden_creator_grant` |
+| TI-M94 | let explicit `forward(to:)` spend the hidden-target creator grant | `TypedInterceptionForwardAuthority.explicit_forward_never_uses_hidden_creator_grant`; `test_hidden_grant_never_appears_in_forward_authority` |
 | TI-M95 | collapse checked Site, proven Call, declared Arm, selected Arm, and mapped provenance into one undifferentiated evidence role | `TypedInterceptionEvidenceRoles` negative role-separation lemmas |
 | TI-M96 | instantiate a mapped generic arm differently depending on whether mapping or grounding happens first | `TypedInterceptionGenericFamilies.instantiate_uniform_map_arm_commutes` |
 | TI-M97 | alias two exact selectors that share one symbolic rest declaration in the dispatch cache | `test_one_symbolic_stub_yields_distinct_exact_call_identities`; `test_rest_invocation_records_exact_selector_and_fixed_generic` |
 | TI-M98 | make transformed selection depend on source declaration order | `test_declaration_order_does_not_change_selected_source_identity` over generated shuffled route families |
 | TI-M99 | allow canonical evidence templates to regress to schema 2 or reintroduce pre-ratification fields | `test_typed_interception_templates`; `typed_interception_paper_consistency_audit` |
 | TI-M100 | author a production expectation that violates Site/ExposedArm/SourceArm transformation correspondence before any trace is collected | `validate_typed_interception_manifest.py`; `test_typed_interception_future_manifests` |
+
+| TI-M101 | retain an escaped Proceed dependency after the capability is released | `test_release_removes_dependency_and_allows_previously_blocked_publication`; `test_release_preserves_unrelated_live_dependencies` |
+| TI-M102 | authorize explicit `forward(to:)` by target equality alone, thereby spending a hidden creator grant | `test_target_only_mutant_leaks_hidden_creator_authority`; strengthened `TypedInterceptionForwardAuthority` origin theorem |
+| TI-M103 | omit an open production correspondence scenario from preregistration | `typed_interception_future_evidence_audit`; required future-manifest and future-experiment case sets |
 
 The Python controls are executable against the independent paper model/oracle. The Coq additions are intended for `gate-p3.sh`; their claims remain **AUTHORED_NOT_RUN / UNCHECKED** until the Coq gate is actually executed and its assumption audit passes.
