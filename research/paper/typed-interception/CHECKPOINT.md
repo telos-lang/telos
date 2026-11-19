@@ -42,3 +42,19 @@ A non-Rust paper-side pass was authored after the production trace re-audit. It 
 - Validation was intentionally narrow: the newly authored Python files were syntax-compiled locally; the two isolated ratified-surface audit unit tests passed. No whole model suite, Coq gate, Cargo suite or GitHub Actions workflow was run.
 
 The four formal extensions remain open until `gate-p3.sh` and the assumption audit are run successfully in an environment with Coq 8.20.1. Production correspondence remains blocked on the previously recorded Telos implementation gaps.
+
+
+## Paper-side evidence hardening pass (2026-11-19)
+
+A second non-Rust paper-side pass hardened evidence granularity and static correspondence tooling. It does **not** promote production or proof status.
+
+- Added `interception_artifact_portability_audit.py` and focused unit controls for portable proxy-creation evidence, mapped provenance, handler requirement identity, rest topology, loader reconstruction, and rejection of process-local runtime identities.
+- Added `typed-interception-subclaim-ledger.md` and parent-promotion rules for TI-P1, TI-P2, TI-P5C and TI-P8. Representative subset traces can no longer promote conjunctive parent claims.
+- Corrected stale shared research documentation that still described P3 in terms of executable `Rekey` and a final-route mediation bypass.
+- Added `test_interception_rest_cache_extensions.py`: one symbolic rest stub produces distinct exact selector/cache identities and preserves fixed `G`.
+- Added `quick_typed_interception_checks.py`, a deliberately small Python authoring loop covering only the newly added focused model/oracle/audit controls. It does not run Cargo, the full model suite, Coq, benchmarks or CI.
+- Added `report_typed_interception_readiness.py`, a static-source-only JSON readiness report over the ratified surface and artifact-portability audits.
+- Extended the ratified mutation-control ledger through TI-M97.
+- `PROOF-ARCHITECTURE.md` and `formal/README.md` now describe ExposedArm/Source provenance, checked-site boundaries, mediated final routes, and the authored-but-unchecked formal extensions accurately.
+
+No broad suite, P3 Coq gate, Cargo command, benchmark, or GitHub Actions workflow was executed in this pass. The four newly added Coq libraries remain **AUTHORED_NOT_RUN / UNCHECKED** pending the pinned Coq environment.
