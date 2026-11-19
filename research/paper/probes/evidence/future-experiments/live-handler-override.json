@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "template_only": false,
+  "paper": "typed-interception",
+  "scenario_kind": "live_handler_override",
+  "claim_ids": ["TI-P4"],
+  "repository_revision": "",
+  "preconditions": [
+    "proxy exists before the overriding handler implementation becomes active",
+    "handler requirement identity remains unchanged"
+  ],
+  "steps": [
+    "create_proxy",
+    "invoke_before_override",
+    "publish_or_activate_override",
+    "invoke_after_override"
+  ],
+  "required_observations": [
+    "pre_override_handler_observed",
+    "post_override_handler_observed",
+    "post_override_send_uses_live_requirement_resolution"
+  ],
+  "forbidden_observations": [
+    "creation_time_handler_body_reused_after_override",
+    "selector_text_lookup_used_for_handler_delivery"
+  ],
+  "review": {
+    "source": "PROXY-HANDLER-LIVE",
+    "reviewer": "",
+    "notes": "Designed to distinguish semantic requirement retention from frozen body retention."
+  }
+}
