@@ -19,7 +19,6 @@
 | TI-M101 | retain an escaped Proceed dependency after the capability is released | `test_release_removes_dependency_and_allows_previously_blocked_publication`; `test_release_preserves_unrelated_live_dependencies` |
 | TI-M102 | authorize explicit `forward(to:)` by target equality alone, thereby spending a hidden creator grant | `test_target_only_mutant_leaks_hidden_creator_authority`; strengthened `TypedInterceptionForwardAuthority` origin theorem |
 | TI-M103 | omit an open production correspondence scenario from preregistration | `typed_interception_future_evidence_audit`; required future-manifest and future-experiment case sets |
-
 | TI-M104 | treat a partially defined FA or FR map as if every source arm were transformable | `test_missing_argument_map_row_rejects_surface`; `test_missing_result_map_row_rejects_surface` |
 | TI-M105 | admit a mapped arm whose parameter or result type is outside the declared type universe | `test_unknown_mapped_argument_type_rejects_surface`; `test_unknown_mapped_result_type_rejects_surface` |
 | TI-M106 | skip ordinary route-result monotonicity after result transformation | `test_result_map_that_breaks_route_monotonicity_is_rejected` |
