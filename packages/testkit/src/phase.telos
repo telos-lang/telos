@@ -89,7 +89,7 @@ impl CrashKind {
     match self {
       CrashKind::Panic => "panic"
       CrashKind::Abort => "abort"
-      CrashKind::Signal(number) => "signal(" + number.toString() + ")"
+      CrashKind::Signal(number) => "signal(" + number.toString + ")"
       CrashKind::HostFailure => "host-failure"
       CrashKind::Unknown => "unknown"
     }

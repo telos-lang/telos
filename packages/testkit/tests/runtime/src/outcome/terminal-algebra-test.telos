@@ -1,0 +1,80 @@
+from testkit import (
+  AssertionFailure,
+  AssertionRelation,
+  CancelledTest,
+  CrashKind,
+  CrashedTest,
+  FailureDetail,
+  FailureOrigin,
+  PassedTest,
+  SkippedTest,
+  SourceIdentity,
+  Suite,
+  TestFailure,
+  TestId,
+  TestLane,
+  TestOutcome,
+  TestPhase,
+  TestValue,
+  TimedOutTest,
+)
+from testkit_tests.support.check import Check
+
+class OutcomeDescriber {
+  Self.describe(_ outcome: TestOutcome) -> String {
+    match outcome {
+      TestOutcome::Passed(p) => "passed:" + p.test.namespace
+      TestOutcome::Failed(f) => match f.detail {
+        FailureDetail::Assertion(a) => "failed:" + a.actual.typeName + "!=" + a.expected.rendered
+        _ => "failed:other"
+      }
+      TestOutcome::Skipped(s) => "skipped:" + s.reason
+      TestOutcome::TimedOut(t) => "timedOut:" + t.phase.label
+      TestOutcome::Crashed(c) => "crashed:" + c.kind.label
+      TestOutcome::Cancelled(x) => "cancelled:" + x.reason
+    }
+  }
+}
+
+let suite = Suite("outcome.terminal_algebra")
+
+suite.case("all six terminal variants are constructible and typed") {
+  let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case"])
+  let site = SourceIdentity(package: "pkg", path: "tests/a.telos", site: "assert:1")
+  let assertionOrigin = FailureOrigin::Assertion(test, site)
+  let assertionFailure = AssertionFailure(
+    origin: assertionOrigin,
+    relation: AssertionRelation::Equal,
+    actual: TestValue(rendered: "1", typeName: "Int"),
+    expected: TestValue(rendered: "2", typeName: "Int"),
+    message: Option::Some("mismatch"),
+  )
+
+  let passed = TestOutcome::Passed(PassedTest(test: test))
+  let failed = TestOutcome::Failed(TestFailure(
+    origin: assertionOrigin,
+    detail: FailureDetail::Assertion(assertionFailure),
+    message: Option::Some("mismatch"),
+  ))
+  let skipped = TestOutcome::Skipped(SkippedTest(test: test, reason: "pending"))
+  let timedOut = TestOutcome::TimedOut(TimedOutTest(
+    test: test,
+    phase: TestPhase::Body,
+    origin: FailureOrigin::TimedOut(test, TestPhase::Body),
+  ))
+  let crashed = TestOutcome::Crashed(CrashedTest(
+    test: test,
+    kind: CrashKind::Signal(11),
+    origin: FailureOrigin::Crashed(test, CrashKind::Signal(11)),
+  ))
+  let cancelled = TestOutcome::Cancelled(CancelledTest(test: test, reason: "aborted"))
+
+  Check.require(not (OutcomeDescriber.describe(passed) != "passed:pkg"), "expected passed tag")
+  Check.require(not (OutcomeDescriber.describe(failed) != "failed:Int!=2"), "expected failed tag")
+  Check.require(not (OutcomeDescriber.describe(skipped) != "skipped:pending"), "expected skipped tag")
+  Check.require(not (OutcomeDescriber.describe(timedOut) != "timedOut:body"), "expected timedOut tag")
+  Check.require(not (OutcomeDescriber.describe(crashed) != "crashed:signal(11)"), "expected crashed tag")
+  Check.require(not (OutcomeDescriber.describe(cancelled) != "cancelled:aborted"), "expected cancelled tag")
+}
+
+export suite

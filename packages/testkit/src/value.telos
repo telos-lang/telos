@@ -1,0 +1,9 @@
+/// Safe, bounded rendering of a runtime value for test diagnostics.
+///
+/// This is a diagnostic representation only, not a serialization claim.
+data TestValue(
+  rendered: String,
+  typeName: String,
+)
+
+export TestValue

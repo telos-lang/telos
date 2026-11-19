@@ -1,3 +1,4 @@
 expose .support
 expose .origin
+expose .outcome
 expose .main
