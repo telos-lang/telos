@@ -14,9 +14,9 @@
 set -uo pipefail
 SRC="$(cd "$(dirname "$0")" && pwd)"
 MODE="${1:-all}"
-CORE="FiniteDispatchCore TypedInterceptionSeed TypedInterceptionNegative TypedInterceptionCharacterization TypedInterceptionRekey TypedInterceptionMachine TypedInterceptionFiniteBridge TypedInterceptionFiniteMachineBridge TypedInterceptionFiniteExtensions TypedInterceptionExposedSelection TypedInterceptionSiteOnlyMachine TypedInterceptionResultRepresentation TypedInterceptionFiniteStack"
+CORE="FiniteDispatchCore TypedInterceptionSeed TypedInterceptionNegative TypedInterceptionCharacterization TypedInterceptionRekey TypedInterceptionMachine TypedInterceptionFiniteBridge TypedInterceptionFiniteMachineBridge TypedInterceptionFiniteExtensions TypedInterceptionExposedSelection TypedInterceptionSiteOnlyMachine TypedInterceptionResultRepresentation TypedInterceptionFiniteStack TypedInterceptionEvidenceRoles"
 EXT_DEPS="ExactCallEncoding BehaviorWorldSeed"
-EXT="TypedInterceptionTransformedStack TypedInterceptionLiveProceed TypedInterceptionAuthority"
+EXT="TypedInterceptionTransformedStack TypedInterceptionLiveProceed TypedInterceptionAuthority TypedInterceptionLowerArguments TypedInterceptionGenericFamilies TypedInterceptionForwardAuthority"
 case "$MODE" in
   core) BUILD="$CORE"; AUDIT="$CORE" ;;
   ext)  BUILD="$CORE $EXT_DEPS $EXT"; AUDIT="$EXT" ;;
