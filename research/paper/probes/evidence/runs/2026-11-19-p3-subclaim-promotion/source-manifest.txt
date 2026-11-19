@@ -1,0 +1,9 @@
+revision: 70c1929cc69e840f7d63cab16b13d1aebb22b43b
+branch: next
+python: 3.13.5
+execution: isolated exact-blob reconstruction because sandbox DNS could not resolve github.com
+validator_blob_sha1: 361237c05243b4adaf488ec2ce65e907b63541d7
+status_blob_sha1: 333256892215497f55485d1debc348b564699bdc
+audit_blob_sha1: 2666a52061be5882c95605928874af6b73d06089
+claim_ledger_rows: TI-P1, TI-P2, TI-P5C, TI-P8 current status cells extracted from GitHub next
+result: PASS
