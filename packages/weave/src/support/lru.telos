@@ -9,7 +9,7 @@ from universe.traits import Hash
 /// Every cache in weave (memoization, multimethod arm choice, handler lookup)
 /// goes through this class so that retained memory is bounded by construction.
 class Lru<K |= Hash, V> {
-  _entries: Map<K, V>
+  _entries: MutMap<K, V>
   _capacity: Int
   mut _hits: Int
   mut _misses: Int
@@ -20,7 +20,7 @@ class Lru<K |= Hash, V> {
     if capacity < 1 {
       throw Error("Lru: capacity must be positive, got \(capacity)")
     }
-    _entries = Map<K, V>()
+    _entries = MutMap<K, V>()
     _capacity = capacity
     _hits = 0
     _misses = 0
@@ -75,13 +75,17 @@ class Lru<K |= Hash, V> {
 
   /// Stores `value`, evicting the least recently used entry when over capacity.
   put(_ key: K, _ value: V) -> Unit {
-    if _entries.hasKey(key) {
+    if _entries.containsKey(key) {
       _entries.remove(key)
     }
     _entries.insert(value, for: key)
     while _entries.size > _capacity {
-      let oldest = _entries.keys.at(0)
-      _entries.remove(oldest)
+      // The first entry in encounter order is the least recently used.
+      let first = _entries.iter.next
+      if first.isNone {
+        return ()
+      }
+      _entries.remove(first.unwrap.key)
       _evictions = _evictions + 1
     }
   }

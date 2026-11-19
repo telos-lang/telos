@@ -18,7 +18,7 @@ untyped escape hatches.
 
 | Module | Purpose | Reflection feature it leans on |
 |---|---|---|
-| `weave.intercept` | Aspects as typed interceptors: `Timing`, `Tracing`, `Memoize`, `Retry`, `CircuitBreaker`, `RateLimiter`, `Metered`, `Contracts`, `Rewrite`, `Gate`; transformers `Catching`, `Timed`, `Postponing`, `Quieting`; `Weave` stack builder | `Invocation<S, Site, Arm>`, `proceed`, `proceed(with:)`, `forward(to:)`, `message`, `Proxy.of`, `Proxy.transforming`, `Capability.attenuate`, reified `Arm::Result` |
+| `weave.intercept` | Aspects as typed interceptors: `Timing`, `Tracing`, `Memoize`, `Retry`, `CircuitBreaker`, `RateLimiter`, `Metered`, `Contracts`, `Rewrite`, `Gate`; transformers `Catching`, `Timed`, `Postponing`, `Quieting`; `Weave` stack builder | `Invocation<S, Site, Arm>`, `proceed`, `proceed(with:)`, `forward(to:)`, `message`, `Proxy(of:via:)`, `Proxy.transforming`, `Capability.attenuate`, reified `Arm::Result` |
 | `weave.mirror` | `Mirror`, `TypeText`, `MethodIndex`, `SurfaceCompat`, `Conformance`, `Inspector`, `SnapshotDiff` | `TypeDescriptor` (all 16 forms), `surface(viewedFrom:)`, `SurfaceDescriptor`, `MethodTable`, `DynamicMethod`, `isSubtype`, `Behavior` |
 | `weave.dispatch` | `Multimethod`, `Registry` (command bus), `Composite`/`Broadcast`/`Failover` (dNU), `Send` | `Message`, `resolveDynamic`, `DynamicMethod#invoke`, `perform<C>`, `doesNotUnderstand`, typed attributes |
 | `weave.testing` | `Spy`, `Stubbing`, `Tape`/`Replay`, fixtures | `Invocation#message` as a replayable value |
@@ -44,9 +44,9 @@ An interceptor is an ordinary trait implementation. This is the whole of `Spy`'s
 ```telos
 data Spy(_ log: CallLog)
 
-impl<S> Interceptor<S> for Spy {
-  around<Site, Arm>(_ inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+impl<S> Intercept<S> for Spy {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     let outcome = Attempt.run<Arm::Result>(|| { inv.proceed() })
     ...

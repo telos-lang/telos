@@ -2,7 +2,7 @@
 
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.time.clock import Clock
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave.intercept.record import CallRecord, CallSink, Outcome
 from weave.support import Attempt
 
@@ -116,11 +116,11 @@ impl CallSink for Tracer {
 /// reified result `TypeDescriptor.reflect<Arm::Result>()`.
 data Tracing(_ tracer: Tracer)
 
-impl<S> Interceptor<S> for Tracing {
+impl<S> Intercept<S> for Tracing {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     let tracer = self.tracer

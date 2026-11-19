@@ -11,18 +11,18 @@
 // Run: archon bench --bench memory_churn
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.time.clock import SystemClock
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave import Bench, Histogram, Inspector, Memoize, Mirror, Timing, Tracer, Tracing, Weave
 from weave.testing import Accounts, Circle, Pure
 
 /// The cheapest possible handler: it delivers and returns.
 data Tag(_ label: String)
 
-impl<S> Interceptor<S> for Tag {
+impl<S> Intercept<S> for Tag {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     inv.proceed()
@@ -94,8 +94,8 @@ Bench.run("tracer with clear", iterations: 2000, rounds: 8, warmup: 0, body: || 
 })
 
 Phases.mark("descriptor materialization churn")
-Bench.run("TypeDescriptor.of churn", iterations: 20000, rounds: 12, warmup: 2000, body: || {
-  TypeDescriptor.of(List<Int>())
+Bench.run("TypeDescriptor(of:) churn", iterations: 20000, rounds: 12, warmup: 2000, body: || {
+  TypeDescriptor(of: List<Int>())
 })
 
 Phases.mark("snapshot churn")

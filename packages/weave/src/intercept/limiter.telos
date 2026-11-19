@@ -2,7 +2,7 @@
 
 from universe.selector import Selector
 from universe.time.clock import Clock, Instant
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave.errors import RateLimitedError
 
 /// A token bucket measured in thousandths of a token so that refill stays in
@@ -53,7 +53,7 @@ class RateLimiter {
   _capacity: Int
   _perSecond: Int
   _clock: Clock
-  _buckets: Map<Selector, TokenBucket>
+  _buckets: MutMap<Selector, TokenBucket>
   mut _rejected: Int
 
   /// Creates a limiter whose buckets hold `capacity` and refill `perSecond` per second.
@@ -61,7 +61,7 @@ class RateLimiter {
     _capacity = capacity
     _perSecond = perSecond
     _clock = clock
-    _buckets = Map<Selector, TokenBucket>()
+    _buckets = MutMap<Selector, TokenBucket>()
     _rejected = 0
   }
 
@@ -88,11 +88,11 @@ class RateLimiter {
   }
 }
 
-impl<S> Interceptor<S> for RateLimiter {
+impl<S> Intercept<S> for RateLimiter {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     if not self.admit(inv.selector) {
@@ -143,11 +143,11 @@ class Budget {
 /// Spends one `Budget` call per intercepted call.
 data Metered(_ budget: Budget)
 
-impl<S> Interceptor<S> for Metered {
+impl<S> Intercept<S> for Metered {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     if not self.budget.take {

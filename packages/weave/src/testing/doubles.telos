@@ -3,7 +3,7 @@
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave.errors import StubMissError
 from weave.support import Attempt
 
@@ -84,11 +84,11 @@ class CallLog {
 /// Delivers every call and records it, including its result or failure.
 data Spy(_ log: CallLog)
 
-impl<S> Interceptor<S> for Spy {
+impl<S> Intercept<S> for Spy {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     let arguments = inv.arguments
@@ -124,14 +124,14 @@ impl<S> Interceptor<S> for Spy {
 
 /// Canned answers by selector, and optional computed answers from the arguments.
 class Stubs {
-  _values: Map<Selector, Any>
-  _computed: Map<Selector, (Any) -> Any>
+  _values: MutMap<Selector, Any>
+  _computed: MutMap<Selector, (Any) -> Any>
   mut _served: Int
 
   /// Creates an empty stub set.
   init Self() {
-    _values = Map<Selector, Any>()
-    _computed = Map<Selector, (Any) -> Any>()
+    _values = MutMap<Selector, Any>()
+    _computed = MutMap<Selector, (Any) -> Any>()
     _served = 0
   }
 
@@ -180,11 +180,11 @@ class Stubs {
 /// (INT-PARAMETRIC).
 data Stubbing(_ stubs: Stubs)
 
-impl<S> Interceptor<S> for Stubbing {
+impl<S> Intercept<S> for Stubbing {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     match self.stubs.answer(inv.selector, inv.arguments) {
@@ -194,7 +194,7 @@ impl<S> Interceptor<S> for Stubbing {
           return answer
         }
         throw StubMissError(
-          "\(inv.selector): stub of type \(TypeDescriptor.of(answer)) does not satisfy \(TypeDescriptor.reflect<Arm::Result>())"
+          "\(inv.selector): stub of type \(TypeDescriptor(of: answer)) does not satisfy \(TypeDescriptor.reflect<Arm::Result>())"
         )
       }
     }

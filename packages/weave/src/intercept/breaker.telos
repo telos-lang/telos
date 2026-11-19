@@ -3,7 +3,7 @@
 from universe.selector import Selector
 from universe.time.clock import Clock, Instant
 from universe.time.duration import Duration
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave.errors import CircuitOpenError
 from weave.support import Attempt
 
@@ -120,7 +120,7 @@ class CircuitBreaker {
   _cooldown: Duration
   _clock: Clock
   _whole: Circuit
-  _each: Map<Selector, Circuit>
+  _each: MutMap<Selector, Circuit>
 
   /// Creates a breaker; see `Circuit` for the parameters.
   init Self(scope: BreakerScope, threshold: Int, cooldown: Duration, clock: Clock) {
@@ -129,7 +129,7 @@ class CircuitBreaker {
     _cooldown = cooldown
     _clock = clock
     _whole = Circuit(threshold: threshold, cooldown: cooldown, clock: clock)
-    _each = Map<Selector, Circuit>()
+    _each = MutMap<Selector, Circuit>()
   }
 
   /// The circuit that serves `selector`.
@@ -150,11 +150,11 @@ class CircuitBreaker {
   }
 }
 
-impl<S> Interceptor<S> for CircuitBreaker {
+impl<S> Intercept<S> for CircuitBreaker {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     let circuit = self.circuitFor(inv.selector)

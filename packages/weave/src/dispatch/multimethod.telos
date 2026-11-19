@@ -5,7 +5,6 @@ from universe.module import Module
 from universe.pack import Pack
 from universe.selector import Selector
 from universe.reflect.type_descriptor import TypeDescriptor
-from universe.type.type import Type
 from weave.errors import AmbiguousDispatchError, NoHandlerError
 from weave.mirror.type_text import TypeText
 from weave.support import Packs, Viewer
@@ -23,12 +22,12 @@ data MultimethodCase<R>(
 
 /// A node of the arm-choice cache: a trie keyed by successive argument types.
 class ArmNode {
-  _next: Map<TypeDescriptor, ArmNode>
+  _next: MutMap<TypeDescriptor, ArmNode>
   mut _chosen: Int
 
   /// Creates a node that has chosen nothing.
   init Self() {
-    _next = Map<TypeDescriptor, ArmNode>()
+    _next = MutMap<TypeDescriptor, ArmNode>()
     _chosen = -1
   }
 
@@ -157,7 +156,7 @@ class Multimethod<R> {
   /// Calls with one argument.
   call1<A>(_ a: A) -> R {
     let types = List<TypeDescriptor>()
-    types.append(TypeDescriptor.of(a))
+    types.append(TypeDescriptor(of: a))
     let values = List<Dynamic>()
     values.append(a)
     self.run(types, values)
@@ -166,8 +165,8 @@ class Multimethod<R> {
   /// Calls with two arguments.
   call2<A, B>(_ a: A, _ b: B) -> R {
     let types = List<TypeDescriptor>()
-    types.append(TypeDescriptor.of(a))
-    types.append(TypeDescriptor.of(b))
+    types.append(TypeDescriptor(of: a))
+    types.append(TypeDescriptor(of: b))
     let values = List<Dynamic>()
     values.append(a)
     values.append(b)
@@ -177,9 +176,9 @@ class Multimethod<R> {
   /// Calls with three arguments.
   call3<A, B, C>(_ a: A, _ b: B, _ c: C) -> R {
     let types = List<TypeDescriptor>()
-    types.append(TypeDescriptor.of(a))
-    types.append(TypeDescriptor.of(b))
-    types.append(TypeDescriptor.of(c))
+    types.append(TypeDescriptor(of: a))
+    types.append(TypeDescriptor(of: b))
+    types.append(TypeDescriptor(of: c))
     let values = List<Dynamic>()
     values.append(a)
     values.append(b)
@@ -196,7 +195,7 @@ class Multimethod<R> {
     // prove `Iterate` for; walk it by index.
     let mut index = 0
     while index < values.size {
-      types.append(TypeDescriptor.of(values.at(index)))
+      types.append(TypeDescriptor(of: values.at(index)))
       index = index + 1
     }
     self.run(types, values)

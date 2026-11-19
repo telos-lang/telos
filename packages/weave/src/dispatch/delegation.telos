@@ -3,7 +3,6 @@
 from universe.message import Message
 from universe.pack import Pack
 from universe.selector import Selector
-from universe.type.type import Type
 from weave.support import Attempt
 
 /// Forwards every message it does not understand to the first delegate that does.

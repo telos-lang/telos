@@ -4,7 +4,8 @@
 //! but is not yet declared in Universe; see `docs/DESIGN.md`, "What Universe must provide".
 
 from universe.proxy import Proxy
-from universe.callable import Intercept as Interceptor, TransformSend as Transformer
+from universe.callable import Intercept, TransformSend as Transformer
+from universe.type.type import Type
 
 /// A value together with the interceptors layered over it.
 ///
@@ -32,18 +33,19 @@ class Weaver<P> {
 
   /// Adds an interceptor layer outside the current ones.
   with<I>(_ interceptor: I) -> Weaver<P::Surface>
-    where I |= Interceptor<P::Surface>
+    where I |= Intercept<P::Surface>
   {
-    Weaver<P::Surface>(Proxy.of(_value, via: interceptor), layers: _layers + 1)
+    Weaver<P::Surface>(Proxy(of: _value, via: interceptor), layers: _layers + 1)
   }
 
   /// Adds a transformer layer outside the current ones. The result is typed by
-  /// the transformed surface `U`, so later layers see `U`, not the original.
-  transforming<U, X>(_ transformer: X) -> Weaver<U>
-    where U |= Protocol,
-          X |= Transformer<P::Surface, U>
+  /// the transformed surface `P::Surface::MapResults<F>`, so later layers see
+  /// the mapped surface, not the original.
+  transforming<F: Type -> Type, X>(_ transformer: X) -> Weaver<P::Surface::MapResults<F>>
+    where X |= Transformer<P::Surface, P::Surface::MapResults<F>>
   {
-    Weaver<U>(Proxy.transforming(_value, via: transformer), layers: _layers + 1)
+    let mapped = Proxy.transforming<P, F, X>(target: _value, via: transformer)
+    Weaver(mapped, layers: _layers + 1)
   }
 
   /// The woven value, typed by its surface.
@@ -68,7 +70,7 @@ class Weave {
   /// Applies `interceptors` in order, first innermost, to `target`, using one
   /// interceptor type. For mixed layers use `Weave.of(...).with(...)`.
   Self.stack<T, I>(_ target: T, _ interceptors: List<I>) -> T::Surface
-    where I |= Interceptor<T::Surface>
+    where I |= Intercept<T::Surface>
   {
     let mut weaver = Weave.of(target)
     for interceptor in interceptors {

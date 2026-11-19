@@ -33,13 +33,14 @@ let direct = Bench.micro("1 direct send", body: || { calc.double(21) })
 Bench.micro("2 perform<C> (typed reflective send)", body: || { calc.perform(#double(_), 21) })
 Bench.micro("3 Dynamic send (entry and result checked)", body: || { dynamic.double(21) })
 
-let prebuilt = Message<Selector, Pack<Int>, Int>(for: #double(_), with: Pack(21))
+let doubleSelector = Selector.parse("double(_)").unwrap
+let prebuilt = Message<Selector, Pack<Int>, Int>(for: doubleSelector, with: Pack(21))
 match prebuilt {
   Result::Ok(message) => {
     Bench.micro("4 Message#send(to:) (message prebuilt)", body: || { message.send(to: calc) })
-    let resolved = calc.class.effectiveMethods.resolveDynamic(#double(_), for: message.argumentTypes)
+    let resolved = calc.class.effectiveMethods.resolveDynamic(doubleSelector, for: message.argumentTypes)
     Bench.micro("5 resolveDynamic only", body: || {
-      calc.class.effectiveMethods.resolveDynamic(#double(_), for: message.argumentTypes)
+      calc.class.effectiveMethods.resolveDynamic(doubleSelector, for: message.argumentTypes)
     })
     match resolved {
       Option::Some(resolution) => {
@@ -54,14 +55,14 @@ match prebuilt {
 }
 
 Bench.micro("7 Message(for:with:) + send(to:) (allocates a message)", body: || {
-  match Message<Selector, Pack<Int>, Int>(for: #double(_), with: Pack(21)) {
+  match Message<Selector, Pack<Int>, Int>(for: doubleSelector, with: Pack(21)) {
     Result::Ok(message) => message.send(to: calc)
     Result::Error(_) => 0
   }
 })
 
 Bench.micro("8 Send.erased (message, attempt, closure)", body: || {
-  Send.erased<Pack<Int>, Int>(calc, #double(_), 21)
+  Send.erased<Pack<Int>, Int>(calc, doubleSelector, 21)
 })
 
 let delegates = List<Any>()

@@ -25,12 +25,12 @@ class Mirror {
 
   /// Mirrors the exact reified type of `value` from the library viewer.
   Self.of(_ value: Any) -> Mirror {
-    Mirror(TypeDescriptor.of(value), viewer: Viewer.library)
+    Mirror(TypeDescriptor(of: value), viewer: Viewer.library)
   }
 
   /// Mirrors the exact reified type of `value` from `viewer`.
   Self.of(_ value: Any, viewer: Module) -> Mirror {
-    Mirror(TypeDescriptor.of(value), viewer: viewer)
+    Mirror(TypeDescriptor(of: value), viewer: viewer)
   }
 
   /// Mirrors the type `T`, including any active generic parameters, from the library viewer.

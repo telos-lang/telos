@@ -5,7 +5,7 @@ from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorKind, SelectorPattern
 from universe.time.clock import Clock, Instant
 from universe.time.duration import Duration
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from universe.traits import Hash
 from weave.support import Lru, Packs
 
@@ -73,7 +73,7 @@ class Memoize {
   _rules: List<MemoRule>
   _store: Lru<MemoKey, MemoEntry>
   _clock: Clock
-  _epochs: Map<Selector, Int>
+  _epochs: MutMap<Selector, Int>
   mut _expired: Int
 
   /// Creates a cache with `rules`, at most `capacity` entries, expiring by `clock`.
@@ -81,7 +81,7 @@ class Memoize {
     _rules = rules
     _store = Lru<MemoKey, MemoEntry>(capacity)
     _clock = clock
-    _epochs = Map<Selector, Int>()
+    _epochs = MutMap<Selector, Int>()
     _expired = 0
   }
 
@@ -104,7 +104,7 @@ class Memoize {
 
   /// Makes every entry stored for `selector` unreachable. They age out by eviction.
   invalidate(_ selector: Selector) -> Unit {
-    _epochs.insert(self.epochOf(selector) + 1, for: selector)
+    let _ = _epochs.insert(self.epochOf(selector) + 1, for: selector)
   }
 
   /// Drops every entry.
@@ -173,11 +173,11 @@ class Memoize {
   }
 }
 
-impl<S> Interceptor<S> for Memoize {
+impl<S> Intercept<S> for Memoize {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     let selector = inv.selector

@@ -2,8 +2,7 @@
 
 from universe.pack import Pack
 from universe.selector import Selector, SelectorPattern
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
-from universe.type.type import Type
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave.errors import ContractViolation
 
 /// When a clause is checked.
@@ -124,11 +123,11 @@ class Contracts {
   }
 }
 
-impl<S> Interceptor<S> for Contracts {
+impl<S> Intercept<S> for Contracts {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     self.verify(Phase::Pre, inv.selector, inv.arguments)

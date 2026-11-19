@@ -3,7 +3,7 @@
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave.support import Attempt
 
 /// One recorded call: how to send it again and what happened the first time.
@@ -55,11 +55,11 @@ class Tape {
 /// Records every call into a `Tape` while delivering it normally.
 data Recording(_ tape: Tape)
 
-impl<S> Interceptor<S> for Recording {
+impl<S> Intercept<S> for Recording {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     let message = inv.message

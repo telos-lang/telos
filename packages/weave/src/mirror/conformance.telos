@@ -23,7 +23,7 @@ class Conformance {
   Self.explain(_ value: Any, against required: SurfaceDescriptor, viewer: Module) -> CompatReport {
     SurfaceCompat.check(
       required,
-      TypeDescriptor.of(value).surface(viewedFrom: viewer),
+      TypeDescriptor(of: value).surface(viewedFrom: viewer),
       viewer: viewer
     )
   }

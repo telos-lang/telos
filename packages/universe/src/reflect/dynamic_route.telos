@@ -73,7 +73,7 @@ impl MethodTable {
   ) -> Option<MethodResolution>
 
   /// Number of executable declarations in this table.
-  count -> Int { entries.count }
+  count -> Int { entries.size }
 }
 
 export DynamicRoute, MethodTable, MethodResolution

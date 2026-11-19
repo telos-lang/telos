@@ -79,7 +79,7 @@ impl Selector {
   }
 
   /// Number of structural slots.
-  arity -> Int { slots.count }
+  arity -> Int { slots.size }
 
   /// Number of positional slots in this exact selector.
   native positionalCount -> Int

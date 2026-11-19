@@ -1,6 +1,7 @@
 from testkit import Suite
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave import Histogram, Lru, Memoize, Mirror, TimingRecord, Weave
@@ -42,12 +43,12 @@ suite.case("sixty-four stacked layers deliver exactly once") || {
 suite.case("proxies of one shape share one generated type whatever their target") || {
   let first = Weave.of(Accounts()).with(Tag("t", List<String>())).build
   let second = Weave.of(Accounts()).with(Tag("u", List<String>())).build
-  Test.expectEqual(TypeDescriptor.of(first), TypeDescriptor.of(second), "same stub shape, same type (target identity is not in the key)")
+  Test.expectEqual(TypeDescriptor(of: first), TypeDescriptor(of: second), "same stub shape, same type (target identity is not in the key)")
   let layered = Weave.of(Accounts())
     .with(Tag("t", List<String>()))
     .with(Tag("u", List<String>()))
     .build
-  Test.expectEqual(TypeDescriptor.of(layered), TypeDescriptor.of(first), "stacking adds no stubs to the shape")
+  Test.expectEqual(TypeDescriptor(of: layered), TypeDescriptor(of: first), "stacking adds no stubs to the shape")
 }
 
 suite.case("many short-lived proxies stay correct across collections") || {
@@ -81,14 +82,14 @@ suite.case("the lru cache matches a reference model over random operations") || 
   let rng = Lcg(3)
   let cache = Lru<Int, Int>(8)
   let order = List<Int>()
-  let model = Map<Int, Int>()
+  let model = MutMap<Int, Int>()
   let mut step = 0
   while step < 2000 {
     let key = rng.next(20)
     if rng.chance(60) {
       let value = rng.next(1000)
       cache.put(key, value)
-      model.insert(value, for: key)
+      let _ = model.insert(value, for: key)
       let at = Positions.of(order, key)
       if at >= 0 {
         order.remove(at: at)
@@ -97,7 +98,7 @@ suite.case("the lru cache matches a reference model over random operations") || 
       while order.size > 8 {
         let dropped = order.at(0)
         order.remove(at: 0)
-        model.remove(dropped)
+        let _ = model.remove(dropped)
       }
     } else {
       let got = cache.get(key)
@@ -115,12 +116,13 @@ suite.case("the lru cache matches a reference model over random operations") || 
 
 suite.case("a histogram's totals are exact over a hundred thousand observations") || {
   let histogram = Histogram()
+  let tick = Selector.parse("tick(_)").unwrap
   let mut n = 0
   while n < 100000 {
-    histogram.record(TimingRecord(selector: #tick(_), typeArguments: Pack(), duration: Duration.nanoseconds(n % 1000), failed: n % 10 == 0))
+    histogram.record(TimingRecord(selector: tick, typeArguments: Pack(), duration: Duration.nanoseconds(n % 1000), failed: n % 10 == 0))
     n = n + 1
   }
-  let stats = histogram.stats(for: #tick(_)).unwrap
+  let stats = histogram.stats(for: tick).unwrap
   Test.expectEqual(stats.count, 100000, "count")
   Test.expectEqual(stats.failures, 10000, "failures")
   Test.expectEqual(stats.maxNanoseconds, 999, "max")

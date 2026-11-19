@@ -5,8 +5,11 @@ from universe.pack import Pack, PositionalPackView
 class Args {
   /// The first element of a one-element integer pack.
   Self.first(_ pack: Pack<Int>) -> Int {
-    match pack.positionalView {
-      PositionalPackView::Entry(value, _) => value
+    let view: PositionalPackView<Dynamic> = pack.positionalView
+    match view {
+      PositionalPackView::Entry(value, _) => {
+        if value is Int { value } else { 0 }
+      }
       PositionalPackView::Empty => 0
     }
   }

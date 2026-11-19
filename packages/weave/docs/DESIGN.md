@@ -141,7 +141,7 @@ package resolves to a declared name.
 
 | Needed | State | Where weave depends on it |
 |---|---|---|
-| `Interceptor`, `Transformer`, `Invocation`, `Call`, `Intercepted`, `Rekey` | declared in `universe/type/dispatch.telos`, matching `typed-interception.md` | everywhere in `intercept` |
+| `Intercept`, `Transformer`, `Invocation`, `Call`, `Intercepted`, `Rekey` | declared in `universe/type/dispatch.telos`, matching `typed-interception.md` | everywhere in `intercept` |
 | `Invocation#arguments`, `typeArguments`, `message`, `proceed()`, `proceed(with:)`, `forward(to:)` | declared; natives in `telos-core/src/primitive/interception.rs` are placeholders that raise "not implemented yet" | every interceptor test |
 | `Proxy.of`, `Proxy.transforming` | **not declared**; spec `typed-interception.md` "Proxies" gives no module, weave assumes `universe.proxy` | `intercept/weaver.telos`, `intercept/gate.telos` |
 | `Capability.attenuate` | declared in `universe.proxy`; called directly, since `P` must be concrete at the call | `tests/src/capability_test.telos` |
@@ -151,7 +151,7 @@ package resolves to a declared name.
 | `trait Attribute {}` | spec REFL-ATTRIBUTE-TRAIT; current Universe exports `Attribute` as a `native data` record | `dispatch/registry.telos` (`impl Attribute for Handles`) |
 | `Message<TSel, A, R>(for:, with:)`, `decode`, `send(to:)`, `argumentTypes`, `expects` | declared (`universe/message.telos`) | `Send`, `Inspector`, `Registry`, tests |
 | `MethodTable`, `DynamicMethod`, `MethodResolution`, `resolveDynamic`, `invoke`, `attributes<T>()` | declared (`universe/reflect`) | `MethodIndex`, `Registry`, `Composite`, `Send` |
-| `TypeDescriptor.of/reflect/isSubtype/surface(viewedFrom:)` | declared | `Mirror`, `SurfaceCompat`, `TypeText` |
+| `TypeDescriptor(of:)/reflect/isSubtype/surface(viewedFrom:)` | declared | `Mirror`, `SurfaceCompat`, `TypeText` |
 | `Behavior#superclass` | current Universe: `Dynamic`; spec form `Option<Behavior>` | `Mirror.lineage` reads it with `is Behavior`, which works for both |
 | `__module__` | context intrinsic | `Viewer.library` |
 
@@ -217,7 +217,7 @@ Still guesses until a compiler runs. Each is isolated so it can be fixed locally
 
 ## Extension points
 
-- New aspects: write `impl<S> Interceptor<S> for X`; add a row to `intercept_overhead`.
+- New aspects: write `impl<S> Intercept<S> for X`; add a row to `intercept_overhead`.
 - New mirror readers: add to `weave.mirror`; add an agreement test against an independent path.
 - Contract language, `Quota` by caller module (uses `Viewer` and PROXY-AUTHORITY), tracing
   exporters (a `CallSink`), `Multimethod` with labeled arguments through `Message.selector.slots`.

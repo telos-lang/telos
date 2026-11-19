@@ -7,6 +7,12 @@ from weave.support import Packs
 from weave.testing import Accounts, SavingsAccounts
 from .support import Lcg, Test
 
+class Erased {
+  Self.dynamic(_ value: Any) -> Dynamic {
+    value
+  }
+}
+
 let suite = Suite("weave-reflective")
 
 suite.case("typed perform, erased sends and direct sends agree") || {
@@ -15,7 +21,7 @@ suite.case("typed perform, erased sends and direct sends agree") || {
   let erased = Accounts()
   Test.expectEqual(direct.deposit("a", amount: 5), 5, "direct")
   Test.expectEqual(typed.perform(#deposit(_, amount), "a", amount: 5), 5, "perform<C> is typed as the static send")
-  match Send.erased<Pack<String, amount: Int>, Int>(erased, #deposit(_, amount), "a", amount: 5) {
+  match Send.erased<Pack<String, amount: Int>, Int>(erased, Selector.parse("deposit(_,amount)").unwrap, "a", amount: 5) {
     Result::Ok(value) => Test.expectEqual(value, 5, "Message#send(to:)")
     Result::Error(error) => Test.expect(false, error.message)
   }
@@ -28,7 +34,7 @@ suite.case("an exact invocation runs the reflected arm and never re-dispatches")
   savings.open("a", balance: 200)
   Test.expectEqual(savings.interest("a"), 20, "the override")
   let base = MethodIndex.of(Accounts().class).named(Symbol("interest")).at(0)
-  match Message<Selector, Pack<String>, Number>(for: #interest(_), with: Pack("a")) {
+  match Message<Selector, Pack<String>, Number>(for: Selector.parse("interest(_)").unwrap, with: Pack("a")) {
     Result::Ok(message) => {
       Test.expectEqual(base.invoke(message, on: savings), 0, "the base arm, run on a subclass receiver (MTH-EXACT-ENTRY)")
     }
@@ -37,14 +43,14 @@ suite.case("an exact invocation runs the reflected arm and never re-dispatches")
 }
 
 suite.case("Message(for:with:) rejects arguments that do not fit the selector") || {
-  match Message<Selector, Pack<String>, Any>(for: #deposit(_, amount), with: Pack("a")) {
+  match Message<Selector, Pack<String>, Any>(for: Selector.parse("deposit(_,amount)").unwrap, with: Pack("a")) {
     Result::Ok(_) => Test.expect(false, "a missing labeled argument must be an ArgumentError (MSG-OF-CHECKED)")
     Result::Error(_) => Test.expect(true, "rejected")
   }
 }
 
 suite.case("decode is exact and reports the failing slot") || {
-  match Message<Selector, Pack<Int>, Any>(for: #double(_), with: Pack(3)) {
+  match Message<Selector, Pack<Int>, Any>(for: Selector.parse("double(_)").unwrap, with: Pack(3)) {
     Result::Ok(message) => {
       match message.decode<Pack<Int>>() {
         Result::Ok(arguments) => Test.expectEqual(Packs.count(arguments), 1, "decoded as Pack<Int>")
@@ -60,11 +66,12 @@ suite.case("decode is exact and reports the failing slot") || {
 }
 
 suite.case("messages remember the caller's expected result type") || {
-  match Message<Selector, Pack<Int>, String>(for: #double(_), with: Pack(3)) {
+  let double = Selector.parse("double(_)").unwrap
+  match Message<Selector, Pack<Int>, String>(for: double, with: Pack(3)) {
     Result::Ok(message) => {
       Test.expectEqual("\(message.expects)", "String", "R is reified")
       Test.expectEqual(Packs.count(message.argumentTypes), 1, "one argument type")
-      Test.expectEqual(message.selector, #double(_), "exact selector")
+      Test.expectEqual(message.selector, double, "exact selector")
     }
     Result::Error(error) => Test.expect(false, error.message)
   }
@@ -72,7 +79,7 @@ suite.case("messages remember the caller's expected result type") || {
 
 suite.case("Dynamic sends check the entry, the result and generic inference") || {
   let accounts = Accounts()
-  let target: Dynamic = accounts
+  let target: Dynamic = Erased.dynamic(accounts)
   let deposited: Int = target.deposit("a", amount: 4)
   Test.expectEqual(deposited, 4, "result matches the caller's type")
   Test.expectEqual(target.echo(3), 3, "T inferred as Int")
@@ -83,16 +90,17 @@ suite.case("Dynamic sends check the entry, the result and generic inference") ||
   Test.expectRaises("a result of the wrong type is a TypeError", || {
     let wrong: String = target.deposit("a", amount: 1)
   })
-  Test.expectRaises("an absent selector reaches doesNotUnderstand", || { target.absent() })
+  let _ = Test.expectRaises("an absent selector reaches doesNotUnderstand", || { target.absent() })
 }
 
 suite.case("exact resolution and Dynamic dispatch pick the same arm") || {
   let rng = Lcg(11)
   let accounts = Accounts()
+  let deposit = Selector.parse("deposit(_,amount)").unwrap
   let mut round = 0
   while round < 40 {
     let amount = rng.next(100)
-    let viaTable = Send.exact<Pack<String, amount: Int>, Int>(accounts, #deposit(_, amount), "k", amount: amount)
+    let viaTable = Send.exact<Pack<String, amount: Int>, Int>(accounts, deposit, "k", amount: amount)
     match viaTable {
       Option::Some(Result::Ok(value)) => {
         Test.expectEqual(value, accounts.balance("k").unwrap, "exact arm and live state agree")

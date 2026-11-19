@@ -4,7 +4,7 @@
 //! concrete protocol `P` at the creating call (CAP-CLOSED), so a generic
 //! helper cannot forward `P`. Call `Capability.attenuate` directly.
 
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from universe.proxy import Proxy
 from weave.errors import RevokedError
 
@@ -46,11 +46,11 @@ class Revoker {
 /// Rejects every call once its `Revoker` has fired.
 data Gate(_ revoker: Revoker)
 
-impl<S> Interceptor<S> for Gate {
+impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     self.revoker.check("\(inv.selector)")
@@ -67,7 +67,7 @@ class Grant {
   Self.revocable<T>(_ target: T) -> RevocableGrant<T::Surface> {
     let revoker = Revoker()
     RevocableGrant<T::Surface>(
-      proxy: Proxy.of(target, via: Gate(revoker)),
+      proxy: Proxy(of: target, via: Gate(revoker)),
       revoker: revoker
     )
   }

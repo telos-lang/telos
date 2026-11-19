@@ -179,12 +179,12 @@ class SurfaceCompat {
     _ viewer: Module,
     _ useOracle: Bool,
   ) -> CompatReport {
-    let candidates = Map<Selector, SurfaceEntry>()
+    let candidates = MutMap<Selector, SurfaceEntry>()
     for entry in Packs.typed<SurfaceEntry>(candidate.entries) {
       candidates.insert(entry, for: entry.selector)
     }
     let issues = List<CompatIssue>()
-    let wanted = Map<Selector, Bool>()
+    let wanted = MutMap<Selector, Bool>()
     for entry in Packs.typed<SurfaceEntry>(required.entries) {
       wanted.insert(true, for: entry.selector)
       match candidates.get(entry.selector) {
@@ -209,7 +209,7 @@ class SurfaceCompat {
     }
     let added = List<Selector>()
     for entry in Packs.typed<SurfaceEntry>(candidate.entries) {
-      if not wanted.hasKey(entry.selector) {
+      if not wanted.containsKey(entry.selector) {
         added.append(entry.selector)
       }
     }

@@ -91,7 +91,7 @@ class Registry {
   bind(_ target: Any, _ selector: Selector) -> Registry {
     let found = Packs.typed<DynamicMethod>(target.class.effectiveMethods.lookup(selector))
     if found.size == 0 {
-      throw NoHandlerError("\(TypeText.render(TypeDescriptor.of(target))) has no exact method \(selector)")
+      throw NoHandlerError("\(TypeText.render(TypeDescriptor(of: target))) has no exact method \(selector)")
     }
     for method in found {
       self.register(target, selector, method)
@@ -171,12 +171,12 @@ class Registry {
   /// Runs the most specific handler of `command` and returns its result as `R`.
   /// Raises `NoHandlerError` when none admits the command's exact type.
   dispatch<C, R>(_ command: C) -> R {
-    match self.find(TypeDescriptor.of(command)) {
+    match self.find(TypeDescriptor(of: command)) {
       Option::None => {
-        throw NoHandlerError("no handler for \(TypeText.render(TypeDescriptor.of(command)))")
+        throw NoHandlerError("no handler for \(TypeText.render(TypeDescriptor(of: command)))")
       }
       Option::Some(binding) => {
-        match Message<Selector, Pack<C>, R>(for: binding.selector, with: Pack<C>(command)) {
+        match Message<Selector, Pack<C>, R>(for: binding.selector, with: Pack(command)) {
           Result::Ok(message) => binding.method.invoke(message, on: binding.target)
           Result::Error(error) => throw error
         }
@@ -186,7 +186,7 @@ class Registry {
 
   /// Like `dispatch`, but reports a missing handler as `None` instead of raising.
   tryDispatch<C, R>(_ command: C) -> Option<R> {
-    match self.find(TypeDescriptor.of(command)) {
+    match self.find(TypeDescriptor(of: command)) {
       Option::None => Option<R>::None
       Option::Some(_) => Option<R>::Some(self.dispatch<C, R>(command))
     }
@@ -194,7 +194,7 @@ class Registry {
 
   /// Runs every handler that admits `event`, most specific first, and returns how many ran.
   publish<E>(_ event: E) -> Int {
-    let descriptor = TypeDescriptor.of(event)
+    let descriptor = TypeDescriptor(of: event)
     let matched = List<Binding>()
     for binding in _bindings {
       if descriptor.isSubtype(of: binding.command, viewedFrom: _viewer) {
@@ -203,7 +203,7 @@ class Registry {
     }
     let ordered = self.mostSpecificFirst(matched)
     for binding in ordered {
-      match Message<Selector, Pack<E>, Any>(for: binding.selector, with: Pack<E>(event)) {
+      match Message<Selector, Pack<E>, Any>(for: binding.selector, with: Pack(event)) {
         Result::Ok(message) => {
           binding.method.invoke(message, on: binding.target)
         }

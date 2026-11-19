@@ -12,7 +12,7 @@
 
 from universe.time.clock import Clock
 from universe.time.duration import Duration
-from universe.callable import Call, Intercepted, Invocation, Rekey, TransformSend as Transformer
+from universe.callable.dispatch import Call, CallSite, Intercepted, Invocation, Rekey, TransformSend
 from universe.type.type import Type
 from weave.support import Attempt
 
@@ -36,11 +36,11 @@ type Maybe<T> = Option<T>
 /// returns `Result<R, Error>` where the target returned `R`.
 data Catching()
 
-impl<S> Transformer<S, MapResults<S, Attempted>> for Catching {
+impl<S> TransformSend<S, MapResults<S, Attempted>> for Catching {
   transformSend<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Attempted<Arm::Result>
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>,
           Rekey<Arm, MapResults<S, Attempted>> |= Call<MapResults<S, Attempted>>
   {
@@ -51,11 +51,11 @@ impl<S> Transformer<S, MapResults<S, Attempted>> for Catching {
 /// Pairs every result with the time delivery took.
 data Timed(clock: Clock)
 
-impl<S> Transformer<S, MapResults<S, Measured>> for Timed {
+impl<S> TransformSend<S, MapResults<S, Measured>> for Timed {
   transformSend<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Measured<Arm::Result>
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>,
           Rekey<Arm, MapResults<S, Measured>> |= Call<MapResults<S, Measured>>
   {
@@ -71,11 +71,11 @@ impl<S> Transformer<S, MapResults<S, Measured>> for Timed {
 /// (INT-PROCEED-REPEATABLE, INT-INVOCATION-OPAQUE).
 data Postponing()
 
-impl<S> Transformer<S, MapResults<S, Deferred>> for Postponing {
+impl<S> TransformSend<S, MapResults<S, Deferred>> for Postponing {
   transformSend<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Deferred<Arm::Result>
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>,
           Rekey<Arm, MapResults<S, Deferred>> |= Call<MapResults<S, Deferred>>
   {
@@ -86,11 +86,11 @@ impl<S> Transformer<S, MapResults<S, Deferred>> for Postponing {
 /// Swallows errors: results become `Some`, raised errors become `None`.
 data Quieting()
 
-impl<S> Transformer<S, MapResults<S, Maybe>> for Quieting {
+impl<S> TransformSend<S, MapResults<S, Maybe>> for Quieting {
   transformSend<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Maybe<Arm::Result>
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>,
           Rekey<Arm, MapResults<S, Maybe>> |= Call<MapResults<S, Maybe>>
   {

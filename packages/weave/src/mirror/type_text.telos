@@ -26,7 +26,7 @@ class TypeText {
   Self.render(_ descriptor: TypeDescriptor) -> String {
     match descriptor {
       TypeDescriptor::Applied(head, arguments) => {
-        let name = "\(head.name)"
+        let name = TypeText.name(head.name)
         let shown = TypeText.list(arguments)
         if shown.size == 0 { name } else { "\(name)<\(shown)>" }
       }
@@ -35,7 +35,7 @@ class TypeText {
       }
       TypeDescriptor::Existential(constructor, arguments) => {
         let shown = TypeText.list(arguments)
-        if shown.size == 0 { "any \(constructor.name)" } else { "any \(constructor.name)<\(shown)>" }
+        if shown.size == 0 { "any \(TypeText.name(constructor.name))" } else { "any \(TypeText.name(constructor.name))<\(shown)>" }
       }
       TypeDescriptor::Tuple(elements) => {
         "(\(TypeText.list(elements)))"
@@ -79,6 +79,12 @@ class TypeText {
     }
   }
 
+  /// A declaration name without the `#` sigil that `Symbol.toString` adds.
+  Self.name(_ symbol: Symbol) -> String {
+    let text = symbol.toString
+    if text.startsWith("#") { text.slice(1, text.byteCount).toString } else { text }
+  }
+
   /// Comma-separated types.
   Self.list(_ types: Pack<*: TypeDescriptor>) -> String {
     TypeText.list(types, ", ")
@@ -97,7 +103,7 @@ class TypeText {
   /// callable binders by depth and index (REFL-PARAMETER-IDENTITY).
   Self.parameterIdentity(_ identity: ParameterIdentity) -> String {
     match identity {
-      ParameterIdentity::Declaration(owner, index) => "\(owner.name)#\(index)"
+      ParameterIdentity::Declaration(owner, index) => "\(TypeText.name(owner.name))#\(index)"
       ParameterIdentity::Binder(depth, index) => "T\(depth).\(index)"
     }
   }
@@ -162,7 +168,7 @@ class TypeText {
     match bound {
       BoundDescriptor::Conforms(constructor, arguments) => {
         let shown = TypeText.list(arguments)
-        if shown.size == 0 { "|= \(constructor.name)" } else { "|= \(constructor.name)<\(shown)>" }
+        if shown.size == 0 { "|= \(TypeText.name(constructor.name))" } else { "|= \(TypeText.name(constructor.name))<\(shown)>" }
       }
       BoundDescriptor::Subtype(upper) => "<: \(TypeText.render(upper))"
     }

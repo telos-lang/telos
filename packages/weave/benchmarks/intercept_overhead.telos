@@ -6,7 +6,7 @@
 // Run: archon bench --bench intercept_overhead
 from universe.time.clock import SystemClock
 from universe.time.duration import Duration
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave import (
   Bench,
   BreakerScope,
@@ -31,11 +31,11 @@ from weave.testing import Pure
 /// The cheapest possible handler: it delivers and returns.
 data Noop()
 
-impl<S> Interceptor<S> for Noop {
+impl<S> Intercept<S> for Noop {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     inv.proceed()

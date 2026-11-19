@@ -1,6 +1,6 @@
 from testkit import Suite
 from universe.pack import Pack
-from universe.selector import SelectorPattern
+from universe.selector import Selector, SelectorPattern
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave import (
@@ -36,7 +36,7 @@ suite.case("timing feeds per-selector latency statistics") || {
   svc.double(2)
   svc.double(3)
   svc.add(1, 1)
-  let stats = histogram.stats(for: #double(_)).unwrap
+  let stats = histogram.stats(for: Selector.parse("double(_)").unwrap).unwrap
   Test.expectEqual(stats.count, 3, "three timed calls")
   Test.expectEqual(stats.meanNanoseconds, 5000000, "each call cost five milliseconds")
   Test.expectEqual(stats.minNanoseconds, stats.maxNanoseconds, "deterministic clock gives equal extremes")
@@ -52,7 +52,7 @@ suite.case("timing reports failures and re-raises them unchanged") || {
     svc.withdraw("nobody", amount: 5)
   })
   Test.expectContains(message, "below 5", "original error message survives")
-  let stats = histogram.stats(for: #withdraw(_, amount)).unwrap
+  let stats = histogram.stats(for: Selector.parse("withdraw(_,amount)").unwrap).unwrap
   Test.expectEqual(stats.failures, 1, "failure counted")
 }
 
@@ -86,7 +86,7 @@ suite.case("memoization honors ttl and invalidation") || {
   svc.square(2)
   Test.expectEqual(pure.evaluations, 2, "expired entry recomputes")
   Test.expectEqual(memo.expired, 1, "expiry counted")
-  memo.invalidate(#square(_))
+  memo.invalidate(Selector.parse("square(_)").unwrap)
   svc.square(2)
   Test.expectEqual(pure.evaluations, 3, "invalidated entry recomputes")
 }
@@ -158,7 +158,7 @@ suite.case("a circuit opens, rejects without delivering, and probes after cooldo
   clock.advance(Duration.seconds(2))
   Test.expectRaises("half-open probe fails", || { svc.fetch(1) })
   Test.expectEqual(flaky.calls, 3, "the probe was delivered")
-  let circuit = breaker.circuitFor(#fetch(_))
+  let circuit = breaker.circuitFor(Selector.parse("fetch(_)").unwrap)
   Test.expectEqual(circuit.trips, 2, "the failed probe reopened the circuit")
 }
 
@@ -176,7 +176,7 @@ suite.case("a successful probe closes the circuit") || {
   Test.expectRaises("two", || { svc.fetch(1) })
   clock.advance(Duration.seconds(2))
   Test.expectEqual(svc.fetch(1), 4, "probe succeeds")
-  Test.expectEqual(breaker.circuitFor(#fetch(_)).state, BreakerState::Closed, "closed again")
+  Test.expectEqual(breaker.circuitFor(Selector.parse("fetch(_)").unwrap).state, BreakerState::Closed, "closed again")
 }
 
 suite.case("token buckets and budgets reject without delivering") || {

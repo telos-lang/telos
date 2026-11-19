@@ -1,7 +1,7 @@
 //! Argument rewriting with `proceed(with:)`.
 
 from universe.selector import SelectorPattern
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 
 /// Edits the selected arm's argument pack before delivery.
 ///
@@ -11,11 +11,11 @@ from universe.callable import Call, Intercepted, Intercept as Interceptor, Invoc
 /// untouched, so one `Rewrite` can sit in front of a whole surface.
 data Rewrite<B>(pattern: SelectorPattern, edit: (B) -> B)
 
-impl<S, B> Interceptor<S> for Rewrite<B> {
+impl<S, B> Intercept<S> for Rewrite<B> {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     if not self.pattern.matches(inv.selector) {
@@ -37,11 +37,11 @@ impl<S, B> Interceptor<S> for Rewrite<B> {
 /// Unlike `Rewrite`, the replacement does not depend on the old arguments.
 data Substitute<A>(pattern: SelectorPattern, replacement: A)
 
-impl<S, A> Interceptor<S> for Substitute<A> {
+impl<S, A> Intercept<S> for Substitute<A> {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     if not self.pattern.matches(inv.selector) {

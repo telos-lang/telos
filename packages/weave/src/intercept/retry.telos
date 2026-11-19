@@ -2,7 +2,7 @@
 
 from universe.selector import Selector, SelectorPattern
 from universe.time.duration import Duration
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave.errors import RetryExhaustedError, WeaveError
 from weave.support import Attempt
 
@@ -175,11 +175,11 @@ class Retry {
   }
 }
 
-impl<S> Interceptor<S> for Retry {
+impl<S> Intercept<S> for Retry {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     let policy = self.policy

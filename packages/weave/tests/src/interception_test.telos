@@ -1,8 +1,9 @@
 from testkit import Suite
 from universe.pack import Pack
+from universe.selector import Selector
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
-from universe.callable import Call, Intercepted, Intercept as Interceptor, Invocation
+from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave import Tracer, Tracing, Weave
 from weave.mirror import TypeText
 from weave.support import Packs
@@ -12,11 +13,11 @@ from .support import Args, Tag, Test, Veto
 /// Delivers the call twice and returns the second answer: `proceed` is repeatable.
 data Twice()
 
-impl<S> Interceptor<S> for Twice {
+impl<S> Intercept<S> for Twice {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     inv.proceed()
@@ -27,11 +28,11 @@ impl<S> Interceptor<S> for Twice {
 /// Sends every call to another target of the same surface with `forward(to:)`.
 data Reroute<S>(_ other: S)
 
-impl<S> Interceptor<S> for Reroute<S> {
+impl<S> Intercept<S> for Reroute<S> {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     inv.forward(to: self.other)
@@ -41,11 +42,11 @@ impl<S> Interceptor<S> for Reroute<S> {
 /// Increments the first argument of every call with `proceed(with:)`.
 data Bump()
 
-impl<S> Interceptor<S> for Bump {
+impl<S> Intercept<S> for Bump {
   intercept<Site, Arm>(
     around inv: Invocation<S, Site, Arm>,
   ) -> Arm::Result
-    where Site |= Call<S>,
+    where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
     let current = inv.arguments
@@ -130,7 +131,7 @@ suite.case("the selected arm may be narrower than the caller's contract") || {
 }
 
 suite.case("a handler can veto one selector and pass the rest") || {
-  let svc = Weave.of(Accounts()).with(Veto(#transfer(from, to, amount))).build
+  let svc = Weave.of(Accounts()).with(Veto(Selector.parse("transfer(from,to,amount)").unwrap)).build
   svc.open("a", balance: 5)
   svc.open("b", balance: 0)
   let message = Test.expectRaises("transfer is vetoed", || {

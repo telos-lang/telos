@@ -92,12 +92,12 @@ suite.case("law: memoization is transparent for pure functions and evaluates onc
   let pure = Pure()
   let memo = Memoize.everything(capacity: 1000, clock: ManualClock(0))
   let svc = Weave.of(pure).with(memo).build
-  let seen = Map<Int, Bool>()
+  let seen = MutMap<Int, Bool>()
   let mut round = 0
   while round < 400 {
     let n = rng.next(50)
     Test.expectEqual(svc.square(n), n * n, "value for \(n)")
-    seen.insert(true, for: n)
+    let _ = seen.insert(true, for: n)
     round = round + 1
   }
   Test.expectEqual(pure.evaluations, seen.size, "one evaluation per distinct argument")
