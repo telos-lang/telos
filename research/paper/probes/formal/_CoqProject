@@ -22,3 +22,7 @@ TypedInterceptionAuthority.v
 TypedInterceptionCharacterization.v
 TypedInterceptionExposedSelection.v
 TypedInterceptionSiteOnlyMachine.v
+TypedInterceptionEvidenceRoles.v
+TypedInterceptionLowerArguments.v
+TypedInterceptionGenericFamilies.v
+TypedInterceptionForwardAuthority.v
