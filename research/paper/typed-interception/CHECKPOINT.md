@@ -26,3 +26,19 @@
 - **Formal extensions.** `LowerArguments` pack-shape theorem (SOUND-XFORM-LOWER-SHAPE); explicit-forward deputy rule in the authority model; generic route families and symbolic transformed surfaces in the finite instantiation.
 - **Evaluation.** Interceptor corpus, dispatch-agreement differential, opacity attack suite, allocation and latency protocol (gates G5–G7).
 - **Novelty.** Primary-source comparison against Join Point Interfaces and typed operation-algebra transformations (gate G1).
+
+## Paper-side extension implementation pass (2026-11-19)
+
+A non-Rust paper-side pass was authored after the production trace re-audit. It does **not** promote any production claim.
+
+- Added `TypedInterceptionLowerArguments.v`: typed intrinsic pack traversal preserving position, labels, rest topology, assigned lane and source slot typing. Status: **AUTHORED_NOT_RUN / UNCHECKED**.
+- Added `TypedInterceptionGenericFamilies.v`: mapped-arm / fixed-ground-instantiation commutation under explicit pointwise FA/FR commutation premises. Status: **AUTHORED_NOT_RUN / UNCHECKED**.
+- Added `TypedInterceptionForwardAuthority.v`: explicit-forward confused-deputy boundary separating hidden-target creator authority from authority for an explicit forwarding target. Status: **AUTHORED_NOT_RUN / UNCHECKED**.
+- Added `TypedInterceptionEvidenceRoles.v`: regression model separating checked Site, proven Call, ArmOf, Intercepted and mapped provenance roles. Status: **AUTHORED_NOT_RUN / UNCHECKED**.
+- Registered the new libraries in `formal/_CoqProject` and `formal/gate-p3.sh`. The P3 Coq gate was deliberately **not run** in this pass.
+- Added focused Python model controls for nonidentity FA, mapped-domain collapse, provenance collision and fixed G.
+- Added schema-3 oracle controls for nonidentity FA and provenance collision without changing the trace schema.
+- Added `interception_ratified_surface_audit.py` and mutation controls TI-M89..TI-M96.
+- Validation was intentionally narrow: the newly authored Python files were syntax-compiled locally; the two isolated ratified-surface audit unit tests passed. No whole model suite, Coq gate, Cargo suite or GitHub Actions workflow was run.
+
+The four formal extensions remain open until `gate-p3.sh` and the assumption audit are run successfully in an environment with Coq 8.20.1. Production correspondence remains blocked on the previously recorded Telos implementation gaps.
