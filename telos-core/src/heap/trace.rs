@@ -39,6 +39,11 @@ pub fn trace_frame(frame: &CallFrame, push: &mut impl FnMut(ObjRef)) {
     if let Some(guard) = frame.foreign_receiver_guard {
         push(guard.layout_owner);
     }
+    if let Some(boundary) = frame.checked_return {
+        if let Some(module) = boundary.viewer_module {
+            push(module);
+        }
+    }
     match frame.context {
         CallContext::Instance { instance } => push(instance),
         CallContext::Class { class } => push(class),

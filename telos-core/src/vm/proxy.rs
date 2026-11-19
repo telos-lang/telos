@@ -552,8 +552,13 @@ impl VM {
         arity: usize,
         selector: Symbol,
         send_site: Option<crate::chunk::ExecutableSendSite>,
+        checked_return: Option<crate::frame::CheckedReturnBoundary>,
         caller_environment: RuntimeTypeEnvironmentId,
     ) -> VmDriveResult<()> {
+        let checked_return = match checked_return {
+            Some(boundary) => Some(boundary),
+            None => self.prepare_checked_return_boundary(selector, send_site.as_ref())?,
+        };
         let site_contract = send_site.as_ref().and_then(|site| site.checked_contract()).cloned();
         let spec = self
             .heap
@@ -605,7 +610,10 @@ impl VM {
                     },
                 )?
             }
-            ProxyStubDelivery::Forward => self.forward_proxy_send(target, selector, &arguments, spec.access_class, spec.access_origin)?,
+            ProxyStubDelivery::Forward => {
+                let value = self.forward_proxy_send(target, selector, &arguments, spec.access_class, spec.access_origin)?;
+                self.maybe_check_checked_return(checked_return, value)?
+            }
         };
         self.stack.truncate(receiver_idx);
         self.stack.push(value);

@@ -71,6 +71,17 @@ pub(crate) struct ForeignReceiverGuard {
     pub(crate) selector: Symbol,
 }
 
+/// Caller-owned return type boundary armed for a Checked send frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CheckedReturnBoundary {
+    /// Incoming call-site selector (used for `TypeCheckSite::Result(selector)` diagnostics).
+    pub selector: crate::interner::Symbol,
+    /// Expected caller result type `R`, instantiated in the caller's type environment.
+    pub expected: crate::typing::RuntimeTypeRef,
+    /// Caller module owning the type visibility scope for reflected membership checks.
+    pub viewer_module: Option<ObjRef>,
+}
+
 /// A single closure activation: its code handle, receiver, and stack window.
 #[derive(Debug, Clone, Copy)]
 pub struct CallFrame {
@@ -111,6 +122,8 @@ pub struct CallFrame {
     /// If this frame was invoked via an existential requirement that erases `Self` to `any Tr`,
     /// the returned value is packed with this evidence before reaching caller.
     pub erases_self_result_with_evidence: Option<crate::typing::conformance_environment::RuntimeExistentialEvidenceId>,
+    /// Caller return boundary armed when this frame was entered through a Checked send site.
+    pub checked_return: Option<CheckedReturnBoundary>,
 }
 
 impl CallFrame {
@@ -129,6 +142,7 @@ impl CallFrame {
             type_environment: crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
             conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
             erases_self_result_with_evidence: None,
+            checked_return: None,
         }
     }
 

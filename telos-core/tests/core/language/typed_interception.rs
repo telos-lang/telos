@@ -1491,7 +1491,6 @@ fn assert_result_type_error(
 }
 
 #[test]
-#[ignore = "DSP-RESULT-EXPECTS baseline gap: plain Dynamic source sends do not yet check their caller return boundary"]
 fn plain_dynamic_source_send_checks_result_boundary() {
     let source = r#"
 from universe.diagnostic.type_error import TypeError
@@ -1519,7 +1518,6 @@ let error = (|| { let bad: Int = leaked.pick(false); bad }).on(TypeError) |e| { 
 }
 
 #[test]
-#[ignore = "DSP-RESULT-EXPECTS baseline gap: warm inline cache Dynamic sends bypass return boundary checks"]
 fn plain_dynamic_warm_inline_cache_preserves_result_check() {
     let source = r#"
 from universe.diagnostic.type_error import TypeError
@@ -1553,7 +1551,6 @@ let error = (|| { Caller.callSite(leaked, false) }).on(TypeError) |e| { e }
 }
 
 #[test]
-#[ignore = "DSP-RESULT-EXPECTS baseline gap: native primitive Dynamic sends do not check their caller return boundary"]
 fn plain_dynamic_native_send_checks_result_boundary() {
     let source = r#"
 from universe.diagnostic.type_error import TypeError
@@ -1572,11 +1569,10 @@ let error = (|| { let bad: Int = text.startsWith("he"); bad }).on(TypeError) |e|
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
     assert_eq!(module_binding(&vm, module, "good").as_bool(), Some(true));
     let error = module_binding(&vm, module, "error");
-    assert_result_type_error(&vm, error, "startsWith(_)", "Int", "Bool");
+    assert_result_type_error(&vm, error, "startsWith(_)", "Int", "True");
 }
 
 #[test]
-#[ignore = "DSP-RESULT-EXPECTS baseline gap: non-local returns from Dynamic sends do not check their caller return boundary"]
 fn plain_dynamic_non_local_return_checks_result_boundary() {
     let source = r#"
 from universe.diagnostic.type_error import TypeError

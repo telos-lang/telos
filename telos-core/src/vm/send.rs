@@ -456,6 +456,7 @@ impl VM {
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
         type_environment: crate::typing::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        checked_return: Option<crate::frame::CheckedReturnBoundary>,
     ) -> VmDriveResult<()> {
         self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
         let kind = self.heap.method(method).kind;
@@ -520,9 +521,9 @@ impl VM {
                 if self.switch_pending {
                     self.switch_pending = false;
                 } else if self.frames.len() >= frames_before {
-                    self.stack.truncate(receiver_idx);
-                    self.stack.push(result);
+                    self.deliver_immediate_result(receiver_idx, result, checked_return)?;
                 } else {
+                    let result = self.maybe_check_checked_return(checked_return, result)?;
                     self.stack.push(result);
                 }
                 Ok(())
@@ -538,6 +539,7 @@ impl VM {
                 let mut new_frame = self.new_call_frame(closure_id, context, 0, stack_offset, Some(source_range));
                 new_frame.type_environment = type_environment;
                 new_frame.conformance_environment = conformance_environment;
+                new_frame.checked_return = checked_return;
                 self.push_frame(new_frame)?;
                 Ok(())
             }
@@ -810,6 +812,121 @@ impl VM {
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
         send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
+        self.call_method_with_selector_as_and_environments_and_boundary(
+            callee,
+            method,
+            arity,
+            selector,
+            layout,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+            send_site,
+            None,
+        )
+    }
+
+    pub(crate) fn prepare_checked_return_boundary(
+        &mut self,
+        selector: Symbol,
+        send_site: Option<&crate::chunk::ExecutableSendSite>,
+    ) -> PhResult<Option<crate::frame::CheckedReturnBoundary>> {
+        let Some(crate::chunk::ExecutableSendSite::Checked { caller_contract }) = send_site else {
+            return Ok(None);
+        };
+        let caller_frame = self.frames.last();
+        let caller_environment = caller_frame
+            .map(|frame| frame.type_environment)
+            .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        let viewer_module = caller_frame.map(|frame| self.heap.closure(frame.closure).module);
+        let expected = self.checked_site_expected_result(caller_contract, caller_environment)?;
+        Ok(Some(crate::frame::CheckedReturnBoundary {
+            selector,
+            expected,
+            viewer_module,
+        }))
+    }
+
+    pub(crate) fn check_checked_return_boundary(
+        &mut self,
+        boundary: crate::frame::CheckedReturnBoundary,
+        value: Value,
+    ) -> PhResult<Value> {
+        let viewer = boundary.viewer_module.map(|module_obj| self.heap.module(module_obj).id.clone());
+        match crate::typing::membership::reflected_value_membership_with_viewer(self, value, boundary.expected, viewer.as_ref()) {
+            crate::typing::membership::ReflectedMembership::Member => Ok(value),
+            crate::typing::membership::ReflectedMembership::NotMember => {
+                Err(self.result_type_error(boundary.selector, value, boundary.expected)?.into())
+            }
+            crate::typing::membership::ReflectedMembership::Unavailable => Err(RuntimeError::Message(
+                "checked return boundary requires unavailable runtime membership evidence".into(),
+            )
+            .into()),
+        }
+    }
+
+    pub(crate) fn maybe_check_checked_return(
+        &mut self,
+        checked_return: Option<crate::frame::CheckedReturnBoundary>,
+        value: Value,
+    ) -> PhResult<Value> {
+        match checked_return {
+            Some(boundary) => self.check_checked_return_boundary(boundary, value),
+            None => Ok(value),
+        }
+    }
+
+    pub(crate) fn finalize_frame_return(
+        &mut self,
+        frame: &crate::frame::CallFrame,
+        value: Value,
+    ) -> PhResult<Value> {
+        let value = if let Some(evidence_id) = frame.erases_self_result_with_evidence {
+            if !value.is_existential() {
+                let carrier_ref = self.heap.alloc(crate::heap::Object::Existential(Box::new(
+                    crate::heap::ExistentialCarrierObject {
+                        underlying: value,
+                        evidence: evidence_id,
+                    },
+                )));
+                Value::existential(carrier_ref)
+            } else {
+                value
+            }
+        } else {
+            value
+        };
+        self.maybe_check_checked_return(frame.checked_return, value)
+    }
+
+    fn deliver_immediate_result(
+        &mut self,
+        receiver_idx: usize,
+        value: Value,
+        checked_return: Option<crate::frame::CheckedReturnBoundary>,
+    ) -> PhResult<()> {
+        self.stack.truncate(receiver_idx);
+        let value = self.maybe_check_checked_return(checked_return, value)?;
+        self.stack.push(value);
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn call_method_with_selector_as_and_environments_and_boundary(
+        &mut self,
+        callee: &Value,
+        method: ObjRef,
+        arity: usize,
+        selector: Symbol,
+        layout: Option<InvocationLayout>,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+        checked_return_override: Option<crate::frame::CheckedReturnBoundary>,
+    ) -> VmDriveResult<()> {
         let method = if matches!(self.heap.method(method).kind, MethodKind::RouteHead) {
             self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
             match self.select_route_arm(method, arity)? {
@@ -839,8 +956,12 @@ impl VM {
         } else {
             method
         };
+        let checked_return = match checked_return_override {
+            Some(boundary) => Some(boundary),
+            None => self.prepare_checked_return_boundary(selector, send_site.as_ref())?,
+        };
         if matches!(self.heap.method(method).kind, MethodKind::Primitive(PrimitiveFn::Legacy(_))) {
-            return self.call_method_legacy(callee, method, arity, source_range, caller_authority, type_environment, conformance_environment);
+            return self.call_method_legacy(callee, method, arity, source_range, caller_authority, type_environment, conformance_environment, checked_return);
         }
 
         self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
@@ -852,6 +973,7 @@ impl VM {
                 let mut frame = self.new_call_frame(closure_id, context, 0, receiver_idx, Some(source_range));
                 frame.type_environment = type_environment;
                 frame.conformance_environment = conformance_environment;
+                frame.checked_return = checked_return;
                 self.push_frame(frame)?;
                 Ok(())
             }
@@ -913,8 +1035,22 @@ impl VM {
                     res @ crate::error::VmDriveError::Resource(_) => res,
                 });
                 match result? {
-                    CallOutcome::EnteredFrame => Ok(()),
-                    CallOutcome::EnteredControl => Ok(()),
+                    CallOutcome::EnteredFrame => {
+                        if let Some(boundary) = checked_return {
+                            if let Some(frame) = self.frames.get_mut(frames_before) {
+                                frame.checked_return = Some(boundary);
+                            }
+                        }
+                        Ok(())
+                    }
+                    CallOutcome::EnteredControl => {
+                        if let Some(boundary) = checked_return {
+                            if let Some(control) = self.control_stack.records.iter_mut().rev().find(|control| control.callback_floor == frames_before) {
+                                control.checked_return = Some(boundary);
+                            }
+                        }
+                        Ok(())
+                    }
                     CallOutcome::SwitchedFiber => {
                         self.switch_pending = false;
                         Ok(())
@@ -924,9 +1060,9 @@ impl VM {
                         if self.switch_pending {
                             self.switch_pending = false;
                         } else if self.frames.len() >= frames_before {
-                            self.stack.truncate(receiver_idx);
-                            self.stack.push(value);
+                            self.deliver_immediate_result(receiver_idx, value, checked_return)?;
                         } else {
+                            let value = self.maybe_check_checked_return(checked_return, value)?;
                             self.stack.push(value);
                         }
                         Ok(())
@@ -935,7 +1071,7 @@ impl VM {
             }
             MethodKind::Primitive(PrimitiveFn::Legacy(_)) => unreachable!("legacy primitive returned above"),
             MethodKind::RouteHead => unreachable!("route head resolved to an exact arm above"),
-            MethodKind::ProxyStub => self.activate_proxy_stub(method, receiver_idx, arity, selector, send_site, type_environment),
+            MethodKind::ProxyStub => self.activate_proxy_stub(method, receiver_idx, arity, selector, send_site, checked_return, type_environment),
             MethodKind::ModuleProjection(projection) => match projection {
                 crate::method::ModuleProjection::BindingGet(binding) => {
                     if arity != 0 {
@@ -956,8 +1092,7 @@ impl VM {
                         return Err(RuntimeError::UninitializedBinding { name }.into());
                     }
                     let value = self.surface_absence(value);
-                    self.stack.truncate(receiver_idx);
-                    self.stack.push(value);
+                    self.deliver_immediate_result(receiver_idx, value, checked_return)?;
                     Ok(())
                 }
                 crate::method::ModuleProjection::BindingSet(binding) => {
@@ -971,8 +1106,7 @@ impl VM {
                     }
                     let value = self.stack[receiver_idx + 1];
                     self.heap.module_mut(binding.module).set_global(binding.slot as usize, value)?;
-                    self.stack.truncate(receiver_idx);
-                    self.stack.push(value);
+                    self.deliver_immediate_result(receiver_idx, value, checked_return)?;
                     Ok(())
                 }
                 crate::method::ModuleProjection::StaticConstantGet(reference) => {
@@ -985,8 +1119,7 @@ impl VM {
                         .into());
                     }
                     let value = self.resolve_static_constant(reference)?;
-                    self.stack.truncate(receiver_idx);
-                    self.stack.push(value);
+                    self.deliver_immediate_result(receiver_idx, value, checked_return)?;
                     Ok(())
                 }
                 crate::method::ModuleProjection::ModuleGet(target_mod) => {
@@ -998,8 +1131,7 @@ impl VM {
                         }
                         .into());
                     }
-                    self.stack.truncate(receiver_idx);
-                    self.stack.push(Value::obj(target_mod));
+                    self.deliver_immediate_result(receiver_idx, Value::obj(target_mod), checked_return)?;
                     Ok(())
                 }
                 crate::method::ModuleProjection::ForwardMethod { target_method, receiver: target_receiver } => {
@@ -1007,7 +1139,7 @@ impl VM {
                     let target_authority = (None, self.heap.method(target_method).origin);
                     let target_val = Value::obj(target_receiver);
                     self.stack[receiver_idx] = target_val;
-                    self.call_method_with_selector_as_and_environments_at_site(
+                    self.call_method_with_selector_as_and_environments_and_boundary(
                         &target_val,
                         target_method,
                         arity,
@@ -1018,6 +1150,7 @@ impl VM {
                         type_environment,
                         conformance_environment,
                         send_site,
+                        checked_return,
                     )
                 }
             },
@@ -2382,6 +2515,7 @@ impl VM {
             )
             .into());
         }
+        let checked_return = self.prepare_checked_return_boundary(selector, send_site.as_ref())?;
         let contract = send_site.as_ref().and_then(|site| site.checked_contract()).map(|spec| &**spec);
         let message = self.reify_message(selector, &args, contract)?;
         self.stack.truncate(receiver_idx + 1);
@@ -2401,7 +2535,7 @@ impl VM {
                     WorldBindingResolution::Consumed => return Ok(()),
                 };
                 let type_environment = self.does_not_understand_type_environment(method, message, selector, args.len())?;
-                self.call_method_with_selector_as_and_environments(
+                self.call_method_with_selector_as_and_environments_and_boundary(
                     &receiver,
                     method,
                     1,
@@ -2411,6 +2545,8 @@ impl VM {
                     caller_authority,
                     type_environment,
                     crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                    send_site,
+                    checked_return,
                 )
             }
             None => Err(RuntimeError::Internal(

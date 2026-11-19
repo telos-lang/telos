@@ -196,6 +196,7 @@ pub struct ControlActivation {
     pub source_range: SourceRange,
     pub destination: ControlDestination,
     pub phase: ControlPhase,
+    pub checked_return: Option<crate::frame::CheckedReturnBoundary>,
 }
 
 impl ControlActivation {
@@ -209,6 +210,11 @@ impl ControlActivation {
         }
         if let Some(package) = self.caller_authority.1.package {
             push(package);
+        }
+        if let Some(boundary) = self.checked_return {
+            if let Some(module) = boundary.viewer_module {
+                push(module);
+            }
         }
         self.phase.trace_roots(push);
     }
@@ -268,6 +274,7 @@ impl ControlStack {
             source_range,
             destination,
             phase,
+            checked_return: None,
         });
         id
     }
@@ -469,17 +476,26 @@ impl VM {
             self.control_stack.clear();
             return Err(fatal);
         }
-        while let Some(mut control) = self.control_stack.pop() {
+        while let Some(top) = self.control_stack.records.last() {
+            if let Transfer::NonLocalReturn { target, .. } = &transfer {
+                // A non-local return stays within any enclosing control region
+                // whose protected frame sits below `target.frame_index`.
+                if target.frame_index > top.callback_floor {
+                    break;
+                }
+            }
+            let mut control = self.control_stack.pop().expect("checked control_stack top");
             let stack_base = control.stack_base;
             let callback_floor = control.callback_floor;
             let source_range = control.source_range;
+            let destination = control.destination;
+            let checked_return = control.checked_return;
 
             match &mut control.phase {
                 ControlPhase::OnBody { class, handler } => {
                     match transfer {
                         Transfer::Returned(val) => {
-                            self.deliver_control_value(control.destination, val)?;
-                            return Ok(ControlStepOutcome::Completed(val));
+                            return self.complete_control_activation(destination, checked_return, val).map_err(Into::into);
                         }
                         Transfer::Raise(err) => {
                             let (mut err, native_origin) = err.into_underlying();
@@ -612,8 +628,7 @@ impl VM {
                     // Handler outcome passes straight through (matching/handler errors are not caught by same region).
                     match transfer {
                         Transfer::Returned(val) => {
-                            self.deliver_control_value(control.destination, val)?;
-                            return Ok(ControlStepOutcome::Completed(val));
+                            return self.complete_control_activation(destination, checked_return, val).map_err(Into::into);
                         }
                         Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                             continue;
@@ -640,8 +655,7 @@ impl VM {
                             let saved = *saved_transfer.clone();
                             match saved {
                                 Transfer::Returned(v) => {
-                                    self.deliver_control_value(control.destination, v)?;
-                                    return Ok(ControlStepOutcome::Completed(v));
+                                    return self.complete_control_activation(destination, checked_return, v).map_err(Into::into);
                                 }
                                 Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                                     transfer = saved;
@@ -674,8 +688,7 @@ impl VM {
                         };
                         if !cond_bool {
                             let none_val = self.none_value();
-                            self.deliver_control_value(control.destination, none_val)?;
-                            return Ok(ControlStepOutcome::Completed(none_val));
+                            return self.complete_control_activation(destination, checked_return, none_val).map_err(Into::into);
                         }
                         let cond_block = *condition;
                         let body_block = *body;
@@ -715,8 +728,7 @@ impl VM {
                             BoolBranchKind::IfTrue | BoolBranchKind::IfFalse | BoolBranchKind::IfTrueIfFalse => branch_val,
                             BoolBranchKind::IfTrueOption | BoolBranchKind::IfFalseOption => branch_val.wrap_some()?,
                         };
-                        self.deliver_control_value(control.destination, delivered)?;
-                        return Ok(ControlStepOutcome::Completed(delivered));
+                        return self.complete_control_activation(destination, checked_return, delivered).map_err(Into::into);
                     }
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
@@ -724,8 +736,7 @@ impl VM {
                 },
                 ControlPhase::OptionBranch { .. } => match transfer {
                     Transfer::Returned(val) => {
-                        self.deliver_control_value(control.destination, val)?;
-                        return Ok(ControlStepOutcome::Completed(val));
+                        return self.complete_control_activation(destination, checked_return, val).map_err(Into::into);
                     }
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
@@ -733,8 +744,7 @@ impl VM {
                 },
                 ControlPhase::OrderingReverse { .. } => match transfer {
                     Transfer::Returned(val) => {
-                        self.deliver_control_value(control.destination, val)?;
-                        return Ok(ControlStepOutcome::Completed(val));
+                        return self.complete_control_activation(destination, checked_return, val).map_err(Into::into);
                     }
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
@@ -742,8 +752,7 @@ impl VM {
                 },
                 ControlPhase::BilateralProbe { decline_ip } => match transfer {
                     Transfer::Returned(value) => {
-                        self.deliver_control_value(control.destination, value)?;
-                        return Ok(ControlStepOutcome::Completed(value));
+                        return self.complete_control_activation(destination, checked_return, value).map_err(Into::into);
                     }
                     Transfer::OperatorDecline { target } if target == control.id => {
                         self.unwind_to(stack_base, callback_floor);
@@ -758,6 +767,20 @@ impl VM {
 
         // No more controls on the control stack. Propagate to fiber floor / caller.
         Ok(ControlStepOutcome::Propagate(transfer))
+    }
+
+    fn complete_control_activation(
+        &mut self,
+        destination: ControlDestination,
+        checked_return: Option<crate::frame::CheckedReturnBoundary>,
+        value: Value,
+    ) -> PhResult<ControlStepOutcome> {
+        let value = match checked_return {
+            Some(boundary) => self.check_checked_return_boundary(boundary, value)?,
+            None => value,
+        };
+        self.deliver_control_value(destination, value)?;
+        Ok(ControlStepOutcome::Completed(value))
     }
 
     /// Delivers a completed control value into its designated target.

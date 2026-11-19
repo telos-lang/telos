@@ -1228,13 +1228,14 @@ impl VM {
         if !is_live {
             return Err(RuntimeError::DeadFrameError.into());
         }
-        let home_stack_offset = self.frames[token.frame_index].stack_offset;
+        let home = self.frames[token.frame_index];
         let return_value = self.surface_absence(return_value);
-        self.close_upvalues_from(home_stack_offset);
-        self.stack.truncate(home_stack_offset);
-        self.stack.push(return_value);
+        self.close_upvalues_from(home.stack_offset);
+        self.stack.truncate(home.stack_offset);
         self.frames.truncate(token.frame_index);
         self.prune_bilateral_dispatch_world_owner();
+        let return_value = self.finalize_frame_return(&home, return_value)?;
+        self.stack.push(return_value);
         Ok(())
     }
 
@@ -4462,26 +4463,12 @@ impl VM {
                     let return_value = self.surface_absence(return_value);
                     let popped = self.frames.pop().unwrap();
                     self.prune_bilateral_dispatch_world_owner();
-                    let return_value = if let Some(evidence_id) = popped.erases_self_result_with_evidence {
-                        if !return_value.is_existential() {
-                            let carrier_ref = self.heap.alloc(crate::heap::Object::Existential(Box::new(
-                                crate::heap::ExistentialCarrierObject {
-                                    underlying: return_value,
-                                    evidence: evidence_id,
-                                },
-                            )));
-                            Value::existential(carrier_ref)
-                        } else {
-                            return_value
-                        }
-                    } else {
-                        return_value
-                    };
                     // Close any upvalues that still alias this frame's window so
                     // escaping closures survive the frame's disappearance
                     // (ADR-0013). Must run before the stack is truncated.
                     self.close_upvalues_from(popped.stack_offset);
                     self.stack.truncate(popped.stack_offset);
+                    let return_value = self.finalize_frame_return(&popped, return_value)?;
 
                     if self.control_stack.top().is_some_and(|c| c.callback_floor == self.frames.len()) {
                         match self.step_control_transfer(Transfer::Returned(return_value))? {

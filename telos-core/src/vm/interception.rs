@@ -791,22 +791,31 @@ impl VM {
         }
     }
 
+    /// The result index `R` of a Checked send's `Message<TSel, A, R>` contract.
+    pub(crate) fn checked_site_expected_result(
+        &mut self,
+        contract: &DataConstructionLoweringSpec,
+        caller_environment: RuntimeTypeEnvironmentId,
+    ) -> PhResult<RuntimeTypeRef> {
+        if contract.constructor.owner != telos_semantic::caller_contract::message_declaration() {
+            return Err(RuntimeError::Internal("checked caller contract is not a Message".into()).into());
+        }
+        let exact_type = self.data_spec_exact_type(contract, caller_environment)?;
+        let arguments = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, exact_type)
+            .ok_or_else(|| RuntimeError::Internal("checked caller contract is not an applied Message".into()))?;
+        let [_selector, _pack, result] = arguments.as_slice() else {
+            return Err(RuntimeError::Internal("checked caller contract has no TSel/A/R indices".into()).into());
+        };
+        Ok(*result)
+    }
+
     /// The result index `R` of a transformed caller's `Message<TSel, A, R>`.
     fn external_caller_result(
         &mut self,
         contract: &DataConstructionLoweringSpec,
         caller_environment: RuntimeTypeEnvironmentId,
     ) -> PhResult<RuntimeTypeRef> {
-        if contract.constructor.owner != telos_semantic::caller_contract::message_declaration() {
-            return Err(RuntimeError::Internal("transformed caller contract is not a Message".into()).into());
-        }
-        let exact_type = self.data_spec_exact_type(contract, caller_environment)?;
-        let arguments = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, exact_type)
-            .ok_or_else(|| RuntimeError::Internal("transformed caller contract is not an applied Message".into()))?;
-        let [_selector, _pack, result] = arguments.as_slice() else {
-            return Err(RuntimeError::Internal("transformed caller contract has no TSel/A/R indices".into()).into());
-        };
-        Ok(*result)
+        self.checked_site_expected_result(contract, caller_environment)
     }
 
     pub(crate) fn interception_call(&self, receiver: Value, proceed: bool) -> Result<Arc<InterceptionCall>, RuntimeError> {
