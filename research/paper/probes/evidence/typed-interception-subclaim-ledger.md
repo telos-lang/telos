@@ -1,0 +1,60 @@
+# Typed-interception conjunctive subclaim ledger
+
+**Status:** live evidence index. Parent promotion is governed by [../EVIDENCE-CONTRACT.md](../EVIDENCE-CONTRACT.md).
+
+This ledger decomposes the production-facing parent claims whose previous rows bundled several independent semantic obligations. A checked theorem or model result does not automatically promote the corresponding production child.
+
+## TI-P1 — Site / Arm construction
+
+| Child | Obligation | Model / proof state | Production state at latest recorded production run | Promotion blocker |
+|---|---|---|---|---|
+| TI-P1a | captured Site is the initiating caller Site, not reconstructed from the selected Arm or a broad route surrogate | checked model / checked proof | **BLOCKED** | proven production path still uses a route-contract Site rather than demonstrating the canonical caller key; Dynamic caller Site transport fails under TI-P5C |
+| TI-P1b | Site selector = Arm selector = exact incoming selector | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded plain/stacked/final traces | rest-selector production coverage still separate under TI-P9 |
+| TI-P1c | one fixed generic descriptor `G` is preserved through Site and Arm without re-inference | checked model / checked proof | **INCONCLUSIVE** | recorded traces agree where `G` is present, but no production generic differential proves absence of re-inference |
+| TI-P1d | interception Arm is selected from promised surface `S`, not from hidden target extras | checked model / checked proof | **CHECKED_IMPLEMENTATION** for nominal `S` only | structural `S` adversarial case remains unclosed |
+| TI-P1e | Site arguments retain caller pack while Arm arguments retain selected declared pack; they may differ | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded broad-Site/narrow-Arm cases | checked caller-pack transport remains blocked by TI-P5C |
+| TI-P1f | at proven sites, selected Arm result refines Site result | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded proven traces | none for the traced plain subset |
+
+**Parent TI-P1:** remains narrower than a full implementation claim until TI-P1a, TI-P1c and structural TI-P1d close.
+
+## TI-P2 — transformed mediation
+
+| Child | Obligation | Model / proof state | Production state | Promotion blocker |
+|---|---|---|---|---|
+| TI-P2a | mapped route set is independently admitted by ordinary route formation | checked model / checked proof | **BLOCKED** | ratified transformed route construction absent |
+| TI-P2b | runtime selects ExposedArm in `TransformedSurface<S,FA,FR>` | checked model / checked proof | **BLOCKED** | current production path remains pre-ratification |
+| TI-P2c | Source arm is retained `MappedArmOf` derivation provenance, not structural reverse lookup | checked model; proof checked for existing finite formulation | **BLOCKED** | no production `MappedArmOf` transport |
+| TI-P2d | `ExposedArm.Arguments = MapPack(Source.Arguments,FA)` | checked model; LowerArguments extension authored | **BLOCKED** | no ratified transformed production path |
+| TI-P2e | `ExposedArm.Result = FR<Source.Result>` | checked model / checked proof | **BLOCKED** | no ratified transformed production path |
+| TI-P2f | mapped caller values are never source-preselected before lowering | focused nonidentity-FA model control authored | **BLOCKED** | production still needs exposed-first selection |
+| TI-P2g | no executable Rekey lookup participates in transformed mediation | model/oracle forbid Rekey events; static ratification audit authored | **BLOCKED** | executable/runtime Rekey residue remains until migration |
+
+**Parent TI-P2:** **BLOCKED** in production. No subset result may promote it.
+
+## TI-P5C — checked caller sites
+
+| Child | Obligation | Model / proof state | Production state | Promotion blocker |
+|---|---|---|---|---|
+| TI-P5C-a | checked Site remains `CallSite<S>` and is not promoted to proven `Call<S>` | checked model / checked proof | **FAILED** | Dynamic checked call is currently classified proven |
+| TI-P5C-b | VM does not require or fabricate `Arm.Result <: Site.Result` for checked Site | checked model / checked proof | **BLOCKED** | no correct checked production event reaches mediation with caller Site intact |
+| TI-P5C-c | final value inside checked `Site.Result` is accepted | checked model / checked proof | **BLOCKED** | checked Site transport is not yet trustworthy end-to-end |
+| TI-P5C-d | final value outside checked `Site.Result` is rejected at the outer boundary | checked model / checked proof | **FAILED** | recorded checked-reject fixture delivers `String` to caller expecting `Int` |
+| TI-P5C-e | proven sites do not boundary-reject | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded proven traces | none for the traced plain subset |
+
+**Parent TI-P5C:** **FAILED** until a new production trace closes TI-P5C-a and TI-P5C-d.
+
+## TI-P8 — escaped Proceed across worlds
+
+| Child | Obligation | Model / proof state | Production state | Promotion blocker |
+|---|---|---|---|---|
+| TI-P8a | source code can acquire an escaped Proceed / continuation | checked proof contract; model support | **CHECKED_IMPLEMENTATION** | source-level acquisition observed |
+| TI-P8b | escaped Proceed is repeatable and performs fresh target sends | checked model / checked proof | **CHECKED_IMPLEMENTATION** in focused implementation test | no full-world trace yet |
+| TI-P8c | a compatible later world is observed by an existing Proceed | checked model / checked proof | **INCONCLUSIVE** | no guest-level W0→W1 production experiment |
+| TI-P8d | incompatible result-widening publication is refused while the retained Proceed lease is live | checked proof | **CHECKED_IMPLEMENTATION** at focused lease/unit level | still needs guest-level publication trace for publication claim |
+| TI-P8e | once the continuation dependency dies, the old lease no longer blocks publication | mechanism observed in focused unit coverage | **INCONCLUSIVE** | no end-to-end W2 retry after release |
+
+**Parent TI-P8:** **INCONCLUSIVE** until the W0/W1/W2/release experiment is acquired.
+
+## Promotion rule
+
+A parent is `CHECKED_IMPLEMENTATION` only if every required child is `CHECKED_IMPLEMENTATION` at compatible revisions and scopes. A scoped child such as “nominal `S` only” cannot silently satisfy a broader structural-surface parent obligation.
