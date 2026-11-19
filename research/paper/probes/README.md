@@ -36,3 +36,14 @@ A paper-specific model may introduce new state, evidence, or transitions, but it
 ## Current execution status
 
 The shared probe tree now contains checked historical evidence plus newer authored paper-side extensions. Individual run records and checkpoints are authoritative for execution status; newly authored Coq extensions remain `AUTHORED_NOT_RUN` until the P3 proof gate and assumption audit are actually executed.
+
+
+## Fast typed-interception authoring check
+
+For the post-ratification non-Rust extension controls, use:
+
+```bash
+python3 research/paper/probes/quick_typed_interception_checks.py
+```
+
+This deliberately runs only the focused transformed-model, schema-3 oracle, ratified-surface-audit, and artifact-portability-audit unit modules. It does **not** invoke Cargo, the full model suite, the Coq gate, benchmarks, or CI. A pass is not proof or production evidence.
