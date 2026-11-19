@@ -57,8 +57,12 @@ The current paper-side extension layer includes several intentionally narrow mod
 - `interception_evidence_roles.py` — authority-role separation for proven/checked sites, declared/selected arms and mapped provenance.
 - `interception_artifact_recipe.py` — portable proxy semantic-recipe round trip for surface/target type identities, handler requirement, FA/FR maps, mapped provenance and exact rest-selector topology; process-local identities are rejected.
 - `interception_live_proceed.py` — escaped Proceed retention, fresh-world invocation, dependency-protected publication and explicit release.
+- `interception_live_handler.py` — live semantic handler requirement retention and current-world resolution, with frozen-body and selector-text lookup mutants.
+- `interception_structural_surface.py` — adversarial structural promised-surface selection: target-only routes cannot become the initial intercepted Arm, while later `Proceed` may select a refining target specialization.
 - `test_interception_mapped_admission_negatives.py` — negative transformed-surface formation corpus: missing FA/FR rows, unknown mapped types, result-monotonicity breakage, domain collapse, and guarded nonidentity-FA routes.
 
 These modules are research correspondence controls. They do not establish production behavior, and the symbolic generic/authority Coq extensions remain separately gated.
 
 The standalone generic-family, forward-authority, LowerArguments, evidence-role and portable artifact-recipe controls were checked in `../evidence/runs/2026-11-19-p3-extension-model/`: 37/37 tests passed from byte-identical `next` blobs. Dispatch-dependent extension tests remain outside that bounded run.
+
+The live-handler and structural promised-surface controls were checked in `../evidence/runs/2026-11-19-p3-live-handler-structural-model/`: 12/12 tests passed from byte-identical `next` blobs. This is model evidence only; the corresponding production experiments remain open.
