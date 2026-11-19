@@ -1442,3 +1442,165 @@ fn emit_production_interception_traces() {
         std::fs::write(source_path, source).expect("fixture source written");
     }
 }
+
+fn module_binding(vm: &telos_core::vm::VM, module: telos_core::heap::ObjRef, name: &str) -> telos_core::value::Value {
+    let symbol = vm.interner.find(name).unwrap_or_else(|| panic!("missing symbol `{name}`"));
+    vm.heap
+        .module(module)
+        .get(symbol)
+        .unwrap_or_else(|| panic!("missing module binding `{name}`"))
+}
+
+fn assert_result_type_error(
+    vm: &telos_core::vm::VM,
+    value: telos_core::value::Value,
+    expected_selector: &str,
+    expected_type_name: &str,
+    actual_type_name: &str,
+) {
+    let telos_core::heap::Object::Data(data) = vm.heap.get(value.as_obj().expect("structured TypeError object")) else {
+        panic!("expected a TypeError data value, got {value:?}");
+    };
+    assert_eq!(
+        vm.data_registry
+            .descriptor(data.descriptor)
+            .expect("registered descriptor")
+            .semantic_owner
+            .name
+            .as_ref(),
+        "TypeError"
+    );
+    let expected = vm.get_data_component(value, 0).expect("expected type descriptor");
+    let telos_core::heap::Object::Class(expected_class) = vm.heap.get(expected.as_obj().expect("expected nominal type")) else {
+        panic!("expected a class descriptor for expected type, got {expected:?}");
+    };
+    assert_eq!(expected_class.name, expected_type_name);
+    let actual = vm.get_data_component(value, 1).expect("actual type descriptor");
+    let telos_core::heap::Object::Class(actual_class) = vm.heap.get(actual.as_obj().expect("actual nominal type")) else {
+        panic!("expected a class descriptor for actual type, got {actual:?}");
+    };
+    assert_eq!(actual_class.name, actual_type_name);
+    let site = vm.get_data_component(value, 2).expect("type check site");
+    let variant = vm.runtime_variant_of(site).expect("site variant");
+    let descriptor = vm.adt_registry.variant_descriptor(variant).expect("registered site variant");
+    assert_eq!(descriptor.semantic_id.owner.name.as_ref(), "TypeCheckSite");
+    assert_eq!(descriptor.semantic_id.family().unwrap().base_name.as_ref(), "Result");
+    let selector = vm.case_payload_at(site, 0).expect("site selector");
+    let selector = vm.decode_selector_value(selector).expect("expected a selector");
+    assert_eq!(selector.to_string(), expected_selector);
+}
+
+#[test]
+#[ignore = "DSP-RESULT-EXPECTS baseline gap: plain Dynamic source sends do not yet check their caller return boundary"]
+fn plain_dynamic_source_send_checks_result_boundary() {
+    let source = r#"
+from universe.diagnostic.type_error import TypeError
+
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let leaked = Opaque.pass(Target())
+let good: Int = leaked.pick(true)
+let error = (|| { let bad: Int = leaked.pick(false); bad }).on(TypeError) |e| { e }
+"#;
+    let (_scratch, program) = compile_capability_project("plaindynamicsource", source);
+    let program = program.expect("plain Dynamic fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("plain Dynamic fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let good = module_binding(&vm, module, "good");
+    assert_eq!(good.as_int(), Some(1));
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "pick(_)", "Int", "String");
+}
+
+#[test]
+#[ignore = "DSP-RESULT-EXPECTS baseline gap: warm inline cache Dynamic sends bypass return boundary checks"]
+fn plain_dynamic_warm_inline_cache_preserves_result_check() {
+    let source = r#"
+from universe.diagnostic.type_error import TypeError
+
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+class Caller {
+  Self.callSite(_ target: Dynamic, _ flag: Bool) -> Int {
+    target.pick(flag)
+  }
+}
+
+let leaked = Opaque.pass(Target())
+let cold: Int = Caller.callSite(leaked, true)
+let warmOk: Int = Caller.callSite(leaked, true)
+let error = (|| { Caller.callSite(leaked, false) }).on(TypeError) |e| { e }
+"#;
+    let (_scratch, program) = compile_capability_project("plaindynamicwarm", source);
+    let program = program.expect("warm Dynamic IC fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("warm Dynamic IC fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&vm, module, "cold").as_int(), Some(1));
+    assert_eq!(module_binding(&vm, module, "warmOk").as_int(), Some(1));
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "pick(_)", "Int", "String");
+}
+
+#[test]
+#[ignore = "DSP-RESULT-EXPECTS baseline gap: native primitive Dynamic sends do not check their caller return boundary"]
+fn plain_dynamic_native_send_checks_result_boundary() {
+    let source = r#"
+from universe.diagnostic.type_error import TypeError
+
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let text = Opaque.pass("hello")
+let good: Bool = text.startsWith("he")
+let error = (|| { let bad: Int = text.startsWith("he"); bad }).on(TypeError) |e| { e }
+"#;
+    let (_scratch, program) = compile_capability_project("plaindynamicnative", source);
+    let program = program.expect("native Dynamic fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("native Dynamic fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&vm, module, "good").as_bool(), Some(true));
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "startsWith(_)", "Int", "Bool");
+}
+
+#[test]
+#[ignore = "DSP-RESULT-EXPECTS baseline gap: non-local returns from Dynamic sends do not check their caller return boundary"]
+fn plain_dynamic_non_local_return_checks_result_boundary() {
+    let source = r#"
+from universe.diagnostic.type_error import TypeError
+
+class Carrier {
+  init Self() {}
+  apply(_ block: () -> (Int | String)) -> Int | String { block.call() }
+  pickNonLocal(_ value: Dynamic) -> Int | String {
+    self.apply(|| { return value })
+  }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let leaked = Opaque.pass(Carrier())
+let good: Int = leaked.pickNonLocal(7)
+let error = (|| { let bad: Int = leaked.pickNonLocal("nope"); bad }).on(TypeError) |e| { e }
+"#;
+    let (_scratch, program) = compile_capability_project("plaindynamicnlr", source);
+    let program = program.expect("non-local return Dynamic fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("non-local return Dynamic fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&vm, module, "good").as_int(), Some(7));
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "pickNonLocal(_)", "Int", "String");
+}
