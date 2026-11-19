@@ -20,4 +20,11 @@
 | TI-M102 | authorize explicit `forward(to:)` by target equality alone, thereby spending a hidden creator grant | `test_target_only_mutant_leaks_hidden_creator_authority`; strengthened `TypedInterceptionForwardAuthority` origin theorem |
 | TI-M103 | omit an open production correspondence scenario from preregistration | `typed_interception_future_evidence_audit`; required future-manifest and future-experiment case sets |
 
+| TI-M104 | treat a partially defined FA or FR map as if every source arm were transformable | `test_missing_argument_map_row_rejects_surface`; `test_missing_result_map_row_rejects_surface` |
+| TI-M105 | admit a mapped arm whose parameter or result type is outside the declared type universe | `test_unknown_mapped_argument_type_rejects_surface`; `test_unknown_mapped_result_type_rejects_surface` |
+| TI-M106 | skip ordinary route-result monotonicity after result transformation | `test_result_map_that_breaks_route_monotonicity_is_rejected` |
+| TI-M107 | reuse a source guard unchanged after a nonidentity argument map without a guard-transport rule | `test_guarded_route_with_nonidentity_argument_map_is_rejected` |
+| TI-M108 | infer a new generic environment after mapping instead of retaining fixed `G` | `test_reinference_after_mapping_is_observable_and_forbidden`; `TypedInterceptionGenericFamilies.instantiate_uniform_map_arm_commutes` |
+| TI-M109 | let a transformed-stack child inherit the parent ExposedArm rather than the retained SourceArm | schema-3 stack-link rule; `transformed-stack.json`; existing `test_inner_mapping_cannot_be_a_proven_child_of_the_source_arm` |
+
 The Python controls are executable against the independent paper model/oracle. The Coq additions are intended for `gate-p3.sh`; their claims remain **AUTHORED_NOT_RUN / UNCHECKED** until the Coq gate is actually executed and its assumption audit passes.
