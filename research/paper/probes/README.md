@@ -47,3 +47,12 @@ python3 research/paper/probes/quick_typed_interception_checks.py
 ```
 
 This deliberately runs only the focused transformed-model, schema-3 oracle, ratified-surface-audit, and artifact-portability-audit unit modules. It does **not** invoke Cargo, the full model suite, the Coq gate, benchmarks, or CI. A pass is not proof or production evidence.
+
+
+For a zero-build structural snapshot of the remaining production blockers:
+
+```bash
+python3 research/paper/probes/report_typed_interception_readiness.py
+```
+
+Use `--strict` only when the ratified source/API and artifact-portability migrations are expected to be complete. The reporter performs source audits only.
