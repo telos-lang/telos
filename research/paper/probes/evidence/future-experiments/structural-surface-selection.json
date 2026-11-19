@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "template_only": false,
+  "paper": "typed-interception",
+  "scenario_kind": "structural_surface_selection",
+  "claim_ids": ["TI-P1d"],
+  "repository_revision": "",
+  "preconditions": [
+    "promised S is structural rather than nominal",
+    "hidden target contains an extra more-specific route not present in S"
+  ],
+  "steps": [
+    "create_structural_surface_proxy",
+    "add_hidden_target_extra_route",
+    "invoke_surface_route"
+  ],
+  "required_observations": [
+    "selection_is_bounded_by_promised_surface",
+    "hidden_target_extra_route_is_not_selected"
+  ],
+  "forbidden_observations": [
+    "proxy_initial_selection_uses_hidden_target_extra_route"
+  ],
+  "review": {
+    "source": "TI-P1d structural-S adversarial control",
+    "reviewer": "",
+    "notes": "Closes the gap left by nominal-surface-only production evidence."
+  }
+}
