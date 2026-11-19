@@ -3,3 +3,4 @@ expose .choices
 expose .strategies
 expose .engine
 expose .property
+expose .integration

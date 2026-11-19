@@ -1,0 +1,113 @@
+from ..core.health import HealthFailure
+from ..core.result import PropertyResult
+from testkit import (
+  FailureDetail,
+  FailureOrigin,
+  PassedTest,
+  PropertyFailureDetail,
+  TestFailure,
+  TestId,
+  TestOutcome,
+)
+
+/// Maps `PropertyResult<T>` into `testkit.TestOutcome` per the P0 frozen contract.
+class OutcomeAdapter {
+  Self.healthKind(_ health: HealthFailure) -> Symbol {
+    match health {
+      HealthFailure::TooManyDiscards(_, _) => #tooManyDiscards
+      HealthFailure::AttemptsExhausted(_, _) => #attemptsExhausted
+      HealthFailure::GenerationErrors(_) => #generationErrors
+      HealthFailure::SizeGrowth(_, _) => #sizeGrowth
+      HealthFailure::NoBaseBranch(_) => #noBaseBranch
+      HealthFailure::PersistedIncompatible(_) => #persistedIncompatible
+      HealthFailure::DeadlineExhausted(_, _) => #deadlineExhausted
+      HealthFailure::SparseFilter(_, _, _) => #sparseFilter
+    }
+  }
+
+  Self.toTestOutcome<T>(
+    _ result: PropertyResult<T>,
+    testId: TestId,
+    counterexample: String,
+  ) -> TestOutcome {
+    match result {
+      PropertyResult::Passed(_) => TestOutcome::Passed(PassedTest(test: testId))
+
+      PropertyResult::Falsified(_, failure, _, stats) => {
+        let origin = match failure.origin.site {
+          Option::Some(site) => FailureOrigin::Assertion(testId, site)
+          Option::None => FailureOrigin::Explicit(testId, failure.origin.kind)
+        }
+        let detail = PropertyFailureDetail::PropertyFalsified(
+          counterexample: counterexample,
+          originKind: failure.origin.kind,
+          originProperty: failure.origin.property,
+          attemptedExamples: stats.attemptedExamples,
+          validExamples: stats.validExamples,
+          discardedExamples: stats.discardedExamples,
+          shrinkEvaluations: stats.shrinkEvaluations,
+          acceptedShrinks: stats.acceptedShrinks,
+          verificationReplays: stats.verificationReplays,
+        )
+        TestOutcome::Failed(TestFailure(
+          origin: origin,
+          detail: FailureDetail::Property(detail),
+          message: Option::Some(failure.message),
+        ))
+      }
+
+      PropertyResult::Flaky(_, _, stats) => {
+        let detail = PropertyFailureDetail::PropertyFlaky(
+          attemptedExamples: stats.attemptedExamples,
+          validExamples: stats.validExamples,
+          discardedExamples: stats.discardedExamples,
+          shrinkEvaluations: stats.shrinkEvaluations,
+          acceptedShrinks: stats.acceptedShrinks,
+          verificationReplays: stats.verificationReplays,
+        )
+        TestOutcome::Failed(TestFailure(
+          origin: FailureOrigin::Explicit(testId, #propertyFlaky),
+          detail: FailureDetail::Property(detail),
+          message: Option::Some("flaky property"),
+        ))
+      }
+
+      PropertyResult::GaveUp(reason, health, stats) => {
+        let detail = PropertyFailureDetail::PropertyGaveUp(
+          healthKind: OutcomeAdapter.healthKind(health),
+          detail: reason,
+          attemptedExamples: stats.attemptedExamples,
+          validExamples: stats.validExamples,
+          discardedExamples: stats.discardedExamples,
+          shrinkEvaluations: stats.shrinkEvaluations,
+          acceptedShrinks: stats.acceptedShrinks,
+          verificationReplays: stats.verificationReplays,
+        )
+        TestOutcome::Failed(TestFailure(
+          origin: FailureOrigin::Explicit(testId, #propertyGaveUp),
+          detail: FailureDetail::Property(detail),
+          message: Option::Some(reason),
+        ))
+      }
+
+      PropertyResult::Errored(reason, stats) => {
+        let detail = PropertyFailureDetail::PropertyErrored(
+          reason: reason,
+          attemptedExamples: stats.attemptedExamples,
+          validExamples: stats.validExamples,
+          discardedExamples: stats.discardedExamples,
+          shrinkEvaluations: stats.shrinkEvaluations,
+          acceptedShrinks: stats.acceptedShrinks,
+          verificationReplays: stats.verificationReplays,
+        )
+        TestOutcome::Failed(TestFailure(
+          origin: FailureOrigin::Explicit(testId, #propertyErrored),
+          detail: FailureDetail::Property(detail),
+          message: Option::Some(reason),
+        ))
+      }
+    }
+  }
+}
+
+export OutcomeAdapter
