@@ -24,6 +24,8 @@ MODULES = (
     "research.paper.probes.model.test_interception_transform_extensions",
     "research.paper.probes.model.test_interception_rest_cache_extensions",
     "research.paper.probes.model.test_interception_generated_differential",
+    "research.paper.probes.model.test_interception_forward_authority",
+    "research.paper.probes.model.test_interception_live_proceed",
     "research.paper.probes.runtime.test_interception_trace_transform_extensions",
     "research.paper.probes.analysis.test_interception_ratified_surface_audit",
     "research.paper.probes.analysis.test_interception_artifact_portability_audit",
@@ -31,6 +33,7 @@ MODULES = (
     "research.paper.probes.evidence.test_validate_typed_interception_manifest",
     "research.paper.probes.evidence.test_typed_interception_templates",
     "research.paper.probes.evidence.test_typed_interception_future_manifests",
+    "research.paper.probes.evidence.test_typed_interception_future_experiments",
 )
 
 
