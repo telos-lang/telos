@@ -29,6 +29,9 @@ from research.paper.probes.analysis.typed_interception_paper_consistency_audit i
 from research.paper.probes.analysis.typed_interception_future_evidence_audit import (
     audit_checkout as audit_future_evidence,
 )
+from research.paper.probes.analysis.typed_interception_claim_promotion_audit import (
+    audit_checkout as audit_claim_promotion,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -51,6 +54,7 @@ def main(argv: list[str] | None = None) -> int:
     artifacts = audit_artifacts(root)
     paper_consistency = audit_paper_consistency(root)
     future_evidence = audit_future_evidence(root)
+    claim_promotion = audit_claim_promotion(root)
 
     document = {
         "kind": "typed-interception-readiness",
@@ -61,6 +65,7 @@ def main(argv: list[str] | None = None) -> int:
             "artifact_portability": asdict(artifacts),
             "paper_consistency": asdict(paper_consistency),
             "future_evidence": asdict(future_evidence),
+            "claim_promotion": asdict(claim_promotion),
         },
     }
     blockers = (
@@ -68,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
         + tuple(artifacts.reasons)
         + tuple(paper_consistency.reasons)
         + tuple(future_evidence.reasons)
+        + tuple(claim_promotion.reasons)
     )
     document["blocker_count"] = len(blockers)
     document["blockers"] = sorted(set(blockers))
