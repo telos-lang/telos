@@ -17,6 +17,9 @@ See [../EVIDENCE-CONTRACT.md](../EVIDENCE-CONTRACT.md) for the cross-paper statu
 - `typed-interception-manifest-template.json` — schema-3 independently reviewed Site/ExposedArm/SourceArm, proven-vs-checked, transformation, caller-result and Proceed expectations.
 - `typed-interception-trace-template.json` — schema-3 production trace container.
 - `validate_typed_interception_manifest.py` — validates authored schema-3 manifests before any production trace exists.
+- `future-manifests/` — preregistered single-invocation production expectations.
+- `typed-interception-experiment-plan-template.json` and `validate_typed_interception_experiment_plan.py` — schema and validator for multi-phase correspondence experiments that cannot fit one invocation trace.
+- `future-experiments/` — preregistered live-world, live-handler, explicit-forward, artifact-roundtrip, and structural-surface experiments.
 - `typed-interception-run-template.json` — P3 claim/probe provenance record.
 - [typed-interception-mutation-ledger.md](typed-interception-mutation-ledger.md) — required defect-injection controls.
 
