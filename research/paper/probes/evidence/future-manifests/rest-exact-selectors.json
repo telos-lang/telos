@@ -1,0 +1,86 @@
+{
+  "schema_version": 3,
+  "template_only": false,
+  "paper": "typed-interception",
+  "type_universe": ["Store", "Key", "Value"],
+  "subtype_pairs": [],
+  "calls": {
+    "rest-foo": {
+      "site": {
+        "selector": "getFoo",
+        "generic": "G:value",
+        "arguments": ["Key"],
+        "result": "Value"
+      },
+      "site_mode": "proven",
+      "exposed_arm": {
+        "arm_id": "rest-get",
+        "selector": "getFoo",
+        "generic": "G:value",
+        "arguments": ["Key"],
+        "result": "Value"
+      },
+      "source_arm": {
+        "arm_id": "rest-get",
+        "selector": "getFoo",
+        "generic": "G:value",
+        "arguments": ["Key"],
+        "result": "Value"
+      },
+      "transform": null,
+      "exact_call": {
+        "receiver": "Store",
+        "selector": "getFoo",
+        "generic": "G:value",
+        "arguments": ["Key"]
+      },
+      "parent_invocation_id": null,
+      "parent_proceed_id": null,
+      "target_final": false,
+      "expected_proceed_count": 0,
+      "caller_result_bounds": ["Value"],
+      "caller_representation_claim": "exact"
+    },
+    "rest-bar": {
+      "site": {
+        "selector": "getBar",
+        "generic": "G:value",
+        "arguments": ["Key"],
+        "result": "Value"
+      },
+      "site_mode": "proven",
+      "exposed_arm": {
+        "arm_id": "rest-get",
+        "selector": "getBar",
+        "generic": "G:value",
+        "arguments": ["Key"],
+        "result": "Value"
+      },
+      "source_arm": {
+        "arm_id": "rest-get",
+        "selector": "getBar",
+        "generic": "G:value",
+        "arguments": ["Key"],
+        "result": "Value"
+      },
+      "transform": null,
+      "exact_call": {
+        "receiver": "Store",
+        "selector": "getBar",
+        "generic": "G:value",
+        "arguments": ["Key"]
+      },
+      "parent_invocation_id": null,
+      "parent_proceed_id": null,
+      "target_final": false,
+      "expected_proceed_count": 0,
+      "caller_result_bounds": ["Value"],
+      "caller_representation_claim": "exact"
+    }
+  },
+  "review": {
+    "source": "INT-SELECTOR-EXACT / INT-G-PRESERVED",
+    "reviewer": "",
+    "notes": "One symbolic declaration is expected to produce two distinct exact call identities."
+  }
+}
