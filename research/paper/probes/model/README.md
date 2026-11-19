@@ -44,3 +44,16 @@ Do not create an `InvocationEvidence` directly in a paper example and then treat
 ## Execution status
 
 The interception model and its controls were executed on 2026-11-18 (`../evidence/runs/2026-11-18-p3-model/`). Other interception source introduced by the paper reorganization is authored but not run unless a run record says otherwise. Existing historical execution claims, where any, remain documented under the behavior-world paper's moved status files.
+
+
+## Post-ratification typed-interception extension controls
+
+The current paper-side extension layer includes several intentionally narrow models that complement, rather than replace, the central mediation machine:
+
+- `interception_generators.py` — deterministic nonidentity-FA transformed-route families used to check exposed-first selection, retained provenance and declaration-order independence.
+- `interception_generic_families.py` — symbolic generic arm families with one fixed binder environment `G`; mapping and instantiation commute structurally and a deliberate mapped-side reinference mutant is observable.
+- `interception_forward_authority.py` — explicit-forward confused-deputy model separating hidden creator authority from explicit-target grants.
+- `interception_live_proceed.py` — escaped Proceed retention, fresh-world invocation, dependency-protected publication and explicit release.
+- `test_interception_mapped_admission_negatives.py` — negative transformed-surface formation corpus: missing FA/FR rows, unknown mapped types, result-monotonicity breakage, domain collapse, and guarded nonidentity-FA routes.
+
+These modules are research correspondence controls. They do not establish production behavior, and the symbolic generic/authority Coq extensions remain separately gated.
