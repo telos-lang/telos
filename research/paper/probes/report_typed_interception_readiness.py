@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Report typed-interception production-readiness blockers without executing Telos.
+
+This is a structural paper-side reporter.  It runs only static audits over the
+checkout and emits JSON.  It does not invoke Cargo, Coq, benchmarks, the full
+Python model suite, or CI.
+
+Exit status is zero by default even when blockers are present, because current
+development is expected to be incomplete.  Pass --strict to return nonzero when
+any audited blocker remains.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import asdict
+import json
+from pathlib import Path
+import sys
+
+from research.paper.probes.analysis.interception_artifact_portability_audit import (
+    audit_checkout as audit_artifacts,
+)
+from research.paper.probes.analysis.interception_ratified_surface_audit import (
+    audit_checkout as audit_ratified_surface,
+)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path(__file__).resolve().parents[3],
+        help="repository checkout root",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="return nonzero while any audited blocker remains",
+    )
+    args = parser.parse_args(argv)
+
+    root = args.root.resolve()
+    surface = audit_ratified_surface(root)
+    artifacts = audit_artifacts(root)
+
+    document = {
+        "kind": "typed-interception-readiness",
+        "execution": "static-source-audit-only",
+        "root": str(root),
+        "audits": {
+            "ratified_surface": asdict(surface),
+            "artifact_portability": asdict(artifacts),
+        },
+    }
+    blockers = tuple(surface.reasons) + tuple(artifacts.reasons)
+    document["blocker_count"] = len(blockers)
+    document["blockers"] = sorted(set(blockers))
+
+    print(json.dumps(document, indent=2, sort_keys=True))
+    return 1 if args.strict and blockers else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
