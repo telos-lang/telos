@@ -1,0 +1,25 @@
+source_revision=70c1929cc69e840f7d63cab16b13d1aebb22b43b
+python=3.13.5
+validator_blob=361237c05243b4adaf488ec2ce65e907b63541d7 MATCH
+status_blob=333256892215497f55485d1debc348b564699bdc MATCH
+audit_blob=2666a52061be5882c95605928874af6b73d06089 MATCH
+
+canonical:
+TI-P1:INCONCLUSIVE:3/6-children-promotable
+TI-P2:BLOCKED:0/8-children-promotable
+TI-P5C:FAILED:1/5-children-promotable
+TI-P8:INCONCLUSIVE:2/5-children-promotable
+
+cross_ledger:
+TI-P1:claim-ledger-aligned:INCONCLUSIVE
+TI-P2:claim-ledger-aligned:BLOCKED
+TI-P5C:claim-ledger-aligned:FAILED
+TI-P8:claim-ledger-aligned:INCONCLUSIVE
+
+mutants:
+TI-P1 overpromotion -> rejected
+TI-P1 nominal-only scoped child -> rejected
+TI-P5C FAILED parent without FAILED child -> rejected
+cross-ledger TI-P1 stronger than canonical -> rejected
+
+exit=0
