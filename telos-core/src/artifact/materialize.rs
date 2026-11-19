@@ -568,24 +568,25 @@ impl<'a> ExecutableMaterializer<'a> {
             .get(row.semantics.0 as usize)
             .ok_or_else(|| internal(format!("artifact semantic pool {} is absent", row.semantics.0)))?;
         chunk.executable_semantics = super::semantic_materialize::materialize_semantic_pool(self.vm, semantic_pool, &row.constants)?;
-        for contract in &row.send_site_contracts {
-            let construction = chunk
-                .executable_semantics
-                .data_constructions
-                .get(contract.construction as usize)
-                .cloned()
-                .ok_or_else(|| {
-                    internal(format!(
-                        "artifact prototype {} send-site contract references absent data construction {}",
-                        id.0, contract.construction
-                    ))
-                })?;
-            chunk.register_send_site_at(
-                contract.instruction as usize,
-                crate::chunk::ExecutableSendSite::Checked {
-                    caller_contract: construction,
-                },
-            );
+        for site in &row.send_sites {
+            let send_site = match site.kind {
+                telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Proven => crate::chunk::ExecutableSendSite::Proven,
+                telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Checked { construction } => {
+                    let caller_contract = chunk
+                        .executable_semantics
+                        .data_constructions
+                        .get(construction as usize)
+                        .cloned()
+                        .ok_or_else(|| {
+                            internal(format!(
+                                "artifact prototype {} send-site contract references absent data construction {construction}",
+                                id.0
+                            ))
+                        })?;
+                    crate::chunk::ExecutableSendSite::Checked { caller_contract }
+                }
+            };
+            chunk.register_send_site_at(site.instruction as usize, send_site);
         }
         for (index, instruction) in row.code.into_iter().enumerate() {
             let span = row.spans.get(index).map_or_else(SourceRange::default, |span| {

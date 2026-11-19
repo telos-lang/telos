@@ -9,7 +9,7 @@ use crate::interner::Interner;
 use crate::parameters::{ParameterShape, RestKind};
 use super::instruction::portable_from_chunk_instruction;
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteContractV1, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId,
+    ConstantId, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteV2, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId,
     UpvalueCaptureV1,
 };
 use telos_compiler_artifact::module_world::SpanV1;
@@ -20,7 +20,7 @@ pub struct PrototypeRelocations {
     pub constants: Vec<ConstantId>,
     pub source: SourceMapId,
     pub semantics: SemanticPoolId,
-    pub send_site_contracts: Vec<PortableSendSiteContractV1>,
+    pub send_sites: Vec<PortableSendSiteV2>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -186,7 +186,7 @@ pub fn project_callable_prototype(
                 end: span.end as u64,
             })
             .collect(),
-        send_site_contracts: relocations.send_site_contracts,
+        send_sites: relocations.send_sites,
     };
     Ok(projected)
 }
@@ -370,7 +370,7 @@ mod tests {
                 constants: Vec::new(),
                 source: SourceMapId(0),
                 semantics: SemanticPoolId(0),
-                send_site_contracts: Vec::new(),
+                send_sites: Vec::new(),
             },
         )
         .unwrap_err();

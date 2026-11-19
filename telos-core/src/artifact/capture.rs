@@ -771,7 +771,7 @@ impl ExecutableImageCapture {
             source,
             semantics,
             spans: Vec::new(),
-            send_site_contracts: Vec::new(),
+            send_sites: Vec::new(),
         });
         self.prototype_by_closure.insert(closure_ref, prototype_id);
 
@@ -797,7 +797,7 @@ impl ExecutableImageCapture {
             constants,
             source,
             semantics,
-            send_site_contracts: projected_semantics.send_site_contracts,
+            send_sites: projected_semantics.send_sites,
         };
         let mut projected = crate::artifact::project::project_callable_prototype(&callable, &vm.interner, owner, relocations)
             .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
@@ -1319,11 +1319,13 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v9() {
+        self.image.compatibility = if self.image.requires_executable_schema_v10() {
+            ExecutableCompatibilityV1::current_v10(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v9() {
             ExecutableCompatibilityV1::current_v9(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v8() {
             ExecutableCompatibilityV1::current_v8(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
-        } else if self.image.requires_executable_schema_v6() || self.image.prototypes.iter().any(|prototype| !prototype.send_site_contracts.is_empty()) {
+        } else if self.image.requires_executable_schema_v6() || self.image.prototypes.iter().any(|prototype| !prototype.send_sites.is_empty()) {
             ExecutableCompatibilityV1::current_v7(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else {
             ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)

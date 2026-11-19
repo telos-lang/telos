@@ -4,7 +4,7 @@ use crate::chunk::ExecutableSemanticPool;
 use crate::modules::semantic_lowering::{DataConstructionLoweringSpec, ExecutableFamilyTarget, ExecutableInvocationTarget, ExecutableRestMode};
 use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeConformanceSlotRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
 use telos_compiler_artifact::executable::constant::{SelectorPatternV1, StableClassRefV1};
-use telos_compiler_artifact::executable::prototype::{ConstantId, PortableSendSiteContractV1};
+use telos_compiler_artifact::executable::prototype::{ConstantId, PortableSendSiteKindV1, PortableSendSiteV2};
 use telos_compiler_artifact::executable::semantic::*;
 use telos_semantic::impls::RequirementSelectionTemplate;
 use telos_semantic::metadata::stable_identity::{to_stable_callable, to_stable_declaration, to_stable_impl, to_stable_module, to_stable_variant};
@@ -28,7 +28,7 @@ fn fail<T>(family: &'static str, reason: impl Into<String>) -> ProjectionResult<
 #[derive(Debug)]
 pub(crate) struct ProjectedSemanticPool {
     pub pool: PortableSemanticPoolV1,
-    pub send_site_contracts: Vec<PortableSendSiteContractV1>,
+    pub send_sites: Vec<PortableSendSiteV2>,
 }
 
 pub(crate) fn project_semantic_pool(
@@ -219,18 +219,20 @@ pub(crate) fn project_semantic_pool(
     }
     let mut site_rows = send_sites.iter().collect::<Vec<_>>();
     site_rows.sort_by_key(|(instruction, _)| **instruction);
-    let mut portable_send_site_contracts = Vec::with_capacity(site_rows.len());
+    let mut portable_send_sites = Vec::with_capacity(site_rows.len());
     for (&instruction, site) in site_rows {
-        let Some(contract) = site.checked_contract() else {
-            continue;
+        let kind = match site {
+            crate::chunk::ExecutableSendSite::Proven => PortableSendSiteKindV1::Proven,
+            crate::chunk::ExecutableSendSite::Checked { caller_contract } => PortableSendSiteKindV1::Checked {
+                construction: project.ensure_data_construction(caller_contract)?,
+            },
         };
-        let construction = project.ensure_data_construction(contract)?;
-        portable_send_site_contracts.push(PortableSendSiteContractV1 {
+        portable_send_sites.push(PortableSendSiteV2 {
             instruction: u32::try_from(instruction).map_err(|_| SemanticProjectionError {
-                family: "send_site_contracts",
+                family: "send_sites",
                 reason: format!("send-site instruction {instruction} exceeds u32"),
             })?,
-            construction,
+            kind,
         });
     }
 
@@ -238,7 +240,7 @@ pub(crate) fn project_semantic_pool(
     canonicalize_type_recipe_ids(&mut output)?;
     Ok(ProjectedSemanticPool {
         pool: output,
-        send_site_contracts: portable_send_site_contracts,
+        send_sites: portable_send_sites,
     })
 }
 

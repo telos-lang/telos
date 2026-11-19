@@ -19,7 +19,7 @@ fn generic_reified_type_tests_survive_source_free_package_loading() {
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V8, PORTABLE_BYTECODE_ABI_V6};
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V10, PORTABLE_BYTECODE_ABI_V7};
     use telos_compiler_artifact::section::SectionKind;
     use telos_type_meta::allocation::AllocationBudget;
 
@@ -48,8 +48,9 @@ fn generic_reified_type_tests_survive_source_free_package_loading() {
         &mut budget,
     )
     .expect("decode reified membership executable");
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V8);
-    assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V6);
+    // Proven send-site rows select schema 10, which keeps bytecode ABI 7.
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V10);
+    assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V7);
     assert!(image.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| matches!(instruction, PortableInstructionV1::TypeTestReified { .. })));
     assert!(image.semantic_pools.iter().any(|pool| !pool.type_tests.is_empty()));
     image.encode().expect("re-encode reified membership executable");
@@ -69,7 +70,7 @@ fn literal_reified_type_tests_match_source_after_package_loading_without_source(
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V9, PORTABLE_BYTECODE_ABI_V7};
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V10, PORTABLE_BYTECODE_ABI_V7};
     use telos_compiler_artifact::section::SectionKind;
     use telos_type_meta::allocation::AllocationBudget;
 
@@ -110,7 +111,7 @@ System.print(Probe.accept<((String) -> Bool)>(predicate))
         &ExecutableImageLimitsV1::default(),
         &mut budget,
     ).expect("decode executable");
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V9);
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V10);
     assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V7);
     assert!(image.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| matches!(instruction, PortableInstructionV1::RetainRuntimeType { .. })));
     assert!(image.semantic_pools.iter().any(|pool| !pool.exact_value_types.is_empty()));
@@ -556,4 +557,65 @@ if left.trace != 12 { unreachable() }
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).expect("execute bilateral package without source");
     assert_eq!(captured.bytes(), source_captured.bytes(), "source and source-free V4 must preserve results and effects");
+}
+
+/// C9 / schema 10: a package compiled to `.telosc` persists both proven and
+/// checked send-site rows, and a source-free load still enforces the checked
+/// caller contract of a `Dynamic` send at its result boundary.
+#[test]
+#[ignore = "source-free load recomputes the Data-construction root census from the artifact snapshot, which has no executable analyses, so the checked-site Message root exported from body analysis (semantic_lowering::data_construction_type_roots) fails RuntimeDataTypeRootCountMismatch (exports 1, census 0); same defect as nested_static_data_survives_source_free_package_loading"]
+fn checked_send_site_boundary_survives_source_free_package_loading() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1;
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V10, PORTABLE_BYTECODE_ABI_V7};
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let source = r#"
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let leaked = Opaque.pass(Target())
+let accepted: Int = leaked.pick(true)
+System.print(accepted)
+let rejected: Int = leaked.pick(false)
+System.print(rejected)
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "checkedsites", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build package");
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("package container");
+    let mut budget = AllocationBudget::new(128 * 1024 * 1024);
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).expect("executable section"),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut budget,
+    )
+    .expect("decode executable");
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V10);
+    assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V7);
+    let sites = image.prototypes.iter().flat_map(|prototype| &prototype.send_sites).collect::<Vec<_>>();
+    assert!(sites.iter().any(|site| site.kind == PortableSendSiteKindV1::Proven), "proven rows persist");
+    assert!(sites.iter().any(|site| matches!(site.kind, PortableSendSiteKindV1::Checked { .. })), "checked rows persist");
+
+    std::fs::remove_dir_all(project.join("src")).expect("remove package source");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load package without source");
+    let mut vm = universe.new_vm().expect("source-free VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    let error = loaded.install_into(&mut vm).expect_err("checked site rejects a String result");
+    let rendered = format!("{error:?}");
+    assert_eq!(captured.bytes(), b"1\n", "the accepted result runs before the rejected one: {rendered}");
+    assert!(
+        rendered.contains("expected Int, got String as the result of pick(_)"),
+        "checked boundary error names the site: {rendered}"
+    );
 }

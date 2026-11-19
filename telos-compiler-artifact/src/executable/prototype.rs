@@ -62,13 +62,42 @@ pub struct ParameterShapeV1 {
     pub fixed_labels: Vec<String>,
     pub rest: Option<RestKindV1>,
 }
+/// Dispatch-boundary classification persisted for one send site.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct PortableSendSiteContractV1 {
-    /// Instruction index of a send opcode that can consume this caller contract on terminal miss.
-    pub instruction: u32,
-    /// Index into the prototype's PortableSemanticPoolV1.data_constructions.
-    pub construction: u32,
+pub enum PortableSendSiteKindV1 {
+    /// Statically proven site: caller and target contracts align, so no
+    /// dynamic return-boundary check runs. Persisted from executable schema 10.
+    Proven,
+    /// Checked site whose caller contract is enforced at dispatch and return
+    /// boundaries.
+    Checked {
+        /// Index into the prototype's `PortableSemanticPoolV1.data_constructions`
+        /// naming the canonical `universe.message::Message` caller contract.
+        construction: u32,
+    },
 }
+
+impl PortableSendSiteKindV1 {
+    /// Returns the caller-contract construction index of a checked site.
+    pub fn checked_construction(&self) -> Option<u32> {
+        match self {
+            Self::Proven => None,
+            Self::Checked { construction } => Some(*construction),
+        }
+    }
+}
+
+/// One send-site boundary row of a prototype.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortableSendSiteV2 {
+    /// Instruction index of the send opcode this row classifies.
+    pub instruction: u32,
+    /// Proven or checked boundary of that send.
+    pub kind: PortableSendSiteKindV1,
+}
+
+const SEND_SITE_TAG_PROVEN: u8 = 0;
+const SEND_SITE_TAG_CHECKED: u8 = 1;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortablePrototypeV1 {
@@ -86,8 +115,9 @@ pub struct PortablePrototypeV1 {
     pub source: SourceMapId,
     pub semantics: SemanticPoolId,
     pub spans: Vec<SpanV1>,
-    /// Sorted, unique caller-contract relocations. Present from executable schema 7.
-    pub send_site_contracts: Vec<PortableSendSiteContractV1>,
+    /// Send-site boundary rows, strictly sorted by instruction. Checked rows are
+    /// present from executable schema 7; proven rows from schema 10.
+    pub send_sites: Vec<PortableSendSiteV2>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -98,7 +128,7 @@ pub struct ExecutablePrototypeLimitsV1 {
     pub max_labels: usize,
     pub max_local_names: usize,
     pub max_spans: usize,
-    pub max_send_site_contracts: usize,
+    pub max_send_sites: usize,
     pub max_frame_slots: u32,
     pub max_string_bytes: usize,
 }
@@ -111,7 +141,7 @@ impl Default for ExecutablePrototypeLimitsV1 {
             max_labels: 65_536,
             max_local_names: 65_536,
             max_spans: 1_000_000,
-            max_send_site_contracts: 1_000_000,
+            max_send_sites: 1_000_000,
             max_frame_slots: 65_536,
             max_string_bytes: 16 * 1024 * 1024,
         }
@@ -228,15 +258,23 @@ impl PortablePrototypeV1 {
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
-        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V9)
+        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V10)
+    }
+
+    /// Reports whether any proven send-site row requires executable schema 10.
+    pub fn has_proven_send_sites(&self) -> bool {
+        self.send_sites.iter().any(|site| site.kind == PortableSendSiteKindV1::Proven)
     }
 
     pub(crate) fn encode_for_schema(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
         if schema < super::EXECUTABLE_SCHEMA_V4 && self.needs_intrinsic_context {
             return Err(invalid("intrinsic context metadata requires executable schema 4"));
         }
-        if schema < super::EXECUTABLE_SCHEMA_V7 && !self.send_site_contracts.is_empty() {
+        if schema < super::EXECUTABLE_SCHEMA_V7 && !self.send_sites.is_empty() {
             return Err(invalid("send-site caller contracts require executable schema 7"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V10 && self.has_proven_send_sites() {
+            return Err(invalid("proven send-site rows require executable schema 10"));
         }
         if schema < super::EXECUTABLE_SCHEMA_V8 && self.code.iter().any(|instruction| matches!(instruction, PortableInstructionV1::TypeTestReified { .. })) {
             return Err(invalid("reified type-test instructions require executable schema 8"));
@@ -313,11 +351,28 @@ impl PortablePrototypeV1 {
         if schema >= super::EXECUTABLE_SCHEMA_V4 {
             out.write_u8(u8::from(self.needs_intrinsic_context));
         }
-        if schema >= super::EXECUTABLE_SCHEMA_V7 {
-            put_count(self.send_site_contracts.len(), &mut out)?;
-            for contract in &self.send_site_contracts {
-                out.write_u32(contract.instruction);
-                out.write_u32(contract.construction);
+        if schema >= super::EXECUTABLE_SCHEMA_V10 {
+            put_count(self.send_sites.len(), &mut out)?;
+            for site in &self.send_sites {
+                out.write_u32(site.instruction);
+                match site.kind {
+                    PortableSendSiteKindV1::Proven => out.write_u8(SEND_SITE_TAG_PROVEN),
+                    PortableSendSiteKindV1::Checked { construction } => {
+                        out.write_u8(SEND_SITE_TAG_CHECKED);
+                        out.write_u32(construction);
+                    }
+                }
+            }
+        } else if schema >= super::EXECUTABLE_SCHEMA_V7 {
+            // Schemas 7 to 9 carry checked rows only, as (instruction, construction) pairs.
+            put_count(self.send_sites.len(), &mut out)?;
+            for site in &self.send_sites {
+                let construction = site
+                    .kind
+                    .checked_construction()
+                    .ok_or_else(|| invalid("proven send-site rows require executable schema 10"))?;
+                out.write_u32(site.instruction);
+                out.write_u32(construction);
             }
         }
         Ok(out.into_vec())
@@ -326,7 +381,7 @@ impl PortablePrototypeV1 {
     /// Decodes one standalone row transactionally. A containing image must
     /// still validate prototype/constant/source-map domains and capture edges.
     pub fn decode(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget) -> Result<Self, ArtifactError> {
-        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V9)
+        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V10)
     }
 
     pub(crate) fn decode_for_schema(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget, schema: u32) -> Result<Self, ArtifactError> {
@@ -445,21 +500,40 @@ fn decode_inner(
     } else {
         false
     };
-    let send_site_contracts = if schema >= super::EXECUTABLE_SCHEMA_V7 {
-        let count = count(
-            &mut input.reader,
-            caps.max_send_site_contracts,
-            8,
-            "prototype send-site contracts",
-        )?;
-        let mut contracts = input.allocations.vector(count)?;
+    let send_sites = if schema >= super::EXECUTABLE_SCHEMA_V10 {
+        let count = count(&mut input.reader, caps.max_send_sites, 5, "prototype send sites")?;
+        let mut sites = input.allocations.vector(count)?;
         for _ in 0..count {
-            contracts.push(PortableSendSiteContractV1 {
-                instruction: input.reader.read_u32()?,
-                construction: input.reader.read_u32()?,
+            let instruction = input.reader.read_u32()?;
+            let kind = match input.reader.read_u8()? {
+                SEND_SITE_TAG_PROVEN => PortableSendSiteKindV1::Proven,
+                SEND_SITE_TAG_CHECKED => PortableSendSiteKindV1::Checked {
+                    construction: input.reader.read_u32()?,
+                },
+                tag => {
+                    return Err(CodecError::InvalidTag {
+                        type_name: "PortableSendSiteKindV1",
+                        tag: u32::from(tag),
+                    }
+                    .into());
+                }
+            };
+            sites.push(PortableSendSiteV2 { instruction, kind });
+        }
+        sites
+    } else if schema >= super::EXECUTABLE_SCHEMA_V7 {
+        // Schemas 7 to 9 persisted checked caller contracts only.
+        let count = count(&mut input.reader, caps.max_send_sites, 8, "prototype send sites")?;
+        let mut sites = input.allocations.vector(count)?;
+        for _ in 0..count {
+            let instruction = input.reader.read_u32()?;
+            let construction = input.reader.read_u32()?;
+            sites.push(PortableSendSiteV2 {
+                instruction,
+                kind: PortableSendSiteKindV1::Checked { construction },
             });
         }
-        contracts
+        sites
     } else {
         Vec::new()
     };
@@ -484,7 +558,7 @@ fn decode_inner(
         source,
         semantics,
         spans,
-        send_site_contracts,
+        send_sites,
     };
     validate_shape(&row, caps)?;
     Ok(row)
@@ -493,6 +567,7 @@ fn instruction_accepts_send_site_contract(instruction: &PortableInstructionV1) -
     matches!(
         instruction,
         PortableInstructionV1::Invoke { .. }
+            | PortableInstructionV1::InvokeSpecialized { .. }
             | PortableInstructionV1::SuperSend { .. }
             | PortableInstructionV1::InvokePack { .. }
             | PortableInstructionV1::SuperSendPack { .. }
@@ -508,7 +583,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
         || row.parameters.fixed_labels.len() > caps.max_labels
         || row.local_names.len() > caps.max_local_names
         || row.spans.len() > caps.max_spans
-        || row.send_site_contracts.len() > caps.max_send_site_contracts
+        || row.send_sites.len() > caps.max_send_sites
     {
         return Err(invalid("prototype count exceeds executable limit"));
     }
@@ -522,19 +597,21 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
         return Err(invalid("prototype span has reversed range"));
     }
     if row
-        .send_site_contracts
+        .send_sites
         .iter()
-        .any(|contract| contract.instruction as usize >= row.code.len())
+        .any(|site| site.instruction as usize >= row.code.len())
     {
         return Err(invalid("prototype send-site contract instruction is out of bounds"));
     }
-    if row.send_site_contracts.iter().any(|contract| {
-        !instruction_accepts_send_site_contract(&row.code[contract.instruction as usize])
-    }) {
+    if row
+        .send_sites
+        .iter()
+        .any(|site| !instruction_accepts_send_site_contract(&row.code[site.instruction as usize]))
+    {
         return Err(invalid("prototype send-site contract is attached to a non-send instruction"));
     }
     if row
-        .send_site_contracts
+        .send_sites
         .windows(2)
         .any(|pair| pair[0].instruction >= pair[1].instruction)
     {

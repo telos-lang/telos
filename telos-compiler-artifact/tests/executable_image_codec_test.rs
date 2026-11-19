@@ -10,7 +10,7 @@ use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
 use telos_compiler_artifact::executable::module::{PortableBootstrapModuleV1, PortableBootstrapPlanV1, PortableModuleV1, PortableSourceMapV1};
 use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, PortableClassRecipeV2};
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, ExecutablePrototypeLimitsV1, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteContractV1, PrototypeId, PrototypeOwnerV1, RestKindV1,
+    ConstantId, ExecutablePrototypeLimitsV1, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteKindV1, PortableSendSiteV2, PrototypeId, PrototypeOwnerV1, RestKindV1,
     SemanticPoolId, SourceMapId,
     UpvalueCaptureV1,
 };
@@ -115,7 +115,7 @@ fn image() -> ExecutableImageV1 {
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
             spans: vec![SpanV1 { start: 0, end: 0 }],
-            send_site_contracts: Vec::new(),
+            send_sites: Vec::new(),
         }],
         constants: Vec::new(),
         semantic_pools: vec![empty_semantic_pool()],
@@ -165,46 +165,93 @@ fn container_header(capabilities: TeloscCapabilities) -> TeloscHeaderV2 {
     }
 }
 
-#[test]
-fn prototype_send_site_contracts_round_trip_in_schema_seven_row_codec() {
-    let mut prototype = image().prototypes.remove(0);
-    prototype.code[0] = PortableInstructionV1::Invoke {
-        operand0: 0,
-        operand1: 0,
-    };
-    prototype.send_site_contracts = vec![PortableSendSiteContractV1 {
-        instruction: 0,
-        construction: 7,
-    }];
-    let bytes = prototype.encode().unwrap();
+fn checked_site(instruction: u32, construction: u32) -> PortableSendSiteV2 {
+    PortableSendSiteV2 {
+        instruction,
+        kind: PortableSendSiteKindV1::Checked { construction },
+    }
+}
+
+fn proven_site(instruction: u32) -> PortableSendSiteV2 {
+    PortableSendSiteV2 {
+        instruction,
+        kind: PortableSendSiteKindV1::Proven,
+    }
+}
+
+fn decode_prototype(bytes: &[u8]) -> Result<PortablePrototypeV1, ArtifactError> {
     let mut budget = AllocationBudget::new(1024 * 1024);
-    let decoded = PortablePrototypeV1::decode(
-        &bytes,
+    PortablePrototypeV1::decode(
+        bytes,
         &ValidationLimits::default(),
         &ExecutablePrototypeLimitsV1::default(),
         &mut budget,
     )
-    .unwrap();
-    assert_eq!(decoded, prototype);
+}
+
+fn two_send_prototype() -> PortablePrototypeV1 {
+    let mut prototype = image().prototypes.remove(0);
+    prototype.code = vec![
+        PortableInstructionV1::Invoke {
+            operand0: 0,
+            operand1: 0,
+        },
+        PortableInstructionV1::InvokeSpecialized {
+            operand0: 0,
+            operand1: 0,
+            operand2: 0,
+        },
+        PortableInstructionV1::Return {},
+    ];
+    prototype.spans = vec![SpanV1 { start: 0, end: 0 }; 3];
+    prototype
+}
+
+#[test]
+fn prototype_send_sites_round_trip_proven_and_checked_rows_in_schema_ten() {
+    let mut prototype = two_send_prototype();
+    prototype.send_sites = vec![checked_site(0, 7), proven_site(1)];
+    let bytes = prototype.encode().unwrap();
+    assert_eq!(decode_prototype(&bytes).unwrap(), prototype);
+}
+
+#[test]
+fn prototype_send_site_rejects_unknown_kind_tag() {
+    let mut prototype = two_send_prototype();
+    prototype.send_sites = vec![proven_site(1)];
+    let mut bytes = prototype.encode().unwrap();
+    // The last row is (u32 instruction, u8 tag) for a proven site.
+    let tag = bytes.len() - 1;
+    assert_eq!(bytes[tag], 0);
+    bytes[tag] = 2;
+    assert!(matches!(
+        decode_prototype(&bytes),
+        Err(ArtifactError::Codec(CodecError::InvalidTag {
+            type_name: "PortableSendSiteKindV1",
+            tag: 2,
+        }))
+    ));
+}
+
+#[test]
+fn prototype_send_site_accepts_invoke_specialized() {
+    let mut prototype = two_send_prototype();
+    prototype.send_sites = vec![checked_site(1, 3)];
+    let bytes = prototype.encode().unwrap();
+    assert_eq!(decode_prototype(&bytes).unwrap(), prototype);
 }
 
 #[test]
 fn prototype_send_site_contract_rejects_non_send_instruction() {
-    let mut prototype = image().prototypes.remove(0);
-    prototype.send_site_contracts = vec![PortableSendSiteContractV1 {
-        instruction: 0,
-        construction: 7,
-    }];
+    let mut prototype = two_send_prototype();
+    prototype.send_sites = vec![proven_site(2)];
     assert!(prototype.encode().is_err());
 }
 
 #[test]
 fn executable_schema_below_seven_rejects_send_site_contract_metadata() {
     let mut image = image();
-    image.prototypes[0].send_site_contracts = vec![PortableSendSiteContractV1 {
-        instruction: 0,
-        construction: 0,
-    }];
+    image.prototypes[0].send_sites = vec![checked_site(0, 0)];
     assert!(image.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
 }
 
@@ -217,11 +264,40 @@ fn executable_schema_seven_rejects_absent_send_site_construction() {
         &image.primordial_roles,
     )
     .unwrap();
-    image.prototypes[0].send_site_contracts = vec![PortableSendSiteContractV1 {
-        instruction: 0,
-        construction: 0,
-    }];
+    image.prototypes[0].send_sites = vec![checked_site(0, 0)];
     assert!(image.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
+}
+
+#[test]
+fn executable_schema_below_ten_rejects_proven_send_site_rows() {
+    let mut image = image();
+    image.compatibility = ExecutableCompatibilityV1::current_v9(
+        CompilationProfileV1::Debug,
+        &image.native_anchors,
+        &image.primordial_roles,
+    )
+    .unwrap();
+    image.prototypes[0] = two_send_prototype();
+    image.prototypes[0].send_sites = vec![proven_site(1)];
+    assert!(image.requires_executable_schema_v10());
+    assert!(image.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
+}
+
+#[test]
+fn executable_schema_ten_round_trips_proven_send_site_rows() {
+    let mut image = image();
+    image.compatibility = ExecutableCompatibilityV1::current_v10(
+        CompilationProfileV1::Debug,
+        &image.native_anchors,
+        &image.primordial_roles,
+    )
+    .unwrap();
+    image.prototypes[0] = two_send_prototype();
+    image.prototypes[0].send_sites = vec![proven_site(0), proven_site(1)];
+    let bytes = image.encode().unwrap();
+    let mut budget = AllocationBudget::new(64 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, image);
 }
 
 #[test]
