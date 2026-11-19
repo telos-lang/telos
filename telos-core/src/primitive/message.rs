@@ -112,20 +112,12 @@ pub fn message_send_to(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::
 /// Sends `parts` to `target`, then checks the result against the message's
 /// reified `R` (DSP-RESULT-EXPECTS). An unparameterized message expects `Any`.
 fn send_checked(vm: &mut VM, message: Value, target: Value, parts: &MessageParts) -> crate::error::VmDriveResult<Value> {
-    use crate::typing::membership::{ReflectedMembership, reflected_value_membership};
+    let viewer_module = vm.current_viewer_module();
     let result = vm.send_dynamic(target, parts.symbol, &parts.ordered_arguments)?;
     let Some((_, _, expected)) = vm.message_runtime_type_arguments(message)? else {
         return Ok(result);
     };
-    vm.stack.push(result);
-    match reflected_value_membership(vm, result, expected) {
-        ReflectedMembership::Member => Ok(result),
-        ReflectedMembership::NotMember => Err(vm.result_type_error(parts.symbol, result, expected)?.into()),
-        ReflectedMembership::Unavailable => Err(RuntimeError::Message(
-            "Message.send(to): the expected result type has no complete runtime membership test".into(),
-        )
-        .into()),
-    }
+    Ok(vm.check_result_boundary(parts.symbol, result, expected, viewer_module, "Message.send(to)")?)
 }
 
 fn unimplemented_member(signature: &'static str) -> RuntimeError {

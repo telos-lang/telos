@@ -721,7 +721,8 @@ impl VM {
             // mapped result contract is the separate return boundary.
             if let Some(external) = external_contract.as_ref() {
                 let caller_result = self.external_caller_result(external, caller_environment)?;
-                self.check_interception_value(value, caller_result)?;
+                let viewer_module = self.current_viewer_module();
+                self.check_result_boundary(call.selector, value, caller_result, viewer_module, "transformed caller boundary")?;
             }
             self.check_checked_site_boundary(&call, value)?;
             Ok(value)
@@ -733,23 +734,23 @@ impl VM {
     /// INT-CHECKED-SITE-RESULT: the outer boundary of a checked site checks
     /// the handler's final value against the caller's `Site::Result`. A
     /// proven site needs no check (INT-PROVEN-SITE-RESULT).
-    fn check_checked_site_boundary(&mut self, call: &InterceptionCall, value: Value) -> Result<(), RuntimeError> {
+    fn check_checked_site_boundary(&mut self, call: &InterceptionCall, value: Value) -> PhResult<()> {
         if call.site_mode != InterceptionSiteMode::Checked {
             self.trace_value_event("deliver", call, value, Some("none"));
             return Ok(());
         }
-        match reflected_value_membership(self, value, call.site_result) {
-            ReflectedMembership::Member => {
+        let viewer_module = self.current_viewer_module();
+        match self.check_result_boundary(call.selector, value, call.site_result, viewer_module, "interception boundary") {
+            Ok(_) => {
                 self.trace_value_event("deliver", call, value, Some("site_result"));
                 Ok(())
             }
-            ReflectedMembership::NotMember => {
-                self.trace_value_event("boundary_reject", call, value, Some("site_result"));
-                Err(RuntimeError::Message("interception boundary rejected: value does not satisfy the checked caller result".into()))
+            Err(err) => {
+                if matches!(err, crate::error::PhError::Runtime(RuntimeError::Raise { .. })) {
+                    self.trace_value_event("boundary_reject", call, value, Some("site_result"));
+                }
+                Err(err)
             }
-            ReflectedMembership::Unavailable => Err(RuntimeError::Message(
-                "interception boundary requires unavailable runtime membership evidence".into(),
-            )),
         }
     }
 

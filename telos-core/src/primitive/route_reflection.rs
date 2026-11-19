@@ -1400,6 +1400,7 @@ pub fn dynamic_method_invoke(
     }
     let type_environment = captured_generic_environment(vm, method, message, &physical_arguments).map_err(crate::error::VmDriveError::classify)?;
 
+    let viewer_module = vm.current_viewer_module();
     let result = vm.invoke_captured_method_with_selector(
         method,
         target,
@@ -1410,21 +1411,13 @@ pub fn dynamic_method_invoke(
     )?;
 
     if let Some(expected) = expected_result {
-        match reflected_value_membership(vm, result, expected) {
-            ReflectedMembership::Member => {}
-            ReflectedMembership::NotMember => {
-                return Err(RuntimeError::Message(
-                    "DynamicMethod result does not satisfy the Message expected result type".into(),
-                )
-                .into());
-            }
-            ReflectedMembership::Unavailable => {
-                return Err(RuntimeError::Message(
-                    "DynamicMethod result validation requires runtime membership evidence for the Message expected result type".into(),
-                )
-                .into());
-            }
-        }
+        return Ok(vm.check_result_boundary(
+            selector_symbol,
+            result,
+            expected,
+            viewer_module,
+            "DynamicMethod result validation",
+        )?);
     }
     Ok(result)
 }

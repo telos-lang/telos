@@ -827,6 +827,10 @@ impl VM {
         )
     }
 
+    pub(crate) fn current_viewer_module(&self) -> Option<ObjRef> {
+        self.frames.last().map(|frame| self.heap.closure(frame.closure).module)
+    }
+
     pub(crate) fn prepare_checked_return_boundary(
         &mut self,
         selector: Symbol,
@@ -835,11 +839,12 @@ impl VM {
         let Some(crate::chunk::ExecutableSendSite::Checked { caller_contract }) = send_site else {
             return Ok(None);
         };
-        let caller_frame = self.frames.last();
-        let caller_environment = caller_frame
+        let caller_environment = self
+            .frames
+            .last()
             .map(|frame| frame.type_environment)
             .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
-        let viewer_module = caller_frame.map(|frame| self.heap.closure(frame.closure).module);
+        let viewer_module = self.current_viewer_module();
         let expected = self.checked_site_expected_result(caller_contract, caller_environment)?;
         Ok(Some(crate::frame::CheckedReturnBoundary {
             selector,
@@ -848,22 +853,44 @@ impl VM {
         }))
     }
 
+    /// Shared result-boundary check kernel (`TypeError(site: Result(selector))`).
+    pub(crate) fn check_result_boundary(
+        &mut self,
+        selector: Symbol,
+        value: Value,
+        expected: crate::typing::RuntimeTypeRef,
+        viewer_module: Option<ObjRef>,
+        unavailable_context: &str,
+    ) -> PhResult<Value> {
+        let viewer = viewer_module.map(|module_obj| self.heap.module(module_obj).id.clone());
+        let original_len = self.stack.len();
+        self.stack.push(value);
+        let result = match crate::typing::membership::reflected_value_membership_with_viewer(self, value, expected, viewer.as_ref()) {
+            crate::typing::membership::ReflectedMembership::Member => Ok(value),
+            crate::typing::membership::ReflectedMembership::NotMember => {
+                Err(self.result_type_error(selector, value, expected)?.into())
+            }
+            crate::typing::membership::ReflectedMembership::Unavailable => Err(RuntimeError::Message(format!(
+                "{unavailable_context} requires unavailable runtime membership evidence"
+            ))
+            .into()),
+        };
+        self.stack.truncate(original_len);
+        result
+    }
+
     pub(crate) fn check_checked_return_boundary(
         &mut self,
         boundary: crate::frame::CheckedReturnBoundary,
         value: Value,
     ) -> PhResult<Value> {
-        let viewer = boundary.viewer_module.map(|module_obj| self.heap.module(module_obj).id.clone());
-        match crate::typing::membership::reflected_value_membership_with_viewer(self, value, boundary.expected, viewer.as_ref()) {
-            crate::typing::membership::ReflectedMembership::Member => Ok(value),
-            crate::typing::membership::ReflectedMembership::NotMember => {
-                Err(self.result_type_error(boundary.selector, value, boundary.expected)?.into())
-            }
-            crate::typing::membership::ReflectedMembership::Unavailable => Err(RuntimeError::Message(
-                "checked return boundary requires unavailable runtime membership evidence".into(),
-            )
-            .into()),
-        }
+        self.check_result_boundary(
+            boundary.selector,
+            value,
+            boundary.expected,
+            boundary.viewer_module,
+            "checked return boundary",
+        )
     }
 
     pub(crate) fn maybe_check_checked_return(
