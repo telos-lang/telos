@@ -31,9 +31,18 @@
 | TI-M113 | let a scoped child such as nominal-`S` TI-P1d silently satisfy a broader structural-surface parent obligation | `validate_typed_interception_subclaims.py`; checked scope-narrowing mutant |
 | TI-M114 | let the cross-paper claim ledger advertise a stronger production state than the canonical child ledger | `validate_claim_ledger_alignment`; checked cross-ledger over-promotion mutant |
 
+| TI-M115 | freeze the handler implementation/body at proxy creation instead of resolving the retained semantic requirement in the current world | `test_existing_proxy_observes_current_world_override`; `test_frozen_body_mutant_stays_on_creation_time_handler` |
+| TI-M116 | recover handler delivery authority by selector-text lookup rather than semantic requirement identity | `test_requirement_identity_distinguishes_same_selector_text` |
+| TI-M117 | perform initial interception selection in the hidden target route set, allowing target-only extras to become the intercepted Arm | `test_hidden_target_more_specific_extra_is_not_initial_interception_arm`; `test_hidden_target_extra_selector_outside_surface_cannot_create_initial_route` |
+
 The Python controls are executable against the independent paper model/oracle. The Coq additions are intended for `gate-p3.sh`; their claims remain **AUTHORED_NOT_RUN / UNCHECKED** until the Coq gate is actually executed and its assumption audit passes.
 
 
 ## Checked extension-model subset
 
 The bounded exact-source run at `runs/2026-11-19-p3-extension-model/` checked the Python controls for TI-M93, TI-M94/TI-M102, TI-M95, TI-M108 and TI-M110/TI-M111: **37 tests, 37 passed, 0 failures/errors/skips**. The corresponding new Coq extension libraries remain `AUTHORED_NOT_RUN / UNCHECKED`; this model run does not promote proof or production status.
+
+
+## Checked live-handler / structural-surface subset
+
+The exact-source run at `runs/2026-11-19-p3-live-handler-structural-model/` checked TI-M115–TI-M117 and the corresponding positive controls: **12 tests, 12 passed, 0 failures/errors/skips**. This is model evidence only; TI-P4 and structural TI-P1d remain production-open.
