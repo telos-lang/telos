@@ -1,0 +1,108 @@
+/// Execution phase in which a test event or timeout occurred.
+data TestPhase {
+  Setup,
+  Body,
+  Teardown,
+  Generate,
+  Shrink,
+  Verify,
+}
+
+impl TestPhase {
+  samePhase(_ other: TestPhase) -> Bool {
+    match self {
+      TestPhase::Setup => match other {
+        TestPhase::Setup => true
+        _ => false
+      }
+      TestPhase::Body => match other {
+        TestPhase::Body => true
+        _ => false
+      }
+      TestPhase::Teardown => match other {
+        TestPhase::Teardown => true
+        _ => false
+      }
+      TestPhase::Generate => match other {
+        TestPhase::Generate => true
+        _ => false
+      }
+      TestPhase::Shrink => match other {
+        TestPhase::Shrink => true
+        _ => false
+      }
+      TestPhase::Verify => match other {
+        TestPhase::Verify => true
+        _ => false
+      }
+    }
+  }
+
+  label -> String {
+    match self {
+      TestPhase::Setup => "setup"
+      TestPhase::Body => "body"
+      TestPhase::Teardown => "teardown"
+      TestPhase::Generate => "generate"
+      TestPhase::Shrink => "shrink"
+      TestPhase::Verify => "verify"
+    }
+  }
+}
+
+/// Platform-neutral crash classification.
+data CrashKind {
+  Panic,
+  Abort,
+  Signal(_ number: Int),
+  HostFailure,
+  Unknown,
+}
+
+impl CrashKind {
+  sameKind(_ other: CrashKind) -> Bool {
+    match self {
+      CrashKind::Panic => match other {
+        CrashKind::Panic => true
+        _ => false
+      }
+      CrashKind::Abort => match other {
+        CrashKind::Abort => true
+        _ => false
+      }
+      CrashKind::Signal(leftNumber) => match other {
+        CrashKind::Signal(rightNumber) => leftNumber == rightNumber
+        _ => false
+      }
+      CrashKind::HostFailure => match other {
+        CrashKind::HostFailure => true
+        _ => false
+      }
+      CrashKind::Unknown => match other {
+        CrashKind::Unknown => true
+        _ => false
+      }
+    }
+  }
+
+  label -> String {
+    match self {
+      CrashKind::Panic => "panic"
+      CrashKind::Abort => "abort"
+      CrashKind::Signal(number) => "signal(" + number.toString() + ")"
+      CrashKind::HostFailure => "host-failure"
+      CrashKind::Unknown => "unknown"
+    }
+  }
+}
+
+/// Qualified runtime error type name.
+data ErrorType(qualifiedName: String)
+
+impl ErrorType {
+  sameType(_ other: ErrorType) -> Bool {
+    not (qualifiedName != other.qualifiedName)
+  }
+}
+
+export TestPhase, CrashKind, ErrorType

@@ -1,9 +1,15 @@
-@!documentation("Explicit test registration for archon test binaries.")
+@!documentation("Explicit test registration and structured outcomes for archon test binaries.")
 
 expose .suite
 expose .harness
+expose .identity
+expose .phase
+expose .origin
 
 from .suite import Suite
 from .harness import Harness
+from .identity import TestLane, TestId, SourceIdentity
+from .phase import TestPhase, CrashKind, ErrorType
+from .origin import FailureOrigin
 
-export Suite, Harness
+export Suite, Harness, TestLane, TestId, SourceIdentity, TestPhase, CrashKind, ErrorType, FailureOrigin

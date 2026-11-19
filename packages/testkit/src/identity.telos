@@ -1,0 +1,56 @@
+/// Execution lane for a test identity.
+data TestLane {
+  Runtime,
+  Source,
+}
+
+impl TestLane {
+  sameLane(_ other: TestLane) -> Bool {
+    match self {
+      TestLane::Runtime => match other {
+        TestLane::Runtime => true
+        _ => false
+      }
+      TestLane::Source => match other {
+        TestLane::Source => true
+        _ => false
+      }
+    }
+  }
+}
+
+/// Interim structural identity for a test case or source fixture.
+data TestId(
+  lane: TestLane,
+  namespace: String,
+  path: List<String>,
+)
+
+impl TestId {
+  sameId(_ other: TestId) -> Bool {
+    if not lane.sameLane(other.lane) { return false }
+    if namespace != other.namespace { return false }
+    if path.size != other.path.size { return false }
+    let mut i = 0
+    while i < path.size {
+      if path[i] != other.path[i] { return false }
+      i = i + 1
+    }
+    true
+  }
+}
+
+/// Package-relative source site identity.
+data SourceIdentity(
+  package: String,
+  path: String,
+  site: String,
+)
+
+impl SourceIdentity {
+  sameIdentity(_ other: SourceIdentity) -> Bool {
+    not (self.package != other.package) and not (self.path != other.path) and not (self.site != other.site)
+  }
+}
+
+export TestLane, TestId, SourceIdentity

@@ -5,3 +5,11 @@ version = "0.1.0"
 
 [lib]
 root = "testkit"
+
+[tests]
+namespace = "testkit_tests"
+path = "tests/runtime/src"
+
+[[test]]
+name = "runtime"
+entry = "testkit_tests.main"

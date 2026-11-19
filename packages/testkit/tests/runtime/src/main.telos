@@ -1,0 +1,10 @@
+from testkit import Harness
+import testkit_tests.origin.assertion_equality_test as AssertionEqualityTest
+import testkit_tests.origin.raised_equality_test as RaisedEqualityTest
+import testkit_tests.origin.timeout_crash_test as TimeoutCrashTest
+
+let harness = Harness()
+harness.register(AssertionEqualityTest.suite)
+harness.register(RaisedEqualityTest.suite)
+harness.register(TimeoutCrashTest.suite)
+harness.run

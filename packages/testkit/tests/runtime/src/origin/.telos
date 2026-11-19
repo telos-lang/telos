@@ -1,0 +1,3 @@
+expose .assertion_equality_test
+expose .raised_equality_test
+expose .timeout_crash_test
