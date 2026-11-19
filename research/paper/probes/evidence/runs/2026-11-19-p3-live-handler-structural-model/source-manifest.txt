@@ -1,0 +1,17 @@
+source_revision: e158e651f0c7878fb5a45231fca969d5d79c67b4
+branch: next
+python: 3.13.5, stdlib unittest, sequential
+checkout_mode: exact GitHub blobs reconstructed in isolated sandbox; direct clone unavailable because sandbox DNS could not resolve github.com
+git_blob_verification: all four executed files MATCHED GitHub blob SHA-1
+
+sources (sha256, repository-relative):
+d6fa17c4c729e075aa682bffa674cf41bd6f1eb9d7c7f0b4b272d033c7d221a2  research/paper/probes/model/interception_live_handler.py
+c5dbef599a71b81931bbc17967f8eea5f3fdbb84f9acfd41417b83d837e118c9  research/paper/probes/model/test_interception_live_handler.py
+cf53c5091e0238cadd0a5deffb7931e497369bee6f0e436d77f46877956c9e63  research/paper/probes/model/interception_structural_surface.py
+2c09b993efeb9900e76f44cad2f29c24ac6af37b8a5f325fd0c468567644b055  research/paper/probes/model/test_interception_structural_surface.py
+
+git blob sha1:
+82df5b789d58bf2e7205cc1cdeb113ae3d924264  research/paper/probes/model/interception_live_handler.py
+9c507df6336f9729c9dba29dc18c4bf095802b04  research/paper/probes/model/test_interception_live_handler.py
+1713ef27e514e6fbb923ca77973fb4076825444d  research/paper/probes/model/interception_structural_surface.py
+82e412a19b6cbabb0dfaec5bcd36aa7b63a9c4fa  research/paper/probes/model/test_interception_structural_surface.py
