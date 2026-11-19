@@ -43,6 +43,7 @@ MODULES = (
     "research.paper.probes.evidence.test_typed_interception_templates",
     "research.paper.probes.evidence.test_typed_interception_future_manifests",
     "research.paper.probes.evidence.test_typed_interception_future_experiments",
+    "research.paper.probes.evidence.test_validate_typed_interception_experiment_result",
     "research.paper.probes.evidence.test_validate_typed_interception_subclaims",
 )
 
