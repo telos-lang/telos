@@ -25,10 +25,8 @@
 | TI-M107 | reuse a source guard unchanged after a nonidentity argument map without a guard-transport rule | `test_guarded_route_with_nonidentity_argument_map_is_rejected` |
 | TI-M108 | infer a new generic environment after mapping instead of retaining fixed `G` | `test_reinference_after_mapping_is_observable_and_forbidden`; `TypedInterceptionGenericFamilies.instantiate_uniform_map_arm_commutes` |
 | TI-M109 | let a transformed-stack child inherit the parent ExposedArm rather than the retained SourceArm | schema-3 stack-link rule; `transformed-stack.json`; existing `test_inner_mapping_cannot_be_a_proven_child_of_the_source_arm` |
-
 | TI-M110 | persist process-local overlay/object/world/frame identity in a proxy artifact recipe | `test_process_local_overlay_identity_is_rejected`; `test_nested_process_local_continuation_identity_is_rejected` |
 | TI-M111 | accept an ambiguous portable transform recipe with duplicate source rows | `test_duplicate_transform_source_is_rejected` |
-
 | TI-M112 | promote a conjunctive parent claim from one representative passing subset while another required child is BLOCKED/FAILED/INCONCLUSIVE | `validate_typed_interception_subclaims.py`; checked TI-P1 over-promotion mutant |
 | TI-M113 | let a scoped child such as nominal-`S` TI-P1d silently satisfy a broader structural-surface parent obligation | `validate_typed_interception_subclaims.py`; checked scope-narrowing mutant |
 | TI-M114 | let the cross-paper claim ledger advertise a stronger production state than the canonical child ledger | `validate_claim_ledger_alignment`; checked cross-ledger over-promotion mutant |
