@@ -11,6 +11,10 @@
 | TI-M93 | let `Transformation.lowered` change labels, position, rest topology, assigned lane, or source slot typing | `TypedInterceptionLowerArguments.lower_pack_*` theorem family |
 | TI-M94 | let explicit `forward(to:)` spend the hidden-target creator grant | `TypedInterceptionForwardAuthority.explicit_forward_does_not_use_hidden_creator_grant` |
 | TI-M95 | collapse checked Site, proven Call, declared Arm, selected Arm, and mapped provenance into one undifferentiated evidence role | `TypedInterceptionEvidenceRoles` negative role-separation lemmas |
-| TI-M96 | instantiate a mapped generic arm differently depending on whether mapping or grounding happens first | `TypedInterceptionGenericFamilies.instantiate_uniform_map_arm_commutes` |\n| TI-M97 | alias two exact selectors that share one symbolic rest declaration in the dispatch cache | `test_one_symbolic_stub_yields_distinct_exact_call_identities`; `test_rest_invocation_records_exact_selector_and_fixed_generic` |
+| TI-M96 | instantiate a mapped generic arm differently depending on whether mapping or grounding happens first | `TypedInterceptionGenericFamilies.instantiate_uniform_map_arm_commutes` |
+| TI-M97 | alias two exact selectors that share one symbolic rest declaration in the dispatch cache | `test_one_symbolic_stub_yields_distinct_exact_call_identities`; `test_rest_invocation_records_exact_selector_and_fixed_generic` |
+| TI-M98 | make transformed selection depend on source declaration order | `test_declaration_order_does_not_change_selected_source_identity` over generated shuffled route families |
+| TI-M99 | allow canonical evidence templates to regress to schema 2 or reintroduce pre-ratification fields | `test_typed_interception_templates`; `typed_interception_paper_consistency_audit` |
+| TI-M100 | author a production expectation that violates Site/ExposedArm/SourceArm transformation correspondence before any trace is collected | `validate_typed_interception_manifest.py`; `test_typed_interception_future_manifests` |
 
 The Python controls are executable against the independent paper model/oracle. The Coq additions are intended for `gate-p3.sh`; their claims remain **AUTHORED_NOT_RUN / UNCHECKED** until the Coq gate is actually executed and its assumption audit passes.
