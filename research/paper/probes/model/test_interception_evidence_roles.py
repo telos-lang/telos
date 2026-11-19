@@ -5,6 +5,7 @@ import unittest
 from .interception_evidence_roles import (
     EvidenceRole,
     facts,
+    role_facts_are_coherent,
     role_model_is_coherent,
     unsafe_collapsed_facts,
 )
@@ -59,10 +60,7 @@ class EvidenceRoleSeparationTests(unittest.TestCase):
         mutant = unsafe_collapsed_facts(EvidenceRole.CHECKED_SITE)
         self.assertTrue(mutant.call)
         self.assertTrue(mutant.arm_of)
-        self.assertFalse(
-            mutant.call and mutant.arm_of
-            and role_model_is_coherent() is False
-        )
+        self.assertFalse(role_facts_are_coherent(mutant))
         self.assertTrue(role_model_is_coherent())
 
 
