@@ -949,9 +949,14 @@ class Doubler {
   calls -> Int { _calls }
 }
 
-impl<S> TransformSend<S, S::Surface::MapResults<Dual>> for Doubler {
-  transformSend<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Rekey<Arm, S::Surface::MapResults<Dual>>::Result
-    where Site |= CallSite<S>, Arm |= Intercepted<S>, Rekey<Arm, S::Surface::MapResults<Dual>> |= Call<S::Surface::MapResults<Dual>>
+// Builder-specific on purpose: the generic `impl<S> TransformSend<S::Surface, ...>`
+// form does not conform at `Proxy.transforming<Builder, ...>` (the checker does
+// not invert `S::Surface` to find `S = Builder`). Keep the trait's
+// `Rekey<Arm, T> |= Call<T>` bound; without it `Rekey<Arm, T>::Result` is unresolved.
+impl TransformSend<Builder::Surface, Builder::Surface::MapResults<Dual>> for Doubler {
+  transformSend<Site, Arm>(around inv: Invocation<Builder::Surface, Site, Arm>) -> Rekey<Arm, Builder::Surface::MapResults<Dual>>::Result
+    where Site |= CallSite<Builder::Surface>, Arm |= Intercepted<Builder::Surface>,
+          Rekey<Arm, Builder::Surface::MapResults<Dual>> |= Call<Builder::Surface::MapResults<Dual>>
   {
     self.note()
     let result = inv.proceed()
