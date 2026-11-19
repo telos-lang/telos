@@ -61,3 +61,15 @@ def can_forward(
     grants: tuple[TargetGrant, ...],
 ) -> bool:
     return bool(forward_authority(explicit_target, grants))
+
+
+
+def unsafe_forward_authority_using_any_target_grant(
+    explicit_target: str,
+    grants: tuple[TargetGrant, ...],
+) -> tuple[TargetGrant, ...]:
+    """DELIBERATELY UNSAFE mutant: target equality alone grants forwarding."""
+
+    return tuple(
+        grant for grant in grants if grant.target == explicit_target
+    )
