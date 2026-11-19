@@ -34,7 +34,6 @@
 | TI-M115 | freeze the handler implementation/body at proxy creation instead of resolving the retained semantic requirement in the current world | `test_existing_proxy_observes_current_world_override`; `test_frozen_body_mutant_stays_on_creation_time_handler` |
 | TI-M116 | recover handler delivery authority by selector-text lookup rather than semantic requirement identity | `test_requirement_identity_distinguishes_same_selector_text` |
 | TI-M117 | perform initial interception selection in the hidden target route set, allowing target-only extras to become the intercepted Arm | `test_hidden_target_more_specific_extra_is_not_initial_interception_arm`; `test_hidden_target_extra_selector_outside_surface_cannot_create_initial_route` |
-
 | TI-M118 | label a multi-phase production experiment `PASS` while omitting a required planned observation | `test_pass_missing_required_observation_is_rejected` |
 | TI-M119 | label a multi-phase production experiment `PASS` even though a preregistered forbidden observation occurred | `test_pass_observed_forbidden_event_is_rejected` |
 | TI-M120 | detach an acquired result from the exact preregistered plan by changing plan bytes after acquisition | `test_plan_digest_mismatch_is_rejected` |
