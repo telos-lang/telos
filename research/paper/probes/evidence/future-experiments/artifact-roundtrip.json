@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "template_only": false,
+  "paper": "typed-interception",
+  "scenario_kind": "artifact_roundtrip",
+  "claim_ids": ["TI-P1", "TI-P2", "TI-P11"],
+  "repository_revision": "",
+  "preconditions": [
+    "proxy creation is represented by portable semantic recipes",
+    "artifact loader reconstructs semantic proxy evidence without process-local identities"
+  ],
+  "steps": [
+    "compile_proxy_creation",
+    "serialize_artifact",
+    "load_artifact",
+    "invoke_loaded_proxy"
+  ],
+  "required_observations": [
+    "proxy_creation_is_portable",
+    "loaded_proxy_preserves_surface_and_handler_requirement",
+    "loaded_proxy_invocation_matches_source_execution"
+  ],
+  "forbidden_observations": [
+    "artifact_rejects_proxy_creation_as_unportable",
+    "loaded_proxy_uses_process_local_overlay_identity"
+  ],
+  "review": {
+    "source": "artifact portability correspondence requirement",
+    "reviewer": "",
+    "notes": "Round-trip equality concerns semantic recipe identity, not process-local object identity."
+  }
+}
