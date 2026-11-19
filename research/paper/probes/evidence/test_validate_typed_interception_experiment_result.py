@@ -20,7 +20,7 @@ PLAN_PATH = (
 
 def valid_run_record(revision: str) -> dict:
     return {
-        "template_only": false,
+        "template_only": False,
         "status": "PASS",
         "probe_id": "typed-interception-live-handler",
         "evidence_layer": "production",
@@ -34,8 +34,8 @@ def valid_run_record(revision: str) -> dict:
         "exit_status": 0,
         "selected_test_names": ["live_handler_override"],
         "selected_test_count": 1,
-        "seed": null,
-        "finite_bounds": null,
+        "seed": None,
+        "finite_bounds": None,
         "negative_controls": ["frozen-handler-body"],
         "raw_artifacts": ["trace.json"],
         "scope_limitations": [],
@@ -46,7 +46,7 @@ def valid_run_record(revision: str) -> dict:
 def valid_result(plan: dict, plan_digest: str, run_digest: str) -> dict:
     return {
         "schema_version": 1,
-        "template_only": false,
+        "template_only": False,
         "paper": "typed-interception",
         "scenario_kind": plan["scenario_kind"],
         "claim_ids": plan["claim_ids"],
@@ -68,7 +68,7 @@ def valid_result(plan: dict, plan_digest: str, run_digest: str) -> dict:
         "required_observations": [
             {
                 "observation": observation,
-                "observed": true,
+                "observed": True,
                 "evidence": [f"trace:{observation}"],
                 "notes": ""
             }
@@ -77,7 +77,7 @@ def valid_result(plan: dict, plan_digest: str, run_digest: str) -> dict:
         "forbidden_observations": [
             {
                 "observation": observation,
-                "observed": false,
+                "observed": False,
                 "evidence": [f"trace:no-{observation}"],
                 "notes": ""
             }
@@ -138,7 +138,7 @@ class ExperimentResultValidatorTests(unittest.TestCase):
 
     def test_pass_observed_forbidden_event_is_rejected(self):
         mutant = copy.deepcopy(self.result)
-        mutant["forbidden_observations"][0]["observed"] = true
+        mutant["forbidden_observations"][0]["observed"] = True
         with self.assertRaisesRegex(
             ResultError,
             "PASS observed forbidden",
@@ -199,7 +199,7 @@ class ExperimentResultValidatorTests(unittest.TestCase):
         ):
             self.validate(mutant)
 
-        mutant["required_observations"][0]["observed"] = false
+        mutant["required_observations"][0]["observed"] = False
         self.validate(mutant)
 
     def test_inconclusive_cannot_encode_complete_pass_set(self):
@@ -214,7 +214,7 @@ class ExperimentResultValidatorTests(unittest.TestCase):
 
     def test_template_result_is_rejected(self):
         mutant = copy.deepcopy(self.result)
-        mutant["template_only"] = true
+        mutant["template_only"] = True
         with self.assertRaisesRegex(
             ResultError,
             "template_only",
