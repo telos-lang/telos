@@ -9,7 +9,7 @@ This command intentionally does *not* run:
   * GitHub Actions.
 
 It is a small authoring loop for the ratified extension controls added after
-the 2026-11-19 production re-audit.  Passing it is CHECKED_MODEL / audit-unit
+the 2026-11-19 production re-audit. Passing it is CHECKED_MODEL / audit-unit
 evidence only; it must not promote CHECKED_PROOF or CHECKED_IMPLEMENTATION.
 """
 
@@ -21,10 +21,14 @@ import unittest
 
 
 MODULES = (
-    "research.paper.probes.model.test_interception_transform_extensions",\n    "research.paper.probes.model.test_interception_rest_cache_extensions",
+    "research.paper.probes.model.test_interception_transform_extensions",
+    "research.paper.probes.model.test_interception_rest_cache_extensions",
+    "research.paper.probes.model.test_interception_generated_differential",
     "research.paper.probes.runtime.test_interception_trace_transform_extensions",
     "research.paper.probes.analysis.test_interception_ratified_surface_audit",
     "research.paper.probes.analysis.test_interception_artifact_portability_audit",
+    "research.paper.probes.evidence.test_validate_typed_interception_manifest",
+    "research.paper.probes.evidence.test_typed_interception_future_manifests",
 )
 
 
