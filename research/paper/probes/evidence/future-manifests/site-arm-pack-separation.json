@@ -1,0 +1,50 @@
+{
+  "schema_version": 3,
+  "template_only": false,
+  "paper": "typed-interception",
+  "type_universe": ["Builder", "Node", "Expr", "Result", "ExprId"],
+  "subtype_pairs": [["Expr", "Node"], ["ExprId", "Result"]],
+  "calls": {
+    "site-arm-pack": {
+      "site": {
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Node"],
+        "result": "Result"
+      },
+      "site_mode": "proven",
+      "exposed_arm": {
+        "arm_id": "add-expr",
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Expr"],
+        "result": "ExprId"
+      },
+      "source_arm": {
+        "arm_id": "add-expr",
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Expr"],
+        "result": "ExprId"
+      },
+      "transform": null,
+      "exact_call": {
+        "receiver": "Builder",
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Expr"]
+      },
+      "parent_invocation_id": null,
+      "parent_proceed_id": null,
+      "target_final": false,
+      "expected_proceed_count": 0,
+      "caller_result_bounds": ["Result"],
+      "caller_representation_claim": "safe"
+    }
+  },
+  "review": {
+    "source": "ratified Site/Arm correspondence requirement",
+    "reviewer": "",
+    "notes": "Expectation only; no production status implied."
+  }
+}
