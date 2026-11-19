@@ -559,7 +559,7 @@ impl VM {
             Some(boundary) => Some(boundary),
             None => self.prepare_checked_return_boundary(selector, send_site.as_ref())?,
         };
-        let site_contract = send_site.as_ref().and_then(|site| site.checked_contract()).cloned();
+        let external_site_contract = send_site.as_ref().and_then(|site| site.checked_contract()).cloned();
         let spec = self
             .heap
             .method(method)
@@ -584,13 +584,13 @@ impl VM {
             // target entry reaches the interceptor like any other.
             ProxyStubDelivery::Intercept { interceptor_slot, handler, transform } => {
                 let interceptor = slot(*interceptor_slot)?;
-                // An ordinary proxy's caller contract is also the source Site
-                // contract. A transforming proxy's caller called the mapped
-                // surface: its contract is the external return boundary only,
-                // and the source Site is the exact selected-arm site.
-                let (source_site_contract, external_contract) = match transform {
-                    Some(_) => (None, site_contract),
-                    None => (site_contract, None),
+                // An ordinary proxy retains the initiating send site directly.
+                // A transforming proxy's caller called the mapped surface: its
+                // checked contract is the external return boundary only, and the
+                // source Site is proven against the source surface.
+                let (source_site, external_contract) = match transform {
+                    Some(_) => (Some(crate::chunk::ExecutableSendSite::Proven), external_site_contract),
+                    None => (send_site, None),
                 };
                 self.deliver_interception(
                     interceptor,
@@ -601,7 +601,7 @@ impl VM {
                         arguments,
                         type_arguments: None,
                         surface: spec.source_surface,
-                        source_site_contract,
+                        source_site,
                         external_contract,
                         caller_environment,
                         transform: transform.clone(),

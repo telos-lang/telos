@@ -76,12 +76,11 @@ rather than copied into a second fixture ontology.
 
 The certification lane intentionally selects dispatch-relevant authority regressions from `semantic::capabilities::authority` rather than treating that entire historical module as a typed-dispatch gate; unrelated legacy evidence/inheritance failures remain ordinary branch debt.
 
-The current Universe implementation still declares interception in terms of
-`Site |= Call<S>`, while the accepted NEXT specification has split proven
-`Call<S>` from checked `CallSite<S>`. Therefore the existing interception
-tests certify the implemented proven-site path only. They do **not** satisfy
-`ARCH-VERIFY-INTERCEPT-CHECKED`; that row remains open until the implementation
-migrates to the accepted Site/Arm model.
+Universe declares interception in terms of `Site |= CallSite<S>` and
+`Arm |= Intercepted<S>` (`Call<S> |= CallSite<S>`, `Intercepted<S> |= ArmOf<S> |= CallSite<S>`).
+A checked site key satisfies `CallSite<S>` only, never `Call<S>`; a proven site
+key satisfies both. `ARCH-VERIFY-INTERCEPT-CHECKED` is exercised by
+`language::typed_interception::checked_site_defers_the_result_check_to_the_outer_boundary`.
 
 ## Existing world lifetime and cache coverage
 

@@ -11,7 +11,7 @@ use telos_core::vm::interception::InterceptionRequest;
 
 const INVOCATION_SOURCE: &str = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -41,7 +41,7 @@ class Handler {
 
 impl<S> Intercept<S> for Handler {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     let arguments: Any = inv.arguments
     let wrong: Any = false
@@ -160,7 +160,7 @@ fn assert_source_free_route_selection(vm: &mut telos_core::vm::VM, module: telos
 fn proxy_stacking_runs_outer_then_inner_then_unwinds_inner_then_outer() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 protocol Compute {
   compute(_ value: Int) -> Int; ...
@@ -189,7 +189,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.enter()
     let result = inv.proceed()
@@ -227,7 +227,7 @@ let order = trace.value
 fn proxy_of_delivers_calls_to_the_interceptor() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -241,7 +241,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.note()
     inv.proceed()
@@ -316,7 +316,7 @@ let narrow = A1()
             arguments: vec![argument],
             type_arguments: Some(Vec::new()),
             surface,
-            source_site_contract: None,
+            source_site: None,
             external_contract: None,
             caller_environment: RuntimeTypeEnvironmentId::EMPTY,
             transform: None,
@@ -411,7 +411,7 @@ let alternate = Vault()
             arguments: Vec::new(),
             type_arguments: Some(Vec::new()),
             surface,
-            source_site_contract: None,
+            source_site: None,
             external_contract: None,
             caller_environment: RuntimeTypeEnvironmentId::EMPTY,
             transform: None,
@@ -479,7 +479,7 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         arguments: vec![Value::int(7), Value::bool(false)],
         type_arguments: Some(Vec::new()),
         surface,
-        source_site_contract: Some(contract),
+        source_site: Some(telos_core::chunk::ExecutableSendSite::Checked { caller_contract: contract }),
         external_contract: None,
         caller_environment: RuntimeTypeEnvironmentId::EMPTY,
         transform: None,
@@ -663,7 +663,7 @@ fn capability_attenuate_rejects_dynamic_target() {
         let source = format!(
             r#"
 from universe.proxy import Capability, Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 protocol Reader {{
   read() -> Int
@@ -677,7 +677,7 @@ class Gate {{
 }}
 impl<S> Intercept<S> for Gate {{
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {{
     inv.proceed()
   }}
@@ -773,7 +773,7 @@ fn run_project_ints(name: &str, source: &str, bindings: &[&str]) -> Vec<Option<i
 fn proxy_of_mediates_final_target_entries() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -788,7 +788,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.note()
     inv.proceed()
@@ -808,7 +808,7 @@ let calls = gate.calls
 fn proxy_of_shape_follows_static_surface() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 protocol Reader {
   read() -> Int; ...
@@ -827,7 +827,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.note()
     inv.proceed()
@@ -860,7 +860,7 @@ let missed = if wrote { 1 } else { 0 }
 fn proxy_of_keeps_reserved_root_selectors_local() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -875,7 +875,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.note()
     inv.proceed()
@@ -895,7 +895,7 @@ let calls = gate.calls
 /// handler whose result expression is substituted per test.
 const DUAL_BUILDER_PRELUDE: &str = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercepted, Invocation, Rekey, TransformSend
+from universe.callable.dispatch import Call, CallSite, Intercepted, Invocation, Rekey, TransformSend
 
 base class Node {}
 class Expr is Node {}
@@ -943,7 +943,7 @@ class Doubler {
 
 impl<S> TransformSend<S, S::Surface::MapResults<Dual>> for Doubler {
   transformSend<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Rekey<Arm, S::Surface::MapResults<Dual>>::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>, Rekey<Arm, S::Surface::MapResults<Dual>> |= Call<S::Surface::MapResults<Dual>>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>, Rekey<Arm, S::Surface::MapResults<Dual>> |= Call<S::Surface::MapResults<Dual>>
   {
     self.note()
     let result = inv.proceed()
@@ -1058,11 +1058,14 @@ fn scratch_probe_driver() {
 /// admitted when the delivered value fits, and rejected only after the
 /// handler ran when it does not.
 #[test]
-#[ignore = "INT-CHECKED-SITE-RESULT gap: a Dynamic send reaches the proxy stub without its caller contract, so the VM classifies it Proven and never runs the boundary check (trace: site_mode proven, check none)"]
 fn checked_site_defers_the_result_check_to_the_outer_boundary() {
+    // The rejection is a structured `TypeError`, which is data rather than an
+    // `Error` subclass, so it is observed with `on(TypeError)` instead of
+    // `attempt()`.
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+from universe.diagnostic.type_error import TypeError
 
 class Target {
   init Self() {}
@@ -1076,7 +1079,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.note()
     inv.proceed()
@@ -1089,15 +1092,23 @@ let proxy = Proxy(of: Target(), via: gate)
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let leaked = Opaque.pass(proxy)
 let narrow: Int = leaked.pick(true)
-let rejected = (|| { let bad: Int = leaked.pick(false); bad }).attempt().isErr
+let error = (|| { let bad: Int = leaked.pick(false); bad }).on(TypeError) |e| { e }
 let calls = gate.calls
-let refused = if rejected { 1 } else { 0 }
 "#;
+    let (_scratch, program) = compile_capability_project("checkedsite", source);
+    let program = program.expect("project compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("project executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&vm, module, "narrow").as_int(), Some(1), "a fitting delivered value is admitted");
     assert_eq!(
-        run_project_ints("checkedsite", source, &["narrow", "refused", "calls"]),
-        vec![Some(1), Some(1), Some(2)],
-        "a checked site must reach the handler and reject only a final value outside the caller result"
+        module_binding(&vm, module, "calls").as_int(),
+        Some(2),
+        "a checked site must reach the handler before the outer boundary rejects"
     );
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "pick(_)", "Int", "String");
 }
 
 /// PROXY-ONE-SURFACE and INT-PROVEN-SITE-RESULT: a statically bound send on a
@@ -1108,7 +1119,7 @@ let refused = if rejected { 1 } else { 0 }
 fn proven_site_selects_the_source_arm_in_the_surface_route() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 base class Shape {
   init Self() {}
@@ -1126,7 +1137,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     let text: Any = "text"
     let armWide = text is Arm::Result
@@ -1160,7 +1171,7 @@ let wide = gate.wide
 fn escaped_continuation_runs_fresh_target_sends_after_the_handler_returned() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 class Target {
   mut _hits: Int
@@ -1186,7 +1197,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.keep(inv.continuation, inv.arguments)
     inv.proceed()
@@ -1227,7 +1238,7 @@ let hits = target.hits
 fn nested_proxy_interception_records_the_outer_proceed_token_as_parent() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 protocol Twice {
   twice(_ n: Int) -> Int; ...
@@ -1241,7 +1252,7 @@ class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     inv.proceed()
   }
@@ -1290,7 +1301,7 @@ let value = outer.twice(5)
 fn subclass_intercept_override_is_observed_live() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -1310,7 +1321,7 @@ base class Gate {
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.noteBase()
     inv.proceed()
@@ -1321,7 +1332,7 @@ class Loud is Gate {
 }
 impl<S> Intercept<S> for Loud {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     self.noteLoud()
     inv.proceed()
@@ -1347,14 +1358,15 @@ let loud = gate.loud
 
 const TRACE_PRELUDE: &str = r#"
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+from universe.diagnostic.type_error import TypeError
 
 class Gate {
   init Self() {}
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     inv.proceed()
   }
@@ -1414,7 +1426,7 @@ class Target {
 }
 class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let leaked = Opaque.pass(Proxy(of: Target(), via: Gate()))
-let rejected = (|| { let bad: Int = leaked.pick(false); bad }).attempt().isErr
+let rejected = (|| { let bad: Int = leaked.pick(false); bad }).on(TypeError) |e| { e }
 "#,
     ),
 ];

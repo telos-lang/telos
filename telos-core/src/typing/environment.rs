@@ -197,7 +197,7 @@ pub(crate) fn ground_result_rekey_witness(
     else {
         return None;
     };
-    if !source_key.intercepted || source_key.surface != source_surface {
+    if source_key.kind != crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm || source_key.surface != source_surface {
         return None;
     }
 
@@ -253,7 +253,7 @@ pub(crate) fn is_dispatch_declaration(declaration: &telos_type_meta::StableDecla
 }
 
 /// Reduces `subject::requirement` when `subject` is a runtime call key and the
-/// requirement belongs to `Call<S>` (or its refinement `Intercepted<S>`).
+/// requirement belongs to `CallSite<S>` (or its refinements `Call<S>`, `ArmOf<S>`, `Intercepted<S>`).
 pub(crate) fn call_key_projection(
     context: &crate::typing::context::TypingContextData,
     subject: RuntimeTypeRef,
@@ -265,7 +265,11 @@ pub(crate) fn call_key_projection(
     let Some(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(key)) = context.overlay.type_node(id) else {
         return CallKeyProjection::NotCallKey;
     };
-    if !is_dispatch_declaration(&requirement.owner, "Call") {
+    if !(is_dispatch_declaration(&requirement.owner, "CallSite")
+        || is_dispatch_declaration(&requirement.owner, "Call")
+        || is_dispatch_declaration(&requirement.owner, "ArmOf")
+        || is_dispatch_declaration(&requirement.owner, "Intercepted"))
+    {
         return CallKeyProjection::NotCallKey;
     }
     match (requirement.index, &key.pack) {
@@ -1525,7 +1529,7 @@ mod tests {
         assert_eq!(target.selector, source_key.selector);
         assert_eq!(target.generics, source_key.generics);
         assert_eq!(target.pack, source_key.pack);
-        assert!(!target.intercepted);
+        assert_eq!(target.kind, crate::typing::overlay::RuntimeCallEvidenceKind::ProvenCall);
 
         assert!(
             ground_result_rekey_witness(
@@ -1776,7 +1780,7 @@ mod tests {
             generics: Box::new([]),
             pack,
             result,
-            intercepted: true,
+            kind: crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm,
         })));
         (key, result)
     }
@@ -1790,11 +1794,15 @@ mod tests {
         let (site, result) = call_key(&mut context, crate::typing::overlay::RuntimeCallKeyPack::Caller(caller_pack));
         let dispatch = ["callable", "dispatch"];
         assert!(matches!(
+            call_key_projection(&context, site, &call_requirement("CallSite", &dispatch, CALL_REQUIREMENT_RESULT)),
+            CallKeyProjection::Reduced(reduced) if reduced == result
+        ));
+        assert!(matches!(
             call_key_projection(&context, site, &call_requirement("Call", &dispatch, CALL_REQUIREMENT_RESULT)),
             CallKeyProjection::Reduced(reduced) if reduced == result
         ));
         assert!(matches!(
-            call_key_projection(&context, site, &call_requirement("Call", &dispatch, CALL_REQUIREMENT_ARGUMENTS)),
+            call_key_projection(&context, site, &call_requirement("CallSite", &dispatch, CALL_REQUIREMENT_ARGUMENTS)),
             CallKeyProjection::Reduced(reduced) if reduced == caller_pack
         ));
         assert!(matches!(

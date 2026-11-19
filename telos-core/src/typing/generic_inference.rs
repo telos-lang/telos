@@ -167,10 +167,9 @@ impl<'a> RuntimeGenericAlgebra<'a> {
         trait_application: &telos_type_meta::generic::StableTraitApplicationRef,
         arguments: &[RuntimeTypeRef],
     ) -> Option<bool> {
-        let intercepted = crate::typing::environment::is_dispatch_declaration(&trait_application.declaration, "Intercepted");
-        if !intercepted && !crate::typing::environment::is_dispatch_declaration(&trait_application.declaration, "Call") {
-            return None;
-        }
+        use crate::typing::environment::is_dispatch_declaration;
+        use crate::typing::overlay::RuntimeCallEvidenceKind;
+
         let RuntimeTypeRef::Overlay(id) = subject else {
             return None;
         };
@@ -179,11 +178,25 @@ impl<'a> RuntimeGenericAlgebra<'a> {
             // undecided rather than claimed false.
             return None;
         };
+        let kind_matches = if is_dispatch_declaration(&trait_application.declaration, "CallSite") {
+            true
+        } else if is_dispatch_declaration(&trait_application.declaration, "Call") {
+            key.kind == RuntimeCallEvidenceKind::ProvenCall
+        } else if is_dispatch_declaration(&trait_application.declaration, "ArmOf") {
+            matches!(
+                key.kind,
+                RuntimeCallEvidenceKind::DeclaredArm | RuntimeCallEvidenceKind::InterceptedArm
+            )
+        } else if is_dispatch_declaration(&trait_application.declaration, "Intercepted") {
+            key.kind == RuntimeCallEvidenceKind::InterceptedArm
+        } else {
+            return None;
+        };
         let [surface] = trait_application.arguments.as_ref() else {
             return None;
         };
         let surface = self.substitute(RuntimeTypeRef::Base { pool, node: *surface }, arguments)?;
-        if intercepted && !key.intercepted {
+        if !kind_matches {
             return Some(false);
         }
         Some(self.same_type(key.surface, surface))

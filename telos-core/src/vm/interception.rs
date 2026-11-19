@@ -38,15 +38,17 @@ pub struct InterceptionRequest {
     /// Exposed surface `S`: the target must satisfy it, it indexes both call
     /// keys, and every `forward(to:)` target is checked against it.
     pub surface: RuntimeTypeRef,
-    /// Checked-site caller contract: the initiating `Message<TSel, A, R>` of a
-    /// send the checker could not bind statically. Its presence makes the
-    /// site a checked boundary: the final value is checked against `R` after
-    /// the handler returns, and no `Arm::Result <: R` fact is assumed.
+    /// Executable boundary of the initiating call site against `S`.
     ///
-    /// `None` at a proven site (a statically bound send, or a caller with no
-    /// contract): the Site is then the declared contract of `S`'s route under
-    /// the fixed `G`, which every selected arm refines.
-    pub source_site_contract: Option<Arc<DataConstructionLoweringSpec>>,
+    /// `Some(ExecutableSendSite::Checked { caller_contract })` marks a checked
+    /// boundary site (for example, a `Dynamic` send whose static contract comes
+    /// from caller expectation `R`): the site satisfies `CallSite<S>` (never
+    /// `Call<S>`), the outer boundary checks the final value against `Site::Result`,
+    /// and no `Arm::Result <: R` fact is assumed.
+    ///
+    /// `Some(ExecutableSendSite::Proven)` marks a statically bound site against
+    /// `S`'s route (`Call<S>`).
+    pub source_site: Option<crate::chunk::ExecutableSendSite>,
     /// External mapped caller contract of a transforming proxy: the
     /// `Message<TSel, A, R>` the caller used against the generated surface.
     /// Only the returned value is checked against its `R`; it never shapes
@@ -350,10 +352,8 @@ impl VM {
     /// and proves `Arm::Result <: Site::Result` (INT-SITE-ARM). The source
     /// language has no constructor for this capability.
     pub fn capture_intercepted_call(&mut self, request: InterceptionRequest) -> PhResult<Value> {
-        if request
-            .source_site_contract
-            .as_ref()
-            .is_some_and(|contract| contract.constructor.owner != telos_semantic::caller_contract::message_declaration())
+        if let Some(crate::chunk::ExecutableSendSite::Checked { caller_contract }) = request.source_site.as_ref()
+            && caller_contract.constructor.owner != telos_semantic::caller_contract::message_declaration()
         {
             return Err(RuntimeError::Internal("interception requires a caller Message contract".into()).into());
         }
@@ -394,16 +394,16 @@ impl VM {
                 .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
                 .collect::<Box<[_]>>();
             let arm_pack = self.selector_pack_type(request.selector, &lanes);
-            let (site_pack, site_result, contract, site_mode) = match request.source_site_contract.as_ref() {
-                Some(site_contract) => {
-                    // A caller contract exists only for a send the checker
-                    // could not bind statically: a checked boundary site.
+            let (site_pack, site_result, contract, site_mode) = match request.source_site.as_ref() {
+                Some(crate::chunk::ExecutableSendSite::Checked { caller_contract }) => {
+                    // A Checked send site was not statically proven against S:
+                    // it exposes `CallSite<S>` (never `Call<S>`).
                     // INT-CHECKED-SITE-RESULT: no `Arm::Result <: Site::Result`
                     // fact is required or fabricated here; the outer boundary
                     // checks the final value against `Site::Result`.
                     // Close the caller's Message<TSel, A, R> under the initiating
                     // environment before the capability can outlive that activation.
-                    let exact_type = self.data_spec_exact_type(site_contract, request.caller_environment)?;
+                    let exact_type = self.data_spec_exact_type(caller_contract, request.caller_environment)?;
                     let site_arguments = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, exact_type)
                         .ok_or_else(|| RuntimeError::Internal("interception caller contract is not an applied Message".into()))?;
                     let [_site_selector, site_pack, site_result] = site_arguments.as_slice() else {
@@ -411,17 +411,17 @@ impl VM {
                     };
                     // The transport contract currently carries the broad Selector type;
                     // exact selector identity remains in request.selector and the call keys.
-                    let mut contract = (**site_contract).clone();
+                    let mut contract = (**caller_contract).clone();
                     contract.exact_type = None;
                     contract.type_recipe = RuntimeTypeRecipe::Closed(exact_type);
                     (*site_pack, *site_result, Some(Arc::new(contract)), InterceptionSiteMode::Checked)
                 }
-                // A statically bound send carries no caller contract: the
-                // checker proved it against `S`'s entry. The Site is that
-                // route's declared contract under the fixed `G`, so
+                // A statically bound send carries Proven evidence: the checker
+                // proved it against `S`'s entry. The Site is that route's
+                // declared contract under the fixed `G`, so
                 // `Arm::Result <: Site::Result` is a route fact, never a copy
                 // of the selected arm (INT-PROVEN-SITE-RESULT).
-                None => {
+                Some(crate::chunk::ExecutableSendSite::Proven) | None => {
                     let (site_pack, site_result) = self.surface_route_site(request.selector, &resolved, &lanes)?;
                     (site_pack, site_result, None, InterceptionSiteMode::Proven)
                 }
@@ -431,8 +431,26 @@ impl VM {
             {
                 return Err(RuntimeError::Internal("selected interception arm does not refine its surface route result".into()).into());
             }
-            let site_key = self.call_key_type(request.surface, request.selector, &resolved.generics, crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack), site_result, false);
-            let arm_key = self.call_key_type(request.surface, request.selector, &resolved.generics, crate::typing::overlay::RuntimeCallKeyPack::Caller(arm_pack), result_type, true);
+            let site_kind = match site_mode {
+                InterceptionSiteMode::Proven => crate::typing::overlay::RuntimeCallEvidenceKind::ProvenCall,
+                InterceptionSiteMode::Checked => crate::typing::overlay::RuntimeCallEvidenceKind::CheckedSite,
+            };
+            let site_key = self.call_key_type(
+                request.surface,
+                request.selector,
+                &resolved.generics,
+                crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack),
+                site_result,
+                site_kind,
+            );
+            let arm_key = self.call_key_type(
+                request.surface,
+                request.selector,
+                &resolved.generics,
+                crate::typing::overlay::RuntimeCallKeyPack::Caller(arm_pack),
+                result_type,
+                crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm,
+            );
             let call = InterceptionCall {
                 target: request.target,
                 selector: request.selector,
@@ -594,10 +612,10 @@ impl VM {
         generics: &[RuntimeTypeRef],
         pack: crate::typing::overlay::RuntimeCallKeyPack,
         result: RuntimeTypeRef,
-        intercepted: bool,
+        kind: crate::typing::overlay::RuntimeCallEvidenceKind,
     ) -> RuntimeTypeRef {
         self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(Box::new(
-            crate::typing::overlay::RuntimeCallKey { surface, selector, generics: generics.into(), pack, result, intercepted },
+            crate::typing::overlay::RuntimeCallKey { surface, selector, generics: generics.into(), pack, result, kind },
         )))
     }
 

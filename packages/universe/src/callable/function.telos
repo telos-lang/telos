@@ -2,7 +2,7 @@
 //!
 //! [`Function`] is the root class for first-class callable values.
 
-from universe.callable.dispatch import Call
+from universe.callable.dispatch import ArmOf
 
 /// Root abstract class for callable values in Telos.
 ///
@@ -42,7 +42,7 @@ export primitive abstract base class Function is Object {
 
 /// VM-constructed continuation for one selected call arm. Captures remain
 /// opaque; each invocation starts a fresh live target send.
-export primitive class Proceed<S, Arm |= Call<S>> is Function {
+export primitive class Proceed<S, Arm |= ArmOf<S>> is Function {
   /// Invokes the selected call arm with the provided arguments.
   native call(with arguments: Arm::Arguments) -> Arm::Result
 }

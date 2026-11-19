@@ -52,6 +52,19 @@ pub enum RuntimeCallKeyPack {
     Lanes(Box<[RuntimeTypeRef]>),
 }
 
+/// Distinct capability role carried by a runtime `RuntimeCallKey`.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum RuntimeCallEvidenceKind {
+    /// Statically proven site (`Call<S> |= CallSite<S>`).
+    ProvenCall,
+    /// Checked boundary site (`CallSite<S>` only; never satisfies `Call<S>`).
+    CheckedSite,
+    /// Instantiated declared arm evidence (`ArmOf<S> |= CallSite<S>`).
+    DeclaredArm,
+    /// Selected arm evidence delivered to handler (`Intercepted<S> |= ArmOf<S> |= CallSite<S>`).
+    InterceptedArm,
+}
+
 /// One ground application of surface `S` at an exact selector, fixed `G` and
 /// pack `A` (CALL-KEY-UNIQUE). `result` is derived from that tuple.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -66,8 +79,8 @@ pub struct RuntimeCallKey {
     pub pack: RuntimeCallKeyPack,
     /// `ResultFor<S, Sel, G, A>`.
     pub result: RuntimeTypeRef,
-    /// Whether this key also satisfies `Intercepted<S>`.
-    pub intercepted: bool,
+    /// Evidence role distinguishing Call, CallSite, ArmOf, and Intercepted.
+    pub kind: RuntimeCallEvidenceKind,
 }
 
 
@@ -204,7 +217,7 @@ impl RuntimeTypingOverlay {
             return None;
         };
 
-        if !source.intercepted || source.surface != witness.source_surface {
+        if source.kind != RuntimeCallEvidenceKind::InterceptedArm || source.surface != witness.source_surface {
             return None;
         }
 
@@ -215,7 +228,7 @@ impl RuntimeTypingOverlay {
                 generics: source.generics.clone(),
                 pack: source.pack.clone(),
                 result: witness.mapped_result,
-                intercepted: false,
+                kind: RuntimeCallEvidenceKind::ProvenCall,
             },
         ))))
     }
@@ -243,7 +256,7 @@ impl RuntimeTypingOverlay {
 #[cfg(test)]
 mod rekey_tests {
     use super::{
-        RuntimeCallKey, RuntimeCallKeyPack, RuntimeOverlayTypeNode,
+        RuntimeCallEvidenceKind, RuntimeCallKey, RuntimeCallKeyPack, RuntimeOverlayTypeNode,
         RuntimeResultRekeyWitness, RuntimeTypingOverlay,
     };
     use crate::interner::Symbol;
@@ -278,7 +291,7 @@ mod rekey_tests {
                 generics: Box::new([generic]),
                 pack: RuntimeCallKeyPack::Caller(pack),
                 result: source_result,
-                intercepted: true,
+                kind: RuntimeCallEvidenceKind::InterceptedArm,
             })),
         );
         let witness = RuntimeResultRekeyWitness::new(
@@ -304,7 +317,7 @@ mod rekey_tests {
         assert_eq!(target_key.generics.as_ref(), &[generic]);
         assert_eq!(target_key.pack, RuntimeCallKeyPack::Caller(pack));
         assert_eq!(target_key.result, mapped_result);
-        assert!(!target_key.intercepted);
+        assert_eq!(target_key.kind, RuntimeCallEvidenceKind::ProvenCall);
     }
 
     #[test]
@@ -333,7 +346,7 @@ mod rekey_tests {
                 generics: Box::new([]),
                 pack: RuntimeCallKeyPack::Caller(pack),
                 result,
-                intercepted: false,
+                kind: RuntimeCallEvidenceKind::DeclaredArm,
             })),
         );
         let witness = RuntimeResultRekeyWitness::new(
@@ -350,7 +363,7 @@ mod rekey_tests {
                 generics: Box::new([]),
                 pack: RuntimeCallKeyPack::Caller(pack),
                 result,
-                intercepted: true,
+                kind: RuntimeCallEvidenceKind::InterceptedArm,
             })),
         );
         let wrong = RuntimeResultRekeyWitness::new(

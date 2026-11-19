@@ -2358,9 +2358,10 @@ fn synthesize_associated_lookup(ctx: &mut CheckingContext<'_>, lookup: &Associat
     synthesize_associated_lookup_with_receiver(ctx, lookup, expected, receiver)
 }
 
-/// `P::Sel` on a type parameter whose generic evidence proves `P |= Call<S>`
-/// or `P |= Intercepted<S>`. The selector is a runtime value carried by the
-/// ground key bound to `P`; it is never recovered from source spelling.
+/// `P::Sel` on a type parameter whose generic evidence proves `P |= CallSite<S>`
+/// (including `Call<S>`, `ArmOf<S>`, or `Intercepted<S>`). The selector is a
+/// runtime value carried by the ground key bound to `P`; it is never recovered
+/// from source spelling.
 fn synthesize_call_key_selector(ctx: &mut CheckingContext<'_>, lookup: &AssociatedLookupExpr, receiver: &TypedExpression) -> Option<TypedExpression> {
     let Some(SemanticDenotation::TypeForm(subject)) = receiver.denotation.as_ref() else {
         return None;
@@ -2380,7 +2381,10 @@ fn synthesize_call_key_selector(ctx: &mut CheckingContext<'_>, lookup: &Associat
     let subject_term = crate::types::parameter::TypeTerm::Canonical(subject);
     let evidence = ctx.effective_generic_evidence();
     let call_bound = evidence.conformances().keys().find(|key| {
-        (key.trait_ref.declaration == dispatch.call || key.trait_ref.declaration == dispatch.intercepted)
+        (key.trait_ref.declaration == dispatch.call_site
+            || key.trait_ref.declaration == dispatch.call
+            || key.trait_ref.declaration == dispatch.arm_of
+            || key.trait_ref.declaration == dispatch.intercepted)
             && (key.subject == subject_term
                 || evidence.are_equivalent(&key.subject, &subject_term) == crate::generic_evidence::GenericEquivalenceProof::Proven)
     })?;
