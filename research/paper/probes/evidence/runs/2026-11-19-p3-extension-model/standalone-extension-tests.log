@@ -1,0 +1,24 @@
+$ exact-blob python unittest run
+revision=e0bce3e16e3fa9b2b8aa4a7bb7c9a7147fc753de
+python=3.13.5
+modules:
+  research.paper.probes.model.test_interception_generic_families
+  research.paper.probes.model.test_interception_forward_authority
+  research.paper.probes.model.test_interception_lower_arguments
+  research.paper.probes.model.test_interception_evidence_roles
+
+GenericFamilyCoherenceTests: 6 tests ... OK
+ExplicitForwardAuthorityTests: 6 tests ... OK
+LowerArgumentsPackTests: 9 tests ... OK
+EvidenceRoleSeparationTests: 8 tests ... OK
+
+----------------------------------------------------------------------
+Ran 29 tests in 0.002s
+
+OK
+
+tests=29
+failures=0
+errors=0
+skipped=0
+exit=0
