@@ -1,315 +1,520 @@
 # Attribute developer API
 
-Status: **candidate normative specification for Telos NEXT**, 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
 
-This document gives the complete proposed source-facing API used by attribute authors. The declarations are specification source: compiler/runtime implementations may use specialized internal representations as long as they preserve these types and laws.
+This document defines the complete proposed attribute-author API. The source
+spelling uses current Telos declaration syntax. The capability types/protocols
+themselves are new compiler intrinsics unless identified as existing.
 
-## 1. Marker and target evidence
+## 1. Existing marker
+
+The current `next` Universe already provides:
 
 ```telos
-/// Marker for values that may be attached with @name syntax.
-trait Attribute {}
+export trait Attribute {}
+```
 
-/// Compiler-derived evidence that Target may own hidden receiver-local state.
-/// User code cannot provide this conformance.
-intrinsic trait StatefulLayoutTarget<S> {}
+No new attribute root class is introduced.
 
-/// Compiler-derived evidence that a target exposes replaceable physical
-/// storage for a logical value T.
-intrinsic trait StorageLayoutTarget<S, T> {}
+## 2. Why declaration targets do not use `ArmOf<S>`
 
-/// Canonical declaration target.
+Accepted dispatch evidence such as `ArmOf<S>` is indexed by an admitted
+**surface S** and, at runtime, by fixed route generic arguments. Attribute
+installation instead happens on a source declaration before any particular
+caller surface or runtime selected-arm event exists.
+
+The developer API therefore separates:
+
+```text
+declaration-time target identity
+    nominal receiver/owner R
+    declared argument Pack A
+    declared result Out
+    declaration/route-arm identity
+
+runtime dispatch evidence
+    caller surface S
+    Site |= CallSite<S>
+    Arm  |= Intercepted<S>
+```
+
+This avoids assigning physical layout to a structural protocol surface and
+allows one decorated declaration to be reached through multiple valid caller
+surfaces.
+
+## 3. Canonical declaration targets
+
+```telos
+/// Compiler-derived permission for receiver-local hidden mutable state.
+/// User source cannot implement this trait.
+intrinsic trait StatefulLayoutTarget<R> {}
+
+/// Compiler-derived permission to replace physical backing of logical T.
+intrinsic trait StorageLayoutTarget<R, T> {}
+
 intrinsic data DeclarationTarget<T> internal()
+intrinsic data ClassTarget<R> internal()
+intrinsic data DataTarget<D> internal()
 
-/// Canonical identity-bearing class declaration target.
-intrinsic data ClassTarget<T> internal()
+/// One already-declared callable arm/schema.
+///
+/// A is the declaration's complete parameter Pack in its own generic context.
+/// Out is its declared result type. For a generic method A/Out may mention the
+/// method's symbolic generic parameters; the target still denotes the one
+/// canonical source arm rather than a runtime selected-arm event.
+intrinsic data CallableTarget<
+  R,
+  A: CompletePack<Type>,
+  Out,
+> internal()
 
-/// Canonical data declaration target.
-intrinsic data DataTarget<T> internal()
-
-/// One existing declared callable arm. C is canonical ArmOf<S> evidence.
-intrinsic data CallableTarget<S, C> internal()
-  where C |= ArmOf<S>
-{
+impl<R, A: CompletePack<Type>, Out> CallableTarget<R, A, Out> {
   const native selector -> Selector
   const native owner -> TypeDescriptor
 }
 
-/// Existing getter arm with exact logical result T.
-intrinsic data GetterTarget<S, C, T> internal(
-  callable: CallableTarget<S, C>,
-)
-  where C |= ArmOf<S>,
-        C::Arguments == Pack<>,
-        C::Result == T
+/// Existing zero-slot getter.
+intrinsic data GetterTarget<R, T> internal()
 
-/// Existing mutable property. Getter and setter are already declarations.
-intrinsic data MutablePropertyTarget<S, G, W, T> internal(
-  getter: CallableTarget<S, G>,
-  setter: CallableTarget<S, W>,
-  storage: Option<StorageTarget<S, T>>,
-)
-  where G |= ArmOf<S>,
-        W |= ArmOf<S>,
-        G::Arguments == Pack<>,
-        G::Result == T,
-        W::Arguments == Pack<T>
+impl<R, T> GetterTarget<R, T> {
+  const native selector -> Selector
+  const native owner -> TypeDescriptor
+}
 
-/// Physical storage backing one already-declared logical property/component.
-intrinsic data StorageTarget<S, T> internal()
+/// Existing zero-argument Method, distinct from a Getter selector.
+intrinsic data NullaryMethodTarget<R, Out> internal()
 
-/// An existing bodyless callable explicitly awaiting an implementation.
-intrinsic data PendingCallableTarget<S, C> internal(
-  callable: CallableTarget<S, C>,
+impl<R, Out> NullaryMethodTarget<R, Out> {
+  const native selector -> Selector
+  const native owner -> TypeDescriptor
+  const native resultType -> TypeDescriptor
+}
+
+/// Existing one-positional-argument Method.
+intrinsic data UnaryMethodTarget<R, A, Out> internal()
+
+impl<R, A, Out> UnaryMethodTarget<R, A, Out> {
+  const native selector -> Selector
+  const native owner -> TypeDescriptor
+  const native argumentType -> TypeDescriptor
+  const native resultType -> TypeDescriptor
+}
+
+/// Existing setter belonging to a T-valued mutable property.
+intrinsic data SetterTarget<R, T> internal()
+
+/// Physical backing for one existing logical class property/data component.
+intrinsic data StorageTarget<R, T> internal()
+
+/// Existing mutable property. Getter/setter already exist in the source surface.
+intrinsic data MutablePropertyTarget<R, T> internal(
+  getter: GetterTarget<R, T>,
+  setter: SetterTarget<R, T>,
+  storage: Option<StorageTarget<R, T>>,
 )
-  where C |= ArmOf<S>
+
+/// One declared data component and its physical backing.
+intrinsic data DataComponentTarget<D, T> internal(
+  storage: StorageTarget<D, T>,
+)
+
+/// Existing declaration-only callable whose missing-body check was deferred by
+/// provider preflight.
+intrinsic data PendingCallableTarget<
+  R,
+  A: CompletePack<Type>,
+  Out,
+> internal()
+
+intrinsic data PendingGetterTarget<R, T> internal()
 ```
 
-`CallableTarget` is declaration/arm identity, not a runtime `MethodDescriptor`. Its constructor is internal so source cannot forge a target.
+These constructors are internal. Source cannot fabricate a target from a
+selector string or descriptor.
 
-## 2. Hidden layout slots
+### Target-view refinement
+
+Every executable callable declaration has a general
+`CallableTarget<R,A,Out>` view. When the declaration has a stronger known
+shape, the compiler may additionally form a refinement view:
+
+```text
+GetterTarget<R,T>              → CallableTarget<R, Pack<>, T>
+NullaryMethodTarget<R,Out>     → CallableTarget<R, Pack<>, Out>
+UnaryMethodTarget<R,A,Out>     → corresponding one-slot CallableTarget
+SetterTarget<R,T>              → corresponding setter CallableTarget
+MutablePropertyTarget<R,T>     → coordinated getter + setter + storage target
+```
+
+The arrows are compiler target-view refinements, not user subtyping
+declarations and not additional callable declarations.
+
+For one attribute application/protocol phase, applicability considers all
+legal views and chooses the unique most-specific applicable view. If two
+applicable views are incomparable, the application is ambiguous and rejected.
+
+This allows a generic cross-cutting attribute implemented for
+`CallableTarget<R,A,Out>` to apply to a getter, while a getter-specific
+attribute can consume `GetterTarget<R,T>` without re-deriving getter shape.
+
+## 4. Elaboration diagnostics
+
+All privileged contexts inherit deterministic declaration-diagnostic authority:
 
 ```telos
-/// Receiver-relative hidden physical state owned by one attribute application.
-native primitive class LayoutSlot<S, T> is Object {
-  native get(_ receiver: S) -> T
-  native set(_ receiver: S, _ value: T) -> Void
+native primitive class AttributeContext is Object {
+  /// Abort the current declaration transaction with an attribute diagnostic.
+  native reject(_ message: String) -> Never
+}
+```
+
+`reject` is compiler-elaboration authority, not an ordinary runtime error
+mechanism.
+
+## 5. Hidden layout slots
+
+```telos
+native primitive class LayoutSlot<R, T> is Object {
+  native get(_ receiver: R) -> T
+  native set(_ receiver: R, _ value: T) -> Unit
 
   native getOrInit(
-    _ receiver: S,
+    _ receiver: R,
     _ initializer: () -> T,
   ) -> T
 }
 
-/// The same slot bound by the runtime to the receiver of the current
-/// attribute-mediated invocation. It does not reveal that receiver.
-native primitive class BoundLayoutSlot<T> is Object {
-  native get -> T
-  native set(_ value: T) -> Void
-  native getOrInit(_ initializer: () -> T) -> T
-}
+/// Opaque handle to one attribute-owned slot for later dynamic mediation.
+/// It has no receiver operations by itself.
+native primitive class DynamicLayoutSlot<R, T> is Object {}
 ```
 
-A `LayoutSlot` has no selector, field name, component identity, reflection-visible value member, or user-observable offset. The compiler may scalarize, inline, co-locate, lazily allocate, or otherwise optimize it.
+A slot has no selector, source field/component identity or observable offset.
 
-## 3. Storage representation
-
-Representation-changing attributes operate through an existing `StorageTarget`.
+## 6. Physical storage representation
 
 ```telos
-/// Runtime access to one physical storage cell. The cell is not a Telos field.
 native primitive class StorageCell<P> is Object {
   native load -> P
-  native store(_ value: P) -> Void
+  native store(_ value: P) -> Unit
 }
 
-/// Maps logical T to a physical representation while preserving the logical
-/// getter/setter contract. Physical is never added to the public surface.
 trait StorageRepresentation<T> {
   type Physical
 
   initialize(_ logical: T) -> Self::Physical
   read(_ cell: StorageCell<Self::Physical>) -> T
-  write(_ cell: StorageCell<Self::Physical>, _ value: T) -> Void
+  write(_ cell: StorageCell<Self::Physical>, _ value: T) -> Unit
 }
 
-/// Opaque record returned after storage replacement.
-intrinsic data PhysicalStorage<S, T, R> internal()
-  where R |= StorageRepresentation<T>
+intrinsic data PhysicalStorage<R, T, Rep> internal()
+  where Rep |= StorageRepresentation<T>
 ```
 
-A storage adapter must preserve the logical value domain. It cannot change a property's source type from `T` to `R::Physical`.
+The logical source type remains `T`. `Physical` is representation only.
 
-## 4. Existing implementation transformation
-
-```telos
-/// Runtime frame for a wrapper around exactly one existing declared arm.
-native primitive class ImplementationInvocation<S, C> is Object
-  where C |= ArmOf<S>
-{
-  native receiver -> S
-  native arguments -> C::Arguments
-
-  native proceed() -> C::Result
-  native proceed(with arguments: C::Arguments) -> C::Result
-}
-
-/// Typed wrapper for one existing callable contract.
-trait ImplementationTransform<S, C>
-  where C |= ArmOf<S>
-{
-  invoke(_ invocation: ImplementationInvocation<S, C>) -> C::Result
-}
-```
-
-`ImplementationInvocation` is distinct from proxy `Invocation<S, Site, Arm>`. It is owner-side implementation machinery, so it may expose the exact receiver. It never grants third-party proxy unwrapping authority.
-
-## 5. Providing a body for an existing declaration
-
-```telos
-/// Runtime frame for an attribute-supplied implementation. There is no
-/// proceed operation because the target declaration has no prior body.
-native primitive class DerivedInvocation<S, C> is Object
-  where C |= ArmOf<S>
-{
-  native receiver -> S
-  native arguments -> C::Arguments
-}
-
-trait ImplementationBody<S, C>
-  where C |= ArmOf<S>
-{
-  invoke(_ invocation: DerivedInvocation<S, C>) -> C::Result
-}
-```
-
-Body provision is legal only for `PendingCallableTarget<S,C>`. The source declaration fixes `C` before the provider is evaluated.
-
-## 6. Layout planning
+## 7. Layout derivation
 
 ```telos
 intrinsic data LayoutPlan<Target> internal()
 
-native primitive class LayoutContext<S, Target> is Object {
-  /// Hidden receiver-local state. Available only for targets carrying
-  /// compiler-derived StatefulLayoutTarget<S> evidence.
-  native reserve<T>(_ key: Symbol) -> LayoutSlot<S, T>
-    where Target |= StatefulLayoutTarget<S>
+native primitive class LayoutContext<R, Target> is AttributeContext {
+  native reserve<T>(_ key: Symbol) -> LayoutSlot<R, T>
+    where Target |= StatefulLayoutTarget<R>
 
-  /// Replace physical backing for an existing logical storage target.
-  native represent<T, R>(
-    _ storage: StorageTarget<S, T>,
-    using representation: R,
-  ) -> PhysicalStorage<S, T, R>
-    where Target |= StorageLayoutTarget<S, T>,
-          R |= StorageRepresentation<T>
-
-  /// Wrap one existing implementation without changing C.
-  native transform<C, X>(
-    _ callable: CallableTarget<S, C>,
-    using transformer: X,
-  ) -> Void
-    where C |= ArmOf<S>,
-          X |= ImplementationTransform<S, C>
-
-  /// Supply the body of one existing bodyless declaration.
-  native provide<C, B>(
-    _ callable: PendingCallableTarget<S, C>,
-    using body: B,
-  ) -> Void
-    where C |= ArmOf<S>,
-          B |= ImplementationBody<S, C>
+  native represent<T, Rep>(
+    _ storage: StorageTarget<R, T>,
+    using representation: Rep,
+  ) -> PhysicalStorage<R, T, Rep>
+    where Target |= StorageLayoutTarget<R, T>,
+          Rep |= StorageRepresentation<T>
 
   native finish -> LayoutPlan<Target>
 }
 
-/// Ordinary user-implementable trait with compiler-recognized staging.
-trait LayoutDerive<S, Target> |= Attribute {
-  derive(
+trait LayoutDerive<R, Target> {
+  deriveLayout(
     _ target: Target,
-    _ context: LayoutContext<S, Target>,
+    _ context: LayoutContext<R, Target>,
   ) -> LayoutPlan<Target>
 }
 ```
 
-The compiler invokes `LayoutDerive.derive` only during declaration formation. A plan is declarative/frozen output; the context is the only authority to request layout or implementation effects.
+`LayoutContext` has no executable-body authority.
 
-## 7. Dynamic behavior
+## 8. Existing implementation transformation
 
-Dynamic behavior reuses the accepted typed interception protocol rather than defining an untyped decorator call path.
+General method transforms preserve the declaration's exact Pack/result
+contract without depending on one caller surface:
 
 ```telos
-intrinsic data DynamicPlan<S, C> internal()
-  where C |= ArmOf<S>
+native primitive class ImplementationInvocation<
+  R,
+  A: CompletePack<Type>,
+  Out,
+> is Object {
+  native receiver -> R
+  native arguments -> A
 
-native primitive class DynamicContext<S, C> is Object
-  where C |= ArmOf<S>
-{
-  /// Binds a layout slot owned by this exact attribute application to the
-  /// receiver of future mediated calls without exposing the receiver through
-  /// proxy Invocation.
-  native boundLayout<T>(_ key: Symbol) -> BoundLayoutSlot<T>
-
-  /// Install a typed interceptor for this exact callable target.
-  native intercept<I>(_ interceptor: I) -> DynamicPlan<S, C>
-    where I |= Intercept<S>
+  native proceed() -> Out
+  native proceed(with arguments: A) -> Out
 }
 
-trait DynamicBehavior<S, C> |= Attribute
-  where C |= ArmOf<S>
-{
-  bind(
-    _ target: CallableTarget<S, C>,
-    _ context: DynamicContext<S, C>,
-  ) -> DynamicPlan<S, C>
+trait ImplementationTransform<
+  R,
+  A: CompletePack<Type>,
+  Out,
+> {
+  invoke(
+    _ invocation: ImplementationInvocation<R, A, Out>
+  ) -> Out
 }
 ```
 
-Runtime delivery uses the accepted:
+Getter/setter transforms use shape-specific frames rather than forcing a
+library to project a value out of an abstract Pack:
 
 ```telos
-trait Intercept<S> {
-  intercept<Site, Arm>(
-    around invocation: Invocation<S, Site, Arm>
+native primitive class GetterImplementationInvocation<R, T> is Object {
+  native receiver -> R
+  native proceed() -> T
+}
+
+trait GetterImplementationTransform<R, T> {
+  invoke(_ invocation: GetterImplementationInvocation<R, T>) -> T
+}
+
+native primitive class SetterImplementationInvocation<R, T> is Object {
+  native receiver -> R
+  native value -> T
+
+  native proceed() -> Unit
+  native proceed(with value: T) -> Unit
+}
+
+trait SetterImplementationTransform<R, T> {
+  invoke(_ invocation: SetterImplementationInvocation<R, T>) -> Unit
+}
+```
+
+## 9. Pending-body provision
+
+General callable provider:
+
+```telos
+native primitive class DerivedInvocation<
+  R,
+  A: CompletePack<Type>,
+  Out,
+> is Object {
+  native receiver -> R
+  native arguments -> A
+}
+
+trait ImplementationBody<
+  R,
+  A: CompletePack<Type>,
+  Out,
+> {
+  invoke(_ invocation: DerivedInvocation<R, A, Out>) -> Out
+}
+```
+
+Getter-specialized provider:
+
+```telos
+native primitive class DerivedGetterInvocation<R, T> is Object {
+  native receiver -> R
+}
+
+trait GetterImplementationBody<R, T> {
+  invoke(_ invocation: DerivedGetterInvocation<R, T>) -> T
+}
+```
+
+There is no `proceed` because the source declaration had no previous body.
+
+## 10. Implementation derivation
+
+```telos
+intrinsic data ImplementationPlan<Target> internal()
+
+native primitive class ImplementationContext<R, Target> is AttributeContext {
+  /// Retrieve a slot reserved by this same attribute application.
+  native layout<T>(_ key: Symbol) -> LayoutSlot<R, T>
+
+  native transform<A: CompletePack<Type>, Out, X>(
+    _ callable: CallableTarget<R, A, Out>,
+    using transformer: X,
+  ) -> Unit
+    where X |= ImplementationTransform<R, A, Out>
+
+  native transformGetter<T, X>(
+    _ getter: GetterTarget<R, T>,
+    using transformer: X,
+  ) -> Unit
+    where X |= GetterImplementationTransform<R, T>
+
+  native transformSetter<T, X>(
+    _ setter: SetterTarget<R, T>,
+    using transformer: X,
+  ) -> Unit
+    where X |= SetterImplementationTransform<R, T>
+
+  native provide<A: CompletePack<Type>, Out, B>(
+    _ target: PendingCallableTarget<R, A, Out>,
+    using body: B,
+  ) -> Unit
+    where B |= ImplementationBody<R, A, Out>
+
+  native provideGetter<T, B>(
+    _ target: PendingGetterTarget<R, T>,
+    using body: B,
+  ) -> Unit
+    where B |= GetterImplementationBody<R, T>
+
+  native finish -> ImplementationPlan<Target>
+}
+
+trait ImplementationDerive<R, Target> {
+  deriveImplementation(
+    _ target: Target,
+    _ context: ImplementationContext<R, Target>,
+  ) -> ImplementationPlan<Target>
+}
+```
+
+This split is load-bearing: `LayoutDerive` does not imply implementation
+authority.
+
+## 11. Declaration-owned runtime mediation
+
+Proxy `Intercept<S>` is indexed by one promised surface S. A declaration
+attribute is different: the same nominal method may be reached through many
+legal caller surfaces. Declaration mediation is therefore surface-polymorphic
+and gets its own narrow handler protocol while reusing the accepted
+`Invocation<S,Site,Arm>` capability.
+
+```telos
+/// Runtime wrapper around the accepted Invocation plus proof that this
+/// mediation event belongs to an attribute installed on nominal host R.
+native primitive class DeclarationInvocation<R, S, Site, Arm> is Object
+  where Site |= CallSite<S>,
+        Arm |= Intercepted<S>
+{
+  /// Accepted typed invocation/continuation semantics.
+  native underlying -> Invocation<S, Site, Arm>
+
+  /// Receiver-relative access to an attribute-owned layout slot. These
+  /// operations do not reveal the hidden target receiver.
+  native layoutGet<T>(_ slot: DynamicLayoutSlot<R, T>) -> T
+
+  native layoutSet<T>(
+    _ slot: DynamicLayoutSlot<R, T>,
+    _ value: T,
+  ) -> Unit
+
+  native layoutGetOrInit<T>(
+    _ slot: DynamicLayoutSlot<R, T>,
+    _ initializer: () -> T,
+  ) -> T
+}
+
+/// Surface-polymorphic declaration interceptor.
+///
+/// S/Site/Arm are supplied by the runtime call. Implementations cannot assume
+/// one installation-time surface or forge selected-arm evidence.
+trait DeclarationIntercept<R> {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>
   ) -> Arm::Result
     where Site |= CallSite<S>,
           Arm |= Intercepted<S>
 }
 ```
 
-The dynamic context associates that generic handler with one exact declared target. The handler cannot widen `S`, forge `Arm`, replace `Site`, change route generic arguments, or fabricate an unchecked `Arm::Result`.
+This is not a second dispatch system. `DeclarationInvocation.underlying` is the
+accepted typed Invocation and `proceed`/forward semantics remain owned by the
+dispatch specification.
 
-### Class-wide mediation
-
-A class-level dynamic attribute may opt into the whole **existing interceptable surface** using a distinct context:
+## 12. Dynamic behavior installation
 
 ```telos
-intrinsic data DynamicClassPlan<S> internal()
+intrinsic data DynamicPlan<R, Target> internal()
 
-native primitive class DynamicClassContext<S> is Object {
-  native boundLayout<T>(_ key: Symbol) -> BoundLayoutSlot<T>
-  native interceptAll<I>(_ interceptor: I) -> DynamicClassPlan<S>
-    where I |= Intercept<S>
+native primitive class DynamicContext<R, Target> is AttributeContext {
+  native layout<T>(_ key: Symbol) -> DynamicLayoutSlot<R, T>
+
+  native intercept<I>(_ interceptor: I) -> DynamicPlan<R, Target>
+    where I |= DeclarationIntercept<R>
 }
 
-trait DynamicClassBehavior<S> |= Attribute {
-  bindClass(
-    _ target: ClassTarget<S>,
-    _ context: DynamicClassContext<S>,
-  ) -> DynamicClassPlan<S>
+trait DynamicBehavior<R, Target> {
+  bind(
+    _ target: Target,
+    _ context: DynamicContext<R, Target>,
+  ) -> DynamicPlan<R, Target>
 }
 ```
 
-`interceptAll` ranges only over the already-admitted interceptable arms of `S`. It cannot make a previously missing selector understood.
+A method-level attribute normally implements
+`DynamicBehavior<R, CallableTarget<R,A,Out>>` (or a specialized getter/nullary
+target).
 
-## 8. Registration
-
-Registration is separate from behavior mutation. It lets frameworks discover existing declarations without installing methods.
+Class-wide mediation is explicit:
 
 ```telos
-intrinsic data Registration<K, S, C, M> internal(
+intrinsic data DynamicClassPlan<R> internal()
+
+native primitive class DynamicClassContext<R> is AttributeContext {
+  native layout<T>(_ key: Symbol) -> DynamicLayoutSlot<R, T>
+
+  native interceptAll<I>(_ interceptor: I) -> DynamicClassPlan<R>
+    where I |= DeclarationIntercept<R>
+}
+
+trait DynamicClassBehavior<R> {
+  bindClass(
+    _ target: ClassTarget<R>,
+    _ context: DynamicClassContext<R>,
+  ) -> DynamicClassPlan<R>
+}
+```
+
+`interceptAll` ranges only over the already-admitted interceptable
+declarations of the published class behavior.
+
+## 13. Registration
+
+Registration accepts only compiler-created canonical registration targets.
+This lets a framework constrain the callable shape without converting the
+target back into a surface-specific arm key.
+
+```telos
+/// Compiler-derived only. User code cannot implement this trait.
+intrinsic trait RegistrationTarget {}
+
+intrinsic data Registration<K, Target, M> internal(
   key: K,
-  target: CallableTarget<S, C>,
+  target: Target,
   metadata: M,
 )
-  where C |= ArmOf<S>
+  where Target |= RegistrationTarget
 
 intrinsic data RegistrationPlan<Target> internal()
 
-native primitive class RegistrationContext<Target> is Object {
-  /// K is a statically reduced framework key value. The framework owns its
-  /// key semantics; publication stores canonical static key identity.
-  native publish<K, S, C, M>(
+native primitive class RegistrationContext<Target> is AttributeContext {
+  native publish<K, T, M>(
     _ key: K,
-    _ target: CallableTarget<S, C>,
+    _ target: T,
     metadata: M,
-  ) -> Void
-    where C |= ArmOf<S>
+  ) -> Unit
+    where T |= RegistrationTarget
 
   native finish -> RegistrationPlan<Target>
 }
 
-trait RegistrationDerive<Target> |= Attribute {
+trait RegistrationDerive<Target> {
   register(
     _ target: Target,
     _ context: RegistrationContext<Target>,
@@ -317,44 +522,48 @@ trait RegistrationDerive<Target> |= Attribute {
 }
 ```
 
-Framework-specific registration keys and metadata should themselves be typed `data`. A runtime registry may erase heterogeneous entries only at a checked boundary; the registration product retains the canonical callable target and contract metadata.
-## 9. Passive metadata
+The compiler derives `RegistrationTarget` for the canonical target forms that
+are legal registration products, including general `CallableTarget`,
+`GetterTarget`, `NullaryMethodTarget`, and `UnaryMethodTarget`.
 
-A passive attribute needs no protocol beyond `Attribute`:
+A framework that accepts every method may implement its attribute for
+`CallableTarget<R,A,Out>`. A test runner can restrict itself to
+`NullaryMethodTarget<R,Unit>`. An event bus can require
+`UnaryMethodTarget<R,E,Unit>`. The target itself retains the static shape
+evidence; no Pack equality or runtime signature guessing is needed.
 
-```telos
-data column(name: String)
-impl Attribute for column {}
+## 14. Capability matrix
 
-data jsonName(name: String)
-impl Attribute for jsonName {}
-```
+| API | Hidden layout | Physical representation | Existing body | Pending body | Runtime mediation | Registration | New structural surface/conformance |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `Attribute` | no | no | no | no | no | no | no |
+| `LayoutContext` | yes | yes | no | no | no | no | no |
+| `ImplementationContext` | read own slots | no | yes | yes | no | no | no |
+| `DynamicContext` | opaque own-slot handle | no | no | no | yes | no | no |
+| `RegistrationContext` | no | no | no | no | no | yes | no |
 
-Reflection and derivation consumers may query these values, but the values themselves acquire no compiler mutation authority.
+No context exposes `defineMethod`, `addRoute`, `addField`,
+`addComponent`, `addAssociatedType` or `addConformance`.
 
-## 10. Capability table
+The privileged protocols deliberately do **not** use `|= Attribute` as a
+supertrait edge. Attachment eligibility is the independent proof
+`A |= Attribute`; privileged applicability additionally proves the relevant
+protocol conformance on the same exact attribute type. This avoids manufacturing
+several implied `Attribute` conformances when one attribute implements
+multiple privileged protocols.
 
-| API | Authority | Can create members? | Runtime execution? |
-|---|---|---:|---:|
-| `Attribute` | attachment/metadata | no | optional reflection materialization |
-| `LayoutContext.reserve` | hidden class state | no | state later exists at runtime |
-| `LayoutContext.represent` | physical storage representation | no | adapter load/store |
-| `LayoutContext.transform` | wrap existing body | no | yes |
-| `LayoutContext.provide` | fill existing bodyless declaration | no | yes |
-| `DynamicContext.intercept` | bind typed interceptor to existing target | no | yes |
-| `DynamicClassContext.interceptAll` | bind typed interceptor to existing surface | no | yes |
-| `RegistrationContext.publish` | emit registry entry for existing target | no | framework-dependent |
-
-## 11. API invariants
+## 15. API invariants
 
 | ID | Rule |
 |---|---|
-| ATTR-API-NO-DEFINE | no public attribute context exposes `defineMethod`, `addRoute`, `addField`, `addComponent` or `addConformance` |
-| ATTR-API-ARM-TYPED | callable implementation APIs are indexed by canonical `ArmOf<S>` evidence |
-| ATTR-API-RESULT | transforms/providers return exactly `C::Result` |
-| ATTR-API-ARGS | transforms/providers receive exactly `C::Arguments` |
-| ATTR-API-PENDING | a provider requires a compiler-created pending target |
-| ATTR-API-RECEIVER-OPAQUE | dynamic proxy-style interception does not expose hidden target receiver authority |
-| ATTR-API-BOUND-SLOT | receiver-relative dynamic state is reached through a bound slot capability |
-| ATTR-API-REGISTRATION | registration refers to an existing target and never changes dispatch |
-| ATTR-API-STATEFUL-CLASS | receiver-local hidden mutable state requires compiler evidence that the target admits identity-bearing state |
+| ATTR-API-ATTRIBUTE-ORTHOGONAL | attachment requires `Attribute`; privileged protocol conformances are independent additional evidence |
+| ATTR-API-NO-DEFINE | no attribute capability creates structural members or nominal conformance |
+| ATTR-API-DECL-TARGET | installation targets are nominal declaration products, not viewer-surface arm evidence |
+| ATTR-API-SHAPE | callable targets retain declared Pack/result shape where needed |
+| ATTR-API-PENDING | body provision requires compiler-created pending-target evidence |
+| ATTR-API-CAPABILITY-SPLIT | layout does not imply implementation/dynamic/registration authority |
+| ATTR-API-OWN-SLOT | later phases can address only slots belonging to the same attribute application |
+| ATTR-API-SURFACE-POLYMORPHIC | declaration runtime mediation is generic over caller surface S |
+| ATTR-API-INVOCATION-REUSE | DeclarationInvocation contains/reuses accepted typed Invocation semantics |
+| ATTR-API-RECEIVER-OPAQUE | dynamic mediation accesses host state without exposing hidden target receiver |
+| ATTR-API-REGISTRATION | registration names existing declaration targets and does not alter dispatch |

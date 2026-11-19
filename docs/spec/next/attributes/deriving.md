@@ -1,215 +1,288 @@
 # Attributes and trait derivation
 
-Status: **candidate normative specification for Telos NEXT**, 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
 
-Semantic ownership: coordination between attribute layout/implementation products and independently authorized trait derivation such as `deriving Eq, Hash`.
+Semantic ownership: coordination between attribute layout/implementation
+products and independently authorized nominal derivation such as
+`deriving(Eq, Hash)`.
 
-## 1. Two different meanings of derivation
+## 1. Two distinct mechanisms
 
-This specification uses two intentionally separate concepts:
+**Attribute derivation** means a `LayoutDerive` or
+`ImplementationDerive` protocol that derives physical representation or
+implementation behind existing declarations.
 
-1. **attribute implementation derivation** — `LayoutDerive` may derive layout, a storage adapter, an implementation transform, or a body for a callable that already exists;
-2. **trait derivation** — `deriving Eq, Hash`, `deriving Enum`, `deriving Init`, or another language-authorized derivation may create nominal conformance/witness products under its own specification.
+**Nominal trait derivation** means a language-owned `deriving X` rule that may
+establish conformance/witness products.
 
-An attribute implementation derivation is not authority to perform trait derivation.
+They are deliberately not equivalent.
 
-**ATTR-DERIVING-AUTHORITY.** Only an explicit or otherwise independently specified derivation request/rule may create derived nominal conformance. `Attribute` and `LayoutDerive` conformance alone never creates `T |= Trait` evidence.
+> **ATTR-DERIVING-AUTHORITY.** `Attribute`, `LayoutDerive` and
+> `ImplementationDerive` never manufacture `T |= Trait` evidence. Only an
+> independently specified derivation request/rule has that authority.
 
-## 2. Source example
+## 2. Candidate Eq/Hash opt-in policy and accepted-owner amendment
+
+The accepted `docs/spec/lang/traits/derivation.md` currently describes when
+the compiler may derive Eq/Hash evidence for data and identity-bearing classes,
+but it does not make this candidate's explicit source opt-in the owner of that
+decision.
+
+The current bounded declaration implementation still only wires the source
+`deriving Init` class path end-to-end; explicit Eq/Hash source requests are
+therefore part of this candidate's implementation delta even though the
+accepted trait owner already defines the lawful Eq/Hash evidence conditions.
+
+This candidate closes the source-policy ambiguity as follows:
+
+- Eq derivation is requested explicitly with `deriving Eq` or as one member of
+  a parenthesized derivation list;
+- Hash derivation is requested explicitly with `deriving Hash` or as one
+  member of that list;
+- `Hash` remains independent of `Eq`; requesting Hash never implicitly
+  requests Eq;
+- the compiler still accepts a requested derivation only when the accepted
+  Eq/Hash evidence/law requirements are satisfied for the exact applied type;
+- promotion of this candidate therefore **amends** the accepted derivation
+  owner from implicit/may-derive wording to explicit opt-in wording.
+
+Multiple derivation names form an unordered semantic request set:
 
 ```telos
-data packet(
-  @bits(width: 3) flags: Int,
-  @bits(width: 5) mode: Int,
-) deriving Eq, Hash
+data point deriving(Eq, Hash) (
+  x: Int,
+  y: Int,
+)
+
+data point2 deriving(Hash, Eq) (
+  x: Int,
+  y: Int,
+)
 ```
 
-There are two separate actions:
+The two declarations request the same Eq/Hash derivation capabilities. Source
+order has no wrapper/composition meaning. The compiler may dependency-order
+the derivation implementations internally.
 
-- `@bits` chooses a physical representation for the already-declared components;
-- `deriving Eq, Hash` authorizes the language's Eq/Hash derivation.
+Duplicate requests in one header are rejected as redundant declaration input:
 
-`@bits` does not itself make `packet |= Eq` or `packet |= Hash`.
+```telos
+data invalid deriving(Eq, Eq) (_ value: Int)
+```
 
-## 3. Logical derivation boundary
+This differs intentionally from attribute order, which is semantic for
+implementation transforms and interceptors.
 
-Trait derivation observes semantic declaration state, not physical attribute state.
+**ATTR-DERIVATION-SET.** A parenthesized `deriving(...)` clause denotes an
+unordered duplicate-free set of derivation requests.
 
-For data:
+## 3. Representation plus Eq/Hash
+
+```telos
+data packet deriving(Eq, Hash) (
+  @bits(3)
+  flags: Int,
+
+  @bits(5)
+  mode: Int,
+)
+```
+
+Two operations occur:
+
+1. `@bits` chooses physical backing for already-declared logical components;
+2. `deriving(Eq, Hash)` authorizes Eq/Hash derivation under its own laws.
+
+The attribute does not cause `packet |= Eq` or `packet |= Hash`.
+
+## 4. Logical derivation boundary
+
+Nominal derivation observes semantic declaration state, not implementation
+storage:
 
 ```text
-logical components:  flags: Int, mode: Int
-physical layout:     packed machine word chosen by @bits
+logical state:
+  flags: Int
+  mode: Int
 
-Eq/Hash inputs:      flags, mode
-Eq/Hash inputs:      NOT packed word bits as independent state
+possible physical representation:
+  packed storage chosen by @bits
+
+Eq/Hash derivation inputs:
+  flags, mode
+
+not derivation inputs:
+  raw packed word as extra state
+  caches
+  locks
+  reactive nodes
+  breaker counters
+  wrapper/interceptor identity
 ```
 
-This preserves the accepted data rule that declared components are complete semantic state and prevents representation choices from changing equality/hash.
+**ATTR-DERIVE-LOGICAL.** Hidden slots and physical representation never become
+implicit logical components.
 
-**ATTR-DERIVE-LOGICAL.** Hidden slots, physical storage cells, adapter identity, cache state, locks, reactive nodes and interceptor state are never implicit derivation components.
+## 5. Storage adapters
 
-## 4. Storage adapters and derived witnesses
+A `StorageRepresentation<T>` preserves the logical `T` domain. Nominal
+derivation therefore asks for evidence required by the logical component type,
+not by the adapter's `Physical` associated type.
 
-A `StorageRepresentation<T>` must present the same logical `T` values through its read/write contract. A built-in derivation consumes the logical component value or compiler semantic product, not the adapter's `Physical` associated type.
+A weak handle cannot turn pointer identity into derived equality. An atomic
+word cannot make the machine word rather than its logical value the Hash
+witness domain.
 
-Consequently an atomic or weak representation does not change which trait evidence is required for the logical component.
+## 6. Identity-bearing class state
 
-Example:
-
-```telos
-data handle(
-  @weak parent: Option<Node>,
-) deriving Eq
-```
-
-If such a weak representation is admitted for data at all, Eq derivation still asks whether the **logical** `Option<Node>` satisfies the Eq rule. It does not derive equality from the weak-handle address.
-
-## 5. Hidden class state
-
-Identity-bearing classes may reserve hidden state for attributes. That state is not automatically part of identity Eq/Hash derivation.
+Class attributes may reserve locks/caches/etc. Those are operational state and
+do not silently join identity Eq/Hash.
 
 ```telos
-class cache deriving Eq, Hash {
+class cache deriving(Eq, Hash) {
   @synchronized
   get(_ key: Key) -> Option<Value> { ... }
 }
 ```
 
-The hidden lock is operational state and cannot affect class identity equality/hash.
+Whatever exact class Eq/Hash derivation policy is accepted remains the owner of
+the witness. The hidden synchronization slot is irrelevant unless that owner
+explicitly specifies otherwise.
 
-## 6. Attribute metadata consumed by a derivation
+## 7. Passive metadata consumed by a derivation
 
-A derivation specification may explicitly define passive metadata attributes that refine **how that derivation interprets declared logical structure**, provided it preserves the derivation's laws.
+A derivation owner may explicitly define passive attributes as inputs.
 
-The consuming derivation owns the semantics. The metadata attribute itself has no derivation authority.
-
-For example, a future serialization derivation could define:
+For example a future JSON derivation might specify:
 
 ```telos
-data jsonName(name: String)
+data jsonName(_ name: String)
 impl Attribute for jsonName {}
 
-data user(
-  @jsonName(name: "user_id") id: UserId,
+data user deriving Json (
+  @jsonName("user_id")
+  id: UserId,
+
   name: String,
-) deriving Json
+)
 ```
 
-`jsonName` is passive metadata. `deriving Json` is the authority that consumes it.
+`jsonName` has no derivation authority itself. `deriving Json` owns the
+meaning of that metadata.
 
-## 7. Eq/Hash law coordination
+## 8. Eq/Hash customization remains closed
 
-`Eq` and `Hash` have stronger law obligations than ordinary metadata-driven code generation.
+This proposal does not introduce generic `@ignoreEq`, `@hashByIdentity`,
+or other arbitrary Eq/Hash customization.
 
-This proposal therefore does **not** introduce generic `@ignoreEq`, `@hashByIdentity`, or arbitrary Eq/Hash customization hooks. Such attributes could silently break:
+Those hooks could violate:
 
 - Eq reflexivity/symmetry/transitivity;
-- key-equivalence/hash agreement;
-- data's logical-state model;
-- consistency between a derived Eq and derived Hash.
+- canonical key-equivalence/hash agreement;
+- data's complete logical-state model;
+- coordination between Eq and Hash witnesses.
 
-Any future Eq/Hash customization must amend the accepted Eq/Hash derivation specification and define the law-preserving pair as one coherent design.
+Any such feature must amend the Eq/Hash owner and define a law-preserving
+policy there.
 
-## 8. Existing method declaration requirement
+## 9. Derived callable targets
 
-When an attribute wants to provide behavior that happens to satisfy a trait requirement, the behavior still needs an existing callable declaration unless the trait derivation owner itself synthesizes a canonical witness declaration.
+A compiler-owned derivation may be specified to create a canonical witness or
+callable declaration.
 
-Example without trait synthesis:
+Once that declaration exists, an implementation attribute may transform it
+only if:
+
+- the derivation owner permits mediation/transformation;
+- a canonical typed target is exposed;
+- the transform preserves the exact contract;
+- the derivation law remains valid.
+
+Authority flows:
+
+```text
+source deriving X
+  ↓
+X's compiler-owned derivation creates witness/conformance/callable product
+  ↓
+canonical target may become transformable if X permits it
+  ↓
+attribute transforms implementation only
+```
+
+The attribute never becomes the origin of the conformance.
+
+## 10. Explicit method witnesses
+
+An attribute may provide a body for an already-declared method that later serves
+as an ordinary explicit trait witness:
 
 ```telos
 class settings {
-  @config(key: "DATABASE_URL")
+  @config("DATABASE_URL")
   databaseUrl -> String
 }
 ```
 
-`@config` can provide `databaseUrl` because the declaration exists.
+Conformance checking sees the completed ordinary method and applies the normal
+trait rules. The provider does not call an `addConformance` API.
 
-Invalid:
-
-```telos
-@configObject
-class settings {}
-
-// configObject attempts to invent databaseUrl -> String
-```
-
-The latter violates `ATTR-NO-ARBITRARY-MEMBERS`.
-
-## 9. Derivation-owned synthesized witnesses
-
-A compiler-owned derivation such as `deriving Init` may itself be specified to synthesize callable declarations. Those declarations are authorized by the derivation specification, not by an attribute.
-
-Once such a declaration exists in the formation transaction, an attribute may transform it only if:
-
-- the derivation owner permits transformation;
-- the attribute target is canonical and typed;
-- the transform preserves the synthesized callable contract;
-- no derivation law is invalidated.
-
-This gives a clean authority chain:
+## 11. Ordering
 
 ```text
-source `deriving X`
-    ↓ authorizes
-derivation owner creates conformance/witness declaration
-    ↓ exposes canonical target
-attribute may transform implementation if X permits it
-```
-
-## 10. Ordering
-
-The lifecycle is:
-
-```text
-declare logical structure and deriving requests
-    ↓
-attribute layout planning
-    ↓
-trait derivation over logical state + representation facts
-    ↓
-implementation validation
-    ↓
+logical structure + deriving requests
+  ↓
+layout derivation
+  ↓
+nominal trait derivation over logical state
+  ↓
+implementation derivation
+  ↓
+registration
+  ↓
 dynamic binding
-    ↓
+  ↓
 freeze/publication
 ```
 
-Layout planning precedes trait derivation so representation constraints are known, but trait derivation never mistakes physical layout for semantic state.
+This lets representation eligibility be known without giving layout ownership
+of conformance semantics.
 
-## 11. Generic derivation
+## 12. Generic declarations
 
-Attribute constraints and derivation constraints compose under ordinary generic proof.
+Ordinary generic constraints compose:
 
 ```telos
-data box<T>(
-  @compact value: T,
-) deriving Eq
-  where T |= Eq
+data box<T> deriving Eq where T |= Eq (
+  @compact
+  value: T,
+)
 ```
 
-A representation attribute may impose additional representation evidence. Both sets of conditions must be provable for the exact generic application before publication/specialization uses the corresponding product.
+The attribute may add its own representation eligibility constraints through
+its applicable `LayoutDerive` conformance. Both sets of evidence must hold for
+the relevant exact application.
 
-## 12. Failure cases
+## 13. Failure matrix
 
 | Case | Result |
 |---|---|
-| layout attribute reserves hidden lock on class deriving Hash | lock ignored by derivation |
-| packed data storage with `deriving Eq, Hash` | derive over logical components |
-| attribute calls an imagined `addConformance(Eq)` API | impossible; no such capability exists |
-| provider fills declared method used as explicit trait witness | legal if ordinary conformance checking accepts it |
-| attribute tries to synthesize missing trait requirement method | rejected unless independent derivation already created canonical target |
-| passive metadata is consumed by a derivation whose spec names it | legal |
-| passive metadata attempts to change Eq laws without Eq spec amendment | no effect / reject if claimed as derivation input |
+| class derives Hash and an attribute reserves a lock | lock excluded from derivation |
+| data uses packed storage with Eq/Hash derivation | derive over logical components |
+| attribute attempts `addConformance(Eq)` | impossible: no authority/API |
+| provided ordinary method later satisfies a trait requirement | normal conformance rules decide |
+| attribute attempts to synthesize a missing trait method | rejected unless an independent derivation already created that callable |
+| derivation spec explicitly consumes passive metadata | legal |
+| passive metadata attempts to rewrite Eq/Hash law without owner amendment | no authority |
 
-## 13. Derivation invariants
+## 14. Derivation invariants
 
 | ID | Rule |
 |---|---|
-| ATTR-DERIVING-AUTHORITY | attribute protocols never create nominal conformance |
-| ATTR-DERIVE-LOGICAL | derivation consumes logical state, not hidden/physical state |
-| ATTR-DERIVE-METADATA-OWNER | only the derivation spec decides which attributes affect that derivation |
-| ATTR-DERIVE-EQ-HASH-LAWS | Eq/Hash customization requires explicit law-preserving specification |
-| ATTR-DERIVE-EXISTING-WITNESS | attribute-provided behavior targets an existing callable/witness declaration |
-| ATTR-DERIVE-CHAIN | derivation-owned synthesized declarations retain derivation authority/provenance |
+| ATTR-DERIVING-AUTHORITY | attribute protocols do not create nominal conformance |
+| ATTR-DERIVATION-SET | multiple derivation names are an unordered duplicate-free request set |
+| ATTR-DERIVE-LOGICAL | nominal derivation consumes logical state |
+| ATTR-DERIVE-METADATA-OWNER | only a derivation owner decides which attributes influence it |
+| ATTR-DERIVE-EQ-HASH-LAWS | Eq/Hash customization requires an explicit law-preserving owner amendment |
+| ATTR-DERIVE-EXISTING-WITNESS | provider/transformer behavior targets an already-declared or derivation-owned callable |
+| ATTR-DERIVE-PROVENANCE | derivation-created products retain derivation provenance after implementation transformation |

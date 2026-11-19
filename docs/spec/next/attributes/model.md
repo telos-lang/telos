@@ -1,226 +1,345 @@
 # Attribute semantic model
 
-Status: **candidate normative specification for Telos NEXT**, 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
 
-Semantic ownership: source attribute values, target formation, applicability, privilege separation, and the distinction between static installation and runtime behavior.
+Semantic ownership: attribute values, target formation, applicability, privilege
+separation, and the boundary between static declaration formation and dynamic
+runtime execution.
 
 ## 1. Attribute values
 
-`Attribute` is an ordinary marker trait:
+The current Universe marker is:
 
 ```telos
 trait Attribute {}
 ```
 
-Conformance to `Attribute` authorizes attachment and reflection only. It does not grant representation, member, dispatch, conformance, visibility, or reflection authority.
+Conformance grants attachment/metadata eligibility only. It does not grant
+layout, implementation, dispatch, conformance, or reflection-mutation
+authority.
 
-An application:
+A source application is first type-checked as an attribute construction whose
+result type conforms to `Attribute`.
+
+Current Telos already supports retained/runtime user attributes. This proposal
+does not require every passive metadata value to become a compile-time value.
+
+When an application selects a privileged declaration protocol, its
+publication-affecting configuration must be statically reducible. Thus:
 
 ```telos
-@retry(maximum: 3)
+@retry(3)
 fetch(_ request: Request) -> Response { ... }
 ```
 
-elaborates the ordinary attribute constructor call `retry(maximum: 3)` in the declaration attribute evaluator. The resulting value must conform to `Attribute`.
+must statically form the `retry(3)` configuration before the compiler invokes
+`DynamicBehavior`.
 
-Nullary shorthand:
+Likewise, passive metadata consumed by a compile-time derivation must be
+statically available to that derivation. Passive metadata used only at runtime
+may retain the ordinary runtime attachment/materialization behavior.
 
-```telos
-@signal
-```
+Nullary `@signal` denotes the nullary attribute application of `signal()`.
 
-is equivalent to the nullary attribute construction `signal()` after name resolution.
+## 2. Static configuration, dynamic execution
 
-### Static configuration
+Any attribute configuration that changes layout, implementation topology, target selection, registration identity, or runtime-mediation installation must reduce during declaration elaboration and becomes a dependency of the frozen declaration product.
 
-Values that determine declaration layout, implementation installation, derivation participation, target selection, or registration must reduce during declaration elaboration. Runtime state is not smuggled into the compiler through attribute constructor arguments.
+Runtime code produced by that plan remains ordinary dynamic Telos code.
 
-This does **not** make runtime behavior static. For example, `@retry(maximum: 3)` fixes only the policy configuration and installation. Its interceptor executes at runtime and may observe runtime failures, clocks and services.
+For example, `@featureGate("new-ranking")` freezes the key and the fact that
+the method is mediated. The installed runtime handler may read the current
+feature-gate service every time the method executes.
 
-**ATTR-STATIC-CONFIG.** Any attribute input that affects a published semantic/compiler product is statically reduced and included in the declaration dependency fingerprint.
+**ATTR-STATIC-CONFIG.** Runtime information may choose what an installed
+behavior does, but never whether a published member/layout/interceptor exists.
 
-## 2. No special definition syntax
+## 3. No special attribute-definition grammar
 
-Attributes are ordinary nominal types and ordinary trait implementations:
+An attribute is an ordinary nominal value type plus ordinary trait
+implementations:
 
 ```telos
 data timed()
 impl Attribute for timed {}
 
-impl<S, C> DynamicBehavior<S, C> for timed
-  where C |= ArmOf<S>
+impl<R, A: CompletePack<Type>, Out>
+  DynamicBehavior<R, CallableTarget<R, A, Out>>
+  for timed
 {
-  bind(_ target: CallableTarget<S, C>, _ context: DynamicContext<S, C>)
-    -> DynamicPlan<S, C>
-  {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
     context.intercept(self)
   }
 }
 ```
 
-There is no `decorator`, `layout`, `macro`, or `compiletime` declaration keyword. The compiler recognizes exact protocol identity (`LayoutDerive`, `DynamicBehavior`, `RegistrationDerive`) and supplies restricted capability objects while executing those protocol requirements.
+The compiler recognizes exact privileged protocol identity. A method named
+`deriveLayout` or `bind` outside the corresponding trait conformance has no
+special authority.
 
-The hook requirements are not source-level `const` requirements. Accepted static evaluation currently treats `const` as the ordinary static-call contract and does not provide general `const` trait requirements. Attribute elaboration is a separate compiler-owned execution context with deterministic static-value rules plus the capability operations defined in [developer-api.md](developer-api.md).
+`Attribute` remains an orthogonal attachment proof. A type used with
+`@name` must conform to `Attribute`; participation in a privileged phase
+requires additional conformance to that phase protocol. The privileged
+protocols are not supertraits of `Attribute`.
 
-## 3. Target identity
+## 4. Declaration targets versus dispatch evidence
 
-Attributes never operate on a string method name. The compiler first forms canonical declarations and callable arms, then projects typed target values.
+A central distinction is:
+
+```text
+declaration formation                         runtime dispatch
+
+nominal host R                                caller surface S
+canonical member declaration                  Site |= CallSite<S>
+declared argument Pack A                      Arm  |= Intercepted<S>
+declared result Out                           fixed route generics
+physical layout owner                         selected runtime arm
+```
+
+The left side is stable before publication. The right side may vary from call
+to call.
+
+Attribute installation therefore uses compiler-created declaration targets,
+not `ArmOf<S>` as the identity of the decorated member.
 
 Representative targets are:
 
 ```telos
 DeclarationTarget<T>
-ClassTarget<T>
-DataTarget<T>
-CallableTarget<S, C>       where C |= ArmOf<S>
-GetterTarget<S, C, T>
-MutablePropertyTarget<S, G, W, T>
-StorageTarget<S, T>
-PendingCallableTarget<S, C>
+ClassTarget<R>
+DataTarget<D>
+
+CallableTarget<R, A, Out>       where A: CompletePack<Type>
+GetterTarget<R, T>
+SetterTarget<R, T>
+NullaryMethodTarget<R, Out>
+UnaryMethodTarget<R, A, Out>
+
+StorageTarget<R, T>
+MutablePropertyTarget<R, T>
+DataComponentTarget<D, T>
+
+PendingCallableTarget<R, A, Out>
+PendingGetterTarget<R, T>
 ```
 
-A `CallableTarget<S, C>` denotes one declared instantiated arm contract. Its identity includes the canonical declaration/arm identity already owned by dispatch. It is not reconstructed from selector spelling.
+This separation is necessary because one source declaration may be reached
+through several valid protocol surfaces, and a generic declaration exists
+before any runtime route-generic instantiation has been selected.
 
-**ATTR-CANONICAL-TARGET.** Attribute target identity is canonical semantic identity, not a source string, AST address, runtime `MethodDescriptor`, or mutable method-table entry.
+**ATTR-CANONICAL-TARGET.** Privileged attribute hooks receive canonical
+declaration products; selector strings, AST addresses, reflected descriptors,
+and runtime selected-arm keys are not declaration-mutation authority.
 
-## 4. Target categories
+## 5. Applicability
 
-### Declaration metadata
+An application is legal when the attribute value's type has an applicable
+privileged-protocol conformance for the compiler-created target.
 
-Any declaration target may carry passive metadata if the attribute's target policy admits it.
-
-### Class layout
-
-An identity-bearing class target may reserve hidden physical state. That state is owned by the exact attribute application and is not a normal field.
-
-### Data layout
-
-A `data` declaration may use attributes that choose a representation for an existing component, provided the logical component type/value semantics remain unchanged. A data attribute cannot reserve mutable identity-sensitive side state, because data values have no observable allocation identity and their declared components are their complete semantic state.
-
-### Callable implementation
-
-An attribute may transform the implementation of an existing callable arm without changing its signature. A bodyless callable explicitly declared as pending may receive an implementation body from an attribute.
-
-### Dynamic interception
-
-An attribute may install typed interception around an existing callable or, for a class-level dynamic attribute, around the existing interceptable surface. Installation occurs before publication and is frozen thereafter.
-
-### Registration
-
-An attribute may emit immutable registration data that points to an existing declaration/callable. Registration does not insert a method into the receiver.
-
-## 5. Applicability is a type-system question
-
-An attribute is legal on a target when an applicable compiler protocol conformance exists for the exact target type.
-
-For example, `@signal` can be defined only for mutable class properties:
+For example `@signal` can provide:
 
 ```telos
-impl<S, G, W, T>
-  LayoutDerive<S, MutablePropertyTarget<S, G, W, T>>
+impl<R, T>
+  LayoutDerive<R, MutablePropertyTarget<R, T>>
   for signal
-  where G |= ArmOf<S>, W |= ArmOf<S>
-{ ... }
-```
-
-Applying it to a method or immutable data component has no matching `LayoutDerive` conformance and is rejected.
-
-Generic constraints remain ordinary Telos constraints. An atomic storage attribute can restrict itself to `T |= AtomicRepresentable`; a memoizing attribute can require a hashable key pack; a serialization metadata attribute can be unrestricted.
-
-**ATTR-APPLICABILITY-TYPED.** Attribute target legality is resolved through ordinary generic/conformance applicability plus compiler target evidence, not a stringly target whitelist embedded in each library.
-
-## 6. Surface preservation
-
-Let `D` be the declaration product before attribute effects and `A(D)` the product after attribute elaboration. Except for an independently authorized derivation that owns surface synthesis, attributes obey:
-
-```text
-Surface(A(D)) = Surface(D)
-```
-
-More specifically, attributes cannot:
-
-- add a selector;
-- add another arm to a route set;
-- add a getter or setter;
-- add a data component;
-- add an associated type;
-- add a nominal trait conformance;
-- change a generic binder or constraint;
-- widen/narrow parameter or result types;
-- change visibility/finality/const metadata;
-- change the superclass or data shape.
-
-An implementation provider therefore requires a bodyless declaration such as:
-
-```telos
-class settings {
-  @config(key: "DATABASE_URL")
-  databaseUrl -> String
+  where MutablePropertyTarget<R, T> |= StatefulLayoutTarget<R>
+{
+  ...
 }
 ```
 
-The selector and result type exist before `@config` runs. The attribute fills an implementation obligation; it does not create `databaseUrl`.
+and therefore does not apply to an arbitrary method or immutable data
+component.
 
-## 7. Logical state versus physical state
+Additional constraints are ordinary Telos constraints. An atomic
+representation can require `T |= AtomicRepresentable`; a registration
+attribute can restrict itself to `NullaryMethodTarget<R, Unit>`.
 
-Hidden layout state is implementation state owned by the attribute/runtime mechanism. It is not source-visible semantic state.
+A callable can expose both a general `CallableTarget<R,A,Out>` and one or more
+compiler-derived refinement views such as `GetterTarget<R,T>`. For each
+attribute application/protocol phase the compiler selects the unique
+most-specific applicable target view. Incomparable applicable views are an
+ambiguity error; the compiler does not pick by declaration order.
 
-For classes this distinction allows caches, locks, dependency nodes and circuit-breaker state without adding public fields.
+**ATTR-APPLICABILITY-TYPED.** Target legality is resolved by ordinary
+conformance/constraint checking over compiler-created target views, not by a
+library-owned string target whitelist.
 
-For data, physical representation may change but logical components remain authoritative. Consequently:
+**ATTR-TARGET-MOST-SPECIFIC.** Protocol applicability chooses one unique
+most-specific target view or reports ambiguity.
 
-- hidden implementation bytes are excluded from `===`, `Eq`, `Hash`, pattern decomposition and structural reflection;
-- data representation attributes must preserve component reads exactly;
-- no data attribute may make equality depend on allocation identity or mutable hidden state;
-- no attribute may cause two otherwise identical exact data values to become distinguishable solely by representation.
+## 6. Closed structural surface
 
-## 8. Authority
+Except for an independently authorized language derivation:
 
-`LayoutContext`, `DynamicContext`, storage handles, implementation invocation objects, and registration contexts are compiler-created capabilities. Constructors are not public.
+```text
+Surface(after attribute effects) = Surface(before privileged attribute effects)
+```
 
-A context is scoped to one exact attribute application and target closure. It cannot mutate unrelated declarations even if user code obtains a reflected descriptor for them.
+Attributes cannot add or rewrite:
 
-**ATTR-CONTEXT-AUTHORITY.** Possessing reflection metadata is not sufficient to mutate a declaration; only the compiler-issued elaboration capability for the current application authorizes effects.
+- selector identity;
+- route arms;
+- getter/setter declarations;
+- class fields or data components;
+- associated types;
+- nominal trait conformances;
+- generic binders or constraints;
+- parameter/result contracts;
+- declaration visibility/finality;
+- superclass or sum variants.
 
-## 9. Reflection
+An implementation provider fills one existing body obligation. It does not
+create the member.
 
-Reflection may expose:
+## 7. Privileged capability split
 
-- the frozen applied attribute values;
-- target provenance;
-- reserved-slot descriptors without raw offsets;
-- wrapper/interception provenance;
-- registration records;
-- whether an implementation was provided/transformed by an attribute.
+### Layout
 
-Reflection must not expose mutable builder state, compiler contexts, continuation captures, private target capabilities, storage addresses, or a post-publication mutation API.
+`LayoutDerive` may reserve hidden receiver-local state on an eligible
+identity-bearing host or select a physical representation for existing logical
+storage.
 
-## 10. Errors
+### Implementation
 
-At minimum the language should distinguish:
+`ImplementationDerive` may wrap an existing body or satisfy one explicitly
+pending body obligation.
 
-| Diagnostic | Condition |
+### Dynamic behavior
+
+`DynamicBehavior` and `DynamicClassBehavior` pre-bind runtime mediation to
+existing declarations. Runtime delivery is surface-polymorphic and reuses the
+accepted typed `Invocation<S,Site,Arm>` capability.
+
+### Registration
+
+`RegistrationDerive` emits immutable framework records referring to existing
+declarations.
+
+The powers are intentionally orthogonal. Implementing one privileged protocol
+does not grant the others.
+
+## 8. Runtime declaration interception is surface-polymorphic
+
+Proxy interception uses `Intercept<S>` because a proxy is created with one
+explicit promised surface S.
+
+A declaration-owned attribute has a different granularity: the same nominal
+method can be called through different valid surfaces. Therefore declaration
+runtime mediation uses:
+
+```telos
+trait DeclarationIntercept<R> {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+}
+```
+
+The runtime provides the actual caller surface and selected-arm evidence.
+`DeclarationInvocation.underlying` is the accepted
+`Invocation<S,Site,Arm>`; no second route kernel is introduced.
+
+A declaration interceptor therefore cannot assume one fixed surface merely
+because it was installed on one nominal member.
+
+## 9. Logical versus physical state
+
+Hidden layout state is implementation state.
+
+For identity-bearing classes it may contain caches, locks, reactive nodes,
+breaker state, and similar runtime machinery.
+
+For data, declared components remain the complete semantic state. A data
+attribute may change the physical representation of an existing component only
+when exact type, construction, component projection, `===`, `Eq`, `Hash`,
+pattern matching, and reflection remain representation-independent.
+
+Hidden/physical state is never automatically a derivation component.
+
+## 10. Scoped authority
+
+Every privileged context is compiler-created and scoped to:
+
+- one declaration transaction;
+- one exact attribute application;
+- one admitted target or target closure;
+- one publication world.
+
+Reflection metadata is not mutation authority.
+
+Slot keys are names only within an exact attribute application; another
+attribute cannot acquire a slot merely by guessing `#state`.
+
+For dynamic behavior, the runtime creates
+`DeclarationInvocation<R,S,Site,Arm>` only for an event actually mediated by
+that declaration plan. Receiver-local state access therefore derives from that
+opaque host proof rather than ambient dynamic scope or a publicly exposed
+receiver.
+
+## 11. Data-component placement
+
+Class member/field attributes already have a stable attachment position.
+Data-component attributes require the small parser/AST completion specified by
+[syntax-and-migration.md](syntax-and-migration.md): tuple and record components
+retain the same attribute prefix in canonical component metadata.
+
+This is a placement completion, not a new attribute-definition mechanism.
+
+## 12. Reflection
+
+Frozen reflection may expose:
+
+- applied attribute values and source order;
+- canonical declaration target/provenance;
+- implementation provider/transform provenance;
+- dynamic mediation provenance;
+- hidden-slot descriptors without offsets/values;
+- registration descriptors.
+
+It must not expose:
+
+- mutable elaboration contexts/builders;
+- raw physical offsets;
+- hidden target receiver identity;
+- continuation captures;
+- post-publication attach/remove/rebind operations.
+
+## 13. Diagnostics
+
+| Diagnostic | Meaning |
 |---|---|
-| `attribute.not-attribute` | applied value does not conform to `Attribute` |
-| `attribute.non-static-configuration` | installation/layout-affecting argument cannot reduce statically |
-| `attribute.illegal-target` | no applicable attribute protocol for the target |
-| `attribute.surface-mutation` | an attempted plan would add/change declared surface |
-| `attribute.storage-illegal` | target cannot own the requested physical state |
-| `attribute.implementation-missing-declaration` | provider has no existing pending callable |
-| `attribute.implementation-conflict` | two providers claim the same pending body or incompatible transform |
-| `attribute.dynamic-not-interceptable` | target is not eligible for typed interception |
-| `attribute.derivation-unauthorized` | attribute attempts to create derivation/conformance without a derivation request |
-| `attribute.publication-conflict` | composed plans cannot be committed atomically |
+| `attribute.not-attribute` | resolved value does not conform to `Attribute` |
+| `attribute.non-static-configuration` | publication-affecting input is not statically reducible |
+| `attribute.illegal-target` | no applicable privileged protocol for the target |
+| `attribute.target-ambiguous` | two or more incomparable target views are applicable in one privileged phase |
+| `attribute.surface-mutation` | a plan attempts structural surface change |
+| `attribute.storage-illegal` | target cannot host requested representation/state |
+| `attribute.pending-provider-ambiguous` | more than one provider claims one pending body |
+| `attribute.pending-provider-unsatisfied` | deferred declaration-only body remains unsatisfied |
+| `attribute.implementation-conflict` | implementation plans conflict |
+| `attribute.dynamic-not-interceptable` | target cannot participate in declaration mediation |
+| `attribute.derivation-unauthorized` | attribute attempts nominal conformance synthesis |
+| `attribute.publication-conflict` | combined plans fail atomic validation |
 
-## 11. Model invariants
+## 14. Model invariants
 
 | ID | Rule |
 |---|---|
-| ATTR-TYPED-VALUE | every applied attribute value conforms to `Attribute` |
-| ATTR-CANONICAL-TARGET | targets are canonical semantic products |
-| ATTR-APPLICABILITY-TYPED | target applicability uses typed conformance/constraints |
-| ATTR-SURFACE-PRESERVED | attribute effects do not change declared callable/member surface |
-| ATTR-CONTEXT-AUTHORITY | elaboration effects require scoped compiler capability objects |
-| ATTR-LOGICAL-PHYSICAL | logical declaration state remains distinct from hidden physical state |
-| ATTR-DATA-STATE-CLOSED | data attributes preserve complete component-defined semantic state |
-| ATTR-REFLECTION-FROZEN | reflection exposes frozen products, never mutation builders |
+| ATTR-TYPED-VALUE | applications are type-checked as values conforming to `Attribute` |
+| ATTR-PRIVILEGE-ORTHOGONAL | privileged protocol evidence is additional to, not an implied replacement for, `Attribute` evidence |
+| ATTR-CANONICAL-TARGET | privileged hooks consume canonical nominal declaration targets |
+| ATTR-DECL-DISPATCH-SPLIT | declaration target identity is distinct from per-surface runtime Arm evidence |
+| ATTR-APPLICABILITY-TYPED | protocol conformance and constraints determine legality |
+| ATTR-TARGET-MOST-SPECIFIC | applicability selects one unique most-specific target view or rejects ambiguity |
+| ATTR-SURFACE-PRESERVED | attribute effects do not create/change declared structural surface |
+| ATTR-CAPABILITY-SPLIT | layout, implementation, dynamic behavior, and registration are separate authorities |
+| ATTR-RUNTIME-SURFACE-POLYMORPHIC | declaration mediation accepts the runtime caller surface rather than freezing one surface at installation |
+| ATTR-LOGICAL-PHYSICAL | semantic declaration state is distinct from hidden physical state |
+| ATTR-DATA-STATE-CLOSED | data attributes preserve component-complete value semantics |
+| ATTR-REFLECTION-FROZEN | reflection exposes products, never mutation builders |

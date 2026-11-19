@@ -1,271 +1,323 @@
 # Case study: resilience, synchronization, tracing, and transactions
 
-Status: **worked case for the candidate attribute specification**, 2026-11-19.
+Status: **worked case for the candidate attribute specification**, revised 2026-11-19.
 
-This case demonstrates runtime-heavy attributes whose installation is frozen but whose decisions are intentionally dynamic.
+This case demonstrates runtime-heavy policies whose topology is frozen before
+publication while their decisions remain dynamic.
+
+Current Telos has no source-level typed `raises E` clause. Libraries that
+want typed failure values may expose `Result<T,E>`.
 
 ## 1. Usage
 
 ```telos
 class remoteStore {
   @timed
-  @retry(maximum: 3)
-  @circuitBreaker(failures: 5, resetAfter: 30.seconds)
-  fetch(_ id: Id) -> Item raises NetworkError {
+  @retry(3)
+  @circuitBreaker(5, Duration.seconds(30))
+  fetch(_ id: Id) -> Item {
     transport.fetch(id)
   }
 
   @synchronized
   @transaction
-  save(_ item: Item) -> Void raises PersistenceError {
+  save(_ item: Item) -> Unit {
     database.save(item)
   }
 }
 ```
 
-The methods and their error/result contracts are ordinary declarations. Attributes add operational policy only.
+No method is installed by these attributes. They mediate declarations that
+already exist.
 
 ## 2. Timing
 
 ```telos
+native primitive class AttributeClock is Object {
+  native Self.nowTicks -> Int
+}
+
+native primitive class AttributeMetrics is Object {
+  native Self.observe(_ selector: Selector, _ elapsedTicks: Int) -> Unit
+}
+
 data timed()
 impl Attribute for timed {}
 
-impl<S> Intercept<S> for timed {
-  intercept<Site, Arm>(
-    around invocation: Invocation<S, Site, Arm>
+impl<R> DeclarationIntercept<R> for timed {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>
   ) -> Arm::Result
     where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
-    let started = Clock.monotonic.now
-    let result = invocation.proceed()
-    Metrics.observe(invocation.selector, Clock.monotonic.now - started)
+    let started = AttributeClock.nowTicks
+    let result = invocation.underlying.proceed()
+
+    AttributeMetrics.observe(
+      invocation.underlying.selector,
+      AttributeClock.nowTicks - started,
+    )
+
     result
   }
 }
 
-impl<S, C> DynamicBehavior<S, C> for timed
-  where C |= ArmOf<S>
+impl<R, A: CompletePack<Type>, Out>
+  DynamicBehavior<R, CallableTarget<R, A, Out>>
+  for timed
 {
-  bind(_ target: CallableTarget<S, C>, _ context: DynamicContext<S, C>)
-    -> DynamicPlan<S, C>
-  {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
     context.intercept(self)
   }
 }
 ```
 
-The telemetry operation must itself obey the target's effect contract or be defined as non-raising/contained by the metrics library.
+The same nominal method can be called through different valid surfaces; the
+handler receives the actual runtime `S, Site, Arm` each time.
 
 ## 3. Retry
 
-Retry uses repeated `proceed`, which is explicitly legal in the accepted interception model.
+Repeatable accepted `Proceed` is the core primitive.
 
 ```telos
-native class retryRuntime {
+native primitive class RetryRuntime is Object {
   native Self.run<R>(
-    maximum: Int,
+    _ maximum: Int,
     _ operation: () -> R,
   ) -> R
 }
 
-data retry(maximum: Int)
+data retry(_ maximum: Int)
 impl Attribute for retry {}
 
-impl<S> Intercept<S> for retry {
-  intercept<Site, Arm>(
-    around invocation: Invocation<S, Site, Arm>
+impl<R> DeclarationIntercept<R> for retry {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>
   ) -> Arm::Result
     where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
-    retryRuntime.run(maximum: self.maximum) {
-      invocation.proceed()
-    }
+    RetryRuntime.run(
+      self.maximum,
+      || { invocation.underlying.proceed() },
+    )
   }
 }
 
-impl<S, C> DynamicBehavior<S, C> for retry
-  where C |= ArmOf<S>
+impl<R, A: CompletePack<Type>, Out>
+  DynamicBehavior<R, CallableTarget<R, A, Out>>
+  for retry
 {
-  bind(_ target: CallableTarget<S, C>, _ context: DynamicContext<S, C>)
-    -> DynamicPlan<S, C>
-  {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
+    if self.maximum < 1 {
+      context.reject("retry maximum must be positive")
+    }
+
     context.intercept(self)
   }
 }
 ```
 
-A production `retryRuntime` must define which declared failures are retryable. It cannot introduce a new error outside `Arm::Result`/the target's raises contract.
+`RetryRuntime` may use ordinary runtime error handling to decide when to
+repeat. Every successful handler completion remains `Arm::Result`.
 
 ## 4. Synchronization
 
-Synchronization needs one lock per receiver, not one lock per decorator object and not a global receiver map.
+Synchronization combines nominal receiver layout with surface-polymorphic
+runtime mediation.
 
 ```telos
-native primitive class lock is Object {
+native primitive class Lock is Object {
   init Self()
-  native with<R>(_ body: () -> R) -> R
+
+  native with<R>(_ operation: () -> R) -> R
 }
 
 data synchronized()
 impl Attribute for synchronized {}
 
-impl<S, C> LayoutDerive<S, CallableTarget<S, C>> for synchronized
-  where C |= ArmOf<S>
+impl<R, A: CompletePack<Type>, Out>
+  LayoutDerive<R, CallableTarget<R, A, Out>>
+  for synchronized
+  where CallableTarget<R, A, Out> |= StatefulLayoutTarget<R>
 {
-  derive(_ target: CallableTarget<S, C>, _ context: LayoutContext<S, CallableTarget<S, C>>)
-    -> LayoutPlan<CallableTarget<S, C>>
-  {
-    context.reserve<lock>(#lock)
+  deriveLayout(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
+  ) -> LayoutPlan<CallableTarget<R, A, Out>> {
+    context.reserve<Lock>(#lock)
     context.finish
   }
 }
 
-data synchronizedIntercept(
-  mutex: BoundLayoutSlot<lock>,
+data synchronizedIntercept<R>(
+  _ mutex: DynamicLayoutSlot<R, Lock>,
 )
 
-impl<S> Intercept<S> for synchronizedIntercept {
-  intercept<Site, Arm>(
-    around invocation: Invocation<S, Site, Arm>
+impl<R> DeclarationIntercept<R> for synchronizedIntercept<R> {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>
   ) -> Arm::Result
     where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
-    let mutex = self.mutex.getOrInit { lock() }
-    mutex.with { invocation.proceed() }
+    let mutex = invocation.layoutGetOrInit(
+      self.mutex,
+      || { Lock() },
+    )
+
+    mutex.with(|| { invocation.underlying.proceed() })
   }
 }
 
-impl<S, C> DynamicBehavior<S, C> for synchronized
-  where C |= ArmOf<S>
+impl<R, A: CompletePack<Type>, Out>
+  DynamicBehavior<R, CallableTarget<R, A, Out>>
+  for synchronized
 {
-  bind(_ target: CallableTarget<S, C>, _ context: DynamicContext<S, C>)
-    -> DynamicPlan<S, C>
-  {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
     context.intercept(
-      synchronizedIntercept(context.boundLayout<lock>(#lock))
+      synchronizedIntercept<R>(context.layout<Lock>(#lock))
     )
   }
 }
 ```
 
-This attribute is invalid on non-stateful data targets because its semantics require identity-bearing receiver state.
+No receiver-keyed global map or public target-receiver accessor is required.
 
 ## 5. Circuit breaker
 
 ```telos
-native primitive class breakerState is Object {
-  init Self(failures: Int, resetAfter: Duration)
+native primitive class BreakerState is Object {
+  init Self(_ failures: Int, _ resetAfter: Duration)
+
   native run<R>(_ operation: () -> R) -> R
 }
 
 data circuitBreaker(
-  failures: Int,
-  resetAfter: Duration,
+  _ failures: Int,
+  _ resetAfter: Duration,
 )
 impl Attribute for circuitBreaker {}
 
-impl<S, C> LayoutDerive<S, CallableTarget<S, C>> for circuitBreaker
-  where C |= ArmOf<S>
+impl<R, A: CompletePack<Type>, Out>
+  LayoutDerive<R, CallableTarget<R, A, Out>>
+  for circuitBreaker
+  where CallableTarget<R, A, Out> |= StatefulLayoutTarget<R>
 {
-  derive(_ target: CallableTarget<S, C>, _ context: LayoutContext<S, CallableTarget<S, C>>)
-    -> LayoutPlan<CallableTarget<S, C>>
-  {
-    context.reserve<breakerState>(#state)
+  deriveLayout(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
+  ) -> LayoutPlan<CallableTarget<R, A, Out>> {
+    if self.failures < 1 {
+      context.reject("circuitBreaker failures must be positive")
+    }
+
+    context.reserve<BreakerState>(#state)
     context.finish
   }
 }
 
-data breakerIntercept(
-  failures: Int,
-  resetAfter: Duration,
-  state: BoundLayoutSlot<breakerState>,
+data breakerIntercept<R>(
+  _ failures: Int,
+  _ resetAfter: Duration,
+  _ state: DynamicLayoutSlot<R, BreakerState>,
 )
 
-impl<S> Intercept<S> for breakerIntercept {
-  intercept<Site, Arm>(
-    around invocation: Invocation<S, Site, Arm>
+impl<R> DeclarationIntercept<R> for breakerIntercept<R> {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>
   ) -> Arm::Result
     where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
-    let state = self.state.getOrInit {
-      breakerState(
-        failures: self.failures,
-        resetAfter: self.resetAfter,
-      )
-    }
+    let state = invocation.layoutGetOrInit(
+      self.state,
+      || { BreakerState(self.failures, self.resetAfter) },
+    )
 
-    state.run { invocation.proceed() }
+    state.run(|| { invocation.underlying.proceed() })
   }
 }
 
-impl<S, C> DynamicBehavior<S, C> for circuitBreaker
-  where C |= ArmOf<S>
+impl<R, A: CompletePack<Type>, Out>
+  DynamicBehavior<R, CallableTarget<R, A, Out>>
+  for circuitBreaker
 {
-  bind(_ target: CallableTarget<S, C>, _ context: DynamicContext<S, C>)
-    -> DynamicPlan<S, C>
-  {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
     context.intercept(
-      breakerIntercept(
-        failures: self.failures,
-        resetAfter: self.resetAfter,
-        state: context.boundLayout<breakerState>(#state),
+      breakerIntercept<R>(
+        self.failures,
+        self.resetAfter,
+        context.layout<BreakerState>(#state),
       )
     )
   }
 }
 ```
 
+The breaker can transition among closed/open/half-open states at runtime without
+changing method existence or contract.
+
 ## 6. Transactions
 
 ```telos
-native class transactionRuntime {
+native primitive class TransactionRuntime is Object {
   native Self.run<R>(_ operation: () -> R) -> R
 }
 
 data transaction()
 impl Attribute for transaction {}
 
-impl<S> Intercept<S> for transaction {
-  intercept<Site, Arm>(
-    around invocation: Invocation<S, Site, Arm>
+impl<R> DeclarationIntercept<R> for transaction {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>
   ) -> Arm::Result
     where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
-    transactionRuntime.run { invocation.proceed() }
+    TransactionRuntime.run(|| { invocation.underlying.proceed() })
   }
 }
 
-impl<S, C> DynamicBehavior<S, C> for transaction
-  where C |= ArmOf<S>
+impl<R, A: CompletePack<Type>, Out>
+  DynamicBehavior<R, CallableTarget<R, A, Out>>
+  for transaction
 {
-  bind(_ target: CallableTarget<S, C>, _ context: DynamicContext<S, C>)
-    -> DynamicPlan<S, C>
-  {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
     context.intercept(self)
   }
 }
 ```
 
-The transaction helper is responsible for commit/rollback on ordinary success/failure paths. It cannot widen the method's declared error contract.
+Transaction commit/rollback follows ordinary runtime success/error control flow.
+No new effect type is introduced.
 
-## 7. Composition semantics
-
-For:
+## 7. Composition
 
 ```telos
 @timed
-@retry(maximum: 3)
-@circuitBreaker(failures: 5, resetAfter: 30.seconds)
+@retry(3)
+@circuitBreaker(5, Duration.seconds(30))
 fetch(_ id: Id) -> Item { ... }
 ```
 
-the wrapper structure is:
+has the declared wrapper order:
 
 ```text
 timed(
@@ -277,29 +329,32 @@ timed(
 )
 ```
 
-Timing therefore measures the whole retry operation. Moving `@timed` below `@retry` measures each retry activation separately.
+Moving `@timed` below `@retry` changes whether one whole retry sequence or
+each attempt is measured.
 
-## 8. Runtime policy remains dynamic
+## 8. What remains fixed
 
-The circuit breaker can transition among closed/open/half-open states at runtime; the retry policy can respond to actual failures; the transaction can respond to actual control flow. None of those state transitions changes:
+Runtime policy can observe and mutate its own state, but cannot change:
 
-- whether `fetch` exists;
-- its selector;
-- its argument pack;
-- its result/error contract;
-- its generic shape;
-- its visibility;
-- the installed wrapper topology.
+- declaration/selector existence;
+- route declaration identity;
+- parameter/result contract;
+- generic binder shape;
+- visibility/finality;
+- installed wrapper order;
+- which nominal declaration the attribute belongs to.
 
-That is the exact boundary this attribute model is designed to preserve.
+The caller surface `S` is *not* frozen. It is supplied by each runtime call,
+which is exactly why declaration mediation remains compatible with structural
+protocol views.
 
-## 9. Case conclusions
+## 9. Case result
 
-These examples justify:
+This family justifies:
 
-- zero-or-more proceed semantics;
-- receiver-owned hidden state;
-- dynamic state machines;
-- effect/raise validation at plan admission;
-- source-ordered interceptor composition;
-- frozen installation with dynamic runtime policy.
+- repeatable proceed;
+- nominal receiver-owned state;
+- runtime state machines;
+- source-ordered mediation;
+- surface-polymorphic call interception;
+- frozen installation with dynamic policy.

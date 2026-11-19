@@ -1,220 +1,250 @@
 # Layout and implementation attributes
 
-Status: **candidate normative specification for Telos NEXT**, 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
 
-Semantic ownership: `LayoutDerive`, hidden state, physical storage adapters, implementation transforms, pending-body provision, and the data/class representation boundary.
+Semantic ownership: hidden physical state, storage representation, existing-body
+transformation and pending-body provision.
 
-## 1. Layout is not surface synthesis
+## 1. Separate authorities
 
-A layout attribute may change how an existing declaration is represented or executed. It does not change what declarations exist.
+Layout and implementation are adjacent phases but distinct capabilities:
 
-The allowed products are:
+```text
+LayoutDerive
+  reserve hidden state
+  select physical storage representation
 
-- hidden class state;
-- a physical representation for existing logical storage;
-- a typed wrapper around an existing implementation;
-- a typed body for an existing bodyless callable;
-- derivation-support metadata consumed by an independently authorized derivation.
+ImplementationDerive
+  wrap an existing body
+  supply one already-declared pending body
+```
 
-Disallowed products include new methods, route arms, getters, setters, fields, data components, associated types, trait conformances or superclasses.
+An attribute may implement both. `LayoutDerive` alone cannot replace
+executable behavior.
 
-## 2. Evaluation
-
-`LayoutDerive` is an ordinary user-implementable trait with compiler-recognized staging:
+## 2. Layout uses nominal hosts
 
 ```telos
-trait LayoutDerive<S, Target> |= Attribute {
-  derive(
+trait LayoutDerive<R, Target> {
+  deriveLayout(
     _ target: Target,
-    _ context: LayoutContext<S, Target>,
+    _ context: LayoutContext<R, Target>,
   ) -> LayoutPlan<Target>
 }
 ```
 
-The compiler executes the selected `derive` witness during declaration formation in a deterministic attribute evaluator. The hook is not a normal runtime send and is not a `const` trait requirement.
+`R` is the nominal representation owner, not a protocol/viewer surface.
 
-Ordinary helper functions may be called only when they are admissible in that evaluator. Runtime I/O, clock reads, random values, mutable global state and runtime object identity cannot decide layout.
+The compiler executes this exact protocol requirement during declaration
+formation in a deterministic restricted evaluator. It is ordinary Telos
+method syntax, not a general source-level `const` requirement.
 
-## 3. Hidden state
+Runtime I/O, random values, clocks and runtime object identity cannot decide a
+published layout.
 
-`reserve<T>(#key)` creates implementation storage belonging to one exact attribute application.
+## 3. Hidden class state
 
-```telos
-data lazy()
-impl Attribute for lazy {}
-
-impl<S, G, T> LayoutDerive<S, GetterTarget<S, G, T>> for lazy
-  where G |= ArmOf<S>
-{
-  derive(_ target: GetterTarget<S, G, T>, _ context: LayoutContext<S, GetterTarget<S, G, T>>)
-    -> LayoutPlan<GetterTarget<S, G, T>>
-  {
-    context.reserve<lazyState<T>>(#state)
-    context.finish
-  }
-}
-```
-
-The compiler admits `reserve` only when the target carries `StatefulLayoutTarget<S>`. Identity-bearing class instances are the primary case.
-
-### Slot semantics
+`reserve<T>(#key)` is admitted only when the exact target carries
+`StatefulLayoutTarget<R>`.
 
 A slot:
 
-- is not in `S::Surface`;
-- has no source selector;
-- cannot witness a trait requirement;
-- is excluded from user field reflection;
-- is excluded from equality/hash derivation unless another spec explicitly treats its **logical projection**, never its physical bytes, as part of semantics;
-- is GC-traced according to `T` when materialized;
-- may be optimized away when semantically unobservable.
+- has no selector;
+- is not a source field/component;
+- is absent from behavioral surfaces;
+- cannot satisfy a trait requirement;
+- is excluded from ordinary field/component reflection;
+- has GC semantics determined by `T`;
+- may be optimized or virtualized when unobservable.
+
+This supports caches, locks, reactive nodes and breaker state without a global
+receiver-keyed side table.
 
 ## 4. Data restriction
 
-Data objects are allocation-identity-free and their declared components are complete semantic state. Therefore a layout attribute on data cannot add receiver-local mutable side state.
+Data values are allocation-identity-free and their declared components are
+complete semantic state.
 
-Valid data layout work is representational:
+A data layout attribute may replace physical backing of an existing component,
+but may not reserve identity-sensitive receiver-local state.
+
+Component placement itself is the small parser/AST completion specified by
+[syntax-and-migration.md](syntax-and-migration.md).
+
+Example candidate syntax:
 
 ```telos
-data header(
-  @bits(width: 3) flags: Int,
-  @bits(width: 5) mode: Int,
-) deriving Eq, Hash
+data packet deriving(Eq, Hash) (
+  @bits(3)
+  flags: Int,
+
+  @bits(5)
+  mode: Int,
+)
 ```
 
-The bits attribute may pack the existing logical values into shared machine storage. It may not add a hidden mutable cache whose identity distinguishes otherwise equal `header` values.
+The physical representation may change. `flags` and `mode` remain the
+logical components used by construction, decomposition, equality/hash and
+reflection.
 
-**ATTR-DATA-REPRESENTATION-ONLY.** Data layout attributes may change physical representation only when component projection, exact type, construction, equality, hashing, pattern matching and reflection remain representation-independent.
-
-## 5. Storage representation adapters
-
-A representation attribute uses `StorageRepresentation<T>` rather than rewriting a property's source type:
+## 5. Storage representation
 
 ```telos
 trait StorageRepresentation<T> {
   type Physical
+
   initialize(_ logical: T) -> Self::Physical
   read(_ cell: StorageCell<Self::Physical>) -> T
-  write(_ cell: StorageCell<Self::Physical>, _ value: T) -> Void
+  write(_ cell: StorageCell<Self::Physical>, _ value: T) -> Unit
 }
 ```
 
-Examples include:
+A representation changes physical backing only. The source-level logical type
+remains `T`.
 
-- `@weak` storing a weak handle while exposing `Option<T>`;
-- `@atomic` storing a machine atomic while exposing `Int` or another `AtomicRepresentable` type;
-- `@bits(width: n)` storing a bit slice while exposing an integer/enum logical value;
-- endian-aware foreign-memory fields;
-- compressed/encrypted backing when the representation contract preserves the declared logical semantics.
+Typical uses include:
 
-Representation adapters are validated for one existing `StorageTarget<S,T>`. A second adapter that claims the same target is a conflict.
+- weak handles behind `Option<T>`;
+- atomic storage behind an `AtomicRepresentable` value;
+- fixed-width integer storage;
+- endian-aware foreign-memory lanes;
+- transparent compressed/encrypted representations whose logical projection is
+  exact.
 
-## 6. Implementation transforms
+One exact `StorageTarget<R,T>` has at most one representation owner.
 
-Implementation transforms wrap an existing callable contract:
+## 6. Implementation derivation
 
 ```telos
-trait ImplementationTransform<S, C>
-  where C |= ArmOf<S>
-{
-  invoke(_ invocation: ImplementationInvocation<S, C>) -> C::Result
+trait ImplementationDerive<R, Target> {
+  deriveImplementation(
+    _ target: Target,
+    _ context: ImplementationContext<R, Target>,
+  ) -> ImplementationPlan<Target>
 }
 ```
 
-The wrapper gets exact `C::Arguments` and must return exact `C::Result`. `proceed` has the same contract.
+Implementation derivation runs after layout and compiler-owned nominal
+derivation.
 
-This supports:
+General callable transforms preserve:
 
-- lazy getter caching;
-- validation/normalization around an existing setter;
-- read/write tracking;
-- memoization when the exact argument pack satisfies required constraints;
-- tracing that should be part of the implementation rather than generic proxy-style interception.
+```telos
+A: CompletePack<Type>
+Out
+```
 
-Because the wrapper is indexed by one exact declared arm, it works for labeled arguments and route arms without an open variadic closure forwarding feature.
+through `ImplementationInvocation<R,A,Out>`.
 
-## 7. Pending implementation provision
+Property transforms use specialized APIs:
 
-A body provider may fill only a bodyless declaration already present in the structural surface.
+```telos
+trait GetterImplementationTransform<R, T> {
+  invoke(_ invocation: GetterImplementationInvocation<R, T>) -> T
+}
+
+trait SetterImplementationTransform<R, T> {
+  invoke(_ invocation: SetterImplementationInvocation<R, T>) -> Unit
+}
+```
+
+This avoids treating an abstract complete Pack as a tuple merely to recover a
+setter value.
+
+## 7. Pending body provision
+
+Current source syntax already admits a declaration-only signature:
 
 ```telos
 class settings {
-  @config(key: "DATABASE_URL")
+  @config("DATABASE_URL")
   databaseUrl -> String
 }
 ```
 
-Before the attribute runs, the compiler has already created:
+Current concrete-class compilation would normally reject this because no body
+exists.
+
+The provider extension defers that rejection only after unique provider
+preflight. The compiler then exposes a `PendingGetterTarget<settings,String>`
+to the attached attribute.
+
+Before provider execution, the declaration already has:
 
 ```text
 selector       databaseUrl
-arguments      Pack<>
+nominal owner  settings
+shape          Getter
 result         String
-visibility     source-declared/default visibility
-owner          settings
-callable arm   canonical ArmId
-body state     pending
+visibility     source declaration
+body state     pending-provider obligation
 ```
 
-The attribute receives `PendingCallableTarget<settings, C>` and may call `context.provide(...)` with an `ImplementationBody<settings,C>`.
+Exactly one provider must satisfy the obligation in the same declaration
+transaction.
 
-An attribute cannot call `provide` for a selector that has no declaration.
+For ordinary methods the target is
+`PendingCallableTarget<R,A,Out>`, preserving the declaration's complete
+argument Pack/result.
 
-### Why bodyless declarations matter
+## 8. Body correctness
 
-This preserves the static API and makes documentation/tooling honest. A reader can see that `databaseUrl -> String` exists even without knowing the `@config` implementation mechanism. Removing the attribute leaves a missing-body diagnostic rather than silently deleting the method from the type.
+A provided or transformed body is checked as an implementation of the same
+canonical declaration.
 
-## 8. Body and effect correctness
+It must preserve:
 
-A transformed/provided body is checked exactly as an ordinary implementation of the declared arm would be checked.
+- nominal owner/declaration identity;
+- selector and declaration route identity;
+- generic binders/bounds;
+- declared argument Pack and result;
+- access and finality rules;
+- intrinsic restrictions;
+- route-set coherence/monotonicity;
+- separate static-call eligibility when relevant.
 
-It must respect:
+Current Telos runtime errors remain ordinary runtime semantics. This proposal
+does not invent a typed raises/effect row.
 
-- exact selector/arm identity;
-- generic bounds;
-- argument and result types;
-- declared raises/effects;
-- access rules;
-- final/intrinsic restrictions;
-- static-call metadata where relevant;
-- route-set monotonicity/coherence.
+## 9. Final and intrinsic operations
 
-An attribute cannot hide a new checked error by placing it in a wrapper. If retry/transaction infrastructure can raise another error, that error must already be admitted by the target contract or be handled internally.
+Accepted dispatch semantics make `final` a replacement restriction, not an
+automatic mediation bypass.
 
-## 9. Final and intrinsic members
+An implementation transform may wrap a final declaration only where the
+ordinary semantic owner permits mediation/transformation.
 
-`final` prevents replacement in ordinary inheritance/conformance terms. Whether an implementation transform may wrap a final member is a separate mediation decision. This proposal follows the accepted dispatch model: finality is not itself an interception bypass.
+A compiler-owned intrinsic whose semantics are fixed by its owner is not
+transformable; `ImplementationContext` rejects such a target.
 
-Compiler-owned intrinsic semantics may forbid implementation transformation when their owning spec says the implementation is semantically fixed. `LayoutContext.transform` rejects such a target.
-
-## 10. Example: normalized property
+## 10. Example: normalized setter
 
 ```telos
 data trimmed()
 impl Attribute for trimmed {}
 
-data trimSetter<S, W>(
-  callable: CallableTarget<S, W>,
-) where W |= ArmOf<S>
+data trimSetter<R>()
 
-impl<S, W> ImplementationTransform<S, W> for trimSetter<S, W>
-  where W |= ArmOf<S>,
-        W::Arguments == Pack<String>
-{
-  invoke(_ invocation: ImplementationInvocation<S, W>) -> W::Result {
-    let value = invocation.arguments.0.trim
-    invocation.proceed(with: (value,))
+impl<R> SetterImplementationTransform<R, String> for trimSetter<R> {
+  invoke(
+    _ invocation: SetterImplementationInvocation<R, String>
+  ) -> Unit {
+    invocation.proceed(with: invocation.value.trim)
   }
 }
 
-impl<S, G, W> LayoutDerive<S, MutablePropertyTarget<S, G, W, String>> for trimmed
-  where G |= ArmOf<S>, W |= ArmOf<S>
+impl<R>
+  ImplementationDerive<R, MutablePropertyTarget<R, String>>
+  for trimmed
 {
-  derive(
-    _ target: MutablePropertyTarget<S, G, W, String>,
-    _ context: LayoutContext<S, MutablePropertyTarget<S, G, W, String>>,
-  ) -> LayoutPlan<MutablePropertyTarget<S, G, W, String>> {
-    context.transform(target.setter, using: trimSetter<S, W>(target.setter))
+  deriveImplementation(
+    _ target: MutablePropertyTarget<R, String>,
+    _ context: ImplementationContext<R, MutablePropertyTarget<R, String>>,
+  ) -> ImplementationPlan<MutablePropertyTarget<R, String>> {
+    context.transformSetter(
+      target.setter,
+      using: trimSetter<R>(),
+    )
     context.finish
   }
 }
@@ -229,17 +259,21 @@ class user {
 }
 ```
 
-No setter was synthesized by `@trimmed`; the mutable property declaration already owns it.
+The property declaration already owns getter/setter surface. `@trimmed`
+changes only setter implementation.
 
-## 11. Layout invariants
+## 11. Layout/implementation invariants
 
 | ID | Rule |
 |---|---|
+| ATTR-LAYOUT-NOMINAL | physical layout is owned by nominal host R, never a structural caller surface |
 | ATTR-LAYOUT-NO-SURFACE | layout planning never creates public/member surface |
-| ATTR-LAYOUT-STATE-EVIDENCE | hidden mutable receiver state requires `StatefulLayoutTarget` evidence |
-| ATTR-DATA-REPRESENTATION-ONLY | data layout preserves complete component-defined semantics |
-| ATTR-STORAGE-LOGICAL-TYPE | physical representation never changes the declared logical type |
-| ATTR-STORAGE-EXCLUSIVE | one storage target has at most one physical representation owner |
-| ATTR-TRANSFORM-CONTRACT | an implementation transform preserves exact C arguments/result |
-| ATTR-PROVIDE-PENDING | body provision requires an existing pending declaration |
-| ATTR-BODY-CHECKED | provided/transformed bodies obey ordinary callable correctness rules |
+| ATTR-LAYOUT-STATE-EVIDENCE | hidden mutable state requires compiler target evidence |
+| ATTR-DATA-REPRESENTATION-ONLY | data layout preserves component-complete value semantics |
+| ATTR-STORAGE-LOGICAL-TYPE | physical representation does not change logical source type |
+| ATTR-STORAGE-EXCLUSIVE | one exact logical storage target has one representation owner |
+| ATTR-IMPLEMENTATION-SEPARATE | layout authority does not imply body-transform/provider authority |
+| ATTR-TRANSFORM-CONTRACT | transforms preserve the canonical declaration Pack/result |
+| ATTR-PROVIDE-PENDING | provider consumes a compiler-created pending declaration target |
+| ATTR-PROVIDE-EXACTLY-ONE | one pending callable has exactly one successful provider |
+| ATTR-BODY-CHECKED | transformed/provided bodies obey ordinary callable rules |

@@ -1,10 +1,11 @@
 # Case study: a typed reactive attribute library
 
-Status: **worked case for the candidate attribute specification**, 2026-11-19.
+Status: **worked case for the candidate attribute specification**, revised 2026-11-19.
 
-This case demonstrates why Telos needs richer attributes than passive metadata while retaining a fully static callable surface. The library provides `@signal`, `@computed`, and `@effect` without runtime method creation.
+This case demonstrates dynamic dependency tracking behind a fully static
+declaration surface.
 
-## 1. Desired user experience
+## 1. User experience
 
 ```telos
 class cart {
@@ -18,79 +19,90 @@ class cart {
   subtotal -> Money = unitPrice * quantity
 
   @effect
-  render() -> Void {
-    ui.render(
-      quantity: quantity,
-      subtotal: subtotal,
-    )
+  render() -> Unit {
+    ui.render(quantity: quantity, subtotal: subtotal)
   }
 }
 ```
 
-The compiler-visible surface is exactly the declarations shown above. No subscription method, cache method, observer method, or hidden field appears in the public surface.
+The compiler-visible surface is exactly the declarations above. No observer
+method, subscription method, hidden field, or dynamically installed property is
+added.
 
-Runtime behavior is dynamic:
-
-- a computed getter subscribes only to signals actually read during that execution;
-- a signal write invalidates current dependents;
-- an effect re-runs when its dynamically observed dependencies change;
-- dependency sets may change from one execution to another.
-
-This is dynamic-language-style reactivity with static method/property contracts.
+The runtime dependency graph remains dynamic.
 
 ## 2. Runtime substrate
 
-The following runtime helpers are ordinary library/native implementation types. They are not attribute metaobjects.
+These helpers are ordinary runtime implementation types, not compiler
+metaobjects:
 
 ```telos
-native primitive class signalState is Object {
+native primitive class SignalState is Object {
   init Self()
-  native read() -> Void
-  native changed() -> Void
+
+  native read() -> Unit
+  native changed() -> Unit
 }
 
-native primitive class computedState<T> is Object {
+native primitive class ComputedState<T> is Object {
   init Self()
 
-  /// Tracks dependencies read by compute, caches T, and invalidates the
-  /// cache when any dependency signals a change.
+  /// Tracks dependencies read by compute and caches T until invalidated.
   native read(_ compute: () -> T) -> T
 }
 
-native primitive class effectState is Object {
+native primitive class EffectState is Object {
   init Self()
 
-  /// Runs body under dependency tracking and schedules it for re-execution
-  /// when a dynamically observed dependency invalidates.
-  native run<R>(_ body: () -> R) -> R
+  /// Runs operation under dependency tracking and schedules reruns after
+  /// invalidation.
+  native run<R>(_ operation: () -> R) -> R
 }
 ```
 
 ## 3. `@signal`
-
-The attribute itself is ordinary data:
 
 ```telos
 data signal()
 impl Attribute for signal {}
 ```
 
+A signal is legal only for an existing mutable property on a receiver whose
+target admits hidden state.
+
+### Layout
+
+```telos
+impl<R, T>
+  LayoutDerive<R, MutablePropertyTarget<R, T>>
+  for signal
+  where MutablePropertyTarget<R, T> |= StatefulLayoutTarget<R>
+{
+  deriveLayout(
+    _ target: MutablePropertyTarget<R, T>,
+    _ context: LayoutContext<R, MutablePropertyTarget<R, T>>,
+  ) -> LayoutPlan<MutablePropertyTarget<R, T>> {
+    context.reserve<SignalState>(#state)
+    context.finish
+  }
+}
+```
+
 ### Getter transform
 
 ```telos
-data signalRead<S, G>(
-  state: LayoutSlot<S, signalState>,
-) where G |= ArmOf<S>
+data signalRead<R>(
+  _ state: LayoutSlot<R, SignalState>,
+)
 
-impl<S, G, T> ImplementationTransform<S, G> for signalRead<S, G>
-  where G |= ArmOf<S>,
-        G::Arguments == Pack<>,
-        G::Result == T
-{
-  invoke(_ invocation: ImplementationInvocation<S, G>) -> G::Result {
-    let state = self.state.getOrInit(invocation.receiver) {
-      signalState()
-    }
+impl<R, T> GetterImplementationTransform<R, T> for signalRead<R> {
+  invoke(
+    _ invocation: GetterImplementationInvocation<R, T>
+  ) -> T {
+    let state = self.state.getOrInit(
+      invocation.receiver,
+      || { SignalState() },
+    )
 
     state.read()
     invocation.proceed()
@@ -101,49 +113,50 @@ impl<S, G, T> ImplementationTransform<S, G> for signalRead<S, G>
 ### Setter transform
 
 ```telos
-data signalWrite<S, W>(
-  state: LayoutSlot<S, signalState>,
-) where W |= ArmOf<S>
+data signalWrite<R>(
+  _ state: LayoutSlot<R, SignalState>,
+)
 
-impl<S, W, T> ImplementationTransform<S, W> for signalWrite<S, W>
-  where W |= ArmOf<S>,
-        W::Arguments == Pack<T>
-{
-  invoke(_ invocation: ImplementationInvocation<S, W>) -> W::Result {
-    let state = self.state.getOrInit(invocation.receiver) {
-      signalState()
-    }
+impl<R, T> SetterImplementationTransform<R, T> for signalWrite<R> {
+  invoke(
+    _ invocation: SetterImplementationInvocation<R, T>
+  ) -> Unit {
+    let state = self.state.getOrInit(
+      invocation.receiver,
+      || { SignalState() },
+    )
 
-    let result = invocation.proceed()
+    invocation.proceed()
     state.changed()
-    result
   }
 }
 ```
 
-### Layout derivation
+The conservative form invalidates after every successful setter activation.
+A future variant may suppress invalidation when the logical value is unchanged,
+but only under an explicit law/evidence requirement such as `T |= Eq`.
+
+### Implementation plan
 
 ```telos
-impl<S, G, W, T>
-  LayoutDerive<S, MutablePropertyTarget<S, G, W, T>>
+impl<R, T>
+  ImplementationDerive<R, MutablePropertyTarget<R, T>>
   for signal
-  where G |= ArmOf<S>,
-        W |= ArmOf<S>
 {
-  derive(
-    _ target: MutablePropertyTarget<S, G, W, T>,
-    _ context: LayoutContext<S, MutablePropertyTarget<S, G, W, T>>,
-  ) -> LayoutPlan<MutablePropertyTarget<S, G, W, T>> {
-    let state = context.reserve<signalState>(#state)
+  deriveImplementation(
+    _ target: MutablePropertyTarget<R, T>,
+    _ context: ImplementationContext<R, MutablePropertyTarget<R, T>>,
+  ) -> ImplementationPlan<MutablePropertyTarget<R, T>> {
+    let state = context.layout<SignalState>(#state)
 
-    context.transform(
+    context.transformGetter(
       target.getter,
-      using: signalRead<S, G>(state),
+      using: signalRead<R>(state),
     )
 
-    context.transform(
+    context.transformSetter(
       target.setter,
-      using: signalWrite<S, W>(state),
+      using: signalWrite<R>(state),
     )
 
     context.finish
@@ -151,48 +164,64 @@ impl<S, G, W, T>
 }
 ```
 
-`@signal` is therefore legal only where the compiler can form a `MutablePropertyTarget`. It cannot be attached to an arbitrary method and cannot manufacture a setter for an immutable property.
+`@signal` therefore cannot manufacture a setter. The source declaration must
+already be mutable.
 
 ## 4. `@computed`
 
-`@computed` needs a typed per-receiver cache and wraps an existing getter.
+`@computed` wraps an existing getter and owns a result-typed receiver cache.
 
 ```telos
 data computed()
 impl Attribute for computed {}
 
-data computedRead<S, G, T>(
-  state: LayoutSlot<S, computedState<T>>,
-) where G |= ArmOf<S>
-
-impl<S, G, T> ImplementationTransform<S, G> for computedRead<S, G, T>
-  where G |= ArmOf<S>,
-        G::Arguments == Pack<>,
-        G::Result == T
+impl<R, T>
+  LayoutDerive<R, GetterTarget<R, T>>
+  for computed
+  where GetterTarget<R, T> |= StatefulLayoutTarget<R>
 {
-  invoke(_ invocation: ImplementationInvocation<S, G>) -> G::Result {
-    let state = self.state.getOrInit(invocation.receiver) {
-      computedState<T>()
-    }
-
-    state.read {
-      invocation.proceed()
-    }
+  deriveLayout(
+    _ target: GetterTarget<R, T>,
+    _ context: LayoutContext<R, GetterTarget<R, T>>,
+  ) -> LayoutPlan<GetterTarget<R, T>> {
+    context.reserve<ComputedState<T>>(#state)
+    context.finish
   }
 }
 
-impl<S, G, T> LayoutDerive<S, GetterTarget<S, G, T>> for computed
-  where G |= ArmOf<S>
-{
-  derive(
-    _ target: GetterTarget<S, G, T>,
-    _ context: LayoutContext<S, GetterTarget<S, G, T>>,
-  ) -> LayoutPlan<GetterTarget<S, G, T>> {
-    let state = context.reserve<computedState<T>>(#state)
+data computedRead<R, T>(
+  _ state: LayoutSlot<R, ComputedState<T>>,
+)
 
-    context.transform(
-      target.callable,
-      using: computedRead<S, G, T>(state),
+impl<R, T>
+  GetterImplementationTransform<R, T>
+  for computedRead<R, T>
+{
+  invoke(
+    _ invocation: GetterImplementationInvocation<R, T>
+  ) -> T {
+    let state = self.state.getOrInit(
+      invocation.receiver,
+      || { ComputedState<T>() },
+    )
+
+    state.read(|| { invocation.proceed() })
+  }
+}
+
+impl<R, T>
+  ImplementationDerive<R, GetterTarget<R, T>>
+  for computed
+{
+  deriveImplementation(
+    _ target: GetterTarget<R, T>,
+    _ context: ImplementationContext<R, GetterTarget<R, T>>,
+  ) -> ImplementationPlan<GetterTarget<R, T>> {
+    context.transformGetter(
+      target,
+      using: computedRead<R, T>(
+        context.layout<ComputedState<T>>(#state)
+      ),
     )
 
     context.finish
@@ -200,125 +229,154 @@ impl<S, G, T> LayoutDerive<S, GetterTarget<S, G, T>> for computed
 }
 ```
 
-The result cache is `computedState<T>`, not `computedState<Any>`. The declared getter result therefore controls the entire reactive cache type.
+For `subtotal -> Money`, the hidden state is
+`ComputedState<Money>`; there is no `Any` cache or reflective return cast.
 
 ## 5. `@effect`
 
-An effect demonstrates a combined layout + dynamic attribute. It reserves receiver-local scheduling/dependency state, then binds runtime typed interception.
+An effect is intentionally narrower than an arbitrary dynamic method policy:
+this library defines it only for an existing nullary `Unit` method.
 
 ```telos
 data effect()
 impl Attribute for effect {}
 
-impl<S, C> LayoutDerive<S, CallableTarget<S, C>> for effect
-  where C |= ArmOf<S>
+impl<R>
+  LayoutDerive<R, NullaryMethodTarget<R, Unit>>
+  for effect
+  where NullaryMethodTarget<R, Unit> |= StatefulLayoutTarget<R>
 {
-  derive(
-    _ target: CallableTarget<S, C>,
-    _ context: LayoutContext<S, CallableTarget<S, C>>,
-  ) -> LayoutPlan<CallableTarget<S, C>> {
-    context.reserve<effectState>(#state)
+  deriveLayout(
+    _ target: NullaryMethodTarget<R, Unit>,
+    _ context: LayoutContext<R, NullaryMethodTarget<R, Unit>>,
+  ) -> LayoutPlan<NullaryMethodTarget<R, Unit>> {
+    context.reserve<EffectState>(#state)
     context.finish
   }
 }
 ```
 
-The interceptor receives a receiver-bound state capability, not the hidden target receiver:
+The runtime handler is surface-polymorphic. It does not freeze one caller
+surface when the declaration is published.
 
 ```telos
-data effectIntercept(
-  state: BoundLayoutSlot<effectState>,
+data effectIntercept<R>(
+  _ state: DynamicLayoutSlot<R, EffectState>,
 )
 
-impl<S> Intercept<S> for effectIntercept {
-  intercept<Site, Arm>(
-    around invocation: Invocation<S, Site, Arm>
+impl<R> DeclarationIntercept<R> for effectIntercept<R> {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>
   ) -> Arm::Result
     where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
-    let state = self.state.getOrInit { effectState() }
+    let state = invocation.layoutGetOrInit(
+      self.state,
+      || { EffectState() },
+    )
 
-    state.run {
-      invocation.proceed()
-    }
+    state.run(|| {
+      invocation.underlying.proceed()
+    })
   }
 }
 
-impl<S, C> DynamicBehavior<S, C> for effect
-  where C |= ArmOf<S>
+impl<R>
+  DynamicBehavior<R, NullaryMethodTarget<R, Unit>>
+  for effect
 {
   bind(
-    _ target: CallableTarget<S, C>,
-    _ context: DynamicContext<S, C>,
-  ) -> DynamicPlan<S, C> {
+    _ target: NullaryMethodTarget<R, Unit>,
+    _ context: DynamicContext<R, NullaryMethodTarget<R, Unit>>,
+  ) -> DynamicPlan<R, NullaryMethodTarget<R, Unit>> {
     context.intercept(
-      effectIntercept(context.boundLayout<effectState>(#state))
+      effectIntercept<R>(context.layout<EffectState>(#state))
     )
   }
 }
 ```
 
-## 6. What the type system proves
+`DeclarationInvocation` supplies receiver-relative state authority without
+exposing the receiver, while `invocation.underlying` retains accepted
+`Invocation<S,Site,Arm>` proceed semantics.
 
-For the example `subtotal -> Money`, the compiler knows before attribute execution:
+## 6. Static proof versus dynamic graph
+
+For the user example the compiler proves:
 
 ```text
-getter arm C
-C::Arguments == Pack<>
-C::Result    == Money
+quantity getter          -> Int
+quantity setter          Int -> Unit
+unitPrice getter         -> Money
+unitPrice setter         Money -> Unit
+subtotal getter          -> Money
+render method            () -> Unit
+all derived implementations preserve those declarations
 ```
 
-`computedRead` can therefore only return `Money`. It cannot cache or produce a `String` without an ordinary type error.
-
-For `quantity: Int`, `@signal` receives both the exact getter and setter targets. The setter transform receives a pack containing an `Int`; no `Dynamic` message decoding occurs.
-
-## 7. What remains dynamic
-
-At runtime the graph might evolve:
+Runtime execution may discover:
 
 ```text
 render
-  reads subtotal
-    reads quantity + unitPrice
+  → subtotal
+      → quantity
+      → unitPrice
 
 quantity changes
   → subtotal invalidated
   → render scheduled
-
-next render branch may read a different signal set
 ```
 
-That variability is not a type-system problem. Every edge in the graph refers to runtime dependency state, while every property/method invocation still obeys its statically known callable contract.
+A later run may observe a different dependency set. Dynamic dependency edges do
+not imply dynamic callable shape.
 
-## 8. Why hidden slots are necessary
+## 7. Why hidden layout state matters
 
-A global map from receiver identity to reactive state would retain receivers or require a complicated weak/ephemeron side table. The layout slot makes state receiver-owned and GC-correct while remaining absent from the language-visible fields/components.
+A strong global `Map<receiver,state>` would retain receivers. A weak global
+table would move GC/lifetime correctness into a side structure.
 
-Data values are not valid hosts for this stateful reactive model because they have no mutable identity-bearing receiver storage. `@signal`, `@computed`, and `@effect` therefore target identity-bearing class behavior.
+Attribute-owned layout makes state receiver-owned and statically typed while
+remaining absent from source field/property reflection.
 
-## 9. Composition example
+Because this state relies on receiver identity and mutation, the library
+targets identity-bearing classes rather than allocation-identity-free data.
+
+## 8. Composition
 
 ```telos
 class cart {
-  @signal
-  mut quantity: Int = 1
-
   @computed
   @timed
   subtotal -> Money = unitPrice * quantity
 }
 ```
 
-`@computed` is a layout/implementation transform; `@timed` is dynamic behavior. The computed implementation is fixed first, and the runtime timing interceptor surrounds calls according to source-order composition.
+`@computed` changes the existing getter implementation.
+`@timed` installs runtime declaration mediation.
 
-## 10. Case conclusions
+Both preserve `() -> Money`, but they occupy different executable tiers:
 
-This case justifies all of the following capabilities without arbitrary method installation:
+```text
+timed declaration mediation
+  ↓
+computed getter transform/cache
+  ↓
+source getter body
+```
+
+Reversing these two source attributes does not move the computed transform
+outside timing mediation; phase precedence is fixed. Source order affects
+execution order only between multiple attributes in the same implementation or
+dynamic tier.
+
+## 9. Case result
+
+This library justifies:
 
 - typed hidden receiver state;
-- exact getter/setter implementation transformation;
+- exact property implementation transformation;
 - generic result-indexed caches;
-- pre-publication binding of runtime interception;
-- receiver-bound dynamic state without proxy unwrapping;
-- ordinary attribute composition.
+- frozen but runtime-dynamic mediation;
+- surface-polymorphic intercepted calls;
+- dynamic dependency tracking behind a fixed type-system-visible API.

@@ -1,207 +1,316 @@
 # Attribute lifecycle, composition, and freezing
 
-Status: **candidate normative specification for Telos NEXT**, 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
 
-Semantic ownership: declaration-formation phase order, atomic plan composition, attribute stacking, publication, inheritance interaction, and the prohibition on late installation.
+Semantic ownership: declaration-formation order, pending-provider admission,
+transactional plan composition, attribute stacking, generic elaboration,
+freezing and publication.
 
-## 1. Formation boundary
+## 1. Two freeze points
 
-A runtime-capable attribute is not a post-definition mutation mechanism. It is executable declaration formation.
+Attribute execution is declaration formation, not class reopening.
 
-The declaration has two relevant freeze points:
+A declaration passes through:
 
-1. **structural freeze** — selectors, route arms, generic binders, argument/result contracts, component identities, explicit `deriving` requests, visibility and target categories are known;
-2. **publication freeze** — layout, implementation transforms/providers, registrations and runtime interception topology have been validated and committed.
+1. **structural freeze** — nominal identity, components/fields, selectors,
+   route declarations, generic binders, callable contracts,
+   visibility/finality and explicit derivation requests are fixed;
+2. **publication freeze** — validated layout, implementation, registration and
+   declaration-mediation plans are committed.
 
-Nothing after publication may attach/remove an attribute or alter the products created by these phases.
+No attribute may alter either frozen product after publication.
 
-**ATTR-FROZEN-INSTALLATION.** Runtime-modifying attributes are applied only during canonical declaration formation. Their installation effects are validated and committed atomically before publication. Once published, the declaration's applied attribute set, layout plan, provided implementation set, wrapper order, registration products and interception topology are immutable.
+**ATTR-FROZEN-INSTALLATION.** Applied attribute values, layout plans,
+implementation transforms/providers, registration products and mediation
+topology are immutable after publication.
 
-Runtime state inside the installed behavior remains ordinary mutable state where its type permits mutation.
+Runtime state owned by resulting code may remain mutable.
 
-## 2. Required phase order
-
-The compiler processes one declaration closure in this order:
+## 2. Canonical phase order
 
 ```text
-P0 parse and resolve declaration syntax
+P0 parse source
   ↓
-P1 form nominal identity, logical components, selectors and callable signatures
+P1 form nominal declarations, logical state and callable declaration schemas
   ↓
-P2 form explicit conformance / deriving requests and pending-body obligations
+P2 form route declarations, explicit conformance/deriving requests
+   and declaration-only body obligations
   ↓
-P3 construct and type-check attribute values
+P3 resolve/type-check attribute values and statically materialize every value required by a privileged/static consumer
   ↓
-P4 preflight attribute applicability against typed targets
+P4 form legal target views, choose each application's unique most-specific
+   privileged-protocol target, and identify body obligations eligible for
+   providers
   ↓
-P5 evaluate layout / implementation derivation plans
+P5 evaluate LayoutDerive plans
   ↓
-P6 resolve compiler-owned trait derivations over logical state
+P6 perform compiler-owned nominal derivations over logical state
   ↓
-P7 validate supplied bodies, transformed bodies and route-set invariants
+P7 evaluate ImplementationDerive plans
+   and require deferred pending bodies to be satisfied
   ↓
-P8 evaluate registration plans
+P8 validate effective implementations and ordinary route/access/finality rules
   ↓
-P9 evaluate dynamic-behavior bindings
+P9 evaluate RegistrationDerive plans
   ↓
-P10 compose plans, validate effects/access/finality/world obligations
+P10 evaluate DynamicBehavior / DynamicClassBehavior plans
   ↓
-P11 atomically commit, freeze and publish
+P11 validate the combined transaction, freeze and atomically publish
 ```
 
-P1 is deliberately before attribute effects. This is what makes `ATTR-NO-ARBITRARY-MEMBERS` enforceable: there is already a closed set of canonical callable declarations for an attribute to reference.
+The structural phase uses declaration schemas, not runtime selected-arm
+evidence. In particular a generic method has one canonical declaration target
+even though later calls may instantiate different route generic arguments and
+arrive through different caller surfaces.
 
-P5 may alter physical layout and executable implementation, but it may not reopen P1.
+## 3. Pending-provider preflight
 
-## 3. Static attribute construction
+Current Telos rejects a declaration-only member of an ordinary concrete class
+when it has no executable/native implementation.
 
-Attribute constructor arguments are evaluated before any privileged hook runs. The result is a canonical static attribute value included in incremental dependency/fingerprint products.
+Provider attributes extend that point narrowly.
+
+At P4 the compiler resolves privileged applicability before executing any
+hook. A callable may expose a general `CallableTarget<R,A,Out>` view plus
+specialized views such as `GetterTarget<R,T>`. The compiler selects the
+unique most-specific applicable view for that attribute/protocol phase.
+Incomparable applicable views are rejected as
+`attribute.target-ambiguous`.
+
+Missing-body rejection is deferred only when:
+
+- an attribute is attached directly to that callable;
+- exactly one applicable `ImplementationDerive` conformance can potentially
+  provide the compiler-created pending target;
+- the callable is an ordinary concrete class/inherent declaration rather than
+  a trait/protocol abstract requirement;
+- no existing body/native/foreign/intrinsic implementation already satisfies
+  it.
+
+P7 must produce exactly one body. Failure emits the ordinary missing-
+implementation result with provider provenance.
+
+This keeps body provision closed over source-declared APIs.
+
+## 4. Static attribute construction
+
+Current outer attribute arguments are positional and syntactically contiguous:
 
 ```telos
-@retry(maximum: retryPolicy.standardAttempts)
+@retry(3)
 fetch(_ request: Request) -> Response { ... }
-```
 
-is valid only if `retryPolicy.standardAttempts` is statically reducible in the declaration context. A runtime setting cannot choose whether the interceptor exists.
-
-A runtime setting can still influence the installed interceptor:
-
-```telos
-@featureGate(key: "new-ranking")
+@featureGate("new-ranking")
 rank(_ query: Query) -> Results { ... }
 ```
 
-Here the key is frozen, while the runtime handler reads the current feature-gate service on each call.
+Every attribute value/configuration that changes a publication product is statically reduced before a privileged hook runs. Metadata that is only retained for ordinary runtime reflection need not be compile-time materialized. Runtime services may be consulted by the runtime behavior installed by a frozen dynamic plan.
 
-## 4. Plan evaluation is transactional
+## 5. Transactional planning
 
-Each attribute hook writes into an uncommitted declaration transaction. Context operations record requests rather than mutating the live declaration.
+Every privileged context writes an uncommitted declaration transaction.
 
-After all hooks have run, the compiler validates the combined transaction. Failure of any attribute invalidates the declaration; no partial layout slots, bodies, registrations or interceptors become observable.
+A hook cannot mutate a live method table or class descriptor while it runs.
+After all phase-local plans are produced, the compiler validates their
+composition. Any failure aborts the whole declaration publication.
 
-**ATTR-ATOMIC-PUBLICATION.** Attribute effects are all-or-nothing per declaration publication unit.
+Examples:
 
-Examples of transaction failure:
+- two providers claim one pending body;
+- two storage representations claim one logical storage target;
+- one implementation transform names a target outside its scoped authority;
+- hidden mutable state is requested for allocation-identity-free data;
+- a nominal derivation is unlawful for the declaration's logical state;
+- a dynamic plan names a declaration that is not interceptable;
+- a framework registration violates its own duplicate-key rules.
 
-- two attributes both provide the same pending body;
-- two storage attributes claim the same storage target;
-- a transform references a callable outside its context authority;
-- a runtime handler would violate a target's effect/raise contract;
-- a requested slot is illegal on data;
-- a derivation no longer has lawful logical evidence;
-- registration keys violate a framework's declared uniqueness rule.
+**ATTR-ATOMIC-PUBLICATION.** No partial attribute product is observable.
 
-## 5. Attribute order
+## 6. Tier precedence and source order
 
-Source order is semantic.
+Attribute source order is retained globally for reflection/diagnostics, but
+executable composition has **fixed phase precedence**.
+
+The effective call path is:
+
+```text
+declaration dynamic-mediation chain
+  ↓
+effective implementation-transform chain
+  ↓
+provided/source/derived base implementation
+```
+
+A runtime declaration interceptor therefore always surrounds the effective
+implementation body. Source order cannot move an implementation transform
+outside runtime mediation.
+
+Within one executable tier, source order is outer-to-inner.
+
+For two dynamic attributes:
 
 ```telos
-@logged
-@retry(maximum: 3)
+@timed
+@retry(3)
 fetch(_ request: Request) -> Response { ... }
 ```
 
-The first attribute is the outermost layer. For implementation transforms and dynamic interceptors this is equivalent to:
+the dynamic chain is:
 
 ```text
-logged(retry(original))
+timed(
+  retry(
+    effective implementation
+  )
+)
 ```
 
-so one `logged` call surrounds the complete retry operation. Reversing source order gives per-attempt logging.
+Reversing those two dynamic attributes changes the runtime policy.
 
-**ATTR-ORDER-OUTER-FIRST.** Attribute applications are composed from top to bottom as outer-to-inner wrappers. The rule is the same for implementation transforms and runtime interception.
+Likewise, two `ImplementationDerive` transforms applied to the same body stack
+top-to-bottom as outer-to-inner transforms.
 
-Passive metadata retains source order for reflection but metadata consumers must define whether that order is semantically relevant to their own domain.
+For attributes in different tiers:
 
-## 6. Same-tier conflicts
+```telos
+@timed
+@computed
+value -> Value = compute()
+```
 
-Composition is permitted only when plans have compatible authority.
+and:
 
-### Hidden slots
+```telos
+@computed
+@timed
+value -> Value = compute()
+```
 
-Slot keys are scoped by exact attribute application identity, not globally by textual `#state`. Two unrelated attributes may both reserve `#state` without collision.
+both place `@timed` runtime mediation outside the computed getter's
+implementation transform. The source order remains observable metadata but
+does not override phase precedence.
 
-### Storage
+**ATTR-TIER-PRECEDENCE.** Dynamic declaration mediation surrounds the effective
+implementation chain.
 
-Only one physical representation owns one exact storage target. Multiple representation attributes on the same target are rejected unless a future representation-composition protocol explicitly defines their product.
+**ATTR-ORDER-WITHIN-TIER.** Within one executable tier, source order is
+outer-to-inner.
 
-### Implementation transforms
+Passive metadata retains source order for reflection. A metadata consumer
+decides whether that order matters to its own domain.
 
-Transforms stack in source order because each preserves the exact callable contract.
+## 7. Phase-specific conflict rules
 
-### Providers
+### Layout
 
-Exactly one provider may satisfy one pending callable. A transform may wrap the resulting provided body if order and target legality permit it.
+- slot keys are scoped by exact attribute application identity;
+- unrelated applications may both use textual `#state`;
+- one exact logical storage target has at most one physical representation
+  owner;
+- data cannot acquire identity-sensitive receiver-local hidden state.
+
+### Implementation
+
+- transforms may stack in source order within the implementation tier when
+  each preserves the same declaration contract;
+- exactly one provider may satisfy one pending body;
+- a transform may wrap a provided body only when target policy/source order
+  admit it;
+- an attribute may read only layout slots reserved by that same application.
+
+### Registration
+
+Registration is orthogonal to implementation/wrapper order. Registry duplicate
+semantics are not dispatch route-set semantics.
 
 ### Dynamic behavior
 
-Interceptors stack in source order. They retain the same exact promised surface and typed Site/Arm semantics.
+Declaration interceptors stack in source order within the dynamic tier. They
+remain polymorphic over the runtime caller surface `S`; source order does not
+freeze a surface.
 
-## 7. Layout before dynamic binding
+## 8. Layout before runtime state access
 
-Dynamic binding occurs after layout so a dynamic attribute can obtain a receiver-bound view of a slot it reserved during its layout phase.
+A stateful declaration attribute may reserve state at P5 and obtain an opaque
+dynamic slot handle at P10:
 
 ```telos
 data synchronized()
 impl Attribute for synchronized {}
 
-impl<S, C> LayoutDerive<S, CallableTarget<S, C>> for synchronized
-  where C |= ArmOf<S>
+impl<R, A: CompletePack<Type>, Out>
+  LayoutDerive<R, CallableTarget<R, A, Out>>
+  for synchronized
+  where CallableTarget<R, A, Out> |= StatefulLayoutTarget<R>
 {
-  derive(_ target: CallableTarget<S, C>, _ context: LayoutContext<S, CallableTarget<S, C>>)
-    -> LayoutPlan<CallableTarget<S, C>>
-  {
-    context.reserve<lock>(#lock)
+  deriveLayout(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
+  ) -> LayoutPlan<CallableTarget<R, A, Out>> {
+    context.reserve<Lock>(#lock)
     context.finish
   }
 }
 
-impl<S, C> DynamicBehavior<S, C> for synchronized
-  where C |= ArmOf<S>
+impl<R, A: CompletePack<Type>, Out>
+  DynamicBehavior<R, CallableTarget<R, A, Out>>
+  for synchronized
 {
-  bind(_ target: CallableTarget<S, C>, _ context: DynamicContext<S, C>)
-    -> DynamicPlan<S, C>
-  {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
     context.intercept(
-      synchronizedIntercept(context.boundLayout<lock>(#lock))
+      synchronizedIntercept<R>(context.layout<Lock>(#lock))
     )
   }
 }
 ```
 
-`boundLayout` succeeds only for a slot owned by the same exact attribute application. One attribute cannot guess another attribute's textual slot key.
+The returned `DynamicLayoutSlot<R,Lock>` cannot identify a receiver by
+itself. Runtime `DeclarationInvocation<R,S,Site,Arm>` supplies the opaque
+host proof needed to resolve the receiver-local cell.
 
-## 8. Trait derivation ordering
+## 9. Nominal derivation order
 
-Trait derivation consumes the logical declaration after attribute layout planning has established representation facts but before dynamic behavior is installed.
+Layout planning precedes compiler-owned nominal derivation so representation
+eligibility is known.
 
-This ordering allows the compiler to know that a component is physically represented by, for example, an atomic word or packed bit range, while still deriving `Eq`/`Hash` from the component's logical type/value.
+Nominal derivation nevertheless consumes **logical declaration state**, never
+attribute slots or physical representation bytes.
 
-Hidden class slots never become derivation components. A storage adapter contributes a logical projection, not a new field.
+Implementation derivation follows nominal derivation. It may transform a
+derivation-owned callable only when that derivation's owner explicitly permits
+the target; it cannot decide whether conformance exists.
 
-Attributes do not invoke `deriving` themselves. See [deriving.md](deriving.md).
+## 10. Inheritance
 
-## 9. Inheritance
+A member attribute belongs to the declaration where it is written. Ordinary
+inheritance decides which declaration/implementation becomes effective in a
+descendant.
 
-An attribute applied to a member belongs to that declared arm. Ordinary inheritance determines whether descendants inherit/reuse that behavior according to the same callable implementation rules as the underlying member.
+Reflection distinguishes:
 
-The attribute metadata value itself is not automatically re-attached to a descendant declaration. Reflection distinguishes:
+- attributes owned by the source declaration;
+- inherited effective behavior whose provenance includes an attribute;
+- attributes applied by the descendant itself.
 
-- declaration-owned attributes;
-- inherited effective behavior whose implementation provenance includes an attribute;
-- descendant-owned attribute applications.
+A class-wide dynamic plan is formed over the effective interceptable
+declarations in that class's publication closure. A descendant gets its own
+publication transaction. The base declaration is never mutated later.
 
-A class-level `DynamicClassBehavior<S>` is bound against the class's effective interceptable surface at publication. A later descendant gets its own publication/formation process. The base attribute does not mutate the descendant after the fact.
+## 11. External impl and publication closure
 
-## 10. External impl and link closure
+Where Telos admits external inherent/conformance contributions, class-wide
+attribute planning observes exactly the declarations admitted by the ordinary
+link/coherence publication model.
 
-Where an authorized external `impl` contributes behavior to a declaration, the publication unit must include all contributions required by the language's ordinary link/coherence model before class-wide attribute surface binding is frozen.
+`interceptAll` does not mean “whatever someone might install later”.
+Attributes introduce no runtime reopening mechanism.
 
-A class-wide attribute cannot mean "whatever methods somebody may add in the future". It means the effective surface admitted in the publication world for that declaration.
+## 12. Generic declarations
 
-## 11. Generic declarations
-
-An attribute on a generic declaration applies once to the canonical generic declaration and elaborates parametrically.
+A generic declaration elaborates one parametric attribute plan.
 
 ```telos
 class cache<K, V> {
@@ -210,50 +319,81 @@ class cache<K, V> {
 }
 ```
 
-The compiler does not rerun arbitrary attribute source for every runtime specialization. It specializes the validated generic layout/implementation plan using ordinary generic substitution.
-
-Any attribute constraint must therefore be expressible parametrically. A plan that requires `K |= Hash` must place that requirement in the applicable conformance or declaration constraints.
-
-## 12. No first-use initialization of declaration topology
-
-Declaration topology must not depend on the first instance, first call, load order, thread/fiber scheduling, reflection, or runtime registry state.
-
-Lazy **runtime state** is fine:
+The canonical target records the declaration schema:
 
 ```text
-first call → initialize hidden cache state
+host       cache<K,V>
+arguments  Pack<K>
+result     Option<V>
 ```
 
-Lazy **installation** is not:
+Later exact applications/substitutions instantiate that validated plan through
+ordinary generic machinery. Arbitrary attribute source is not rerun for every
+runtime specialization.
+
+## 13. Runtime surface variability
+
+One decorated nominal declaration may be called through several certified
+surfaces.
+
+Dynamic installation therefore freezes the **declaration target**, not one
+`S`. Each mediated runtime activation supplies its actual
+`DeclarationInvocation<R,S,Site,Arm>`.
+
+This preserves:
+
+- viewer-relative surface authority;
+- actual caller Site evidence;
+- actual selected Arm evidence;
+- fixed route generic arguments;
+- accepted proceed/forward semantics.
+
+## 14. No first-use topology
+
+Runtime laziness is allowed for state:
 
 ```text
-first call → decide whether method is wrapped     // invalid
+first call → initialize hidden cache/breaker/reactive state
 ```
 
-## 13. Incrementality
+It is forbidden for declaration topology:
 
-An attribute application fingerprint includes at least:
+```text
+first call → decide whether interceptor exists       // invalid
+first instance → add hidden storage                  // invalid
+config reload → attach @retry                        // invalid
+```
+
+## 15. Incremental/artifact identity
+
+A frozen attribute product fingerprint includes at least:
 
 - resolved attribute declaration identity;
-- canonical static constructor arguments/value;
-- exact target identity;
-- selected protocol conformance identity;
-- normalized layout/implementation/registration/dynamic plan;
-- dependencies consumed by attribute elaboration;
-- applicable derivation dependencies.
+- canonical static attribute value;
+- canonical nominal target identity and declaration schema;
+- selected privileged-protocol conformance identity;
+- normalized phase plan;
+- static dependencies observed during elaboration;
+- relevant nominal derivation dependencies.
 
-Cold and incremental compilation of the same semantic inputs must produce equivalent frozen plans.
+Cold, incremental and artifact-loaded builds of equivalent semantic inputs
+must reconstruct equivalent plans independent of process-local IDs or map
+iteration order.
 
-## 14. Lifecycle invariants
+## 16. Lifecycle invariants
 
 | ID | Rule |
 |---|---|
-| ATTR-STRUCTURE-FIRST | callable/member structure is fixed before attribute effects |
-| ATTR-ORDER-OUTER-FIRST | source order is outer-to-inner for wrappers/interceptors |
-| ATTR-PLAN-TRANSACTION | contexts write an uncommitted plan |
-| ATTR-ATOMIC-PUBLICATION | no partial attribute effect is published |
-| ATTR-LAYOUT-BEFORE-DYNAMIC | layout exists before dynamic slots are bound |
-| ATTR-DERIVE-LOGICAL | trait derivation observes logical state, never hidden physical slots |
+| ATTR-STRUCTURE-FIRST | nominal declaration schemas are fixed before privileged effects |
+| ATTR-TARGET-MOST-SPECIFIC | each application/protocol phase selects one unique most-specific legal target view |
+| ATTR-PENDING-PREFLIGHT | missing-body rejection is deferred only for a uniquely applicable provider candidate |
+| ATTR-TIER-PRECEDENCE | dynamic mediation surrounds the effective implementation chain |
+| ATTR-ORDER-WITHIN-TIER | source order is outer-to-inner within one executable tier |
+| ATTR-PLAN-TRANSACTION | privileged contexts write private plan state |
+| ATTR-ATOMIC-PUBLICATION | no partial plan publishes |
+| ATTR-LAYOUT-FIRST | later phases may use only approved layout products |
+| ATTR-DERIVE-LOGICAL | nominal derivation consumes logical state |
+| ATTR-DECL-SURFACE-SEPARATE | publication targets nominal declarations; caller surface evidence is runtime call evidence |
 | ATTR-GENERIC-ONCE | generic declarations elaborate one parametric plan |
-| ATTR-FROZEN-INSTALLATION | no post-publication attach/remove/rebind/reinstall |
-| ATTR-NO-FIRST-USE-TOPOLOGY | first runtime use cannot decide declaration topology |
+| ATTR-FROZEN-INSTALLATION | no late attach/remove/rebind/reinstall |
+| ATTR-NO-FIRST-USE-TOPOLOGY | runtime first use cannot change declaration topology |

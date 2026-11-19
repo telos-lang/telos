@@ -1,43 +1,36 @@
 # Dynamic attributes and typed runtime behavior
 
-Status: **candidate normative specification for Telos NEXT**, 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
 
-Semantic ownership: pre-publication binding of runtime behavior to existing declarations and its relationship to accepted typed interception.
+Semantic ownership: pre-publication binding of runtime declaration mediation to
+existing nominal declarations while preserving accepted typed dispatch.
 
 ## 1. Meaning of dynamic
 
-`dynamic` in this specification means **runtime execution under a statically installed, typed contract**. It does not mean late attachment or runtime modification of the declaration.
+A dynamic attribute installs behavior **before publication** whose body executes
+dynamically at runtime.
 
 ```text
-compile/declaration formation:
-  @retry → validate target → bind typed handler → freeze
+declaration formation:
+  @retry(3)
+    → resolve retry value
+    → validate declaration target
+    → bind declaration interceptor
+    → freeze publication
 
 runtime:
-  call → retry handler → proceed → observe result/failure
+  call through some legal surface S
+    → route selection
+    → declaration interceptor
+    → zero-or-more accepted proceed calls
+    → runtime state/service decisions
 ```
 
-This distinction is central. Telos gets dynamic behavior without turning classes into mutable method dictionaries after type checking.
+Dynamic does not mean late attachment.
 
-## 2. Protocol
+## 2. Why declaration interception is not `Intercept<S>`
 
-```telos
-trait DynamicBehavior<S, C> |= Attribute
-  where C |= ArmOf<S>
-{
-  bind(
-    _ target: CallableTarget<S, C>,
-    _ context: DynamicContext<S, C>,
-  ) -> DynamicPlan<S, C>
-}
-```
-
-The compiler invokes `bind` before publication. The returned plan is immutable installation metadata.
-
-`DynamicBehavior` is intentionally separate from `Intercept<S>`. The first is a **declaration-formation protocol**; the second is the accepted **runtime handler protocol**.
-
-## 3. Runtime handler
-
-Runtime behavior uses the accepted typed interception API:
+Accepted proxy interception is indexed by one explicit promised surface S:
 
 ```telos
 trait Intercept<S> {
@@ -49,24 +42,112 @@ trait Intercept<S> {
 }
 ```
 
-Therefore dynamic attributes inherit the core interception guarantees:
+That is correct for a proxy because the proxy creator chooses one promised
+surface.
 
-- Site retains the caller contract;
-- Arm is the actual selected route arm;
-- selector and fixed route generics agree;
-- `invocation.arguments` is `Arm::Arguments`;
-- `proceed()` returns `Arm::Result`;
-- handler genericity prevents unchecked result fabrication;
-- invocation/continuation internals remain opaque;
-- proceed is a live ordinary target send.
+A method declaration has no single caller surface. The same nominal method may
+be reached through its class surface, a structural protocol view, a narrower
+capability, or another compatible certified view.
 
-**ATTR-DYNAMIC-NO-ERASURE.** A dynamic attribute does not build an untyped Message or route through dNU merely to mediate an ordinary typed call.
+Freezing one installation-time S would either:
 
-## 4. Exact-target binding
+- miss calls through another valid surface; or
+- require rewriting caller evidence into an unrelated surface, violating the
+  accepted interception model.
 
-`DynamicContext<S,C>.intercept` binds the handler to the exact callable target represented by `C`. The handler may be generic over the surface, but delivery is restricted by the installation plan.
+Declaration attributes therefore use a surface-polymorphic handler:
 
-This matters for route sets:
+```telos
+trait DeclarationIntercept<R> {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+}
+```
+
+R is the nominal host whose declaration owns the attribute. S is supplied for
+each runtime call.
+
+**ATTR-DYNAMIC-SURFACE-POLYMORPHIC.** Declaration mediation is polymorphic over
+the runtime caller surface and never rewrites one caller surface into a frozen
+installation surface.
+
+## 3. Reuse of accepted Invocation
+
+`DeclarationInvocation` is an opaque host-proof wrapper:
+
+```telos
+native primitive class DeclarationInvocation<R, S, Site, Arm> is Object
+  where Site |= CallSite<S>,
+        Arm |= Intercepted<S>
+{
+  native underlying -> Invocation<S, Site, Arm>
+
+  native layoutGet<T>(_ slot: DynamicLayoutSlot<R, T>) -> T
+
+  native layoutSet<T>(
+    _ slot: DynamicLayoutSlot<R, T>,
+    _ value: T,
+  ) -> Unit
+
+  native layoutGetOrInit<T>(
+    _ slot: DynamicLayoutSlot<R, T>,
+    _ initializer: () -> T,
+  ) -> T
+}
+```
+
+`underlying` is the accepted typed Invocation and therefore retains:
+
+- the caller Site;
+- actual selected Arm;
+- exact selector/fixed route generics;
+- Arm-typed arguments;
+- repeatable live proceed;
+- explicit forwarding rules;
+- opaque target/continuation authority.
+
+The wrapper adds only proof that this mediation event belongs to an attribute
+installed on nominal host R plus access to slots owned by that application.
+
+There is no second route kernel and no untyped Message delivery path.
+
+## 4. Installation protocol
+
+For a general method declaration:
+
+```telos
+trait DynamicBehavior<R, Target> {
+  bind(
+    _ target: Target,
+    _ context: DynamicContext<R, Target>,
+  ) -> DynamicPlan<R, Target>
+}
+```
+
+An attribute can implement:
+
+```telos
+impl<R, A: CompletePack<Type>, Out>
+  DynamicBehavior<R, CallableTarget<R, A, Out>>
+  for timed
+{
+  ...
+}
+```
+
+The target retains nominal declaration identity plus the declared argument Pack
+and result. It is not a runtime `ArmOf<S>`.
+
+The compiler invokes `bind` before publication. The returned plan is
+immutable.
+
+## 5. Exact declaration binding
+
+A member attribute binds to exactly the declaration target on which it is
+written.
 
 ```telos
 class formatter {
@@ -77,125 +158,184 @@ class formatter {
 }
 ```
 
-The attribute on the `Int` declaration binds only that declared arm. It does not silently apply to the `Float` arm because both share a selector.
+The attribute on the `Int` declaration does not apply to the `Float`
+declaration merely because both share a selector.
 
-A future explicit route-set attribute target may be added, but it must be a distinct canonical target category rather than name-based expansion.
+For multi-arm entries, each source declaration retains its own target identity.
+A future explicit whole-route-set target would require a separately specified
+target category.
 
-## 5. Class-wide binding
+## 6. Class-wide mediation
 
-A class-level dynamic attribute may explicitly choose the existing interceptable surface through `DynamicClassBehavior<S>` and `DynamicClassContext<S>.interceptAll`.
+A class-level dynamic attribute implements:
+
+```telos
+trait DynamicClassBehavior<R> {
+  bindClass(
+    _ target: ClassTarget<R>,
+    _ context: DynamicClassContext<R>,
+  ) -> DynamicClassPlan<R>
+}
+```
+
+Example:
 
 ```telos
 @logged
 class service {
   find(_ id: Id) -> Item { ... }
-  save(_ item: Item) -> Void { ... }
+  save(_ item: Item) -> Unit { ... }
 }
 ```
 
-This is still surface-preserving. The class-wide plan covers only arms already admitted when the class is published. It does not subscribe to hypothetical future method additions.
+`interceptAll` ranges only over the effective interceptable declarations in
+that class's publication closure. It does not subscribe to hypothetical
+post-publication members.
 
-## 6. Receiver-local runtime state
+## 7. Receiver-local state without receiver disclosure
 
-Dynamic handlers frequently need state: locks, circuit-breaker counters, reactive nodes or caches.
-
-They do not receive the hidden target receiver from proxy `Invocation`, because that would violate the accepted opaque-invocation authority model. Instead a layout+dynamic attribute binds one of its own slots:
+Stateful mediation obtains an opaque handle during binding:
 
 ```telos
-let state = context.boundLayout<breakerState>(#state)
-context.intercept(circuitBreakerIntercept(state, failures: 5))
+let slot = context.layout<BreakerState>(#state)
+context.intercept(
+  breakerIntercept<R>(
+    self.failures,
+    self.resetAfter,
+    slot,
+  )
+)
 ```
 
-`BoundLayoutSlot<T>` is resolved by the mediation runtime against the current receiver. It reveals only operations on the attribute-owned slot.
+At runtime:
 
-## 7. Runtime dynamism that remains legal
+```telos
+let state = invocation.layoutGetOrInit(
+  self.slot,
+  || { BreakerState(self.failures, self.resetAfter) },
+)
+```
 
-Once installed, a handler may make ordinary runtime decisions:
+Only the runtime-created `DeclarationInvocation<R,S,Site,Arm>` can resolve
+that slot against the current hidden receiver. The receiver itself is never
+returned to the dynamic interceptor.
 
-- retry based on the actual thrown/returned failure;
-- choose a backend from a runtime service registry;
-- consult a feature flag;
-- read clock/timeouts;
-- open/commit/rollback a transaction;
-- update receiver-local state;
-- track reactive dependencies based on the properties actually read;
-- enforce authorization using the current principal/capability;
+This avoids both:
+
+- ambient "current receiver" state, which is reentrancy-sensitive; and
+- exposing proxy/dispatch target identity, which would violate accepted
+  Invocation opacity.
+
+## 8. Runtime dynamism that remains legal
+
+An installed declaration interceptor may:
+
+- retry after runtime failures;
+- inspect clocks/timeouts;
+- consult feature flags or services;
+- maintain lock/breaker/reactive/cache state;
+- start/commit/rollback transactions;
 - emit metrics/logging/tracing;
-- schedule an effect;
-- choose among statically compatible strategies.
+- enforce authorization;
+- choose among statically compatible strategies;
+- call `proceed` zero, one, or many times.
 
-The runtime decision may choose **which behavior runs**, but not the declared callable type.
+Those decisions affect runtime behavior, not structural declaration shape.
 
-## 8. Runtime replacement is not legal
+## 9. Target-specific argument rewriting belongs elsewhere
 
-The following are outside this model:
+A `DeclarationIntercept<R>` implementation is deliberately generic over
+runtime S/Site/Arm. Cross-cutting policies such as logging, retry, timing,
+transactions, synchronization, authorization and reactive effect tracking fit
+that model.
 
-```telos
-service.addAttribute(retry(maximum: 3))       // invalid concept
-service.removeAttribute(#retry)               // invalid concept
-service.defineMethod(#foo, block)              // not attribute authority
-service.retry = retry(maximum: 9)              // no installation mutation
-```
+A behavior that must statically know the declaration's exact argument Pack in
+order to rewrite values should use `ImplementationDerive`, where the target
+is `CallableTarget<R,A,Out>` and the implementation transform directly
+receives A/Out.
 
-A program needing third-party runtime wrapping uses a Proxy/capability object rather than mutating the original declaration.
+This keeps runtime mediation surface-polymorphic rather than smuggling
+installation-time declaration types into arbitrary caller surfaces.
 
-## 9. Effects and raises
+## 10. Runtime errors and result contract
 
-A dynamic handler cannot widen a target's public effect/raise contract.
+Current Telos does not encode a typed `raises E` clause in a callable
+signature.
 
-Examples:
+A declaration interceptor must nevertheless preserve successful result typing:
+its method returns `Arm::Result`.
 
-- `@timed` must handle failures from its telemetry path or use an effect already admitted by the target;
-- `@transaction` cannot introduce `TransactionError` unless the target contract permits it or the attribute translates/handles it;
-- `@retry` may repeat the call but ultimately returns/raises only values admitted by the target.
+Runtime errors follow ordinary Telos error semantics. An interceptor may catch,
+retry, transform, or raise errors exactly as ordinary Telos code may.
 
-This rule is checked when the dynamic plan is admitted.
+Libraries requiring statically explicit failure types should declare
+`Result<T,E>`.
 
-## 10. Proceed multiplicity
+This proposal does not fabricate an effect system.
 
-Accepted interception permits zero or more `proceed` calls. Attributes should state their multiplicity semantics.
+## 11. Proceed multiplicity
+
+Accepted Invocation already permits repeatable proceed.
 
 | Attribute | Typical proceed count |
 |---|---:|
-| `@logged` | exactly one |
-| `@timed` | exactly one |
-| `@retry` | one or more |
-| `@featureGate` | zero or one |
-| `@memoized` | zero or one |
-| `@circuitBreaker` | zero or one |
+| `@logged` | one |
+| `@timed` | one |
+| `@retry(3)` | one or more |
+| feature gate | zero or one |
+| memoization | zero or one |
+| circuit breaker | zero or one |
 
-The type system guarantees result types; library semantics/laws specify multiplicity and side-effect expectations.
+The type system protects argument/result contracts. Library specifications may
+add stronger multiplicity/idempotency laws.
 
-## 11. `final` and intrinsic behavior
+## 12. Forbidden late mutation
 
-This proposal follows accepted dispatch semantics: `final` limits replacement but is not by itself a mediation bypass. A final method may still be mediated when the ordinary interception model permits it.
+No API here supports:
 
-Compiler-owned operations with no interceptable route cannot be targeted. `DynamicBehavior` requires an actual callable target admitted by the dispatch model.
+```telos
+service.addAttribute(retry(3))
+service.removeAttribute(#retry)
+service.defineMethod(...)
+```
 
-## 12. Performance
+Third-party runtime wrapping of an already-published object remains a
+Proxy/capability operation.
 
-Undecorated calls should have no attribute-specific allocation or generalized Message construction.
+## 13. Final and intrinsic operations
 
-For a decorated call:
+This proposal follows accepted dispatch semantics: `final` limits replacement
+but is not itself a mediation bypass.
 
-- arguments may remain an invocation view;
-- Invocation/Proceed may be virtualized when nonescaping;
-- bound layout access may compile to a known slot/offset or equivalent optimized representation;
-- a no-state handler may be a canonical static value;
-- only the affected declaration/surface needs mediation metadata.
+Compiler-owned operations with no interceptable arm, or whose semantic owner
+forbids mediation, cannot be dynamic-attribute targets.
 
-Class-wide attributes may require one class-level mediation flag/plan pointer, but that topology is fixed before instances exist.
+## 14. Representation and performance
 
-## 13. Dynamic invariants
+Undecorated sends need no attribute-specific untyped Message or heap allocation.
+
+For decorated sends an implementation may:
+
+- virtualize nonescaping `DeclarationInvocation` and underlying Invocation;
+- keep argument Packs as call-frame views;
+- compile declaration-slot access to a known host-layout projection;
+- canonicalize stateless attribute values;
+- use one frozen mediation descriptor per target/class.
+
+No late-installation epoch is required because topology freezes before
+publication.
+
+## 15. Dynamic invariants
 
 | ID | Rule |
 |---|---|
-| ATTR-DYNAMIC-PREBIND | dynamic behavior is bound before publication |
-| ATTR-DYNAMIC-TARGET | binding names an existing canonical callable/surface |
-| ATTR-DYNAMIC-NO-SURFACE | binding does not widen or rewrite the surface |
-| ATTR-DYNAMIC-NO-ERASURE | typed mediation reuses typed Invocation/Intercept |
-| ATTR-DYNAMIC-RESULT | handler returns the selected Arm result |
-| ATTR-DYNAMIC-RECEIVER-OPAQUE | hidden receiver authority is not exposed through Invocation |
-| ATTR-DYNAMIC-BOUND-STATE | receiver-local state is reached through attribute-owned bound slots |
-| ATTR-DYNAMIC-NO-LATE-MUTATION | no post-publication attach/remove/rebind |
-| ATTR-DYNAMIC-EFFECT-CLOSED | mediation does not widen the target's effect/raise contract |
+| ATTR-DYNAMIC-PREBIND | runtime behavior is bound before publication |
+| ATTR-DYNAMIC-DECL-TARGET | installation references an existing nominal declaration target |
+| ATTR-DYNAMIC-SURFACE-POLYMORPHIC | runtime handler receives the actual caller surface S |
+| ATTR-DYNAMIC-INVOCATION-REUSE | declaration mediation retains accepted Invocation Site/Arm/proceed semantics |
+| ATTR-DYNAMIC-NO-SURFACE | binding never widens or rewrites structural surfaces |
+| ATTR-DYNAMIC-NO-ERASURE | ordinary typed calls are not erased for mediation |
+| ATTR-DYNAMIC-RESULT | handler returns selected `Arm::Result` |
+| ATTR-DYNAMIC-RECEIVER-OPAQUE | hidden receiver authority is not exposed |
+| ATTR-DYNAMIC-OWN-STATE | receiver-local state access requires runtime host proof and an application-owned slot |
+| ATTR-DYNAMIC-NO-LATE-MUTATION | published declarations cannot be re-decorated |

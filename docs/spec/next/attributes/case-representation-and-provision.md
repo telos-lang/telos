@@ -1,46 +1,73 @@
 # Case study: representation attributes and implementation provision
 
-Status: **worked case for the candidate attribute specification**, 2026-11-19.
+Status: **worked case for the candidate attribute specification**, revised 2026-11-19.
 
-This case covers attributes that change physical representation or supply bodies to declarations that are intentionally bodyless.
+This case covers physical representation changes and implementations supplied to
+explicit declaration-only members.
 
 ## 1. Lazy getter
 
+`@lazy` needs hidden receiver state and an existing getter implementation.
+
 ```telos
-native primitive class lazyState<T> is Object {
+native primitive class LazyState<T> is Object {
   init Self()
+
   native get(_ compute: () -> T) -> T
 }
 
 data lazy()
 impl Attribute for lazy {}
 
-data lazyRead<S, G, T>(
-  state: LayoutSlot<S, lazyState<T>>,
-) where G |= ArmOf<S>
-
-impl<S, G, T> ImplementationTransform<S, G> for lazyRead<S, G, T>
-  where G |= ArmOf<S>,
-        G::Arguments == Pack<>,
-        G::Result == T
+impl<R, T>
+  LayoutDerive<R, GetterTarget<R, T>>
+  for lazy
+  where GetterTarget<R, T> |= StatefulLayoutTarget<R>
 {
-  invoke(_ invocation: ImplementationInvocation<S, G>) -> G::Result {
-    let state = self.state.getOrInit(invocation.receiver) {
-      lazyState<T>()
-    }
-
-    state.get { invocation.proceed() }
+  deriveLayout(
+    _ target: GetterTarget<R, T>,
+    _ context: LayoutContext<R, GetterTarget<R, T>>,
+  ) -> LayoutPlan<GetterTarget<R, T>> {
+    context.reserve<LazyState<T>>(#state)
+    context.finish
   }
 }
 
-impl<S, G, T> LayoutDerive<S, GetterTarget<S, G, T>> for lazy
-  where G |= ArmOf<S>
+data lazyRead<R, T>(
+  _ state: LayoutSlot<R, LazyState<T>>,
+)
+
+impl<R, T>
+  GetterImplementationTransform<R, T>
+  for lazyRead<R, T>
 {
-  derive(_ target: GetterTarget<S, G, T>, _ context: LayoutContext<S, GetterTarget<S, G, T>>)
-    -> LayoutPlan<GetterTarget<S, G, T>>
-  {
-    let state = context.reserve<lazyState<T>>(#state)
-    context.transform(target.callable, using: lazyRead<S, G, T>(state))
+  invoke(
+    _ invocation: GetterImplementationInvocation<R, T>
+  ) -> T {
+    let state = self.state.getOrInit(
+      invocation.receiver,
+      || { LazyState<T>() },
+    )
+
+    state.get(|| { invocation.proceed() })
+  }
+}
+
+impl<R, T>
+  ImplementationDerive<R, GetterTarget<R, T>>
+  for lazy
+{
+  deriveImplementation(
+    _ target: GetterTarget<R, T>,
+    _ context: ImplementationContext<R, GetterTarget<R, T>>,
+  ) -> ImplementationPlan<GetterTarget<R, T>> {
+    context.transformGetter(
+      target,
+      using: lazyRead<R, T>(
+        context.layout<LazyState<T>>(#state)
+      ),
+    )
+
     context.finish
   }
 }
@@ -55,15 +82,16 @@ class document {
 }
 ```
 
-The declared getter remains `() -> Ast`; only its implementation and hidden cache state change.
+The public declaration remains `() -> Ast`.
 
 ## 2. Weak storage
 
-A weak attribute is a physical representation choice for an existing logical optional reference.
+A weak attribute changes physical backing of an existing logical
+`Option<T>` property.
 
 ```telos
-native primitive class weakCell<T> is Object {
-  native Self.from(_ value: Option<T>) -> weakCell<T>
+native primitive class WeakCell<T> is Object {
+  native Self.from(_ value: Option<T>) -> WeakCell<T>
   native load -> Option<T>
 }
 
@@ -73,32 +101,46 @@ impl Attribute for weak {}
 data weakRepresentation<T>()
 
 impl<T> StorageRepresentation<Option<T>> for weakRepresentation<T> {
-  type Physical = weakCell<T>
+  type Physical = WeakCell<T>
 
-  initialize(_ logical: Option<T>) -> weakCell<T> {
-    weakCell<T>.from(logical)
+  initialize(_ logical: Option<T>) -> WeakCell<T> {
+    WeakCell<T>.from(logical)
   }
 
-  read(_ cell: StorageCell<weakCell<T>>) -> Option<T> {
+  read(_ cell: StorageCell<WeakCell<T>>) -> Option<T> {
     cell.load.load
   }
 
-  write(_ cell: StorageCell<weakCell<T>>, _ value: Option<T>) -> Void {
-    cell.store(weakCell<T>.from(value))
+  write(
+    _ cell: StorageCell<WeakCell<T>>,
+    _ value: Option<T>,
+  ) -> Unit {
+    cell.store(WeakCell<T>.from(value))
   }
 }
 
-impl<S, G, W, T>
-  LayoutDerive<S, MutablePropertyTarget<S, G, W, Option<T>>>
+impl<R, T>
+  LayoutDerive<R, MutablePropertyTarget<R, Option<T>>>
   for weak
-  where G |= ArmOf<S>, W |= ArmOf<S>
+  where MutablePropertyTarget<R, Option<T>>
+        |= StorageLayoutTarget<R, Option<T>>
 {
-  derive(
-    _ target: MutablePropertyTarget<S, G, W, Option<T>>,
-    _ context: LayoutContext<S, MutablePropertyTarget<S, G, W, Option<T>>>,
-  ) -> LayoutPlan<MutablePropertyTarget<S, G, W, Option<T>>> {
-    let storage = target.storage.get()
-    context.represent(storage, using: weakRepresentation<T>())
+  deriveLayout(
+    _ target: MutablePropertyTarget<R, Option<T>>,
+    _ context: LayoutContext<R, MutablePropertyTarget<R, Option<T>>>,
+  ) -> LayoutPlan<MutablePropertyTarget<R, Option<T>>> {
+    match target.storage {
+      Option::Some(storage) => {
+        context.represent(
+          storage,
+          using: weakRepresentation<T>(),
+        )
+      }
+      Option::None => {
+        context.reject("weak requires replaceable property storage")
+      }
+    }
+
     context.finish
   }
 }
@@ -109,149 +151,245 @@ Usage:
 ```telos
 class node {
   @weak
-  mut parent: Option<node> = None
+  mut parent: Option<node> = Option::None
 }
 ```
 
-`parent` remains logically `Option<node>`. The weak handle is not exposed and cannot become Eq/Hash state by accident.
+The logical property type remains `Option<node>`; weak-handle identity is not
+exposed as property semantics.
 
 ## 3. Atomic storage
 
-Atomic representation is constrained by an ordinary capability:
+Applicability is an ordinary trait constraint.
 
 ```telos
-trait AtomicRepresentable {
-  type AtomicStorage
-  Self.atomic(_ value: Self) -> Self::AtomicStorage
-  Self.atomicLoad(_ storage: Self::AtomicStorage) -> Self
-  Self.atomicStore(_ storage: Self::AtomicStorage, _ value: Self) -> Void
+trait AtomicRepresentable {}
+
+native primitive class AtomicCell<T> is Object
+  where T |= AtomicRepresentable
+{
+  init Self(_ value: T)
+
+  native load -> T
+  native store(_ value: T) -> Unit
 }
 
 data atomic()
 impl Attribute for atomic {}
 
-data atomicRepresentation<T>() where T |= AtomicRepresentable
+data atomicRepresentation<T>()
+  where T |= AtomicRepresentable
 
 impl<T> StorageRepresentation<T> for atomicRepresentation<T>
   where T |= AtomicRepresentable
 {
-  type Physical = T::AtomicStorage
+  type Physical = AtomicCell<T>
 
-  initialize(_ logical: T) -> T::AtomicStorage { T.atomic(logical) }
-
-  read(_ cell: StorageCell<T::AtomicStorage>) -> T {
-    T.atomicLoad(cell.load)
+  initialize(_ logical: T) -> AtomicCell<T> {
+    AtomicCell<T>(logical)
   }
 
-  write(_ cell: StorageCell<T::AtomicStorage>, _ value: T) -> Void {
-    T.atomicStore(cell.load, value)
+  read(_ cell: StorageCell<AtomicCell<T>>) -> T {
+    cell.load.load
+  }
+
+  write(
+    _ cell: StorageCell<AtomicCell<T>>,
+    _ value: T,
+  ) -> Unit {
+    cell.load.store(value)
   }
 }
 
-impl<S, G, W, T> LayoutDerive<S, MutablePropertyTarget<S, G, W, T>> for atomic
-  where G |= ArmOf<S>,
-        W |= ArmOf<S>,
-        T |= AtomicRepresentable
+impl<R, T>
+  LayoutDerive<R, MutablePropertyTarget<R, T>>
+  for atomic
+  where T |= AtomicRepresentable,
+        MutablePropertyTarget<R, T> |= StorageLayoutTarget<R, T>
 {
-  derive(
-    _ target: MutablePropertyTarget<S, G, W, T>,
-    _ context: LayoutContext<S, MutablePropertyTarget<S, G, W, T>>,
-  ) -> LayoutPlan<MutablePropertyTarget<S, G, W, T>> {
-    context.represent(target.storage.get(), using: atomicRepresentation<T>())
-    context.finish
-  }
-}
-```
-
-Invalid use on a non-atomic-representable type fails by ordinary generic conformance resolution.
-
-## 4. Bit-width representation
-
-`@bits` illustrates static configuration. This base API gives each target a compact representation; cross-field coalescing into one shared word would require a separately specified aggregate-layout protocol and is not silently implied here.
-
-```telos
-data bits(width: Int)
-impl Attribute for bits {}
-
-native data bitStorage(width: Int, value: UInt64)
-
-data bitRepresentation(width: Int)
-
-impl StorageRepresentation<Int> for bitRepresentation {
-  type Physical = bitStorage
-
-  initialize(_ logical: Int) -> bitStorage {
-    bitStorage(width: width, value: logical.toUInt64Checked(width: width))
-  }
-
-  read(_ cell: StorageCell<bitStorage>) -> Int {
-    cell.load.value.toInt
-  }
-
-  write(_ cell: StorageCell<bitStorage>, _ value: Int) -> Void {
-    cell.store(bitStorage(
-      width: width,
-      value: value.toUInt64Checked(width: width),
-    ))
-  }
-}
-
-impl<S, G, W> LayoutDerive<S, MutablePropertyTarget<S, G, W, Int>> for bits
-  where G |= ArmOf<S>, W |= ArmOf<S>
-{
-  derive(
-    _ target: MutablePropertyTarget<S, G, W, Int>,
-    _ context: LayoutContext<S, MutablePropertyTarget<S, G, W, Int>>,
-  ) -> LayoutPlan<MutablePropertyTarget<S, G, W, Int>> {
-    if width <= 0 or width > 64 {
-      AttributeError("bits width must be 1...64").raise()
+  deriveLayout(
+    _ target: MutablePropertyTarget<R, T>,
+    _ context: LayoutContext<R, MutablePropertyTarget<R, T>>,
+  ) -> LayoutPlan<MutablePropertyTarget<R, T>> {
+    match target.storage {
+      Option::Some(storage) => {
+        context.represent(
+          storage,
+          using: atomicRepresentation<T>(),
+        )
+      }
+      Option::None => {
+        context.reject("atomic requires replaceable property storage")
+      }
     }
 
-    context.represent(target.storage.get(), using: bitRepresentation(width))
     context.finish
   }
 }
 ```
 
-Because `width` changes physical layout, it must be a static attribute value.
+A non-`AtomicRepresentable` logical type has no applicable layout conformance.
 
-## 5. Configuration-backed body provision
+## 4. Fixed-width integer representation
 
-Body provision is useful when the declaration's API should be explicit but its implementation is framework-derived.
+Outer attribute arguments use current positional syntax.
 
 ```telos
-native class environment {
+data bits(_ width: Int)
+impl Attribute for bits {}
+
+native primitive class BitWord is Object {
+  native Self.from(_ value: Int, _ width: Int) -> BitWord
+  native value -> Int
+}
+
+data bitRepresentation(_ width: Int)
+
+impl StorageRepresentation<Int> for bitRepresentation {
+  type Physical = BitWord
+
+  initialize(_ logical: Int) -> BitWord {
+    BitWord.from(logical, self.width)
+  }
+
+  read(_ cell: StorageCell<BitWord>) -> Int {
+    cell.load.value
+  }
+
+  write(
+    _ cell: StorageCell<BitWord>,
+    _ value: Int,
+  ) -> Unit {
+    cell.store(BitWord.from(value, self.width))
+  }
+}
+```
+
+Class-property applicability:
+
+```telos
+impl<R>
+  LayoutDerive<R, MutablePropertyTarget<R, Int>>
+  for bits
+  where MutablePropertyTarget<R, Int> |= StorageLayoutTarget<R, Int>
+{
+  deriveLayout(
+    _ target: MutablePropertyTarget<R, Int>,
+    _ context: LayoutContext<R, MutablePropertyTarget<R, Int>>,
+  ) -> LayoutPlan<MutablePropertyTarget<R, Int>> {
+    if self.width < 1 or self.width > 64 {
+      context.reject("bits width must be between 1 and 64")
+    }
+
+    match target.storage {
+      Option::Some(storage) => {
+        context.represent(
+          storage,
+          using: bitRepresentation(self.width),
+        )
+      }
+      Option::None => {
+        context.reject("bits requires replaceable property storage")
+      }
+    }
+
+    context.finish
+  }
+}
+```
+
+Usage:
+
+```telos
+class header {
+  @bits(3)
+  mut flags: Int = 0
+}
+```
+
+The same attribute may support a data component through a distinct target
+conformance:
+
+```telos
+impl<D>
+  LayoutDerive<D, DataComponentTarget<D, Int>>
+  for bits
+  where DataComponentTarget<D, Int> |= StorageLayoutTarget<D, Int>
+{
+  deriveLayout(
+    _ target: DataComponentTarget<D, Int>,
+    _ context: LayoutContext<D, DataComponentTarget<D, Int>>,
+  ) -> LayoutPlan<DataComponentTarget<D, Int>> {
+    if self.width < 1 or self.width > 64 {
+      context.reject("bits width must be between 1 and 64")
+    }
+
+    context.represent(
+      target.storage,
+      using: bitRepresentation(self.width),
+    )
+    context.finish
+  }
+}
+```
+
+Candidate data-component placement:
+
+```telos
+data packet deriving(Eq, Hash) (
+  @bits(3)
+  flags: Int,
+
+  @bits(5)
+  mode: Int,
+)
+```
+
+Component attributes in this example require the symmetric data-component
+parser/AST completion specified by [syntax-and-migration.md](syntax-and-migration.md).
+
+`flags` and `mode` remain complete logical state. Aggregate coalescing of
+several components into one shared machine word is deliberately outside the
+base per-component representation protocol.
+
+## 5. Configuration-backed getter provision
+
+This example uses current declaration-only syntax plus the candidate pending-
+provider semantic extension.
+
+```telos
+native primitive class Environment is Object {
   native Self.require(_ key: String) -> String
 }
 
-data config(key: String)
+data config(_ key: String)
 impl Attribute for config {}
 
-data configStringBody<S, C>(key: String)
-  where C |= ArmOf<S>
+data configStringBody<R>(
+  _ key: String,
+)
 
-impl<S, C> ImplementationBody<S, C> for configStringBody<S, C>
-  where C |= ArmOf<S>,
-        C::Arguments == Pack<>,
-        C::Result == String
+impl<R> GetterImplementationBody<R, String>
+  for configStringBody<R>
 {
-  invoke(_ invocation: DerivedInvocation<S, C>) -> C::Result {
-    environment.require(self.key)
+  invoke(
+    _ invocation: DerivedGetterInvocation<R, String>
+  ) -> String {
+    Environment.require(self.key)
   }
 }
 
-impl<S, C> LayoutDerive<S, PendingCallableTarget<S, C>> for config
-  where C |= ArmOf<S>,
-        C::Arguments == Pack<>,
-        C::Result == String
+impl<R>
+  ImplementationDerive<R, PendingGetterTarget<R, String>>
+  for config
 {
-  derive(
-    _ target: PendingCallableTarget<S, C>,
-    _ context: LayoutContext<S, PendingCallableTarget<S, C>>,
-  ) -> LayoutPlan<PendingCallableTarget<S, C>> {
-    context.provide(
+  deriveImplementation(
+    _ target: PendingGetterTarget<R, String>,
+    _ context: ImplementationContext<R, PendingGetterTarget<R, String>>,
+  ) -> ImplementationPlan<PendingGetterTarget<R, String>> {
+    context.provideGetter(
       target,
-      using: configStringBody<S, C>(self.key),
+      using: configStringBody<R>(self.key),
     )
     context.finish
   }
@@ -262,59 +400,80 @@ Usage:
 
 ```telos
 class settings {
-  @config(key: "DATABASE_URL")
+  @config("DATABASE_URL")
   databaseUrl -> String
 }
 ```
 
-The getter declaration is visible to the type checker, docs and IDE before its body is provided.
+The compiler forms `databaseUrl -> String` before the provider runs; the
+attribute cannot invent that declaration.
 
-## 6. RPC body provision
+## 6. RPC method provision
 
-An RPC method can likewise be declared statically and implemented by a typed transport helper.
+The RPC provider demonstrates preservation of an arbitrary declared complete
+argument Pack.
 
 ```telos
-native data httpMethod { Get, Post, Put, Delete }
-
-native class rpcRuntime {
-  native Self.invoke<C>(
-    method: httpMethod,
-    path: String,
-    arguments: C::Arguments,
-  ) -> C::Result
-    where C |= CallShape
+data httpMethod {
+  Get
+  Post
+  Put
+  Delete
 }
 
-data rpc(method: httpMethod, path: String)
+native primitive class RpcRuntime is Object {
+  native Self.invoke<
+    R,
+    A: CompletePack<Type>,
+    Out,
+  >(
+    _ method: httpMethod,
+    _ path: String,
+    _ arguments: A,
+  ) -> Out
+}
+
+data rpc(
+  _ method: httpMethod,
+  _ path: String,
+)
 impl Attribute for rpc {}
 
-data rpcBody<S, C>(
-  method: httpMethod,
-  path: String,
-) where C |= ArmOf<S>
+data rpcBody<
+  R,
+  A: CompletePack<Type>,
+  Out,
+>(
+  _ method: httpMethod,
+  _ path: String,
+)
 
-impl<S, C> ImplementationBody<S, C> for rpcBody<S, C>
-  where C |= ArmOf<S>
+impl<R, A: CompletePack<Type>, Out>
+  ImplementationBody<R, A, Out>
+  for rpcBody<R, A, Out>
 {
-  invoke(_ invocation: DerivedInvocation<S, C>) -> C::Result {
-    rpcRuntime.invoke<C>(
-      method: self.method,
-      path: self.path,
-      arguments: invocation.arguments,
+  invoke(
+    _ invocation: DerivedInvocation<R, A, Out>
+  ) -> Out {
+    RpcRuntime.invoke<R, A, Out>(
+      self.method,
+      self.path,
+      invocation.arguments,
     )
   }
 }
 
-impl<S, C> LayoutDerive<S, PendingCallableTarget<S, C>> for rpc
-  where C |= ArmOf<S>
+impl<R, A: CompletePack<Type>, Out>
+  ImplementationDerive<R, PendingCallableTarget<R, A, Out>>
+  for rpc
 {
-  derive(
-    _ target: PendingCallableTarget<S, C>,
-    _ context: LayoutContext<S, PendingCallableTarget<S, C>>,
-  ) -> LayoutPlan<PendingCallableTarget<S, C>> {
+  deriveImplementation(
+    _ target: PendingCallableTarget<R, A, Out>,
+    _ context: ImplementationContext<R, PendingCallableTarget<R, A, Out>>,
+  ) -> ImplementationPlan<PendingCallableTarget<R, A, Out>> {
     context.provide(
       target,
-      using: rpcBody<S, C>(self.method, self.path),
+      using: rpcBody<R, A, Out>(self.method, self.path),
     )
     context.finish
   }
@@ -325,31 +484,36 @@ Usage:
 
 ```telos
 class userService {
-  @rpc(method: httpMethod.Get, path: "/users/:id")
-  get(_ id: UserId) -> User raises RpcError
+  @rpc(httpMethod.Get, "/users/:id")
+  get(_ id: UserId) -> Result<User, RpcError>
 
-  @rpc(method: httpMethod.Post, path: "/users")
-  create(_ request: CreateUser) -> User raises RpcError
+  @rpc(httpMethod.Post, "/users")
+  create(_ request: CreateUser) -> Result<User, RpcError>
 }
 ```
 
-`rpcRuntime.invoke<C>` is the transport boundary responsible for serializers/decoders and the declared raises/effect contract. It does not infer a method signature from runtime reflection; `C` already is the method's exact contract.
+The provider receives the exact source declaration Pack/result. It does not
+derive a method signature from runtime reflection.
 
-## 7. Why this is preferable to method installation
+## 7. Why explicit declarations matter
 
-A dynamic ORM/RPC/config framework in another language might add properties or methods to a class at load time. Here the programmer must declare the API, while attributes derive representation/implementation.
+A dynamic framework elsewhere might add `databaseUrl`, `get`, or `create`
+to a class at load time.
+
+Here the programmer writes the API and the compiler forms it first. Attributes
+may derive representation or executable bodies behind that API.
 
 This preserves:
 
 - completion/navigation;
 - static call checking;
-- exact route-set admission;
+- route-set admission;
 - generic inference;
-- effect/error checking;
-- trait witness checking;
+- nominal conformance checking;
 - stable reflection identity;
 - incremental dependency tracking.
 
-## 8. Case conclusions
+## 8. Case result
 
-Representation and provider attributes give substantial metaprogramming power while keeping the language surface explicit. The important restriction is not that attributes must be passive; it is that their power operates **behind existing typed declarations**.
+Representation and provider attributes deliver substantial metaprogramming
+power without granting arbitrary member installation.
