@@ -31,6 +31,8 @@ MODULES = (
     "research.paper.probes.model.test_interception_generated_differential",
     "research.paper.probes.model.test_interception_forward_authority",
     "research.paper.probes.model.test_interception_live_proceed",
+    "research.paper.probes.model.test_interception_structural_surface",
+    "research.paper.probes.model.test_interception_live_handler",
     "research.paper.probes.runtime.test_interception_trace_transform_extensions",
     "research.paper.probes.analysis.test_interception_ratified_surface_audit",
     "research.paper.probes.analysis.test_interception_artifact_portability_audit",
