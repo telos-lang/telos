@@ -6,12 +6,12 @@
 // survive independently on the final `C` instance, confirming field-init
 // ordering holds transitively, not just for a single super-construct hop.
 
-class A {
+base class A {
   mut _a
   init Self() { _a = "A" }
   a -> String = _a
 }
-class B is A {
+base class B is A {
   mut _b
   init Self() {
     super()

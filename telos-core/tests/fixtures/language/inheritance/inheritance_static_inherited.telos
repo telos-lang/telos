@@ -5,7 +5,7 @@
 // metaclass, so a `static` member defined on the superclass is reachable on
 // the subclass (the parallel-metaclass rule that makes static inheritance work).
 
-class Animal {
+base class Animal {
   init Self() { }
   Self.kingdom -> String = "Animalia"
 }

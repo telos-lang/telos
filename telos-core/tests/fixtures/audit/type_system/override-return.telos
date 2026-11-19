@@ -1,4 +1,4 @@
-class Base { value() -> Int { return 1 } }
+base class Base { value() -> Int { return 1 } }
 class Child is Base {
   init Self() {}
   value() -> String { return "wrong" }

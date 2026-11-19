@@ -4,4 +4,4 @@
 
 class Point {
 }
-System.print(Point.class.superclass == Point.superclass.class)
+System.print(Point.class.superclass.unwrap == Point.superclass.unwrap.class)

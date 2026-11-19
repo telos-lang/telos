@@ -154,3 +154,10 @@ Deferred without change:
 - `Behavior.superclass` returns a raw class on `Some` while declared `Option<Class>`. Core fixtures (`class_supertype`, `reflection_superclass_walk_to_root`) and `Behavior.hasInstance` depend on the raw return, so fixing it needs a corpus decision.
 - P16 `TypeTestSurface`: `Chunk::type_test_surfaces` is not part of the artifact schema; needs a portable `SurfaceTestSpec` record.
 - P3/P4/P8/P9/checked-return: higher-kinded `FR` cannot be in a runtime type environment, and generic impl witnesses are built with an empty type environment. Need typed_interception repros first.
+
+## Follow-up 2: superclass ABI, `base` migration
+
+- **`Behavior.superclass` now returns `Option<Class>`** (`primitive/class.rs` wraps `Some`). `Behavior.hasInstance` (`universe/src/behavior.telos`) matches on it; corpus fixtures that compared the raw class now use `.unwrap`. `Mirror.lineage` in weave needs no change.
+- **`class.not_base` migration.** Classes are closed by default, so every inheritable class needs `base`. Added it to 59 fixture and inline-test files (`telos-core/tests`, `telos-repl/tests`, `packages/{telogue,measure}/src/errors.telos`). Not touched: `typed_interception.rs` (passing), `telos-semantic/tests/golden` (snapshots), `packages/hypothesis/archive`, and the two negative fixtures.
+- Open corpus failures after the migration (first failure per label; the harness stops at the first): `catch_override_immune` (`final.overridden` on `Any.is`), `ctor_super_constructor_and_method` (`type.return.mismatch`), `bool_and_or_return_operand`, `membership/eval_order` (`type.generic.underconstrained`), `reflection_generic_method_table_resolve` (`non-exportable internal form`).
+- P16 `TypeTestSurface` needs executable schema 12: a new pool struct plus portable records for `SurfaceTestSpec`/`SurfaceTypeTerm`, validation and materialization. Not started.

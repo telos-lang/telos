@@ -168,7 +168,7 @@ fn ranking_puts_own_before_inherited() {
     // sort ahead of everything it inherits, and ties break by name.
     let mut session = ReplSession::start(PathBuf::from("."));
     assert!(matches!(
-        session.eval("class Base {\n  init Self() {}\n  zzz_base -> Int { return 1 }\n}"),
+        session.eval("base class Base {\n  init Self() {}\n  zzz_base -> Int { return 1 }\n}"),
         CellOutcome::Unit
     ));
     assert!(matches!(

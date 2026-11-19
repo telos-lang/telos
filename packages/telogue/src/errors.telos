@@ -3,7 +3,7 @@
 //! or an exhausted resource budget.
 
 /// Recoverable failures produced while evaluating a Telogue goal.
-class LogicError is Error {}
+base class LogicError is Error {}
 
 /// An arithmetic or term operation required a value that was still an
 /// unbound logic variable.

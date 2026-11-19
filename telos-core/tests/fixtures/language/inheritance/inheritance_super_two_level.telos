@@ -4,11 +4,11 @@
 // U-INH §3.4: a two-level chain `C extends B extends A` resolves `super`
 // relative to each method's OWN defining class, so C#tag → B#tag → A#tag.
 
-class A {
+base class A {
   init Self() { }
   tag -> String = "A"
 }
-class B is A {
+base class B is A {
   init Self() { }
   tag -> String = super.tag + "B"
 }

@@ -3,7 +3,7 @@
 // status: NEGATIVE
 // U-INH: a `super` send that walks off the top of the chain routes to the same
 // doesNotUnderstand → MessageNotUnderstood path as an ordinary miss (not a panic).
-class A {
+base class A {
   init Self() { }
 }
 class B is A {

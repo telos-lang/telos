@@ -4,7 +4,7 @@
 // U-INH §3.4: `super.sel` runs the superclass's definition with `self` still
 // bound to the subclass instance, so an override can extend inherited behaviour.
 
-class Animal {
+base class Animal {
   init Self() { }
   speak -> String = "generic"
 }

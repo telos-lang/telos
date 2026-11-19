@@ -2,7 +2,7 @@
 // spec: object-model.md; method-lookup.md
 // status: PASS
 
-class Animal {
+base class Animal {
   speak() -> String {
     return "...";
   }

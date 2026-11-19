@@ -222,7 +222,7 @@ fn migrated_layout_matches_pre_cutover_oracle() {
     // established ordered field storage; the paired source below expresses
     // that same order as explicit declarations.
     let legacy_source = r#"
-class Parent {
+base class Parent {
   init Self() { _base_second = 2; _base_first = 1 }
   Self.touch() -> Unit { _shared_second = 2; _shared_first = 1 }
 }
@@ -252,7 +252,7 @@ class Child is Parent {
     );
 
     let migrated_source = r#"
-class Parent {
+base class Parent {
   mut _base_second: Int
   mut _base_first: Int
   mut Self._shared_second: Int
@@ -379,7 +379,7 @@ class DataValue {
   _item: Int
 }
 
-class ParentDefaults {
+base class ParentDefaults {
   _base: Int = 1
 }
 
@@ -495,7 +495,7 @@ let child = ChildDefaults()
 
 #[test]
 fn compiler_lowering_receives_resolved_parent_initializer_call_site() {
-    let source = "class Parent { _base: Int = 1 }\nclass Child is Parent { init Self() { super() } }\n";
+    let source = "base class Parent { _base: Int = 1 }\nclass Child is Parent { init Self() { super() } }\n";
     let (_vm, program, _closure) = compile_inline(source).expect("explicit parent initializer should compile");
     let lowering = &program.modules[&program.entry].lowering;
     assert_eq!(lowering.constructor_super_initializers.len(), 1);

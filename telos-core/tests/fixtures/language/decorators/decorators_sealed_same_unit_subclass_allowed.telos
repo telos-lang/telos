@@ -7,7 +7,7 @@
 // half (a cross-unit subclass) is NOT reachable for a user class — see
 // `decorators_sealed_cross_unit_needs_isolation.telos` for why.
 //
-sealed class Shape {}
+sealed base class Shape {}
 class Square is Shape { area -> Int = 4
 }
 

@@ -84,7 +84,7 @@ class ExpressionEvaluation {
     }
 }
 
-class ExpressionMonad<F: Type -> Type> is Monad<<X> =>> Expression<F, X>> {
+base class ExpressionMonad<F: Type -> Type> is Monad<<X> =>> Expression<F, X>> {
     map<A, B>(
         _ value: Expression<F, A>,
         _ transform: (A) -> B

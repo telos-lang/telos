@@ -1545,7 +1545,7 @@ mod tests {
         use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_callable_with_context};
 
         let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(
-            "class Base {}\n\
+            "base class Base {}\n\
              class Specific is Base {}\n\
              class Router {\n\
                choose(_ value: Base) -> Int { 1 }\n\

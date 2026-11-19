@@ -74,7 +74,7 @@ let total = first + second
 #[test]
 fn inherited_impl_method_uses_ordinary_class_hierarchy_dispatch() {
     let source = r#"
-class Base {}
+base class Base {}
 impl Base { greet() -> String { "base" } }
 class Child is Base {}
 let result = Child().greet()

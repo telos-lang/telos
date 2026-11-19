@@ -7,11 +7,11 @@
 // chain transitively (Dog class -> Animal class -> Grand class), not just one
 // hop, to find it.
 
-class Grand {
+base class Grand {
   init Self() { }
   Self.kingdom -> String = "Animalia"
 }
-class Animal is Grand {
+base class Animal is Grand {
   init Self() { }
 }
 class Dog is Animal {

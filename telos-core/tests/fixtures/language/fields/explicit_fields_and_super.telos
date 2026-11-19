@@ -1,4 +1,4 @@
-class FieldBase {
+base class FieldBase {
   mut _count: Int
   init Self() { _count = 5 }
   value() -> Int = _count

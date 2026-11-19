@@ -1,4 +1,4 @@
-class Foo {
+base class Foo {
   test() -> Class = class
 }
 

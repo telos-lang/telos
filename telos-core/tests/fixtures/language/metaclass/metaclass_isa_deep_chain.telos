@@ -5,9 +5,9 @@
 // class `C` is-a `A` (true, via `C -> B -> A`), but is NOT a `String` (false,
 // unrelated hierarchy branch).
 
-class A {
+base class A {
 }
-class B is A {
+base class B is A {
 }
 class C is B {
 }

@@ -4,7 +4,7 @@
 // U-INH §3.5: `super.construct(…)` runs the parent initializer on the SAME
 // instance, so inherited slots are filled before the subclass's own.
 
-class Animal {
+base class Animal {
   mut _name
   init Self(_ name) { _name = name }
   name -> String = _name

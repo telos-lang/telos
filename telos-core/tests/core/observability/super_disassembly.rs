@@ -29,7 +29,7 @@ fn method_body_opcodes(vm: &VM, top_closure: telos_core::heap::ObjRef) -> Vec<By
 #[test]
 fn super_send_emits_supersend_not_invoke() {
     let source = "\
-class Animal {
+base class Animal {
   init Self() { }
   speak -> String = \"generic\"
 }

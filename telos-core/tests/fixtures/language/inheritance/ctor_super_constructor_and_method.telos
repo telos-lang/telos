@@ -3,7 +3,7 @@
 // status: PASS
 // A constructor's matching `super(...)` targets the hidden initializer, while
 // an unrelated `super.mark` remains an ordinary instance-side super-send.
-class Base {
+base class Base {
   mut _base
   mut _marked
   init Self(_ value) { _base = value }

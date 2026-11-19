@@ -1,4 +1,4 @@
-class Base {
+base class Base {
   mut Self._count = 0
   Self.bump() -> Int = _count = _count + 1
   Self.count = _count

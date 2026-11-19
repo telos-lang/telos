@@ -7,9 +7,9 @@
 // while an unrelated selector correctly reports false — without ever
 // triggering `doesNotUnderstand(_:)`.
 
-class A { greet -> String = "hi"
+base class A { greet -> String = "hi"
 }
-class B is A {
+base class B is A {
 }
 class C is B {
 }

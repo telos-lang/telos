@@ -1,4 +1,4 @@
-class Base {
+base class Base {
   mut Self._count = 0
 
   init Self() {

@@ -5,7 +5,7 @@
 // its OWN fresh slot (fields stack, never alias). The parent initializer writes
 // the parent's slot; the subclass writes its own — both survive independently.
 
-class A {
+base class A {
   mut _slot
   init Self() { _slot = "A-slot" }
   aValue -> String = _slot

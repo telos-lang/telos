@@ -4,7 +4,7 @@
 // U-ERR-FIX SUPER-OP-SYNTAX: `super.<operator>(...)` parses and dispatches —
 // operator methods are overridable and now super-callable too.
 
-class Vec {
+base class Vec {
   mut _x
   init Self(_ x) { _x = x }
   x -> Int = _x

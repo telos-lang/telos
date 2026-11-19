@@ -21,7 +21,7 @@ use crate::vm::VM;
 pub fn class_superclass(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let class_id = expect_class(vm, receiver)?;
     match vm.heap.class(class_id).superclass {
-        Some(superclass) => Ok(Value::obj(superclass)),
+        Some(superclass) => Value::obj(superclass).wrap_some().map_err(Into::into),
         None => Ok(vm.none_value()),
     }
 }

@@ -6,10 +6,10 @@
 // A three-level static override chain, each calling `super`, proves the
 // walk starts at the *metaclass's* superclass.
 
-class Animal {
+base class Animal {
   Self.greet -> String = "hi"
 }
-class Dog is Animal {
+base class Dog is Animal {
   Self.greet -> String = super.greet + "-dog"
 }
 class Puppy is Dog {

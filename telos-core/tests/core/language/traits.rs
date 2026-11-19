@@ -164,7 +164,7 @@ trait Named {
   name -> String
 }
 
-class Base {
+base class Base {
   init Self() {}
   name -> String { "base" }
 }
@@ -625,7 +625,7 @@ trait Named {
   label -> String = "<\(self.name)>"
 }
 
-class Entity {
+base class Entity {
   name -> String = "inherited-user"
 }
 class User is Entity {}
@@ -694,7 +694,7 @@ trait Tagged {
   tag -> String = "default"
   label -> String = self.tag
 }
-class NumericBase {}
+base class NumericBase {}
 class Numeric is NumericBase {}
 class Value<T> { init Self() {} }
 impl<T> Value<T> where T <: NumericBase { tag -> String = "number" }

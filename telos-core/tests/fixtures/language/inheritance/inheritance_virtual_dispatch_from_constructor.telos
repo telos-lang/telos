@@ -7,7 +7,7 @@
 // `B#label`, not statically to `A#label`, even though the call originates
 // inside `A`'s own constructor body.
 
-class A {
+base class A {
   mut _tag
   init Self() { _tag = self.label }
   label -> String = "A"

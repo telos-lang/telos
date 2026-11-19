@@ -1,4 +1,4 @@
-class Base {
+base class Base {
   mut _base
   init Self(_ value) { _base = value }
   base -> Int = _base

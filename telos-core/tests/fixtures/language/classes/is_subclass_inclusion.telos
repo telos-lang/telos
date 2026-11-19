@@ -5,7 +5,7 @@
 // class identity (`value.class === C`) is not. The runtime test walks the
 // class ancestry without dispatch, so it holds behind a wider static type.
 
-class Animal {}
+base class Animal {}
 class Dog is Animal {}
 
 class Probe {

@@ -1,4 +1,4 @@
-class Animal {}
+base class Animal {}
 class Dog is Animal {}
 let mut d = Dog()
 System.print(d is in (Animal, Dog))

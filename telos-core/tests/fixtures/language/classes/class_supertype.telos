@@ -6,18 +6,18 @@
 // declared parent; the root `Object` has no superclass — `None`, not the
 // raw `nil` Wren's `null` would be (ADR-0007).
 
-class Foo {}
+base class Foo {}
 
-class Bar is Foo {}
+base class Bar is Foo {}
 
 class Baz is Bar {}
 
 // A class with no explicit superclass inherits Object.
-System.print(Foo.superclass == Object)
+System.print(Foo.superclass.unwrap == Object)
 
 // Otherwise, it's the superclass.
-System.print(Bar.superclass == Foo)
-System.print(Baz.superclass == Bar)
+System.print(Bar.superclass.unwrap == Foo)
+System.print(Baz.superclass.unwrap == Bar)
 
 // Object has no supertype.
 System.print(Object.superclass)

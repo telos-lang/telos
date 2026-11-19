@@ -7,7 +7,7 @@
 // runs it on the `Point3` instance, filling the inherited slot. Matching-arity
 // primary and named initializers inherit.
 
-class Point2 {
+base class Point2 {
   mut _v
   init Self(_ v) { _v = v }
   init Self.named(_ w) { _v = w }

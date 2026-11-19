@@ -5,7 +5,7 @@
 // later non-class candidate is never reached. A non-class candidate reached
 // before any match raises a catchable type error.
 
-class Animal {}
+base class Animal {}
 class Dog is Animal {}
 
 let d = Dog()

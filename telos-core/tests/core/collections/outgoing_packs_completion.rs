@@ -421,7 +421,7 @@ fn dynamic_super_miss_forwards_the_concrete_selector_to_dnu() {
     let result = on_large_stack(|| {
         eval_source(
             r#"
-class Parent {
+base class Parent {
   doesNotUnderstand(_ message: Dynamic) -> Dynamic { return message.selector == #missing(_) }
 }
 class Child is Parent {

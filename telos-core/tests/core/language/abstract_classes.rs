@@ -11,7 +11,7 @@ fn named(vm: &telos_core::vm::VM, module: telos_core::heap::ObjRef, name: &str) 
 #[test]
 fn declaration_only_member_makes_class_abstract_and_concrete_override_executes() {
     let source = r#"
-class AbstractClock {
+base class AbstractClock {
   now -> Int
 }
 
@@ -35,7 +35,7 @@ let result = FixedClock().now
 #[test]
 fn abstract_class_construction_is_rejected() {
     let source = r#"
-class AbstractClock {
+base class AbstractClock {
   now -> Int
 }
 
@@ -56,7 +56,7 @@ let result = AbstractClock()
 #[test]
 fn subclass_with_unresolved_abstract_member_remains_abstract() {
     let source = r#"
-class AbstractClock {
+base class AbstractClock {
   now -> Int
 }
 

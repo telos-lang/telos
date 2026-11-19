@@ -647,7 +647,7 @@ fn subclass_field_offset_stability() {
     // classes are closed, and `Bytecode::Class`'s own `create_class` call
     // wires the field layout).
     let source = "
-        class Base {
+        base class Base {
             mut _name
             mut _other
             init Self() {
@@ -691,7 +691,7 @@ fn subclass_static_field_offset_stability() {
 
     // 1. Compile and define Base
     let base_code = "
-        class Base {
+        base class Base {
             Self._count = 10
         }
     ";
@@ -1976,7 +1976,7 @@ fn on_isa_match_walks_the_superclass_chain() {
     // instance by walking `SubErr`'s superclass chain up to `BaseErr` (mirrors
     // `core.telos`'s `Object#isA`), not just an exact class-identity check.
     let (mut vm, module) = crate::vm_support::run_inline(r#"
-class BaseErr is Error {
+base class BaseErr is Error {
 
   init Self(_ msg) { super(msg) }
 }
@@ -2072,7 +2072,7 @@ fn presentation_metaclass_edges_equal_the_runtime_metaclass_chain() {
     use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_declaration_with_context};
     use std::collections::BTreeSet;
 
-    let source = "class Base {\n}\n\nclass Derived is Base {\n}\n";
+    let source = "base class Base {\n}\n\nclass Derived is Base {\n}\n";
 
     // Runtime side: direct metaclass-superclass edges, with runtime handles
     // resolved to the same stable declaration identities used by presentation.

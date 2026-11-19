@@ -4,7 +4,7 @@
 // U-INH: `extends` gives a subclass its superclass's instance methods; an
 // override on the subclass wins over the inherited definition.
 
-class Animal {
+base class Animal {
   init Self() { }
   legs -> Int = 4
   describe -> String = "an animal"

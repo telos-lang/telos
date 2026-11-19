@@ -42,12 +42,20 @@ export primitive abstract base class Behavior is Object {
   /// @param value — The object to classify.
   /// @returns `true` if this behavior appears in the ancestor chain of `value.class`.
   hasInstance(_ value: Dynamic) -> Bool {
-    let mut c = value.class
-    while not (c === None) {
+    let mut c: Behavior = value.class
+    let mut done = false
+    while not done {
       if c === self {
         return true
       }
-      c = c.superclass
+      match c.superclass {
+        Option::Some(parent) => {
+          c = parent
+        }
+        Option::None => {
+          done = true
+        }
+      }
     }
     false
   }

@@ -23,7 +23,7 @@ class Applicative<F: Type -> Type> is Functor<F> {
     }
 }
 
-class Monad<F: Type -> Type> is Applicative<F> {
+base class Monad<F: Type -> Type> is Applicative<F> {
     flatMap<A, B>(
         _ value: F<A>,
         _ f: (A) -> F<B>
@@ -36,11 +36,11 @@ class BoxMonad is Monad<Box> {}
 
 // Pure inheritance probe: deliberately no overrides. Calls through this class
 // must resolve to Functor / Applicative / Monad and specialize their F.
-class ContractEitherMonad<E> is Monad<<X> =>> Either<E, X>> {}
+base class ContractEitherMonad<E> is Monad<<X> =>> Either<E, X>> {}
 class StringContractEitherMonad is ContractEitherMonad<String> {}
 
 // Executable specialization: concrete operations are supplied for VM tests.
-class EitherMonad<E> is Monad<<X> =>> Either<E, X>> {
+base class EitherMonad<E> is Monad<<X> =>> Either<E, X>> {
     map<A, B>(
         _ value: Either<E, A>,
         _ f: (A) -> B

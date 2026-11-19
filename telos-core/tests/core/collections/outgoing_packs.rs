@@ -177,7 +177,7 @@ let summary = count * 100 + positionalCount * 10 + (firstLabel == #tag).ifTrue(|
 #[test]
 fn dynamic_super_callable_and_dnu_sends_keep_their_dispatch_family() {
     let source = r#"
-class Parent {
+base class Parent {
   collect(*values: PositionalPack<Dynamic>) -> Int { return values.size }
 }
 class Child is Parent {

@@ -1,7 +1,7 @@
 //! Domain errors raised by `measure`.
 
 /// Base class for measurement-domain failures.
-class MeasureError is Error {}
+base class MeasureError is Error {}
 
 /// Raised when a structural dimension cannot satisfy a requested semantic kind
 /// or unit.

@@ -604,7 +604,7 @@ trait BoxLabel {
 }
 trait Steppable { step() -> Int }
 
-class Base { name -> String { "base" } }
+base class Base { name -> String { "base" } }
 class Derived is Base {}
 impl Named for Derived {}
 impl DeepLabel for Derived {}
@@ -621,7 +621,7 @@ impl DoubleEcho<Int> for Doubler { echo(_ value: Int) -> Int { value * 2 } }
 impl Tagged for Value<String> { tag -> String { "text" } }
 impl Tagged for Value<Int> { tag -> String { "number" } }
 
-class NumericBase {}
+base class NumericBase {}
 class Numeric is NumericBase {}
 class Box<T> { init Self() {} }
 impl<T> Box<T> where T <: NumericBase { tag -> String { "numeric" } }

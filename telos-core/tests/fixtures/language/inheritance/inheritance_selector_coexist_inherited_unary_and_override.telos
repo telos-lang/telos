@@ -8,7 +8,7 @@
 // child's zero-arg definition does not shadow or collide with the inherited
 // one-arg definition.
 
-class Base {
+base class Base {
   foo(_ x: Int) -> String { return "Base.foo(" + x.toString + ")" }
 }
 class Sub is Base { foo -> String = "Sub.foo"

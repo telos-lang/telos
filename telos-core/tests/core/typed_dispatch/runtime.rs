@@ -339,8 +339,8 @@ let result = caller.run(router, A(), B()) * 1000 + caller.run(router, A(), B1())
 #[test]
 fn shared_foreign_fixed_slot_links_its_runtime_predicate_class() {
     let source_prefix = r#"
-class A {}
-class B {}
+base class A {}
+base class B {}
 
 class Router {
   route(_ n: Int, _ v: A) -> Int = n * 10 + 1

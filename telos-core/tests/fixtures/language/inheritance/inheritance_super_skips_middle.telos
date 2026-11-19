@@ -5,11 +5,11 @@
 // only A defines is found by walking B (which does not define it) up to A —
 // `super` does not require the immediate parent to implement it.
 
-class A {
+base class A {
   init Self() { }
   origin -> String = "from A"
 }
-class B is A {
+base class B is A {
   init Self() { }
 }
 class C is B {
