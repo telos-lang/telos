@@ -6,6 +6,7 @@
     "Int",
     "String",
     "Bool",
+    "False",
     "Int | String"
   ],
   "subtype_pairs": [
@@ -16,6 +17,10 @@
     [
       "String",
       "Int | String"
+    ],
+    [
+      "False",
+      "Bool"
     ]
   ],
   "calls": {
@@ -53,7 +58,7 @@
         "selector": "pick(_)",
         "generic": null,
         "arguments": [
-          "Bool"
+          "False"
         ]
       },
       "parent_invocation_id": null,

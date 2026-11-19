@@ -1,13 +1,14 @@
 
 from universe.proxy import Proxy
-from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+from universe.diagnostic.type_error import TypeError
 
 class Gate {
   init Self() {}
 }
 impl<S> Intercept<S> for Gate {
   intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
-    where Site |= Call<S>, Arm |= Intercepted<S>
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     inv.proceed()
   }

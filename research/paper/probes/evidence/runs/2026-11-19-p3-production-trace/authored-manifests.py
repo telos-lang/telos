@@ -15,7 +15,7 @@ def key(sel, args, result, arm=None):
 
 def call(sel, args, result, arm, receiver, mode="proven", site_result=None,
          parent=None, parent_proceed=None, proceeds=1, final=False, bounds=None,
-         claim="exact"):
+         claim="exact", exact_args=None):
     source = key(sel, args, result, arm)
     spec = {
         "site": key(sel, args, site_result or result),
@@ -23,7 +23,7 @@ def call(sel, args, result, arm, receiver, mode="proven", site_result=None,
         "exposed_arm": source,
         "source_arm": source,
         "transform": None,
-        "exact_call": {"receiver": receiver, "selector": sel, "generic": None, "arguments": args},
+        "exact_call": {"receiver": receiver, "selector": sel, "generic": None, "arguments": exact_args or args},
         "parent_invocation_id": parent,
         "parent_proceed_id": parent_proceed,
         "expected_proceed_count": proceeds,
@@ -53,11 +53,13 @@ M = {
     # INT-CHECKED-SITE-RESULT: `let bad: Int = leaked.pick(false)` through a
     # Dynamic receiver is a checked site with caller R = Int; the handler's
     # String result is inside the arm and must be rejected at the boundary.
-    "checked-reject": manifest(["Target", "Int", "String", "Bool", "Int | String"],
-        [["Int", "Int | String"], ["String", "Int | String"]], {
+    # The exact call carries the evaluated argument's exact type: `false`
+    # is `False`, a member of the declared `Bool` lane.
+    "checked-reject": manifest(["Target", "Int", "String", "Bool", "False", "Int | String"],
+        [["Int", "Int | String"], ["String", "Int | String"], ["False", "Bool"]], {
         "call1": call("pick(_)", ["Bool"], "Int | String", "Target.pick(_)", "Target",
                       mode="checked", site_result="Int",
-                      bounds=["Int | String"], claim="safe"),
+                      bounds=["Int | String"], claim="safe", exact_args=["False"]),
     }),
 }
 
