@@ -1,5 +1,6 @@
 //! Circuit breaking: stop calling a target that keeps failing.
 
+from universe.collection import MutMap
 from universe.selector import Selector
 from universe.time.clock import Clock, Instant
 from universe.time.duration import Duration

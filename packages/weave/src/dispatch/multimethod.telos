@@ -1,5 +1,6 @@
 //! Multiple dispatch on the reified types of every argument.
 
+from universe.collection import MutMap
 from universe.message import Message
 from universe.module import Module
 from universe.pack import Pack

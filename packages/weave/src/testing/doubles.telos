@@ -1,5 +1,6 @@
 //! Test doubles: spies and stubs written as typed interceptors.
 
+from universe.collection import MutMap
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector

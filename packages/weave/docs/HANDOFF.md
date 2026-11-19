@@ -4,7 +4,7 @@ The design and static review are done. What remains is edits that follow fixed r
 compile-and-fix loop once Universe builds again. You do not need to make design decisions: when
 something below says "stop and report", do that instead of improvising.
 
-Read first: `docs/DESIGN.md`, sections "What Universe must provide", "Static review, 2026-11-13"
+Read first: `probes/README.md` (current blockers and the probe kit that reproduces them), then `docs/DESIGN.md`, sections "What Universe must provide", "Static review, 2026-11-13"
 and "Known risks on first compile". Nothing is committed. The whole package is untracked.
 
 ## House rules

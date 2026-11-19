@@ -1,5 +1,6 @@
 //! Indexed queries over a behavior's executable method table.
 
+from universe.collection import MutMap
 from universe.behavior import Behavior
 from universe.pack import Pack
 from universe.reflect.dynamic_route import MethodResolution, MethodTable

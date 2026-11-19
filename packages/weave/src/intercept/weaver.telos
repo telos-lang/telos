@@ -38,9 +38,10 @@ class Weaver<P> {
     Weaver<P::Surface>(Proxy(of: _value, via: interceptor), layers: _layers + 1)
   }
 
-  /// Adds a transformer layer outside the current ones. The result is typed by
-  /// the transformed surface `P::Surface::MapResults<F>`, so later layers see
-  /// the mapped surface, not the original.
+  /// Adds a transformer layer outside the current ones. `F` names the result
+  /// map (`Attempted`, `Measured`, ...): the proxy's surface is
+  /// `P::Surface::MapResults<F>`, so later layers see the mapped surface, not
+  /// the original. Pass `F` explicitly: `.transforming<Attempted>(Catching())`.
   transforming<F: Type -> Type, X>(_ transformer: X) -> Weaver<P::Surface::MapResults<F>>
     where X |= Transformer<P::Surface, P::Surface::MapResults<F>>
   {

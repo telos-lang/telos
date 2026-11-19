@@ -1,0 +1,12 @@
+// Question: does `let t: Dynamic = x` erase the static type, so ill-typed sends are runtime errors?
+// Healthy: no diagnostics. weave's reflective_test (lines 73-90) assumes yes and expects a TypeError
+// at run time; the checker currently rejects the ill-typed sends at check time instead.
+// Needs a spec ruling if it still fails: flow narrowing of a Dynamic binding, or a checker bug.
+class Svc {
+  deposit(_ id: String, amount: Int) -> Int { amount }
+}
+
+let target: Dynamic = Svc()
+let good: Int = target.deposit("a", amount: 4)
+let wrongArgument = target.deposit(1, amount: "x")
+let wrongResult: String = target.deposit("a", amount: 1)

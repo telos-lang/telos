@@ -1,0 +1,215 @@
+# weave probes
+
+Small Telos programs and scripts that reproduce each reason `weave` does not build, compile its
+tests, or run. They exist so the next person can re-test a blocker in minutes after an upstream
+change, instead of re-deriving it. Every probe records the question it asks and what a healthy
+result looks like. **Results below are as of 2026-11-19**, with `target/debug/archon` built at
+07:00 from `ca0b1d3a4` plus the working tree of that moment. The tree moves quickly (see
+"Before you trust a result"), so re-run before acting on any row.
+
+## Quick start
+
+Run from anywhere in the repository. Cargo is limited to `-j 2`; never run `cargo fmt`.
+
+```sh
+packages/weave/scripts/probe.sh tools              # rebuild archon + telos, refresh the Universe artifact
+packages/weave/scripts/probe.sh check              # real package: lib, test, example, four benches, tallied by cause
+packages/weave/scripts/probe.sh list               # the probes
+packages/weave/scripts/probe.sh probe selector_literal
+packages/weave/scripts/probe.sh probe runtime_smoke --run
+```
+
+`probe.sh probe <name>` copies the package to `$WEAVE_PROBE_DIR` (default `$TMPDIR/weave-probe`),
+installs `probes/<name>.telos` as that copy's `service_stack` example, and checks (or with `--run`,
+runs) it. The real package is never touched, and probes are not part of any Archon target.
+
+**Shadow mode (default).** The scratch copy rewrites the two `Proxy(of: …, via: …)` call sites in
+`src/intercept/{weaver,gate}.telos` to the old `Proxy.of(...)` spelling. That spelling is not a proxy
+creation, so the scratch library lowers. This is the only way to type-check the tests, benches and
+example today, because in the real package the library fails lowering first (blocker 1) and hides
+everything behind it. Pass `--keep-proxy` to turn the swap off. Anything that *runs* proxy code
+cannot work in shadow mode; `Proxy.of` does not exist at run time.
+
+## Results
+
+| Probe | Observed | Verdict | Owner |
+|---|---|---|---|
+| `proxy_creation --run` | `compiler.executable.capture_failed … creates a generated proxy whose surface evidence is not yet portable`, at the example's module initializer | Blocker 1 | `telos-core` |
+| `selector_literal` | 2 errors: `#square(_)` has type `Symbol`, required `Selector` | Blocker 2 | compiler |
+| `transform_send` | `AsAlias`, `AsClass` and `Bounded` rejected (`does not conform to trait TransformSend`); `Concrete` passes | Blocker 3 | `telos-semantic` |
+| `reroute` | `Proxy(of:)` accepts `Plain`, `Generic<Svc::Surface>`, `Generic<Svc::Surface::Surface>`; `Weave.of(x).with(…)` accepts only `Plain` | Blocker 3, same family | `telos-semantic` |
+| `dynamic_send` | 3 errors: a `Dynamic` binding is still checked statically | Blocker 4 | spec ruling |
+| `rest_call` | `whole(*values: Pack<*: Int>)` rejected, `element(*values: Int)` and the proxied call accepted | Fixed in weave | weave |
+| `runtime_smoke --run` | `typedescriptor`, `mutmap`, `mirror`, `zero-layer` pass; every `descriptor-eq*` line FAILS | Blocker 5 | `universe` / VM |
+
+`probe.sh check` on the real package (library clean, every other target one lowering error) is the
+expected outcome while blocker 1 stands.
+
+## Blocker 1: a generated proxy cannot be written into an artifact
+
+`archon build`, and every Archon target that depends on the weave library, fails with
+`ExecutableProjectionError::UnportableProxyCreation`. `Weaver.with` and `Gate` create proxies, so the
+library cannot lower; the weave tests, example and benches therefore never reach semantic analysis,
+which is why `check --test` reports a single error.
+
+**Where.** `telos-core/src/artifact/project.rs:105-111`. Projection of a chunk to its portable row
+fails closed when `chunk.proxy_creation_sites` is non-empty (comment: "Dropping it would turn every
+creation into a runtime failure").
+
+**What a creation site holds.** `ProxyCreationSpec` (`telos-core/src/modules/semantic_lowering.rs`,
+`pub struct ProxyCreationSpec`) has three parts, and each already has a portable counterpart:
+
+| Part | Type today | Portable form that already exists |
+|---|---|---|
+| `selectors: Option<Box<[Box<str>]>>` | strings | plain data |
+| `handler: Option<InterceptionHandlerInvocationSpec>` (`kind`, `handler_invocation: TraitInvocationSpec`, `ground_bindings`: two `StableTypeParameterRef`) | compiler form | `PortableTraitInvocationV1` (`artifact/semantic.rs:1042`, `trait_invocation`) and its materializer (`semantic_materialize.rs:526`); `ExecutableTraitInvocationSpec` / `ExecutableInterceptionHandlerSpec` in `chunk.rs:121-202` |
+| `transform: Option<RuntimeTypeRef>` | compiler form | `PortableRuntimeTypeRecipeV1` (`artifact/semantic.rs`) |
+
+`send_site_contracts` already follow the needed pattern end to end (`PortableSendSiteContractV1`,
+projected in `semantic.rs`, rebuilt in `artifact/materialize.rs:571`).
+
+**Why it is not just a codec row.** The VM reads the *compiler* form: `chunk.proxy_creation_sites` is
+`HashMap<usize, Arc<semantic_lowering::ProxyCreationSpec>>` (`chunk.rs:596`) and
+`vm/proxy.rs:152,197,210,421` consume it, converting with `ExecutableInterceptionHandlerSpec::from_semantic`
+at use. A materialized artifact has no compiler form to hand back.
+
+**Fix sketch (outside weave).** (1) Add `ExecutableProxyCreationSpec { selectors, handler:
+Option<ExecutableInterceptionHandlerSpec>, transform: Option<RuntimeTypeRecipe> }` with a
+`from_semantic`, and switch `Chunk.proxy_creation_sites` and the four `vm/proxy.rs` sites to it.
+(2) Add `PortableProxyCreationSiteV1` keyed by instruction index, reusing the trait-invocation and
+type-recipe rows; bump the executable schema as `capture.rs:1326` does for send-site contracts.
+(3) Project it in `project.rs` instead of failing, and rebuild it in `materialize.rs`. (4) Keep a
+test that a creation site still fails closed when its evidence is missing
+(`transforming_proxy_requires_creation_evidence`). This is an upstream change; the handoff rules
+forbid editing `telos-core` from the weave task.
+
+**Why the library built before.** It only did because `Proxy.of(...)` (a static that Universe does not
+declare) compiled to a dynamic send and never became a creation site, so the first successful build
+hid a call that would have failed at run time.
+
+**Workaround today.** Shadow mode for type-checking. Nothing for running proxies; `telos dev run`
+interprets from source and avoids the artifact, but compiles the Universe from source (about 100 s)
+and the Universe currently reports errors of its own on that path.
+
+## Blocker 2: selector literals are `Symbol`
+
+`#name(_)` should adopt `Selector` at a `Selector` site (`docs/buildwork/ratified/conversions.md:10`,
+rule SYM-LITERAL-INFER, `docs/spec/lang/dispatch/selectors.md`). The checker gives it type `Symbol`
+(`let s: Selector = #square(_)` → proven `Symbol`). The library has no selector literals, so it is
+unaffected; the 48 test errors and 11 bench errors are all this. Nothing to fix in weave short of
+rewriting every literal; build selectors another way only if the compiler work is not coming.
+
+## Blocker 3: generic impls whose head mentions `S::Surface`
+
+Observed through `transform_send` and `reroute`:
+
+- A `TransformSend` impl generic in `S` (`impl<S> TransformSend<S, S::Surface::MapResults<F>> for X`)
+  is rejected at `Proxy.transforming<T, F, X>` whatever `F` is (alias or class) and with or without
+  `S |= Protocol`. The identical handler written for one concrete surface
+  (`impl TransformSend<Svc::Surface, Svc::Surface::MapResults<Boxed>> for Concrete`) is accepted.
+- `Intercept` impls are fine when `S` appears only bare (`impl<S> Intercept<S> for Plain`), and for
+  `Generic<S>` when the checker compares `Generic<Svc::Surface>` with `Intercept<T::Surface>` at
+  `Proxy(of:)`. Through `Weaver.with` (bound `I |= Interceptor<P::Surface>` with `P` already a
+  surface) `Generic<…>` is rejected for every type argument, `Svc::Surface::Surface` included.
+- telos-core's own reference fixture for transformers, `transforming_proxy_rekeys_selected_arm_result`
+  (`telos-core/tests/core/language/typed_interception.rs`, shape `impl<S> TransformSend<S,
+  S::Surface::MapResults<Dual>> for Doubler`), failed with the same
+  `generic constraint unsatisfied: … does not conform to trait TransformSend` in one isolated run on
+  2026-11-19. It is the same shape as `AsClass`, so this is not weave-specific.
+
+**Confirmed on 2026-11-19 (HEAD `92cff550a`, instrumented build).** The cause is in impl
+candidate selection, not in the call checker. The proof that reaches the fallthrough arm in
+`discharge_generic_obligations_with_instantiation` (`telos-semantic/src/checker/call.rs`, the `_ =>`
+arm that emits `generic constraint unsatisfied`) is `GenericConformanceProof::Missing` for `AsAlias`,
+`AsClass` and `Bounded`. `Missing` means no impl head matched at all.
+
+`ConformanceIndex::query_exact` (`telos-semantic/src/impls.rs`) matches each impl head argument
+against the requested argument with `match_impl_domain_head` (directional mode of
+`match_conformance_head_with_mode`). The first argument `S` binds `S := Svc::Surface`. The second
+argument then fails. Instrumented output for `AsClass`:
+
+```
+head_arg=S::Surface::MapResults<Boxed>  [TypeMemberProjection { subject: S::Surface, selector: MapResults, arguments: [Boxed] }]
+actual  =Svc::Surface::MapResults<Boxed> [TypeMemberProjection { subject: Svc::Surface, selector: MapResults, arguments: [Boxed] }]
+bindings=[S := Svc::Surface]
+```
+
+This corrects the earlier hypothesis. Neither side is a normalized mapped row: both are unreduced
+`TypeMemberProjection`s. The matcher's projection arm is
+`(TypeMemberProjection(l), TypeMemberProjection(r)) => l == r`. It compares the whole projection by
+identity, never descends into the subject or arguments under the current bindings, and never
+normalizes. So any head argument that mentions an impl parameter inside a projection can never match.
+`Concrete` passes only because its head argument is the same interned type as the requested one.
+
+The two shapes need different fixes:
+
+1. `Bounded` (`S::MapResults<Boxed>` against `Svc::Surface::MapResults<Boxed>`). This one needs
+   only structural descent. Make the projection arm compare the selectors, then match the subject and
+   the arguments recursively under `mode` and `bindings`. Then `S` matches `Svc::Surface` against the
+   existing binding.
+2. `AsAlias`, `AsClass`, telos-core's `Doubler`, and `Reroute` through `Weaver.with`
+   (`S::Surface::…`). Descent alone leaves `S::Surface` (with `S := Svc::Surface`) against
+   `Svc::Surface`, which is `DESIGN.md` risk 5 (`P::Surface::Surface == P::Surface`). Either
+   `query_exact` substitutes the bindings into the arguments that are still unmatched, normalizes both
+   sides and compares them, or the store canonicalizes `X::Surface` to `X` when `X` is already a
+   surface. Today `query_exact` has only the store and no projection-normalization context, so the
+   second option is the smaller change, but it needs a spec ruling that `Surface` is idempotent.
+
+Instrumentation lived only in an isolated scratch worktree and has been removed from this tree.
+Reproduce: add an `eprintln!` of `store.format_type(head)`, `store.get(head)` and the same for
+`actual` in the failing branch of the argument loop in `query_exact`, then run the probe as a
+standalone package (see the note on the weave library below).
+
+Note: at `92cff550a` the weave library itself fails artifact validation
+(`error[artifact.limit.exceeded]: prototype row 35 send-site Message construction must preserve the
+canonical three-component mapping`). This is a regression from the `ExecutableSendSite` commits, and
+`probe.sh probe` reports it as one diagnostic before any probe is checked. Probes that import only
+`universe` still run as a standalone package with an empty `src/.telos` and the probe as an example.
+
+**Weave consequence.** `Weaver.transforming`, the transformers suite, the example, and
+`Reroute` (the only interceptor generic in `S`) stay blocked. No weave-side spelling worked.
+
+## Blocker 4: `Dynamic` bindings are checked statically
+
+`let target: Dynamic = svc` followed by `target.deposit(1, amount: "x")` is a check-time argument
+mismatch, and `let wrong: String = target.deposit("a", amount: 1)` a check-time initializer
+mismatch. weave's `reflective_test` (lines 73-90) expects both to be run-time `TypeError`s. Either
+`Dynamic` should erase the static type of the binding (checker bug) or the test is wrong; the spec
+owners should decide. Do not change the test's expectation to make it compile.
+
+## Blocker 5: `TypeDescriptor` `==` is false for identical descriptors
+
+`runtime_smoke` shows `TypeDescriptor(of: 1) == TypeDescriptor(of: 2)` and even `first == first`-style
+comparisons (`descriptor-eq-instance`) are false, although `structuralHash` is documented as
+"agreeing with structural descriptor equality" (`universe/reflect/type_descriptor.telos:157`) and the
+type only declares `impl Hash`. weave's `capability_test`, `stress_test` and `mirror_test` compare
+descriptors with `==`/`expectEqual`; `Map<TypeDescriptor, _>` keys also depend on it. `reflect-user-class`
+prints the comparison result for `TypeDescriptor.reflect<Accounts>()`; it also prints `false`.
+
+## Fixed in weave on 2026-11-19 (probes kept as regression guards)
+
+| Drift | Fix |
+|---|---|
+| `Map` is persistent; weave mutated it | `MutMap` (`from universe.collection import MutMap`) in 13 files |
+| `TypeDescriptor.of(x)`, `Proxy.of(...)` are not declared statics | constructor forms `TypeDescriptor(of: x)`, `Proxy(of: x, via: y)` |
+| `Test.expectRaises` closure type `() -> Unit` | `() -> Any`; new `Test.expectFails(...) -> Unit` for case endings |
+| `Pack(value)` could not infer; `positionalView` yields `Dynamic` | `Pack<Int>(value)`; narrow with `is Int` in `tests/src/support/args.telos` |
+| `Accounts.sum(*values: Pack<*: Int>)` rejects `sum(1, 2, 3)` | per-element form `sum(*values: Int)` (`rest_call` probe) |
+| `MutMap.insert` returns `Option<V>` | bind with `let _ = …` where a `Unit` result is required |
+
+## Before you trust a result
+
+- **Stale binaries.** `toolchain.selection.failed … native catalog fingerprint mismatch` means
+  `target/debug/archon` predates the Universe artifact. Run `probe.sh tools`.
+- **The tree moves.** While this kit was written, another session committed to `telos-semantic` and
+  `telos-core` (`623e8546c`, `496eb3983`) and had uncommitted edits in `telos-semantic/src/checker/context.rs`.
+  `cargo test -p telos-core` refreshes the Universe artifact from source with its own producer
+  fingerprint; while sources are mid-edit that refresh fails
+  (`canonical publication is incomplete: unblocked final snapshot`) and every test fails with it, so a
+  full `language::typed_interception` run (20 failures) says nothing about interception. Only trust a
+  core test that gets past `project compiles`. The probes above use the prebuilt `archon`, which is
+  not affected, but they describe the binary you built, not the current source.
+- **zsh.** `grep --include=*.telos` aborts a chained command under zsh; quote the glob.
+- **Checker blind spot.** `archon check` of the library passed while two runtime failures
+  (`TypeDescriptor.of`, `Map.insert`) were present. A clean check is not a working library; keep
+  `runtime_smoke --run` in the loop.

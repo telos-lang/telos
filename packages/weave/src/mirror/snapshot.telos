@@ -1,5 +1,6 @@
 //! Structural snapshots of arbitrary values, read through their public getters.
 
+from universe.collection import MutMap
 from universe.module import Module
 from universe.pack import Pack
 from universe.message import Message

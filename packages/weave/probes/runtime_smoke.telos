@@ -1,0 +1,33 @@
+// Question: do weave's non-proxy runtime paths work against today's Universe?
+// Healthy: every `##probe <name> pass` lines. Run with `--run` (the scratch library must lower, so
+// do not pass --keep-proxy). Each line guards one drift fixed in the past or one open question:
+//   typedescriptor  TypeDescriptor.of(x) was a static; Universe declares the constructor `TypeDescriptor(of: x)`
+//   descriptor-eq   descriptors of one class compare equal with `==` (weave's tests do this); the three
+//                   `descriptor-eq-*` lines narrow a failure: same Int, same instance, reflect vs of.
+//   reflect-user-class  `TypeDescriptor.reflect<Accounts>()` (a user class as the type argument) prints true when it works
+//   mutmap          `Map` is persistent; the mutable type is `MutMap` (`insert(_, for:)`)
+//   mirror          Mirror reads descriptors through the constructor form; a plain Accounts is not generated
+//   zero-layer      Weave.of(x).build creates no proxy, so it runs while proxies cannot lower
+from universe.reflect.type_descriptor import TypeDescriptor
+from weave import Mirror, Weave
+from weave.testing import Accounts
+
+let accounts = Accounts()
+let first = TypeDescriptor(of: accounts)
+System.print("##probe typedescriptor pass")
+System.print("##probe descriptor-eq \(if first == TypeDescriptor(of: Accounts()) { "pass" } else { "FAIL" })")
+System.print("##probe descriptor-eq-int \(if TypeDescriptor(of: 1) == TypeDescriptor(of: 2) { "pass" } else { "FAIL" })")
+System.print("##probe descriptor-eq-instance \(if first == TypeDescriptor(of: accounts) { "pass" } else { "FAIL" })")
+System.print("##probe descriptor-eq-reflect \(if TypeDescriptor.reflect<List<Int>>() == TypeDescriptor(of: List<Int>()) { "pass" } else { "FAIL" })")
+let mut reflectedClass = "not run"
+try {
+  reflectedClass = "\(TypeDescriptor.reflect<Accounts>() == first)"
+} catch error {
+  reflectedClass = error.message
+}
+System.print("##probe reflect-user-class \(reflectedClass)")
+accounts.open("a", balance: 3)
+System.print("##probe mutmap \(if accounts.balance("a") == Option<Int>::Some(3) { "pass" } else { "FAIL" })")
+System.print("##probe mirror \(if Mirror.of(accounts).isGenerated { "FAIL" } else { "pass" })")
+let plain = Weave.of(accounts).build
+System.print("##probe zero-layer \(if plain.deposit("a", amount: 4) == 7 { "pass" } else { "FAIL" })")

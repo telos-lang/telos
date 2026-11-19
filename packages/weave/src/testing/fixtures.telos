@@ -14,6 +14,7 @@
 //! - `Flaky`, `Counter`, `Pure`: deterministic stand-ins for retry, breaker,
 //!   limiter and memoization tests.
 
+from universe.collection import MutMap
 from universe.pack import Pack, PositionalPackView
 from universe.time.testing import ManualClock
 from universe.time.duration import Duration

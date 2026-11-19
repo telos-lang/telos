@@ -1,5 +1,6 @@
 //! Latency statistics per selector.
 
+from universe.collection import MutMap
 from universe.selector import Selector
 from weave.intercept.timing import TimingRecord, TimingSink
 

@@ -1,3 +1,4 @@
+from universe.collection import MutMap
 from testkit import Suite
 from universe.time.testing import ManualClock
 from weave import Memoize, Multimethod, Recording, Replay, Tape, Weave

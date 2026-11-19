@@ -143,7 +143,7 @@ package resolves to a declared name.
 |---|---|---|
 | `Intercept`, `Transformer`, `Invocation`, `Call`, `Intercepted`, `Rekey` | declared in `universe/type/dispatch.telos`, matching `typed-interception.md` | everywhere in `intercept` |
 | `Invocation#arguments`, `typeArguments`, `message`, `proceed()`, `proceed(with:)`, `forward(to:)` | declared; natives in `telos-core/src/primitive/interception.rs` are placeholders that raise "not implemented yet" | every interceptor test |
-| `Proxy.of`, `Proxy.transforming` | **not declared**; spec `typed-interception.md` "Proxies" gives no module, weave assumes `universe.proxy` | `intercept/weaver.telos`, `intercept/gate.telos` |
+| `Proxy(of:via:)`, `Proxy.transforming<T, F, X>(target:via:)` | declared in `universe.proxy` (2026-11-19). Weave originally spelled them `Proxy.of` / `Proxy.transforming<U, X>`; fixed. Generated proxies cannot yet be written into an artifact (`probes/README.md`, blocker 1) | `intercept/weaver.telos`, `intercept/gate.telos` |
 | `Capability.attenuate` | declared in `universe.proxy`; called directly, since `P` must be concrete at the call | `tests/src/capability_test.telos` |
 | `T::Surface`, `S::Surface::MapResults<F>`, `P::Surface::Exact`, `protocol` types | spec only (`surfaces.md`) | fixtures, tests, `Weaver`, `Grant`, `transform.telos` |
 | `MapResults<S, F>` alias | declared **locally** in `intercept/transform.telos` with the `surfaces.md` equation, so only the intrinsic projection is needed | `intercept/transform.telos` |
@@ -195,6 +195,9 @@ Universe sources and the ratified specs. Fixed in that pass:
   round 4, so `misses == 3` and `hits == 197` hold.
 
 ## Known risks on first compile
+
+Status 2026-11-19: the library type-checks; risks 1, 4 and 5 were confirmed or narrowed by running
+code. See `probes/README.md` for the live blocker list and `scripts/probe.sh` to re-test each one.
 
 Still guesses until a compiler runs. Each is isolated so it can be fixed locally.
 

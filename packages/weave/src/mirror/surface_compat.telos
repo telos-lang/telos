@@ -1,5 +1,6 @@
 //! Substitutability checking between surfaces, with an independent oracle.
 
+from universe.collection import MutMap
 from universe.module import Module
 from universe.reflect.routes import RestSurfaceEntry, RouteDescriptor, SurfaceDescriptor, SurfaceEntry
 from universe.reflect.structural import Presence
