@@ -36,10 +36,12 @@ MODULES = (
     "research.paper.probes.analysis.test_interception_artifact_portability_audit",
     "research.paper.probes.analysis.test_typed_interception_paper_consistency_audit",
     "research.paper.probes.analysis.test_typed_interception_future_evidence_audit",
+    "research.paper.probes.analysis.test_typed_interception_claim_promotion_audit",
     "research.paper.probes.evidence.test_validate_typed_interception_manifest",
     "research.paper.probes.evidence.test_typed_interception_templates",
     "research.paper.probes.evidence.test_typed_interception_future_manifests",
     "research.paper.probes.evidence.test_typed_interception_future_experiments",
+    "research.paper.probes.evidence.test_validate_typed_interception_subclaims",
 )
 
 
