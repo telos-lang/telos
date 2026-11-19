@@ -24,6 +24,7 @@ pub mod registry;
 pub mod resolve;
 pub mod scaffold;
 pub mod scheduler;
+pub mod source_test;
 pub mod system;
 pub mod target;
 pub mod toolchain;
