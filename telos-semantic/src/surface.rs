@@ -4,11 +4,11 @@ use crate::dispatch::CallableSignature;
 use crate::identity::{CallableId, DeclarationId, DispatchSide, FieldId};
 use crate::signature::StoredPropertyProduct;
 use crate::types::evidence::TypeKnowledge;
-use telos_common::selector::Selector;
-use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::sync::Arc;
+use telos_common::selector::Selector;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 
 /// Source-mutable or artifact-frozen map backing used by member surfaces.
 ///
@@ -368,7 +368,12 @@ pub(crate) struct FrozenMemberSurfaceBuilder {
 }
 
 impl FrozenMemberSurfaceBuilder {
-    pub(crate) fn new(field_count: usize, callable_count: usize, stored_property_count: usize, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
+    pub(crate) fn new(
+        field_count: usize,
+        callable_count: usize,
+        stored_property_count: usize,
+        allocations: &mut AllocationBudget,
+    ) -> Result<Self, AllocationError> {
         Ok(Self {
             fields: allocations.vector(field_count)?,
             field_ids: allocations.vector(field_count)?,
@@ -425,11 +430,7 @@ impl FrozenMemberSurfaceBuilder {
         Ok(())
     }
 
-    pub(crate) fn add_stored_property(
-        &mut self,
-        product: StoredPropertyProduct,
-        allocations: &mut AllocationBudget,
-    ) -> Result<(), AllocationError> {
+    pub(crate) fn add_stored_property(&mut self, product: StoredPropertyProduct, allocations: &mut AllocationBudget) -> Result<(), AllocationError> {
         let key = allocations.string(&product.property_name)?;
         let value = product.clone_with_allocation_budget(allocations)?;
         self.stored_properties.push((key, value));

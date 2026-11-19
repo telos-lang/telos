@@ -23,9 +23,7 @@ pub fn universe_declaration(key: UniverseKey) -> DeclarationId {
 /// never by name text. Each such callable takes its proxy target as its
 /// first value parameter (PROXY-TARGET-NOT-DYNAMIC applies to it).
 pub fn is_proxy_creation_callable(callable: &crate::identity::CallableId) -> bool {
-    proxy_of_target_parameter(callable).is_some()
-        || attenuation_surface_parameter(callable).is_some()
-        || proxy_transforming_callable(callable)
+    proxy_of_target_parameter(callable).is_some() || attenuation_surface_parameter(callable).is_some() || proxy_transforming_callable(callable)
 }
 
 /// Whether `callable` is the class-side member `selector` of the Universe
@@ -399,8 +397,7 @@ impl DispatchUniverseIds {
 
     pub fn is_canonical_interception_handler_trait(decl: &DeclarationId) -> bool {
         static IDS: std::sync::OnceLock<DispatchUniverseIds> = std::sync::OnceLock::new();
-        IDS.get_or_init(DispatchUniverseIds::new)
-            .is_interception_handler_trait(decl)
+        IDS.get_or_init(DispatchUniverseIds::new).is_interception_handler_trait(decl)
     }
 }
 
@@ -448,8 +445,7 @@ mod dispatch_identity_tests {
         assert!(ids.is_interception_handler_trait(&ids.transformer));
         assert!(!ids.is_interception_handler_trait(&ids.call));
 
-        let rekey_other_module =
-            DeclarationId::new(universe_module(&["type", "other_dispatch"]), "Rekey".into());
+        let rekey_other_module = DeclarationId::new(universe_module(&["type", "other_dispatch"]), "Rekey".into());
         assert!(!ids.is_rekey(&rekey_other_module));
     }
 }

@@ -108,26 +108,15 @@ impl VM {
         behavior_class: ClassId,
     ) -> Result<Option<RuntimeDataDescriptorId>, RuntimeError> {
         let Some(layout_spec) = &spec.layout else {
-            return Ok(self
-                .data_registry
-                .declaration(&spec.owner)
-                .and_then(|declaration| declaration.fixed_descriptor));
+            return Ok(self.data_registry.declaration(&spec.owner).and_then(|declaration| declaration.fixed_descriptor));
         };
 
         let layout = layout_spec.build_layout().map_err(|error| RuntimeError::Internal(error.to_string()))?;
-        if layout.components.len() != spec.components.len()
-            || spec
-                .components
-                .iter()
-                .any(|component| layout.component(component.logical_index).is_none())
-        {
+        if layout.components.len() != spec.components.len() || spec.components.iter().any(|component| layout.component(component.logical_index).is_none()) {
             return Err(RuntimeError::Internal("data declaration layout does not match its component schema".into()));
         }
         let layout_id = self.heap.product_layouts.register(layout);
-        let component_slots = (0..spec.components.len())
-            .map(|index| index as u32)
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
+        let component_slots = (0..spec.components.len()).map(|index| index as u32).collect::<Vec<_>>().into_boxed_slice();
 
         if let Some(descriptor_id) = self.data_registry.descriptor_by_declaration(&spec.owner) {
             let descriptor = self
@@ -178,12 +167,16 @@ impl VM {
                 .cloned()
                 .ok_or_else(|| RuntimeError::Internal("registered data declaration has no descriptor".into()))?;
             if descriptor.semantic_owner != declaration.owner || descriptor.behavior_class != declaration.behavior_class {
-                return Err(RuntimeError::Internal("data declaration descriptor does not match its registered schema".into()));
+                return Err(RuntimeError::Internal(
+                    "data declaration descriptor does not match its registered schema".into(),
+                ));
             }
 
             let expected_slots = (0..declaration.components.len()).map(|index| index as u32).collect::<Vec<_>>();
             if descriptor.component_slots.as_deref() != Some(expected_slots.as_slice()) {
-                return Err(RuntimeError::Internal("data declaration descriptor component mapping does not match its schema".into()));
+                return Err(RuntimeError::Internal(
+                    "data declaration descriptor component mapping does not match its schema".into(),
+                ));
             }
             let layout = self
                 .heap
@@ -367,8 +360,13 @@ impl VM {
         let recipe = match self.data_spec_exact_pool(&site.message_construction)? {
             Some(pool) => {
                 let rebind = |ty: RuntimeTypeRef| match ty {
-                    RuntimeTypeRef::Base { pool: crate::chunk::EXACT_BUNDLE_PLACEHOLDER_POOL, node } => Ok(RuntimeTypeRef::Base { pool, node }),
-                    _ => Err(RuntimeError::Internal("checked caller contract index is not in its exact Message bundle".into())),
+                    RuntimeTypeRef::Base {
+                        pool: crate::chunk::EXACT_BUNDLE_PLACEHOLDER_POOL,
+                        node,
+                    } => Ok(RuntimeTypeRef::Base { pool, node }),
+                    _ => Err(RuntimeError::Internal(
+                        "checked caller contract index is not in its exact Message bundle".into(),
+                    )),
                 };
                 match recipe {
                     RuntimeTypeRecipe::Closed(ty) => RuntimeTypeRecipe::Closed(rebind(ty)?),

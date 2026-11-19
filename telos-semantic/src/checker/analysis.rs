@@ -5,18 +5,17 @@ use crate::checker::causal::CausalInvalidity;
 use crate::checker::incident::InternalSemanticIncident;
 use crate::diagnostic::SemanticDiagnostic;
 use crate::identity::{
-    AnalysisIncidentId, BindingId, CallResolutionId, CallableId, CallableParameterId, DiagnosticCauseId, ExplanationId, ExpressionId, FieldId,
-    SourceOwner,
+    AnalysisIncidentId, BindingId, CallResolutionId, CallableId, CallableParameterId, DiagnosticCauseId, ExplanationId, ExpressionId, FieldId, SourceOwner,
 };
 use crate::types::denotation::SemanticDenotation;
 use crate::types::evidence::{DynamicReason, TypeKnowledge, UnknownReason};
 use crate::types::id::{TypeId, TypeParameterId};
 use crate::types::outcome::{BlockReason, BudgetReport};
-use telos_common::range::SourceRange;
-use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 use std::sync::Arc;
+use telos_common::range::SourceRange;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 
 /// Analysis outcome status for a single expression.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -1138,11 +1137,11 @@ mod callable_analysis_table_tests {
     };
     use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, ModuleId, ModulePath, ResolvedProjectId};
     use crate::signature::ReturnContractValidation;
+    use std::collections::HashMap;
+    use std::sync::Arc;
     use telos_common::range::SourceRange;
     use telos_common::selector::Selector;
     use telos_type_meta::allocation::{AllocationBudget, AllocationError};
-    use std::collections::HashMap;
-    use std::sync::Arc;
 
     fn module(project: u32) -> ModuleId {
         ModuleId::resolved(ResolvedProjectId::from_raw(project), ModulePath::root())

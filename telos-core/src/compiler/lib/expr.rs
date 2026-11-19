@@ -6,9 +6,8 @@ use crate::method::{SignatureKind, encode_selector, make_signature};
 use crate::modules::semantic_lowering::{AssociatedLoweringSpec, LoweringSiteKind, ResolvedInvocationSpec};
 use crate::value::Value;
 use telos_ast::ast::{
-    BinaryOp, BlockExpr, BracketLiteralElement, Expr, InvocationAuthority, MapLiteralEntry, MapLiteralKey,
-    NormalizedSelectorSpec, PackItem, PackLabel, ProductLabel, RecordLiteralEntry, SelectorSpecSyntax, SetLiteralEntry, Statement, SymbolLiteralKind,
-    TupleLiteralEntry, UnaryOp,
+    BinaryOp, BlockExpr, BracketLiteralElement, Expr, InvocationAuthority, MapLiteralEntry, MapLiteralKey, NormalizedSelectorSpec, PackItem, PackLabel,
+    ProductLabel, RecordLiteralEntry, SelectorSpecSyntax, SetLiteralEntry, Statement, SymbolLiteralKind, TupleLiteralEntry, UnaryOp,
 };
 use telos_common::range::SourceRange;
 
@@ -32,11 +31,7 @@ impl<'vm> Compiler<'vm> {
         self.lowering().and_then(|l| {
             l.resolved_invocations
                 .iter()
-                .find(|(site, _)| {
-                    site.range == range
-                        && site.interpolation_site == interpolation_site
-                        && site.kind == LoweringSiteKind::ResolvedInvoke
-                })
+                .find(|(site, _)| site.range == range && site.interpolation_site == interpolation_site && site.kind == LoweringSiteKind::ResolvedInvoke)
                 .map(|(_, spec)| spec.clone())
         })
     }
@@ -70,11 +65,7 @@ impl<'vm> Compiler<'vm> {
             range,
         );
         if let Some(recipe_idx) = recipe_idx {
-            self.functions
-                .last_mut()
-                .unwrap()
-                .chunk
-                .register_resolved_call_environment_at(ip, recipe_idx);
+            self.functions.last_mut().unwrap().chunk.register_resolved_call_environment_at(ip, recipe_idx);
         }
         Ok(())
     }
@@ -720,7 +711,9 @@ impl<'vm> Compiler<'vm> {
 
     pub(crate) fn emit_existential_pack_if_present(&mut self, range: SourceRange) -> Result<(), CompilerError> {
         let Some(lowering) = self.lowering() else { return Ok(()) };
-        let Some(spec) = lowering.existential_packs.get(&range).cloned() else { return Ok(()) };
+        let Some(spec) = lowering.existential_packs.get(&range).cloned() else {
+            return Ok(());
+        };
         let index = self
             .functions
             .last_mut()
@@ -1052,7 +1045,8 @@ impl<'vm> Compiler<'vm> {
                         });
                         if self.emit_existential_requirement_if_present(arity, call.range)?
                             || self.emit_trait_requirement_if_present(arity, call.range)?
-                            || self.emit_trait_invoke_if_present(arity, call.range)? {
+                            || self.emit_trait_invoke_if_present(arity, call.range)?
+                        {
                         } else if let Some(spec) = is_conditional {
                             let declaring_sym = self.vm.interner.intern(&spec.declaring_owner.name);
                             let declaring_module = self
@@ -1073,23 +1067,17 @@ impl<'vm> Compiler<'vm> {
                                 .chunk
                                 .executable_semantics
                                 .add_call_environment_recipe(recipe, call.range)?;
-                            let invocation = self
-                                .functions
-                                .last_mut()
-                                .unwrap()
-                                .chunk
-                                .executable_semantics
-                                .add_conditional_invocation(
-                                    ExecutableConditionalInvocation {
-                                        selector: selector_idx,
-                                        declaring_module: declaring_module_idx,
-                                        declaring_name: declaring_name_idx,
-                                        class_side: spec.side == telos_semantic::identity::DispatchSide::Class,
-                                        fallback_method: fallback_method_idx,
-                                        call_environment_recipe: recipe_idx,
-                                    },
-                                    call.range,
-                                )?;
+                            let invocation = self.functions.last_mut().unwrap().chunk.executable_semantics.add_conditional_invocation(
+                                ExecutableConditionalInvocation {
+                                    selector: selector_idx,
+                                    declaring_module: declaring_module_idx,
+                                    declaring_name: declaring_name_idx,
+                                    class_side: spec.side == telos_semantic::identity::DispatchSide::Class,
+                                    fallback_method: fallback_method_idx,
+                                    call_environment_recipe: recipe_idx,
+                                },
+                                call.range,
+                            )?;
                             self.emit(Bytecode::InvokeConditional { arity, invocation }, call.range);
                         } else {
                             self.emit_invoke(arity, selector_idx, call.range, InvocationAuthority::Ordinary)?;
@@ -1348,7 +1336,8 @@ impl<'vm> Compiler<'vm> {
                         });
                         if self.emit_existential_requirement_if_present(arity, method_call.range)?
                             || self.emit_trait_requirement_if_present(arity, method_call.range)?
-                            || self.emit_trait_invoke_if_present(arity, method_call.range)? {
+                            || self.emit_trait_invoke_if_present(arity, method_call.range)?
+                        {
                         } else if let Some(spec) = is_conditional {
                             let declaring_sym = self.vm.interner.intern(&spec.declaring_owner.name);
                             let declaring_module = self
@@ -1371,23 +1360,17 @@ impl<'vm> Compiler<'vm> {
                                 .chunk
                                 .executable_semantics
                                 .add_call_environment_recipe(recipe, method_call.range)?;
-                            let invocation = self
-                                .functions
-                                .last_mut()
-                                .unwrap()
-                                .chunk
-                                .executable_semantics
-                                .add_conditional_invocation(
-                                    ExecutableConditionalInvocation {
-                                        selector: selector_idx,
-                                        declaring_module: declaring_module_idx,
-                                        declaring_name: declaring_name_idx,
-                                        class_side: spec.side == telos_semantic::identity::DispatchSide::Class,
-                                        fallback_method: fallback_method_idx,
-                                        call_environment_recipe: recipe_idx,
-                                    },
-                                    method_call.range,
-                                )?;
+                            let invocation = self.functions.last_mut().unwrap().chunk.executable_semantics.add_conditional_invocation(
+                                ExecutableConditionalInvocation {
+                                    selector: selector_idx,
+                                    declaring_module: declaring_module_idx,
+                                    declaring_name: declaring_name_idx,
+                                    class_side: spec.side == telos_semantic::identity::DispatchSide::Class,
+                                    fallback_method: fallback_method_idx,
+                                    call_environment_recipe: recipe_idx,
+                                },
+                                method_call.range,
+                            )?;
                             self.emit(Bytecode::InvokeConditional { arity, invocation }, method_call.range);
                         } else {
                             self.emit_invoke(arity, selector_idx, method_call.range, method_call.invocation_authority)?;
@@ -2143,10 +2126,9 @@ impl<'vm> Compiler<'vm> {
                                         }
                                         BracketLiteralElement::Expansion { expr, range } => {
                                             let expansion = spec.exact_expansions.get(&range).ok_or(CompilerError::MissingSequenceLiteralLowering(range))?;
-                                            let expected = *spec
-                                                .exact_expansion_counts
-                                                .get(&range)
-                                                .ok_or_else(|| CompilerError::Message("exact Vector spread requires a concrete host-addressable cardinality".into()))?;
+                                            let expected = *spec.exact_expansion_counts.get(&range).ok_or_else(|| {
+                                                CompilerError::Message("exact Vector spread requires a concrete host-addressable cardinality".into())
+                                            })?;
                                             self.compile_expr(expr)?;
                                             self.emit(
                                                 Bytecode::VectorExpandExactPositionals {
@@ -2222,9 +2204,7 @@ impl<'vm> Compiler<'vm> {
                             self.emit(Bytecode::GetLinked(binding.0 as u16), range);
                             return Ok(());
                         }
-                        resolution @ (
-                            BareNameResolution::Local(_) | BareNameResolution::Upvalue(_)
-                        ) => {
+                        resolution @ (BareNameResolution::Local(_) | BareNameResolution::Upvalue(_)) => {
                             // A local or captured binding shadows a static constant with the
                             // same spelling. Preserve its resolved storage instead.
                             resolved_name = Some(resolution);
@@ -2618,9 +2598,7 @@ impl<'vm> Compiler<'vm> {
                         self.emit(Bytecode::GetUpvalue(upvalue as u16), range);
                     } else {
                         let module_sym = self.vm.interner.intern("__module__");
-                        if self.vm.heap.module(self.module).slot_of(module_sym).is_none()
-                            && !self.vm.heap.module(self.module).namespace_frozen
-                        {
+                        if self.vm.heap.module(self.module).slot_of(module_sym).is_none() && !self.vm.heap.module(self.module).namespace_frozen {
                             let _ = self.vm.define_global(self.module, module_sym, Value::obj(self.module));
                         }
                         let module_idx = self.add_constant(Value::symbol(module_sym), range)?;
@@ -3340,7 +3318,13 @@ impl<'vm> Compiler<'vm> {
     /// Pushes the receiver of an unqualified call `name(...)`. A static
     /// constant callee is read through the ordinary variable path so a
     /// same-module `const` materializes instead of becoming a missing global.
-    fn emit_unqualified_callee(&mut self, name: &str, name_range: SourceRange, resolution: BareNameResolution, range: SourceRange) -> Result<(), CompilerError> {
+    fn emit_unqualified_callee(
+        &mut self,
+        name: &str,
+        name_range: SourceRange,
+        resolution: BareNameResolution,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
         let name_sym = self.vm.interner.intern(name);
         match resolution {
             BareNameResolution::Local(slot) => self.emit_bare_local_read(slot, name_sym, range)?,
@@ -3501,12 +3485,12 @@ mod finalized_runtime_read_tests {
     use crate::compiler::lib::{ProductOptimizationMode, UnitKind};
     use crate::modules::CompileBindings;
     use crate::vm::VM;
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
     use telos_ast::parser::parse;
     use telos_modules::{
         ExecutableLinkedProgram, InterfaceBuilder, ModuleComponent, ModuleId, ModuleKind, ModuleLinker, ModulePath, ProjectUniverse, ResolvedProjectId,
     };
-    use std::collections::BTreeMap;
-    use std::sync::Arc;
 
     #[test]
     fn finalized_declaration_reference_fails_closed_without_appending_a_read() {
@@ -3548,9 +3532,7 @@ mod finalized_runtime_read_tests {
         );
     }
 
-    fn test_callable_record(
-        callable: telos_type_meta::identity::StableCallableRef,
-    ) -> telos_type_meta::declaration::CallableSemanticRecord {
+    fn test_callable_record(callable: telos_type_meta::identity::StableCallableRef) -> telos_type_meta::declaration::CallableSemanticRecord {
         telos_type_meta::declaration::CallableSemanticRecord {
             callable,
             generic_signature: None,
@@ -3567,10 +3549,7 @@ mod finalized_runtime_read_tests {
         }
     }
 
-    fn install_test_callable_metadata(
-        vm: &mut VM,
-        callables: Vec<telos_type_meta::declaration::CallableSemanticRecord>,
-    ) -> crate::typing::MetadataPoolId {
+    fn install_test_callable_metadata(vm: &mut VM, callables: Vec<telos_type_meta::declaration::CallableSemanticRecord>) -> crate::typing::MetadataPoolId {
         use telos_type_meta::fingerprint::Fingerprint128;
         use telos_type_meta::header::{
             ArtifactIdentityScheme, MetadataFeatures, MetadataProfile, NATIVE_SURFACE_SCHEMA_VERSION, ProducerIdentity, SEMANTIC_MODEL_VERSION,
@@ -3630,8 +3609,8 @@ mod finalized_runtime_read_tests {
         use crate::bytecode::Bytecode;
         use crate::heap::Object;
         use crate::modules::semantic_lowering::{
-            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode, LoweringSite, LoweringSiteKind,
-            ModuleLoweringSemantics, ResolvedInvocationSpec, behavioral_operation,
+            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode, LoweringSite, LoweringSiteKind, ModuleLoweringSemantics,
+            ResolvedInvocationSpec, behavioral_operation,
         };
         use crate::value::Value;
         use telos_common::range::SourceRange;
@@ -3763,8 +3742,7 @@ let topOwner = module
 
         let module_obj = vm.create_module_with_id(mod_id.clone(), ModuleKind::Module, "math", "<test>");
         let mod_sym = vm.interner.intern("__module__");
-        vm.define_global(module_obj, mod_sym, Value::obj(module_obj))
-            .expect("define __module__");
+        vm.define_global(module_obj, mod_sym, Value::obj(module_obj)).expect("define __module__");
         vm.heap.module_mut(module_obj).lowering = Some(Arc::new(lowering));
 
         let closure = vm.compile_closure(module_obj, source).expect("compile module with functions");
@@ -3789,22 +3767,14 @@ let topOwner = module
             "direct `module` inside module function must lower to GetLocal(0)"
         );
         assert!(
-            !owner_closure
-                .callable
-                .chunk
-                .code
-                .iter()
-                .any(|op| matches!(op, Bytecode::GetGlobal(_))),
+            !owner_closure.callable.chunk.code.iter().any(|op| matches!(op, Bytecode::GetGlobal(_))),
             "`module` inside module function must not perform a global lookup"
         );
 
         // Verify top-level chunk uses InvokeResolvedAssociated, not MakeFamily or MakeBoundMethod.
         let top_chunk = &vm.heap.closure(closure).callable.chunk;
         assert!(
-            top_chunk
-                .code
-                .iter()
-                .any(|op| matches!(op, Bytecode::InvokeResolvedAssociated { .. })),
+            top_chunk.code.iter().any(|op| matches!(op, Bytecode::InvokeResolvedAssociated { .. })),
             "module function call must emit InvokeResolvedAssociated"
         );
         assert!(
@@ -3843,8 +3813,8 @@ let topOwner = module
     #[test]
     fn generic_and_cross_module_functions_execute_through_resolved_invocation_lane() {
         use crate::modules::semantic_lowering::{
-            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode, LoweringSite, LoweringSiteKind,
-            ModuleLoweringSemantics, ResolvedInvocationSpec, behavioral_operation,
+            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode, LoweringSite, LoweringSiteKind, ModuleLoweringSemantics,
+            ResolvedInvocationSpec, behavioral_operation,
         };
         use crate::typing::{MetadataPoolId, RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
         use crate::value::Value;
@@ -3898,10 +3868,7 @@ let idStr = identity(\"hello\")
 
         let mut vm = VM::new_kernel();
         vm.pending_metadata_project_universe = Some(projects.clone());
-        let pool_id = install_test_callable_metadata(
-            &mut vm,
-            vec![test_callable_record(stable_add), test_callable_record(stable_id.clone())],
-        );
+        let pool_id = install_test_callable_metadata(&mut vm, vec![test_callable_record(stable_add), test_callable_record(stable_id.clone())]);
 
         // Compile provider detached methods
         let mut provider_lowering = ModuleLoweringSemantics::new(provider_id.clone());
@@ -3972,11 +3939,7 @@ let idStr = identity(\"hello\")
             },
         );
         client_lowering.resolved_invocations.insert(
-            LoweringSite::new(
-                client_source_id.clone(),
-                span_of("provider.add(4, 9)"),
-                LoweringSiteKind::ResolvedInvoke,
-            ),
+            LoweringSite::new(client_source_id.clone(), span_of("provider.add(4, 9)"), LoweringSiteKind::ResolvedInvoke),
             ResolvedInvocationSpec {
                 target: add_target,
                 arity: 2,
@@ -3992,11 +3955,7 @@ let idStr = identity(\"hello\")
             },
         );
         client_lowering.resolved_invocations.insert(
-            LoweringSite::new(
-                client_source_id,
-                span_of("identity(\"hello\")"),
-                LoweringSiteKind::ResolvedInvoke,
-            ),
+            LoweringSite::new(client_source_id, span_of("identity(\"hello\")"), LoweringSiteKind::ResolvedInvoke),
             ResolvedInvocationSpec {
                 target: id_target,
                 arity: 1,
@@ -4037,16 +3996,10 @@ let idStr = identity(\"hello\")
         let projects = Arc::new(ProjectUniverse::new());
         let stable_ctx = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
 
-        for source in [
-            "fn bad() -> Object { self }\n",
-            "fn bad() -> Object { let f = || self; f() }\n",
-        ] {
+        for source in ["fn bad() -> Object { self }\n", "fn bad() -> Object { let f = || self; f() }\n"] {
             let mut vm = VM::new_kernel();
             vm.pending_metadata_project_universe = Some(projects.clone());
-            let _pool = install_test_callable_metadata(
-                &mut vm,
-                vec![test_callable_record(to_stable_callable_with_context(&bad_callable, &stable_ctx))],
-            );
+            let _pool = install_test_callable_metadata(&mut vm, vec![test_callable_record(to_stable_callable_with_context(&bad_callable, &stable_ctx))]);
             let mut lowering = ModuleLoweringSemantics::new(mod_id.clone());
             lowering.detached_methods.insert(
                 bad_callable.clone(),
@@ -4257,10 +4210,7 @@ fn readImportedSeq() -> Object {
         let projects = Arc::new(ProjectUniverse::new());
         let linker = ModuleLinker::new(
             projects.clone(),
-            BTreeMap::from([
-                (provider_id.clone(), provider_unlinked),
-                (client_id.clone(), client_unlinked),
-            ]),
+            BTreeMap::from([(provider_id.clone(), provider_unlinked), (client_id.clone(), client_unlinked)]),
         );
         let linked = linker
             .link(

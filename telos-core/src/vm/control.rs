@@ -756,7 +756,10 @@ impl VM {
                     }
                     Transfer::OperatorDecline { target } if target == control.id => {
                         self.unwind_to(stack_base, callback_floor);
-                        let frame = self.frames.last_mut().ok_or_else(|| RuntimeError::Internal("bilateral probe has no owner frame".into()))?;
+                        let frame = self
+                            .frames
+                            .last_mut()
+                            .ok_or_else(|| RuntimeError::Internal("bilateral probe has no owner frame".into()))?;
                         frame.ip = *decline_ip;
                         return Ok(ControlStepOutcome::Continued);
                     }
@@ -819,7 +822,10 @@ mod tests {
             (None, RuntimeAccessOrigin::none()),
             SourceRange::default(),
             ControlDestination::StackOperand { target_index: 0 },
-            ControlPhase::OnBody { class: Value::nil(), handler: Value::nil() },
+            ControlPhase::OnBody {
+                class: Value::nil(),
+                handler: Value::nil(),
+            },
         );
         let target = ControlId(123);
         assert!(matches!(
@@ -869,7 +875,14 @@ mod tests {
     }
 
     fn probe(vm: &mut VM, owner: FrameToken, decline_ip: usize, frames_floor: usize) -> ControlId {
-        vm.push_bilateral_probe(owner, decline_ip, 0, frames_floor, ControlDestination::StackOperand { target_index: 0 }, SourceRange::default())
+        vm.push_bilateral_probe(
+            owner,
+            decline_ip,
+            0,
+            frames_floor,
+            ControlDestination::StackOperand { target_index: 0 },
+            SourceRange::default(),
+        )
     }
 
     fn context(vm: &mut VM, home: Option<FrameToken>) -> crate::heap::IntrinsicContext {
@@ -1061,9 +1074,17 @@ mod tests {
     #[test]
     fn fatal_bypasses_on_handler_and_drops_controls_unrun() {
         let (mut vm, _) = vm_with_frames(2);
-        push_control(&mut vm, ControlPhase::OnBody { class: Value::nil(), handler: Value::nil() });
+        push_control(
+            &mut vm,
+            ControlPhase::OnBody {
+                class: Value::nil(),
+                handler: Value::nil(),
+            },
+        );
         vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
-        let error = vm.step_control_transfer(Transfer::Raise(RuntimeError::Internal("terminal".into()).into())).expect_err("fatal must propagate as an error");
+        let error = vm
+            .step_control_transfer(Transfer::Raise(RuntimeError::Internal("terminal".into()).into()))
+            .expect_err("fatal must propagate as an error");
         assert!(error.is_fatal());
         assert!(vm.control_stack.is_empty(), "no handler phase may remain to observe the fault");
         assert_eq!(vm.frames.len(), 2, "no handler or cleanup frame was entered");
@@ -1074,7 +1095,9 @@ mod tests {
         let (mut vm, _) = vm_with_frames(1);
         push_control(&mut vm, ControlPhase::EnsureBody { cleanup: Value::nil() });
         vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
-        let error = vm.step_control_transfer(Transfer::Raise(RuntimeError::Internal("terminal".into()).into())).expect_err("fatal propagates");
+        let error = vm
+            .step_control_transfer(Transfer::Raise(RuntimeError::Internal("terminal".into()).into()))
+            .expect_err("fatal propagates");
         assert!(error.is_fatal());
         assert_eq!(vm.frames.len(), 1, "cleanup block was not activated");
         assert!(vm.control_stack.is_empty());
@@ -1085,7 +1108,8 @@ mod tests {
         let (mut vm, tokens) = vm_with_frames(2);
         probe(&mut vm, tokens[1], 77, 1);
         vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
-        vm.step_control_transfer(Transfer::Raise(RuntimeError::Internal("terminal".into()).into())).expect_err("fatal propagates");
+        vm.step_control_transfer(Transfer::Raise(RuntimeError::Internal("terminal".into()).into()))
+            .expect_err("fatal propagates");
         assert_eq!(vm.frames.len(), 2, "no reflected fallback: the candidate frame is not unwound");
         assert_eq!(vm.frames[0].ip, 0);
     }
@@ -1171,13 +1195,17 @@ mod tests {
         let (mut vm, _) = vm_with_frames(3);
         let range = SourceRange::default();
         let first = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, Some(range));
-        let crate::error::VmDriveError::Fatal(fault) = first else { panic!("expected fatal") };
+        let crate::error::VmDriveError::Fatal(fault) = first else {
+            panic!("expected fatal")
+        };
         assert_eq!(fault.source, Some(range));
         assert!(fault.member.is_some(), "executing member recorded from VM metadata");
         assert_eq!(fault.trace.len(), 3);
         assert!(fault.trace.len() <= crate::error::FatalVmFault::MAX_TRACE);
         let second = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
-        let crate::error::VmDriveError::Fatal(again) = second else { panic!("expected fatal") };
+        let crate::error::VmDriveError::Fatal(again) = second else {
+            panic!("expected fatal")
+        };
         assert_eq!(again, fault, "the first fault is authoritative");
     }
 
@@ -1254,7 +1282,9 @@ mod tests {
         vm.frames.push(candidate_frame);
         let token = vm.current_frame_token().expect("candidate frame");
         probe(&mut vm, token, 5, 1);
-        let result = vm.run_until(1).expect("the candidate declines to its caller's decline point and the caller returns");
+        let result = vm
+            .run_until(1)
+            .expect("the candidate declines to its caller's decline point and the caller returns");
         let _ = result;
         assert!(vm.control_stack.is_empty(), "the consumed probe is gone");
         assert!(vm.fatal_fault().is_none());

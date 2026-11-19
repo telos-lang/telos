@@ -6,10 +6,10 @@ use crate::modules::compile::CompiledProgram;
 use crate::modules::linkage::{BindingRef, CompileBindings, RuntimeLinkedRead};
 use crate::modules::registry::ModuleRecord;
 use crate::vm::{RuntimeRoots, VM};
-use telos_common::identity::BUILTIN_UNIVERSE;
-use telos_modules::LinkedReadSpec;
 use std::collections::HashMap;
 use std::sync::Arc;
+use telos_common::identity::BUILTIN_UNIVERSE;
+use telos_modules::LinkedReadSpec;
 
 fn remap_runtime_type_ref(runtime_type: crate::typing::RuntimeTypeRef, pool_id: crate::typing::MetadataPoolId) -> crate::typing::RuntimeTypeRef {
     match runtime_type {
@@ -113,36 +113,36 @@ fn remap_static_constant_data_recipes(
         use crate::modules::semantic_lowering::StaticConstantRuntimeDescriptor as D;
 
         match descriptor {
-        D::Materialized(_) => {}
-        D::Sequence { elements, .. } | D::Tuple(elements) => {
-            for element in Arc::make_mut(elements) {
-                remap(element, pool_id);
+            D::Materialized(_) => {}
+            D::Sequence { elements, .. } | D::Tuple(elements) => {
+                for element in Arc::make_mut(elements) {
+                    remap(element, pool_id);
+                }
             }
-        }
-        D::Record(fields) => {
-            for (_, field) in Arc::make_mut(fields) {
-                remap(field, pool_id);
+            D::Record(fields) => {
+                for (_, field) in Arc::make_mut(fields) {
+                    remap(field, pool_id);
+                }
             }
-        }
-        D::Pack { positionals, labeled } => {
-            for element in Arc::make_mut(positionals) {
-                remap(element, pool_id);
+            D::Pack { positionals, labeled } => {
+                for element in Arc::make_mut(positionals) {
+                    remap(element, pool_id);
+                }
+                for (_, element) in Arc::make_mut(labeled) {
+                    remap(element, pool_id);
+                }
             }
-            for (_, element) in Arc::make_mut(labeled) {
-                remap(element, pool_id);
+            D::Variant { payload, .. } => {
+                for element in Arc::make_mut(payload) {
+                    remap(element, pool_id);
+                }
             }
-        }
-        D::Variant { payload, .. } => {
-            for element in Arc::make_mut(payload) {
-                remap(element, pool_id);
+            D::Data { construction, components } => {
+                remap_data_construction(construction, pool_id);
+                for component in Arc::make_mut(components) {
+                    remap(component, pool_id);
+                }
             }
-        }
-        D::Data { construction, components } => {
-            remap_data_construction(construction, pool_id);
-            for component in Arc::make_mut(components) {
-                remap(component, pool_id);
-            }
-        }
         }
     }
 
@@ -553,9 +553,7 @@ impl VM {
                         .get(target_mod_id)
                         .ok_or_else(|| RuntimeError::Internal(format!("export target module {target_mod_id} not registered")))?
                         .object;
-                    if let (telos_common::selector::SelectorKind::Getter, telos_common::selector::SelectorBase::Named(name)) =
-                        (selector.kind, &selector.base)
-                    {
+                    if let (telos_common::selector::SelectorKind::Getter, telos_common::selector::SelectorBase::Named(name)) = (selector.kind, &selector.base) {
                         let public_sym = self.interner.intern(name);
                         exports.insert(public_sym, RuntimeExportRef::Module(target_mod_obj));
                     }
@@ -626,11 +624,7 @@ impl VM {
     /// projection into VM-local references. Canonical Universe compilation uses this same seam,
     /// so an eagerly allocated builtin module cannot drift from its linked
     /// interface's export surface.
-    pub(crate) fn materialize_linked_reads_for_module(
-        &mut self,
-        id: &telos_modules::ModuleId,
-        compiled_mod: &crate::modules::CompiledModule,
-    ) -> PhResult<()> {
+    pub(crate) fn materialize_linked_reads_for_module(&mut self, id: &telos_modules::ModuleId, compiled_mod: &crate::modules::CompiledModule) -> PhResult<()> {
         self.materialize_linked_authority_for_module(id, &compiled_mod.linked_reads, &compiled_mod.interface)
     }
 
@@ -955,11 +949,13 @@ impl VM {
                                     ))
                                 })?;
                                 let dependency_root_id = telos_modules::ModuleId::resolved(dependency_id, telos_modules::ModulePath::root());
-                                let dependency_root = self.module_registry.get(&dependency_root_id).ok_or_else(|| {
-                                    RuntimeError::Internal(format!(
-                                        "resolved dependency `{comp}` has no materialized root package {dependency_root_id}"
-                                    ))
-                                })?.object;
+                                let dependency_root = self
+                                    .module_registry
+                                    .get(&dependency_root_id)
+                                    .ok_or_else(|| {
+                                        RuntimeError::Internal(format!("resolved dependency `{comp}` has no materialized root package {dependency_root_id}"))
+                                    })?
+                                    .object;
 
                                 let (requirement, origin) = match spec {
                                     telos_modules::manifest::DependencySpec::Registry { package, requirement } => (
@@ -971,23 +967,19 @@ impl VM {
                                         }),
                                         telos_modules::package_info::PackageOrigin::Registry,
                                     ),
-                                    telos_modules::manifest::DependencySpec::Path { .. } => (
-                                        None,
-                                        telos_modules::package_info::PackageOrigin::Path,
-                                    ),
+                                    telos_modules::manifest::DependencySpec::Path { .. } => (None, telos_modules::package_info::PackageOrigin::Path),
                                 };
                                 let requirement = requirement
                                     .as_ref()
-                                    .map(|descriptor| {
-                                        crate::modules::reflection_cache::ReflectionCache::get_or_create_package_requirement(self, descriptor)
-                                    })
+                                    .map(|descriptor| crate::modules::reflection_cache::ReflectionCache::get_or_create_package_requirement(self, descriptor))
                                     .transpose()?;
                                 let package_info_descriptor = dependency
                                     .manifest
                                     .as_ref()
                                     .map(telos_modules::package_info::PackageInfoDescriptor::from_manifest)
                                     .unwrap_or_else(|| telos_modules::package_info::PackageInfoDescriptor::standalone(dependency.namespace.as_str()));
-                                let package_info = crate::modules::reflection_cache::ReflectionCache::get_or_create_package_info(self, &package_info_descriptor)?;
+                                let package_info =
+                                    crate::modules::reflection_cache::ReflectionCache::get_or_create_package_info(self, &package_info_descriptor)?;
                                 let dependency_alias = self.interner.intern(comp.as_str());
                                 let dependency = crate::modules::reflection_cache::ReflectionCache::construct_resolved_project_dependency(
                                     self,
@@ -1081,8 +1073,7 @@ impl VM {
                 // declaration rows. Receiverless module functions use the
                 // synthetic <module-behavior> callable owner and still need an
                 // exact ModuleIdentity for route reflection.
-                self.typing_registry
-                    .register_module_identity(module_id.clone(), stable_module.clone());
+                self.typing_registry.register_module_identity(module_id.clone(), stable_module.clone());
                 for declaration in metadata_bundle.declarations.iter().filter(|record| record.declaration.module == stable_module) {
                     if let Some(name) = declaration.declaration.path.last() {
                         self.typing_registry
@@ -1214,7 +1205,8 @@ impl VM {
                 &instance_methods
             } else if declaration.class_callables.iter().any(|candidate| candidate == &callable.callable) {
                 &class_methods
-            } else if matches!(&callable.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) if owner == &declaration.declaration) {
+            } else if matches!(&callable.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) if owner == &declaration.declaration)
+            {
                 // Inherent `impl` members are owned by the declaration but
                 // are not listed among its primary callables.
                 match callable.callable.side {
@@ -1286,10 +1278,7 @@ impl VM {
         &mut self,
         class_id: crate::heap::ClassId,
         stable_declaration: &telos_type_meta::identity::StableDeclarationRef,
-        route_arms: &std::collections::BTreeMap<
-            telos_semantic::identity::CallableId,
-            crate::modules::semantic_lowering::RouteArmLoweringSpec,
-        >,
+        route_arms: &std::collections::BTreeMap<telos_semantic::identity::CallableId, crate::modules::semantic_lowering::RouteArmLoweringSpec>,
         identity_context: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
         callable_signatures: &telos_semantic::signature::CallableSignatureTable,
     ) -> PhResult<()> {
@@ -1304,9 +1293,9 @@ impl VM {
             if telos_semantic::metadata::stable_identity::to_stable_declaration_with_context(owner, identity_context) != *stable_declaration {
                 continue;
             }
-            let signature = callable_signatures.get(callable).ok_or_else(|| {
-                RuntimeError::Internal(format!("typed route lowering has no callable signature for {callable:?}"))
-            })?;
+            let signature = callable_signatures
+                .get(callable)
+                .ok_or_else(|| RuntimeError::Internal(format!("typed route lowering has no callable signature for {callable:?}")))?;
             if signature.implementation == telos_common::modifier::ImplementationKind::Native {
                 continue;
             }
@@ -1325,10 +1314,7 @@ impl VM {
             let arms = match self.heap.method(head).route.as_deref() {
                 Some(crate::method::MethodRoute::Head { arms }) => arms,
                 _ => {
-                    return Err(RuntimeError::Internal(format!(
-                        "typed route callable {callable:?} resolves to a non-route method head"
-                    ))
-                    .into());
+                    return Err(RuntimeError::Internal(format!("typed route callable {callable:?} resolves to a non-route method head")).into());
                 }
             };
             if arms.len() != usize::from(spec.arm_count) {
@@ -1355,12 +1341,8 @@ impl VM {
                     }
                 }
             }
-            let method = exact_arm.ok_or_else(|| {
-                RuntimeError::Internal(format!(
-                    "typed route callable {callable:?} has no runtime arm at canonical rank {}",
-                    spec.rank
-                ))
-            })?;
+            let method = exact_arm
+                .ok_or_else(|| RuntimeError::Internal(format!("typed route callable {callable:?} has no runtime arm at canonical rank {}", spec.rank)))?;
             if self.resolve_symbol(self.heap.method(method).signature.selector) != selector_text.as_str() {
                 return Err(RuntimeError::Internal(format!(
                     "typed route callable {callable:?} resolved to a runtime method with a different selector"
@@ -1369,9 +1351,10 @@ impl VM {
             }
 
             let stable_callable = telos_semantic::metadata::stable_identity::to_stable_callable_with_context(callable, identity_context);
-            let metadata_ref = self.typing_registry.lookup_callable_metadata(&stable_callable).ok_or_else(|| {
-                RuntimeError::Internal(format!("typed route callable metadata is missing for {stable_callable:?}"))
-            })?;
+            let metadata_ref = self
+                .typing_registry
+                .lookup_callable_metadata(&stable_callable)
+                .ok_or_else(|| RuntimeError::Internal(format!("typed route callable metadata is missing for {stable_callable:?}")))?;
             let metadata = self
                 .typing_registry
                 .get_pool(metadata_ref.pool)
@@ -1561,7 +1544,7 @@ mod tests {
         use crate::modules::compile::{EntrySelection, ProgramCompiler};
         use crate::typing::side_table::RuntimeCallableRef;
         use telos_semantic::identity::DeclarationId;
-        use telos_semantic::metadata::stable_identity::{to_stable_callable_with_context, StableIdentityContext};
+        use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_callable_with_context};
 
         let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(
             "class Base {}\n\
@@ -1579,9 +1562,7 @@ mod tests {
             .lowering
             .route_arms
             .iter()
-            .filter(|(callable, _)| {
-                callable.try_declaration_owner() == Some(&router_declaration) && callable.selector.encode() == "choose(_)"
-            })
+            .filter(|(callable, _)| callable.try_declaration_owner() == Some(&router_declaration) && callable.selector.encode() == "choose(_)")
             .map(|(callable, route)| (callable.clone(), route.rank))
             .collect::<Vec<_>>();
         route_callables.sort_by_key(|(callable, _)| callable.local.0);
@@ -1603,11 +1584,7 @@ mod tests {
             .and_then(|value| value.as_obj())
             .expect("Router class is initialized");
         let selector_symbol = vm.interner.find("choose(_)").expect("route selector exists");
-        let route_head = vm
-            .heap
-            .class(router_class)
-            .get_method(selector_symbol)
-            .expect("Router has one route head");
+        let route_head = vm.heap.class(router_class).get_method(selector_symbol).expect("Router has one route head");
         let arms = match vm.heap.method(route_head).route.as_deref() {
             Some(crate::method::MethodRoute::Head { arms }) => arms,
             _ => panic!("choose(_) resolves to a route head"),

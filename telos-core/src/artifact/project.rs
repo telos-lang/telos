@@ -3,14 +3,13 @@
 //! The graph capture owns constant, semantic-pool and source-map relocation.
 //! This adapter copies the existing emitter output and carries no VM handles.
 
+use super::instruction::portable_from_chunk_instruction;
 use crate::callable::Callable;
 use crate::chunk::Chunk;
 use crate::interner::Interner;
 use crate::parameters::{ParameterShape, RestKind};
-use super::instruction::portable_from_chunk_instruction;
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteV2, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId,
-    UpvalueCaptureV1,
+    ConstantId, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteV2, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId, UpvalueCaptureV1,
 };
 use telos_compiler_artifact::module_world::SpanV1;
 
@@ -138,12 +137,10 @@ pub fn project_callable_prototype(
         .copied()
         .enumerate()
         .map(|(instruction, opcode)| {
-            portable_from_chunk_instruction(opcode, executable_semantics).map_err(|index| {
-                ExecutableProjectionError::InvalidConditionalInvocation {
-                    owner: Box::new(owner.clone()),
-                    instruction,
-                    index,
-                }
+            portable_from_chunk_instruction(opcode, executable_semantics).map_err(|index| ExecutableProjectionError::InvalidConditionalInvocation {
+                owner: Box::new(owner.clone()),
+                instruction,
+                index,
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -249,10 +246,7 @@ pub fn project_class_reference(
 }
 
 /// Copies the emitter's complete calling shape, including rest storage slots.
-pub fn project_method_signature(
-    signature: &crate::method::Signature,
-    interner: &Interner,
-) -> telos_compiler_artifact::executable::constant::MethodSignatureV1 {
+pub fn project_method_signature(signature: &crate::method::Signature, interner: &Interner) -> telos_compiler_artifact::executable::constant::MethodSignatureV1 {
     use crate::method::{RestMode, Signature, SignatureKind};
     use telos_compiler_artifact::executable::constant::{MethodSignatureKindV1, MethodSignatureV1, RestLayoutV1, RestModeV1};
 

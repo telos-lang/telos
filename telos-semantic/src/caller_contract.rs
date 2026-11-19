@@ -47,7 +47,10 @@ pub struct CallerArgumentSlots {
 impl CallerArgumentSlots {
     /// Records one statically shaped argument.
     pub fn push(&mut self, label: Option<&str>, ty: Option<TypeId>) {
-        self.slots.push(CallerArgumentSlot { label: label.map(Box::from), ty });
+        self.slots.push(CallerArgumentSlot {
+            label: label.map(Box::from),
+            ty,
+        });
     }
 
     /// Records an argument whose slot identity is known only at runtime.

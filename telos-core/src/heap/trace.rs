@@ -112,8 +112,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 MethodKind::Closure(closure) => push(closure),
                 MethodKind::Primitive(_) => {}
                 MethodKind::ModuleProjection(projection) => match projection {
-                    crate::method::ModuleProjection::BindingGet(binding)
-                    | crate::method::ModuleProjection::BindingSet(binding) => push(binding.module),
+                    crate::method::ModuleProjection::BindingGet(binding) | crate::method::ModuleProjection::BindingSet(binding) => push(binding.module),
                     crate::method::ModuleProjection::StaticConstantGet(reference) => push(reference.module),
                     crate::method::ModuleProjection::ModuleGet(module) => push(module),
                     crate::method::ModuleProjection::ForwardMethod { target_method, receiver } => {

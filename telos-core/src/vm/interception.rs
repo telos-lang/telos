@@ -7,17 +7,19 @@
 //! `G` (INT-TARGET-RESELECTS). Proceed retains hidden-target creator authority;
 //! explicit forward uses authority captured at its own call site.
 
-use std::sync::Arc;
+use super::VM;
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
-use crate::heap::{ClassId, ContinuationLease, ContinuationToken, InterceptionCall, InterceptionObject, InterceptionPayload, InterceptionSiteMode, ObjRef, Object};
+use crate::heap::{
+    ClassId, ContinuationLease, ContinuationToken, InterceptionCall, InterceptionObject, InterceptionPayload, InterceptionSiteMode, ObjRef, Object,
+};
 use crate::interner::Symbol;
 use crate::method::{ArgumentView, RuntimeAccessOrigin, SignatureKind};
 use crate::modules::semantic_lowering::InterceptionHandlerKind;
 use crate::primitive::route_reflection::{InstantiatedArm, ReflectedMembership, fix_route_generics, instantiate_route_arm, reflected_value_membership};
 use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
-use crate::vm::proxy::GeneratedProxyHandler;
 use crate::value::Value;
-use super::VM;
+use crate::vm::proxy::GeneratedProxyHandler;
+use std::sync::Arc;
 
 /// One intercepted call as presented by a proxy or rest stub.
 ///
@@ -188,13 +190,17 @@ pub(super) enum ArmSelection {
 
 impl VM {
     fn interception_class(&mut self, key: telos_native_meta::UniverseKey) -> Result<ClassId, RuntimeError> {
-        let module = Self::canonical_universe_module_id(key)
-            .map_err(|error| RuntimeError::Internal(format!("interception owner identity is invalid: {error:?}")))?;
-        let module = self.module_registry.get(&module)
+        let module =
+            Self::canonical_universe_module_id(key).map_err(|error| RuntimeError::Internal(format!("interception owner identity is invalid: {error:?}")))?;
+        let module = self
+            .module_registry
+            .get(&module)
             .map(|record| record.object)
             .ok_or_else(|| RuntimeError::Internal(format!("interception owner {module} is not loaded")))?;
         let name = self.interner.intern(key.name());
-        self.classes.get(&super::ClassKey { module, name }).copied()
+        self.classes
+            .get(&super::ClassKey { module, name })
+            .copied()
             .ok_or_else(|| RuntimeError::Internal(format!("interception class {} is not materialized", key.name())))
     }
 
@@ -238,7 +244,16 @@ impl VM {
         access_origin: RuntimeAccessOrigin,
         context: &str,
     ) -> PhResult<ResolvedTarget> {
-        self.resolve_interception_route(target, ArmSelection::Receiver, selector, arguments, supply, access_class, access_origin, context)
+        self.resolve_interception_route(
+            target,
+            ArmSelection::Receiver,
+            selector,
+            arguments,
+            supply,
+            access_class,
+            access_origin,
+            context,
+        )
     }
 
     /// [`Self::resolve_interception_target`] with an explicit arm-selection
@@ -300,17 +315,20 @@ impl VM {
         let generics = fix_route_generics(self, &candidates, supplied, arguments, context)?;
         let arm = match &binding {
             super::dispatch_world::WorldMethodBinding::Direct(method) => *method,
-            super::dispatch_world::WorldMethodBinding::Route { head, arms } => {
-                match self.select_route_arms(*head, arms, arguments.len())? {
-                    super::dispatch::RouteSelection::Selected(arm) => arm,
-                    super::dispatch::RouteSelection::NoAdmittingArm(_) => {
-                        return Err(RuntimeError::Message(format!("{context}: target route admits no arm for the arguments")).into());
-                    }
+            super::dispatch_world::WorldMethodBinding::Route { head, arms } => match self.select_route_arms(*head, arms, arguments.len())? {
+                super::dispatch::RouteSelection::Selected(arm) => arm,
+                super::dispatch::RouteSelection::NoAdmittingArm(_) => {
+                    return Err(RuntimeError::Message(format!("{context}: target route admits no arm for the arguments")).into());
                 }
-            }
+            },
         };
         let instantiated = instantiate_route_arm(self, &candidates, arm, &generics, arguments, context)?;
-        Ok(ResolvedTarget { arm, generics, instantiated, candidates })
+        Ok(ResolvedTarget {
+            arm,
+            generics,
+            instantiated,
+            candidates,
+        })
     }
 
     /// Activates a resolved target arm and drives it to completion. The caller
@@ -368,7 +386,8 @@ impl VM {
             // generic send carries it in the callee environment it supplied.
             let supply = match request.type_arguments.clone() {
                 Some(generics) => GenericSupply::Fixed(generics),
-                None => self.caller_fixed_generics(request.target, &selection, request.selector, request.caller_environment)
+                None => self
+                    .caller_fixed_generics(request.target, &selection, request.selector, request.caller_environment)
                     .map_or(GenericSupply::Infer, GenericSupply::Fixed),
             };
             let resolved = self.resolve_interception_route(
@@ -381,11 +400,17 @@ impl VM {
                 request.access_origin,
                 "interception capture",
             )?;
-            let result_type = resolved.instantiated.result_type
+            let result_type = resolved
+                .instantiated
+                .result_type
                 .ok_or_else(|| RuntimeError::Message("selected interception arm has no published result type".into()))?;
             // Ground keys (INT-REIFIED). Unpublished arm lanes take the exact
             // runtime type of the evaluated argument, which the arm admitted.
-            let lanes = resolved.instantiated.argument_types.iter().zip(request.arguments.iter())
+            let lanes = resolved
+                .instantiated
+                .argument_types
+                .iter()
+                .zip(request.arguments.iter())
                 .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
                 .collect::<Box<[_]>>();
             let arm_pack = self.selector_pack_type(request.selector, &lanes);
@@ -471,7 +496,9 @@ impl VM {
             };
             if self.interception_state.trace.is_some() {
                 let receiver = crate::typing::reify::runtime_type_of_value(self, request.target);
-                let actuals = request.arguments.iter()
+                let actuals = request
+                    .arguments
+                    .iter()
                     .map(|argument| crate::typing::reify::runtime_type_of_value(self, *argument))
                     .collect::<Vec<_>>();
                 self.trace_interception_enter(&call, site_pack, &lanes, receiver, &actuals);
@@ -480,7 +507,10 @@ impl VM {
             Ok(Value::obj(self.heap.alloc(Object::Interception(Box::new(InterceptionObject {
                 class,
                 indices: Box::new([call.surface, call.site_key, call.arm_key]),
-                payload: InterceptionPayload::Invocation { call: Arc::new(call), message: None },
+                payload: InterceptionPayload::Invocation {
+                    call: Arc::new(call),
+                    message: None,
+                },
             })))))
         })();
         self.stack.truncate(roots);
@@ -490,16 +520,21 @@ impl VM {
     /// `Pack` type of `lanes` laid out by `selector`'s physical slots.
     fn selector_pack_type(&mut self, selector: Symbol, lanes: &[RuntimeTypeRef]) -> RuntimeTypeRef {
         let selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
-        let elements = selector.slots.iter().zip(lanes.iter()).map(|(slot, ty)| {
-            crate::typing::overlay::RuntimeTupleElement {
+        let elements = selector
+            .slots
+            .iter()
+            .zip(lanes.iter())
+            .map(|(slot, ty)| crate::typing::overlay::RuntimeTupleElement {
                 label: match slot {
                     telos_common::selector::SelectorSlot::Label(label) => Some(label.clone().into_boxed_str()),
                     _ => None,
                 },
                 ty: *ty,
-            }
-        }).collect::<Box<[_]>>();
-        self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements))
+            })
+            .collect::<Box<[_]>>();
+        self.runtime_typing_context
+            .overlay
+            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements))
     }
 
     /// The caller's already-fixed route `G`, read from the callee environment
@@ -535,12 +570,7 @@ impl VM {
     /// result by construction. A slot or result that some arm does not
     /// publish falls back to the selected arm's lane and to `Any`; neither is
     /// a fact derived from the selected arm's result.
-    fn surface_route_site(
-        &mut self,
-        selector: Symbol,
-        resolved: &ResolvedTarget,
-        arm_lanes: &[RuntimeTypeRef],
-    ) -> PhResult<(RuntimeTypeRef, RuntimeTypeRef)> {
+    fn surface_route_site(&mut self, selector: Symbol, resolved: &ResolvedTarget, arm_lanes: &[RuntimeTypeRef]) -> PhResult<(RuntimeTypeRef, RuntimeTypeRef)> {
         let arity = arm_lanes.len();
         let mut lanes: Vec<Option<Vec<RuntimeTypeRef>>> = vec![Some(Vec::new()); arity];
         let mut results: Option<Vec<RuntimeTypeRef>> = Some(Vec::new());
@@ -564,13 +594,18 @@ impl VM {
                 _ => results = None,
             }
         }
-        let lanes = lanes.into_iter().zip(arm_lanes.iter())
+        let lanes = lanes
+            .into_iter()
+            .zip(arm_lanes.iter())
             .map(|(members, fallback)| members.map_or(*fallback, |members| self.runtime_join(members)))
             .collect::<Vec<_>>();
         let pack = self.selector_pack_type(selector, &lanes);
         let result = match results {
             Some(members) => self.runtime_join(members),
-            None => self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Any".into())),
+            None => self
+                .runtime_typing_context
+                .overlay
+                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Any".into())),
         };
         Ok((pack, result))
     }
@@ -585,21 +620,31 @@ impl VM {
         }
         match unique.as_slice() {
             [single] => *single,
-            _ => self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Union(unique.into_boxed_slice())),
+            _ => self
+                .runtime_typing_context
+                .overlay
+                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Union(unique.into_boxed_slice())),
         }
     }
 
     /// Exact selector of the call key bound to `parameter` in the active
     /// runtime type environment (`P::Sel`). Non-key bindings fail closed.
     pub(crate) fn call_key_selector_binding(&self, parameter: &telos_type_meta::StableTypeParameterRef) -> Result<Symbol, RuntimeError> {
-        let environment = self.frames.last().map(|frame| frame.type_environment).unwrap_or(RuntimeTypeEnvironmentId::EMPTY);
-        let binding = self.runtime_type_environments
+        let environment = self
+            .frames
+            .last()
+            .map(|frame| frame.type_environment)
+            .unwrap_or(RuntimeTypeEnvironmentId::EMPTY);
+        let binding = self
+            .runtime_type_environments
             .get(environment)
             .and_then(|environment| environment.get(parameter))
             .ok_or_else(|| RuntimeError::Internal(format!("no active runtime type binding for {parameter:?}")))?;
         match crate::typing::inspect::overlay_node(&self.runtime_typing_context, binding) {
             Some(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(key)) => Ok(key.selector),
-            _ => Err(RuntimeError::Message(format!("runtime type binding for {parameter:?} is not a ground call key"))),
+            _ => Err(RuntimeError::Message(format!(
+                "runtime type binding for {parameter:?} is not a ground call key"
+            ))),
         }
     }
 
@@ -613,9 +658,18 @@ impl VM {
         result: RuntimeTypeRef,
         kind: crate::typing::overlay::RuntimeCallEvidenceKind,
     ) -> RuntimeTypeRef {
-        self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(Box::new(
-            crate::typing::overlay::RuntimeCallKey { surface, selector, generics: generics.into(), pack, result, kind },
-        )))
+        self.runtime_typing_context
+            .overlay
+            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(Box::new(
+                crate::typing::overlay::RuntimeCallKey {
+                    surface,
+                    selector,
+                    generics: generics.into(),
+                    pack,
+                    result,
+                    kind,
+                },
+            )))
     }
 
     /// Live proven send of the handler requirement (PROXY-HANDLER-LIVE).
@@ -697,18 +751,17 @@ impl VM {
     /// its `Arm::Result` reduces through the key. No erased instantiation is
     /// ever inferred (INT-NO-ERASURE), and no handler is found by selector
     /// text.
-    pub fn deliver_interception(
-        &mut self,
-        interceptor: Value,
-        handler: &Arc<GeneratedProxyHandler>,
-        request: InterceptionRequest,
-    ) -> VmDriveResult<Value> {
+    pub fn deliver_interception(&mut self, interceptor: Value, handler: &Arc<GeneratedProxyHandler>, request: InterceptionRequest) -> VmDriveResult<Value> {
         let access_class = request.access_class;
         let access_origin = request.access_origin;
         let transform = request.transform.clone();
         let external_contract = request.external_contract.clone();
         let caller_environment = request.caller_environment;
-        let expected_kind = if transform.is_some() { InterceptionHandlerKind::Transformer } else { InterceptionHandlerKind::Interceptor };
+        let expected_kind = if transform.is_some() {
+            InterceptionHandlerKind::Transformer
+        } else {
+            InterceptionHandlerKind::Interceptor
+        };
         if handler.spec.kind != expected_kind {
             return Err(RuntimeError::Internal(format!(
                 "generated proxy delivers to a {:?} handler where a {expected_kind:?} is required",
@@ -779,11 +832,7 @@ impl VM {
     /// the target key keeps that arm's selector, `G` and pack and changes only
     /// the surface and the result. Nothing here reads the handler's declared
     /// return type or the caller Site.
-    fn rekey_selected_arm(
-        &mut self,
-        transform: &crate::vm::proxy::ProxyTransformSpec,
-        call: &InterceptionCall,
-    ) -> Result<RuntimeTypeRef, RuntimeError> {
+    fn rekey_selected_arm(&mut self, transform: &crate::vm::proxy::ProxyTransformSpec, call: &InterceptionCall) -> Result<RuntimeTypeRef, RuntimeError> {
         if call.surface != transform.source_surface {
             return Err(RuntimeError::Internal("transforming proxy call is not indexed by its source surface".into()));
         }
@@ -824,11 +873,16 @@ impl VM {
         let object = receiver.as_obj().and_then(|id| self.heap.try_get(id));
         match object {
             Some(Object::Interception(object)) => match (&object.payload, proceed) {
-                (InterceptionPayload::Invocation { call, .. }, false)
-                | (InterceptionPayload::Proceed { call, .. }, true) => Ok(Arc::clone(call)),
-                _ => Err(RuntimeError::Type { expected, found: receiver.type_name() }),
+                (InterceptionPayload::Invocation { call, .. }, false) | (InterceptionPayload::Proceed { call, .. }, true) => Ok(Arc::clone(call)),
+                _ => Err(RuntimeError::Type {
+                    expected,
+                    found: receiver.type_name(),
+                }),
             },
-            _ => Err(RuntimeError::Type { expected, found: receiver.type_name() }),
+            _ => Err(RuntimeError::Type {
+                expected,
+                found: receiver.type_name(),
+            }),
         }
     }
 
@@ -905,7 +959,9 @@ impl VM {
         match reflected_value_membership(self, value, expected) {
             ReflectedMembership::Member => Ok(()),
             ReflectedMembership::NotMember => Err(RuntimeError::Message("value does not satisfy the selected interception contract".into())),
-            ReflectedMembership::Unavailable => Err(RuntimeError::Message("interception contract requires unavailable runtime membership evidence".into())),
+            ReflectedMembership::Unavailable => Err(RuntimeError::Message(
+                "interception contract requires unavailable runtime membership evidence".into(),
+            )),
         }
     }
 
@@ -923,16 +979,17 @@ impl VM {
         explicit_target_authority: Option<(Option<ClassId>, RuntimeAccessOrigin)>,
     ) -> VmDriveResult<Value> {
         if target.is_some() != explicit_target_authority.is_some() {
-            return Err(RuntimeError::Internal(
-                "explicit interception target and forwarding authority must be supplied together".into(),
-            )
-            .into());
+            return Err(RuntimeError::Internal("explicit interception target and forwarding authority must be supplied together".into()).into());
         }
         let call = self.interception_call(capability, proceed)?;
         let roots = self.stack.len();
         self.stack.push(capability);
-        if let Some(target) = target { self.stack.push(target); }
-        if let Some(replacement) = replacement { self.stack.push(replacement); }
+        if let Some(target) = target {
+            self.stack.push(target);
+        }
+        if let Some(replacement) = replacement {
+            self.stack.push(replacement);
+        }
         let result = (|| {
             let target = match target {
                 Some(target) => {
@@ -953,8 +1010,7 @@ impl VM {
                     self.check_interception_value(argument, expected)?;
                 }
             }
-            let (target_access_class, target_access_origin) =
-                explicit_target_authority.unwrap_or((call.access_class, call.access_origin));
+            let (target_access_class, target_access_origin) = explicit_target_authority.unwrap_or((call.access_class, call.access_origin));
             let receiver_index = self.stack.len();
             self.stack.push(target);
             self.stack.extend_from_slice(&arguments);
@@ -1078,7 +1134,10 @@ impl VM {
 
     fn trace_arm_id(&self, arm: ObjRef) -> String {
         let method = self.heap.method(arm);
-        let holder = method.holder.map(|holder| self.heap.class(holder).name.to_string()).unwrap_or_else(|| "?".into());
+        let holder = method
+            .holder
+            .map(|holder| self.heap.class(holder).name.to_string())
+            .unwrap_or_else(|| "?".into());
         let rank = match method.route.as_deref() {
             Some(crate::method::MethodRoute::Arm(arm)) => format!("#{}", arm.rank),
             _ => String::new(),
@@ -1086,7 +1145,14 @@ impl VM {
         format!("{holder}.{}{rank}", self.resolve_symbol(method.signature.selector))
     }
 
-    fn trace_key(&self, selector: Symbol, generics: &[RuntimeTypeRef], lanes: &[RuntimeTypeRef], result: RuntimeTypeRef, arm: Option<ObjRef>) -> serde_json::Value {
+    fn trace_key(
+        &self,
+        selector: Symbol,
+        generics: &[RuntimeTypeRef],
+        lanes: &[RuntimeTypeRef],
+        result: RuntimeTypeRef,
+        arm: Option<ObjRef>,
+    ) -> serde_json::Value {
         let mut key = serde_json::json!({
             "selector": self.resolve_symbol(selector),
             "generic": self.trace_generic(generics),
@@ -1099,7 +1165,14 @@ impl VM {
         key
     }
 
-    fn trace_interception_enter(&mut self, call: &InterceptionCall, site_pack: RuntimeTypeRef, arm_lanes: &[RuntimeTypeRef], receiver: RuntimeTypeRef, actuals: &[RuntimeTypeRef]) {
+    fn trace_interception_enter(
+        &mut self,
+        call: &InterceptionCall,
+        site_pack: RuntimeTypeRef,
+        arm_lanes: &[RuntimeTypeRef],
+        receiver: RuntimeTypeRef,
+        actuals: &[RuntimeTypeRef],
+    ) {
         let site_lanes = crate::typing::inspect::children(&self.runtime_typing_context, &self.typing_registry, site_pack)
             .filter(|lanes| lanes.len() == arm_lanes.len())
             .unwrap_or_else(|| arm_lanes.to_vec());
@@ -1117,10 +1190,14 @@ impl VM {
         fields.insert("exposed_arm".into(), arm.clone());
         fields.insert("source_arm".into(), arm);
         fields.insert("exact_call".into(), exact);
-        fields.insert("site_mode".into(), match call.site_mode {
-            InterceptionSiteMode::Proven => "proven",
-            InterceptionSiteMode::Checked => "checked",
-        }.into());
+        fields.insert(
+            "site_mode".into(),
+            match call.site_mode {
+                InterceptionSiteMode::Proven => "proven",
+                InterceptionSiteMode::Checked => "checked",
+            }
+            .into(),
+        );
         if let Some(parent) = call.parent_continuation {
             fields.insert("parent_continuation_token".into(), token_json(parent));
         }
@@ -1147,10 +1224,17 @@ impl VM {
     fn trace_proceed_select(&mut self, call: &InterceptionCall, token: ContinuationToken, resolved: &ResolvedTarget, arguments: &[Value]) -> Option<String> {
         self.interception_state.trace.as_ref()?;
         let result = resolved.instantiated.result_type?;
-        let lanes = resolved.instantiated.argument_types.iter().zip(arguments.iter())
+        let lanes = resolved
+            .instantiated
+            .argument_types
+            .iter()
+            .zip(arguments.iter())
             .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
             .collect::<Vec<_>>();
-        let actuals = arguments.iter().map(|argument| crate::typing::reify::runtime_type_of_value(self, *argument)).collect::<Vec<_>>();
+        let actuals = arguments
+            .iter()
+            .map(|argument| crate::typing::reify::runtime_type_of_value(self, *argument))
+            .collect::<Vec<_>>();
         let target = self.trace_key(call.selector, &resolved.generics, &lanes, result, Some(resolved.arm));
         let actuals = actuals.iter().map(|ty| self.trace_type(*ty)).collect::<Vec<_>>();
         let trace = self.interception_state.trace.as_mut()?;
@@ -1178,8 +1262,10 @@ impl VM {
     }
 
     fn interception_pack_arguments(&mut self, selector: Symbol, pack: Value) -> Result<Vec<Value>, RuntimeError> {
-        let view = self.pack_view_value(pack)
-            .ok_or(RuntimeError::Type { expected: "Pack", found: pack.type_name() })?;
+        let view = self.pack_view_value(pack).ok_or(RuntimeError::Type {
+            expected: "Pack",
+            found: pack.type_name(),
+        })?;
         let positionals = view.positionals();
         let labeled = view.labeled_entries();
         let (name, slots, kind) = crate::method::decode_selector(self.resolve_symbol(selector));
@@ -1195,11 +1281,16 @@ impl VM {
             let value = match slot {
                 None => positional.next(),
                 Some(label) => labeled.iter().find(|(key, _)| self.resolve_symbol(*key) == label).map(|(_, value)| *value),
-            }.ok_or_else(|| RuntimeError::Message("replacement Pack has a missing selector slot".into()))?;
+            }
+            .ok_or_else(|| RuntimeError::Message("replacement Pack has a missing selector slot".into()))?;
             arguments.push(value);
         }
         if assigned {
-            arguments.push(positional.next().ok_or_else(|| RuntimeError::Message("replacement Pack has no assigned value".into()))?);
+            arguments.push(
+                positional
+                    .next()
+                    .ok_or_else(|| RuntimeError::Message("replacement Pack has no assigned value".into()))?,
+            );
         }
         Ok(arguments)
     }
@@ -1285,7 +1376,9 @@ mod tests {
 
         let mut vm = VM::new();
         let module = vm.create_module("main", "continuation_lease");
-        let closure = vm.compile_closure_as(module, "let marker = 0\n", crate::compiler::lib::UnitKind::File).expect("test closure");
+        let closure = vm
+            .compile_closure_as(module, "let marker = 0\n", crate::compiler::lib::UnitKind::File)
+            .expect("test closure");
         let target = vm.universe.classes.object_class;
         let selector = selector(&mut vm, "leased", &[], SignatureKind::Method(0));
         let other = selector_named(&mut vm, "unrelated");
@@ -1294,7 +1387,13 @@ mod tests {
             MethodKind::Closure(closure),
         ))));
         let result = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, target);
-        let lease = Arc::new(ContinuationLease { target_class: target, selector, type_arguments: Box::new([]), arity: 0, result });
+        let lease = Arc::new(ContinuationLease {
+            target_class: target,
+            selector,
+            type_arguments: Box::new([]),
+            arity: 0,
+            result,
+        });
         vm.interception_state.leases.push(Arc::downgrade(&lease));
         assert_eq!(vm.interception_state().live_continuation_dependencies(), 1);
 

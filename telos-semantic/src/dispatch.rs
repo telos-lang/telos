@@ -9,9 +9,9 @@ use crate::types::evidence::TypeKnowledge;
 use crate::types::id::TypeId;
 use crate::types::relation::TypeHierarchy;
 use crate::types::specialization::ReceiverSpecializationStep;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use telos_common::selector::Selector;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
-use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DispatchTarget {

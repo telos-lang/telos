@@ -193,8 +193,8 @@ fn query_image_schema_v1_is_rejected_after_typed_product_upgrade() {
 
 #[test]
 fn container_directory_uses_the_shared_allocation_transaction() {
-    use telos_type_meta::allocation::AllocationBudget;
     use std::alloc::Layout;
+    use telos_type_meta::allocation::AllocationBudget;
 
     let mut builder = TeloscContainerBuilder::new(create_sample_header());
     for (kind, bytes) in [

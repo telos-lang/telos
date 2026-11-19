@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_common::selector::Selector;
 use telos_modules::identity::ModuleId;
@@ -21,8 +23,6 @@ use telos_semantic::types::relation::{MapTypeHierarchy, is_subtype};
 use telos_semantic::types::row::{RecordRowField, RecordRowTail};
 use telos_semantic::types::row_solver::{RecordRowSolver, RecordRowTerm, RecordRowTermTail};
 use telos_semantic::types::store::TypeStore;
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Arc;
 
 const RANGE: SourceRange = SourceRange { start: 0, end: 0 };
 

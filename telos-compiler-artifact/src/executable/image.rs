@@ -11,10 +11,8 @@ use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, Prototy
 use super::semantic::*;
 use super::{
     EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6,
-    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
-    NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6,
-    PORTABLE_BYTECODE_ABI_V7,
-    VM_OPERAND_FRAME_ABI_V1,
+    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
+    PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6, PORTABLE_BYTECODE_ABI_V7, VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
@@ -117,7 +115,11 @@ impl ExecutableImageV1 {
     /// Reports whether membership targets or instructions require schema 8.
     pub fn requires_executable_schema_v8(&self) -> bool {
         self.semantic_pools.iter().any(|pool| !pool.type_tests.is_empty())
-            || self.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| matches!(instruction, PortableInstructionV1::TypeTestReified { .. }))
+            || self
+                .prototypes
+                .iter()
+                .flat_map(|prototype| &prototype.code)
+                .any(|instruction| matches!(instruction, PortableInstructionV1::TypeTestReified { .. }))
     }
 
     /// Returns whether this image contains existential portable forms that
@@ -138,15 +140,15 @@ impl ExecutableImageV1 {
     pub fn requires_executable_schema_v4(&self) -> bool {
         self.prototypes.iter().any(|prototype| prototype.needs_intrinsic_context)
             || self.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| {
-            matches!(
-                instruction,
-                PortableInstructionV1::BottomIntrinsic { .. }
-                    | PortableInstructionV1::ArmBilateralCandidate { .. }
-                    | PortableInstructionV1::DisarmBilateralCandidate { .. }
-                    | PortableInstructionV1::RouteArm { .. }
-                    | PortableInstructionV1::RouteArmSlot { .. }
-            )
-        })
+                matches!(
+                    instruction,
+                    PortableInstructionV1::BottomIntrinsic { .. }
+                        | PortableInstructionV1::ArmBilateralCandidate { .. }
+                        | PortableInstructionV1::DisarmBilateralCandidate { .. }
+                        | PortableInstructionV1::RouteArm { .. }
+                        | PortableInstructionV1::RouteArmSlot { .. }
+                )
+            })
     }
 
     /// Reports whether any instruction belongs to portable bytecode ABI 5, which
@@ -209,7 +211,10 @@ impl ExecutableImageV1 {
         if compatibility.executable_schema < EXECUTABLE_SCHEMA_V3 {
             write_legacy_semantic_pools(semantic_pools, &mut out)?;
         } else if compatibility.executable_schema < EXECUTABLE_SCHEMA_V8 {
-            let legacy = semantic_pools.iter().map(PortableSemanticPoolPreReifiedV1::try_from).collect::<Result<Vec<_>, _>>()?;
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreReifiedV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
         } else if compatibility.executable_schema < EXECUTABLE_SCHEMA_V9 {
             let legacy = semantic_pools
@@ -295,7 +300,9 @@ impl ExecutableImageV1 {
             return Err(invalid("existential executable forms require schema 3 and portable bytecode ABI 3"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V4 && self.requires_executable_schema_v4() {
-            return Err(invalid("bottom-intrinsic and bilateral-probe instructions require schema 4 and portable bytecode ABI 4"));
+            return Err(invalid(
+                "bottom-intrinsic and bilateral-probe instructions require schema 4 and portable bytecode ABI 4",
+            ));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V5 && self.requires_executable_schema_v5() {
             return Err(invalid("class recipes with a non-base policy require schema 5 class-policy metadata"));
@@ -303,9 +310,7 @@ impl ExecutableImageV1 {
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V6 && self.requires_executable_schema_v6() {
             return Err(invalid("call-key selector instructions require schema 6 and portable bytecode ABI 5"));
         }
-        if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V7
-            && self.prototypes.iter().any(|prototype| !prototype.send_sites.is_empty())
-        {
+        if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V7 && self.prototypes.iter().any(|prototype| !prototype.send_sites.is_empty()) {
             return Err(invalid("send-site caller contracts require executable schema 7"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V10 && self.requires_executable_schema_v10() {
@@ -455,14 +460,11 @@ impl ExecutableImageV1 {
             self.source_map(prototype.source.0, "prototype source map")?;
             let semantic_pool = self.semantic_pool(prototype.semantics.0, "prototype semantic pool")?;
             for construction_index in prototype.send_sites.iter().filter_map(|site| site.kind.checked_construction()) {
-                let construction = semantic_pool
-                    .data_constructions
-                    .get(construction_index as usize)
-                    .ok_or_else(|| {
-                        invalid(format!(
-                            "prototype row {index} send-site contract references absent data construction {construction_index}"
-                        ))
-                    })?;
+                let construction = semantic_pool.data_constructions.get(construction_index as usize).ok_or_else(|| {
+                    invalid(format!(
+                        "prototype row {index} send-site contract references absent data construction {construction_index}"
+                    ))
+                })?;
                 if !is_canonical_message_constructor(&construction.constructor) {
                     return Err(invalid(format!(
                         "prototype row {index} send-site contract must reference canonical universe.message::Message"
@@ -915,10 +917,14 @@ fn decode_inner(
         read_legacy_semantic_pools(&mut input, caps.max_semantic_pools)?
     } else if schema < EXECUTABLE_SCHEMA_V8 {
         read_vec_with_cap::<PortableSemanticPoolPreReifiedV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
-            .into_iter().map(Into::into).collect()
+            .into_iter()
+            .map(Into::into)
+            .collect()
     } else if schema < EXECUTABLE_SCHEMA_V9 {
         read_vec_with_cap::<PortableSemanticPoolPreExactValueTypesV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
-            .into_iter().map(Into::into).collect()
+            .into_iter()
+            .map(Into::into)
+            .collect()
     } else {
         read_vec_with_cap::<PortableSemanticPoolV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
     };
@@ -1047,10 +1053,7 @@ fn require_strict_order<T: Ord>(values: impl Iterator<Item = T>, item: &'static 
     Ok(())
 }
 
-fn validate_data_construction_shapes(
-    pools: &[PortableSemanticPoolV1],
-    allocations: Option<&mut AllocationBudget>,
-) -> Result<(), ArtifactError> {
+fn validate_data_construction_shapes(pools: &[PortableSemanticPoolV1], allocations: Option<&mut AllocationBudget>) -> Result<(), ArtifactError> {
     let max_components = pools
         .iter()
         .flat_map(|pool| pool.data_constructions.iter())
@@ -1703,21 +1706,9 @@ mod tests {
             namespace: telos_common::identity::BUILTIN_UNIVERSE.namespace.into(),
             version: telos_common::identity::BUILTIN_UNIVERSE.version.into(),
         };
-        assert!(is_canonical_message_constructor(&message_constructor(
-            universe.clone(),
-            "message",
-            "Message",
-        )));
-        assert!(!is_canonical_message_constructor(&message_constructor(
-            universe.clone(),
-            "message",
-            "Other",
-        )));
-        assert!(!is_canonical_message_constructor(&message_constructor(
-            universe,
-            "other",
-            "Message",
-        )));
+        assert!(is_canonical_message_constructor(&message_constructor(universe.clone(), "message", "Message",)));
+        assert!(!is_canonical_message_constructor(&message_constructor(universe.clone(), "message", "Other",)));
+        assert!(!is_canonical_message_constructor(&message_constructor(universe, "other", "Message",)));
         assert!(!is_canonical_message_constructor(&message_constructor(
             telos_type_meta::identity::StableProjectRef::Builtin {
                 namespace: telos_common::identity::BUILTIN_UNIVERSE.namespace.into(),
@@ -1731,8 +1722,8 @@ mod tests {
     #[test]
     fn send_contract_message_construction_requires_identity_component_mapping() {
         use crate::executable::semantic::{
-            PortableDataConstructionV1, PortableProductComponentV1, PortableProductLayoutV1,
-            PortableProductSlotReprV1, PortableRuntimeTypeRecipeV1, PortableTypeRecipeId,
+            PortableDataConstructionV1, PortableProductComponentV1, PortableProductLayoutV1, PortableProductSlotReprV1, PortableRuntimeTypeRecipeV1,
+            PortableTypeRecipeId,
         };
         use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
 
@@ -1753,9 +1744,7 @@ mod tests {
         let mut construction = PortableDataConstructionV1 {
             constructor,
             exact_type_digest: [0; 32],
-            type_recipe: PortableRuntimeTypeRecipeV1::Closed {
-                ty: PortableTypeRecipeId(0),
-            },
+            type_recipe: PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) },
             layout: PortableProductLayoutV1 {
                 components: vec![component(0), component(1)],
             },
@@ -1776,7 +1765,10 @@ mod tests {
         construction.layout.components.push(component(2));
         construction.argument_to_component.push(2);
         construction.component_to_logical.push(2);
-        assert!(!has_canonical_message_construction_shape(&construction), "the retired three-component form is rejected");
+        assert!(
+            !has_canonical_message_construction_shape(&construction),
+            "the retired three-component form is rejected"
+        );
     }
 
     #[test]

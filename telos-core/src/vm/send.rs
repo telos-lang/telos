@@ -62,8 +62,7 @@ impl VM {
     }
 
     pub(crate) fn dispatch_world_capture_is_current(&self, capture: &DispatchWorldCapture) -> bool {
-        capture.generation() == self.world_version
-            && std::sync::Arc::ptr_eq(&capture.world, &self.dispatch_world)
+        capture.generation() == self.world_version && std::sync::Arc::ptr_eq(&capture.world, &self.dispatch_world)
     }
 
     fn bilateral_dispatch_capture_for_site(&self, source_range: SourceRange) -> Option<DispatchWorldCapture> {
@@ -307,12 +306,7 @@ impl VM {
     }
 
     /// Exact type/conformance environment carried by the active native call.
-    pub(crate) fn current_native_environments(
-        &self,
-    ) -> Option<(
-        crate::typing::RuntimeTypeEnvironmentId,
-        crate::typing::RuntimeConformanceEnvironmentId,
-    )> {
+    pub(crate) fn current_native_environments(&self) -> Option<(crate::typing::RuntimeTypeEnvironmentId, crate::typing::RuntimeConformanceEnvironmentId)> {
         let context = self.native_method_contexts.last()?;
         Some((context.type_environment, context.conformance_environment))
     }
@@ -621,18 +615,12 @@ impl VM {
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
     ) -> VmDriveResult<WorldBindingResolution> {
         match binding {
-            super::dispatch_world::WorldMethodBinding::Direct(method) => {
-                Ok(WorldBindingResolution::Selected(*method))
-            }
+            super::dispatch_world::WorldMethodBinding::Direct(method) => Ok(WorldBindingResolution::Selected(*method)),
             super::dispatch_world::WorldMethodBinding::Route { head, arms } => {
                 self.authorize_method_access_as(*head, caller_authority.0, caller_authority.1)?;
                 match self.select_route_arms(*head, arms, arity)? {
-                    super::dispatch::RouteSelection::Selected(arm) => {
-                        Ok(WorldBindingResolution::Selected(arm))
-                    }
-                    super::dispatch::RouteSelection::NoAdmittingArm(_)
-                        if self.native_candidate_boundary == Some(self.native_activation_depth + 1) =>
-                    {
+                    super::dispatch::RouteSelection::Selected(arm) => Ok(WorldBindingResolution::Selected(arm)),
+                    super::dispatch::RouteSelection::NoAdmittingArm(_) if self.native_candidate_boundary == Some(self.native_activation_depth + 1) => {
                         Err(crate::error::PhError::NativeDecline.into())
                     }
                     super::dispatch::RouteSelection::NoAdmittingArm(_)
@@ -649,8 +637,8 @@ impl VM {
                     super::dispatch::RouteSelection::NoAdmittingArm(frontier) => {
                         let signature = &self.heap.method(*head).signature;
                         let selected_selector = signature.selector;
-                        let assigned = matches!(signature.kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_))
-                            && usize::from(frontier.slot) + 1 == arity;
+                        let assigned =
+                            matches!(signature.kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_)) && usize::from(frontier.slot) + 1 == arity;
                         let expected = self.route_miss_expected_type_from_arms(*head, arms, &frontier)?;
                         Err(self
                             .route_type_error(selected_selector, frontier.slot, assigned, frontier.actual, expected)?
@@ -732,15 +720,7 @@ impl VM {
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
     ) -> VmDriveResult<CallOutcome> {
         let before = self.frames.len();
-        self.call_world_binding_with_selector_as(
-            callee,
-            binding,
-            arity,
-            selector,
-            layout,
-            source_range,
-            caller_authority,
-        )?;
+        self.call_world_binding_with_selector_as(callee, binding, arity, selector, layout, source_range, caller_authority)?;
         if self.frames.len() > before {
             Ok(CallOutcome::EnteredFrame)
         } else {
@@ -867,56 +847,35 @@ impl VM {
         self.stack.push(value);
         let result = match crate::typing::membership::reflected_value_membership_with_viewer(self, value, expected, viewer.as_ref()) {
             crate::typing::membership::ReflectedMembership::Member => Ok(value),
-            crate::typing::membership::ReflectedMembership::NotMember => {
-                Err(self.result_type_error(selector, value, expected)?.into())
+            crate::typing::membership::ReflectedMembership::NotMember => Err(self.result_type_error(selector, value, expected)?.into()),
+            crate::typing::membership::ReflectedMembership::Unavailable => {
+                Err(RuntimeError::Message(format!("{unavailable_context} requires unavailable runtime membership evidence")).into())
             }
-            crate::typing::membership::ReflectedMembership::Unavailable => Err(RuntimeError::Message(format!(
-                "{unavailable_context} requires unavailable runtime membership evidence"
-            ))
-            .into()),
         };
         self.stack.truncate(original_len);
         result
     }
 
-    pub(crate) fn check_checked_return_boundary(
-        &mut self,
-        boundary: crate::frame::CheckedReturnBoundary,
-        value: Value,
-    ) -> PhResult<Value> {
-        self.check_result_boundary(
-            boundary.selector,
-            value,
-            boundary.expected,
-            boundary.viewer_module,
-            "checked return boundary",
-        )
+    pub(crate) fn check_checked_return_boundary(&mut self, boundary: crate::frame::CheckedReturnBoundary, value: Value) -> PhResult<Value> {
+        self.check_result_boundary(boundary.selector, value, boundary.expected, boundary.viewer_module, "checked return boundary")
     }
 
-    pub(crate) fn maybe_check_checked_return(
-        &mut self,
-        checked_return: Option<crate::frame::CheckedReturnBoundary>,
-        value: Value,
-    ) -> PhResult<Value> {
+    pub(crate) fn maybe_check_checked_return(&mut self, checked_return: Option<crate::frame::CheckedReturnBoundary>, value: Value) -> PhResult<Value> {
         match checked_return {
             Some(boundary) => self.check_checked_return_boundary(boundary, value),
             None => Ok(value),
         }
     }
 
-    pub(crate) fn finalize_frame_return(
-        &mut self,
-        frame: &crate::frame::CallFrame,
-        value: Value,
-    ) -> PhResult<Value> {
+    pub(crate) fn finalize_frame_return(&mut self, frame: &crate::frame::CallFrame, value: Value) -> PhResult<Value> {
         let value = if let Some(evidence_id) = frame.erases_self_result_with_evidence {
             if !value.is_existential() {
-                let carrier_ref = self.heap.alloc(crate::heap::Object::Existential(Box::new(
-                    crate::heap::ExistentialCarrierObject {
+                let carrier_ref = self
+                    .heap
+                    .alloc(crate::heap::Object::Existential(Box::new(crate::heap::ExistentialCarrierObject {
                         underlying: value,
                         evidence: evidence_id,
-                    },
-                )));
+                    })));
                 Value::existential(carrier_ref)
             } else {
                 value
@@ -927,12 +886,7 @@ impl VM {
         self.maybe_check_checked_return(frame.checked_return, value)
     }
 
-    fn deliver_immediate_result(
-        &mut self,
-        receiver_idx: usize,
-        value: Value,
-        checked_return: Option<crate::frame::CheckedReturnBoundary>,
-    ) -> PhResult<()> {
+    fn deliver_immediate_result(&mut self, receiver_idx: usize, value: Value, checked_return: Option<crate::frame::CheckedReturnBoundary>) -> PhResult<()> {
         self.stack.truncate(receiver_idx);
         let value = self.maybe_check_checked_return(checked_return, value)?;
         self.stack.push(value);
@@ -963,19 +917,23 @@ impl VM {
                     // candidate boundary, before any member has been entered.
                     return Err(crate::error::PhError::NativeDecline.into());
                 }
-                super::dispatch::RouteSelection::NoAdmittingArm(_) if self.pending_candidate_probe.is_some_and(|pending| pending.frames_before == self.frames.len()) => {
+                super::dispatch::RouteSelection::NoAdmittingArm(_)
+                    if self.pending_candidate_probe.is_some_and(|pending| pending.frames_before == self.frames.len()) =>
+                {
                     // Evidence-bearing invocations arm their continuation
                     // before entry. An admission miss has no frame to unwind.
                     let pending = self.pending_candidate_probe.take().expect("pending candidate checked above");
                     self.stack.truncate(pending.stack_base);
-                    self.frames.last_mut().ok_or_else(|| RuntimeError::Internal("candidate continuation has no frame".into()))?.ip = pending.decline_ip;
+                    self.frames
+                        .last_mut()
+                        .ok_or_else(|| RuntimeError::Internal("candidate continuation has no frame".into()))?
+                        .ip = pending.decline_ip;
                     return Ok(());
                 }
                 super::dispatch::RouteSelection::NoAdmittingArm(frontier) => {
                     let signature = &self.heap.method(method).signature;
                     let selector = signature.selector;
-                    let assigned = matches!(signature.kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_))
-                        && usize::from(frontier.slot) + 1 == arity;
+                    let assigned = matches!(signature.kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_)) && usize::from(frontier.slot) + 1 == arity;
                     let expected = self.route_miss_expected_type(method, &frontier)?;
                     return Err(self.route_type_error(selector, frontier.slot, assigned, frontier.actual, expected)?.into());
                 }
@@ -988,7 +946,16 @@ impl VM {
             None => self.prepare_checked_return_boundary(selector, send_site.as_ref())?,
         };
         if matches!(self.heap.method(method).kind, MethodKind::Primitive(PrimitiveFn::Legacy(_))) {
-            return self.call_method_legacy(callee, method, arity, source_range, caller_authority, type_environment, conformance_environment, checked_return);
+            return self.call_method_legacy(
+                callee,
+                method,
+                arity,
+                source_range,
+                caller_authority,
+                type_environment,
+                conformance_environment,
+                checked_return,
+            );
         }
 
         self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
@@ -1072,7 +1039,13 @@ impl VM {
                     }
                     CallOutcome::EnteredControl => {
                         if let Some(boundary) = checked_return {
-                            if let Some(control) = self.control_stack.records.iter_mut().rev().find(|control| control.callback_floor == frames_before) {
+                            if let Some(control) = self
+                                .control_stack
+                                .records
+                                .iter_mut()
+                                .rev()
+                                .find(|control| control.callback_floor == frames_before)
+                            {
                                 control.checked_return = Some(boundary);
                             }
                         }
@@ -1161,7 +1134,10 @@ impl VM {
                     self.deliver_immediate_result(receiver_idx, Value::obj(target_mod), checked_return)?;
                     Ok(())
                 }
-                crate::method::ModuleProjection::ForwardMethod { target_method, receiver: target_receiver } => {
+                crate::method::ModuleProjection::ForwardMethod {
+                    target_method,
+                    receiver: target_receiver,
+                } => {
                     let target_selector = self.heap.method(target_method).signature.selector;
                     let target_authority = (None, self.heap.method(target_method).origin);
                     let target_val = Value::obj(target_receiver);
@@ -1194,13 +1170,7 @@ impl VM {
     /// the candidate invocation site to consume. Any other decline is an
     /// ordinary refusal and becomes `Unsupported::Member` for the executing
     /// native member; no private control value ever escapes to guest code.
-    fn normalize_native_decline(
-        &mut self,
-        error: crate::error::PhError,
-        receiver: Value,
-        selector: Symbol,
-        activation_depth: usize,
-    ) -> crate::error::PhError {
+    fn normalize_native_decline(&mut self, error: crate::error::PhError, receiver: Value, selector: Symbol, activation_depth: usize) -> crate::error::PhError {
         if !error.is_native_decline() || self.native_candidate_boundary == Some(activation_depth) {
             return error;
         }
@@ -1323,15 +1293,7 @@ impl VM {
         send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<CallOutcome> {
         let capture = self.capture_dispatch_world();
-        self.dispatch_shape_at_as_in_world(
-            receiver_idx,
-            selector,
-            layout,
-            source_range,
-            caller_authority,
-            send_site,
-            capture,
-        )
+        self.dispatch_shape_at_as_in_world(receiver_idx, selector, layout, source_range, caller_authority, send_site, capture)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1366,18 +1328,15 @@ impl VM {
             let (name, _, kind) = decode_selector(self.resolve_symbol(selector));
             let rest = if matches!(kind, SignatureKind::Method(_)) {
                 let base = self.interner.intern(&name);
-                capture
-                    .world()
-                    .lookup_rest_method(&self.heap, receiver_class, base)
-                    .filter(|binding| {
-                        crate::method::InvocationLayout::validate_signature_shape(
-                            &self.heap.method(binding.head()).signature,
-                            layout.structural_positionals(),
-                            layout.labels(),
-                            false,
-                        )
-                        .is_ok()
-                    })
+                capture.world().lookup_rest_method(&self.heap, receiver_class, base).filter(|binding| {
+                    crate::method::InvocationLayout::validate_signature_shape(
+                        &self.heap.method(binding.head()).signature,
+                        layout.structural_positionals(),
+                        layout.labels(),
+                        false,
+                    )
+                    .is_ok()
+                })
             } else {
                 None
             };
@@ -1394,14 +1353,7 @@ impl VM {
                     send_site,
                 )?;
             } else {
-                self.forward_does_not_understand_with_site_in_world(
-                    receiver_idx,
-                    selector,
-                    source_range,
-                    caller_authority,
-                    send_site,
-                    &capture,
-                )?;
+                self.forward_does_not_understand_with_site_in_world(receiver_idx, selector, source_range, caller_authority, send_site, &capture)?;
             }
         }
         if self.frames.len() > before {
@@ -1438,15 +1390,7 @@ impl VM {
     ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
         let capture = self.capture_dispatch_world();
-        self.dispatch_selector_window_as_at_site_in_world(
-            receiver_idx,
-            selector,
-            layout,
-            source_range,
-            caller_authority,
-            send_site,
-            capture,
-        )
+        self.dispatch_selector_window_as_at_site_in_world(receiver_idx, selector, layout, source_range, caller_authority, send_site, capture)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1474,24 +1418,9 @@ impl VM {
                 FamilyInvocationKind::SubscriptGet
             };
             let view = ArgumentView::from_layout(receiver_idx, layout, caller_authority.0, caller_authority.1);
-            return self.activate_family_with_kind_and_recipe_in_world(
-                view,
-                invocation,
-                source_range,
-                None,
-                send_site,
-                &capture,
-            );
+            return self.activate_family_with_kind_and_recipe_in_world(view, invocation, source_range, None, send_site, &capture);
         }
-        self.dispatch_shape_at_as_in_world(
-            receiver_idx,
-            selector,
-            layout,
-            source_range,
-            caller_authority,
-            send_site,
-            capture,
-        )
+        self.dispatch_shape_at_as_in_world(receiver_idx, selector, layout, source_range, caller_authority, send_site, capture)
     }
 
     /// Derives the exact physical invocation lanes from an encoded selector.
@@ -1740,14 +1669,7 @@ impl VM {
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> VmDriveResult<CallOutcome> {
         let binding = super::dispatch_world::WorldMethodBinding::capture(&self.heap, method);
-        self.activate_captured_binding_as_with_environment(
-            receiver,
-            &binding,
-            view,
-            source_range,
-            type_environment,
-            conformance_environment,
-        )
+        self.activate_captured_binding_as_with_environment(receiver, &binding, view, source_range, type_environment, conformance_environment)
     }
 
     pub(crate) fn activate_captured_binding_as_with_environment(
@@ -1850,11 +1772,7 @@ impl VM {
 
         if let Some(binding) = override_binding {
             let before = self.frames.len();
-            let method = match self.resolve_world_binding_method(
-                &binding,
-                view.physical_arity(),
-                view.caller_authority(),
-            )? {
+            let method = match self.resolve_world_binding_method(&binding, view.physical_arity(), view.caller_authority())? {
                 WorldBindingResolution::Selected(method) => method,
                 WorldBindingResolution::Consumed => {
                     return if self.frames.len() > before {
@@ -2042,11 +1960,7 @@ impl VM {
             };
             let shaped = view.with_layout(layout);
             let frames_before = self.frames.len();
-            let method = match self.resolve_world_binding_method(
-                &binding,
-                shaped.physical_arity(),
-                shaped.caller_authority(),
-            )? {
+            let method = match self.resolve_world_binding_method(&binding, shaped.physical_arity(), shaped.caller_authority())? {
                 WorldBindingResolution::Selected(method) => method,
                 WorldBindingResolution::Consumed => {
                     return if self.frames.len() > frames_before {
@@ -2068,14 +1982,7 @@ impl VM {
         source_range: SourceRange,
     ) -> VmDriveResult<CallOutcome> {
         let capture = self.capture_dispatch_world();
-        self.activate_family_with_kind_and_recipe_in_world(
-            view,
-            invocation,
-            source_range,
-            None,
-            None,
-            &capture,
-        )
+        self.activate_family_with_kind_and_recipe_in_world(view, invocation, source_range, None, None, &capture)
     }
 
     /// Activates a Family after a specialized call site has selected its
@@ -2089,14 +1996,7 @@ impl VM {
         call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
     ) -> VmDriveResult<CallOutcome> {
         let capture = self.capture_dispatch_world();
-        self.activate_family_with_kind_and_recipe_in_world(
-            view,
-            invocation,
-            source_range,
-            call_environment,
-            None,
-            &capture,
-        )
+        self.activate_family_with_kind_and_recipe_in_world(view, invocation, source_range, call_environment, None, &capture)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2280,15 +2180,7 @@ impl VM {
         };
         let conditional = family.conditional.iter().find(|entry| entry.selector == selector).cloned();
         if let Some(entry) = conditional {
-            return self.dispatch_conditional_family_entry(
-                receiver_idx,
-                family.receiver,
-                &entry,
-                view,
-                source_range,
-                call_environment,
-                capture,
-            );
+            return self.dispatch_conditional_family_entry(receiver_idx, family.receiver, &entry, view, source_range, call_environment, capture);
         }
         if let Some(recipe) = call_environment {
             let (name, slots, kind) = decode_selector(self.resolve_symbol(selector));
@@ -2299,34 +2191,18 @@ impl VM {
                 .map(|label| self.interner.intern(label))
                 .collect::<Vec<_>>();
             let receiver_class = family.receiver.class(self);
-            let binding = capture
-                .world()
-                .lookup_method(&self.heap, receiver_class, selector)
-                .or_else(|| {
-                    if !matches!(kind, SignatureKind::Method(_)) {
-                        return None;
-                    }
-                    let base = self.interner.intern(&name);
-                    capture
-                        .world()
-                        .lookup_rest_method(&self.heap, receiver_class, base)
-                        .filter(|binding| {
-                            InvocationLayout::validate_signature_shape(
-                                &self.heap.method(binding.head()).signature,
-                                positional_count,
-                                &labels,
-                                false,
-                            )
-                            .is_ok()
-                        })
-                });
+            let binding = capture.world().lookup_method(&self.heap, receiver_class, selector).or_else(|| {
+                if !matches!(kind, SignatureKind::Method(_)) {
+                    return None;
+                }
+                let base = self.interner.intern(&name);
+                capture.world().lookup_rest_method(&self.heap, receiver_class, base).filter(|binding| {
+                    InvocationLayout::validate_signature_shape(&self.heap.method(binding.head()).signature, positional_count, &labels, false).is_ok()
+                })
+            });
             if let Some(binding) = binding {
                 let before = self.frames.len();
-                let method = match self.resolve_world_binding_method(
-                    &binding,
-                    view.physical_arity(),
-                    view.caller_authority(),
-                )? {
+                let method = match self.resolve_world_binding_method(&binding, view.physical_arity(), view.caller_authority())? {
                     WorldBindingResolution::Selected(method) => method,
                     WorldBindingResolution::Consumed => {
                         return if self.frames.len() > before {
@@ -2499,14 +2375,7 @@ impl VM {
         send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let capture = self.capture_dispatch_world();
-        self.forward_does_not_understand_with_site_in_world(
-            receiver_idx,
-            selector,
-            source_range,
-            caller_authority,
-            send_site,
-            &capture,
-        )
+        self.forward_does_not_understand_with_site_in_world(receiver_idx, selector, source_range, caller_authority, send_site, &capture)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2534,13 +2403,7 @@ impl VM {
         let args: Vec<Value> = self.stack[receiver_idx + 1..].to_vec();
         if !self.message_declaration_registered() {
             self.stack.truncate(receiver_idx + 1);
-            return Err(crate::primitive::object::message_not_understood(
-                self,
-                &receiver,
-                Some(selector),
-                Value::nil(),
-            )
-            .into());
+            return Err(crate::primitive::object::message_not_understood(self, &receiver, Some(selector), Value::nil()).into());
         }
         let checked_return = self.prepare_checked_return_boundary(selector, send_site.as_ref())?;
         let contract = send_site.as_ref().and_then(|site| site.checked_contract()).map(|spec| &**spec);
@@ -2548,11 +2411,7 @@ impl VM {
         self.stack.truncate(receiver_idx + 1);
         self.stack.push(message);
 
-        let dnu_str = crate::method::encode_selector(
-            "doesNotUnderstand",
-            &[None],
-            crate::method::SignatureKind::Method(1),
-        );
+        let dnu_str = crate::method::encode_selector("doesNotUnderstand", &[None], crate::method::SignatureKind::Method(1));
         let dnu_sym = self.get_or_intern(&dnu_str);
         let receiver_class = receiver.class(self);
         match capture.world().lookup_method(&self.heap, receiver_class, dnu_sym) {
@@ -2576,10 +2435,7 @@ impl VM {
                     checked_return,
                 )
             }
-            None => Err(RuntimeError::Internal(
-                "doesNotUnderstand(_) missing from captured dispatch world — kernel invariant violated".into(),
-            )
-            .into()),
+            None => Err(RuntimeError::Internal("doesNotUnderstand(_) missing from captured dispatch world — kernel invariant violated".into()).into()),
         }
     }
 
@@ -2690,14 +2546,7 @@ impl VM {
 
         let base_frames = self.frames.len();
         let view = ArgumentView::from_layout(receiver_idx, layout, caller_authority.0, caller_authority.1);
-        self.activate_captured_method_as_with_environment(
-            receiver,
-            method_id,
-            view,
-            SourceRange::default(),
-            type_environment,
-            conformance_environment,
-        )?;
+        self.activate_captured_method_as_with_environment(receiver, method_id, view, SourceRange::default(), type_environment, conformance_environment)?;
         self.check_native_reentry()?;
         self.enter_native_reentry();
         let result = self.run_until(base_frames);
@@ -2719,12 +2568,7 @@ impl VM {
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> VmDriveResult<Value> {
         let binding = super::dispatch_world::WorldMethodBinding::capture(&self.heap, method_id);
-        self.invoke_world_binding_object_with_conformance_environment(
-            &binding,
-            receiver,
-            args,
-            conformance_environment,
-        )
+        self.invoke_world_binding_object_with_conformance_environment(&binding, receiver, args, conformance_environment)
     }
 
     pub(crate) fn invoke_world_binding_object_with_conformance_environment(
@@ -2782,7 +2626,9 @@ mod tests {
     use crate::heap::{
         BoundMethodFamilyObject, ClassObject, ConditionalFamilyDispatchEntry, FamilyObject, FamilySpec, InstanceObject, MethodFamilyObject, Object,
     };
-    use crate::method::{ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, MemberVisibility, MethodKind, MethodObject, Signature, SignatureKind};
+    use crate::method::{
+        ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, MemberVisibility, MethodKind, MethodObject, Signature, SignatureKind,
+    };
     use crate::parameters::ParameterShape;
     use crate::value::Value;
     use crate::vm::VM;
@@ -3255,8 +3101,7 @@ mod tests {
 
         assert_eq!(vm.heap.instance(receiver_id).slots[0], Value::int(9952));
 
-        let pattern =
-            vm.alloc_selector_pattern(telos_common::selector::SelectorPattern::try_decode_pattern("[...]=(_)").expect("valid Family setter pattern"));
+        let pattern = vm.alloc_selector_pattern(telos_common::selector::SelectorPattern::try_decode_pattern("[...]=(_)").expect("valid Family setter pattern"));
         let pattern_family = Value::obj(vm.heap.alloc(Object::Family(FamilyObject {
             receiver,
             spec: FamilySpec::Pattern(pattern),

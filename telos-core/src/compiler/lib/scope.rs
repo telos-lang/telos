@@ -222,9 +222,10 @@ impl<'vm> Compiler<'vm> {
         let trait_selected = lowering.trait_invocations.iter().any(|(site, spec)| {
             site.range == range && site.interpolation_site == interpolation_site && spec.selection.requirement.selector.to_string() == selector_text
         });
-        let existential = lowering.existential_requirement_invocations.iter().any(|(site, spec)| {
-            site.range == range && site.interpolation_site == interpolation_site && spec.requirement.selector.to_string() == selector_text
-        });
+        let existential = lowering
+            .existential_requirement_invocations
+            .iter()
+            .any(|(site, spec)| site.range == range && site.interpolation_site == interpolation_site && spec.requirement.selector.to_string() == selector_text);
         let conditional = lowering
             .conditional_invocations
             .iter()
@@ -720,9 +721,7 @@ mod send_site_attachment_tests {
         let contract = Arc::new(DataConstructionLoweringSpec {
             constructor: DataConstructorId::new(telos_semantic::caller_contract::message_declaration()),
             exact_type: None,
-            type_recipe: crate::typing::RuntimeTypeRecipe::Closed(crate::typing::RuntimeTypeRef::Overlay(
-                crate::typing::RuntimeOverlayTypeId(0),
-            )),
+            type_recipe: crate::typing::RuntimeTypeRecipe::Closed(crate::typing::RuntimeTypeRef::Overlay(crate::typing::RuntimeOverlayTypeId(0))),
             layout: crate::product::ProductLayoutSpec::new(Vec::new()),
             argument_to_component: Box::new([]),
             component_to_logical: Box::new([]),
@@ -749,7 +748,9 @@ mod send_site_attachment_tests {
         let internal_range = SourceRange::new(70, 80);
 
         let mut lowering = ModuleLoweringSemantics::new(module_id.clone());
-        lowering.send_sites.insert(CallEnvironmentSite::source_range(invoke_range), sample_checked_site());
+        lowering
+            .send_sites
+            .insert(CallEnvironmentSite::source_range(invoke_range), sample_checked_site());
         lowering
             .send_sites
             .insert(CallEnvironmentSite::source_range(specialized_range), sample_checked_site());
@@ -778,7 +779,13 @@ mod send_site_attachment_tests {
         let selector_idx = compiler.add_constant(Value::symbol(selector_sym), invoke_range).expect("constant");
 
         compiler
-            .emit_invoke_at_site(1, selector_idx, invoke_range, InvocationAuthority::Ordinary, CallEnvironmentSite::source_range(invoke_range))
+            .emit_invoke_at_site(
+                1,
+                selector_idx,
+                invoke_range,
+                InvocationAuthority::Ordinary,
+                CallEnvironmentSite::source_range(invoke_range),
+            )
             .expect("emit Invoke");
         let invoke_ip = compiler.functions.last().unwrap().chunk.code.len() - 1;
 
@@ -794,7 +801,13 @@ mod send_site_attachment_tests {
         let specialized_ip = compiler.functions.last().unwrap().chunk.code.len() - 1;
 
         compiler
-            .emit_invoke_at_site(1, selector_idx, proven_range, InvocationAuthority::Ordinary, CallEnvironmentSite::source_range(proven_range))
+            .emit_invoke_at_site(
+                1,
+                selector_idx,
+                proven_range,
+                InvocationAuthority::Ordinary,
+                CallEnvironmentSite::source_range(proven_range),
+            )
             .expect("emit Proven Invoke");
         let proven_ip = compiler.functions.last().unwrap().chunk.code.len() - 1;
 

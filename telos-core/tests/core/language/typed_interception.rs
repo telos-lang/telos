@@ -4,7 +4,7 @@ use super::vm_support;
 use std::sync::Arc;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::modules::semantic_lowering::DataConstructionLoweringSpec;
-use telos_core::typing::descriptor_materialize::{reify_runtime_type, MaterializeError};
+use telos_core::typing::descriptor_materialize::{MaterializeError, reify_runtime_type};
 use telos_core::typing::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeTupleElement, RuntimeTypeEnvironmentId, RuntimeTypeRecipe};
 use telos_core::value::Value;
 use telos_core::vm::interception::InterceptionRequest;
@@ -269,7 +269,6 @@ let calls = gate.calls
     assert_eq!(vm.heap.module(module).get(calls).and_then(|value| value.as_int()), Some(1));
 }
 
-
 #[test]
 fn proceed_is_repeatable_and_reselects_a_more_specific_target_arm() {
     let source = r#"
@@ -287,14 +286,9 @@ let broad = A()
 let narrow = A1()
 "#;
     let scratch = tempfile::tempdir().expect("temporary project");
-    let project = crate::modules_package_chain_support::package(
-        scratch.path(),
-        "proceedreselect",
-        &[],
-        &[(".telos", "expose .main\n"), ("main.telos", source)],
-    );
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project))
-        .expect("Proceed reselection fixture compiles");
+    let project =
+        crate::modules_package_chain_support::package(scratch.path(), "proceedreselect", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("Proceed reselection fixture compiles");
     let mut vm = vm_support::universe_vm();
     vm.run_compiled(&program).expect("Proceed reselection fixture executes");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
@@ -329,9 +323,7 @@ let narrow = A1()
     let broad_invocation = capture(&mut vm, broad);
     let narrow_invocation = capture(&mut vm, narrow);
     let arguments_selector = vm.get_or_intern("arguments");
-    let broad_arguments = vm
-        .send_dynamic(broad_invocation, arguments_selector, &[])
-        .expect("broad Invocation arguments");
+    let broad_arguments = vm.send_dynamic(broad_invocation, arguments_selector, &[]).expect("broad Invocation arguments");
     let narrow_arguments = vm
         .send_dynamic(narrow_invocation, arguments_selector, &[])
         .expect("narrow Invocation arguments");
@@ -362,7 +354,6 @@ let narrow = A1()
     );
 }
 
-
 #[test]
 fn forward_to_explicit_target_does_not_borrow_hidden_target_private_authority() {
     let source = r#"
@@ -375,14 +366,9 @@ let hidden = Vault()
 let alternate = Vault()
 "#;
     let scratch = tempfile::tempdir().expect("temporary project");
-    let project = crate::modules_package_chain_support::package(
-        scratch.path(),
-        "forwardauthority",
-        &[],
-        &[(".telos", "expose .main\n"), ("main.telos", source)],
-    );
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project))
-        .expect("forward authority fixture compiles");
+    let project =
+        crate::modules_package_chain_support::package(scratch.path(), "forwardauthority", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("forward authority fixture compiles");
     let mut vm = vm_support::universe_vm();
     vm.run_compiled(&program).expect("forward authority fixture executes");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
@@ -444,18 +430,31 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     let target = vm.heap.module(module).get(target_symbol).expect("target");
     let handler = vm.heap.module(module).get(handler_symbol).expect("handler");
     let surface = telos_core::typing::reify::runtime_type_of_value(vm, target);
-    let int_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: vm.universe.classes.int_class });
-    let bool_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: vm.universe.classes.bool_class });
+    let int_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal {
+        class: vm.universe.classes.int_class,
+    });
+    let bool_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal {
+        class: vm.universe.classes.bool_class,
+    });
     let pack = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Pack(Box::new([
         RuntimeTupleElement { label: None, ty: int_type },
-        RuntimeTupleElement { label: Some("debug".into()), ty: bool_type },
+        RuntimeTupleElement {
+            label: Some("debug".into()),
+            ty: bool_type,
+        },
     ])));
     let message = telos_semantic::caller_contract::message_declaration();
     let message_class = vm.data_registry.behavior_class_for_declaration(&message).expect("Message declaration");
-    let message_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: message_class });
+    let message_type = vm
+        .runtime_typing_context
+        .overlay
+        .type_ref(RuntimeOverlayTypeNode::Nominal { class: message_class });
     let selector_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
     let selector_class = vm.data_registry.behavior_class_for_declaration(&selector_decl).expect("Selector declaration");
-    let selector_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: selector_class });
+    let selector_type = vm
+        .runtime_typing_context
+        .overlay
+        .type_ref(RuntimeOverlayTypeNode::Nominal { class: selector_class });
     let message_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Applied {
         origin: message_type,
         arguments: Box::new([
@@ -496,15 +495,16 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     // TI-AUTH-06: a real VM-created Invocation does not expose its retained
     // target, selected-arm key, raw call state, or captured authority through
     // guessed ordinary selectors.
-    let invocation = vm
-        .capture_intercepted_call(request.clone())
-        .expect("VM-created Invocation");
+    let invocation = vm.capture_intercepted_call(request.clone()).expect("VM-created Invocation");
     // A send without a row in a chunk whose rows are authoritative (a
     // schema-10 artifact prototype) is never trusted as a proven site.
     let mut unrecorded = request.clone();
     unrecorded.source_site = Some(telos_core::chunk::ExecutableSendSite::Unrecorded);
     let error = vm.capture_intercepted_call(unrecorded).expect_err("an unrecorded site fails closed");
-    assert!(format!("{error:?}").contains("interception send site has no recorded boundary row"), "{error:?}");
+    assert!(
+        format!("{error:?}").contains("interception send site has no recorded boundary row"),
+        "{error:?}"
+    );
     for name in [
         "target",
         "interceptor",
@@ -517,33 +517,25 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         "rawTarget",
     ] {
         let guessed = vm.get_or_intern(name);
-        assert!(
-            vm.send_dynamic(invocation, guessed, &[]).is_err(),
-            "Invocation unexpectedly exposed #{name}"
-        );
+        assert!(vm.send_dynamic(invocation, guessed, &[]).is_err(), "Invocation unexpectedly exposed #{name}");
     }
 
     // TI-AUTH-05: reflecting the exact runtime type of an Invocation must
     // fail closed while runtime CallKey has no canonical public descriptor.
     // Descriptive reflection may later gain a CallKeyDescriptor, but this test
     // must then be replaced by a no-capability-strengthening inverse check.
-    let invocation_type =
-        telos_core::typing::reify::runtime_type_of_value(vm, invocation);
+    let invocation_type = telos_core::typing::reify::runtime_type_of_value(vm, invocation);
     match reify_runtime_type(vm, invocation_type) {
         Err(MaterializeError::UnsupportedRuntimeType(message)) => assert!(
             message.contains("runtime call keys have no canonical TypeDescriptor case"),
             "unexpected CallKey reflection rejection: {message}"
         ),
-        other => panic!(
-            "Invocation type reflection unexpectedly materialized CallKey authority: {other:?}"
-        ),
+        other => panic!("Invocation type reflection unexpectedly materialized CallKey authority: {other:?}"),
     }
 
     // TI-AUTH-08: identity/GC observation may keep a capability alive, but it
     // must not expose the retained target, selected Arm, or authority state.
-    let proceed = vm
-        .capture_proceed(invocation)
-        .expect("VM-created Proceed");
+    let proceed = vm.capture_proceed(invocation).expect("VM-created Proceed");
 
     // TI-AUTH-01/02: ordinary class-side construction cannot mint either
     // native-representation capability. Primary construction is ordinary
@@ -552,10 +544,7 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     let call0 = vm.get_or_intern("call()");
     for capability in [invocation, proceed] {
         let class = capability.class(&vm);
-        assert!(
-            vm.heap.class(class).native_repr,
-            "interception capability class must reject generic allocation"
-        );
+        assert!(vm.heap.class(class).native_repr, "interception capability class must reject generic allocation");
         assert!(
             vm.send_dynamic(Value::obj(class), call0, &[]).is_err(),
             "generic class construction unexpectedly minted interception capability"
@@ -593,12 +582,18 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     };
     let compute = vm.get_or_intern("compute(_,debug)");
     assert_eq!(
-        vm.send_dynamic(proxied, compute, &[Value::int(7), Value::bool(false)]).expect("Invocation handler executes").as_int(),
+        vm.send_dynamic(proxied, compute, &[Value::int(7), Value::bool(false)])
+            .expect("Invocation handler executes")
+            .as_int(),
         Some(8)
     );
     for name in ["argumentsMatch", "argumentsReject", "resultMatch", "resultReject"] {
         let selector = vm.get_or_intern(name);
-        assert_eq!(vm.send_dynamic(handler, selector, &[]).expect("membership observation").as_bool(), Some(true), "{name}");
+        assert_eq!(
+            vm.send_dynamic(handler, selector, &[]).expect("membership observation").as_bool(),
+            Some(true),
+            "{name}"
+        );
     }
 }
 
@@ -648,17 +643,11 @@ let untouched = file.read() == 7
     assert_eq!(flag(&mut vm, "untouched"), Some(true), "target must be untouched");
 }
 
-
 /// Compiles `source` as the entry module of a one-package project. The
 /// returned directory holds the project and must outlive execution.
 fn compile_capability_project(name: &str, source: &str) -> (tempfile::TempDir, Result<telos_core::modules::compile::CompiledProgram, String>) {
     let scratch = tempfile::tempdir().expect("temporary project");
-    let project = crate::modules_package_chain_support::package(
-        scratch.path(),
-        name,
-        &[],
-        &[(".telos", "expose .main\n"), ("main.telos", source)],
-    );
+    let project = crate::modules_package_chain_support::package(scratch.path(), name, &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).map_err(|error| format!("{error:?}"));
     (scratch, program)
 }
@@ -701,7 +690,9 @@ class Confiner {{
 }}
 "#
         );
-        let error = compile_capability_project("capabilitydynamic", &source).1.expect_err("Dynamic proxy target must not compile");
+        let error = compile_capability_project("capabilitydynamic", &source)
+            .1
+            .expect_err("Dynamic proxy target must not compile");
         assert!(error.contains("type.proxy.target_dynamic"), "{creation}: {error}");
     }
 }
@@ -754,7 +745,9 @@ class Facets {
   }
 }
 "#;
-    let error = compile_capability_project("capabilitywrapper", source).1.expect_err("generic attenuation wrapper must not compile");
+    let error = compile_capability_project("capabilitywrapper", source)
+        .1
+        .expect_err("generic attenuation wrapper must not compile");
     assert!(error.contains("type.proxy.attenuation_surface_not_ground"), "{error}");
     assert!(error.contains("a generic wrapper cannot forward `P`"), "{error}");
 }
@@ -899,7 +892,10 @@ let computed = proxy.compute(1)
 let local = if proxy.toString != "secret-target" { 1 } else { 0 }
 let calls = gate.calls
 "#;
-    assert_eq!(run_project_ints("proxyreserved", source, &["computed", "local", "calls"]), vec![Some(2), Some(1), Some(1)]);
+    assert_eq!(
+        run_project_ints("proxyreserved", source, &["computed", "local", "calls"]),
+        vec![Some(2), Some(1), Some(1)]
+    );
 }
 
 /// Builder/`Dual<+T>` typed-interception fixture (TI-N1 shape): three
@@ -990,7 +986,11 @@ fn dual_builder_source(handler_result: &str) -> String {
 #[test]
 fn transforming_proxy_rekeys_selected_arm_result() {
     assert_eq!(
-        run_project_ints("dualbuilder", &dual_builder_source("Dual(result, result)"), &["exprPair", "stmtPair", "selectedArm", "calls"]),
+        run_project_ints(
+            "dualbuilder",
+            &dual_builder_source("Dual(result, result)"),
+            &["exprPair", "stmtPair", "selectedArm", "calls"]
+        ),
         vec![Some(1), Some(0), Some(2), Some(1)],
         "Expr arm selected, one transformer call, value is the Expr arm's Rekey result"
     );
@@ -1003,10 +1003,7 @@ fn transforming_proxy_rekeys_selected_arm_result() {
 /// return boundary.
 #[test]
 fn transforming_proxy_rejects_site_only_mixed_result() {
-    let (_scratch, program) = compile_capability_project(
-        "dualsiteonly",
-        &dual_builder_source("Dual<BuildResult>(ExprResult(), StmtResult())"),
-    );
+    let (_scratch, program) = compile_capability_project("dualsiteonly", &dual_builder_source("Dual<BuildResult>(ExprResult(), StmtResult())"));
     let program = program.expect("TI-M01 mutant passes static checking; the runtime Rekey gate must reject it");
     let mut vm = vm_support::universe_vm();
     vm.trace_format_json = true;
@@ -1056,7 +1053,11 @@ fn scratch_probe_driver() {
         panic!("RUN ERROR: {error:?}");
     }
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
-    for name in std::env::var("TELOS_PROBE_BINDINGS").unwrap_or_default().split(',').filter(|name| !name.is_empty()) {
+    for name in std::env::var("TELOS_PROBE_BINDINGS")
+        .unwrap_or_default()
+        .split(',')
+        .filter(|name| !name.is_empty())
+    {
         let symbol = vm.get_or_intern(name);
         let value = vm.heap.module(module).get(symbol);
         eprintln!("BINDING {name} = {:?}", value.map(|value| (value.as_int(), value.as_bool())));
@@ -1297,8 +1298,14 @@ let value = outer.twice(5)
     assert_eq!(selects.len(), 2, "one Proceed activation per interception: {events:#?}");
     let (outer_enter, inner_enter) = (enters[0], enters[1]);
     assert_ne!(outer_enter["invocation_id"], inner_enter["invocation_id"]);
-    assert!(outer_enter.get("parent_continuation_token").is_none(), "the outer send has no active continuation");
-    let outer_select = selects.iter().find(|event| event["invocation_id"] == outer_enter["invocation_id"]).expect("outer proceed");
+    assert!(
+        outer_enter.get("parent_continuation_token").is_none(),
+        "the outer send has no active continuation"
+    );
+    let outer_select = selects
+        .iter()
+        .find(|event| event["invocation_id"] == outer_enter["invocation_id"])
+        .expect("outer proceed");
     assert_eq!(
         inner_enter["parent_continuation_token"], outer_select["continuation_token"],
         "the inner capture's parent is the outer Proceed activation"
@@ -1469,10 +1476,7 @@ fn emit_production_interception_traces() {
 
 fn module_binding(vm: &telos_core::vm::VM, module: telos_core::heap::ObjRef, name: &str) -> telos_core::value::Value {
     let symbol = vm.interner.find(name).unwrap_or_else(|| panic!("missing symbol `{name}`"));
-    vm.heap
-        .module(module)
-        .get(symbol)
-        .unwrap_or_else(|| panic!("missing module binding `{name}`"))
+    vm.heap.module(module).get(symbol).unwrap_or_else(|| panic!("missing module binding `{name}`"))
 }
 
 fn assert_result_type_error(
@@ -1642,12 +1646,7 @@ let leaked = Opaque.pass(Target())
 let bad: Int = leaked.pick(false)
 "#;
     let scratch = tempfile::tempdir().expect("temporary project");
-    let project = crate::modules_package_chain_support::package(
-        scratch.path(),
-        "gatep2boundary",
-        &[],
-        &[(".telos", "expose .main\n"), ("main.telos", source)],
-    );
+    let project = crate::modules_package_chain_support::package(scratch.path(), "gatep2boundary", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
     let image = telos_core::modules::universe_artifact_store::configured_universe_artifact()
         .map(|artifact| artifact.formal_image.clone())
         .unwrap_or_else(|| {
@@ -1656,11 +1655,8 @@ let bad: Int = leaked.pick(false)
                 .clone()
         });
     telos_semantic::prelude::PreludeTypeMap::initialize_from_snapshot(image.snapshot());
-    let analyzed = telos_core::modules::compile::ProgramAnalyzer::analyze_entry_selection_with_image(
-        EntrySelection::Project(project),
-        image,
-    )
-    .expect("Gate P2 fixture analyzes");
+    let analyzed = telos_core::modules::compile::ProgramAnalyzer::analyze_entry_selection_with_image(EntrySelection::Project(project), image)
+        .expect("Gate P2 fixture analyzes");
 
     let pick_start = source.find("leaked.pick(false)").expect("pick call span");
     let pick_end = pick_start + "leaked.pick(false)".len();

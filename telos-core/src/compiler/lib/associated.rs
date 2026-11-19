@@ -444,14 +444,7 @@ impl<'vm> Compiler<'vm> {
         let arity = checked_send_arity("variant constructor thunk", variant.selector.slots.len(), range)?;
         let name_sym = self.vm.interner.intern(&format!("thunk::{}", variant.selector));
         let param_names = (0..arity).map(|i| format!("_{i}")).collect();
-        let closure = self.compile_block(
-            Vec::new(),
-            name_sym,
-            telos_ast::ast::ClosureParameters::fixed(param_names),
-            false,
-            false,
-            None,
-        )?;
+        let closure = self.compile_block(Vec::new(), name_sym, telos_ast::ast::ClosureParameters::fixed(param_names), false, false, None)?;
 
         let cls = self.vm.heap.closure_mut(closure);
         let mut callable = (*cls.callable).clone();
@@ -490,14 +483,7 @@ impl<'vm> Compiler<'vm> {
         let arity = checked_send_arity("data constructor thunk", operation.slots.len(), range)?;
         let name_sym = self.vm.interner.intern(&format!("thunk::{}", constructor.owner.name));
         let param_names = (0..arity).map(|i| format!("_{i}")).collect();
-        let closure = self.compile_block(
-            Vec::new(),
-            name_sym,
-            telos_ast::ast::ClosureParameters::fixed(param_names),
-            false,
-            false,
-            None,
-        )?;
+        let closure = self.compile_block(Vec::new(), name_sym, telos_ast::ast::ClosureParameters::fixed(param_names), false, false, None)?;
 
         let cls = self.vm.heap.closure_mut(closure);
         let mut callable = (*cls.callable).clone();

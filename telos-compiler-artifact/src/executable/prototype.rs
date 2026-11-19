@@ -276,10 +276,20 @@ impl PortablePrototypeV1 {
         if schema < super::EXECUTABLE_SCHEMA_V10 && self.has_proven_send_sites() {
             return Err(invalid("proven send-site rows require executable schema 10"));
         }
-        if schema < super::EXECUTABLE_SCHEMA_V8 && self.code.iter().any(|instruction| matches!(instruction, PortableInstructionV1::TypeTestReified { .. })) {
+        if schema < super::EXECUTABLE_SCHEMA_V8
+            && self
+                .code
+                .iter()
+                .any(|instruction| matches!(instruction, PortableInstructionV1::TypeTestReified { .. }))
+        {
             return Err(invalid("reified type-test instructions require executable schema 8"));
         }
-        if schema < super::EXECUTABLE_SCHEMA_V9 && self.code.iter().any(|instruction| matches!(instruction, PortableInstructionV1::RetainRuntimeType { .. })) {
+        if schema < super::EXECUTABLE_SCHEMA_V9
+            && self
+                .code
+                .iter()
+                .any(|instruction| matches!(instruction, PortableInstructionV1::RetainRuntimeType { .. }))
+        {
             return Err(invalid("exact value type retention instructions require executable schema 9"));
         }
         let caps = ExecutablePrototypeLimitsV1::default();
@@ -384,7 +394,13 @@ impl PortablePrototypeV1 {
         Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V10)
     }
 
-    pub(crate) fn decode_for_schema(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget, schema: u32) -> Result<Self, ArtifactError> {
+    pub(crate) fn decode_for_schema(
+        bytes: &[u8],
+        common: &ValidationLimits,
+        caps: &ExecutablePrototypeLimitsV1,
+        budget: &mut AllocationBudget,
+        schema: u32,
+    ) -> Result<Self, ArtifactError> {
         let mut transaction = budget.clone();
         let result = decode_inner(bytes, common, caps, &mut transaction, schema)?;
         *budget = transaction;
@@ -596,11 +612,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
     if row.spans.iter().any(|s| s.start > s.end) {
         return Err(invalid("prototype span has reversed range"));
     }
-    if row
-        .send_sites
-        .iter()
-        .any(|site| site.instruction as usize >= row.code.len())
-    {
+    if row.send_sites.iter().any(|site| site.instruction as usize >= row.code.len()) {
         return Err(invalid("prototype send-site contract instruction is out of bounds"));
     }
     if row
@@ -610,11 +622,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
     {
         return Err(invalid("prototype send-site contract is attached to a non-send instruction"));
     }
-    if row
-        .send_sites
-        .windows(2)
-        .any(|pair| pair[0].instruction >= pair[1].instruction)
-    {
+    if row.send_sites.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
         return Err(invalid("prototype send-site contracts must be strictly sorted by instruction"));
     }
     if row.name.len() > caps.max_string_bytes

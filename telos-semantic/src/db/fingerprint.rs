@@ -26,6 +26,9 @@ use crate::types::id::{KindId, StaticDomainId, TypeId};
 use crate::types::outcome::{BlockReason, BudgetReport};
 use crate::types::parameter::{GenericBinderHeader, GenericSignature};
 use crate::types::store::TypeStore;
+use std::collections::BTreeMap;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 use telos_ast::ast::{ClassMember, IndexAccessor, ParameterDef, RestMode, Statement};
 use telos_common::range::SourceRange;
 use telos_modules::graph::{ReferenceKind, RuntimeDependencyReason, SemanticEdgeKind};
@@ -35,9 +38,6 @@ use telos_modules::manifest::{DependencySpec, ValidatedProjectManifest};
 use telos_modules::project::{ProjectUniverse, ResolvedProject};
 use telos_modules::source::ModuleKind;
 use telos_type_meta::stable_hash::StableHasher;
-use std::collections::BTreeMap;
-use std::hash::{Hash, Hasher};
-use std::sync::Arc;
 
 pub(crate) fn finish_input(hasher: StableHasher) -> InputFingerprint {
     InputFingerprint::from_fingerprint(crate::db::key::QueryFingerprint::new(hasher.finish128()))
@@ -2410,7 +2410,8 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
         (crate::identity::CallableOwnerId::Conformance(impl_id), Some(view)) => Some((impl_id, view)),
         _ => None,
     };
-    let has_body_relative_contract = instance_self_override.is_some() || trait_surface.is_some() || has_module_value_environment || conformance_source.is_some();
+    let has_body_relative_contract =
+        instance_self_override.is_some() || trait_surface.is_some() || has_module_value_environment || conformance_source.is_some();
     let has_lifecycle_inputs = lifecycle.is_some_and(|lifecycle| {
         lifecycle
             .fields
@@ -2442,7 +2443,10 @@ pub fn callable_body_input_fingerprint_with_formal_inputs(
             head_id.hash(&mut hasher);
             identity.trait_ref(&contribution.trait_ref).hash(&mut hasher);
             identity.ty(contribution.target_head).hash(&mut hasher);
-            view.witness_plans.get(head_id).map(|plan| plan.associated_type_plan.fingerprint).hash(&mut hasher);
+            view.witness_plans
+                .get(head_id)
+                .map(|plan| plan.associated_type_plan.fingerprint)
+                .hash(&mut hasher);
         }
         for rule in view.derived_conformance_rules.iter().filter(|rule| &rule.impl_id == impl_id) {
             rule.head_id.hash(&mut hasher);
@@ -3918,9 +3922,7 @@ pub(crate) fn linked_name_input_fingerprint_with_module(
     product.name.hash(&mut hasher);
     if let Some(linked_module) = linked_module {
         linked_interface_input_fingerprint(&linked_module.interface).raw().hash(&mut hasher);
-        telos_modules::fingerprint::linked_dependency_fingerprint(linked_module)
-            .raw()
-            .hash(&mut hasher);
+        telos_modules::fingerprint::linked_dependency_fingerprint(linked_module).raw().hash(&mut hasher);
     }
     finish_input(hasher)
 }
@@ -3972,9 +3974,7 @@ fn hash_module_behavior_route(route: &crate::module_functions::ModuleBehaviorRou
     }
 }
 
-pub(crate) fn module_behavior_route_fingerprints(
-    product: &crate::db::product::ModuleBehaviorRouteProduct,
-) -> (InputFingerprint, ProductFingerprint) {
+pub(crate) fn module_behavior_route_fingerprints(product: &crate::db::product::ModuleBehaviorRouteProduct) -> (InputFingerprint, ProductFingerprint) {
     let mut input = StableHasher::new();
     let mut semantic = StableHasher::new();
     for hasher in [&mut input, &mut semantic] {
@@ -3996,9 +3996,7 @@ pub(crate) fn module_behavior_route_fingerprints(
     (finish_input(input), finish_product(semantic))
 }
 
-pub(crate) fn module_behavior_catalog_fingerprints(
-    surface: &crate::module_functions::ModuleBehaviorSurface,
-) -> (InputFingerprint, ProductFingerprint) {
+pub(crate) fn module_behavior_catalog_fingerprints(surface: &crate::module_functions::ModuleBehaviorSurface) -> (InputFingerprint, ProductFingerprint) {
     let mut input = StableHasher::new();
     let mut semantic = StableHasher::new();
     surface.module().hash(&mut input);
@@ -5289,9 +5287,8 @@ mod tests {
         let relocated_int_product = product(Some(relocated_int_type));
         let projects = ProjectUniverse::new();
 
-        let fingerprint = |product, types: &TypeStore| {
-            static_constant_product_fingerprint(product, &values, types, &projects).expect("portable product fingerprint")
-        };
+        let fingerprint =
+            |product, types: &TypeStore| static_constant_product_fingerprint(product, &values, types, &projects).expect("portable product fingerprint");
         let int_fingerprint = fingerprint(&int_product, &first_types);
         assert_ne!(
             int_fingerprint,

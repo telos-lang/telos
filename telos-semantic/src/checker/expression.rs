@@ -2,9 +2,8 @@
 
 use super::call::{
     ApplicationArgument, CallPremise, CallTargetAuthority, CallableApplicationTarget, DataConstructorShapeAdapter, StaticCallShape, UnionCallArm,
-    UnresolvedApplicationReason,
-    analyze_non_callable_invocation, analyze_unresolved_application, application_arguments, apply_resolved_callable, apply_union_resolved_call,
-    callable_value_target, static_call_shape,
+    UnresolvedApplicationReason, analyze_non_callable_invocation, analyze_unresolved_application, application_arguments, apply_resolved_callable,
+    apply_union_resolved_call, callable_value_target, static_call_shape,
 };
 use super::context::CheckingContext;
 use super::expected::{ExpectationOrigin, ExpectedType};
@@ -35,6 +34,7 @@ use crate::types::outcome::{BlockReason, DynamicBoundaryObligation, RelationOutc
 use crate::types::relation::{TypeHierarchy, is_subtype};
 use crate::types::row::{RecordRowFormationError, RecordRowTail};
 use crate::types::store::{RecordTypeField, TupleTypeElement, TypeData};
+use std::collections::HashMap;
 use telos_ast::ast::{
     AssociatedInvokeExpr, AssociatedLookupExpr, AssociatedMemberSyntax, AssociatedNamedMode, BinaryExpr, BinaryOp, CallableReferenceExpr,
     CallableReferenceTarget, ComparisonChainExpr, Expr, GetPropertyExpr, IndexExpr, IsMembershipExpr, MapLiteralEntry, MapLiteralKey, MembershipExpr,
@@ -43,7 +43,6 @@ use telos_ast::ast::{
 };
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorSlot};
-use std::collections::HashMap;
 
 /// Central entry point for bidirectional expression analysis (Spec 04.5 / E4).
 pub fn analyze_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, expected: &ExpectedType) -> TypedExpression {
@@ -332,7 +331,7 @@ fn analyze_expression_inner(ctx: &mut CheckingContext<'_>, expr: &Expr, expected
     }
 }
 
-fn module_descriptor_type(ctx: &mut CheckingContext<'_>, module_id: & crate::identity::ModuleId) -> TypeId {
+fn module_descriptor_type(ctx: &mut CheckingContext<'_>, module_id: &crate::identity::ModuleId) -> TypeId {
     let key = if module_id.path.is_root() {
         telos_native_meta::UniverseKey::Package
     } else {
@@ -499,10 +498,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     selector.clone(),
                     DispatchSide::Instance,
                 );
-                ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
-                    ctx.current_module.clone(),
-                    selector.clone(),
-                ));
+                ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(ctx.current_module.clone(), selector.clone()));
                 if let Some(sig) = ctx.resolve_callable_signature(&callable) {
                     let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
                     let target = CallableApplicationTarget::exact(callable, projected);
@@ -512,7 +508,10 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                 } else if let Some(binding) = ctx.resolve_imported_capability(value, &selector) {
                     ctx.record_import_phase(&binding.id, telos_modules::graph::DependencyPhase::Runtime);
                     match binding.target {
-                        telos_modules::linker::SymbolicImportTarget::Function { provider, selector: canonical_selector } => {
+                        telos_modules::linker::SymbolicImportTarget::Function {
+                            provider,
+                            selector: canonical_selector,
+                        } => {
                             let callable = crate::identity::CallableId::new(
                                 crate::identity::module_behavior_declaration(provider.clone()),
                                 canonical_selector.clone(),
@@ -604,8 +603,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             let Some(class_form) = ctx.declaration_form_with_parameters(&class_decl) else {
                 return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
             };
-            TypedExpression::established(class_object_type, EvidenceOrigin::Flow, *range)
-                .with_denotation(SemanticDenotation::TypeForm(class_form))
+            TypedExpression::established(class_object_type, EvidenceOrigin::Flow, *range).with_denotation(SemanticDenotation::TypeForm(class_form))
         }
         Expr::SuperVar { range } => {
             if matches!(ctx.receiver_context, crate::checker::context::ReceiverContext::Module { .. }) {
@@ -676,10 +674,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                         setter_selector.clone(),
                         DispatchSide::Instance,
                     );
-                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
-                        ctx.current_module.clone(),
-                        setter_selector.clone(),
-                    ));
+                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(ctx.current_module.clone(), setter_selector.clone()));
                     if let Some(sig) = ctx.resolve_callable_signature(&callable) {
                         let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
                         let target = CallableApplicationTarget::exact(callable, projected);
@@ -737,7 +732,8 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                                 if binding_fact.is_some() {
                                     ctx.record_semantic_dependency(SemanticDependency::ModuleStaticBindings(symbol.module.clone()));
                                 }
-                                let expected = expected_type.map_or(ExpectedType::None, |ty| ExpectedType::proper_from(ty, ExpectationOrigin::AssignmentContract));
+                                let expected =
+                                    expected_type.map_or(ExpectedType::None, |ty| ExpectedType::proper_from(ty, ExpectationOrigin::AssignmentContract));
                                 let val_typed = analyze_expression(ctx, &assign.value, &expected);
                                 causal_invalidity = causal_invalidity.join(val_typed.causal_invalidity);
                                 if let Some(expected_ty) = expected_type {
@@ -1855,11 +1851,7 @@ fn specialize_data_constructor_target(
     Some(target.with_fixed_generics(fixed_generics))
 }
 
-fn synthesize_record_construction(
-    ctx: &mut CheckingContext<'_>,
-    record: &telos_ast::ast::RecordConstructionExpr,
-    expected: &ExpectedType,
-) -> TypedExpression {
+fn synthesize_record_construction(ctx: &mut CheckingContext<'_>, record: &telos_ast::ast::RecordConstructionExpr, expected: &ExpectedType) -> TypedExpression {
     let members: Vec<String> = record.target.members.iter().map(|m| m.name.clone()).collect();
     let decl_opt = ctx.resolve_type_name_with_path(&record.target.root, &members);
     let Some(decl_id) = decl_opt else {
@@ -2075,7 +2067,10 @@ fn analyze_checked_static_application(ctx: &mut CheckingContext<'_>, annotation:
                             return Some(TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause));
                         }
                     },
-                    GenericArgumentSyntax::Labeled { .. } | GenericArgumentSyntax::Expansion(_) | GenericArgumentSyntax::Remainder(_) | GenericArgumentSyntax::InferenceHole { .. } => {
+                    GenericArgumentSyntax::Labeled { .. }
+                    | GenericArgumentSyntax::Expansion(_)
+                    | GenericArgumentSyntax::Remainder(_)
+                    | GenericArgumentSyntax::InferenceHole { .. } => {
                         ctx.emit_diagnostic(SemanticDiagnostic::error_in(
                             ctx.current_module.clone(),
                             DiagnosticCode::ApplicationArgumentKindMismatch,
@@ -2131,9 +2126,7 @@ fn analyze_checked_static_application(ctx: &mut CheckingContext<'_>, annotation:
             crate::types::annotation::TypeFormResolution::Ready(form) => {
                 let denotation = SemanticDenotation::TypeForm(form);
                 let mut typed = match type_form_descriptor_type(ctx, form) {
-                    Some(value_type) => {
-                        TypedExpression::established(value_type, EvidenceOrigin::DeclarationSemantics, *range).with_denotation(denotation)
-                    }
+                    Some(value_type) => TypedExpression::established(value_type, EvidenceOrigin::DeclarationSemantics, *range).with_denotation(denotation),
                     None => TypedExpression::new(TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause)).with_denotation(denotation),
                 };
                 typed.causal_invalidity = causal_invalidity;
@@ -2164,8 +2157,7 @@ fn analyze_checked_static_application(ctx: &mut CheckingContext<'_>, annotation:
     }
 
     if application.is_none()
-        && (ctx.current_static_body_owner.is_some()
-            || !matches!(&signature.result_domain, crate::static_domain::StaticValueDomain::ValueType(_)))
+        && (ctx.current_static_body_owner.is_some() || !matches!(&signature.result_domain, crate::static_domain::StaticValueDomain::ValueType(_)))
     {
         return None;
     }
@@ -2385,12 +2377,13 @@ fn synthesize_call_key_selector(ctx: &mut CheckingContext<'_>, lookup: &Associat
             || key.trait_ref.declaration == dispatch.call
             || key.trait_ref.declaration == dispatch.arm_of
             || key.trait_ref.declaration == dispatch.intercepted)
-            && (key.subject == subject_term
-                || evidence.are_equivalent(&key.subject, &subject_term) == crate::generic_evidence::GenericEquivalenceProof::Proven)
+            && (key.subject == subject_term || evidence.are_equivalent(&key.subject, &subject_term) == crate::generic_evidence::GenericEquivalenceProof::Proven)
     })?;
     let lookup_owner = call_bound.trait_ref.declaration.clone();
     drop(evidence);
-    let value_type = ctx.store.nominal(crate::core_surface::identity::universe_declaration(telos_native_meta::UniverseKey::Selector));
+    let value_type = ctx
+        .store
+        .nominal(crate::core_surface::identity::universe_declaration(telos_native_meta::UniverseKey::Selector));
     if let Some(expression) = ctx.current_expression_id() {
         ctx.record_associated_resolution(
             expression,
@@ -3146,9 +3139,9 @@ fn synthesize_associated_invoke_with_receiver(
                         crate::types::store::StaticArgument::RecordRow(row) => {
                             env.bind_row(param_id, row).expect("expression specialization environment is source mutable")
                         }
-                        crate::types::store::StaticArgument::Value(value) => {
-                            env.bind_value(param_id, value).expect("expression specialization environment is source mutable")
-                        }
+                        crate::types::store::StaticArgument::Value(value) => env
+                            .bind_value(param_id, value)
+                            .expect("expression specialization environment is source mutable"),
                         crate::types::store::StaticArgument::DynamicType => {
                             env.bind_dynamic(param_id).expect("expression specialization environment is source mutable")
                         }
@@ -3236,9 +3229,9 @@ fn synthesize_associated_invoke_with_receiver(
                         crate::types::store::StaticArgument::RecordRow(row) => {
                             env.bind_row(param_id, row).expect("expression specialization environment is source mutable")
                         }
-                        crate::types::store::StaticArgument::Value(value) => {
-                            env.bind_value(param_id, value).expect("expression specialization environment is source mutable")
-                        }
+                        crate::types::store::StaticArgument::Value(value) => env
+                            .bind_value(param_id, value)
+                            .expect("expression specialization environment is source mutable"),
                         crate::types::store::StaticArgument::DynamicType => {
                             env.bind_dynamic(param_id).expect("expression specialization environment is source mutable")
                         }
@@ -4335,7 +4328,11 @@ fn data_component_receiver(ctx: &CheckingContext<'_>, receiver: TypeId) -> TypeI
         _ => None,
     });
     let data_bounds = bounds
-        .filter(|&upper| ctx.store.nominal_origin_declaration(upper).is_some_and(|declaration| ctx.data_info(declaration).is_some()))
+        .filter(|&upper| {
+            ctx.store
+                .nominal_origin_declaration(upper)
+                .is_some_and(|declaration| ctx.data_info(declaration).is_some())
+        })
         .collect::<Vec<_>>();
     match data_bounds.as_slice() {
         [bound] => *bound,
@@ -4582,7 +4579,6 @@ fn record_explicit_method_type_arguments(ctx: &mut CheckingContext<'_>, call: &M
     ctx.explicit_method_type_arguments.insert(call.range, resolved);
 }
 
-
 fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, expected: &ExpectedType) -> TypedExpression {
     let recv_typed = analyze_expression(ctx, &call.object, &ExpectedType::None);
     record_explicit_method_type_arguments(ctx, call);
@@ -4615,7 +4611,11 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
                     ModuleRouteResolution::Unavailable => {}
                     ModuleRouteResolution::AvailableAbsent => exact_method_route_absent = true,
                     ModuleRouteResolution::AvailablePresent(route) => {
-                        if let telos_modules::interface::LinkedModuleRouteTarget::Function { module: provider, selector: canonical_selector } = route.target {
+                        if let telos_modules::interface::LinkedModuleRouteTarget::Function {
+                            module: provider,
+                            selector: canonical_selector,
+                        } = route.target
+                        {
                             let callable = crate::identity::CallableId::new(
                                 crate::identity::module_behavior_declaration(provider.clone()),
                                 canonical_selector.clone(),
@@ -4663,13 +4663,13 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
         // If only Getter `#name` exists, emit diagnostic:
         let getter_sel = Selector::getter(&call.method).ok();
         let has_getter = if target_module == ctx.current_module {
-            getter_sel.as_ref().is_some_and(|g_sel| {
-                match ctx.resolve_internal_module_route(&target_module, g_sel) {
+            getter_sel
+                .as_ref()
+                .is_some_and(|g_sel| match ctx.resolve_internal_module_route(&target_module, g_sel) {
                     ModuleRouteResolution::Unavailable => false,
                     ModuleRouteResolution::AvailableAbsent => false,
                     ModuleRouteResolution::AvailablePresent(_) => true,
-                }
-            })
+                })
         } else if let Some(ref g_sel) = getter_sel {
             match ctx.resolve_module_route(&target_module, g_sel) {
                 ModuleRouteResolution::Unavailable => false,
@@ -4725,8 +4725,7 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
                 let arguments = application_arguments(&call.args);
                 return synthesize_family_value_call(ctx, receiver_ty, recv_typed.denotation.as_ref(), &premise, &arguments, expected, call.range);
             }
-            if let (Some(SemanticDenotation::TypeForm(class_form)), Some(class_object_type)) =
-                (recv_typed.denotation.as_ref(), recv_typed.knowledge.ty())
+            if let (Some(SemanticDenotation::TypeForm(class_form)), Some(class_object_type)) = (recv_typed.denotation.as_ref(), recv_typed.knowledge.ty())
                 && let Some((owner, _)) = ctx.store.applied_nominal_static_parts(*class_form)
                 && ctx.declaration_info(&owner).is_some()
                 && let Some(typed) = synthesize_primary_initializer_factory_call(
@@ -4859,14 +4858,7 @@ fn synthesize_applied_data_constructor_call(
 
     let arguments = application_arguments(&call.args);
     if let Some(class_object_type) = receiver.knowledge.ty()
-        && let Some(factory) = synthesize_data_type_factory_call(
-            ctx,
-            *owner_form,
-            class_object_type,
-            &arguments,
-            expected,
-            call.range,
-        )
+        && let Some(factory) = synthesize_data_type_factory_call(ctx, *owner_form, class_object_type, &arguments, expected, call.range)
     {
         return Some(factory);
     }
@@ -4924,9 +4916,9 @@ fn synthesize_data_type_factory_call(
             Some(apply_resolved_callable(ctx, &target, &premise, arguments, expected, range).into())
         }
         ResolvedDispatchResult::Missing { .. } => None,
-        ResolvedDispatchResult::Ambiguous(_) => Some(
-            analyze_unresolved_application(ctx, &premise, arguments, UnresolvedApplicationReason::DispatchAmbiguous(range)).into(),
-        ),
+        ResolvedDispatchResult::Ambiguous(_) => {
+            Some(analyze_unresolved_application(ctx, &premise, arguments, UnresolvedApplicationReason::DispatchAmbiguous(range)).into())
+        }
         ResolvedDispatchResult::TraitTerminal(terminal) => {
             Some(analyze_unresolved_application(ctx, &premise, arguments, UnresolvedApplicationReason::TraitTerminal(terminal)).into())
         }
@@ -4980,12 +4972,7 @@ fn synthesize_primary_initializer_factory_call(
     {
         target = target.with_fixed_generics(fixed_generics);
     }
-    target.signature.return_type = specialize_class_side_member_knowledge(
-        ctx,
-        Some(receiver_form),
-        owner,
-        target.signature.return_type.clone(),
-    );
+    target.signature.return_type = specialize_class_side_member_knowledge(ctx, Some(receiver_form), owner, target.signature.return_type.clone());
     let premise = CallPremise::established(TypeKnowledge::established(class_object_type, EvidenceOrigin::DeclarationSemantics));
     Some(apply_resolved_callable(ctx, &target, &premise, arguments, expected, range).into())
 }
@@ -4998,10 +4985,9 @@ fn primary_constructor_fixed_generics(
     let (_, arguments) = ctx.store.applied_nominal_static_parts(receiver_form)?;
     let mut fixed = Vec::new();
     for (index, argument) in arguments.iter().enumerate() {
-        let parameter = ctx.store.find_type_parameter_id(
-            &crate::types::parameter::TypeParameterOwner::Declaration(owner.clone()),
-            index as u32,
-        )?;
+        let parameter = ctx
+            .store
+            .find_type_parameter_id(&crate::types::parameter::TypeParameterOwner::Declaration(owner.clone()), index as u32)?;
         if let crate::types::store::StaticArgument::Term(ty) = argument {
             fixed.push((parameter, *ty));
         } else {
@@ -5569,12 +5555,7 @@ fn data_component_read_knowledge(component: &crate::data_semantics::DataComponen
     }
 }
 
-fn synthesize_implicit_self_getter(
-    ctx: &mut CheckingContext<'_>,
-    name: &str,
-    expected: &ExpectedType,
-    range: SourceRange,
-) -> Option<TypedExpression> {
+fn synthesize_implicit_self_getter(ctx: &mut CheckingContext<'_>, name: &str, expected: &ExpectedType, range: SourceRange) -> Option<TypedExpression> {
     let class_decl = implicit_receiver_declaration(ctx)?;
     let Some(receiver_ty) = implicit_receiver_type(ctx, &class_decl) else {
         return Some(TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause));
@@ -5669,12 +5650,12 @@ fn synthesize_implicit_self_getter(
             Some(apply_resolved_callable(ctx, &target, &premise, &[], expected, range).into())
         }
         ResolvedDispatchResult::Missing { .. } => None,
-        ResolvedDispatchResult::Ambiguous(_) => Some(
-            analyze_unresolved_application(ctx, &premise, &[], UnresolvedApplicationReason::DispatchAmbiguous(range)).into(),
-        ),
-        ResolvedDispatchResult::TraitTerminal(terminal) => Some(
-            analyze_unresolved_application(ctx, &premise, &[], UnresolvedApplicationReason::TraitTerminal(terminal)).into(),
-        ),
+        ResolvedDispatchResult::Ambiguous(_) => {
+            Some(analyze_unresolved_application(ctx, &premise, &[], UnresolvedApplicationReason::DispatchAmbiguous(range)).into())
+        }
+        ResolvedDispatchResult::TraitTerminal(terminal) => {
+            Some(analyze_unresolved_application(ctx, &premise, &[], UnresolvedApplicationReason::TraitTerminal(terminal)).into())
+        }
         ResolvedDispatchResult::Dynamic => Some(
             analyze_unresolved_application(
                 ctx,
@@ -5835,7 +5816,11 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
         // 3. Imported exact callable capability
         if let Some(binding) = ctx.resolve_imported_capability(&call.name, &selector) {
             ctx.record_import_phase(&binding.id, telos_modules::graph::DependencyPhase::Runtime);
-            if let telos_modules::linker::SymbolicImportTarget::Function { provider, selector: canonical_selector } = binding.target {
+            if let telos_modules::linker::SymbolicImportTarget::Function {
+                provider,
+                selector: canonical_selector,
+            } = binding.target
+            {
                 let callable = crate::identity::CallableId::new(
                     crate::identity::module_behavior_declaration(provider.clone()),
                     canonical_selector.clone(),
@@ -5909,14 +5894,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
         if let Some(data_info) = ctx.data_info(&decl).cloned() {
             let arguments = application_arguments(&call.args);
             if let Some(class_object_type) = ctx.declaration_info(&decl).and_then(|info| info.class_object_type)
-                && let Some(factory) = synthesize_data_type_factory_call(
-                    ctx,
-                    data_info.root_form,
-                    class_object_type,
-                    &arguments,
-                    expected,
-                    call.range,
-                )
+                && let Some(factory) = synthesize_data_type_factory_call(ctx, data_info.root_form, class_object_type, &arguments, expected, call.range)
             {
                 return factory;
             }
@@ -6069,15 +6047,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
         }
         if let Some((class_object_type, class_form)) = ctx.declaration_info(&decl).and_then(|info| info.class_object_type.map(|ty| (ty, info.form))) {
             let arguments = application_arguments(&call.args);
-            if let Some(typed) = synthesize_primary_initializer_factory_call(
-                ctx,
-                &decl,
-                class_form,
-                class_object_type,
-                &arguments,
-                expected,
-                call.range,
-            ) {
+            if let Some(typed) = synthesize_primary_initializer_factory_call(ctx, &decl, class_form, class_object_type, &arguments, expected, call.range) {
                 return typed;
             }
             // Class application is ordinary invocation of the class object's
@@ -6140,9 +6110,8 @@ pub(crate) fn apply_binary_operation_from_typed(
     let spec = crate::bilateral::binary_operator_spec(&op);
     // The plan's validity is every semantic dependency read while selecting the
     // operation and deriving its orientation facts (P3 D4).
-    let ((mut typed, plan), dependencies) = ctx.capture_semantic_dependencies(|ctx| {
-        plan_binary_site(ctx, left_expr, left_typed, &op, &spec, right_expr, right_typed, expected, range)
-    });
+    let ((mut typed, plan), dependencies) =
+        ctx.capture_semantic_dependencies(|ctx| plan_binary_site(ctx, left_expr, left_typed, &op, &spec, right_expr, right_typed, expected, range));
     if let Some(mut plan) = plan {
         plan.validity = crate::bilateral::PlanValidity::from_dependencies(dependencies);
         typed.bilateral_dispatch = Some(plan);
@@ -6428,9 +6397,7 @@ fn select_binary_operation(
     // The reflected orientation stays executable after a direct miss or
     // decline; a conditional reflected member keeps its own call edge.
     let reflected_alternate = match reflected_result.as_ref() {
-        Some(ResolvedDispatchResult::Found(reflected)) if binary_target_may_accept(ctx, &left_typed.knowledge, &reflected.signature) => {
-            Some(reflected.clone())
-        }
+        Some(ResolvedDispatchResult::Found(reflected)) if binary_target_may_accept(ctx, &left_typed.knowledge, &reflected.signature) => Some(reflected.clone()),
         _ => None,
     };
     let typed = match direct {
@@ -7008,9 +6975,11 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
             match route {
                 ModuleRouteResolution::Unavailable => {}
                 ModuleRouteResolution::AvailableAbsent => exact_route_absent = true,
-                ModuleRouteResolution::AvailablePresent(route) => {
-                match route.target {
-                    telos_modules::interface::LinkedModuleRouteTarget::Function { module: provider, selector: canonical_selector } => {
+                ModuleRouteResolution::AvailablePresent(route) => match route.target {
+                    telos_modules::interface::LinkedModuleRouteTarget::Function {
+                        module: provider,
+                        selector: canonical_selector,
+                    } => {
                         let callable = crate::identity::CallableId::new(
                             crate::identity::module_behavior_declaration(provider.clone()),
                             canonical_selector.clone(),
@@ -7055,8 +7024,7 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
                         return TypedExpression::established(module_type, EvidenceOrigin::DeclarationSemantics, get.range)
                             .with_denotation(SemanticDenotation::ModuleDescriptor(child_id));
                     }
-                }
-                }
+                },
             }
         }
         if exact_route_absent {
@@ -7295,8 +7263,7 @@ fn synthesize_set_property(ctx: &mut CheckingContext<'_>, set: &SetPropertyExpr)
                         set.range,
                     ));
                 }
-                ModuleRouteResolution::AvailablePresent(route) => {
-                match route.target {
+                ModuleRouteResolution::AvailablePresent(route) => match route.target {
                     telos_modules::interface::LinkedModuleRouteTarget::Function {
                         module: provider,
                         selector: canonical_selector,
@@ -7355,8 +7322,7 @@ fn synthesize_set_property(ctx: &mut CheckingContext<'_>, set: &SetPropertyExpr)
                         return result;
                     }
                     _ => {}
-                }
-                }
+                },
             }
             let val_typed = analyze_expression(ctx, &set.value, &ExpectedType::None);
             let mut typed = TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
@@ -7653,7 +7619,11 @@ fn synthesize_static_tuple_type_index(
         _ => false,
     };
     let [telos_ast::ast::PackItem::Positional { expr, .. }] = arguments else {
-        return Some(static_type_index_error(ctx, range, "tuple type indexing requires exactly one positional static integer"));
+        return Some(static_type_index_error(
+            ctx,
+            range,
+            "tuple type indexing requires exactly one positional static integer",
+        ));
     };
     let Some(index) = exact_static_type_index_form(ctx, expr) else {
         return Some(static_type_index_error(ctx, range, "tuple type index must be a static integer"));
@@ -7667,13 +7637,15 @@ fn synthesize_static_tuple_type_index(
         return Some(static_type_index_error(ctx, range, "Tuple::At has no checked compiler member declaration"));
     };
     if product.signature.intrinsic != Some(crate::types::type_member::IntrinsicTypeOperation::TupleAt) {
-        return Some(static_type_index_error(ctx, range, "Tuple subscript does not resolve to the canonical Tuple::At operation"));
+        return Some(static_type_index_error(
+            ctx,
+            range,
+            "Tuple subscript does not resolve to the canonical Tuple::At operation",
+        ));
     }
-    if let Err(error) = crate::types::type_member::validate_type_member_arguments(
-        ctx.store,
-        &product.signature,
-        &[crate::types::type_member::TypeMemberArgument::Type(index)],
-    ) {
+    if let Err(error) =
+        crate::types::type_member::validate_type_member_arguments(ctx.store, &product.signature, &[crate::types::type_member::TypeMemberArgument::Type(index)])
+    {
         return Some(static_type_index_error(ctx, range, &format!("invalid Tuple::At argument: {error:?}")));
     }
     let result_kind = match product.signature.result_domain {
@@ -7711,16 +7683,13 @@ fn synthesize_static_tuple_type_index(
         crate::types::projection::normalize_type(store, projection, &mut context)
     });
     match normalization {
-        crate::types::projection::ProjectionNormalizationResult::Normalized(form)
-        | crate::types::projection::ProjectionNormalizationResult::Symbolic(form) => {
+        crate::types::projection::ProjectionNormalizationResult::Normalized(form) | crate::types::projection::ProjectionNormalizationResult::Symbolic(form) => {
             let Some(descriptor) = type_form_descriptor_type(ctx, form) else {
                 return Some(static_type_index_error(ctx, range, "Tuple::At result has no Type descriptor"));
             };
             Some(TypedExpression::established(descriptor, EvidenceOrigin::DeclarationSemantics, range).with_denotation(SemanticDenotation::TypeForm(form)))
         }
-        crate::types::projection::ProjectionNormalizationResult::InternalFailure(message) => {
-            Some(static_type_index_error(ctx, range, message.as_ref()))
-        }
+        crate::types::projection::ProjectionNormalizationResult::InternalFailure(message) => Some(static_type_index_error(ctx, range, message.as_ref())),
         crate::types::projection::ProjectionNormalizationResult::Cancelled => {
             let mut typed = TypedExpression::unknown(UnknownReason::UncheckedExpression);
             typed.status = AnalysisStatus::Cancelled;
@@ -7731,7 +7700,11 @@ fn synthesize_static_tuple_type_index(
             typed.status = AnalysisStatus::BudgetExceeded(report);
             Some(typed)
         }
-        _ if closed_tuple => Some(static_type_index_error(ctx, range, "static tuple type index is outside the tuple's valid indices")),
+        _ if closed_tuple => Some(static_type_index_error(
+            ctx,
+            range,
+            "static tuple type index is outside the tuple's valid indices",
+        )),
         _ => Some(TypedExpression::unknown(UnknownReason::NoTypeEvidence)),
     }
 }
@@ -7746,7 +7719,11 @@ fn exact_static_type_index_form(ctx: &mut CheckingContext<'_>, expression: &Expr
         Expr::Unary(unary) if matches!(unary.op, telos_ast::ast::UnaryOp::Minus | telos_ast::ast::UnaryOp::Plus) => {
             let value = exact_static_type_index_form(ctx, &unary.expr)?;
             let integer = ctx.store.exact_int_value(value)?.to_bigint();
-            let integer = if matches!(unary.op, telos_ast::ast::UnaryOp::Minus) { -integer } else { integer };
+            let integer = if matches!(unary.op, telos_ast::ast::UnaryOp::Minus) {
+                -integer
+            } else {
+                integer
+            };
             Some(ctx.store.exact_int(crate::scalar::StaticInt::new(integer)))
         }
         _ => {
@@ -7762,11 +7739,7 @@ fn exact_static_type_index_form(ctx: &mut CheckingContext<'_>, expression: &Expr
     (ctx.store.exact_int_value(exact).is_some() || ctx.store.kind_of(exact) == const_int_kind).then_some(exact)
 }
 
-fn static_type_index_error(
-    ctx: &mut CheckingContext<'_>,
-    range: telos_common::range::SourceRange,
-    message: &str,
-) -> TypedExpression {
+fn static_type_index_error(ctx: &mut CheckingContext<'_>, range: telos_common::range::SourceRange, message: &str) -> TypedExpression {
     let cause = ctx
         .emit_diagnostic(SemanticDiagnostic::error_in(
             ctx.current_module.clone(),

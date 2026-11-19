@@ -56,7 +56,9 @@ class Probe {
     );
     let diagnostics = analysis.snapshot.diagnostics_for(&module).unwrap_or(&[]);
     assert!(
-        diagnostics.iter().all(|diagnostic| diagnostic.severity != telos_semantic::diagnostic::DiagnosticSeverity::Error),
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.severity != telos_semantic::diagnostic::DiagnosticSeverity::Error),
         "{diagnostics:#?}"
     );
 }
@@ -200,10 +202,7 @@ fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, t
         display_path: path,
     };
     let source: std::sync::Arc<str> = std::sync::Arc::from(source);
-    let publication = telos_semantic::session::SemanticWorkspaceSession::from_image(
-        telos_semantic::identity::WorkspaceId::from_raw(1),
-        image.clone(),
-    )
+    let publication = telos_semantic::session::SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId::from_raw(1), image.clone())
         .apply_module_mutations([telos_modules::WorkspaceSourceBatchMutation::SetOverlay {
             source: location.clone(),
             text: std::sync::Arc::clone(&source),
@@ -216,7 +215,12 @@ fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, t
         .module_for_source(&location.source_id)
         .expect("user module identity")
         .clone();
-    (telos_semantic::SemanticAnalysis { snapshot: publication.snapshot }, module)
+    (
+        telos_semantic::SemanticAnalysis {
+            snapshot: publication.snapshot,
+        },
+        module,
+    )
 }
 
 #[test]

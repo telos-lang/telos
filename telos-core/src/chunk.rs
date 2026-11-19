@@ -4,19 +4,19 @@ use crate::heap::ClassId;
 use crate::interner::Symbol;
 use crate::modules::semantic_lowering::{
     AnonymousProductConstructionLoweringSpec, DataConstructionLoweringSpec, DataDeclarationLoweringSpec, EnumLoweringSpec, ExecutableFamilyCandidateSet,
-    ExecutableFamilyDescriptor, ExecutableInvocationTarget, ExistentialPackSpec, ExistentialRequirementInvocationSpec,
-    InterceptionHandlerInvocationSpec, InterceptionHandlerKind, TraitInvocationSpec, TraitRequirementInvocationSpec, VariantConstructionLoweringSpec,
+    ExecutableFamilyDescriptor, ExecutableInvocationTarget, ExistentialPackSpec, ExistentialRequirementInvocationSpec, InterceptionHandlerInvocationSpec,
+    InterceptionHandlerKind, TraitInvocationSpec, TraitRequirementInvocationSpec, VariantConstructionLoweringSpec,
 };
 use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe};
 use crate::value::Value;
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_semantic::identity::{DataConstructorId, VariantId};
 use telos_semantic::identity::{DeclarationId, DispatchSide};
 use telos_semantic::types::family::FamilyOperationShape;
 use telos_type_meta::StableTypeParameterRef;
-use std::cell::Cell;
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
 /// Static-versus-checked boundary classification for an executable send site.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -307,9 +307,7 @@ impl ExecutableInterceptionHandlerSpec {
     pub(crate) fn from_semantic(spec: &InterceptionHandlerInvocationSpec) -> Self {
         Self {
             kind: spec.kind,
-            handler_invocation: ExecutableTraitInvocationSpec::from_semantic(
-                &spec.handler_invocation,
-            ),
+            handler_invocation: ExecutableTraitInvocationSpec::from_semantic(&spec.handler_invocation),
             site_parameter: spec.ground_bindings.site_parameter.clone(),
             arm_parameter: spec.ground_bindings.arm_parameter.clone(),
         }
@@ -375,10 +373,7 @@ impl ExecutableSemanticPool {
         if let Some(&index) = self.variant_target_index.get(variant) {
             return Ok(index);
         }
-        let index = u16::try_from(self.variant_targets.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
-            kind: "VariantTarget",
-            span,
-        })?;
+        let index = u16::try_from(self.variant_targets.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow { kind: "VariantTarget", span })?;
         self.variant_targets.push(variant.clone());
         self.variant_target_index.insert(variant.clone(), index);
         Ok(index)
@@ -549,26 +544,16 @@ impl ExecutableSemanticPool {
         &self.runtime_trait_invocations[index as usize]
     }
 
-    pub fn add_interception_handler(
-        &mut self,
-        spec: InterceptionHandlerInvocationSpec,
-        span: SourceRange,
-    ) -> Result<u16, CompilerError> {
-        let index = u16::try_from(self.interception_handlers.len()).map_err(|_| {
-            CompilerError::ExecutableSemanticPoolOverflow {
-                kind: "InterceptionHandler",
-                span,
-            }
+    pub fn add_interception_handler(&mut self, spec: InterceptionHandlerInvocationSpec, span: SourceRange) -> Result<u16, CompilerError> {
+        let index = u16::try_from(self.interception_handlers.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
+            kind: "InterceptionHandler",
+            span,
         })?;
-        self.interception_handlers
-            .push(ExecutableInterceptionHandlerSpec::from_semantic(&spec));
+        self.interception_handlers.push(ExecutableInterceptionHandlerSpec::from_semantic(&spec));
         Ok(index)
     }
 
-    pub fn interception_handler(
-        &self,
-        index: u16,
-    ) -> &ExecutableInterceptionHandlerSpec {
+    pub fn interception_handler(&self, index: u16) -> &ExecutableInterceptionHandlerSpec {
         &self.interception_handlers[index as usize]
     }
 
@@ -599,10 +584,7 @@ impl ExecutableSemanticPool {
     }
 
     pub fn add_existential_pack(&mut self, spec: ExistentialPackSpec, span: SourceRange) -> Result<u16, CompilerError> {
-        let index = u16::try_from(self.existential_packs.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
-            kind: "ExistentialPack",
-            span,
-        })?;
+        let index = u16::try_from(self.existential_packs.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow { kind: "ExistentialPack", span })?;
         self.existential_packs.push(spec);
         Ok(index)
     }
@@ -625,10 +607,7 @@ impl ExecutableSemanticPool {
     }
 
     pub fn add_exact_value_type(&mut self, recipe: RuntimeTypeRecipe, span: SourceRange) -> Result<u16, CompilerError> {
-        let index = u16::try_from(self.exact_value_types.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
-            kind: "ExactValueType",
-            span,
-        })?;
+        let index = u16::try_from(self.exact_value_types.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow { kind: "ExactValueType", span })?;
         self.exact_value_types.push(recipe);
         Ok(index)
     }
@@ -1196,7 +1175,10 @@ mod tests {
             entry(TypeNode::Any),
             entry(TypeNode::Never),
             entry(TypeNode::Unit),
-            entry(TypeNode::Applied { origin: TypeNodeId(0), arguments: arguments.into_boxed_slice() }),
+            entry(TypeNode::Applied {
+                origin: TypeNodeId(0),
+                arguments: arguments.into_boxed_slice(),
+            }),
         ]
     }
 
@@ -1224,7 +1206,10 @@ mod tests {
         let owner = telos_semantic::caller_contract::message_declaration();
         let root = RuntimeTypeRef::Base { pool, node: TypeNodeId(4) };
         for (message, expect) in [
-            (RuntimeTypeRecipe::Closed(root), RuntimeTypeRecipe::Closed as fn(RuntimeTypeRef) -> RuntimeTypeRecipe),
+            (
+                RuntimeTypeRecipe::Closed(root),
+                RuntimeTypeRecipe::Closed as fn(RuntimeTypeRef) -> RuntimeTypeRecipe,
+            ),
             (RuntimeTypeRecipe::Template(root), RuntimeTypeRecipe::Template),
         ] {
             let spec = CheckedCallSiteSpec::split(message_construction(owner.clone(), message), &types, pool, TypeNodeId(4)).expect("split Message");
@@ -1272,9 +1257,7 @@ mod tests {
         let contract = Arc::new(DataConstructionLoweringSpec {
             constructor: DataConstructorId::new(owner),
             exact_type: None,
-            type_recipe: crate::typing::RuntimeTypeRecipe::Closed(crate::typing::RuntimeTypeRef::Overlay(
-                crate::typing::RuntimeOverlayTypeId(0),
-            )),
+            type_recipe: crate::typing::RuntimeTypeRecipe::Closed(crate::typing::RuntimeTypeRef::Overlay(crate::typing::RuntimeOverlayTypeId(0))),
             layout: crate::product::ProductLayoutSpec::new(Vec::new()),
             argument_to_component: Box::new([]),
             component_to_logical: Box::new([]),
