@@ -108,3 +108,51 @@ A fifth non-Rust paper-side pass closed several transformed-surface formation an
 - Updated the model README to document the post-ratification extension layer.
 
 No Cargo command, full Python model suite, Coq gate, benchmark, or GitHub Actions workflow was run in this pass. New Python controls remain **AUTHORED_NOT_RUN**; `TypedInterceptionGenericFamilies.v` remains **AUTHORED_NOT_RUN / UNCHECKED** until the pinned Coq gate and assumption audit run.
+
+
+## Executed standalone Python extension-model pass (2026-11-19)
+
+The paper-side extension work now has an actually executed bounded Python model run, not merely authored controls.
+
+- Added `interception_lower_arguments.py` plus focused tests for complete typed pack traversal. The model preserves slot order, labels, positional/labeled/complete rest lanes, the assigned setter-RHS lane, and source slot typing. It deliberately does **not** require user `lower<T>(FA<T>) -> T` to be a value-level inverse.
+- Added `interception_evidence_roles.py` plus focused tests separating proven Site, checked Site, declared Arm, selected/intercepted Arm, mapped declared provenance and mapped selected provenance. A deliberate collapsed-evidence mutant is rejected by the role-coherence predicate.
+- Added `interception_artifact_recipe.py` plus focused round-trip controls for portable proxy semantic recipes: promised surface, semantic target type, handler requirement identity, FA/FR maps, mapped provenance, symbolic-rest/exact-selector/fixed-G topology. Process-local overlay/object/world/frame/continuation identities are rejected.
+- Updated the fast paper-only check to include LowerArguments, evidence-role and artifact-recipe suites.
+- Extended ratified mutation controls through TI-M111 and linked the checked Python kills for TI-M93, TI-M95, TI-M108, TI-M102, TI-M110 and TI-M111.
+- Recorded the run under `probes/evidence/runs/2026-11-19-p3-extension-model/`.
+
+### Actual Python execution
+
+The sandbox could not clone GitHub because direct DNS resolution of `github.com` was unavailable. To avoid pretending the tests ran, the ten standalone source/test files were reconstructed from the GitHub connector's exact `next` contents. For every file the local Git blob SHA-1 was recomputed and matched against the GitHub blob SHA before execution.
+
+Authoritative combined run source revision:
+
+```text
+5a92a86a00a9b817183185adb49b934b604568df
+```
+
+Environment:
+
+```text
+Python 3.13.5
+stdlib unittest
+sequential
+```
+
+Observed result:
+
+```text
+.....................................
+----------------------------------------------------------------------
+Ran 37 tests in 0.053s
+
+OK
+
+failures=0
+errors=0
+skipped=0
+```
+
+This promotes only those five standalone Python model families to **CHECKED_MODEL**. It does not promote dispatch-dependent controls that were not executed in this sandbox, the authored Coq extension files, artifact portability in the production compiler/loader, or any production compiler/VM claim.
+
+No Cargo command, full repository Python suite, Coq gate, benchmark, or GitHub Actions workflow was executed in this pass.
