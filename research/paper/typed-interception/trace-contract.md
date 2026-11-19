@@ -1,251 +1,204 @@
 # Production trace correspondence contract
 
-> **Pre-ratification document** (written before the dispatch suite ratified 2026-11-16). Its Rekey and final-bypass material is superseded: transforming proxies select in the admitted exposed route set and project the source arm from `MappedArmOf` provenance (XFORM-NO-REKEY), and final routes are mediated (FINAL-INHERITANCE-ONLY). Current statements: [paper.md](paper.md); evidence: `../probes/evidence/claim-ledger.md`. Source-audit findings about structures the ratified design keeps (Site/Arm construction, Proceed re-selection, continuation tokens, authority) remain informative but predate commit `70371773a`.
+Status: current schema-3 contract for the dispatch suite ratified 2026-11-16.
 
+Runtime traces are observational correspondence evidence. They do not become proof premises merely because the VM emits them. The oracle therefore consumes an independently authored manifest plus a production trace and checks the relation between them.
 
-## 1. Purpose
+## 1. Schema
 
-Runtime traces are observational evidence. They do not become proof premises merely because the VM emits them.
+Typed-interception manifests and traces use **schema version 3**.
 
-The P3 oracle therefore consumes two inputs:
+Schema 3 removes the pre-ratification fields and events:
 
-1. an **independently reviewed manifest** describing the expected Site, selected source Arm, caller-result contract, mapped Arm when relevant, finality, and expected Proceed cardinality;
-2. a **runtime trace** describing what the instrumented implementation actually did.
+- no `arm` / `entry_target_arm` split;
+- no `handler_mode` or `handler_result_bound`;
+- no `rekey_arm`;
+- no `rekey` event;
+- no final-route bypass event.
 
-The oracle compares the two.
+The semantic identities are instead:
 
-## 2. Schema version
+- `site`: caller Site on the exposed surface;
+- `site_mode`: `proven` or `checked`;
+- `exposed_arm`: the selected arm seen by the handler;
+- `source_arm`: the retained source arm used by Proceed;
+- optional `transform`: the uniform FA/FR correspondence between source and exposed arms.
 
-The typed-interception manifest and trace use schema version 2.
+For plain interception, `exposed_arm == source_arm`. For transforming interception, the source arm is retained `MappedArmOf` provenance; it is not rediscovered by reverse structural search.
 
-The v2 schema separates:
+## 2. Manifest call record
 
-- source Site/Arm;
-- semantic caller result bounds;
-- concrete caller Result type and representation claim;
-- handler result bound;
-- mapped Rekey Arm;
-- Proceed target selections;
-- target returns.
-
-This separation is required to avoid encoding the unsafe assumption that a mapped handler returns `F(Site.Result)`.
-
-## 3. Manifest fields
-
-Each invocation record contains:
+Each invocation contains:
 
 | Field | Meaning |
 |---|---|
-| `site` | independently expected caller Site on the source surface |
-| `arm` | independently expected selected source Arm |
-| `entry_target_arm` | independently expected ordinary target selection used to classify finality at stub entry |
+| `site` | independently expected caller Site |
+| `site_mode` | `proven` or `checked` |
+| `exposed_arm` | independently expected selected exposed Arm |
+| `source_arm` | independently expected retained source Arm |
+| `transform` | null for plain interception; otherwise FA/FR finite maps |
 | `exact_call` | receiver, exact selector, fixed `G`, exact argument types |
-| `parent_invocation_id` | outer invocation for stack correspondence; null for a root |
-| `parent_proceed_id` | exact parent `Proceed` whose dynamic target is this child invocation; required for nested calls |
-| `target_final` | whether interception must be bypassed |
+| `parent_invocation_id` | enclosing invocation, null for roots |
+| `parent_proceed_id` | logical parent Proceed edge for nested invocations |
+| `target_final` | reflection metadata only; it does not alter mediation |
 | `expected_proceed_count` | expected number of Proceed target selections |
-| `handler_mode` | `ordinary` or `mapped` |
-| `handler_result_bound` | precise bound under which the handler returns |
-| `caller_result_bounds` | semantic armwise accepted result alternatives/bounds at the caller boundary |
-| `caller_result_type` | concrete static Result type exposed by the implementation |
-| `caller_representation_claim` | `safe` or `exact`; exact requires a declared finite `type_universe` |
-| `rekey_arm` | expected mapped Arm for mapped interception; null otherwise |
+| `caller_result_bounds` | independently authored semantic caller bounds |
+| `caller_representation_claim` | `safe` or `exact` |
 
-For an ordinary handler:
+All of Site, ExposedArm, SourceArm and exact call must carry the same exact selector and fixed generic descriptor.
+
+For a transformed call:
 
 ```text
-handler_result_bound = Arm.Result
+ExposedArm.Arguments = MapPack(SourceArm.Arguments, FA)
+ExposedArm.Result    = FR(SourceArm.Result)
 ```
 
-For a mapped handler:
+At a proven Site:
 
 ```text
-handler_result_bound = RekeyArm.Result
-RekeyArm.selector = Arm.selector
-RekeyArm.G = Arm.G
-RekeyArm.arguments = Arm.arguments
+ExposedArm.Result <: Site.Result
 ```
 
-The mapped handler bound must refine at least one semantic caller result bound. Independently, every semantic caller bound must refine `caller_result_type`. This is the preservation-safe representation gate.
+At a checked Site, that fact is deliberately not required or fabricated.
 
-If `caller_representation_claim = exact`, the manifest must provide a nonempty finite `type_universe`, and the oracle checks every declared type `T`:
+The standalone manifest validator is:
+
+```bash
+python3 research/paper/probes/evidence/validate_typed_interception_manifest.py MANIFEST.json
+```
+
+It checks manifest self-consistency only; it is not production evidence.
+
+## 3. Lifecycle
+
+Every mediated invocation has the ordered shape:
 
 ```text
-T <: caller_result_type
+interception_enter
+(proceed_select target_return)*
+handler_return
+deliver | boundary_reject
+```
+
+### `interception_enter`
+
+Records the runtime Site, selected exposed Arm, retained source Arm, exact call, and for a nested invocation the actual parent continuation token.
+
+The trace values must exactly match the independent manifest.
+
+### `proceed_select`
+
+Records:
+
+- logical `proceed_id`;
+- runtime `continuation_token`;
+- replacement/current exact arguments;
+- freshly selected target Arm.
+
+The arguments must remain inside `SourceArm.Arguments`. The selected target Arm may be more specific than SourceArm but its result must refine `SourceArm.Result`. Selector and fixed `G` remain unchanged.
+
+### `target_return`
+
+Records the matching logical `proceed_id`, the same runtime continuation token, and the dynamic target result type. The result must fit the freshly selected target Arm.
+
+### `handler_return`
+
+The dynamic result must fit `ExposedArm.Result`. This is the handler authority boundary.
+
+### `deliver`
+
+For a proven Site the delivery is unchecked. For a checked Site the trace must record the outer Site-result boundary check and the delivered value must inhabit `Site.Result`.
+
+### `boundary_reject`
+
+Only a checked Site may reject. The rejected value must still inhabit `ExposedArm.Result` but must not inhabit `Site.Result`.
+
+## 4. Transformed selection and provenance
+
+The trace contract does not accept a source-preselection event.
+
+A transforming implementation must:
+
+1. select `ExposedArm` in the admitted transformed surface;
+2. obtain `SourceArm` from retained compiler derivation provenance;
+3. use SourceArm only for lowering/Proceed.
+
+The schema explicitly forbids `rekey` and `source_preselect` events.
+
+A nonidentity-FA control is required because result-only transforms cannot distinguish exposed-first selection from an implementation that accidentally preselects the source arm.
+
+## 5. Stack correspondence
+
+For each nested invocation:
+
+```text
+Site_child = SourceArm_parent
+```
+
+and the child must be associated with exactly one logical parent Proceed.
+
+The runtime continuation token emitted at the parent `proceed_select` must equal:
+
+- the child's `parent_continuation_token`;
+- the matching parent's `target_return.continuation_token`.
+
+The child lifecycle must occur inside the parent Proceed suspension window, and the child's caller-visible completion result must equal the result used to resume the parent handler.
+
+For transformed stacks this is intentionally staged: the child completion first refines the parent's retained source Arm. Only after that resume may the parent produce its own exposed result.
+
+## 6. Finality
+
+Finality has **no mediation semantics**.
+
+`target_final` is accepted only as metadata. Marking a target final must not change the required lifecycle. A `final_bypass` event is a schema violation.
+
+## 7. Forbidden typed-path events
+
+The schema-3 oracle rejects explicit events indicating:
+
+- `untyped_message_dispatch`;
+- `dynamic_result_cast`;
+- `forged_invocation`;
+- `final_bypass`;
+- `rekey`;
+- `source_preselect`.
+
+This is negative observational evidence, not a proof that no hidden path exists. Static source audits and production construction correspondence remain separate obligations.
+
+## 8. Caller-result representation
+
+`caller_result_bounds` describe the semantic accepted result family. A concrete Site result is preservation-safe when it contains those bounds.
+
+If `caller_representation_claim = exact`, the manifest must declare a finite `type_universe`, and the oracle checks the finite equivalence:
+
+```text
+T <: Site.Result
 iff
 exists bound in caller_result_bounds: T <: bound
 ```
 
-Exactness is a precision claim. A `safe` caller Result may be broader.
+Exactness is a precision claim, not a prerequisite for handler preservation.
 
-## 4. Lifecycle events
+## 9. Evidence promotion
 
-### interception_enter
+An oracle PASS is not sufficient to promote a production claim. Promotion also requires the run record to identify:
 
-Records:
-
-- Site;
-- source Arm;
-- entry target Arm;
-- exact call.
-
-It must be the first lifecycle event for an intercepted invocation.
-
-### rekey
-
-Required exactly once for a non-final mapped handler.
-
-Records:
-
-- source arm identity;
-- mapped target Arm.
-
-The target must equal the independent manifest's `rekey_arm`.
-
-### proceed_select
-
-Records:
-
-- unique logical `proceed_id`;
-- runtime `continuation_token` with `fiber_seq`, handler `frame_index`, handler-frame `generation`, and per-activation Proceed `ordinal`;
-- actual target-selected Arm.
-
-The target Arm must preserve selector/G and refine the retained source Arm's argument/result contract.
-
-The logical `proceed_id` is the manifest-facing expected edge identity. The runtime continuation token is independently emitted execution identity. One handler activation may execute several Proceeds, so `FrameToken` alone is not sufficient; the ordinal (or an equivalent globally unique Proceed sequence) disambiguates them.
-
-### target_return
-
-For a Proceed return to the handler, records:
-
-- matching `proceed_id`;
-- the same runtime `continuation_token` emitted at `proceed_select`;
-- `return_to = "handler"`;
-- dynamic result type.
-
-Every Proceed must have exactly one corresponding target return in the promoted schema. A mismatched continuation token is a correspondence failure even when the logical `proceed_id` matches.
-
-### handler_return
-
-Must be the final lifecycle event for an intercepted call.
-
-The dynamic result type must refine:
-
-1. `handler_result_bound`;
-2. at least one `caller_result_bounds` entry.
-
-### final_bypass
-
-Must be the first lifecycle event for a target-final invocation and records the same Site/source Arm/entry target Arm/exact call tuple as the manifest. A final invocation must not also contain handler entry, handler return, or Proceed selection.
-
-The final path must contain exactly one `target_return` with `return_to = "caller"`. Its dynamic result type must refine both the entry target Arm result and the caller-result contract.
-
-## 5. Stack correspondence
-
-For every nested result-only stack link:
-
-```text
-Site_inner = Arm_outer
-inner.caller_result_bounds[*] <: Arm_outer.Result
-```
-
-The first equality preserves source call-key identity. The second is the transformed-stack boundary: the child is the dynamic target of the parent's `Proceed`, so its caller-visible semantic result contract must fit the parent's retained **source Arm**, not merely the parent's mapped HandlerBound.
-
-Each nested invocation declares the independent logical relation:
-
-```text
-parent_invocation_id
-parent_proceed_id
-```
-
-At runtime, the parent's named `proceed_select` also emits a generation-stamped continuation token:
-
-```text
-(fiber_seq, frame_index, generation, ordinal)
-```
-
-The child entry (`interception_enter` or `final_bypass`) must carry that token as `parent_continuation_token`, and the matching parent `target_return(return_to = "handler")` must repeat it.
-
-The oracle therefore requires:
-
-```text
-parent Proceed continuation token
-    = child parent continuation token
-    = parent resume continuation token
-```
-
-in addition to the lifecycle ordering:
-
-```text
-parent proceed_select
-    <
-child lifecycle
-    <= child caller-visible completion
-    <
-parent target_return(return_to = "handler")
-```
-
-and the dynamic-result equality:
-
-```text
-child caller-visible completion result type
-    = parent resume result type
-```
-
-For an intercepted child, caller-visible completion is its `handler_return`. For a final-bypass child it is the direct `target_return(return_to = "caller")`.
-
-This is intentionally staged. A mapped parent's later `handler_return` is independently checked against its own `Rekey<Arm>.Result`; the child completion is not automatically a mapped parent result.
-
-The runtime continuation token is not supplied by the independent manifest because frame generations are execution-specific. The manifest says **which logical Proceed should parent the child**; the runtime token shows **which actual VM suspension edge did parent it**.
-
-## 6. Explicit forbidden typed-path events
-
-The v2 oracle rejects explicit events indicating:
-
-- `untyped_message_dispatch`;
-- `dynamic_result_cast`;
-- `forged_invocation`.
-
-This is a negative observation check, not a proof that no hidden erasure path exists. The compiler/runtime construction audit remains necessary.
-
-## 7. Entry target finality and mapped routes
-
-Finality is classified on `entry_target_arm`, not on the retained source Arm. The entry target may be strictly more specific than the source/proxy-selected Arm.
-
-If a mapped invocation is target-final, the direct target result must still inhabit the transformed caller-result contract. In the current result-only model this generally forces the relevant final path to preserve result identity; a nonidentity mapped handler contract cannot justify transforming a handler that is never entered.
-
-This is intentionally strict. A future semantics could define a different notion of final-route equivalence, but the current paper must not silently transform a route it simultaneously claims is non-interceptable/final.
-
-## 8. Evidence promotion rule
-
-A trace record is not promoted merely because the oracle exits successfully.
-
-Promotion additionally requires:
-
-- exact repository revision;
-- exact instrumented binary/toolchain revision;
-- clean/dirty state;
-- command;
-- manifest reviewer/source;
+- exact repository revision and dirty-state identity;
+- toolchain/instrumented binary identity;
+- exact acquisition command;
+- independently reviewed manifest source;
 - raw trace artifact;
 - oracle revision;
-- paper claim/probe IDs;
-- explicit conclusion.
+- claim/probe IDs;
+- explicit exclusions.
 
-The generic P3 run-record template captures these fields.
+Conjunctive parent claims TI-P1, TI-P2, TI-P5C and TI-P8 additionally follow the child-level promotion rules in `probes/evidence/typed-interception-subclaim-ledger.md`.
 
+## 10. Canonical tooling
 
-## 9. Nested unwind evidence status
-
-The v2 oracle source now checks:
-
-- structural Site/Arm parentage;
-- logical `parent_proceed_id` identity and uniqueness;
-- runtime continuation-token equality across parent Proceed, child entry, and parent resume;
-- child lifecycle nesting within the Proceed target-drive window;
-- child-completion/parent-resume dynamic result equality;
-- transformed child caller-result containment within the parent retained source Arm.
-
-The production VM already has generation-stamped `FrameToken` and synchronous target-drive windows, but it does not yet mint a unique per-Proceed token or propagate such a token into nested interception capture. Synthetic controls are authored but unrun.
-
-Production promotion of TI-P6/TI-P6T therefore still requires instrumentation built from the real VM activation/Proceed path, with structured cleanup on normal and abnormal exits. An oracle over fabricated trace fields is not VM correspondence by itself.
+- schema-3 oracle: `research/paper/probes/runtime/interception_trace_oracle.py`
+- standalone manifest validator: `research/paper/probes/evidence/validate_typed_interception_manifest.py`
+- manifest template: `research/paper/probes/evidence/typed-interception-manifest-template.json`
+- trace template: `research/paper/probes/evidence/typed-interception-trace-template.json`
+- fast paper-side controls: `research/paper/probes/quick_typed_interception_checks.py`
