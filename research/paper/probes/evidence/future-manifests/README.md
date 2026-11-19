@@ -12,6 +12,8 @@ Current cases:
 - `rest-exact-selectors.json` — one symbolic rest declaration must yield distinct exact selectors/call identities.
 - `checked-boundary.json` — checked Site does not imply `Arm.Result <: Site.Result`; the final outer boundary decides accept/reject.
 - `proceed-more-specific.json` — retained source Arm is broad while fresh target reselection is expected to choose a more-specific target arm.
+- `generic-transformed-family.json` — one fixed generic environment grounds both source and exposed arms of the same transformed symbolic family; mapped-side re-inference is forbidden.
+- `transformed-stack.json` — child Site equals the parent retained SourceArm exactly; child completion occurs before the parent produces its own mapped exposed result.
 
 Validate an individual manifest with:
 
