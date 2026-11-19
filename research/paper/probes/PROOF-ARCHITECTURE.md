@@ -62,17 +62,17 @@ then caller-site-only result transformation is unsound.
 
 ### Positive result
 
-- **TI-P1 Site/Arm alignment:** machine-created `Invocation<S,Site,Arm>` has the same exact selector and ground generic descriptor at both indices; `Arm` names the actual selected declared arm; `Arm::Result <: Site::Result`.
-- **TI-P2 Arm-rekey result:** for a well-formed mapped surface, `Rekey<Arm,T>::Result` is the transformed selected-arm result and lies within the transformed caller result.
-- **TI-P3 Proceed reselection:** `proceed` performs an ordinary target send and may choose a more-specific target arm; SH-D3 keeps the returned value below the invocation arm result.
-- **TI-P4 Handler preservation:** a typed interceptor returns `Arm::Result`; a typed transformer returns `Rekey<Arm,T>::Result`.
-- **TI-P5 Proxy preservation/progress:** adding typed interception transitions to the base calculus preserves typing and introduces no new stuck state for a well-formed generated stub.
-- **TI-P6 Stack composition:** in same-surface stacking, the inner handler's site is the outer selected arm, not the original outer caller site. Result bounds compose by arm-indexed rekeying.
+- **TI-P1 Site/Arm alignment:** machine-created `Invocation<S,Site,Arm>` preserves the initiating caller Site, exact selector and fixed generic descriptor `G`; `Arm` is the actual arm selected in the promised surface `S`. At proven sites `Arm::Result <: Site::Result`; checked sites deliberately do not invent that fact.
+- **TI-P2 Exposed-arm transformation:** a well-formed `TransformedSurface<S,FA,FR>` is independently admitted; runtime selection occurs in that exposed surface, `ExposedArm` is the selected mapped arm, and `ExposedArm::Source` is retained `MappedArmOf` derivation provenance. `ExposedArm::Arguments = MapPack(Source::Arguments,FA)` and `ExposedArm::Result = FR<Source::Result>`. No runtime Rekey lookup or source preselection participates.
+- **TI-P3 Proceed reselection:** `proceed` retains the source Arm contract, performs a fresh ordinary target send under the same selector and fixed `G`, and may choose a more-specific target arm; SH-D3 keeps the returned value below the retained source-arm result.
+- **TI-P4 Handler preservation:** a typed interceptor returns `Arm::Result`; a typed transformer returns `ExposedArm::Result`. A transformed continuation is typed at `ExposedArm::Source`, not at the exposed result.
+- **TI-P5 Proxy preservation/progress:** adding typed mediation transitions to the base calculus preserves typing and introduces no new administrative stuck state for a well-formed generated stub; checked-site failure occurs only at the explicit outer result boundary.
+- **TI-P6 Stack composition:** in same-surface stacking, the inner handler's site is the outer selected source Arm, not the original caller Site. Transformed stacks compose in stages: child completion first refines the parent's retained source Arm, then the parent may produce its own exposed result.
 - **TI-P7 Fixed-world transparency:** a no-op interceptor is observationally equivalent to direct dispatch for the modeled fixed-world observations, excluding proxy identity/reflection that intentionally differs.
-- **TI-P8 Live-world lift:** an escaped `Proceed` invoked in a later compatible world remains within the retained `Arm::Result` contract by BWR-W4/W5 plus SH-D3.
-- **TI-P9 Rest exactness:** one rest stub can serve unbounded exact selectors while every constructed site/arm key records the exact incoming selector.
-- **TI-P10 Finality:** target-final routes bypass interception; transformation cannot weaken finality or change a final route's semantics.
-- **TI-P11 No forgery:** source programs cannot construct invocation evidence or select an arbitrary `Arm`; construction is a runtime/compiler correspondence obligation.
+- **TI-P8 Live-world lift:** an escaped `Proceed` invoked in a later compatible world remains within the retained source `Arm::Result` contract by BWR-W4/W5 plus SH-D3.
+- **TI-P9 Rest exactness:** one symbolic rest stub can serve unbounded exact selectors while every constructed Site/Arm/cache identity records the exact incoming selector and fixed `G`.
+- **TI-P10 Finality:** finality constrains inheritance/replacement only; target-final routes are mediated like ordinary routes and no final-route bypass exists.
+- **TI-P11 No forgery / deputy boundary:** source programs cannot construct selected-arm or continuation authority from descriptive reflection; explicit forwarding cannot spend hidden-target creator authority.
 
 ## Proof-order gate
 
@@ -88,6 +88,8 @@ then caller-site-only result transformation is unsound.
 
 ## Deliberate exclusions from the first P3 theorem
 
-The first mechanized P3 core should cover result mapping and same-surface interception. Argument-mapping surfaces remain out of the main theorem until the two-surface invocation relation is specified: the exposed caller site belongs to the transformed surface while the target arm belongs to the source surface. Treating both as `Call<S>` would erase a real typing distinction.
+The checked central P3 core covers the fixed-world mediation machine, finite dispatch bridge, exposed-arm transformation, result representation, stacks, live `Proceed`, rest/fixed-`G`, and scoped authority. Argument maps are now represented by the two-surface relation: the caller Site and selected ExposedArm belong to `TransformedSurface<S,FA,FR>`, while `ExposedArm::Source` and the continuation belong to the source surface `S`. The separate `LowerArguments` pack-shape development proves only the intrinsic structural traversal obligation; it does not claim that arbitrary user lowering is an inverse for `FA`.
 
-Full relational parametricity is also excluded because Telos reifies types. The theorem target is type preservation plus a restricted no-forgery/typecase-free property, not a universal free theorem.
+The newer `LowerArguments`, generic mapping/instantiation, explicit-forward authority, and evidence-role regression libraries are authored extensions and remain `AUTHORED_NOT_RUN` until the P3 Coq gate and assumption audit are executed on them.
+
+Full relational parametricity is excluded because Telos reifies types. The theorem target is type preservation plus scoped no-forgery/authority properties, not a universal free theorem.
