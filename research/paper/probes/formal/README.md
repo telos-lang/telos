@@ -42,3 +42,7 @@ The previously certified libraries through `TypedInterceptionAuthority.v`, plus 
 ## Proof hygiene
 
 No paper theorem may be promoted when it depends on `Admitted`, an unreviewed custom axiom, an oracle that states the desired selection/result property, or a production-correspondence assumption disguised as a calculus premise. `Print Assumptions` output belongs with every promoted theorem family.
+
+## Executable counterparts for authored extensions
+
+The Python counterparts for symbolic generic-family coherence, explicit-forward authority, `LowerArguments` pack topology, evidence-role separation, and portable artifact recipes have a bounded exact-source model run at `../evidence/runs/2026-11-19-p3-extension-model/` (37/37 tests passed). This does not alter the formal status of `TypedInterceptionEvidenceRoles.v`, `TypedInterceptionLowerArguments.v`, `TypedInterceptionGenericFamilies.v`, or `TypedInterceptionForwardAuthority.v`: those Coq files remain **AUTHORED_NOT_RUN / UNCHECKED** until the pinned gate and assumption audit execute.
