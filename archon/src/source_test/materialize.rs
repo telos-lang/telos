@@ -25,13 +25,9 @@ pub fn materialize_fixture(slug: &str, fixture: &ValidatedFixture) -> Result<Mat
 
     let has_main = fixture.stripped_sources.contains_key("src/main.telos");
     let manifest = if has_main {
-        format!(
-            "[package]\nname = \"{slug}\"\nnamespace = \"{slug}\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"{slug}\"\nentry = \"{slug}.main\"\n"
-        )
+        format!("[package]\nname = \"{slug}\"\nnamespace = \"{slug}\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"{slug}\"\nentry = \"{slug}.main\"\n")
     } else {
-        format!(
-            "[package]\nname = \"{slug}\"\nnamespace = \"{slug}\"\nversion = \"0.1.0\"\n\n[lib]\nroot = \"{slug}\"\n"
-        )
+        format!("[package]\nname = \"{slug}\"\nnamespace = \"{slug}\"\nversion = \"0.1.0\"\n\n[lib]\nroot = \"{slug}\"\n")
     };
     let manifest_path = package_dir.join("Archon.toml");
     std::fs::write(&manifest_path, manifest).map_err(|e| format!("cannot write Archon.toml: {e}"))?;

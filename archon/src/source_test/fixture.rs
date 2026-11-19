@@ -137,20 +137,13 @@ pub fn discover_fixtures(package_name: &str, package_root: &Path) -> Vec<Discove
         .into_iter()
         .map(|dir| {
             let rel = dir.strip_prefix(&source_root).unwrap_or(&dir);
-            let path_segments: Vec<String> = rel
-                .components()
-                .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                .collect();
+            let path_segments: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
             let test_id = SourceTestId {
                 package: package_name.to_string(),
                 path: path_segments,
             };
             let validated = load_and_validate_fixture(&dir);
-            DiscoveredFixture {
-                test_id,
-                root: dir,
-                validated,
-            }
+            DiscoveredFixture { test_id, root: dir, validated }
         })
         .collect()
 }
@@ -321,29 +314,17 @@ mod tests {
         std::fs::create_dir_all(fix.join("src")).unwrap();
         std::fs::write(fix.join("src/a.telos"), "/*@m*/const a = 1\n").unwrap();
         std::fs::write(fix.join("src/b.telos"), "/*@m*/const b = 2\n").unwrap();
-        std::fs::write(
-            fix.join("fixture.toml"),
-            "mode = \"fail\"\n[[expect]]\ncode = \"c\"\nat = \"m\"\n",
-        )
-        .unwrap();
+        std::fs::write(fix.join("fixture.toml"), "mode = \"fail\"\n[[expect]]\ncode = \"c\"\nat = \"m\"\n").unwrap();
         let d = discover_fixtures("pkg", dir.path());
         assert!(d[0].validated.as_ref().unwrap_err().contains("ambiguous"));
 
         // Qualifying with file#marker resolves ambiguity.
-        std::fs::write(
-            fix.join("fixture.toml"),
-            "mode = \"fail\"\n[[expect]]\ncode = \"c\"\nat = \"a.telos#m\"\n",
-        )
-        .unwrap();
+        std::fs::write(fix.join("fixture.toml"), "mode = \"fail\"\n[[expect]]\ncode = \"c\"\nat = \"a.telos#m\"\n").unwrap();
         let d2 = discover_fixtures("pkg", dir.path());
         assert!(d2[0].validated.is_ok());
 
         // Unknown marker fails validation.
-        std::fs::write(
-            fix.join("fixture.toml"),
-            "mode = \"fail\"\n[[expect]]\ncode = \"c\"\nat = \"missing\"\n",
-        )
-        .unwrap();
+        std::fs::write(fix.join("fixture.toml"), "mode = \"fail\"\n[[expect]]\ncode = \"c\"\nat = \"missing\"\n").unwrap();
         let d3 = discover_fixtures("pkg", dir.path());
         assert!(d3[0].validated.as_ref().unwrap_err().contains("unknown marker"));
     }

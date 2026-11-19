@@ -1,7 +1,7 @@
 use super::fixture::ValidatedFixture;
 use super::marker::offset_to_position;
-use super::materialize::MaterializedFixture;
 use super::matcher::{ActualDiagnostic, ActualLocation, ActualResult, ActualSeverity};
+use super::materialize::MaterializedFixture;
 use crate::build::{BuildError, Builder, RootRequest};
 use crate::graph::ProjectGraph;
 use crate::manifest::TargetKind;
@@ -10,17 +10,14 @@ use std::collections::BTreeMap;
 use telos_core::error::PhError;
 use telos_core::modules::canonical_artifact::TeloscArtifactError;
 use telos_core::modules::compile::{ProgramCompileError, ProgramSemanticDiagnostics};
+use telos_core::modules::package_image::PackageCompilerImageError;
 use telos_core::toolchain::{BuildAction, PlanExecutionError};
 use telos_modules::ModuleId;
 use telos_semantic::diagnostic::DiagnosticSeverity;
 
 /// Runs in-process `BuildAction::Check` on a materialized fixture and extracts
-/// structured semantic diagnostics without parsing stderr.
-pub fn check_materialized(
-    toolchain: &Toolchain,
-    materialized: &MaterializedFixture,
-    fixture: &ValidatedFixture,
-) -> ActualResult {
+/// structured semantic diagnostics from the compiler's typed error tree.
+pub fn check_materialized(toolchain: &Toolchain, materialized: &MaterializedFixture, fixture: &ValidatedFixture) -> ActualResult {
     let graph = match ProjectGraph::load(&materialized.manifest_path) {
         Ok(g) => g,
         Err(e) => return ActualResult::ToolFailure(format!("graph load failed: {e}")),
@@ -46,11 +43,7 @@ pub fn check_materialized(
     }
 }
 
-fn extract_plan_error(
-    error: &PlanExecutionError,
-    slug: &str,
-    stripped_sources: &BTreeMap<String, String>,
-) -> ActualResult {
+fn extract_plan_error(error: &PlanExecutionError, slug: &str, stripped_sources: &BTreeMap<String, String>) -> ActualResult {
     let artifact_err = match error {
         PlanExecutionError::Build(err) => err,
         PlanExecutionError::Incremental(inc_err) => match inc_err {
@@ -61,23 +54,22 @@ fn extract_plan_error(
     };
 
     match artifact_err {
-        TeloscArtifactError::ProgramExecution(PhError::ProgramCompile(compile_err)) => {
-            match compile_err.as_ref() {
-                ProgramCompileError::Semantic(sem_diags) => {
-                    ActualResult::Failure(flatten_semantic_diagnostics(sem_diags, slug, stripped_sources))
-                }
-                other => ActualResult::ToolFailure(other.to_string()),
-            }
+        TeloscArtifactError::PackageCompilerImage(PackageCompilerImageError::Compile(compile_err)) => {
+            extract_program_compile_error(compile_err, slug, stripped_sources)
         }
+        TeloscArtifactError::ProgramExecution(PhError::ProgramCompile(compile_err)) => extract_program_compile_error(compile_err, slug, stripped_sources),
         other => ActualResult::ToolFailure(other.to_string()),
     }
 }
 
-fn flatten_semantic_diagnostics(
-    sem_diags: &ProgramSemanticDiagnostics,
-    slug: &str,
-    stripped_sources: &BTreeMap<String, String>,
-) -> Vec<ActualDiagnostic> {
+fn extract_program_compile_error(compile_err: &ProgramCompileError, slug: &str, stripped_sources: &BTreeMap<String, String>) -> ActualResult {
+    match compile_err {
+        ProgramCompileError::Semantic(sem_diags) => ActualResult::Failure(flatten_semantic_diagnostics(sem_diags, slug, stripped_sources)),
+        other => ActualResult::ToolFailure(other.to_string()),
+    }
+}
+
+fn flatten_semantic_diagnostics(sem_diags: &ProgramSemanticDiagnostics, slug: &str, stripped_sources: &BTreeMap<String, String>) -> Vec<ActualDiagnostic> {
     let mut out = Vec::new();
     for (module_id, diags) in &sem_diags.by_module {
         let default_file = module_id_to_rel_path(module_id, slug, stripped_sources);
@@ -127,22 +119,13 @@ fn flatten_semantic_diagnostics(
 
 fn module_id_to_rel_path(module_id: &ModuleId, slug: &str, stripped_sources: &BTreeMap<String, String>) -> String {
     let raw = module_id.path.to_string();
-    let trimmed = raw
-        .strip_prefix(&format!("{slug}."))
-        .unwrap_or(&raw);
+    let trimmed = raw.strip_prefix(&format!("{slug}.")).unwrap_or(&raw);
     let segments: Vec<&str> = trimmed.split('.').collect();
     let candidate = format!("src/{}.telos", segments.join("/"));
     if stripped_sources.contains_key(&candidate) {
         return candidate;
     }
-    let kebab = format!(
-        "src/{}.telos",
-        segments
-            .iter()
-            .map(|s| s.replace('_', "-"))
-            .collect::<Vec<_>>()
-            .join("/")
-    );
+    let kebab = format!("src/{}.telos", segments.iter().map(|s| s.replace('_', "-")).collect::<Vec<_>>().join("/"));
     if stripped_sources.contains_key(&kebab) {
         return kebab;
     }

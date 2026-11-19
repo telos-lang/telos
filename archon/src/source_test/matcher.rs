@@ -14,8 +14,7 @@ impl ActualSeverity {
     pub fn matches_expected(self, expected: ExpectedSeverity) -> bool {
         matches!(
             (self, expected),
-            (ActualSeverity::Error, ExpectedSeverity::Error)
-                | (ActualSeverity::Warning, ExpectedSeverity::Warning)
+            (ActualSeverity::Error, ExpectedSeverity::Error) | (ActualSeverity::Warning, ExpectedSeverity::Warning)
         )
     }
 }
@@ -49,13 +48,58 @@ pub enum ActualResult {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Mismatch {
     UnexpectedCompileSuccess,
-    UnexpectedCompileFailure { code: String, file: String, line: u32, col: u32 },
-    MissingDiagnostic { expected_index: usize, code: String, file: String, line: u32, col: u32 },
-    UnexpectedDiagnostic { code: String, file: String, line: u32, col: u32 },
-    WrongCode { expected_index: usize, expected: String, found: String, file: String, line: u32, col: u32 },
-    WrongSpan { expected_index: usize, code: String, expected_file: String, expected_line: u32, expected_col: u32, found_file: String, found_line: u32, found_col: u32 },
-    MissingRelated { expected_index: usize, file: String, line: u32, col: u32 },
-    WrongRelatedSite { expected_index: usize, expected_file: String, expected_line: u32, expected_col: u32, found_file: String, found_line: u32, found_col: u32 },
+    UnexpectedCompileFailure {
+        code: String,
+        file: String,
+        line: u32,
+        col: u32,
+    },
+    MissingDiagnostic {
+        expected_index: usize,
+        code: String,
+        file: String,
+        line: u32,
+        col: u32,
+    },
+    UnexpectedDiagnostic {
+        code: String,
+        file: String,
+        line: u32,
+        col: u32,
+    },
+    WrongCode {
+        expected_index: usize,
+        expected: String,
+        found: String,
+        file: String,
+        line: u32,
+        col: u32,
+    },
+    WrongSpan {
+        expected_index: usize,
+        code: String,
+        expected_file: String,
+        expected_line: u32,
+        expected_col: u32,
+        found_file: String,
+        found_line: u32,
+        found_col: u32,
+    },
+    MissingRelated {
+        expected_index: usize,
+        file: String,
+        line: u32,
+        col: u32,
+    },
+    WrongRelatedSite {
+        expected_index: usize,
+        expected_file: String,
+        expected_line: u32,
+        expected_col: u32,
+        found_file: String,
+        found_line: u32,
+        found_col: u32,
+    },
     SemanticAssertion(String),
     FixtureInvalid(String),
     ToolFailure(String),
@@ -74,22 +118,56 @@ impl Mismatch {
             Mismatch::UnexpectedDiagnostic { code, file, line, col } => {
                 format!("unexpected diagnostic `{code}` at {file}:{}:{}", line + 1, col + 1)
             }
-            Mismatch::WrongCode { expected, found, file, line, col, .. } => {
-                format!("wrong diagnostic code at {file}:{}:{}: expected `{expected}`, found `{found}`", line + 1, col + 1)
+            Mismatch::WrongCode {
+                expected,
+                found,
+                file,
+                line,
+                col,
+                ..
+            } => {
+                format!(
+                    "wrong diagnostic code at {file}:{}:{}: expected `{expected}`, found `{found}`",
+                    line + 1,
+                    col + 1
+                )
             }
-            Mismatch::WrongSpan { code, expected_file, expected_line, expected_col, found_file, found_line, found_col, .. } => {
+            Mismatch::WrongSpan {
+                code,
+                expected_file,
+                expected_line,
+                expected_col,
+                found_file,
+                found_line,
+                found_col,
+                ..
+            } => {
                 format!(
                     "wrong span for `{code}`: expected {expected_file}:{}:{}, found {found_file}:{}:{}",
-                    expected_line + 1, expected_col + 1, found_line + 1, found_col + 1
+                    expected_line + 1,
+                    expected_col + 1,
+                    found_line + 1,
+                    found_col + 1
                 )
             }
             Mismatch::MissingRelated { file, line, col, .. } => {
                 format!("missing related evidence label at {file}:{}:{}", line + 1, col + 1)
             }
-            Mismatch::WrongRelatedSite { expected_file, expected_line, expected_col, found_file, found_line, found_col, .. } => {
+            Mismatch::WrongRelatedSite {
+                expected_file,
+                expected_line,
+                expected_col,
+                found_file,
+                found_line,
+                found_col,
+                ..
+            } => {
                 format!(
                     "wrong related label site: expected {expected_file}:{}:{}, found {found_file}:{}:{}",
-                    expected_line + 1, expected_col + 1, found_line + 1, found_col + 1
+                    expected_line + 1,
+                    expected_col + 1,
+                    found_line + 1,
+                    found_col + 1
                 )
             }
             Mismatch::SemanticAssertion(msg) => format!("semantic assertion failed: {msg}"),
@@ -119,9 +197,7 @@ fn anchor_matches_location(anchor: &ExpectedAnchor, loc: &ActualLocation) -> boo
 }
 
 fn anchor_matches_start(anchor: &ExpectedAnchor, loc: &ActualLocation) -> bool {
-    anchor.file == loc.file
-        && anchor.start.line == loc.start.line
-        && anchor.start.utf16_character == loc.start.utf16_character
+    anchor.file == loc.file && anchor.start.line == loc.start.line && anchor.start.utf16_character == loc.start.utf16_character
 }
 
 /// Pure matcher over a validated fixture and structured compiler result.
@@ -166,12 +242,11 @@ fn match_fail_diagnostics(
 
     // Pass 1: exact match on code + primary anchor + severity.
     for (ei, exp) in expectations.iter().enumerate() {
-        if let Some(ai) = diags.iter().enumerate().position(|(i, d)| {
-            !used[i]
-                && d.code == exp.code
-                && d.severity.matches_expected(exp.severity)
-                && anchor_matches_location(&exp.primary, &d.primary)
-        }) {
+        if let Some(ai) = diags
+            .iter()
+            .enumerate()
+            .position(|(i, d)| !used[i] && d.code == exp.code && d.severity.matches_expected(exp.severity) && anchor_matches_location(&exp.primary, &d.primary))
+        {
             used[ai] = true;
             assigned[ei] = Some(ai);
         }
@@ -210,9 +285,11 @@ fn match_fail_diagnostics(
         }
 
         // Same anchor, different code?
-        if let Some(ai) = diags.iter().enumerate().position(|(i, d)| {
-            !used[i] && d.severity.matches_expected(exp.severity) && anchor_matches_location(&exp.primary, &d.primary)
-        }) {
+        if let Some(ai) = diags
+            .iter()
+            .enumerate()
+            .position(|(i, d)| !used[i] && d.severity.matches_expected(exp.severity) && anchor_matches_location(&exp.primary, &d.primary))
+        {
             used[ai] = true;
             mismatches.push(Mismatch::WrongCode {
                 expected_index: ei,
@@ -226,9 +303,11 @@ fn match_fail_diagnostics(
         }
 
         // Same code, different anchor?
-        if let Some(ai) = diags.iter().enumerate().position(|(i, d)| {
-            !used[i] && d.severity.matches_expected(exp.severity) && d.code == exp.code
-        }) {
+        if let Some(ai) = diags
+            .iter()
+            .enumerate()
+            .position(|(i, d)| !used[i] && d.severity.matches_expected(exp.severity) && d.code == exp.code)
+        {
             used[ai] = true;
             mismatches.push(Mismatch::WrongSpan {
                 expected_index: ei,
@@ -331,11 +410,17 @@ mod tests {
         let fix = fail_fixture(vec![exp], vec![], false);
 
         // Wrong code at same site.
-        let m_code = match_fixture(&fix, &ActualResult::Failure(vec![diag("type.other", ActualSeverity::Error, "src/main.telos", 2, 4, vec![])]));
+        let m_code = match_fixture(
+            &fix,
+            &ActualResult::Failure(vec![diag("type.other", ActualSeverity::Error, "src/main.telos", 2, 4, vec![])]),
+        );
         assert!(matches!(m_code.as_slice(), [Mismatch::WrongCode { expected, found, .. }] if expected == "type.return.mismatch" && found == "type.other"));
 
         // Wrong span with same code.
-        let m_span = match_fixture(&fix, &ActualResult::Failure(vec![diag("type.return.mismatch", ActualSeverity::Error, "src/main.telos", 9, 1, vec![])]));
+        let m_span = match_fixture(
+            &fix,
+            &ActualResult::Failure(vec![diag("type.return.mismatch", ActualSeverity::Error, "src/main.telos", 9, 1, vec![])]),
+        );
         assert!(matches!(m_span.as_slice(), [Mismatch::WrongSpan { found_line: 9, .. }]));
 
         // Missing completely.
@@ -348,23 +433,58 @@ mod tests {
         let exp = ResolvedExpectation {
             code: "type.binding.initializer_mismatch".to_string(),
             severity: ExpectedSeverity::Error,
-            primary: ExpectedAnchor { file: "src/main.telos".to_string(), start: pos(1, 0), end: None },
-            related: vec![ExpectedAnchor { file: "src/main.telos".to_string(), start: pos(0, 5), end: None }],
+            primary: ExpectedAnchor {
+                file: "src/main.telos".to_string(),
+                start: pos(1, 0),
+                end: None,
+            },
+            related: vec![ExpectedAnchor {
+                file: "src/main.telos".to_string(),
+                start: pos(0, 5),
+                end: None,
+            }],
         };
         let fix = fail_fixture(vec![exp.clone()], vec![], false);
 
         // Related missing.
-        let m_no_rel = match_fixture(&fix, &ActualResult::Failure(vec![diag("type.binding.initializer_mismatch", ActualSeverity::Error, "src/main.telos", 1, 0, vec![])]));
+        let m_no_rel = match_fixture(
+            &fix,
+            &ActualResult::Failure(vec![diag(
+                "type.binding.initializer_mismatch",
+                ActualSeverity::Error,
+                "src/main.telos",
+                1,
+                0,
+                vec![],
+            )]),
+        );
         assert!(matches!(m_no_rel.as_slice(), [Mismatch::MissingRelated { .. }]));
 
         // Related at wrong site.
-        let m_bad_rel = match_fixture(&fix, &ActualResult::Failure(vec![diag("type.binding.initializer_mismatch", ActualSeverity::Error, "src/main.telos", 1, 0, vec![loc("src/main.telos", 0, 9)])]));
+        let m_bad_rel = match_fixture(
+            &fix,
+            &ActualResult::Failure(vec![diag(
+                "type.binding.initializer_mismatch",
+                ActualSeverity::Error,
+                "src/main.telos",
+                1,
+                0,
+                vec![loc("src/main.telos", 0, 9)],
+            )]),
+        );
         assert!(matches!(m_bad_rel.as_slice(), [Mismatch::WrongRelatedSite { .. }]));
 
         // Related exact + extra warning (non-fatal by default) + extra error (fatal unless tolerated).
         let extra_err = diag("extra.err", ActualSeverity::Error, "src/main.telos", 4, 0, vec![]);
         let extra_warn = diag("warn.unused", ActualSeverity::Warning, "src/main.telos", 3, 0, vec![]);
-        let exact_diag = diag("type.binding.initializer_mismatch", ActualSeverity::Error, "src/main.telos", 1, 0, vec![loc("src/main.telos", 0, 5)]);
+        let exact_diag = diag(
+            "type.binding.initializer_mismatch",
+            ActualSeverity::Error,
+            "src/main.telos",
+            1,
+            0,
+            vec![loc("src/main.telos", 0, 5)],
+        );
 
         let m_extra = match_fixture(&fix, &ActualResult::Failure(vec![exact_diag.clone(), extra_warn.clone(), extra_err.clone()]));
         assert!(matches!(m_extra.as_slice(), [Mismatch::UnexpectedDiagnostic { code, .. }] if code == "extra.err"));

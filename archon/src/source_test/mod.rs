@@ -7,29 +7,20 @@ pub mod outcome;
 
 use crate::toolchain::Toolchain;
 use fixture::{DiscoveredFixture, discover_fixtures};
-use materialize::materialize_fixture;
 use matcher::{Mismatch, match_fixture};
+use materialize::materialize_fixture;
 use outcome::{SourceFixtureResult, SourceOutcome};
 use std::path::Path;
 
 /// Runs all discovered source fixtures for a package that match `filter`,
-/// returning typed `SourceFixtureResult`s without parsing stderr.
-pub fn run_source_fixtures(
-    package_name: &str,
-    package_root: &Path,
-    toolchain: &Toolchain,
-    filter: Option<&str>,
-) -> Vec<SourceFixtureResult> {
+/// returning typed `SourceFixtureResult`s from the compiler's structured diagnostics.
+pub fn run_source_fixtures(package_name: &str, package_root: &Path, toolchain: &Toolchain, filter: Option<&str>) -> Vec<SourceFixtureResult> {
     let discovered = discover_fixtures(package_name, package_root);
     run_discovered_fixtures(&discovered, toolchain, filter)
 }
 
 /// Executes a pre-discovered list of source fixtures.
-pub fn run_discovered_fixtures(
-    discovered: &[DiscoveredFixture],
-    toolchain: &Toolchain,
-    filter: Option<&str>,
-) -> Vec<SourceFixtureResult> {
+pub fn run_discovered_fixtures(discovered: &[DiscoveredFixture], toolchain: &Toolchain, filter: Option<&str>) -> Vec<SourceFixtureResult> {
     let mut results = Vec::new();
     for fix in discovered {
         if let Some(pat) = filter {
@@ -40,13 +31,7 @@ pub fn run_discovered_fixtures(
         let outcome = match &fix.validated {
             Err(reason) => SourceOutcome::Failed(vec![Mismatch::FixtureInvalid(reason.clone())]),
             Ok(validated) => {
-                let slug = format!(
-                    "fixture_{}",
-                    fix.test_id
-                        .path
-                        .join("_")
-                        .replace('-', "_")
-                );
+                let slug = format!("fixture_{}", fix.test_id.path.join("_").replace('-', "_"));
                 match materialize_fixture(&slug, validated) {
                     Err(reason) => SourceOutcome::Failed(vec![Mismatch::ToolFailure(reason)]),
                     Ok(mat) => {
@@ -70,13 +55,7 @@ pub fn run_discovered_fixtures(
 }
 
 /// Runs the source lane for `archon test` and returns `(passed, failed)`.
-pub fn run_source_lane(
-    package_name: &str,
-    package_root: &Path,
-    toolchain: &Toolchain,
-    filter: Option<&str>,
-    no_run: bool,
-) -> (usize, usize) {
+pub fn run_source_lane(package_name: &str, package_root: &Path, toolchain: &Toolchain, filter: Option<&str>, no_run: bool) -> (usize, usize) {
     let discovered = discover_fixtures(package_name, package_root);
     if discovered.is_empty() || no_run {
         return (0, 0);

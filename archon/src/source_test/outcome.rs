@@ -63,11 +63,7 @@ impl SourceFixtureResult {
         let status = match &self.outcome {
             SourceOutcome::Passed => CaseStatus::Pass,
             SourceOutcome::Failed(mismatches) => {
-                let summary = mismatches
-                    .iter()
-                    .map(Mismatch::describe)
-                    .collect::<Vec<_>>()
-                    .join("; ");
+                let summary = mismatches.iter().map(Mismatch::describe).collect::<Vec<_>>().join("; ");
                 CaseStatus::Fail(summary)
             }
         };

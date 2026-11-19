@@ -33,7 +33,12 @@ fn discovers_fixtures_before_compiling() {
     assert!(names.contains(&"source_fixtures::source::dogfood/generic-constraint-unsatisfied".to_string()));
     assert!(names.contains(&"source_fixtures::source::dogfood/warning-policy".to_string()));
     for fix in &discovered {
-        assert!(fix.validated.is_ok(), "fixture {} failed validation: {:?}", fix.test_id.filter_name(), fix.validated);
+        assert!(
+            fix.validated.is_ok(),
+            "fixture {} failed validation: {:?}",
+            fix.test_id.filter_name(),
+            fix.validated
+        );
     }
 }
 
