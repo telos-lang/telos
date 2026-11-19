@@ -96,13 +96,13 @@ export native class Map<K |= Hash, V> is Value {
   }
 
   /// Returns a fresh traversal of entries in encounter order.
-  entries -> MapIter<K, V> = iter
+  entries -> MapIter<K, V> = self.iter
 
   /// Returns a fresh traversal of keys in encounter order.
-  keys -> MapKeysIter<K, V> = MapKeysIter<K, V>(iter)
+  keys -> MapKeysIter<K, V> = MapKeysIter<K, V>(self.iter)
 
   /// Returns a fresh traversal of mapped values in encounter order.
-  values -> MapValuesIter<K, V> = MapValuesIter<K, V>(iter)
+  values -> MapValuesIter<K, V> = MapValuesIter<K, V>(self.iter)
 
 
   // -------------------------------------------------------------------------

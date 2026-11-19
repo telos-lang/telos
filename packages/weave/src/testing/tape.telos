@@ -109,6 +109,19 @@ data Divergence {
   Failure(_ selector: Selector, _ recorded: String, _ replayed: String)
 }
 
+/// Renders a divergence as one line that names the diverging selector.
+impl Divergence {
+  /// One-line description of the divergence; includes the selector so reports say which call differed.
+  toString -> String {
+    match self {
+      Value(selector, recorded, replayed) => "\(selector) returned \(recorded) in the recording and \(replayed) on replay"
+      NewFailure(selector, message) => "\(selector) returned in the recording but raised \(message) on replay"
+      LostFailure(selector, recorded) => "\(selector) raised \(recorded) in the recording but returned on replay"
+      Failure(selector, recorded, replayed) => "\(selector) raised \(recorded) in the recording and \(replayed) on replay"
+    }
+  }
+}
+
 /// Replays a tape against another receiver.
 class Replay {
   /// Sends every take to `candidate` in order and lists each difference from the recording.

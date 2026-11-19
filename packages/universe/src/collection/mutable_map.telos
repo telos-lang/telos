@@ -119,13 +119,13 @@ export native class MutMap<K |= Hash, V> is Object {
   }
 
   /// Returns a fresh fail-fast traversal of entries in encounter order.
-  entries -> MutMapIter<K, V> = iter
+  entries -> MutMapIter<K, V> = self.iter
 
   /// Returns a fresh fail-fast traversal of keys in encounter order.
-  keys -> MutMapKeysIter<K, V> = MutMapKeysIter<K, V>(iter)
+  keys -> MutMapKeysIter<K, V> = MutMapKeysIter<K, V>(self.iter)
 
   /// Returns a fresh fail-fast traversal of mapped values in encounter order.
-  values -> MutMapValuesIter<K, V> = MutMapValuesIter<K, V>(iter)
+  values -> MutMapValuesIter<K, V> = MutMapValuesIter<K, V>(self.iter)
 
 
   // -------------------------------------------------------------------------

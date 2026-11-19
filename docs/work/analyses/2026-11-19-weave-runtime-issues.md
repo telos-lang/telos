@@ -71,6 +71,38 @@ To run the control, check out the parent of `39774045b` (`318447105`) in a tempo
   - `checked return boundary requires unavailable runtime membership evidence`
   - rest-declaration counts in the mirror tests
 
+## Weave pass, 2026-11-19: result
+
+- `archon check`: no errors. `archon test`: 44 passed / 43 failed before, **60 passed / 27 failed** now (87 cases, 0 crashes).
+- `typed_interception`: 30 passed, 0 failed, 2 ignored (unchanged).
+- Core gate not run in this pass. No clean-HEAD control. The Universe changes below touch core-visible behaviour, so treat the core gate as unverified.
+
+Fixed, all in Telos source:
+
+- **P1 TypeConstructor hash.** `impl TypeConstructor { hash -> Int = self.name.hash }` plus `impl Hash for TypeConstructor {}` (`packages/universe/src/reflect/type_descriptor.telos`). Hashing the name only is enough for HASH-AGREE, because equal constructors share a name.
+- **P2 unlabeled viewer.** `SurfaceCompat.admits`, `admitsByParts` and `parameterAdmits` call sites now pass `viewer: viewer` (`packages/weave/src/mirror/surface_compat.telos`). The checker soundness hole that accepted these is still open (see below).
+- **P5 implicit-self iter.** `entries`, `keys` and `values` in `Map` and `MutMap` now call `self.iter` (`packages/universe/src/collection/{map,mutable_map}.telos`). This is a workaround: bare `iter` inside a native class body misses trait-impl methods. The lookup bug itself is not fixed.
+- **P6 Int compare.** `Int.compare` added (`packages/universe/src/int.telos`). `Instant.compare` called `_ticks.compare` on an `Int`, which had none, so `memo` TTL raised.
+- **P14b TypeDescriptor interpolation.** `reflective_test.telos` renders `message.expects` via `TypeText.render`. The assertion is unchanged.
+- **P15 Divergence text.** `impl Divergence { toString }` in `packages/weave/src/testing/tape.telos` includes the selector.
+
+Deferred, with leads:
+
+- **P3, 6 cases: `Proxy.transforming could not ground its result transform`.** Check which frame `proxy_creation_site()` reads (`vm/proxy.rs`). Write a typed_interception repro with a generic `FR` forwarded through `Wrap.over<FR, X>`.
+- **P4, 2 cases: `no conformance witness for intercept(around)`.** Same frame family as P3. Repro with two nested generic wrappers.
+- **P8: type-test target has no ground runtime witness.** Generic unreified target in `weave/src/intercept/rewrite.telos`.
+- **P9: neither certified creation evidence nor reified nominal surface.** Same family as P3/P4.
+- **P10, 2 cases: `specialized call selected erased(_,_,***) for erased(_,_)`.** `vm/dispatch.rs` (`validate_specialized_call`, about line 2440) compares selectors with strict equality. Rest-arm admission for fixed-arity sites needs a spec decision (route-sets.md), so this is scoped work, not a one-line fix.
+- **P11, 4 cases: rest-declaration counts.** `expected 1, got 0` / `got 4`, plus two `resolves a compatible selector` / `compatible rest stub` messages. Check REFL-REST-DECLARATION against `primitive/route_reflection.rs`.
+- **P12a, 1 case: `expected "Some" to contain "Option<Int>"`.** `TypeDescriptor(of: Option::Some(1))` yields `Applied` with the case name as head, not `Variant(Option<Int>, Some)`. Suspect `typing/descriptor_plan.rs` / `descriptor_materialize.rs` case-value planning. Not verified.
+- **P12b, 1 case: `expected Some(describe(_)), got Some(describe(_))`.** Equality of reflected arm values that render the same. Likely `Selector`/callable structural `==`.
+- **P12c: statically exhaustive match reached runtime fallthrough.** A runtime value outside the match cases in `weave/src/mirror/*`.
+- **P7, 1 case: `expected Number, got Int`.** Check whether the checked-entry or `argumentTypes` lanes report arm lanes where the test expects Site lanes.
+- **P13 + compat, 3 cases: `radius is observable`, `radius changed`, `circle satisfies area`, plus `Text cannot stand in for Shape`.** Likely one family: base-class surface entries (`Shape.area` abstract, `Circle.radius`) through `TypeDescriptor(of:)` and `Mirror.getters`. `SurfaceCompat.compare` only reports `Missing` when `entry.presence == Presence::Required`, and presence comes from `entry.optional` in `primitive/route_reflection.rs`. Probe: `Mirror(TypeDescriptor(of: Circle(radius: 2)), viewer: Viewer.library).getters`. Check whether `area` is marked optional.
+- **P14a, 1 case: `perform(_,_,amount)` DNU.** Typed `perform` with labeled arguments is not routed. Check selector construction in `primitive/message.rs`.
+- **P16, 1 case: `missing TypeTestSurface spec in chunk`.** `vm/dispatch.rs` reads `callable.chunk.type_test_surfaces` for the executing callable, but the compiler emits the index into the enclosing function's chunk (`compiler/lib/expr.rs`). Suspect a forwarded or proxy body, so the executing callable differs from the emitting one.
+- **Checked return boundary, 1 case: `requires unavailable runtime membership evidence`.** Probably the same family as P4.
+
 ## Open compiler and checker bugs (not fixed)
 
 - **Checker soundness hole:** sends to members that don't exist type-check clean (`Map.insert`, `keys.at`, `Pack.count`).

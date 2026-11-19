@@ -76,6 +76,20 @@ export primitive class Int is Number {
     left.>>(self)
   }
 
+  /// Three-way comparison of this Int with `other`.
+  ///
+  /// @param other — Int to compare against.
+  /// @returns The [`Ordering`] of this Int relative to `other`.
+  compare(_ other: Int) -> Ordering {
+    if self < other {
+      Ordering::Less
+    } else if self == other {
+      Ordering::Equal
+    } else {
+      Ordering::Greater
+    }
+  }
+
   /// Returns the bit value at 0-based `index` (0 or 1).
   ///
   /// @param index — Bit position to inspect.

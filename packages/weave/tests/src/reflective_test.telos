@@ -2,7 +2,7 @@ from testkit import Suite
 from universe.message import Message
 from universe.pack import Pack
 from universe.selector import Selector
-from weave import MethodIndex, Send
+from weave import MethodIndex, Send, TypeText
 from weave.support import Packs
 from weave.testing import Accounts, SavingsAccounts
 from .support import Lcg, Test
@@ -69,7 +69,7 @@ suite.case("messages remember the caller's expected result type") || {
   let double = Selector.parse("double(_)").unwrap
   match Message<Selector, Pack<Int>, String>(for: double, with: Pack(3)) {
     Result::Ok(message) => {
-      Test.expectEqual("\(message.expects)", "String", "R is reified")
+      Test.expectEqual(TypeText.render(message.expects), "String", "R is reified")
       Test.expectEqual(Packs.count(message.argumentTypes), 1, "one argument type")
       Test.expectEqual(message.selector, double, "exact selector")
     }

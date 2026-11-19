@@ -28,6 +28,13 @@ intrinsic data TypeConstructor internal(
   parameters: PositionalPack<TypeParameterDescriptor>,
 )
 
+impl TypeConstructor {
+  /// Hash by declaration name. Structurally equal handles share a name, so this agrees with equality (HASH-AGREE).
+  hash -> Int = self.name.hash
+}
+
+impl Hash for TypeConstructor {}
+
 /// Runtime-relevant form of a nominal declaration.
 intrinsic data DeclarationForm {
   /// Class declaration and its inheritance policy.

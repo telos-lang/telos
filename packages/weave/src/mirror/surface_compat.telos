@@ -125,7 +125,7 @@ class SurfaceCompat {
     }
     let mut index = 0
     while index < armParams.size {
-      if not SurfaceCompat.parameterAdmits(armParams.at(index), requiredParams.at(index), viewer) {
+      if not SurfaceCompat.parameterAdmits(armParams.at(index), requiredParams.at(index), viewer: viewer) {
         return false
       }
       index = index + 1
@@ -226,9 +226,9 @@ class SurfaceCompat {
   ) -> Bool {
     for arm in Packs.typed<RouteDescriptor>(offered.routes) {
       let ok = if useOracle {
-        SurfaceCompat.admitsByParts(arm.signature, required, viewer)
+        SurfaceCompat.admitsByParts(arm.signature, required, viewer: viewer)
       } else {
-        SurfaceCompat.admits(arm.signature, required, viewer)
+        SurfaceCompat.admits(arm.signature, required, viewer: viewer)
       }
       if ok {
         return true
@@ -246,7 +246,7 @@ class SurfaceCompat {
   ) -> Bool {
     for offered in Packs.typed<RestSurfaceEntry>(candidate.restEntries) {
       if offered.route == required.route {
-        if SurfaceCompat.admits(offered.declaration.signature, required.declaration.signature, viewer) {
+        if SurfaceCompat.admits(offered.declaration.signature, required.declaration.signature, viewer: viewer) {
           return true
         }
       }
