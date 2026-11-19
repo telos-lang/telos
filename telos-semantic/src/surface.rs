@@ -6,23 +6,25 @@ use crate::signature::StoredPropertyProduct;
 use crate::types::evidence::TypeKnowledge;
 use telos_common::selector::Selector;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::sync::Arc;
 
 /// Source-mutable or artifact-frozen map backing used by member surfaces.
-/// Frozen entries retain the same ordered read contract without rebuilding a
-/// native hash table during artifact import.
+///
+/// Both representations iterate in key order. Artifact root registration and
+/// presentation assign positional ordinals while iterating member surfaces, so
+/// a hashed source map would make published artifacts differ across processes.
 #[derive(Clone, Debug)]
 pub struct SurfaceMap<K, V> {
-    source: HashMap<K, V>,
+    source: BTreeMap<K, V>,
     frozen: Option<Arc<BudgetedSortedMap<K, V>>>,
 }
 
 impl<K, V> Default for SurfaceMap<K, V> {
     fn default() -> Self {
         Self {
-            source: HashMap::new(),
+            source: BTreeMap::new(),
             frozen: None,
         }
     }
@@ -40,7 +42,7 @@ impl<K: Eq + Hash + Ord, V> SurfaceMap<K, V> {
         })?;
         let frozen = allocations.arc(entries).map_err(FrozenSurfaceMapError::Allocation)?;
         Ok(Self {
-            source: HashMap::new(),
+            source: BTreeMap::new(),
             frozen: Some(frozen),
         })
     }
@@ -114,7 +116,7 @@ impl<K: Eq + Hash + Ord, V> SurfaceMap<K, V> {
 }
 
 pub enum SurfaceMapIter<'a, K, V> {
-    Source(std::collections::hash_map::Iter<'a, K, V>),
+    Source(std::collections::btree_map::Iter<'a, K, V>),
     Frozen(std::slice::Iter<'a, (K, V)>),
 }
 

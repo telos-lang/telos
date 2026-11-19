@@ -572,6 +572,13 @@ impl SurfaceDispatchResolver {
         let Some(signature) = member_surface.callable_signatures.get_mut(&callable.selector) else {
             return false;
         };
+        if signature.route.is_some() {
+            // A certified route's entry row is the union of every arm result
+            // (`route_entry_signature`). Every arm shares the entry selector, so
+            // writing one arm's return here would make the row depend on body
+            // analysis order and unsoundly narrow it to that arm.
+            return false;
+        }
         if signature.return_type == return_type {
             return false;
         }
