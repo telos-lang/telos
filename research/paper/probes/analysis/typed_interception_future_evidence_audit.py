@@ -29,6 +29,8 @@ REQUIRED_MANIFESTS = frozenset(
         "rest-exact-selectors.json",
         "checked-boundary.json",
         "proceed-more-specific.json",
+        "generic-transformed-family.json",
+        "transformed-stack.json",
     }
 )
 
