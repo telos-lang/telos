@@ -16,7 +16,6 @@
 | TI-M98 | make transformed selection depend on source declaration order | `test_declaration_order_does_not_change_selected_source_identity` over generated shuffled route families |
 | TI-M99 | allow canonical evidence templates to regress to schema 2 or reintroduce pre-ratification fields | `test_typed_interception_templates`; `typed_interception_paper_consistency_audit` |
 | TI-M100 | author a production expectation that violates Site/ExposedArm/SourceArm transformation correspondence before any trace is collected | `validate_typed_interception_manifest.py`; `test_typed_interception_future_manifests` |
-
 | TI-M101 | retain an escaped Proceed dependency after the capability is released | `test_release_removes_dependency_and_allows_previously_blocked_publication`; `test_release_preserves_unrelated_live_dependencies` |
 | TI-M102 | authorize explicit `forward(to:)` by target equality alone, thereby spending a hidden creator grant | `test_target_only_mutant_leaks_hidden_creator_authority`; strengthened `TypedInterceptionForwardAuthority` origin theorem |
 | TI-M103 | omit an open production correspondence scenario from preregistration | `typed_interception_future_evidence_audit`; required future-manifest and future-experiment case sets |
