@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "template_only": false,
+  "paper": "typed-interception",
+  "scenario_kind": "explicit_forward_authority",
+  "claim_ids": ["TI-P11"],
+  "repository_revision": "",
+  "preconditions": [
+    "proxy creator holds private authority for hidden target",
+    "source handler initially lacks explicit authority for another target"
+  ],
+  "steps": [
+    "create_hidden_target_proxy",
+    "attempt_forward_with_hidden_grant_only",
+    "add_explicit_target_grant",
+    "attempt_forward_with_explicit_grant"
+  ],
+  "required_observations": [
+    "hidden_creator_grant_does_not_authorize_explicit_forward",
+    "explicit_target_grant_authorizes_matching_forward"
+  ],
+  "forbidden_observations": [
+    "hidden_creator_grant_promoted_to_explicit_forward_authority",
+    "forward_to_unrelated_target_succeeds"
+  ],
+  "review": {
+    "source": "explicit-forward confused-deputy boundary",
+    "reviewer": "",
+    "notes": "The hidden grant must not be spendable by explicit forward even when target identities coincide."
+  }
+}
