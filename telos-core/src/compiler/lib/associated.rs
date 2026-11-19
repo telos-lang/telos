@@ -131,7 +131,7 @@ impl<'vm> Compiler<'vm> {
                     .executable_semantics
                     .add_family_candidate_set(ExecutableFamilyCandidateSet { candidates }, range)?;
                 self.emit(Bytecode::InvokeAssociatedFamilyPack { candidates: candidates_idx }, range);
-                self.attach_send_site_contract_at_range(range);
+                self.attach_send_site_at_range(range);
                 self.release_pack_scratch_from(builder_slot, 1, range);
             }
         }

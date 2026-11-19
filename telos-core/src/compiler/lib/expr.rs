@@ -332,7 +332,7 @@ impl<'vm> Compiler<'vm> {
             },
             range,
         );
-        self.attach_send_site_contract_at_range(range);
+        self.attach_send_site_at_range(range);
         self.release_pack_scratch_from(receiver_slot, 2, range);
         Ok(())
     }
@@ -1019,7 +1019,7 @@ impl<'vm> Compiler<'vm> {
                             },
                             call.range,
                         );
-                        self.attach_send_site_contract_at_range(call.range);
+                        self.attach_send_site_at_range(call.range);
                         self.release_pack_scratch_from(receiver_slot, 2, call.range);
                         return Ok(());
                     }
@@ -1265,7 +1265,7 @@ impl<'vm> Compiler<'vm> {
                         self.emit(Bytecode::GetLocal(receiver_slot), mc.range);
                         self.emit(Bytecode::GetLocal(builder_slot), mc.range);
                         self.emit(Bytecode::SuperSendPack { base_name: base_idx }, mc.range);
-                        self.attach_send_site_contract_at_range(mc.range);
+                        self.attach_send_site_at_range(mc.range);
                         self.release_pack_scratch_from(receiver_slot, 2, mc.range);
                         return Ok(());
                     }
@@ -1588,7 +1588,7 @@ impl<'vm> Compiler<'vm> {
                         },
                         six.range,
                     );
-                    self.attach_send_site_contract_at_range(six.range);
+                    self.attach_send_site_at_range(six.range);
                     self.emit(Bytecode::Pop, six.range);
                     self.emit(Bytecode::GetLocal(rhs_slot), six.range);
                     self.release_pack_scratch_from(receiver_slot, 3, six.range);
@@ -2356,6 +2356,7 @@ impl<'vm> Compiler<'vm> {
                         self.emit_self(range);
                         let selector_idx = self.add_constant(Value::symbol(name_sym), range)?;
                         self.emit(Bytecode::Invoke(0, selector_idx), range);
+                        self.attach_send_site_at_range(range);
                     }
                 }
             }
@@ -2451,6 +2452,7 @@ impl<'vm> Compiler<'vm> {
                             let selector_sym = self.vm.interner.intern(&selector);
                             let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
                             self.emit(Bytecode::Invoke(1, selector_idx), range);
+                            self.attach_send_site_at_range(range);
                         } else {
                             self.compile_expr(assign_expr.value)?;
                             let name_idx = self.add_constant(Value::symbol(name_sym), range)?;
