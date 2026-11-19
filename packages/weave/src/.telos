@@ -32,7 +32,7 @@ from .intercept import BreakerState, Circuit, BreakerScope, CircuitBreaker
 from .intercept import TokenBucket, RateLimiter, Budget, Metered
 from .intercept import Phase, Clause, Contracts
 from .intercept import Rewrite, Substitute
-from .intercept import MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
+from .intercept import Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
 from .intercept import Revoker, Gate, RevocableGrant, Grant
 from .intercept import Weaver, Weave
 from .mirror import TypeText, Mirror, MethodIndex
@@ -58,7 +58,7 @@ export BreakerState, Circuit, BreakerScope, CircuitBreaker
 export TokenBucket, RateLimiter, Budget, Metered
 export Phase, Clause, Contracts
 export Rewrite, Substitute
-export MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
+export Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
 export Revoker, Gate, RevocableGrant, Grant
 export Weaver, Weave
 export TypeText, Mirror, MethodIndex

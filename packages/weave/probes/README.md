@@ -36,7 +36,7 @@ cannot work in shadow mode; `Proxy.of` does not exist at run time.
 |---|---|---|---|
 | `proxy_creation --run` | `compiler.executable.capture_failed … creates a generated proxy whose surface evidence is not yet portable`, at the example's module initializer | Blocker 1 | `telos-core` |
 | `selector_literal` | 2 errors: `#square(_)` has type `Symbol`, required `Selector` | Blocker 2 | compiler |
-| `transform_send` | `AsAlias`, `AsClass` and `Bounded` rejected (`does not conform to trait TransformSend`); `Concrete` passes | Blocker 3 | `telos-semantic` |
+| `transform_send` | 2026-11-19, after the XFORM migration: `AsAlias`, `AsClass` and `Concrete` all pass (`no errors`). Before it, the Rekey-shaped heads `TransformSend<S, S::Surface::MapResults<F>>` were rejected; the uniform `TransformSend<S, Same, FR>` head has no projection of `S` | Blocker 3 resolved for transformers | `telos-semantic` |
 | `reroute` | `Proxy(of:)` accepts `Plain`, `Generic<Svc::Surface>`, `Generic<Svc::Surface::Surface>`; `Weave.of(x).with(…)` accepts only `Plain` | Blocker 3, same family | `telos-semantic` |
 | `dynamic_send` | 3 errors: a `Dynamic` binding is still checked statically | Blocker 4 | spec ruling |
 | `rest_call` | `whole(*values: Pack<*: Int>)` rejected, `element(*values: Int)` and the proxied call accepted | Fixed in weave | weave |

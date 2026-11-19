@@ -24,7 +24,7 @@ from .breaker import BreakerState, Circuit, BreakerScope, CircuitBreaker
 from .limiter import TokenBucket, RateLimiter, Budget, Metered
 from .contracts import Phase, Clause, Contracts
 from .rewrite import Rewrite, Substitute
-from .transform import MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
+from .transform import Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
 from .gate import Revoker, Gate, RevocableGrant, Grant
 from .weaver import Weaver, Weave
 
@@ -38,6 +38,6 @@ export BreakerState, Circuit, BreakerScope, CircuitBreaker
 export TokenBucket, RateLimiter, Budget, Metered
 export Phase, Clause, Contracts
 export Rewrite, Substitute
-export MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
+export Same, MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
 export Revoker, Gate, RevocableGrant, Grant
 export Weaver, Weave
