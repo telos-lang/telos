@@ -32,3 +32,7 @@ The behavior-world paper's previous evidence README, claim ledger, corpus protoc
 ## Status
 
 Evidence status is recorded per run/checkpoint. The schema-3 templates and validators are current; an authored manifest that validates is still expectation data, not production evidence.
+
+## Latest bounded extension-model run
+
+`runs/2026-11-19-p3-extension-model/` records the 2026-11-19 exact-blob standalone run: 37/37 Python tests passed for symbolic generic families, explicit-forward authority, `LowerArguments` pack topology, evidence-role separation, and portable proxy artifact recipes. Its status is `CHECKED_MODEL` only; dispatch-dependent controls, Coq extensions, and production correspondence remain separately gated.
