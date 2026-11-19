@@ -19,7 +19,7 @@ suite.case("type text renders the forms reachable from ordinary types") || {
   Test.expectEqual(TypeText.render(TypeDescriptor.reflect<(Int) -> Int>()), "(Int) -> Int", "callable")
   Test.expectEqual(TypeText.render(TypeDescriptor.reflect<Any>()), "Any", "top")
   Test.expectEqual(TypeText.render(TypeDescriptor.reflect<Never>()), "Never", "bottom")
-  Test.expectContains(TypeText.render(TypeDescriptor.of(Option::Some(1))), "Option<Int>", "exact variant")
+  Test.expectContains(TypeText.render(TypeDescriptor(of: Option::Some(1))), "Option<Int>", "exact variant")
 }
 
 suite.case("a value's mirror is its exact reified type") || {
@@ -69,7 +69,7 @@ suite.case("effective methods include inherited arms and declared ones do not") 
   Test.expectEqual(effective.named(Symbol("interest")).size, 1, "the override replaces the base arm")
   Test.expectEqual(
     effective.named(Symbol("interest")).at(0).holder,
-    TypeDescriptor.of(savings),
+    TypeDescriptor(of: savings),
     "the override's holder is the subclass"
   )
 }

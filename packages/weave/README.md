@@ -8,7 +8,9 @@ ratified surface (`docs/buildwork/ratified/typed-interception.md`, `typed-dispat
 `reflection.md`, `methods.md`, `families.md`) and nothing else: no private hooks, no
 untyped escape hatches.
 
-> **Status: written, not compiled, not run.** The package was authored against the
+> **Status (2026-11-19): the library type-checks; it does not yet build, and tests, example and
+> benches are blocked.** Blockers, each with a re-runnable probe, are in `probes/README.md`
+> (`scripts/probe.sh`). Originally the package was authored against the
 > ratified specifications and the declarations in `packages/universe`. Several of those
 > declarations are still stubs or absent (see `docs/DESIGN.md`, "What Universe must provide").
 > Expect a first compile to find syntax and checker disagreements; `docs/DESIGN.md` lists the

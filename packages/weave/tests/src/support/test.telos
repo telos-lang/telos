@@ -14,8 +14,14 @@ class Test {
     }
   }
 
+  /// Fails unless `body` raises, and returns nothing. Use it as the last
+  /// statement of a suite case, whose body must evaluate to `Unit`.
+  Self.expectFails(_ label: String, _ body: () -> Any) -> Unit {
+    let _ = Test.expectRaises(label, body)
+  }
+
   /// Fails unless `body` raises. Returns the raised error's message.
-  Self.expectRaises(_ label: String, _ body: () -> Unit) -> String {
+  Self.expectRaises(_ label: String, _ body: () -> Any) -> String {
     let mut message = ""
     let mut raised = false
     try {

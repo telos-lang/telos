@@ -95,7 +95,7 @@ Bench.run("tracer with clear", iterations: 2000, rounds: 8, warmup: 0, body: || 
 
 Phases.mark("descriptor materialization churn")
 Bench.run("TypeDescriptor.of churn", iterations: 20000, rounds: 12, warmup: 2000, body: || {
-  TypeDescriptor.of(List<Int>())
+  TypeDescriptor(of: List<Int>())
 })
 
 Phases.mark("snapshot churn")

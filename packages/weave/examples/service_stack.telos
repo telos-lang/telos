@@ -4,7 +4,7 @@
 from universe.time.clock import SystemClock
 from universe.time.duration import Duration
 from weave import (
-  Catching, CircuitBreaker, BreakerScope, Handles, Histogram, Inspector, Memoize, MemoRule, Mirror,
+  Attempted, Catching, CircuitBreaker, BreakerScope, Handles, Histogram, Inspector, Memoize, MemoRule, Mirror,
   NoSleeper, Registry, Retry, RetryPolicy, SurfaceCompat, Timing, Tracer, Tracing, Viewer, Weave,
 )
 from universe.selector import SelectorPattern
@@ -74,7 +74,7 @@ for selector in histogram.selectors {
 }
 
 // The same target through a transformer: errors become data on a new surface.
-let safe = Weave.of(Accounts()).transforming(Catching()).build
+let safe = Weave.of(Accounts()).transforming<Attempted>(Catching()).build
 match safe.withdraw("nobody", amount: 5) {
   Result::Ok(balance) => System.print("withdrew, balance \(balance)")
   Result::Error(error) => System.print("withdraw failed: \(error.message)")

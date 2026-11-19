@@ -1,0 +1,72 @@
+// Question: does `Proxy.transforming` accept a TransformSend impl, with an alias or a class result map?
+// Healthy: no diagnostics. Both lines mirror the shape of telos-core's own reference fixture
+// (`transforming_proxy_rekeys_selected_arm_result` in telos-core/tests/core/language/typed_interception.rs),
+// which fails the same way at the time of writing, so a failure here is upstream, not weave.
+// Variants: `AsAlias` (alias result map) and `AsClass` (class result map) are generic in `S`;
+// `Bounded` adds `S |= Protocol`; `Concrete` is written for one concrete surface.
+// Observed pattern: every generic-`S` handler is rejected and only `Concrete` passes, so the failure
+// is in matching an impl whose head argument is a projection of its own `S`, not in the result map.
+// Blocks: every `Weaver.transforming`, the transformers suite and the example (about 15 errors).
+// Reference: `cargo test -j 2 -p telos-core --test core transforming_proxy_rekeys_selected_arm_result`
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercepted, Invocation, Rekey, TransformSend
+
+type Tried<T> = Result<T, Error>
+
+class Boxed<+T> {
+  _v: T
+  init Self(_ v: T) { _v = v }
+  v -> T { _v }
+}
+
+class Svc {
+  go(_ x: Int) -> Int { x }
+}
+
+data AsAlias()
+data AsClass()
+
+impl<S> TransformSend<S, S::Surface::MapResults<Tried>> for AsAlias {
+  transformSend<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Rekey<Arm, S::Surface::MapResults<Tried>>::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>, Rekey<Arm, S::Surface::MapResults<Tried>> |= Call<S::Surface::MapResults<Tried>>
+  {
+    Result<Arm::Result, Error>::Ok(inv.proceed())
+  }
+}
+
+impl<S> TransformSend<S, S::Surface::MapResults<Boxed>> for AsClass {
+  transformSend<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Rekey<Arm, S::Surface::MapResults<Boxed>>::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>, Rekey<Arm, S::Surface::MapResults<Boxed>> |= Call<S::Surface::MapResults<Boxed>>
+  {
+    Boxed(inv.proceed())
+  }
+}
+
+let viaAlias = Proxy.transforming<Svc, Tried, AsAlias>(target: Svc(), via: AsAlias())
+let viaClass = Proxy.transforming<Svc, Boxed, AsClass>(target: Svc(), via: AsClass())
+
+// Narrowing: the same handler written for one concrete surface instead of a generic `S`.
+data Concrete()
+
+impl TransformSend<Svc::Surface, Svc::Surface::MapResults<Boxed>> for Concrete {
+  transformSend<Site, Arm>(around inv: Invocation<Svc::Surface, Site, Arm>) -> Rekey<Arm, Svc::Surface::MapResults<Boxed>>::Result
+    where Site |= Call<Svc::Surface>, Arm |= Intercepted<Svc::Surface>, Rekey<Arm, Svc::Surface::MapResults<Boxed>> |= Call<Svc::Surface::MapResults<Boxed>>
+  {
+    Boxed(inv.proceed())
+  }
+}
+
+let viaConcrete = Proxy.transforming<Svc, Boxed, Concrete>(target: Svc(), via: Concrete())
+
+// Variant: generic S with a Protocol bound and the map applied to S directly.
+data Bounded()
+
+impl<S |= Protocol> TransformSend<S, S::MapResults<Boxed>> for Bounded {
+  transformSend<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Rekey<Arm, S::MapResults<Boxed>>::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>, Rekey<Arm, S::MapResults<Boxed>> |= Call<S::MapResults<Boxed>>
+  {
+    Boxed(inv.proceed())
+  }
+}
+
+let viaBounded = Proxy.transforming<Svc, Boxed, Bounded>(target: Svc(), via: Bounded())

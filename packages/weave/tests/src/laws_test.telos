@@ -1,3 +1,4 @@
+from universe.collection import MutMap
 from testkit import Suite
 from universe.time.testing import ManualClock
 from weave import Memoize, Multimethod, Recording, Replay, Tape, Weave
@@ -92,7 +93,7 @@ suite.case("law: memoization is transparent for pure functions and evaluates onc
   let pure = Pure()
   let memo = Memoize.everything(capacity: 1000, clock: ManualClock(0))
   let svc = Weave.of(pure).with(memo).build
-  let seen = Map<Int, Bool>()
+  let seen = MutMap<Int, Bool>()
   let mut round = 0
   while round < 400 {
     let n = rng.next(50)

@@ -1,5 +1,6 @@
 //! Structural snapshots of arbitrary values, read through their public getters.
 
+from universe.collection import MutMap
 from universe.module import Module
 from universe.pack import Pack
 from universe.message import Message
@@ -39,13 +40,13 @@ data SnapshotField(name: Symbol, value: Snapshot)
 class Inspector {
   _depth: Int
   _viewer: Module
-  _skipped: Map<Symbol, Bool>
+  _skipped: MutMap<Symbol, Bool>
 
   /// Creates an inspector that stops at `depth` levels and sees `viewer`'s surface.
   init Self(depth: Int, viewer: Module) {
     _depth = depth
     _viewer = viewer
-    _skipped = Map<Symbol, Bool>()
+    _skipped = MutMap<Symbol, Bool>()
     for name in Inspector.universalGetters {
       _skipped.insert(true, for: name)
     }
@@ -108,7 +109,7 @@ class Inspector {
   }
 
   walk(_ value: Any, _ depth: Int, _ path: List<Any>) -> Snapshot {
-    let shape = TypeDescriptor.of(value)
+    let shape = TypeDescriptor(of: value)
     if Inspector.isScalar(value) {
       return Snapshot::Leaf(shape, "\(value)")
     }
@@ -194,11 +195,11 @@ class SnapshotDiff {
               out.append(FieldDelta(path: path, before: TypeText.render(beforeType), after: TypeText.render(afterType)))
               return ()
             }
-            let afterByName = Map<Symbol, Snapshot>()
+            let afterByName = MutMap<Symbol, Snapshot>()
             for field in afterFields {
               afterByName.insert(field.value, for: field.name)
             }
-            let beforeNames = Map<Symbol, Bool>()
+            let beforeNames = MutMap<Symbol, Bool>()
             for field in beforeFields {
               beforeNames.insert(true, for: field.name)
               let here = "\(path).\(field.name)"

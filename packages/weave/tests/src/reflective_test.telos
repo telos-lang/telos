@@ -83,7 +83,7 @@ suite.case("Dynamic sends check the entry, the result and generic inference") ||
   Test.expectRaises("a result of the wrong type is a TypeError", || {
     let wrong: String = target.deposit("a", amount: 1)
   })
-  Test.expectRaises("an absent selector reaches doesNotUnderstand", || { target.absent() })
+  Test.expectFails("an absent selector reaches doesNotUnderstand", || { target.absent() })
 }
 
 suite.case("exact resolution and Dynamic dispatch pick the same arm") || {

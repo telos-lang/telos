@@ -1,5 +1,6 @@
 //! Result caching keyed by selector, generic arguments, and the selected arm's arguments.
 
+from universe.collection import MutMap
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorKind, SelectorPattern
@@ -73,7 +74,7 @@ class Memoize {
   _rules: List<MemoRule>
   _store: Lru<MemoKey, MemoEntry>
   _clock: Clock
-  _epochs: Map<Selector, Int>
+  _epochs: MutMap<Selector, Int>
   mut _expired: Int
 
   /// Creates a cache with `rules`, at most `capacity` entries, expiring by `clock`.
@@ -81,7 +82,7 @@ class Memoize {
     _rules = rules
     _store = Lru<MemoKey, MemoEntry>(capacity)
     _clock = clock
-    _epochs = Map<Selector, Int>()
+    _epochs = MutMap<Selector, Int>()
     _expired = 0
   }
 
@@ -104,7 +105,7 @@ class Memoize {
 
   /// Makes every entry stored for `selector` unreachable. They age out by eviction.
   invalidate(_ selector: Selector) -> Unit {
-    _epochs.insert(self.epochOf(selector) + 1, for: selector)
+    let _ = _epochs.insert(self.epochOf(selector) + 1, for: selector)
   }
 
   /// Drops every entry.

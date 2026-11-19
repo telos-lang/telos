@@ -1,0 +1,43 @@
+// Question: which interceptor receiver shapes satisfy `Intercept<S>`?
+// Healthy: no diagnostics. `plain` is the control and is expected to pass at the time of writing.
+// `Proxy(of:)` lines compare receiver shapes directly; the `Weave` lines go through `Weaver.with`,
+// which is what tests/src/interception_test.telos:163 does with `Reroute<Accounts::Surface>`.
+// Compare the two groups: if `Proxy(of:)` accepts `Generic<Svc::Surface>` but `Weave...with` does
+// not, the rejection comes from `Weaver.with`'s `I |= Interceptor<P::Surface>` bound, not from the impl.
+from universe.proxy import Proxy
+from weave import Weave
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+class Svc {
+  go(_ x: Int) -> Int { x }
+}
+
+data Plain()
+
+impl<S> Intercept<S> for Plain {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+
+data Generic<S>(_ other: S)
+
+impl<S> Intercept<S> for Generic<S> {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    inv.forward(to: self.other)
+  }
+}
+
+let plain = Proxy(of: Svc(), via: Plain())
+let nominal = Proxy(of: Svc(), via: Generic<Svc>(Svc()))
+let surface = Proxy(of: Svc(), via: Generic<Svc::Surface>(Svc()))
+let surfaceOfSurface = Proxy(of: Svc(), via: Generic<Svc::Surface::Surface>(Svc()))
+
+let woven = Weave.of(Svc()).with(Plain()).build
+let wovenNominal = Weave.of(Svc()).with(Generic<Svc>(Svc())).build
+let wovenSurface = Weave.of(Svc()).with(Generic<Svc::Surface>(Svc())).build
+let wovenSurfaceOfSurface = Weave.of(Svc()).with(Generic<Svc::Surface::Surface>(Svc())).build

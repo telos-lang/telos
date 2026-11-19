@@ -1,5 +1,6 @@
 //! Circuit breaking: stop calling a target that keeps failing.
 
+from universe.collection import MutMap
 from universe.selector import Selector
 from universe.time.clock import Clock, Instant
 from universe.time.duration import Duration
@@ -120,7 +121,7 @@ class CircuitBreaker {
   _cooldown: Duration
   _clock: Clock
   _whole: Circuit
-  _each: Map<Selector, Circuit>
+  _each: MutMap<Selector, Circuit>
 
   /// Creates a breaker; see `Circuit` for the parameters.
   init Self(scope: BreakerScope, threshold: Int, cooldown: Duration, clock: Clock) {
@@ -129,7 +130,7 @@ class CircuitBreaker {
     _cooldown = cooldown
     _clock = clock
     _whole = Circuit(threshold: threshold, cooldown: cooldown, clock: clock)
-    _each = Map<Selector, Circuit>()
+    _each = MutMap<Selector, Circuit>()
   }
 
   /// The circuit that serves `selector`.

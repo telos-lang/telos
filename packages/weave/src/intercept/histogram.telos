@@ -1,5 +1,6 @@
 //! Latency statistics per selector.
 
+from universe.collection import MutMap
 from universe.selector import Selector
 from weave.intercept.timing import TimingRecord, TimingSink
 
@@ -121,11 +122,11 @@ class LatencyStats {
 
 /// A `TimingSink` that keeps `LatencyStats` for every selector it sees.
 class Histogram {
-  _by: Map<Selector, LatencyStats>
+  _by: MutMap<Selector, LatencyStats>
 
   /// Creates an empty histogram.
   init Self() {
-    _by = Map<Selector, LatencyStats>()
+    _by = MutMap<Selector, LatencyStats>()
   }
 
   /// Folds one timing record into its selector's statistics.
@@ -138,7 +139,7 @@ class Histogram {
       Option::None => {
         let stats = LatencyStats()
         stats.record(timing.duration.nanoseconds, failed: timing.failed)
-        _by.insert(stats, for: timing.selector)
+        let _ = _by.insert(stats, for: timing.selector)
       }
     }
   }

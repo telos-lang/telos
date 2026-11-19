@@ -1,5 +1,6 @@
 //! Test doubles: spies and stubs written as typed interceptors.
 
+from universe.collection import MutMap
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
@@ -124,14 +125,14 @@ impl<S> Interceptor<S> for Spy {
 
 /// Canned answers by selector, and optional computed answers from the arguments.
 class Stubs {
-  _values: Map<Selector, Any>
-  _computed: Map<Selector, (Any) -> Any>
+  _values: MutMap<Selector, Any>
+  _computed: MutMap<Selector, (Any) -> Any>
   mut _served: Int
 
   /// Creates an empty stub set.
   init Self() {
-    _values = Map<Selector, Any>()
-    _computed = Map<Selector, (Any) -> Any>()
+    _values = MutMap<Selector, Any>()
+    _computed = MutMap<Selector, (Any) -> Any>()
     _served = 0
   }
 
@@ -194,7 +195,7 @@ impl<S> Interceptor<S> for Stubbing {
           return answer
         }
         throw StubMissError(
-          "\(inv.selector): stub of type \(TypeDescriptor.of(answer)) does not satisfy \(TypeDescriptor.reflect<Arm::Result>())"
+          "\(inv.selector): stub of type \(TypeDescriptor(of: answer)) does not satisfy \(TypeDescriptor.reflect<Arm::Result>())"
         )
       }
     }

@@ -22,18 +22,18 @@ let accounts = Accounts()
 let circle = Circle(radius: 3)
 
 System.print("## group: descriptor materialization")
-Bench.micro("TypeDescriptor.of(Int)", body: || { TypeDescriptor.of(1) })
-Bench.micro("TypeDescriptor.of(List<Int>)", body: || { TypeDescriptor.of(List<Int>()) })
+Bench.micro("TypeDescriptor.of(Int)", body: || { TypeDescriptor(of: 1) })
+Bench.micro("TypeDescriptor.of(List<Int>)", body: || { TypeDescriptor(of: List<Int>()) })
 Bench.micro("TypeDescriptor.reflect<Map<String, List<Int>>>", body: || {
   TypeDescriptor.reflect<Map<String, List<Int>>>()
 })
 Bench.micro("descriptor equality (interned)", body: || {
-  TypeDescriptor.reflect<List<Int>>() == TypeDescriptor.of(List<Int>())
+  TypeDescriptor.reflect<List<Int>>() == TypeDescriptor(of: List<Int>())
 })
 
 System.print("## group: surfaces (small and large)")
-let small = TypeDescriptor.of(calc)
-let large = TypeDescriptor.of(accounts)
+let small = TypeDescriptor(of: calc)
+let large = TypeDescriptor(of: accounts)
 Bench.micro("surface(viewedFrom) small", body: || { small.surface(viewedFrom: Viewer.library) })
 Bench.micro("surface(viewedFrom) large", body: || { large.surface(viewedFrom: Viewer.library) })
 let smallSurface = small.surface(viewedFrom: Viewer.library)
@@ -44,7 +44,7 @@ Bench.micro("SurfaceDescriptor#resolve (rest) large", body: || { largeSurface.re
 
 System.print("## group: subtype and conformance")
 let shapeType = TypeDescriptor.reflect<Shape>()
-let circleType = TypeDescriptor.of(circle)
+let circleType = TypeDescriptor(of: circle)
 Bench.micro("isSubtype nominal (hit)", body: || { circleType.isSubtype(of: shapeType, viewedFrom: Viewer.library) })
 Bench.micro("is operator (nominal)", body: || { circle is Shape })
 Bench.micro("is operator (protocol)", body: || { circle is protocol { area -> Int } })

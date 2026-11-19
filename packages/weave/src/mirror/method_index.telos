@@ -1,5 +1,6 @@
 //! Indexed queries over a behavior's executable method table.
 
+from universe.collection import MutMap
 from universe.behavior import Behavior
 from universe.pack import Pack
 from universe.reflect.dynamic_route import MethodResolution, MethodTable
@@ -16,13 +17,13 @@ from weave.support import Packs
 class MethodIndex {
   _table: MethodTable
   _methods: List<DynamicMethod>
-  _byBase: Map<Symbol, List<DynamicMethod>>
+  _byBase: MutMap<Symbol, List<DynamicMethod>>
 
   /// Indexes every entry of `table`.
   init Self(_ table: MethodTable) {
     _table = table
     _methods = List<DynamicMethod>()
-    _byBase = Map<Symbol, List<DynamicMethod>>()
+    _byBase = MutMap<Symbol, List<DynamicMethod>>()
     for method in Packs.typed<DynamicMethod>(table.entries) {
       _methods.append(method)
       let base = MethodIndex.baseOf(method)

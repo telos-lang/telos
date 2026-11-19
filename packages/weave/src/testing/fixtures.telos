@@ -14,6 +14,7 @@
 //! - `Flaky`, `Counter`, `Pure`: deterministic stand-ins for retry, breaker,
 //!   limiter and memoization tests.
 
+from universe.collection import MutMap
 from universe.pack import Pack, PositionalPackView
 from universe.time.testing import ManualClock
 from universe.time.duration import Duration
@@ -23,13 +24,13 @@ class InsufficientFunds is Error {}
 
 /// A keyed store of integer balances.
 base class Accounts {
-  mut _balances: Map<String, Int>
+  mut _balances: MutMap<String, Int>
   mut _reads: Int
   mut _writes: Int
 
   /// Creates an empty store.
   init Self() {
-    _balances = Map<String, Int>()
+    _balances = MutMap<String, Int>()
     _reads = 0
     _writes = 0
   }
@@ -97,7 +98,7 @@ base class Accounts {
   }
 
   /// Sums its positional arguments; a rest declaration.
-  sum(*values: Pack<*: Int>) -> Int {
+  sum(*values: Int) -> Int {
     let mut total = 0
     let mut view: PositionalPackView<Dynamic> = values.positionalView
     let mut done = false

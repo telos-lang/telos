@@ -1,0 +1,12 @@
+// Question: does a selector literal adopt `Selector` at a `Selector` site (SYM-LITERAL-INFER)?
+// Healthy: no diagnostics.
+// Blocks: 48 test errors and 11 bench errors (every `#name(_)` passed where a Selector is expected).
+from universe.selector import Selector
+
+class Memo {
+  invalidate(_ selector: Selector) -> Unit { }
+}
+
+let memo = Memo()
+memo.invalidate(#square(_))
+let selector: Selector = #square(_)

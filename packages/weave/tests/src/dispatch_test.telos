@@ -99,7 +99,7 @@ suite.case("ambiguity and gaps are errors, never silent choices") || {
   Test.expectContains(message, "ambiguous", "ambiguity is named")
   let gap = Multimethod<String>.named("gap")
   gap.on1<Circle>(|c| { "circle" })
-  Test.expectRaises("no case admits a Square", || { gap.call1(Square(side: 1)) })
+  Test.expectFails("no case admits a Square", || { gap.call1(Square(side: 1)) })
 }
 
 suite.case("the arm cache hits on repeated argument types and stays bounded") || {
@@ -131,7 +131,7 @@ suite.case("a registry reports missing and ambiguous handlers") || {
   Test.expectEqual(registry.tryDispatch<Deposit, Int>(Deposit()), Option<Int>::None, "tryDispatch reports None")
   registry.bind(Handlers(), #onDeposit(_))
   Test.expectEqual(registry.dispatch<Deposit, Int>(Deposit()), 1, "after bind")
-  Test.expectRaises("a method with the wrong shape cannot be bound", || {
+  Test.expectFails("a method with the wrong shape cannot be bound", || {
     registry.bind(Accounts(), #deposit(_, amount))
   })
 }
@@ -147,7 +147,7 @@ suite.case("a composite forwards unknown messages to the first delegate that und
   let composite: Dynamic = Composite(Lists.pair(Greeter(), Shouter()))
   Test.expectEqual(composite.greet("ada"), "hello ada", "first delegate wins")
   Test.expectEqual(composite.twice(4), 8, "second delegate serves what the first lacks")
-  Test.expectRaises("nobody understands", || { composite.missing(1) })
+  Test.expectFails("nobody understands", || { composite.missing(1) })
 }
 
 suite.case("broadcast reaches every delegate and failover skips failing ones") || {

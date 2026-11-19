@@ -1,15 +1,16 @@
 //! Bounded least-recently-used map.
 
+from universe.collection import MutMap
 from universe.traits import Hash
 
 /// A bounded map that evicts the least recently used entry when full.
 ///
-/// `Map` iterates in insertion order, so recency is kept by removing and
+/// `MutMap` iterates in insertion order, so recency is kept by removing and
 /// re-inserting a key on every hit. The oldest key is then always at index 0.
 /// Every cache in weave (memoization, multimethod arm choice, handler lookup)
 /// goes through this class so that retained memory is bounded by construction.
 class Lru<K |= Hash, V> {
-  _entries: Map<K, V>
+  _entries: MutMap<K, V>
   _capacity: Int
   mut _hits: Int
   mut _misses: Int
@@ -20,7 +21,7 @@ class Lru<K |= Hash, V> {
     if capacity < 1 {
       throw Error("Lru: capacity must be positive, got \(capacity)")
     }
-    _entries = Map<K, V>()
+    _entries = MutMap<K, V>()
     _capacity = capacity
     _hits = 0
     _misses = 0

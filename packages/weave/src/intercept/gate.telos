@@ -67,7 +67,7 @@ class Grant {
   Self.revocable<T>(_ target: T) -> RevocableGrant<T::Surface> {
     let revoker = Revoker()
     RevocableGrant<T::Surface>(
-      proxy: Proxy.of(target, via: Gate(revoker)),
+      proxy: Proxy(of: target, via: Gate(revoker)),
       revoker: revoker
     )
   }

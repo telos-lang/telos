@@ -1,5 +1,6 @@
 //! Substitutability checking between surfaces, with an independent oracle.
 
+from universe.collection import MutMap
 from universe.module import Module
 from universe.reflect.routes import RestSurfaceEntry, RouteDescriptor, SurfaceDescriptor, SurfaceEntry
 from universe.reflect.structural import Presence
@@ -179,12 +180,12 @@ class SurfaceCompat {
     _ viewer: Module,
     _ useOracle: Bool,
   ) -> CompatReport {
-    let candidates = Map<Selector, SurfaceEntry>()
+    let candidates = MutMap<Selector, SurfaceEntry>()
     for entry in Packs.typed<SurfaceEntry>(candidate.entries) {
       candidates.insert(entry, for: entry.selector)
     }
     let issues = List<CompatIssue>()
-    let wanted = Map<Selector, Bool>()
+    let wanted = MutMap<Selector, Bool>()
     for entry in Packs.typed<SurfaceEntry>(required.entries) {
       wanted.insert(true, for: entry.selector)
       match candidates.get(entry.selector) {
