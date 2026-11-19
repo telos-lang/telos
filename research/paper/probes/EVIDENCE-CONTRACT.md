@@ -82,7 +82,7 @@ Historical P1 result records moved under the P1 paper directory remain historica
 For typed-interception production claims that bundle multiple semantic obligations, a parent claim must not be promoted merely because one representative trace passes. The following parents are conjunctive:
 
 - `TI-P1`: exact Site transport, selector equality, fixed `G`, selection from promised surface `S`, Site/Arm pack separation, and proven result refinement;
-- `TI-P2`: mapped route admission, exposed-arm selection, retained source provenance, argument-map correspondence, result-map correspondence, no source preselection, and absence of executable Rekey lookup;
+- `TI-P2`: mapped route admission, exposed-arm selection, retained source provenance, argument-map correspondence, result-map correspondence, no source preselection, absence of executable Rekey lookup, and one fixed generic environment `G` for symbolic transformed families with no mapped-side re-inference;
 - `TI-P5C`: checked Site remains non-proven, no fabricated Arm-to-Site result fact, valid checked result accepted, invalid checked result rejected, and proven sites never boundary-rejected;
 - `TI-P8`: continuation source-acquirable, repeatable, observes compatible later worlds, incompatible widening publication refused while retained, and dependency released when the continuation dies.
 
