@@ -16,7 +16,7 @@ The common substrate is the typed open-dispatch core:
 - deterministic reference selection and independent checking;
 - machine-readable evidence records and mutation controls.
 
-P1 adds immutable worlds, dependency certificates, publication, retention, and mixed-world execution. P3 adds caller-site keys, runtime-arm keys, dual-index invocation evidence, `Rekey`, result transformation, `Proceed`, stacking, rest-selector exactness, finality, and no-erasure/opacity obligations.
+P1 adds immutable worlds, dependency certificates, publication, retention, and mixed-world execution. P3 adds caller-site keys, runtime-arm keys, dual-index invocation evidence, exposed transformed-route selection with `MappedArmOf` provenance, `Transformation`, `Proceed`, stacking, rest-selector exactness, finality, and no-erasure/opacity obligations. Historical files may retain `Rekey` in their names for reproducibility, but executable Rekey lookup is not part of the ratified design.
 
 ## Directory roles
 
@@ -35,4 +35,4 @@ A paper-specific model may introduce new state, evidence, or transitions, but it
 
 ## Current execution status
 
-This reorganization adds source and documentation only. No tests, proof assistant commands, scripts, formatters, benchmarks, or runtime probes were executed while preparing this slice.
+The shared probe tree now contains checked historical evidence plus newer authored paper-side extensions. Individual run records and checkpoints are authoritative for execution status; newly authored Coq extensions remain `AUTHORED_NOT_RUN` until the P3 proof gate and assumption audit are actually executed.
