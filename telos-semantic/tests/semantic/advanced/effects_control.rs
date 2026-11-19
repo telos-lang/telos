@@ -141,7 +141,7 @@ fn test_dynamic_dispatch_produces_opaque_effects() {
         binding_read_safety: None,
         binding_read: None,
         binding_write: None,
-        caller_contract: None,
+        call_boundary: None,
     };
     expressions.insert(eid, expr);
 
@@ -178,7 +178,7 @@ fn test_reflective_perform_produces_opaque_effects() {
         binding_read_safety: None,
         binding_read: None,
         binding_write: None,
-        caller_contract: None,
+        call_boundary: None,
     };
     expressions.insert(eid, expr);
 

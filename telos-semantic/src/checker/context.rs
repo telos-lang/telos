@@ -1028,6 +1028,15 @@ pub enum ReceiverContext {
     },
 }
 
+/// Staged call-boundary state collected while analyzing a send expression.
+#[derive(Clone, Debug)]
+enum StagedCallBoundary {
+    /// All receiver routes resolved statically.
+    Proven,
+    /// Unbound / Dynamic send with caller argument slots recorded.
+    Unbound(crate::caller_contract::CallerArgumentSlots),
+}
+
 pub struct CheckingContext<'a> {
     pub store: &'a mut TypeStore,
     pub hierarchy: TrackingTypeHierarchy<'a>,
@@ -1188,11 +1197,11 @@ pub struct CheckingContext<'a> {
     inference_frames: Vec<(crate::checker::inference::InferenceContextId, crate::checker::inference::InferenceFrameId)>,
     symbolic_inference_results: BTreeMap<ExpressionId, crate::checker::typed_expr::SymbolicInferenceResult>,
     call_specializations: BTreeMap<ExpressionId, crate::checker::analysis::CallSpecialization>,
-    /// Caller argument facts of unbound sends still being analyzed, keyed by
+    /// Staged call-boundary facts of sends still being analyzed, keyed by
     /// the owning send expression.
-    staged_caller_arguments: BTreeMap<ExpressionId, crate::caller_contract::CallerArgumentSlots>,
-    /// Caller contracts formed for the next expression publication.
-    caller_contracts: BTreeMap<ExpressionId, crate::caller_contract::CallerSendContract>,
+    staged_call_boundaries: BTreeMap<ExpressionId, StagedCallBoundary>,
+    /// Resolved boundary classifications formed for the next expression publication.
+    call_boundaries: BTreeMap<ExpressionId, crate::caller_contract::CallBoundaryAnalysis>,
     pub(crate) consumed_proof_dependencies: RefCell<crate::proof_fact::ProofDependencySet>,
 }
 
@@ -1379,8 +1388,8 @@ impl<'a> CheckingContext<'a> {
             inference_frames: Vec::new(),
             symbolic_inference_results: BTreeMap::new(),
             call_specializations: BTreeMap::new(),
-            staged_caller_arguments: BTreeMap::new(),
-            caller_contracts: BTreeMap::new(),
+            staged_call_boundaries: BTreeMap::new(),
+            call_boundaries: BTreeMap::new(),
             consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
@@ -1519,8 +1528,8 @@ impl<'a> CheckingContext<'a> {
             inference_frames: Vec::new(),
             symbolic_inference_results: BTreeMap::new(),
             call_specializations: BTreeMap::new(),
-            staged_caller_arguments: BTreeMap::new(),
-            caller_contracts: BTreeMap::new(),
+            staged_call_boundaries: BTreeMap::new(),
+            call_boundaries: BTreeMap::new(),
             consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
@@ -1643,8 +1652,8 @@ impl<'a> CheckingContext<'a> {
             inference_frames: self.inference_frames.clone(),
             symbolic_inference_results: self.symbolic_inference_results.clone(),
             call_specializations: self.call_specializations.clone(),
-            staged_caller_arguments: self.staged_caller_arguments.clone(),
-            caller_contracts: self.caller_contracts.clone(),
+            staged_call_boundaries: self.staged_call_boundaries.clone(),
+            call_boundaries: self.call_boundaries.clone(),
             consumed_proof_dependencies: RefCell::new(self.consumed_proof_dependencies.borrow().clone()),
         }
     }
@@ -3500,7 +3509,7 @@ impl<'a> CheckingContext<'a> {
         // Consume the per-analysis publication so a later re-analysis cannot
         // accidentally inherit a specialization from an older solution.
         analysis.call_specialization = self.call_specializations.remove(&id);
-        analysis.caller_contract = self.caller_contracts.remove(&id);
+        analysis.call_boundary = self.call_boundaries.remove(&id);
         analysis.conditional_dispatch = self.resolved_conditional_dispatches.get(&id).cloned();
         analysis.conditional_capability = self.resolved_conditional_capabilities.get(&id).cloned();
         analysis.alternate_conditional_capability = self.resolved_alternate_conditional_capabilities.get(&id).cloned();
@@ -3543,6 +3552,9 @@ impl<'a> CheckingContext<'a> {
             if let Some(specialization) = self.call_specializations.remove(&id) {
                 analysis.call_specialization = Some(specialization);
             }
+            if let Some(boundary) = self.call_boundaries.remove(&id) {
+                analysis.call_boundary = Some(boundary);
+            }
             analysis.conditional_dispatch = self.resolved_conditional_dispatches.get(&id).cloned();
             analysis.conditional_capability = self.resolved_conditional_capabilities.get(&id).cloned();
             analysis.alternate_conditional_capability = self.resolved_alternate_conditional_capabilities.get(&id).cloned();
@@ -3566,82 +3578,117 @@ impl<'a> CheckingContext<'a> {
     /// arguments have already been published and popped.
     pub(crate) fn stage_caller_arguments(&mut self, slots: crate::caller_contract::CallerArgumentSlots) {
         if let Some(owner) = self.current_expression_id() {
-            self.staged_caller_arguments.insert(owner, slots);
+            self.staged_call_boundaries.insert(owner, StagedCallBoundary::Unbound(slots));
         }
     }
 
-    /// Forms the erased-selector caller contract `Message<Selector, A, R>` for an unbound send, ready
-    /// for [`Self::publish_expression_analysis`].
+    /// Explicitly marks the send under analysis as statically proven (e.g. a
+    /// union call whose every arm resolved statically, even across distinct
+    /// callables).
+    pub(crate) fn stage_proven_call(&mut self) {
+        if let Some(owner) = self.current_expression_id() {
+            self.staged_call_boundaries.insert(owner, StagedCallBoundary::Proven);
+        }
+    }
+
+    /// Resolves the explicit [`CallBoundaryAnalysis`] (`Proven` or
+    /// `Checked(CallerSendContract)`) for expression `id`, ready for
+    /// [`Self::publish_expression_analysis`].
     ///
     /// `expected_result` is the site's contextual expectation; an absent or
     /// improper expectation records `Any` (typed-dispatch.md, "The send site").
-    /// No contract is formed when the send was bound after all, when its pack
-    /// shape is dynamic, or when the active Universe declares no `Message`.
-    pub(crate) fn resolve_caller_contract(&mut self, id: ExpressionId, expected_result: Option<TypeId>, bound: bool) {
-        let Some(staged) = self.staged_caller_arguments.remove(&id) else {
-            return;
-        };
-        if bound {
-            return;
-        }
-        let Some(slots) = staged.static_slots() else {
-            return;
-        };
-        let message = crate::caller_contract::message_declaration();
-        if self.data_info(&message).is_none() {
-            return;
-        }
-        let Some(origin) = self.declaration_info(&message).map(|info| info.form) else {
-            return;
-        };
-        let any = self.store.any();
-        let mut positionals = Vec::new();
-        let mut labeled = Vec::new();
-        for slot in slots {
-            let ty = slot.ty.filter(|ty| self.store.is_proper_type(*ty)).unwrap_or(any);
-            match &slot.label {
-                Some(label) => labeled.push(crate::types::store::LabeledTypePackElement {
-                    label: label.clone(),
-                    element: ty,
-                }),
-                None => positionals.push(ty),
+    pub(crate) fn resolve_call_boundary(&mut self, id: ExpressionId, expected_result: Option<TypeId>, bound: bool) {
+        let staged = self.staged_call_boundaries.remove(&id);
+        match (staged, bound) {
+            (_, true) | (Some(StagedCallBoundary::Proven), false) => {
+                self.call_boundaries.insert(id, crate::caller_contract::CallBoundaryAnalysis::Proven);
             }
+            (Some(StagedCallBoundary::Unbound(staged)), false) => {
+                let message = crate::caller_contract::message_declaration();
+                if self.data_info(&message).is_none() {
+                    return;
+                }
+                let Some(origin) = self.declaration_info(&message).map(|info| info.form) else {
+                    self.publish_analysis_incident("checked send boundary cannot find Message static form");
+                    return;
+                };
+                let any = self.store.any();
+                let arguments = if let Some(slots) = staged.static_slots() {
+                    let mut positionals = Vec::new();
+                    let mut labeled = Vec::new();
+                    let mut seen_labels = std::collections::HashSet::new();
+                    let mut duplicate_label = false;
+                    for slot in slots {
+                        let ty = slot
+                            .ty
+                            .filter(|ty| {
+                                self.store.is_proper_type(*ty)
+                                    && crate::metadata::export::MetadataExporter::is_type_form_exportable(self.store, *ty)
+                            })
+                            .unwrap_or(any);
+                        match &slot.label {
+                            Some(label) => {
+                                if !seen_labels.insert(label.clone()) {
+                                    duplicate_label = true;
+                                    break;
+                                }
+                                labeled.push(crate::types::store::PackTypeElement {
+                                    label: Some(label.clone()),
+                                    ty,
+                                });
+                            }
+                            None => positionals.push(crate::types::store::PackTypeElement { label: None, ty }),
+                        }
+                    }
+                    if duplicate_label {
+                        // Malformed user call with duplicate labels falls back
+                        // to the open top pack rather than aborting analysis.
+                        self.store.classifier_of_kind(crate::types::id::KindId::COMPLETE_TYPE_PACK)
+                    } else {
+                        positionals.extend(labeled);
+                        let Ok(arguments) = self.store.pack(positionals.into_boxed_slice()) else {
+                            self.publish_analysis_incident("checked send boundary failed to build caller Pack");
+                            return;
+                        };
+                        arguments
+                    }
+                } else {
+                    // Dynamic-shape expansion packs (`*args`) have no static slot list;
+                    // classify arguments at the open top pack `Pack<***: Any>` so the
+                    // caller's expected result contract `R` is still preserved and enforced.
+                    self.store.classifier_of_kind(crate::types::id::KindId::COMPLETE_TYPE_PACK)
+                };
+                let result = expected_result.filter(|ty| self.store.is_proper_type(*ty)).unwrap_or(any);
+                let selector_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
+                let Some(selector_type) = self.core_type(&selector_decl) else {
+                    self.publish_analysis_incident("checked send boundary cannot resolve Selector core type");
+                    return;
+                };
+                let Ok(message_type) = self.store.apply_static_form(
+                    origin,
+                    &[
+                        // The erased transport contract deliberately uses the broad
+                        // Selector type. Exact selector identity still lives in the
+                        // send-site/call-key path and may later refine this index.
+                        crate::types::store::StaticArgument::Term(selector_type),
+                        crate::types::store::StaticArgument::Term(arguments),
+                        crate::types::store::StaticArgument::Term(result),
+                    ],
+                ) else {
+                    self.publish_analysis_incident("checked send boundary failed to instantiate Message<Selector, A, R>");
+                    return;
+                };
+                self.call_boundaries.insert(
+                    id,
+                    crate::caller_contract::CallBoundaryAnalysis::Checked(crate::caller_contract::CallerSendContract {
+                        message_type,
+                        arguments,
+                        result,
+                    }),
+                );
+            }
+            (None, false) => {}
         }
-        let result = expected_result.filter(|ty| self.store.is_proper_type(*ty)).unwrap_or(any);
-        let selector_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
-        let Some(selector_type) = self.core_type(&selector_decl) else {
-            return;
-        };
-        let Ok(positionals) = self.store.type_pack(positionals.into_boxed_slice()) else {
-            return;
-        };
-        let Ok(labeled) = self.store.labeled_type_pack(labeled.into_boxed_slice()) else {
-            return;
-        };
-        let Ok(arguments) = self.store.complete_type_pack(positionals, labeled) else {
-            return;
-        };
-        let Ok(message_type) = self.store.apply_static_form(
-            origin,
-            &[
-                // The erased transport contract deliberately uses the broad
-                // Selector type. Exact selector identity still lives in the
-                // send-site/call-key path and may later refine this index.
-                crate::types::store::StaticArgument::Term(selector_type),
-                crate::types::store::StaticArgument::Term(arguments),
-                crate::types::store::StaticArgument::Term(result),
-            ],
-        ) else {
-            return;
-        };
-        self.caller_contracts.insert(
-            id,
-            crate::caller_contract::CallerSendContract {
-                message_type,
-                arguments,
-                result,
-            },
-        );
     }
 
     pub(crate) fn take_call_specialization(&mut self, id: ExpressionId) -> Option<crate::checker::analysis::CallSpecialization> {

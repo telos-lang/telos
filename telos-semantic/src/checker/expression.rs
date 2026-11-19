@@ -259,7 +259,7 @@ fn finish_expression_analysis(
         Expr::GetProperty(get) => get.interpolation_site,
         _ => None,
     };
-    ctx.resolve_caller_contract(expr_id, expected.ty(), typed.callable.is_some());
+    ctx.resolve_call_boundary(expr_id, expected.ty().or_else(|| effective_expected.ty()), typed.callable.is_some());
     ctx.publish_expression_analysis(expr_id, expr.range(), interpolation_site, typed, explanation_id);
 }
 

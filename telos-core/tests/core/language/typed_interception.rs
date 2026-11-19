@@ -1604,3 +1604,90 @@ let error = (|| { let bad: Int = leaked.pickNonLocal("nope"); bad }).on(TypeErro
     let error = module_binding(&vm, module, "error");
     assert_result_type_error(&vm, error, "pickNonLocal(_)", "Int", "String");
 }
+
+#[test]
+fn checked_dynamic_send_publishes_checked_boundary_with_caller_result_int() {
+    use telos_core::chunk::{ExecutableSendSite, SendBoundaryKind};
+    use telos_core::modules::semantic_lowering::CallEnvironmentSite;
+    use telos_semantic::caller_contract::CallBoundaryAnalysis;
+
+    let source = r#"
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let leaked = Opaque.pass(Target())
+let bad: Int = leaked.pick(false)
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "gatep2boundary",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let image = telos_core::modules::universe_artifact_store::configured_universe_artifact()
+        .map(|artifact| artifact.formal_image.clone())
+        .unwrap_or_else(|| {
+            telos_semantic::canonical_image::canonical_universe_formal_image()
+                .expect("canonical Universe formal image")
+                .clone()
+        });
+    telos_semantic::prelude::PreludeTypeMap::initialize_from_snapshot(image.snapshot());
+    let analyzed = telos_core::modules::compile::ProgramAnalyzer::analyze_entry_selection_with_image(
+        EntrySelection::Project(project),
+        image,
+    )
+    .expect("Gate P2 fixture analyzes");
+
+    let pick_start = source.find("leaked.pick(false)").expect("pick call span");
+    let pick_end = pick_start + "leaked.pick(false)".len();
+    let pick_range = telos_common::range::SourceRange::new(pick_start, pick_end);
+
+    let pass_start = source.find("Opaque.pass(Target())").expect("pass call span");
+    let pass_end = pass_start + "Opaque.pass(Target())".len();
+    let pass_range = telos_common::range::SourceRange::new(pass_start, pass_end);
+
+    let entry_id = analyzed.linked.entry.clone();
+    let mut found_pick = None;
+    let mut found_pass = None;
+    for (_, callable_analysis) in analyzed
+        .semantic
+        .executable_analyses()
+        .filter(|(callable, _)| *callable.owner.module() == entry_id)
+    {
+        for expr in callable_analysis.expressions.values() {
+            if expr.range == pick_range {
+                found_pick = Some(expr.call_boundary);
+            } else if expr.range == pass_range {
+                found_pass = Some(expr.call_boundary);
+            }
+        }
+    }
+
+    let Some(Some(CallBoundaryAnalysis::Checked(pick_contract))) = found_pick else {
+        panic!("expected Checked caller boundary for Dynamic send, got {found_pick:?}");
+    };
+    assert_eq!(
+        analyzed.semantic.store.format_type(pick_contract.result),
+        "Int",
+        "Dynamic send under `let bad: Int = ...` must record exact caller R = Int"
+    );
+    assert!(
+        matches!(found_pass, Some(Some(CallBoundaryAnalysis::Proven))),
+        "expected Proven boundary for static Opaque.pass(Target()), got {found_pass:?}"
+    );
+
+    let compiled = ProgramCompiler::compile_analyzed(&analyzed).expect("Gate P2 fixture lowers");
+    let send_sites = &compiled.modules.get(&compiled.entry).expect("entry module").lowering.send_sites;
+    assert_eq!(
+        send_sites.get(&CallEnvironmentSite::source_range(pick_range)).map(ExecutableSendSite::boundary),
+        Some(SendBoundaryKind::Checked)
+    );
+    assert_eq!(
+        send_sites.get(&CallEnvironmentSite::source_range(pass_range)).map(ExecutableSendSite::boundary),
+        Some(SendBoundaryKind::Proven)
+    );
+}

@@ -6110,6 +6110,15 @@ pub(crate) fn apply_union_resolved_call(
         ctx.finish_inference_context(owner.0);
     }
     let local_type = local_type_from_arguments(ctx, knowledge.ty(), &local_types);
+    if all_found {
+        ctx.stage_proven_call();
+    } else {
+        let mut caller_arguments = crate::caller_contract::CallerArgumentSlots::default();
+        for (argument, typed) in arguments.iter().copied().zip(&typed_arguments) {
+            push_caller_argument_slot(&mut caller_arguments, argument, typed.knowledge.ty());
+        }
+        ctx.stage_caller_arguments(caller_arguments);
+    }
     let result = CallCheckResult {
         knowledge,
         status,
@@ -6124,6 +6133,19 @@ pub(crate) fn apply_union_resolved_call(
     result
 }
 
+fn push_caller_argument_slot(
+    caller_arguments: &mut crate::caller_contract::CallerArgumentSlots,
+    argument: ApplicationArgument<'_>,
+    ty: Option<TypeId>,
+) {
+    match argument {
+        ApplicationArgument::Positional { .. } => caller_arguments.push(None, ty),
+        ApplicationArgument::Labeled { label, .. } => caller_arguments.push(Some(label), ty),
+        ApplicationArgument::PreAnalyzed { label, .. } => caller_arguments.push(label, ty),
+        ApplicationArgument::DynamicLabel { .. } | ApplicationArgument::Expansion { .. } => caller_arguments.mark_dynamic_shape(),
+    }
+}
+
 fn analyze_unbound_arguments(ctx: &mut CheckingContext<'_>, arguments: &[ApplicationArgument<'_>]) -> CallCapture {
     ctx.begin_call_causal_capture();
     // An unbound application is the only send that can reach the Dynamic
@@ -6131,12 +6153,7 @@ fn analyze_unbound_arguments(ctx: &mut CheckingContext<'_>, arguments: &[Applica
     let mut caller_arguments = crate::caller_contract::CallerArgumentSlots::default();
     for argument in arguments.iter().copied() {
         let typed = analyze_application_argument(ctx, argument, &ExpectedType::None);
-        match argument {
-            ApplicationArgument::Positional { .. } => caller_arguments.push(None, typed.knowledge.ty()),
-            ApplicationArgument::Labeled { label, .. } => caller_arguments.push(Some(label), typed.knowledge.ty()),
-            ApplicationArgument::PreAnalyzed { label, .. } => caller_arguments.push(label, typed.knowledge.ty()),
-            ApplicationArgument::DynamicLabel { .. } | ApplicationArgument::Expansion { .. } => caller_arguments.mark_dynamic_shape(),
-        }
+        push_caller_argument_slot(&mut caller_arguments, argument, typed.knowledge.ty());
         if !typed.status.is_ready() {
             ctx.record_call_status(typed.status);
         }

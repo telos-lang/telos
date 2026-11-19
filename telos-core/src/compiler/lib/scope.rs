@@ -68,10 +68,10 @@ impl<'vm> Compiler<'vm> {
             self.emit(Bytecode::Invoke(arity, selector_idx), range);
             // An unbound send can miss; attach the caller contract the checker
             // published so the miss reifies this site's own `Message<A, R>`.
-            if let Some(contract) = self.lowering().and_then(|lowering| lowering.send_site_contracts.get(&site)).cloned() {
+            if let Some(send_site) = self.lowering().and_then(|lowering| lowering.send_sites.get(&site)).cloned() {
                 let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
                 let ip = chunk.code.len() - 1;
-                chunk.register_send_site_at(ip, crate::chunk::ExecutableSendSite::Checked { caller_contract: contract });
+                chunk.register_send_site_at(ip, send_site);
             }
         }
         // A generated-proxy creation send carries the compiler-certified
@@ -86,16 +86,16 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
-    /// Attaches an existing caller contract to the send instruction just emitted
-    /// for a source expression at `range`.
+    /// Attaches explicit send-site boundary metadata to the send instruction
+    /// just emitted for a source expression at `range`.
     pub(crate) fn attach_send_site_contract_at_range(&mut self, range: SourceRange) {
         let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
-        let Some(contract) = self.lowering().and_then(|lowering| lowering.send_site_contracts.get(&site)).cloned() else {
+        let Some(send_site) = self.lowering().and_then(|lowering| lowering.send_sites.get(&site)).cloned() else {
             return;
         };
         let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
         let ip = chunk.code.len() - 1;
-        chunk.register_send_site_at(ip, crate::chunk::ExecutableSendSite::Checked { caller_contract: contract });
+        chunk.register_send_site_at(ip, send_site);
     }
 
     /// Emits the explicit executable trait invocation selected by semantic

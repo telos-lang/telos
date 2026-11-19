@@ -1428,7 +1428,7 @@ fn formal_products_attach_by_callable_and_checker_ids() {
                 binding_read_safety: None,
                 binding_read: Some(binding_id),
                 binding_write: None,
-                caller_contract: None,
+                call_boundary: None,
             },
         )])
         .into(),
@@ -1580,7 +1580,7 @@ fn module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner
                     binding_read_safety: None,
                     binding_read: Some(binding),
                     binding_write: None,
-                    caller_contract: None,
+                    call_boundary: None,
                 },
             )
         })

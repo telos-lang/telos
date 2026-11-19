@@ -6227,8 +6227,8 @@ pub(super) fn import_callable_analysis_records(
                     binding_read: fact.binding_read.map(BindingId),
                     binding_write: fact.binding_write.map(BindingId),
                     // Imported callable bodies are already lowered; the
-                    // caller contract is a lowering-only product.
-                    caller_contract: None,
+                    // call boundary is a lowering-only product.
+                    call_boundary: None,
                 },
             ));
         }

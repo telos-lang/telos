@@ -320,7 +320,7 @@ fn test_matrix_5_invariants_hold_across_boundaries() {
             binding_read_safety: None,
             binding_read: None,
             binding_write: None,
-            caller_contract: None,
+            call_boundary: None,
         },
     );
     let analysis = CallableAnalysis {

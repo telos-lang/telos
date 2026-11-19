@@ -61,6 +61,25 @@ impl CallerArgumentSlots {
     }
 }
 
+/// Explicit static-versus-checked boundary classification for one send site.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum CallBoundaryAnalysis {
+    /// Every receiver path for this site is statically proven.
+    Proven,
+    /// Dynamic or unbound send site whose runtime dispatch and return boundary
+    /// must enforce `CallerSendContract`.
+    Checked(CallerSendContract),
+}
+
+impl CallBoundaryAnalysis {
+    pub fn checked(&self) -> Option<&CallerSendContract> {
+        match self {
+            Self::Proven => None,
+            Self::Checked(contract) => Some(contract),
+        }
+    }
+}
+
 /// The caller contract of one send site, published by the checker.
 ///
 /// The message specialization, argument pack, and result type are canonical in the snapshot's type store and may mention

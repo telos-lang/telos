@@ -1046,10 +1046,10 @@ pub struct ModuleLoweringSemantics {
     pub runtime_attributes: BTreeSet<SourceRange>,
     /// Local classes with canonical marker conformance, for tier-hook validation.
     pub attribute_classes: BTreeSet<DeclarationId>,
-    /// Caller contracts of sends the checker left unbound, keyed by send site.
-    /// Each is the exact `Message<A, R>` construction for that site, so a
-    /// terminal miss reifies the caller's own `A` and `R` (MSG-CALLER-TYPED).
-    pub send_site_contracts: BTreeMap<CallEnvironmentSite, Arc<DataConstructionLoweringSpec>>,
+    /// Explicit boundary classifications (`Proven` or `Checked`) for send
+    /// expressions in this module, keyed by send site. Checked sites always carry
+    /// the exact `Message<A, R>` construction projected from the checker.
+    pub send_sites: BTreeMap<CallEnvironmentSite, crate::chunk::ExecutableSendSite>,
     /// Creation evidence of generated-proxy creation sends, keyed by send
     /// site. Each is projected from the checker's static surface, never from
     /// the target's class (CAP-CLOSED, G-VM2).
@@ -1441,7 +1441,7 @@ impl ModuleLoweringSemantics {
             abstract_classes: BTreeMap::new(),
             runtime_attributes: BTreeSet::new(),
             attribute_classes: BTreeSet::new(),
-            send_site_contracts: BTreeMap::new(),
+            send_sites: BTreeMap::new(),
             proxy_creation_sites: BTreeMap::new(),
         }
     }
@@ -1523,6 +1523,8 @@ pub enum ProjectionError {
     StaticAssociatedResultInRuntimeContext,
     #[error("invalid canonical interception handler ground-binding projection: {0}")]
     InvalidInterceptionHandlerGroundBindings(String),
+    #[error("ambiguous checked/proven send site at {0:?}")]
+    AmbiguousSendSite(CallEnvironmentSite),
 }
 
 fn contains_exact_case(store: &telos_semantic::types::TypeStore, ty: TypeId) -> bool {
@@ -2123,11 +2125,11 @@ pub(crate) fn project_module_lowering_with_source(
     let mut sequence_literals = BTreeMap::new();
     let mut block_types = BTreeMap::new();
     let mut type_tests = BTreeMap::new();
-    let mut send_site_contracts = BTreeMap::new();
+    let mut send_sites = BTreeMap::new();
     let mut proxy_creation_sites = BTreeMap::<CallEnvironmentSite, Option<Arc<ProxyCreationSpec>>>::new();
-    // First message type seen per send site; a disagreeing later contract
-    // makes the site ambiguous and drops it.
-    let mut ambiguous_send_sites = BTreeMap::new();
+    // First checked message type seen per send site, used to fail closed if
+    // repeated analysis of the same site produces conflicting contracts.
+    let mut checked_send_site_types = BTreeMap::new();
     let mut unreachable_statements = BTreeSet::new();
     let mut detached_methods = BTreeMap::new();
     let mut resolved_invocations = BTreeMap::new();
@@ -2362,16 +2364,16 @@ pub(crate) fn project_module_lowering_with_source(
             if let Some(intrinsic) = expression.bottom_intrinsic {
                 bottom_intrinsics.insert(expression.range, intrinsic);
             }
-            if let Some(contract) = expression.caller_contract.as_ref() {
-                project_send_site_contract(
+            if let Some(boundary) = expression.call_boundary.as_ref() {
+                project_send_site(
                     expression,
-                    contract,
+                    boundary,
                     snapshot,
                     projects,
                     runtime_data_type_roots,
-                    &mut send_site_contracts,
-                    &mut ambiguous_send_sites,
-                );
+                    &mut send_sites,
+                    &mut checked_send_site_types,
+                )?;
             }
             if let Some(specialization) = expression.call_specialization.as_ref()
                 && proxy_creation_evidence_parameter(&specialization.callable).is_some()
@@ -2797,7 +2799,7 @@ pub(crate) fn project_module_lowering_with_source(
             .filter(|(declaration, _)| &declaration.module == module)
             .map(|(declaration, product)| (declaration.clone(), product.is_effectively_abstract()))
             .collect(),
-        send_site_contracts,
+        send_sites,
         proxy_creation_sites: proxy_creation_sites
             .into_iter()
             .filter_map(|(site, spec)| spec.map(|spec| (site, spec)))
@@ -2805,47 +2807,53 @@ pub(crate) fn project_module_lowering_with_source(
     })
 }
 
-/// Projects one caller contract into the exact `Message<A, R>` construction
-/// used when the send misses.
-///
-/// A site keeps a contract only when it is unambiguous: two unbound sends that
-/// share a site but disagree on `Message<A, R>` leave the site without one, so
-/// the runtime never reifies the wrong caller's types. A contract whose
-/// message type has no concrete product shape is likewise omitted. An omitted
-/// contract is not an error: such a miss reifies the unparameterized message.
-fn project_send_site_contract(
+/// Projects one expression's [`CallBoundaryAnalysis`] into an explicit
+/// [`ExecutableSendSite`] (`Proven` or `Checked { caller_contract }`),
+/// failing closed whenever a Checked contract cannot be projected or two
+/// analyses of the same site disagree.
+fn project_send_site(
     expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
-    contract: &telos_semantic::caller_contract::CallerSendContract,
+    boundary: &telos_semantic::caller_contract::CallBoundaryAnalysis,
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
     runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
-    send_site_contracts: &mut BTreeMap<CallEnvironmentSite, Arc<DataConstructionLoweringSpec>>,
-    ambiguous_send_sites: &mut BTreeMap<CallEnvironmentSite, TypeId>,
-) {
+    send_sites: &mut BTreeMap<CallEnvironmentSite, crate::chunk::ExecutableSendSite>,
+    checked_send_site_types: &mut BTreeMap<CallEnvironmentSite, TypeId>,
+) -> Result<(), ProjectionError> {
     let site = CallEnvironmentSite::for_expression(expression);
-    match ambiguous_send_sites.get(&site) {
-        Some(previous) if *previous == contract.message_type => return,
-        Some(_) => {
-            send_site_contracts.remove(&site);
-            return;
+    match boundary {
+        telos_semantic::caller_contract::CallBoundaryAnalysis::Proven => {
+            if checked_send_site_types.contains_key(&site) {
+                return Err(ProjectionError::AmbiguousSendSite(site));
+            }
+            send_sites.insert(site, crate::chunk::ExecutableSendSite::Proven);
+            Ok(())
         }
-        None => {
-            ambiguous_send_sites.insert(site, contract.message_type);
+        telos_semantic::caller_contract::CallBoundaryAnalysis::Checked(contract) => {
+            match checked_send_site_types.get(&site) {
+                Some(previous) if *previous == contract.message_type => return Ok(()),
+                Some(_) => return Err(ProjectionError::AmbiguousSendSite(site)),
+                None => {
+                    if matches!(send_sites.get(&site), Some(crate::chunk::ExecutableSendSite::Proven)) {
+                        return Err(ProjectionError::AmbiguousSendSite(site));
+                    }
+                    checked_send_site_types.insert(site, contract.message_type);
+                }
+            }
+            let constructor = DataConstructorId::new(telos_semantic::caller_contract::message_declaration());
+            let construction = build_data_construction_spec(
+                snapshot,
+                projects,
+                &constructor,
+                contract.message_type,
+                MESSAGE_COMPONENT_COUNT,
+                None,
+                runtime_data_type_roots.get(&contract.message_type).copied(),
+            )?;
+            send_sites.insert(site, crate::chunk::ExecutableSendSite::Checked { caller_contract: construction });
+            Ok(())
         }
     }
-    let constructor = DataConstructorId::new(telos_semantic::caller_contract::message_declaration());
-    let Ok(construction) = build_data_construction_spec(
-        snapshot,
-        projects,
-        &constructor,
-        contract.message_type,
-        MESSAGE_COMPONENT_COUNT,
-        None,
-        runtime_data_type_roots.get(&contract.message_type).copied(),
-    ) else {
-        return;
-    };
-    send_site_contracts.insert(site, construction);
 }
 
 /// Component count of `Message<TSel, A, R>`: `selector`, `arguments`.
@@ -5421,6 +5429,9 @@ pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
                 && let telos_semantic::checker::analysis::ContextualRealizationOperation::Basis { basis_type, .. } = &realization.operation
             {
                 push_data_construction_root(*basis_type, &mut seen, &mut roots);
+            }
+            if let Some(contract) = expression.call_boundary.as_ref().and_then(|boundary| boundary.checked()) {
+                push_data_construction_root(contract.message_type, &mut seen, &mut roots);
             }
         }
     }
@@ -8102,6 +8113,105 @@ mod tests {
                 operation: super::behavioral_operation(&identity_callable),
                 rest_mode: super::ExecutableRestMode::None,
             }
+        );
+    }
+
+    #[test]
+    fn checked_send_site_with_unprojectable_contract_fails_projection() {
+        use std::sync::Arc;
+        use telos_common::range::SourceRange;
+        use telos_common::selector::Selector;
+        use telos_modules::{ModuleId, ProjectUniverse};
+        use telos_semantic::checker::analysis::{
+            BodyExitFacts, CallableAnalysis, CallableAnalysisStatus, CallableAnalysisTable, ExpressionAnalysis, ExpressionAnalysisIndex,
+        };
+        use telos_semantic::identity::{BodyId, CallableId, DispatchSide, ExpressionId, LocalExpressionId, module_behavior_declaration};
+        use telos_semantic::snapshot::SemanticSnapshot;
+        use telos_semantic::types::evidence::{DynamicReason, TypeKnowledge};
+
+        let mut store = TypeStore::new();
+        let any_ty = store.any();
+        let module = ModuleId::universe_root();
+        let owner = module_behavior_declaration(module.clone());
+        let callable = CallableId::new(owner, Selector::method("run", vec![]).expect("selector parses"), DispatchSide::Instance);
+        let range = SourceRange { start: 10, end: 20 };
+        let expr_id = ExpressionId::new(BodyId(0), LocalExpressionId(1));
+        let mut expr = ExpressionAnalysis::ready(expr_id, range, TypeKnowledge::Dynamic(DynamicReason::ExplicitEscape));
+        expr.call_boundary = Some(telos_semantic::caller_contract::CallBoundaryAnalysis::Checked(
+            telos_semantic::caller_contract::CallerSendContract {
+                message_type: any_ty,
+                arguments: any_ty,
+                result: any_ty,
+            },
+        ));
+        let mut expressions = ExpressionAnalysisIndex::default();
+        expressions.insert_source(expr_id, expr).expect("insert expression");
+        let analysis = Arc::new(CallableAnalysis {
+            callable: callable.clone(),
+            body_range: range,
+            body_source_owner: None,
+            expressions,
+            bindings: Default::default(),
+            binding_origins: Default::default(),
+            for_iteration_lanes: Default::default(),
+            positional_expansions: Default::default(),
+            known_invalid_positional_expansions: Default::default(),
+            sequence_literals: Default::default(),
+            type_tests: Default::default(),
+            existential_coercions: Default::default(),
+            unreachable_statements: Default::default(),
+            proof_predicates: Default::default(),
+            associated_resolutions: Default::default(),
+            callable_reference_resolutions: Default::default(),
+            family_applications: Default::default(),
+            match_resolutions: Default::default(),
+            pattern_site_resolutions: Default::default(),
+            local_proof_graph: Default::default(),
+            flow_graph: Default::default(),
+            entry_flow: Default::default(),
+            exits: BodyExitFacts::default(),
+            return_validation: telos_semantic::signature::ReturnContractValidation::Unchecked,
+            diagnostics: Arc::new([]),
+            internal_incidents: Arc::new([]),
+            explanations: Default::default(),
+            return_explanation: None,
+            dependencies: Arc::new([]),
+            semantic_dependencies: Arc::new([]),
+            constructor_super_initializer: None,
+            dependency_fingerprint: telos_semantic::db::ProductFingerprint::new(0),
+            status: CallableAnalysisStatus::Complete,
+            observed_import_phases: Default::default(),
+        });
+        let mut callable_analyses = CallableAnalysisTable::default();
+        callable_analyses.insert_source(callable, analysis).expect("insert callable analysis");
+
+        let mut snapshot = SemanticSnapshot::new(
+            telos_semantic::identity::WorkspaceId(0),
+            Default::default(),
+            0,
+            Arc::new(store),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+        );
+        snapshot.callable_analyses = Arc::new(callable_analyses);
+
+        let err = super::build_module_lowering_semantics_with_runtime_types_and_calls(
+            &module,
+            &snapshot,
+            &ProjectUniverse::new(),
+            &BTreeMap::new(),
+            &BTreeMap::new(),
+        )
+        .expect_err("unprojectable Checked contract must fail projection rather than be omitted");
+        assert!(
+            matches!(err, super::ProjectionError::MissingDataMetadata(_)),
+            "expected MissingDataMetadata failure, got {err:?}"
         );
     }
 }

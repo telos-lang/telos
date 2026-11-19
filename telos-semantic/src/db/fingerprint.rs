@@ -2629,14 +2629,15 @@ fn hash_expression_analysis(
         binding_read_safety,
         binding_read,
         binding_write,
-        caller_contract,
+        call_boundary,
     } = expression;
     expression_id.hash(hasher);
-    match caller_contract {
+    match call_boundary {
         None => 0u8.hash(hasher),
-        Some(contract) => {
-            1u8.hash(hasher);
-            // `message_type` is `Message<arguments, result>`, so it carries both.
+        Some(crate::caller_contract::CallBoundaryAnalysis::Proven) => 1u8.hash(hasher),
+        Some(crate::caller_contract::CallBoundaryAnalysis::Checked(contract)) => {
+            2u8.hash(hasher);
+            // `message_type` is `Message<Selector, arguments, result>`, so it carries both.
             identity.ty(contract.message_type).hash(hasher);
         }
     }

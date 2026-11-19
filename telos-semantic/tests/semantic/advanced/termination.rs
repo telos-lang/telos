@@ -100,7 +100,7 @@ fn test_interprocedural_effect_propagation() {
             binding_read_safety: None,
             binding_read: None,
             binding_write: None,
-            caller_contract: None,
+            call_boundary: None,
         },
     );
     let leaf = mock_callable(leaf_id.clone(), leaf_exprs, vec![]);

@@ -91,10 +91,10 @@ pub struct ExpressionAnalysis {
     pub binding_read: Option<BindingId>,
     /// Exact lexical binding selected as an assignment target.
     pub binding_write: Option<BindingId>,
-    /// Caller contract of a send the checker left unbound: the site's
-    /// `Message<A, R>` instantiation. A lowering-only product, like
+    /// Explicit dispatch-boundary classification of a send site (`Proven` or
+    /// `Checked(CallerSendContract)`). A lowering-only product, like
     /// `alternate_conditional_capability`; it does not cross artifact boundaries.
-    pub caller_contract: Option<crate::caller_contract::CallerSendContract>,
+    pub call_boundary: Option<crate::caller_contract::CallBoundaryAnalysis>,
 }
 
 impl ExpressionAnalysis {
@@ -122,7 +122,7 @@ impl ExpressionAnalysis {
             binding_read_safety: None,
             binding_read: None,
             binding_write: None,
-            caller_contract: None,
+            call_boundary: None,
         }
     }
 
@@ -150,7 +150,7 @@ impl ExpressionAnalysis {
             binding_read_safety: None,
             binding_read: None,
             binding_write: None,
-            caller_contract: None,
+            call_boundary: None,
         }
     }
 
