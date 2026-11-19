@@ -1,6 +1,6 @@
 import .specification as Specifications
 import ..choices.data as ChoiceData
-from ..core.failure import Failure, FailureOrigin
+from ..core.failure import Failure, PropertyFailureOrigin
 from ..core.phase import Phase
 from ..core.status import ExampleStatus
 import ..choices.provider as Providers
@@ -74,7 +74,7 @@ class Evaluator<T, S> {
           let failure = Failure(
             exampleIndex: exampleIndex,
             phase: phase,
-            origin: FailureOrigin(
+            origin: PropertyFailureOrigin(
               kind: #propertyReturnedFalse,
               property: specification.identity
             ),
@@ -89,7 +89,7 @@ class Evaluator<T, S> {
         let failure = Failure(
           exampleIndex: exampleIndex,
           phase: phase,
-          origin: FailureOrigin(
+          origin: PropertyFailureOrigin(
             kind: #propertyRaised,
             property: specification.identity
           ),

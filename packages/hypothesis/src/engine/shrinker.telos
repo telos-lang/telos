@@ -94,10 +94,6 @@ class Shrinker<T, S>
             ExampleStatus::Errored(_) => {
               evaluations += 1
             }
-
-            _ => {
-              evaluations += 1
-            }
           }
         }
 
@@ -142,10 +138,11 @@ class Shrinker<T, S>
     }
 
     let statistics = Statistics(
-      generatedExamples: generatedExamples,
+      attemptedExamples: generatedExamples,
+      validExamples: generatedExamples - initialDiscards,
+      discardedExamples: discards,
       shrinkEvaluations: evaluations,
       acceptedShrinks: accepted,
-      discards: discards,
       verificationReplays: 2
     )
 
@@ -185,7 +182,7 @@ class Shrinker<T, S>
 
   /// Builds one-choice-at-a-time candidate tapes for the configured pass.
   candidates(example: Example) -> List<Example> {
-    let mut output = List()
+    let mut output = List<Example>()
     let mut index = 0
 
     while index < example.size {

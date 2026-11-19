@@ -3,13 +3,13 @@ import .example as Examples
 
 /// Mutable choice storage owned by one generation or replay attempt.
 class ChoiceBuffer {
-  mut _choices: List<Choices.Choice> = List()
+  mut _choices: List<Choices.Choice> = List<Choices.Choice>()
 
   /// Number of choices currently stored.
   size -> Int = _choices.size
 
   /// Appends an isolated copy of a choice to the active tape.
-  append(_ choice: Choices.Choice) -> None {
+  append(_ choice: Choices.Choice) -> Unit {
     _choices.append(choice.copy)
   }
 

@@ -1,4 +1,4 @@
-from hypothesis.core.failure import Failure, FailureOrigin
+from hypothesis.core.failure import Failure, PropertyFailureOrigin
 from hypothesis.core.phase import Phase
 from hypothesis.core.status import ExampleStatus
 import hypothesis.choices.choice as Choices
@@ -10,7 +10,7 @@ let example = Examples.Example(choices: choices)
 let failure = Failure(
   exampleIndex: 0,
   phase: Phase::Generate,
-  origin: FailureOrigin(
+  origin: PropertyFailureOrigin(
     kind: #propertyReturnedFalse,
     property: #integerProperty
   ),

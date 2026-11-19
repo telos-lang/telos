@@ -317,7 +317,7 @@ class ChoiceNormalization {
 
 class ProviderCopies {
   Self.choices(values: List<Choices.Choice>) -> List<Choices.Choice> {
-    let mut copied = List()
+    let mut copied = List<Choices.Choice>()
     let mut index = 0
 
     while index < values.size {

@@ -1,14 +1,14 @@
 import .phase as Phases
 
 /// Identifies a property failure independently of its message or example.
-data FailureOrigin(
+data PropertyFailureOrigin(
   kind: Symbol,
   property: Symbol
 )
 
-impl FailureOrigin {
+impl PropertyFailureOrigin {
   /// Compares both the failure category and stable property identity.
-  sameOrigin(other: FailureOrigin) -> Bool {
+  sameOrigin(other: PropertyFailureOrigin) -> Bool {
     kind == other.kind and property == other.property
   }
 }
@@ -17,7 +17,7 @@ impl FailureOrigin {
 data Failure(
   exampleIndex: Int,
   phase: Phases.Phase,
-  origin: FailureOrigin,
+  origin: PropertyFailureOrigin,
   message: String,
 )
 
@@ -28,4 +28,4 @@ impl Failure {
   }
 }
 
-export (FailureOrigin, Failure)
+export (PropertyFailureOrigin, Failure)

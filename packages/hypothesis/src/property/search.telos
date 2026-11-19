@@ -38,10 +38,11 @@ class SearchEngine<T, S>
     let maxExamples = settings.maxExamples
     if maxExamples <= 0 or settings.maxShrinkSteps < 0 {
       let statistics = Statistics(
-        generatedExamples: 0,
+        attemptedExamples: 0,
+        validExamples: 0,
+        discardedExamples: 0,
         shrinkEvaluations: 0,
         acceptedShrinks: 0,
-        discards: 0,
         verificationReplays: 0
       )
 
@@ -94,29 +95,15 @@ class SearchEngine<T, S>
 
         ExampleStatus::Errored(reason) => {
           let statistics = Statistics(
-            generatedExamples: examples,
+            attemptedExamples: examples,
+            validExamples: examples - discards,
+            discardedExamples: discards,
             shrinkEvaluations: 0,
             acceptedShrinks: 0,
-            discards: discards,
             verificationReplays: 0
           )
 
           return PropertyResult<T>::Errored(reason, statistics)
-        }
-
-        _ => {
-          let statistics = Statistics(
-            generatedExamples: examples,
-            shrinkEvaluations: 0,
-            acceptedShrinks: 0,
-            discards: discards,
-            verificationReplays: 0
-          )
-
-          return PropertyResult<T>::Errored(
-            "evaluator returned an unknown status",
-            statistics
-          )
         }
       }
 
@@ -124,10 +111,11 @@ class SearchEngine<T, S>
     }
 
     let statistics = Statistics(
-      generatedExamples: examples,
+      attemptedExamples: examples,
+      validExamples: examples - discards,
+      discardedExamples: discards,
       shrinkEvaluations: 0,
       acceptedShrinks: 0,
-      discards: discards,
       verificationReplays: 0
     )
 
