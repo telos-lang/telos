@@ -29,7 +29,22 @@ fn extract_symbol_or_string(vm: &VM, arg: &Value) -> PhResult<String> {
     }
 }
 
-fn construct_selector_pattern(vm: &mut VM, args: &[Value]) -> PhResult<Value> {
+/// How a selector-pattern constructor treats exact-selector input.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ExactSelectorInput {
+    /// Reject exact selectors (`SelectorPattern(_)`): a pattern must be written as one.
+    Reject,
+    /// Coerce an exact selector into the single-selector pattern (`SelectorPattern.from(_)`).
+    Coerce,
+}
+
+fn alloc_selector_pattern(vm: &mut VM, pattern: SelectorPattern) -> Value {
+    let pattern_obj = SelectorPatternObject::compile(pattern, &mut vm.interner);
+    let obj = vm.heap.alloc(Object::SelectorPattern(Box::new(pattern_obj)));
+    Value::obj(obj)
+}
+
+fn construct_selector_pattern(vm: &mut VM, args: &[Value], exact_input: ExactSelectorInput) -> PhResult<Value> {
     let Some(arg) = args.first() else {
         return Err(RuntimeError::Arity {
             signature: "SelectorPattern.call(_)",
@@ -45,16 +60,23 @@ fn construct_selector_pattern(vm: &mut VM, args: &[Value]) -> PhResult<Value> {
         }
     }
 
+    if exact_input == ExactSelectorInput::Coerce
+        && let Some(selector) = vm.decode_selector_value(*arg)
+    {
+        return Ok(alloc_selector_pattern(vm, SelectorPattern::exact(&selector)));
+    }
+
     let text = extract_symbol_or_string(vm, arg)?;
     if is_exact_selector_syntax(&text) && !text.contains("...") {
+        if exact_input == ExactSelectorInput::Coerce {
+            let selector = Selector::try_decode_exact(&text).map_err(|_| RuntimeError::Message("Invalid exact selector syntax".into()))?;
+            return Ok(alloc_selector_pattern(vm, SelectorPattern::exact(&selector)));
+        }
         return Err(RuntimeError::Message("SelectorPattern requires a selector pattern. Received exact selector.".into()).into());
     }
 
     let pattern = SelectorPattern::try_decode_pattern(&text).map_err(|_| RuntimeError::Message("Invalid selector pattern syntax".into()))?;
-
-    let pattern_obj = SelectorPatternObject::compile(pattern, &mut vm.interner);
-    let obj = vm.heap.alloc(Object::SelectorPattern(Box::new(pattern_obj)));
-    Ok(Value::obj(obj))
+    Ok(alloc_selector_pattern(vm, pattern))
 }
 
 /// Signature: `SelectorPattern.class::call(_)`
@@ -67,10 +89,13 @@ fn construct_selector_pattern(vm: &mut VM, args: &[Value]) -> PhResult<Value> {
     side = class
 )]
 pub fn selector_pattern_class_call(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    construct_selector_pattern(vm, args)
+    construct_selector_pattern(vm, args, ExactSelectorInput::Reject)
 }
 
 /// Signature: `SelectorPattern.class::from(_)`
+///
+/// Unlike `call(_)`, coerces an exact selector (a `Selector` value or exact selector
+/// text such as `#double(_)`) into the pattern matching only that selector.
 #[telos_native_macros::primitive(
     SelectorPattern,
     "from(_)",
@@ -80,7 +105,7 @@ pub fn selector_pattern_class_call(vm: &mut VM, _receiver: &Value, args: &[Value
     side = class
 )]
 pub fn selector_pattern_class_from(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    construct_selector_pattern(vm, args)
+    construct_selector_pattern(vm, args, ExactSelectorInput::Coerce)
 }
 
 fn expect_selector_pattern(vm: &VM, receiver: &Value) -> PhResult<SelectorPatternObject> {

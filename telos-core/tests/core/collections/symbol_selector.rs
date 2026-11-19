@@ -73,6 +73,25 @@ let result = is_pat and base and str and match_pos and match_neg;
 }
 
 #[test]
+fn selector_pattern_from_coerces_exact_selector() {
+    let value = eval_source(
+        r#"
+let pat = SelectorPattern.from(#foo(_));
+let is_pat = pat.class == SelectorPattern;
+let match_self = pat.matches(#foo(_));
+let miss_arity = pat.matches(#foo(_, _)) == false;
+let miss_label = pat.matches(#foo(by)) == false;
+let miss_name = pat.matches(#bar(_)) == false;
+let from_selector = SelectorPattern.from(Selector(#foo(_))).matches(#foo(_));
+let result = is_pat and match_self and miss_arity and miss_label and miss_name and from_selector;
+"#,
+        "result",
+    )
+    .expect("SelectorPattern.from should coerce an exact selector");
+    assert_eq!(value, Value::bool(true));
+}
+
+#[test]
 fn selector_materialization_type_error_guards() {
     let err1 = eval_source("let s = Selector(#foo(...))\n", "s").unwrap_err();
     assert!(

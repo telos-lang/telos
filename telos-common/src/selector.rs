@@ -424,6 +424,22 @@ impl SelectorPattern {
         })
     }
 
+    /// Builds the gapless pattern that matches exactly `selector` and nothing else.
+    ///
+    /// Used where an exact selector is coerced into a pattern (`SelectorPattern.from(_)`).
+    /// The result bypasses [`SelectorPattern::new`]'s gap requirement on purpose: its
+    /// [`SelectorPattern::encode`] text is exact-selector syntax, so it does not round-trip
+    /// through [`SelectorPattern::try_decode_pattern`].
+    pub fn exact(selector: &Selector) -> Self {
+        Self {
+            base: selector.base.clone(),
+            kind: SelectorKindPattern::Exact(selector.kind),
+            prefix: selector.slots.clone(),
+            suffix: Box::default(),
+            has_gap: false,
+        }
+    }
+
     pub fn named(
         name: impl Into<String>,
         kind: SelectorKindPattern,
@@ -866,6 +882,20 @@ mod tests {
     fn malformed_label_escape_is_total() {
         for raw in ["~", "~f", "~zz", "~ff"] {
             assert_eq!(decode_label_component(raw), raw);
+        }
+    }
+
+    #[test]
+    fn exact_pattern_matches_only_its_selector() {
+        for text in ["double(_)", "double", "x=(_)", "at(_, by)", "[_]", "[_]=(_)"] {
+            let selector = Selector::try_decode_exact(text).unwrap();
+            let pattern = SelectorPattern::exact(&selector);
+            assert!(pattern.matches(&selector), "{text}");
+            assert_eq!(pattern.encode().replace(' ', ""), selector.encode(), "{text}");
+        }
+        let pattern = SelectorPattern::exact(&Selector::try_decode_exact("double(_)").unwrap());
+        for other in ["double", "double(_, _)", "double(by)", "triple(_)"] {
+            assert!(!pattern.matches(&Selector::try_decode_exact(other).unwrap()), "{other}");
         }
     }
 
