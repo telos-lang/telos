@@ -58,6 +58,13 @@ class LiveProceedInvocation:
     reasons: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class LiveProceedRelease:
+    released: bool
+    state: MachineState
+    reasons: tuple[str, ...] = ()
+
+
 def arm_call_certificate(
     *,
     surface: TypeId,
@@ -166,4 +173,41 @@ def invoke_live_proceed(
         True,
         selected=selected,
         world_epoch=state.epoch,
+    )
+
+
+
+def release_live_proceed(
+    state: MachineState,
+    capability: LiveProceedCapability,
+) -> LiveProceedRelease:
+    """Retire an escaped Proceed dependency from the live publication registry.
+
+    The paper model represents the lease as a synthetic CodeImage. Releasing the
+    capability removes exactly that image and leaves all unrelated dependencies
+    intact. A later publication is therefore checked only against dependencies
+    that are still live.
+    """
+
+    code_id = "proceed-capability:" + capability.capability_id
+    matches = tuple(
+        image for image in state.loaded_code if image.code_id == code_id
+    )
+    if len(matches) != 1:
+        return LiveProceedRelease(
+            False,
+            state,
+            ("LIVE_PROCEED_DEPENDENCY_NOT_RETAINED",),
+        )
+
+    remaining = tuple(
+        image for image in state.loaded_code if image.code_id != code_id
+    )
+    return LiveProceedRelease(
+        True,
+        MachineState(
+            state.epoch + 1,
+            state.current,
+            remaining,
+        ),
     )
