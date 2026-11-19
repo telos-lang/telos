@@ -19,6 +19,7 @@ from .core import (
 from .interception import construct_invocation
 from .interception_live_proceed import (
     invoke_live_proceed,
+    release_live_proceed,
     retain_live_proceed,
 )
 
@@ -223,6 +224,63 @@ class LiveProceedWorldCompositionTests(unittest.TestCase):
             resumed.selected.target_arm.result,
             "ExprId",
         )
+
+    def test_release_removes_dependency_and_allows_previously_blocked_publication(self):
+        retained = self.retained()
+        bad_while_live = self.world(
+            "Wbad-live",
+            (self.node_arm,),
+        )
+
+        rejected = publish(retained.state, bad_while_live)
+        self.assertFalse(rejected.accepted)
+        self.assertIn("RESULT_WIDENING", rejected.reasons)
+
+        released = release_live_proceed(
+            retained.state,
+            retained.capability,
+        )
+        self.assertTrue(released.released, released.reasons)
+        self.assertFalse(
+            any(
+                image.code_id == "proceed-capability:escaped-p1"
+                for image in released.state.loaded_code
+            )
+        )
+
+        accepted = publish(released.state, bad_while_live)
+        self.assertTrue(accepted.accepted, accepted.reasons)
+        self.assertEqual(accepted.state.current.world_id, "Wbad-live")
+
+        resumed = invoke_live_proceed(
+            accepted.state,
+            retained.capability,
+            target_receiver="Builder",
+        )
+        self.assertFalse(resumed.ok)
+        self.assertEqual(
+            resumed.reasons,
+            ("LIVE_PROCEED_DEPENDENCY_NOT_RETAINED",),
+        )
+
+    def test_release_preserves_unrelated_live_dependencies(self):
+        first = self.retained()
+        second = retain_live_proceed(
+            first.state,
+            capability_id="escaped-p2",
+            surface="Builder",
+            invocation=self.invocation,
+        )
+        self.assertTrue(second.accepted, second.reasons)
+
+        released = release_live_proceed(
+            second.state,
+            first.capability,
+        )
+        self.assertTrue(released.released)
+        code_ids = {image.code_id for image in released.state.loaded_code}
+        self.assertNotIn("proceed-capability:escaped-p1", code_ids)
+        self.assertIn("proceed-capability:escaped-p2", code_ids)
 
 
 if __name__ == "__main__":
