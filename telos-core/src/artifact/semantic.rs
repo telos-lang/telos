@@ -224,8 +224,11 @@ pub(crate) fn project_semantic_pool(
         let kind = match site {
             crate::chunk::ExecutableSendSite::Proven => PortableSendSiteKindV1::Proven,
             crate::chunk::ExecutableSendSite::Checked { caller_contract } => PortableSendSiteKindV1::Checked {
-                construction: project.ensure_data_construction(caller_contract)?,
+                construction: project.ensure_data_construction(&caller_contract.message_construction)?,
             },
+            crate::chunk::ExecutableSendSite::Unrecorded => {
+                return fail("send_sites", "an unrecorded dispatch marker is never a persisted send-site row");
+            }
         };
         portable_send_sites.push(PortableSendSiteV2 {
             instruction: u32::try_from(instruction).map_err(|_| SemanticProjectionError {

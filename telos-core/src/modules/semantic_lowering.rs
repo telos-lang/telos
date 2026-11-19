@@ -1716,7 +1716,7 @@ fn build_data_construction_spec_with_info(
         .first()
         .ok_or_else(|| ProjectionError::DataTypeMetadata("missing runtime data type root".to_string()))?;
     let runtime_type = portable_runtime_type.unwrap_or(RuntimeTypeRef::Base {
-        pool: crate::typing::MetadataPoolId(u32::MAX),
+        pool: crate::chunk::EXACT_BUNDLE_PLACEHOLDER_POOL,
         node: runtime_root.form,
     });
     let type_recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(&snapshot.store, result_type) {
@@ -2808,7 +2808,7 @@ pub(crate) fn project_module_lowering_with_source(
 }
 
 /// Projects one expression's [`CallBoundaryAnalysis`] into an explicit
-/// [`ExecutableSendSite`] (`Proven` or `Checked { caller_contract }`),
+/// [`crate::chunk::ExecutableSendSite`] (`Proven` or `Checked { caller_contract }`),
 /// failing closed whenever a Checked contract cannot be projected or two
 /// analyses of the same site disagree.
 fn project_send_site(
@@ -2850,7 +2850,10 @@ fn project_send_site(
                 None,
                 runtime_data_type_roots.get(&contract.message_type).copied(),
             )?;
-            send_sites.insert(site, crate::chunk::ExecutableSendSite::Checked { caller_contract: construction });
+            // Split `A` and `R` out of the caller Message once, here, so no
+            // send has to reverse-inspect the Message type.
+            let caller_contract = crate::chunk::CheckedCallSiteSpec::from_exact_message(construction).map_err(ProjectionError::DataTypeMetadata)?;
+            send_sites.insert(site, crate::chunk::ExecutableSendSite::Checked { caller_contract: Arc::new(caller_contract) });
             Ok(())
         }
     }

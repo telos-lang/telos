@@ -318,7 +318,14 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
     // portable capture would resolve it against Universe pool 0.
     for site in lowering.send_sites.values_mut() {
         if let crate::chunk::ExecutableSendSite::Checked { caller_contract } = site {
-            remap_data_construction(caller_contract, pool_id);
+            let caller_contract = Arc::make_mut(caller_contract);
+            remap_data_construction(&mut caller_contract.message_construction, pool_id);
+            // Split indices of a source-lowered contract name its exact bundle
+            // and are rebound by the VM; only relocated indices follow the pool.
+            if caller_contract.message_construction.exact_type.is_none() {
+                caller_contract.arguments = remap_data_construction_type_recipe(caller_contract.arguments, pool_id);
+                caller_contract.result = remap_data_construction_type_recipe(caller_contract.result, pool_id);
+            }
         }
     }
     for realization in lowering.contextual_realizations.values_mut() {

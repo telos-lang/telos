@@ -618,3 +618,77 @@ System.print(rejected)
         "checked boundary error names the site: {rendered}"
     );
 }
+
+/// Matrix case 11: corrupt checked send-site metadata fails closed. The
+/// executable codec refuses a contract index outside the prototype's pool
+/// and one naming a construction that is not the canonical `Message`.
+#[test]
+fn corrupt_checked_send_site_contract_fails_artifact_loading_closed() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1;
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    // The initializer's semantic pool holds two data constructions: the
+    // caller `Message` of the checked send and `Point`.
+    let source = r#"
+data Point(_ x: Int, _ y: Int)
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let point = Point(1, 2)
+let leaked = Opaque.pass(Target())
+let accepted: Int = leaked.pick(true)
+System.print(accepted)
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "corruptsites", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build package");
+    std::fs::remove_dir_all(project.join("src")).expect("remove package source");
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("package container");
+    let mut budget = AllocationBudget::new(128 * 1024 * 1024);
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).expect("executable section"),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut budget,
+    )
+    .expect("decode executable");
+    let corrupt = |rewrite: &dyn Fn(u32) -> u32| {
+        let mut image = image.clone();
+        let mut corrupted = 0;
+        for site in image.prototypes.iter_mut().flat_map(|prototype| prototype.send_sites.iter_mut()) {
+            if let PortableSendSiteKindV1::Checked { construction } = &mut site.kind {
+                *construction = rewrite(*construction);
+                corrupted += 1;
+            }
+        }
+        assert_eq!(corrupted, 1, "the Dynamic send persisted one checked row");
+        image
+    };
+
+    let out_of_range = corrupt(&|_| u32::MAX);
+    let error = out_of_range.encode().expect_err("the codec refuses an absent contract construction");
+    assert!(format!("{error:?}").contains("absent data construction"), "{error:?}");
+
+    let foreign = corrupt(&|construction| {
+        assert!(construction <= 1, "two data constructions in the initializer pool");
+        1 - construction
+    });
+    let error = foreign.encode().expect_err("the codec refuses a non-Message caller contract");
+    assert!(format!("{error:?}").contains("must reference canonical universe.message::Message"), "{error:?}");
+
+    // The intact artifact still runs its checked site source-free.
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load intact package");
+    let mut vm = universe.new_vm().expect("source-free VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("intact checked site runs");
+    assert_eq!(captured.bytes(), b"1\n");
+}

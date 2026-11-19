@@ -12,7 +12,7 @@ use crate::error::{PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{ClassId, ContinuationLease, ContinuationToken, InterceptionCall, InterceptionObject, InterceptionPayload, InterceptionSiteMode, ObjRef, Object};
 use crate::interner::Symbol;
 use crate::method::{ArgumentView, RuntimeAccessOrigin, SignatureKind};
-use crate::modules::semantic_lowering::{DataConstructionLoweringSpec, InterceptionHandlerKind};
+use crate::modules::semantic_lowering::InterceptionHandlerKind;
 use crate::primitive::route_reflection::{InstantiatedArm, ReflectedMembership, fix_route_generics, instantiate_route_arm, reflected_value_membership};
 use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::vm::proxy::GeneratedProxyHandler;
@@ -53,7 +53,7 @@ pub struct InterceptionRequest {
     /// `Message<TSel, A, R>` the caller used against the generated surface.
     /// Only the returned value is checked against its `R`; it never shapes
     /// `Site`, `Arm` or `Rekey`.
-    pub external_contract: Option<Arc<DataConstructionLoweringSpec>>,
+    pub external_contract: Option<Arc<crate::chunk::CheckedCallSiteSpec>>,
     /// Environment the caller contract is instantiated under. The stub passes
     /// its own activation environment; a native caller passes its native one.
     pub caller_environment: RuntimeTypeEnvironmentId,
@@ -352,11 +352,6 @@ impl VM {
     /// and proves `Arm::Result <: Site::Result` (INT-SITE-ARM). The source
     /// language has no constructor for this capability.
     pub fn capture_intercepted_call(&mut self, request: InterceptionRequest) -> PhResult<Value> {
-        if let Some(crate::chunk::ExecutableSendSite::Checked { caller_contract }) = request.source_site.as_ref()
-            && caller_contract.constructor.owner != telos_semantic::caller_contract::message_declaration()
-        {
-            return Err(RuntimeError::Internal("interception requires a caller Message contract".into()).into());
-        }
         let roots = self.stack.len();
         let result = (|| {
             self.stack.push(request.target);
@@ -401,26 +396,30 @@ impl VM {
                     // INT-CHECKED-SITE-RESULT: no `Arm::Result <: Site::Result`
                     // fact is required or fabricated here; the outer boundary
                     // checks the final value against `Site::Result`.
-                    // Close the caller's Message<TSel, A, R> under the initiating
-                    // environment before the capability can outlive that activation.
-                    let exact_type = self.data_spec_exact_type(caller_contract, request.caller_environment)?;
-                    let site_arguments = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, exact_type)
-                        .ok_or_else(|| RuntimeError::Internal("interception caller contract is not an applied Message".into()))?;
-                    let [_site_selector, site_pack, site_result] = site_arguments.as_slice() else {
-                        return Err(RuntimeError::Internal("interception caller contract has no TSel/A/R indices".into()).into());
-                    };
+                    // `A` and `R` were split from the caller's Message<TSel, A, R>
+                    // when the site was lowered; close them, and the Message itself,
+                    // under the initiating environment before the capability can
+                    // outlive that activation.
+                    let site_pack = self.checked_site_index_type(caller_contract, caller_contract.arguments, request.caller_environment)?;
+                    let site_result = self.checked_site_index_type(caller_contract, caller_contract.result, request.caller_environment)?;
+                    let exact_type = self.data_spec_exact_type(&caller_contract.message_construction, request.caller_environment)?;
                     // The transport contract currently carries the broad Selector type;
                     // exact selector identity remains in request.selector and the call keys.
-                    let mut contract = (**caller_contract).clone();
+                    let mut contract = (*caller_contract.message_construction).clone();
                     contract.exact_type = None;
                     contract.type_recipe = RuntimeTypeRecipe::Closed(exact_type);
-                    (*site_pack, *site_result, Some(Arc::new(contract)), InterceptionSiteMode::Checked)
+                    (site_pack, site_result, Some(Arc::new(contract)), InterceptionSiteMode::Checked)
                 }
                 // A statically bound send carries Proven evidence: the checker
                 // proved it against `S`'s entry. The Site is that route's
                 // declared contract under the fixed `G`, so
                 // `Arm::Result <: Site::Result` is a route fact, never a copy
                 // of the selected arm (INT-PROVEN-SITE-RESULT).
+                // A schema-10 artifact's rows are authoritative; a send
+                // without one cannot be trusted as proven.
+                Some(crate::chunk::ExecutableSendSite::Unrecorded) => {
+                    return Err(RuntimeError::Internal("interception send site has no recorded boundary row".into()).into());
+                }
                 Some(crate::chunk::ExecutableSendSite::Proven) | None => {
                     let (site_pack, site_result) = self.surface_route_site(request.selector, &resolved, &lanes)?;
                     (site_pack, site_result, None, InterceptionSiteMode::Proven)
@@ -738,7 +737,7 @@ impl VM {
             // The transformed caller called the generated surface; its own
             // mapped result contract is the separate return boundary.
             if let Some(external) = external_contract.as_ref() {
-                let caller_result = self.external_caller_result(external, caller_environment)?;
+                let caller_result = self.checked_site_expected_result(external, caller_environment)?;
                 let viewer_module = self.current_viewer_module();
                 self.check_result_boundary(call.selector, value, caller_result, viewer_module, "transformed caller boundary")?;
             }
@@ -810,31 +809,14 @@ impl VM {
         }
     }
 
-    /// The result index `R` of a Checked send's `Message<TSel, A, R>` contract.
+    /// The result index `R` of a Checked send's `Message<TSel, A, R>`
+    /// contract, split from the Message when the site was lowered.
     pub(crate) fn checked_site_expected_result(
         &mut self,
-        contract: &DataConstructionLoweringSpec,
+        contract: &crate::chunk::CheckedCallSiteSpec,
         caller_environment: RuntimeTypeEnvironmentId,
     ) -> PhResult<RuntimeTypeRef> {
-        if contract.constructor.owner != telos_semantic::caller_contract::message_declaration() {
-            return Err(RuntimeError::Internal("checked caller contract is not a Message".into()).into());
-        }
-        let exact_type = self.data_spec_exact_type(contract, caller_environment)?;
-        let arguments = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, exact_type)
-            .ok_or_else(|| RuntimeError::Internal("checked caller contract is not an applied Message".into()))?;
-        let [_selector, _pack, result] = arguments.as_slice() else {
-            return Err(RuntimeError::Internal("checked caller contract has no TSel/A/R indices".into()).into());
-        };
-        Ok(*result)
-    }
-
-    /// The result index `R` of a transformed caller's `Message<TSel, A, R>`.
-    fn external_caller_result(
-        &mut self,
-        contract: &DataConstructionLoweringSpec,
-        caller_environment: RuntimeTypeEnvironmentId,
-    ) -> PhResult<RuntimeTypeRef> {
-        self.checked_site_expected_result(contract, caller_environment)
+        Ok(self.checked_site_index_type(contract, contract.result, caller_environment)?)
     }
 
     pub(crate) fn interception_call(&self, receiver: Value, proceed: bool) -> Result<Arc<InterceptionCall>, RuntimeError> {

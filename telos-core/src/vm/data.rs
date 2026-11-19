@@ -280,6 +280,49 @@ impl VM {
         Ok(descriptor)
     }
 
+    /// Installs (or reuses) the exact metadata bundle of a source-lowered data
+    /// construction and returns its pool. `None` means the construction was
+    /// materialized from an artifact and its recipe already names an
+    /// installed pool.
+    pub(crate) fn data_spec_exact_pool(
+        &mut self,
+        spec: &crate::modules::semantic_lowering::DataConstructionLoweringSpec,
+    ) -> Result<Option<MetadataPoolId>, RuntimeError> {
+        let Some(exact_type_metadata) = spec.exact_type.as_ref() else {
+            return Ok(None);
+        };
+        let existing_pool = self
+            .typing_registry
+            .pools()
+            .iter()
+            .find(|pool| std::sync::Arc::ptr_eq(&pool.bundle, exact_type_metadata) || pool.bundle.as_ref() == exact_type_metadata.as_ref())
+            .map(|pool| pool.id);
+        let pool = match existing_pool {
+            Some(id) => id,
+            None => {
+                let id = MetadataPoolId(self.typing_registry.pool_count() as u32);
+                let loaded = crate::typing::loader::load_metadata_bundle(id, exact_type_metadata.clone(), &Default::default())
+                    .map_err(|error| RuntimeError::Internal(error.to_string()))?;
+                self.typing_registry.register_pool(loaded)
+            }
+        };
+        Ok(Some(pool))
+    }
+
+    fn instantiate_in_environment(
+        &mut self,
+        recipe: crate::typing::RuntimeTypeRecipe,
+        environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+    ) -> Result<RuntimeTypeRef, RuntimeError> {
+        let env = self
+            .runtime_type_environments
+            .get(environment)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal("missing active runtime type environment".into()))?;
+        crate::typing::instantiate_type_recipe(recipe, &env, &mut self.runtime_typing_context, &self.typing_registry)
+            .ok_or_else(|| RuntimeError::Internal("generic data type could not be instantiated".into()))
+    }
+
     /// Exact runtime type of a data construction contract instantiated under
     /// `environment`. Interception uses this to close a caller `Message<A, R>`
     /// under the initiating activation's environment before it escapes.
@@ -288,48 +331,53 @@ impl VM {
         spec: &crate::modules::semantic_lowering::DataConstructionLoweringSpec,
         environment: crate::typing::environment::RuntimeTypeEnvironmentId,
     ) -> Result<RuntimeTypeRef, RuntimeError> {
-        let type_recipe = if let Some(exact_type_metadata) = spec.exact_type.as_ref() {
-            // Source-compiled lowering carries a private exact metadata bundle.
-            // Install/reuse it to recover the bundle-local runtime root before
-            // entering the shared runtime recipe path.
-            let existing_pool = self
-                .typing_registry
-                .pools()
-                .iter()
-                .find(|pool| std::sync::Arc::ptr_eq(&pool.bundle, exact_type_metadata) || pool.bundle.as_ref() == exact_type_metadata.as_ref())
-                .map(|pool| pool.id);
-            let pool = match existing_pool {
-                Some(id) => id,
-                None => {
-                    let id = MetadataPoolId(self.typing_registry.pool_count() as u32);
-                    let loaded = crate::typing::loader::load_metadata_bundle(id, exact_type_metadata.clone(), &Default::default())
-                        .map_err(|error| RuntimeError::Internal(error.to_string()))?;
-                    self.typing_registry.register_pool(loaded)
+        let type_recipe = match self.data_spec_exact_pool(spec)? {
+            // Source-compiled lowering carries a private exact metadata bundle;
+            // its first runtime root is the construction's type.
+            Some(pool) => {
+                let node = spec
+                    .exact_type
+                    .as_ref()
+                    .and_then(|bundle| bundle.runtime_roots.first())
+                    .ok_or_else(|| RuntimeError::Internal("missing exact data type".into()))?
+                    .form;
+                let base_type = RuntimeTypeRef::Base { pool, node };
+                match spec.type_recipe {
+                    crate::typing::RuntimeTypeRecipe::Closed(_) => crate::typing::RuntimeTypeRecipe::Closed(base_type),
+                    crate::typing::RuntimeTypeRecipe::Template(_) => crate::typing::RuntimeTypeRecipe::Template(base_type),
                 }
-            };
-            let node = exact_type_metadata
-                .runtime_roots
-                .first()
-                .ok_or_else(|| RuntimeError::Internal("missing exact data type".into()))?
-                .form;
-            let base_type = RuntimeTypeRef::Base { pool, node };
-            match spec.type_recipe {
-                crate::typing::RuntimeTypeRecipe::Closed(_) => crate::typing::RuntimeTypeRecipe::Closed(base_type),
-                crate::typing::RuntimeTypeRecipe::Template(_) => crate::typing::RuntimeTypeRecipe::Template(base_type),
             }
-        } else {
             // Source-free executable materialization has already relocated the
             // validated portable type recipe against installed P7 metadata.
-            spec.type_recipe
+            None => spec.type_recipe,
         };
-        let env = self
-            .runtime_type_environments
-            .get(environment)
-            .cloned()
-            .ok_or_else(|| RuntimeError::Internal("missing active runtime type environment".into()))?;
-        let exact_type = crate::typing::instantiate_type_recipe(type_recipe, &env, &mut self.runtime_typing_context, &self.typing_registry)
-            .ok_or_else(|| RuntimeError::Internal("generic data type could not be instantiated".into()))?;
-        Ok(exact_type)
+        self.instantiate_in_environment(type_recipe, environment)
+    }
+
+    /// One split index (`A` or `R`) of a checked caller contract,
+    /// instantiated under `environment`. Exact-bundle handles are rebound to
+    /// the installed bundle; no `Message` type is built or inspected.
+    pub(crate) fn checked_site_index_type(
+        &mut self,
+        site: &crate::chunk::CheckedCallSiteSpec,
+        recipe: crate::typing::RuntimeTypeRecipe,
+        environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+    ) -> Result<RuntimeTypeRef, RuntimeError> {
+        use crate::typing::RuntimeTypeRecipe;
+        let recipe = match self.data_spec_exact_pool(&site.message_construction)? {
+            Some(pool) => {
+                let rebind = |ty: RuntimeTypeRef| match ty {
+                    RuntimeTypeRef::Base { pool: crate::chunk::EXACT_BUNDLE_PLACEHOLDER_POOL, node } => Ok(RuntimeTypeRef::Base { pool, node }),
+                    _ => Err(RuntimeError::Internal("checked caller contract index is not in its exact Message bundle".into())),
+                };
+                match recipe {
+                    RuntimeTypeRecipe::Closed(ty) => RuntimeTypeRecipe::Closed(rebind(ty)?),
+                    RuntimeTypeRecipe::Template(ty) => RuntimeTypeRecipe::Template(rebind(ty)?),
+                }
+            }
+            None => recipe,
+        };
+        self.instantiate_in_environment(recipe, environment)
     }
 
     /// Constructs a runtime Value for a data instance using raw arguments and an argument-to-component mapping.

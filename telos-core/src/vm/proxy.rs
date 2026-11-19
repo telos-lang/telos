@@ -20,7 +20,7 @@ use crate::error::{PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{ClassId, InstanceObject, ObjRef, Object};
 use crate::interner::Symbol;
 use crate::method::{MemberVisibility, MethodKind, MethodObject, ProxyStubDelivery, ProxyStubRuntimeSpec, RuntimeAccessOrigin};
-use crate::modules::semantic_lowering::{DataConstructionLoweringSpec, InterceptionHandlerKind, ProxyCreationSpec};
+use crate::modules::semantic_lowering::{InterceptionHandlerKind, ProxyCreationSpec};
 use crate::typing::{RuntimeConformanceSlot, RuntimeTypeEnvironment, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
 use telos_type_meta::StableTypeParameterRef;
@@ -559,7 +559,7 @@ impl VM {
             Some(boundary) => Some(boundary),
             None => self.prepare_checked_return_boundary(selector, send_site.as_ref())?,
         };
-        let external_site_contract = send_site.as_ref().and_then(|site| site.checked_contract()).cloned();
+        let external_site_contract = send_site.as_ref().and_then(|site| site.checked_site()).cloned();
         let spec = self
             .heap
             .method(method)
@@ -589,6 +589,8 @@ impl VM {
                 // checked contract is the external return boundary only, and the
                 // source Site is proven against the source surface.
                 let (source_site, external_contract) = match transform {
+                    // An unrecorded caller site keeps failing closed at capture.
+                    Some(_) if matches!(send_site, Some(crate::chunk::ExecutableSendSite::Unrecorded)) => (send_site, None),
                     Some(_) => (Some(crate::chunk::ExecutableSendSite::Proven), external_site_contract),
                     None => (send_site, None),
                 };

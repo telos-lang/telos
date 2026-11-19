@@ -568,6 +568,11 @@ impl<'a> ExecutableMaterializer<'a> {
             .get(row.semantics.0 as usize)
             .ok_or_else(|| internal(format!("artifact semantic pool {} is absent", row.semantics.0)))?;
         chunk.executable_semantics = super::semantic_materialize::materialize_semantic_pool(self.vm, semantic_pool, &row.constants)?;
+        // Schema 10 persists the proven and checked rows of every send, so
+        // the rows are authoritative: a send that reaches interception
+        // without one fails closed instead of being trusted as proven.
+        chunk.send_sites_recorded =
+            self.image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V10;
         for site in &row.send_sites {
             let send_site = match site.kind {
                 telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Proven => crate::chunk::ExecutableSendSite::Proven,
@@ -583,7 +588,9 @@ impl<'a> ExecutableMaterializer<'a> {
                                 id.0
                             ))
                         })?;
-                    crate::chunk::ExecutableSendSite::Checked { caller_contract }
+                    let caller_contract = crate::chunk::CheckedCallSiteSpec::from_relocated_message(caller_contract, &self.vm.typing_registry)
+                        .map_err(|error| internal(format!("artifact prototype {} send-site contract: {error}", id.0)))?;
+                    crate::chunk::ExecutableSendSite::Checked { caller_contract: std::sync::Arc::new(caller_contract) }
                 }
             };
             chunk.register_send_site_at(site.instruction as usize, send_site);

@@ -479,7 +479,13 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         arguments: vec![Value::int(7), Value::bool(false)],
         type_arguments: Some(Vec::new()),
         surface,
-        source_site: Some(telos_core::chunk::ExecutableSendSite::Checked { caller_contract: contract }),
+        source_site: Some(telos_core::chunk::ExecutableSendSite::Checked {
+            caller_contract: Arc::new(telos_core::chunk::CheckedCallSiteSpec {
+                message_construction: contract,
+                arguments: RuntimeTypeRecipe::Closed(pack),
+                result: RuntimeTypeRecipe::Closed(int_type),
+            }),
+        }),
         external_contract: None,
         caller_environment: RuntimeTypeEnvironmentId::EMPTY,
         transform: None,
@@ -493,6 +499,12 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     let invocation = vm
         .capture_intercepted_call(request.clone())
         .expect("VM-created Invocation");
+    // A send without a row in a chunk whose rows are authoritative (a
+    // schema-10 artifact prototype) is never trusted as a proven site.
+    let mut unrecorded = request.clone();
+    unrecorded.source_site = Some(telos_core::chunk::ExecutableSendSite::Unrecorded);
+    let error = vm.capture_intercepted_call(unrecorded).expect_err("an unrecorded site fails closed");
+    assert!(format!("{error:?}").contains("interception send site has no recorded boundary row"), "{error:?}");
     for name in [
         "target",
         "interceptor",
@@ -1698,4 +1710,98 @@ let bad: Int = leaked.pick(false)
         send_sites.get(&CallEnvironmentSite::source_range(pass_range)).map(ExecutableSendSite::boundary),
         Some(SendBoundaryKind::Proven)
     );
+
+    // C10: `A` and `R` are split out of the caller Message once, at lowering.
+    // They name the second and third indices of the exact Message root.
+    let site = send_sites
+        .get(&CallEnvironmentSite::source_range(pick_range))
+        .and_then(ExecutableSendSite::checked_site)
+        .expect("checked caller contract");
+    let bundle = site.message_construction.exact_type.as_ref().expect("source-lowered exact Message bundle");
+    let root = bundle.runtime_roots.first().expect("Message root").form;
+    let telos_type_meta::type_node::TypeNode::Applied { arguments, .. } = &bundle.types[root.0 as usize].form else {
+        panic!("caller contract root is not an applied Message");
+    };
+    let index_node = |recipe: telos_core::typing::RuntimeTypeRecipe| {
+        let (telos_core::typing::RuntimeTypeRecipe::Closed(ty) | telos_core::typing::RuntimeTypeRecipe::Template(ty)) = recipe;
+        match ty {
+            telos_core::typing::RuntimeTypeRef::Base { pool, node } => {
+                assert_eq!(pool, telos_core::chunk::EXACT_BUNDLE_PLACEHOLDER_POOL, "split indices stay in the exact bundle");
+                node
+            }
+            other => panic!("split index is not an exact-bundle node: {other:?}"),
+        }
+    };
+    assert_eq!(
+        arguments.get(1),
+        Some(&telos_type_meta::type_node::StaticArgumentRef::Term(index_node(site.arguments))),
+        "`arguments` is the Message `A` index"
+    );
+    assert_eq!(
+        arguments.get(2),
+        Some(&telos_type_meta::type_node::StaticArgumentRef::Term(index_node(site.result))),
+        "`result` is the Message `R` index"
+    );
+    let telos_type_meta::type_node::TypeNode::Nominal { declaration } = &bundle.types[index_node(site.result).0 as usize].form else {
+        panic!("caller R is not nominal");
+    };
+    assert_eq!(declaration.path.last().map(|name| name.as_ref()), Some("Int"), "caller R = Int");
+}
+
+/// Matrix case 8 (DSP-DYNAMIC-GENERIC-INFER, DSP-RESULT-EXPECTS): a checked
+/// send whose caller result `R` is the enclosing method's type parameter is
+/// a template recipe, instantiated under the caller's reified frame.
+#[test]
+fn checked_generic_send_checks_the_instantiated_caller_result() {
+    let source = r#"
+from universe.diagnostic.type_error import TypeError
+
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+class Caller {
+  Self.expect<T>(_ target: Dynamic, _ flag: Bool, as witness: T) -> T { target.pick(flag) }
+}
+
+let leaked = Opaque.pass(Target())
+let good: Int = Caller.expect(leaked, true, as: 0)
+let error = (|| { Caller.expect(leaked, false, as: 0) }).on(TypeError) |e| { e }
+"#;
+    let (_scratch, program) = compile_capability_project("checkedgeneric", source);
+    let program = program.expect("checked generic fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("checked generic fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_eq!(module_binding(&vm, module, "good").as_int(), Some(1));
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "pick(_)", "Int", "String");
+}
+
+/// Matrix case 9: a checked send that reaches a rest-backed method reports
+/// the caller's exact selector in `TypeError(site: Result(...))`.
+#[test]
+fn checked_rest_backed_send_reports_the_exact_caller_selector() {
+    let source = r#"
+from universe.diagnostic.type_error import TypeError
+
+class Target {
+  init Self() {}
+  collect(***items: Int) -> Int | String { "many" }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+
+let leaked = Opaque.pass(Target())
+let error = (|| { let bad: Int = leaked.collect(1, 2); bad }).on(TypeError) |e| { e }
+"#;
+    let (_scratch, program) = compile_capability_project("checkedrest", source);
+    let program = program.expect("rest-backed fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("rest-backed fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let error = module_binding(&vm, module, "error");
+    assert_result_type_error(&vm, error, "collect(_,_)", "Int", "String");
 }

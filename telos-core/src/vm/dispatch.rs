@@ -2162,7 +2162,7 @@ impl VM {
         // still a live Family dispatch. Defer recipe validation and
         // materialization until the Family has derived its selector and
         // selected the captured receiver's actual method.
-        let send_site = callable.chunk.send_site_at(cache_ip).cloned();
+        let send_site = callable.chunk.dispatch_send_site_at(cache_ip);
         if let Some(recipe) = call_environment
             && self.resolve_symbol(selector_sym) == "call(***)"
             && receiver.as_obj().is_some_and(|id| matches!(self.heap.get(id), Object::Family(_)))
@@ -3448,7 +3448,7 @@ impl VM {
                     // one immutable world now and keep exact/rest/dNU lookup inside it.
                     let dispatch_world = self.capture_dispatch_world();
                     let caller_authority = self.current_caller_authority();
-                    let send_site = callable.chunk.send_site_at(ip).cloned();
+                    let send_site = callable.chunk.dispatch_send_site_at(ip);
 
                     let exact = parent.and_then(|class| {
                         dispatch_world
@@ -4340,7 +4340,7 @@ impl VM {
                     let selector = self.dynamic_pack_selector(base, PackSendKind::Method, positionals.len(), &labels)?;
                     self.stack.extend(positionals);
                     self.stack.extend(values);
-                    let send_site = callable.chunk.send_site_at(ip).cloned();
+                    let send_site = callable.chunk.dispatch_send_site_at(ip);
                     self.invoke_dynamic_selector(receiver_idx, selector, arity, callable.chunk.span_at(ip), send_site)?;
                 }
                 Bytecode::IsVariant(variant_idx) => {
@@ -4851,7 +4851,7 @@ impl VM {
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth += 1;
                     }
-                    let send_site = callable.chunk.send_site_at(ip).cloned();
+                    let send_site = callable.chunk.dispatch_send_site_at(ip);
                     let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, send_site);
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth -= 1;
@@ -4891,7 +4891,7 @@ impl VM {
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth += 1;
                     }
-                    let send_site = callable.chunk.send_site_at(ip).cloned();
+                    let send_site = callable.chunk.dispatch_send_site_at(ip);
                     let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, send_site);
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth -= 1;
@@ -4938,7 +4938,7 @@ impl VM {
                     // exactly one immutable dispatch world.
                     let dispatch_world = self.capture_dispatch_world();
                     let caller_authority = self.current_caller_authority();
-                    let send_site = callable.chunk.send_site_at(ip).cloned();
+                    let send_site = callable.chunk.dispatch_send_site_at(ip);
                     let exact = parent.and_then(|class| {
                         dispatch_world
                             .world()

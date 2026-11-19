@@ -727,7 +727,14 @@ mod send_site_attachment_tests {
             argument_to_component: Box::new([]),
             component_to_logical: Box::new([]),
         });
-        ExecutableSendSite::Checked { caller_contract: contract }
+        let recipe = contract.type_recipe;
+        ExecutableSendSite::Checked {
+            caller_contract: Arc::new(crate::chunk::CheckedCallSiteSpec {
+                message_construction: contract,
+                arguments: recipe,
+                result: recipe,
+            }),
+        }
     }
 
     #[test]
