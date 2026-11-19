@@ -16,7 +16,7 @@ pub fn universe_declaration(key: UniverseKey) -> DeclarationId {
 }
 
 /// Whether `callable` is a generated-proxy creation callable of Universe:
-/// `Proxy(of:via:)`, `Proxy.transforming(target:via:)` or
+/// `Proxy(of:via:)`, `Proxy.transforming(of:via:)` or
 /// `Capability.attenuate(_)`.
 ///
 /// Identity is by Universe declaration, dispatch side and encoded selector,
@@ -45,27 +45,38 @@ pub fn proxy_of_target_parameter(callable: &crate::identity::CallableId) -> Opti
     class_member_of(callable, UniverseKey::Proxy, "call(of,via)").then_some(0)
 }
 
-/// Index of the transform parameter `F: Type -> Type` of
-/// `Proxy.transforming<T, F, X>(target:via:)`, identified by Universe identity.
+/// Index of the result map `FR: Type -> Type` of
+/// `Proxy.transforming<S, T, FA, FR, X>(of:via:)`, identified by Universe
+/// identity.
 ///
-/// `F` is the result map of the generated surface `T::Surface::MapResults<F>`.
-/// It is creation evidence: lowering exports its closed runtime form on the
-/// creating send so the generated proxy can ground the canonical result-only
-/// `Rekey` law against each selected source arm.
+/// `FR` maps every result of the exposed surface
+/// `TransformedSurface<S, FA, FR>`. It is creation evidence: lowering exports
+/// its closed runtime form on the creating send so the generated proxy can
+/// ground `ExposedArm::Result = FR<ExposedArm::Source::Result>` for each
+/// selected arm.
 pub fn proxy_transform_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
-    proxy_transforming_callable(callable).then_some(1)
+    proxy_transforming_callable(callable).then_some(3)
 }
 
-/// Index of the target parameter `T` of a generated-proxy creation callable
-/// that wraps a target with a handler: `Proxy(of:via:)` or
-/// `Proxy.transforming(target:via:)`. The promised source surface is
-/// `T::Surface` (PROXY-SHAPE-FROM-S).
+/// Index of the argument map `FA: Type -> Type` of
+/// `Proxy.transforming<S, T, FA, FR, X>(of:via:)`, identified by Universe
+/// identity. `FA` is static creation evidence only.
+pub fn proxy_argument_map_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
+    proxy_transforming_callable(callable).then_some(2)
+}
+
+/// Index of the parameter that supplies the promised source surface of a
+/// generated-proxy creation callable that wraps a target with a handler:
+/// `T` of `Proxy<T, I>(of:via:)` (whose surface is `T::Surface`) or the
+/// explicit source protocol `S` of `Proxy.transforming<S, T, FA, FR, X>(of:via:)`
+/// (PROXY-SHAPE-FROM-S).
 pub fn proxy_handler_target_parameter(callable: &crate::identity::CallableId) -> Option<u32> {
     proxy_of_target_parameter(callable).or_else(|| proxy_transforming_callable(callable).then_some(0))
 }
 
-fn proxy_transforming_callable(callable: &crate::identity::CallableId) -> bool {
-    class_member_of(callable, UniverseKey::Proxy, "transforming(target,via)")
+/// Whether `callable` is `Proxy.transforming<S, T, FA, FR, X>(of:via:)`.
+pub fn proxy_transforming_callable(callable: &crate::identity::CallableId) -> bool {
+    class_member_of(callable, UniverseKey::Proxy, "transforming(of,via)")
 }
 
 /// Index of the creation-evidence surface parameter `P` of
@@ -312,11 +323,11 @@ pub struct DispatchUniverseIds {
     pub call: DeclarationId,
     pub arm_of: DeclarationId,
     pub intercepted: DeclarationId,
-    /// Intrinsic arm-correspondence type constructor used by typed interception.
-    ///
-    /// This is an intrinsic type identity, not a trait capability and therefore
-    /// is intentionally excluded from is_dispatch_capability.
-    pub rekey: DeclarationId,
+    /// Compiler-derived mapping provenance of an exposed transformed arm
+    /// (`MappedArmOf<S, FA, FR>`, XFORM-CORRESPONDENCE).
+    pub mapped_arm_of: DeclarationId,
+    /// VM-constructed transformation capability `Transformation`.
+    pub transformation: DeclarationId,
     /// Canonical ordinary typed-interception handler trait.
     ///
     /// This trait is user-implementable and therefore is not a sealed
@@ -351,7 +362,8 @@ impl DispatchUniverseIds {
             call: DeclarationId::new(module.clone(), "Call".into()),
             arm_of: DeclarationId::new(module.clone(), "ArmOf".into()),
             intercepted: DeclarationId::new(module.clone(), "Intercepted".into()),
-            rekey: DeclarationId::new(module.clone(), "Rekey".into()),
+            mapped_arm_of: DeclarationId::new(module.clone(), "MappedArmOf".into()),
+            transformation: DeclarationId::new(module.clone(), "Transformation".into()),
             interceptor: DeclarationId::new(module.clone(), "Intercept".into()),
             transformer: DeclarationId::new(module, "TransformSend".into()),
         }
@@ -369,24 +381,12 @@ impl DispatchUniverseIds {
             || decl == &self.call
             || decl == &self.arm_of
             || decl == &self.intercepted
+            || decl == &self.mapped_arm_of
     }
 
     pub fn is_canonical_dispatch_capability(decl: &DeclarationId) -> bool {
         static IDS: std::sync::OnceLock<DispatchUniverseIds> = std::sync::OnceLock::new();
         IDS.get_or_init(DispatchUniverseIds::new).is_dispatch_capability(decl)
-    }
-
-    /// Returns true only for the canonical Universe Rekey intrinsic type.
-    ///
-    /// Rekey is compiler-owned dispatch identity but is not a trait, so it must
-    /// not participate in the explicit-impl sealing predicate above.
-    pub fn is_rekey(&self, decl: &DeclarationId) -> bool {
-        decl == &self.rekey
-    }
-
-    pub fn is_canonical_rekey(decl: &DeclarationId) -> bool {
-        static IDS: std::sync::OnceLock<DispatchUniverseIds> = std::sync::OnceLock::new();
-        IDS.get_or_init(DispatchUniverseIds::new).is_rekey(decl)
     }
 
     /// Returns true for the canonical user-implementable interception handler
@@ -422,6 +422,7 @@ mod dispatch_identity_tests {
             "Call",
             "ArmOf",
             "Intercepted",
+            "MappedArmOf",
         ] {
             let canonical = DeclarationId::new(universe_module(&["callable", "dispatch"]), name.into());
             assert!(ids.is_dispatch_capability(&canonical), "{name}");
@@ -436,16 +437,11 @@ mod dispatch_identity_tests {
             assert!(!ids.is_dispatch_capability(&other_project), "{name} in another project");
         }
         assert!(!ids.is_dispatch_capability(&ids.call_key));
-        assert!(!ids.is_dispatch_capability(&ids.rekey));
+        assert!(!ids.is_dispatch_capability(&ids.transformation));
         assert!(!ids.is_dispatch_capability(&ids.interceptor));
         assert!(!ids.is_dispatch_capability(&ids.transformer));
-        assert!(ids.is_rekey(&ids.rekey));
-        assert!(!ids.is_rekey(&ids.call_key));
         assert!(ids.is_interception_handler_trait(&ids.interceptor));
         assert!(ids.is_interception_handler_trait(&ids.transformer));
         assert!(!ids.is_interception_handler_trait(&ids.call));
-
-        let rekey_other_module = DeclarationId::new(universe_module(&["type", "other_dispatch"]), "Rekey".into());
-        assert!(!ids.is_rekey(&rekey_other_module));
     }
 }

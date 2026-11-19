@@ -42,15 +42,16 @@ pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
 
 /// Signature: `Proxy::rawTransform(_,_)`
 ///
-/// Builds a result-mapping proxy over the target for
-/// `Proxy.transforming<T, F, X>(target:via:)`. The exposed surface is
-/// `T::Surface::MapResults<F>`; the stub shape is that of `T::Surface`
+/// Builds a transforming proxy over the target for
+/// `Proxy.transforming<S, T, FA, FR, X>(of:via:)`. The exposed surface is
+/// `TransformedSurface<S, FA, FR>`; the stub shape is that of `S`
 /// (PROXY-SHAPE-FROM-S). The creating send must carry compiler-certified
-/// creation evidence: the exact `TransformSend` handler witness with its
-/// stable `Site`/`Arm` roles, and the closed transform `F`. The mapped-result
-/// recipe is the canonical result-only `Rekey` law
-/// (`Proxy.rekeyedResult`), grounded later against each actually selected
-/// source arm. Without that evidence creation fails closed.
+/// creation evidence: the exact `TransformSend<S, FA, FR>` handler witness
+/// with its stable `Site`/`ExposedArm` roles and the closed maps. The
+/// mapped-result recipe is the canonical law `Proxy.mappedResult`, grounded
+/// against each selected source arm. Without that evidence creation fails
+/// closed; a non-identity argument map also fails closed, because this VM
+/// selects exposed arms only where `FA` leaves the source domains unchanged.
 #[telos_native_macros::primitive(Proxy, "rawTransform(_,_)", side = class, visibility = internal, types = "<T, X>(T, X) -> Unknown")]
 pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let [target, transformer] = args else {
@@ -69,23 +70,29 @@ pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
         )
         .into());
     };
+    if !creation.argument_map_identity {
+        return Err(RuntimeError::Message(
+            "Proxy.transforming with a non-identity argument map is not supported: exposed-arm selection over mapped domains is unimplemented".into(),
+        )
+        .into());
+    }
     let only = creation
         .selectors
         .as_ref()
         .map(|selectors| selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>());
     let handler = vm.proxy_creation_handler(Some(&creation), InterceptionHandlerKind::Transformer)?;
-    let law = vm.proxy_rekey_law(*receiver)?;
+    let law = vm.proxy_mapped_result_law(*receiver)?;
     vm.synthesize_proxy(*target, Some((*transformer, handler)), Some((&creation, law)), surface, only.as_deref(), authority)
 }
 
-/// Signature: `Proxy::rekeyLawUnreachable()`
+/// Signature: `Proxy::mappedResultLawUnreachable()`
 ///
-/// Body of the type-level law `Proxy.rekeyedResult`. The law's published
-/// return type is the canonical result-only `Rekey` recipe `F<Arm::Result>`;
-/// the law itself is never a runtime operation, so reaching it always fails.
-#[telos_native_macros::primitive(Proxy, "rekeyLawUnreachable()", side = class, visibility = internal, types = "() -> Never")]
-pub fn proxy_rekey_law_unreachable(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(RuntimeError::Message("Proxy.rekeyedResult is a type-level Rekey law and cannot be called".into()).into())
+/// Body of the type-level law `Proxy.mappedResult`. The law's published
+/// return type is the canonical mapped-result recipe `FR<Arm::Result>`; the
+/// law itself is never a runtime operation, so reaching it always fails.
+#[telos_native_macros::primitive(Proxy, "mappedResultLawUnreachable()", side = class, visibility = internal, types = "() -> Never")]
+pub fn proxy_mapped_result_law_unreachable(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(RuntimeError::Message("Proxy.mappedResult is a type-level law and cannot be called".into()).into())
 }
 
 /// Signature: `Capability::rawAttenuate(_)`

@@ -1189,7 +1189,7 @@ pub struct ModuleLoweringSemantics {
 /// builds the stub shape from this evidence alone (capabilities.md section 1).
 ///
 /// A handler-bearing creation (`Proxy(of:via:)`,
-/// `Proxy.transforming(target:via:)`) also carries the exact handler
+/// `Proxy.transforming(of:via:)`) also carries the exact handler
 /// invocation the checker proved for its `Intercept`/`TransformSend` bound,
 /// with the selected callable's stable `Site`/`Arm` roles. Generated proxies
 /// require it: no generated stub resolves its handler by lookup.
@@ -1201,8 +1201,11 @@ pub struct ProxyCreationSpec {
     pub selectors: Option<Box<[Box<str>]>>,
     /// Exact handler invocation proved at this creating send.
     pub handler: Option<Arc<InterceptionHandlerInvocationSpec>>,
-    /// Closed runtime form of the result map `F` of a transforming creation.
+    /// Closed runtime form of the result map `FR` of a transforming creation.
     pub transform: Option<RuntimeTypeRef>,
+    /// Whether the argument map `FA` of a transforming creation is an
+    /// identity recipe (TMAP-IDENTITY). `false` for every other creation.
+    pub argument_map_identity: bool,
 }
 
 /// The closed reserved root selector set (surfaces.md, "The implicit routed
@@ -1235,8 +1238,22 @@ pub(crate) fn proxy_creation_evidence_parameter(callable: &telos_semantic::ident
     proxy_creation_surface_parameter(callable).or_else(|| telos_semantic::core_surface::proxy_handler_target_parameter(callable))
 }
 
-/// The closed result map `F` bound at a `Proxy.transforming<T, F, X>` call,
-/// when it is an exportable runtime type form. `None` for every other call.
+/// The argument map `FA` bound at a `Proxy.transforming<S, T, FA, FR, X>`
+/// call. `None` for every other call.
+pub fn proxy_argument_map_argument(
+    store: &telos_semantic::types::store::TypeStore,
+    specialization: &telos_semantic::checker::analysis::CallSpecialization,
+) -> Option<TypeId> {
+    let index = telos_semantic::core_surface::proxy_argument_map_parameter(&specialization.callable)?;
+    specialization.bindings.iter().find_map(|(parameter, argument)| match argument {
+        telos_semantic::types::store::StaticArgument::Term(ty) if store.type_parameter(*parameter).index == index => Some(*ty),
+        _ => None,
+    })
+}
+
+/// The closed result map `FR` bound at a `Proxy.transforming<S, T, FA, FR, X>`
+/// call, when it is an exportable runtime type form. `None` for every other
+/// call.
 pub fn proxy_transform_argument(
     store: &telos_semantic::types::store::TypeStore,
     specialization: &telos_semantic::checker::analysis::CallSpecialization,
@@ -1271,6 +1288,14 @@ pub(crate) fn is_static_only_proxy_surface(
     if proxy_creation_surface_parameter(callable) == Some(index) {
         return true;
     }
+    // A transforming creation's source protocol `S` and argument map `FA`
+    // are static evidence: the member body never reifies them.
+    if telos_semantic::core_surface::proxy_transforming_callable(callable)
+        && (Some(index) == telos_semantic::core_surface::proxy_handler_target_parameter(callable)
+            || Some(index) == telos_semantic::core_surface::proxy_argument_map_parameter(callable))
+    {
+        return true;
+    }
     telos_semantic::core_surface::proxy_handler_target_parameter(callable) == Some(index)
         && matches!(argument, telos_semantic::types::store::StaticArgument::Term(ty)
             if telos_semantic::core_surface::ground_attenuation_surface(store, *ty).is_some())
@@ -1298,10 +1323,17 @@ fn project_proxy_creation(
     let selectors = project_proxy_creation_selectors(specialization, store);
     let handler = project_proxy_creation_handler(specialization, snapshot, projects)?;
     let transform = proxy_transform_argument(store, specialization).and_then(|ty| runtime_data_type_roots.get(&ty).copied());
+    let argument_map_identity = proxy_argument_map_argument(store, specialization)
+        .is_some_and(|ty| telos_semantic::types::projection::is_identity_type_map(store, ty));
     if selectors.is_none() && handler.is_none() && transform.is_none() {
         return Ok(None);
     }
-    Ok(Some(Arc::new(ProxyCreationSpec { selectors, handler, transform })))
+    Ok(Some(Arc::new(ProxyCreationSpec {
+        selectors,
+        handler,
+        transform,
+        argument_map_identity,
+    })))
 }
 
 /// Selector-set evidence of a structural creation surface (see

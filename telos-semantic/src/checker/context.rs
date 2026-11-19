@@ -4901,6 +4901,35 @@ impl<'a> CheckingContext<'a> {
     /// entry (step 2 of "Typing a send"). The send stays a dynamic selector
     /// send; no nominal callable is selected. Optional entries need narrowing
     /// first, and symbolic rest clauses are not yet synthesized here.
+    /// Re-normalizes a symbolic mapped surface over a nominal behavioral
+    /// surface with this checker's member-surface-aware hierarchy, returning
+    /// the rebuilt `Surface` row type when every operator reduces.
+    pub(crate) fn ground_mapped_surface_receiver(&mut self, receiver: TypeId) -> Option<TypeId> {
+        if !crate::types::projection::is_groundable_mapped_surface(self.store, receiver) {
+            return None;
+        }
+        let empty_surfaces = crate::traits::TraitSurfaceTable::new();
+        let evidence = self.generic_evidence.clone();
+        let grounded = {
+            let mut budget = self.control.budget.borrow_mut();
+            let mut context = crate::types::ProjectionNormalizationContext::new(
+                crate::types::ProjectionNormalizationMode::Generic {
+                    evidence: &evidence,
+                    conformance_index: self.conformance_semantics.map(|cs| cs.conformance_index),
+                    witness_plans: self.conformance_semantics.map(|cs| cs.witness_plans),
+                    trait_surfaces: self.conformance_semantics.map(|cs| cs.trait_surfaces).unwrap_or(&empty_surfaces),
+                    derived_rules: self.conformance_semantics.map(|cs| cs.derived_conformance_rules),
+                    declarations: self.declarations,
+                    hierarchy: &self.hierarchy,
+                },
+                &mut budget,
+                &self.control.cancellation,
+            );
+            crate::types::normalize_type(self.store, receiver, &mut context).type_id()
+        }?;
+        matches!(self.store.get(grounded), TypeData::Surface(_) | TypeData::RecursiveSurface(_)).then_some(grounded)
+    }
+
     fn resolve_surface_row_target(&mut self, receiver: TypeId, selector: &Selector) -> Option<ResolvedDispatchResult> {
         let (TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id)) = self.store.get(receiver) else {
             return None;
@@ -5332,6 +5361,13 @@ impl<'a> CheckingContext<'a> {
                 return self.resolve_dispatch_target_with_specialization(subject, specialization_receiver.map(|_| subject), fallback_side, selector, lookup);
             }
             if let Some(result) = self.resolve_surface_row_target(dispatch_receiver, selector) {
+                return result;
+            }
+            // `C::Surface::MapResults<F>` and friends stay symbolic until the
+            // member surfaces of `C` are visible; ground them here.
+            if let Some(grounded) = self.ground_mapped_surface_receiver(dispatch_receiver)
+                && let Some(result) = self.resolve_surface_row_target(grounded, selector)
+            {
                 return result;
             }
         }

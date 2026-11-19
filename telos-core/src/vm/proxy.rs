@@ -35,9 +35,9 @@ const INTERCEPTOR_SLOT: u16 = 1;
 pub enum ProxySynthesisMode {
     /// Every stub delivers the call to an interceptor (`Proxy(of:via:)`).
     Intercepting,
-    /// Every stub delivers the call to a result-mapping transformer and
-    /// checks its result against the selected arm's `Rekey` result
-    /// (`Proxy.transforming(target:via:)`).
+    /// Every stub delivers the call to a transformer and checks its result
+    /// against the selected exposed arm's result
+    /// (`Proxy.transforming(of:via:)`).
     Transforming,
     /// Every stub forwards to the target with no handler; only the stubbed
     /// selectors are reachable (`Capability.attenuate`).
@@ -68,7 +68,7 @@ pub struct ProxyTypeKey {
     roles: Option<(StableTypeParameterRef, StableTypeParameterRef)>,
     /// Compiler-certified live handler candidates of the creating site.
     live: Option<crate::modules::semantic_lowering::InterceptionHandlerLiveSpec>,
-    /// Closed result map `F` of a transforming proxy.
+    /// Closed result map `FR` of a transforming proxy.
     transform: Option<RuntimeTypeRef>,
     /// Stubbed selectors with the target method each stub was shaped from.
     shape: Box<[(Symbol, ObjRef)]>,
@@ -99,42 +99,49 @@ pub struct GeneratedProxyHandler {
     pub arm_position: usize,
 }
 
-/// Canonical result-only `Rekey` law of `MapResults<F>`, read from the
-/// compiled return type of `Proxy.rekeyedResult<F, S, Arm>`:
-/// `Rekey<Arm, S::Surface::MapResults<F>>::Result = F<Arm::Result>`.
+/// Canonical mapped-result law of a uniform transforming proxy, read from
+/// the compiled return type of `Proxy.mappedResult<FR, S, Arm>`:
+/// `ExposedArm::Result == FR<ExposedArm::Source::Result>` (XFORM-UNIFORM).
+///
+/// It is the result rule of the mapping derivation, applied to the source
+/// arm the exposed arm was formed from; it never looks up a corresponding
+/// arm (XFORM-NO-REKEY).
 #[derive(Debug, Clone)]
-pub struct ProxyRekeyLaw {
-    /// Pre-lowered mapped-result template `F<Arm::Result>`.
+pub struct ProxyMappedResultLaw {
+    /// Pre-lowered mapped-result template `FR<Arm::Result>`.
     pub mapped_result: RuntimeTypeRecipe,
-    /// The law's transform parameter `F`.
-    pub transform_parameter: StableTypeParameterRef,
+    /// The law's result-map parameter `FR`.
+    pub result_map_parameter: StableTypeParameterRef,
     /// The law's source surface parameter `S`.
     pub surface_parameter: StableTypeParameterRef,
-    /// The law's selected-arm parameter `Arm`.
+    /// The law's source-arm parameter `Arm`.
     pub arm_parameter: StableTypeParameterRef,
 }
 
-/// Immutable proxy-construction product of one result-mapping proxy type.
+/// Immutable proxy-construction product of one transforming proxy type.
 ///
 /// It belongs to the construction relation between the source surface `S`
-/// and the generated surface `S::MapResults<F>`, never to a route arm or to a
-/// handler's declared return type. Every stub of the generated type shares
-/// it; per-call state (target, transformer, selected arm) stays outside.
+/// and the exposed surface `TransformedSurface<S, FA, FR>`, never to a route
+/// arm or to a handler's declared return type. Every stub of the generated
+/// type shares it; per-call state (target, transformer, selected arm) stays
+/// outside.
 #[derive(Debug, Clone)]
 pub struct ProxyTransformSpec {
-    /// Source surface `S` that Site and Arm keys are indexed by.
+    /// Source surface `S`: the target is selected, proceeded and forwarded
+    /// against it (XFORM-SOURCE-TARGET).
     pub source_surface: RuntimeTypeRef,
-    /// Generated target surface: the generated proxy type itself.
-    pub target_surface: RuntimeTypeRef,
-    /// Closed result map `F`, certified at the creating send.
-    pub transform: RuntimeTypeRef,
-    /// Exact `TransformSend` handler with stable `Site`/`Arm` roles.
+    /// Exposed surface `TransformedSurface<S, FA, FR>`: the generated proxy
+    /// type itself, which indexes `Site` and `ExposedArm` (XFORM-SITE-EXPOSED).
+    pub exposed_surface: RuntimeTypeRef,
+    /// Closed result map `FR`, certified at the creating send.
+    pub result_map: RuntimeTypeRef,
+    /// Exact `TransformSend` handler with stable `Site`/`ExposedArm` roles.
     pub handler: Arc<GeneratedProxyHandler>,
     /// Pre-lowered mapped-result recipe, parameterized by `arm_parameter`.
     pub mapped_result: RuntimeTypeRecipe,
-    /// Stable parameter of `mapped_result` that denotes the selected arm.
+    /// Stable parameter of `mapped_result` that denotes the source arm.
     pub arm_parameter: StableTypeParameterRef,
-    /// Bindings of the law's other parameters (`F`, `S`) for this proxy.
+    /// Bindings of the law's other parameters (`FR`, `S`) for this proxy.
     pub law_environment: RuntimeTypeEnvironment,
 }
 
@@ -151,7 +158,7 @@ impl ProxyTypeKey {
 }
 
 /// The construction inputs a transforming creation adds to synthesis.
-pub(crate) type ProxyTransformInputs<'a> = (&'a ProxyCreationSpec, ProxyRekeyLaw);
+pub(crate) type ProxyTransformInputs<'a> = (&'a ProxyCreationSpec, ProxyMappedResultLaw);
 
 impl VM {
     /// Lexical authority of the code that called the currently executing
@@ -225,10 +232,10 @@ impl VM {
         }))
     }
 
-    /// The canonical result-only `Rekey` law, read from the compiled
-    /// signature of `Proxy.rekeyedResult<F, S, Arm>` on `proxy_class`.
-    pub(crate) fn proxy_rekey_law(&mut self, proxy_class: Value) -> PhResult<ProxyRekeyLaw> {
-        let selector = self.interner.intern("rekeyedResult()");
+    /// The canonical mapped-result law, read from the compiled signature of
+    /// `Proxy.mappedResult<FR, S, Arm>` on `proxy_class`.
+    pub(crate) fn proxy_mapped_result_law(&mut self, proxy_class: Value) -> PhResult<ProxyMappedResultLaw> {
+        let selector = self.interner.intern("mappedResult()");
         let class = proxy_class
             .as_obj()
             .ok_or_else(|| RuntimeError::Internal("Proxy.rawTransform receiver is not the Proxy class".into()))?;
@@ -239,17 +246,17 @@ impl VM {
             .methods
             .get(&selector)
             .copied()
-            .ok_or_else(|| RuntimeError::Internal("Proxy.rekeyedResult law is not installed".into()))?;
+            .ok_or_else(|| RuntimeError::Internal("Proxy.mappedResult law is not installed".into()))?;
         let template = crate::primitive::route_reflection::arm_result_template(self, method)
-            .ok_or_else(|| RuntimeError::Internal("Proxy.rekeyedResult law publishes no result recipe".into()))?;
+            .ok_or_else(|| RuntimeError::Internal("Proxy.mappedResult law publishes no result recipe".into()))?;
         let binder = crate::primitive::route_reflection::method_binder_parameters(self, method)
-            .ok_or_else(|| RuntimeError::Internal("Proxy.rekeyedResult law publishes no generic binder".into()))?;
-        let [transform_parameter, surface_parameter, arm_parameter] = binder.as_slice() else {
-            return Err(RuntimeError::Internal("Proxy.rekeyedResult law must bind exactly <F, S, Arm>".into()).into());
+            .ok_or_else(|| RuntimeError::Internal("Proxy.mappedResult law publishes no generic binder".into()))?;
+        let [result_map_parameter, surface_parameter, arm_parameter] = binder.as_slice() else {
+            return Err(RuntimeError::Internal("Proxy.mappedResult law must bind exactly <FR, S, Arm>".into()).into());
         };
-        Ok(ProxyRekeyLaw {
+        Ok(ProxyMappedResultLaw {
             mapped_result: RuntimeTypeRecipe::Template(template),
-            transform_parameter: transform_parameter.clone(),
+            result_map_parameter: result_map_parameter.clone(),
             surface_parameter: surface_parameter.clone(),
             arm_parameter: arm_parameter.clone(),
         })
@@ -304,7 +311,7 @@ impl VM {
         key: ProxyTypeKey,
         target_class: ClassId,
         handler: Option<Arc<GeneratedProxyHandler>>,
-        law: Option<ProxyRekeyLaw>,
+        law: Option<ProxyMappedResultLaw>,
     ) -> PhResult<ClassId> {
         if let Some(class) = self.proxy_types.get(&key) {
             return Ok(*class);
@@ -330,23 +337,23 @@ impl VM {
                     let handler = handler.clone().ok_or_else(missing_handler)?;
                     let law = law
                         .clone()
-                        .ok_or_else(|| RuntimeError::Internal("generated transforming proxy type has no Rekey law".into()))?;
-                    let transform = key
+                        .ok_or_else(|| RuntimeError::Internal("generated transforming proxy type has no mapped-result law".into()))?;
+                    let result_map = key
                         .transform
-                        .ok_or_else(|| RuntimeError::Internal("generated transforming proxy type has no certified transform".into()))?;
-                    let target_surface = self
+                        .ok_or_else(|| RuntimeError::Internal("generated transforming proxy type has no certified result map".into()))?;
+                    let exposed_surface = self
                         .runtime_typing_context
                         .overlay
                         .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class });
                     let law_environment =
-                        RuntimeTypeEnvironment::new(vec![(law.transform_parameter.clone(), transform), (law.surface_parameter.clone(), key.surface)]);
+                        RuntimeTypeEnvironment::new(vec![(law.result_map_parameter.clone(), result_map), (law.surface_parameter.clone(), key.surface)]);
                     ProxyStubDelivery::Intercept {
                         interceptor_slot: INTERCEPTOR_SLOT,
                         handler: Arc::clone(&handler),
                         transform: Some(Arc::new(ProxyTransformSpec {
                             source_surface: key.surface,
-                            target_surface,
-                            transform,
+                            exposed_surface,
+                            result_map,
                             handler,
                             mapped_result: law.mapped_result,
                             arm_parameter: law.arm_parameter,
@@ -566,7 +573,6 @@ impl VM {
             Some(boundary) => Some(boundary),
             None => self.prepare_checked_return_boundary(selector, send_site.as_ref())?,
         };
-        let external_site_contract = send_site.as_ref().and_then(|site| site.checked_site()).cloned();
         let spec = self
             .heap
             .method(method)
@@ -595,16 +601,11 @@ impl VM {
                 transform,
             } => {
                 let interceptor = slot(*interceptor_slot)?;
-                // An ordinary proxy retains the initiating send site directly.
-                // A transforming proxy's caller called the mapped surface: its
-                // checked contract is the external return boundary only, and the
-                // source Site is proven against the source surface.
-                let (source_site, external_contract) = match transform {
-                    // An unrecorded caller site keeps failing closed at capture.
-                    Some(_) if matches!(send_site, Some(crate::chunk::ExecutableSendSite::Unrecorded)) => (send_site, None),
-                    Some(_) => (Some(crate::chunk::ExecutableSendSite::Proven), external_site_contract),
-                    None => (send_site, None),
-                };
+                // The initiating send site is retained directly. For a
+                // transforming proxy it is a site on the exposed surface
+                // (XFORM-SITE-EXPOSED): a proven site is the exposed route's
+                // contract, a checked one keeps its caller contract.
+                let source_site = send_site;
                 self.deliver_interception(
                     interceptor,
                     handler,
@@ -615,7 +616,6 @@ impl VM {
                         type_arguments: None,
                         surface: spec.source_surface,
                         source_site,
-                        external_contract,
                         caller_environment,
                         transform: transform.clone(),
                         access_class: spec.access_class,

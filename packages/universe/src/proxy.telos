@@ -2,7 +2,7 @@
 //!
 //! Specified in docs/spec/lang/dispatch/typed-interception.md.
 
-from universe.callable.dispatch import Intercept, Intercepted, TransformSend
+from universe.callable.dispatch import Intercept, Intercepted, Protocol, TransformSend, TransformedSurface
 
 /// Synthesizes transparent behavioral proxies over existing targets.
 export class Proxy {
@@ -27,55 +27,58 @@ export class Proxy {
   /// @returns The generated proxy.
   internal native Self.rawSynthesize<T, I>(_ target: T, _ interceptor: I) -> T::Surface
 
-  /// Wraps `target` in a generated result-mapping proxy whose exposed
-  /// surface is `T::Surface::MapResults<F>`. Every routable entry is delivered
-  /// to `transformer`, which handles the selected source arm and returns that
-  /// arm's mapped result `F<Arm::Result>` (result-only `Rekey`). The target
-  /// is still reached only through `Invocation.proceed`, which reselects the
-  /// target arm on every call.
+  /// Wraps `target` in a generated transforming proxy whose exposed surface
+  /// is `TransformedSurface<S, FA, FR>`: every routable arm of the source
+  /// protocol `S` with its arguments mapped by `FA` and its result by `FR`.
+  /// Every routable entry is delivered to `transformer`, which receives the
+  /// selected exposed arm and returns its result
+  /// `FR<ExposedArm::Source::Result>`. The target is reached only through
+  /// `Transformation.proceed(with:)` and `forward(to:with:)`, on `S`.
   ///
-  /// The transform is named explicitly: the compiler certifies the exact
-  /// result map at this creating send and the generated proxy carries it, so
-  /// a handler result is checked against the actually selected source arm and
-  /// never against the caller site's broad result.
+  /// `S`, `FA` and `FR` are named explicitly: the compiler certifies the
+  /// exact `TransformSend<S, FA, FR>` conformance and the maps at this
+  /// creating send, and the generated proxy carries them.
   ///
-  /// @param target — The value to wrap.
+  /// @param target — The value to wrap; it must satisfy `S`.
   /// @param transformer — The handler that receives every intercepted call.
-  /// @returns A proxy exposing the result-mapped surface.
-  Self.transforming<T, F: Type -> Type, X>(target: T, via transformer: X) -> T::Surface::MapResults<F>
-    where X |= TransformSend<T::Surface, T::Surface::MapResults<F>>
+  /// @returns A proxy exposing the transformed surface.
+  Self.transforming<S, T, FA: Type -> Type, FR: Type -> Type, X>(of target: T, via transformer: X) -> TransformedSurface<S, FA, FR>
+    where S |= Protocol,
+          T <: S,
+          X |= TransformSend<S, FA, FR>,
+          TransformedSurface<S, FA, FR> |= Protocol
   {
     Proxy.rawTransform<T, X>(target, transformer)
   }
 
-  /// Builds the generated result-mapping proxy type and instance. The static
-  /// evidence (the exact `TransformSend` witness and the transform `F`) is
-  /// read from the send that called `transforming(target:via:)`; this member
-  /// only performs synthesis and fails closed without that evidence.
+  /// Builds the generated transforming proxy type and instance. The static
+  /// evidence (the exact `TransformSend` witness and the maps) is read from
+  /// the send that called `transforming(of:via:)`; this member only performs
+  /// synthesis and fails closed without that evidence.
   ///
   /// @param target — The value to wrap.
   /// @param transformer — The handler that receives every intercepted call.
   /// @returns The generated proxy.
   internal native Self.rawTransform<T, X>(_ target: T, _ transformer: X) -> Dynamic
 
-  /// Canonical result-only `Rekey` law of `MapResults<F>`:
-  /// `Rekey<Arm, S::Surface::MapResults<F>>::Result = F<Arm::Result>`.
+  /// Canonical mapped-result law of a transforming proxy:
+  /// `ExposedArm::Result == FR<ExposedArm::Source::Result>` (XFORM-UNIFORM).
   ///
   /// Never called. Its compiled return type is the pre-lowered, `Arm`-indexed
-  /// mapped-result recipe a transforming proxy grounds against the actually
-  /// selected source arm. Calling it fails.
+  /// mapped-result recipe a transforming proxy grounds against each selected
+  /// source arm. Calling it fails.
   ///
   /// @returns Nothing; the member always fails.
-  internal Self.rekeyedResult<F: Type -> Type, S, Arm>() -> F<Arm::Result>
+  internal Self.mappedResult<FR: Type -> Type, S, Arm>() -> FR<Arm::Result>
     where Arm |= Intercepted<S>
   {
-    Proxy.rekeyLawUnreachable()
+    Proxy.mappedResultLawUnreachable()
   }
 
-  /// Body of `rekeyedResult`; always fails.
+  /// Body of `mappedResult`; always fails.
   ///
   /// @returns Never.
-  internal native Self.rekeyLawUnreachable() -> Never
+  internal native Self.mappedResultLawUnreachable() -> Never
 }
 
 /// Restricts target authority by closed-surface attenuation.
