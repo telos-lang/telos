@@ -51,9 +51,9 @@ This ledger decomposes the production-facing parent claims whose previous rows b
 | TI-P8b | escaped Proceed is repeatable and performs fresh target sends | checked model / checked proof | **CHECKED_IMPLEMENTATION** in focused implementation test | no full-world trace yet |
 | TI-P8c | a compatible later world is observed by an existing Proceed | checked model / checked proof | **INCONCLUSIVE** | no guest-level W0→W1 production experiment |
 | TI-P8d | incompatible result-widening publication is refused while the retained Proceed lease is live | checked proof | **CHECKED_IMPLEMENTATION** at focused lease/unit level | still needs guest-level publication trace for publication claim |
-| TI-P8e | once the continuation dependency dies, the old lease no longer blocks publication | mechanism observed in focused unit coverage | **INCONCLUSIVE** | no end-to-end W2 retry after release |
+| TI-P8e | once the continuation dependency dies, the old lease no longer blocks publication | explicit release semantics and focused model controls authored; proof extension not yet checked | **INCONCLUSIVE** | no end-to-end W2 retry after release |
 
-**Parent TI-P8:** **INCONCLUSIVE** until the W0/W1/W2/release experiment is acquired.
+**Parent TI-P8:** **INCONCLUSIVE** until the W0/W1/W2/release experiment is acquired. Preregistered multi-phase production plan: `future-experiments/live-proceed-world.json`.
 
 ## Promotion rule
 
