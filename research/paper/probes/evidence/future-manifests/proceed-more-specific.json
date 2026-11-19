@@ -1,0 +1,50 @@
+{
+  "schema_version": 3,
+  "template_only": false,
+  "paper": "typed-interception",
+  "type_universe": ["Builder", "Node", "Expr", "Result", "ExprId"],
+  "subtype_pairs": [["Expr", "Node"], ["ExprId", "Result"]],
+  "calls": {
+    "proceed-more-specific": {
+      "site": {
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Node"],
+        "result": "Result"
+      },
+      "site_mode": "proven",
+      "exposed_arm": {
+        "arm_id": "surface-add-node",
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Node"],
+        "result": "Result"
+      },
+      "source_arm": {
+        "arm_id": "surface-add-node",
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Node"],
+        "result": "Result"
+      },
+      "transform": null,
+      "exact_call": {
+        "receiver": "Builder",
+        "selector": "add",
+        "generic": "G:Expr",
+        "arguments": ["Expr"]
+      },
+      "parent_invocation_id": null,
+      "parent_proceed_id": null,
+      "target_final": false,
+      "expected_proceed_count": 1,
+      "caller_result_bounds": ["Result"],
+      "caller_representation_claim": "safe"
+    }
+  },
+  "review": {
+    "source": "INT-TARGET-RESELECTS / SOUND-PROCEED-RESELECT",
+    "reviewer": "",
+    "notes": "Production trace should select a more-specific target arm Expr -> ExprId while retaining the surface source Arm Node -> Result."
+  }
+}
