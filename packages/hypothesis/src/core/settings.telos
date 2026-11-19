@@ -1,14 +1,42 @@
-/// Example and accepted-shrink-step limits for one property search.
+/// Example, discard, attempt, and shrink limits for one property search.
 data Settings(
   maxExamples: Int,
-  maxShrinkSteps: Int,
+  maxDiscards: Int,
+  maxAttempts: Int,
+  maxShrinkEvaluations: Int,
+  maxAcceptedShrinks: Int,
 )
 
 impl Settings {
-  /// Provides the default example and accepted-shrink-step limits.
+  /// Provides the default P0 limits.
   Self.defaults -> Settings {
-    Settings(maxExamples: 100, maxShrinkSteps: 500)
+    Settings(
+      maxExamples: 100,
+      maxDiscards: 1000,
+      maxAttempts: 1100,
+      maxShrinkEvaluations: 5000,
+      maxAcceptedShrinks: 500,
+    )
   }
+
+  /// Constructs settings with derived `maxAttempts = maxExamples + maxDiscards`.
+  Self.with(
+    maxExamples: Int,
+    maxDiscards: Int,
+    maxShrinkEvaluations: Int,
+    maxAcceptedShrinks: Int,
+  ) -> Settings {
+    Settings(
+      maxExamples: maxExamples,
+      maxDiscards: maxDiscards,
+      maxAttempts: maxExamples + maxDiscards,
+      maxShrinkEvaluations: maxShrinkEvaluations,
+      maxAcceptedShrinks: maxAcceptedShrinks,
+    )
+  }
+
+  /// Compatibility alias for `maxAcceptedShrinks`.
+  maxShrinkSteps -> Int = maxAcceptedShrinks
 }
 
 export Settings

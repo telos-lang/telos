@@ -16,7 +16,12 @@ let specification = PropertySpec<Int, IntStrategy>(
   property: |value| { value < 10 },
   identity: #integerBelow10
 )
-let settings = Settings(maxExamples: 1, maxShrinkSteps: 100)
+let settings = Settings.with(
+  maxExamples: 1,
+  maxDiscards: 100,
+  maxShrinkEvaluations: 500,
+  maxAcceptedShrinks: 100,
+)
 let factory = Providers.ScriptedChoiceProviderFactory(script: script)
 let result = Property.check(
   specification: specification,
