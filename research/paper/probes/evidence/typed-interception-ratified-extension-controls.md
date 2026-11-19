@@ -35,6 +35,13 @@
 | TI-M116 | recover handler delivery authority by selector-text lookup rather than semantic requirement identity | `test_requirement_identity_distinguishes_same_selector_text` |
 | TI-M117 | perform initial interception selection in the hidden target route set, allowing target-only extras to become the intercepted Arm | `test_hidden_target_more_specific_extra_is_not_initial_interception_arm`; `test_hidden_target_extra_selector_outside_surface_cannot_create_initial_route` |
 
+| TI-M118 | label a multi-phase production experiment `PASS` while omitting a required planned observation | `test_pass_missing_required_observation_is_rejected` |
+| TI-M119 | label a multi-phase production experiment `PASS` even though a preregistered forbidden observation occurred | `test_pass_observed_forbidden_event_is_rejected` |
+| TI-M120 | detach an acquired result from the exact preregistered plan by changing plan bytes after acquisition | `test_plan_digest_mismatch_is_rejected` |
+| TI-M121 | detach an acquired result from the exact execution record or revision | `test_run_record_digest_mismatch_is_rejected`; `test_run_record_revision_must_match_result` |
+| TI-M122 | promote a zero-test or otherwise invalid execution record into a multi-phase result | `test_bound_run_record_must_be_valid` |
+| TI-M123 | attach a `PASS` adjudication with no preserved evidence reference for a step or observation | `test_pass_step_without_evidence_is_rejected` |
+
 The Python controls are executable against the independent paper model/oracle. The Coq additions are intended for `gate-p3.sh`; their claims remain **AUTHORED_NOT_RUN / UNCHECKED** until the Coq gate is actually executed and its assumption audit passes.
 
 
@@ -46,3 +53,8 @@ The bounded exact-source run at `runs/2026-11-19-p3-extension-model/` checked th
 ## Checked live-handler / structural-surface subset
 
 The exact-source run at `runs/2026-11-19-p3-live-handler-structural-model/` checked TI-M115–TI-M117 and the corresponding positive controls: **12 tests, 12 passed, 0 failures/errors/skips**. This is model evidence only; TI-P4 and structural TI-P1d remain production-open.
+
+
+## Checked experiment-result integrity controls
+
+The exact-source validator run at `runs/2026-11-19-p3-experiment-result-validator/` checked TI-M118–TI-M123 and the positive result-record path: **11 tests, 11 passed, 0 failures/errors/skips**. These controls validate evidence integrity only; they do not acquire any production experiment.
