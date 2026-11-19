@@ -80,14 +80,17 @@ def facts(role: EvidenceRole) -> RoleFacts:
     return FACTS[role]
 
 
-def role_model_is_coherent() -> bool:
-    return all(
+def role_facts_are_coherent(row: RoleFacts) -> bool:
+    return (
         row.callsite
         and not (row.call and row.arm_of)
         and (not row.intercepted or row.arm_of)
         and (not row.mapped_arm_of or row.arm_of)
-        for row in FACTS.values()
     )
+
+
+def role_model_is_coherent() -> bool:
+    return all(role_facts_are_coherent(row) for row in FACTS.values())
 
 
 def unsafe_collapsed_facts(
