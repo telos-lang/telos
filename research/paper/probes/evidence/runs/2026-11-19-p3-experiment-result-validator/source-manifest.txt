@@ -1,0 +1,19 @@
+source_revision: 7eb95dbe5db8fabaa2a8e3ec74c6c19a2b390f46
+branch: next
+python: 3.13.5, stdlib unittest, sequential
+checkout_mode: exact GitHub blobs reconstructed in isolated sandbox
+git_blob_verification: all five executed inputs MATCHED GitHub blob SHA-1
+
+sources (sha256, repository-relative):
+ed93d824986c49c08b4e9bc20c71af930aa01a4503edfda883f25aadda6ca036  research/paper/probes/evidence/validate_run_record.py
+0ef28efcbcc06a879214a6be9ee4e72b2665b6cff6fbb1aa6e13881b4a00c373  research/paper/probes/evidence/validate_typed_interception_experiment_plan.py
+779860cd43c991754e77aa06a0d8c5fb048f89b0ab1b957171fadb4db5f22ac8  research/paper/probes/evidence/validate_typed_interception_experiment_result.py
+c66fc96c051304025a49b2a68b701cab3e7efc4489e27c2641f974248ed775d4  research/paper/probes/evidence/test_validate_typed_interception_experiment_result.py
+30644aeaf409652610054bc4c49d3194b392bbaadeaaa9c3d24369e491011b83  research/paper/probes/evidence/future-experiments/live-handler-override.json
+
+git blob sha1:
+a68dfcac0467de3b7fb7e93fd39bd01e7241cf75  research/paper/probes/evidence/validate_run_record.py
+0f6882ce02fa68bc3d359fcefc53d653d376806a  research/paper/probes/evidence/validate_typed_interception_experiment_plan.py
+d435e3d9e526d4603632adab347caebba0023e50  research/paper/probes/evidence/validate_typed_interception_experiment_result.py
+24dfea121953f4c131d491846b5f987cec380edc  research/paper/probes/evidence/test_validate_typed_interception_experiment_result.py
+a2bd24652fd96bb883222278bfc1cbc5520de4bd  research/paper/probes/evidence/future-experiments/live-handler-override.json
