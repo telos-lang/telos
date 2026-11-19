@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "template_only": true,
+  "paper": "typed-interception",
+  "scenario_kind": "",
+  "claim_ids": [],
+  "repository_revision": "",
+  "preconditions": [],
+  "steps": [],
+  "required_observations": [],
+  "forbidden_observations": [],
+  "review": {
+    "source": "",
+    "reviewer": "",
+    "notes": ""
+  }
+}
