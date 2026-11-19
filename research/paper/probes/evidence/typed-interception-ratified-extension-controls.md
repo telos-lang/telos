@@ -1,0 +1,16 @@
+# Typed-interception ratified extension controls
+
+**Status:** authored controls for the post-ratification paper-side extensions. These controls do not promote production claims by themselves.
+
+| Control | Deliberate defect | Paper-side kill evidence |
+|---|---|---|
+| TI-M89 | preselect a source arm from mapped caller values before exposed-surface selection | `test_nonidentity_argument_map_selects_exposed_before_source`; mapped caller uses `LazyExpr`, which deliberately misses the source `Expr` route |
+| TI-M90 | accept an argument map that collapses distinct source domains into one ambiguous exposed domain | `test_argument_map_domain_collapse_is_rejected_by_route_admission` |
+| TI-M91 | recover mapped source provenance by structural reverse search instead of retained derivation identity | `test_structurally_equal_exposed_arms_keep_distinct_source_provenance`; `test_provenance_collision_keeps_each_source_identity` |
+| TI-M92 | re-infer or replace the fixed generic descriptor during transformed mediation | `test_fixed_generic_is_shared_by_site_exposed_and_source`; schema-3 generic mismatch control |
+| TI-M93 | let `Transformation.lowered` change labels, position, rest topology, assigned lane, or source slot typing | `TypedInterceptionLowerArguments.lower_pack_*` theorem family |
+| TI-M94 | let explicit `forward(to:)` spend the hidden-target creator grant | `TypedInterceptionForwardAuthority.explicit_forward_does_not_use_hidden_creator_grant` |
+| TI-M95 | collapse checked Site, proven Call, declared Arm, selected Arm, and mapped provenance into one undifferentiated evidence role | `TypedInterceptionEvidenceRoles` negative role-separation lemmas |
+| TI-M96 | instantiate a mapped generic arm differently depending on whether mapping or grounding happens first | `TypedInterceptionGenericFamilies.instantiate_uniform_map_arm_commutes` |
+
+The Python controls are executable against the independent paper model/oracle. The Coq additions are intended for `gate-p3.sh`; their claims remain **AUTHORED_NOT_RUN / UNCHECKED** until the Coq gate is actually executed and its assumption audit passes.
