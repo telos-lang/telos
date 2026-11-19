@@ -26,9 +26,12 @@
 | TI-M108 | infer a new generic environment after mapping instead of retaining fixed `G` | `test_reinference_after_mapping_is_observable_and_forbidden`; `TypedInterceptionGenericFamilies.instantiate_uniform_map_arm_commutes` |
 | TI-M109 | let a transformed-stack child inherit the parent ExposedArm rather than the retained SourceArm | schema-3 stack-link rule; `transformed-stack.json`; existing `test_inner_mapping_cannot_be_a_proven_child_of_the_source_arm` |
 
+| TI-M110 | persist process-local overlay/object/world/frame identity in a proxy artifact recipe | `test_process_local_overlay_identity_is_rejected`; `test_nested_process_local_continuation_identity_is_rejected` |
+| TI-M111 | accept an ambiguous portable transform recipe with duplicate source rows | `test_duplicate_transform_source_is_rejected` |
+
 The Python controls are executable against the independent paper model/oracle. The Coq additions are intended for `gate-p3.sh`; their claims remain **AUTHORED_NOT_RUN / UNCHECKED** until the Coq gate is actually executed and its assumption audit passes.
 
 
 ## Checked extension-model subset
 
-The bounded exact-source run at `runs/2026-11-19-p3-extension-model/` checked the Python controls for TI-M93, TI-M94/TI-M102, TI-M95 and TI-M108: **29 tests, 29 passed, 0 failures/errors/skips**. The corresponding new Coq extension libraries remain `AUTHORED_NOT_RUN / UNCHECKED`; this model run does not promote proof or production status.
+The bounded exact-source run at `runs/2026-11-19-p3-extension-model/` checked the Python controls for TI-M93, TI-M94/TI-M102, TI-M95, TI-M108 and TI-M110/TI-M111: **37 tests, 37 passed, 0 failures/errors/skips**. The corresponding new Coq extension libraries remain `AUTHORED_NOT_RUN / UNCHECKED`; this model run does not promote proof or production status.
