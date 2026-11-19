@@ -77,7 +77,31 @@ impl<'vm> Compiler<'vm> {
             if let Some(spec) = self.lowering().and_then(|lowering| lowering.proxy_creation_sites.get(&site)).cloned() {
                 let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
                 let ip = chunk.code.len() - 1;
-                chunk.register_proxy_creation_site_at(ip, spec);
+                let handler = match &spec.handler {
+                    Some(crate::modules::semantic_lowering::ProxyCreationHandlerSpec::Exact(handler)) => {
+                        let slot = chunk
+                            .executable_semantics
+                            .add_trait_invocation(handler.handler_invocation.clone(), range)?;
+                        Some(crate::chunk::ExecutableProxyCreationHandler::Exact {
+                            kind: handler.kind,
+                            handler_invocation_slot: u32::from(slot),
+                            site_parameter: handler.ground_bindings.site_parameter.clone(),
+                            arm_parameter: handler.ground_bindings.arm_parameter.clone(),
+                        })
+                    }
+                    Some(crate::modules::semantic_lowering::ProxyCreationHandlerSpec::Forwarded(kind)) => {
+                        Some(crate::chunk::ExecutableProxyCreationHandler::Forwarded(*kind))
+                    }
+                    None => None,
+                };
+                chunk.register_proxy_creation_site_at(
+                    ip,
+                    std::sync::Arc::new(crate::chunk::ExecutableProxyCreationSpec {
+                        selectors: spec.selectors.clone(),
+                        handler,
+                        transform: spec.transform,
+                    }),
+                );
             }
         }
         Ok(())

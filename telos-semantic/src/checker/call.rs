@@ -3031,6 +3031,14 @@ fn apply_generic_callable_in_context(
     } else {
         argument_outcome
     };
+    if matches!(&outcome, crate::checker::inference::InferenceOutcome::Underconstrained(_))
+        && seed_conformance_inferred_generics(ctx, &domains, &var_map, &session_handle)
+    {
+        outcome = ctx
+            .inference_session(context)
+            .map(|session| ctx.solve_inference_in_frame(&mut session.borrow_mut(), frame))
+            .unwrap_or(outcome);
+    }
     if let Some(row_outcome) = row_outcome.as_ref() {
         record_row_solve_outcome(ctx, row_outcome, call_range);
     }
@@ -3407,7 +3415,7 @@ fn apply_generic_callable_in_context(
 ///
 /// Such a block takes its parameter types from the callee's expectation, so
 /// the expected result must reach inference before the block is analyzed.
-fn arguments_contain_contextual_block(arguments: &[ApplicationArgument<'_>]) -> bool {
+pub(crate) fn arguments_contain_contextual_block(arguments: &[ApplicationArgument<'_>]) -> bool {
     arguments.iter().any(|argument| match argument.expression() {
         Some(Expr::Block(block)) => {
             block.params.fixed.iter().any(|parameter| parameter.annotation.is_none())
@@ -4368,6 +4376,7 @@ fn discharge_generic_obligations_with_instantiation(
                     };
 
                     let mut instantiated_args = Vec::with_capacity(trait_ref.arguments.len());
+                    let mut proof_args = Vec::with_capacity(trait_ref.arguments.len());
                     for &arg in trait_ref.arguments.iter() {
                         match crate::types::instantiation::materialize_type(
                             ctx.store,
@@ -4376,8 +4385,24 @@ fn discharge_generic_obligations_with_instantiation(
                             crate::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
                         ) {
                             Ok(m_arg) => {
+                                // The binding key keeps the raw instantiated
+                                // argument that evidence-layout lowering forms;
+                                // only the proof sees the normalized argument.
+                                instantiated_args.push(m_arg);
                                 let norm = ctx.normalize_static_type_applications_deep(m_arg);
-                                instantiated_args.push(norm);
+                                // Collapse idempotent `S::Surface::Surface` but keep
+                                // symbolic surface operators such as
+                                // `S::Surface::MapResults<F>` intact: conformance
+                                // heads are written over those projections, so
+                                // expanding them into a concrete row here would
+                                // defeat head matching.
+                                let norm = crate::impls::collapse_idempotent_behavioral_surface(ctx.store, norm);
+                                let norm = if mentions_associated_projection(ctx.store, norm) {
+                                    crate::checker::iteration::normalize_projection(ctx, norm).type_id().unwrap_or(norm)
+                                } else {
+                                    norm
+                                };
+                                proof_args.push(norm);
                             }
                             Err(error) => {
                                 ctx.publish_analysis_incident(format!("conformance trait argument instantiation failed: {error:?}"));
@@ -4386,6 +4411,7 @@ fn discharge_generic_obligations_with_instantiation(
                         }
                     }
                     let instantiated_trait_ref = crate::traits::TraitRef::new(trait_ref.declaration.clone(), instantiated_args);
+                    let proof_trait_ref = crate::traits::TraitRef::new(trait_ref.declaration.clone(), proof_args);
 
                     let structural_ctx = match (ctx.data_table, ctx.enum_table) {
                         (Some(data), Some(enums)) => {
@@ -4415,7 +4441,7 @@ fn discharge_generic_obligations_with_instantiation(
                     };
                     let proof = crate::generic_evidence::query_generic_conformance_proof_with_structural(
                         &proof_subject,
-                        &instantiated_trait_ref,
+                        &proof_trait_ref,
                         Some(&evidence),
                         ctx.conformance_semantics.map(|cs| cs.conformance_index),
                         ctx.conformance_semantics.map(|cs| cs.witness_plans),
@@ -6388,6 +6414,260 @@ fn inference_support(knowledge: &TypeKnowledge) -> Option<InferenceSupport> {
         Some(EvidenceStatus::Established) => Some(InferenceSupport::Established),
         Some(EvidenceStatus::Assumed) => Some(InferenceSupport::Assumed),
         None => None,
+    }
+}
+
+fn seed_conformance_inferred_generics(
+    ctx: &mut CheckingContext<'_>,
+    domains: &GenericApplicationDomains<'_>,
+    var_map: &std::collections::HashMap<TypeParameterId, InferenceTerm>,
+    session_handle: &std::rc::Rc<std::cell::RefCell<crate::checker::inference::InferenceCoordinator>>,
+) -> bool {
+    let Some(conformance_index) = ctx.conformance_semantics.map(|cs| cs.conformance_index) else {
+        return false;
+    };
+    let mut solved_subst = crate::TypeSubstitution::new();
+    let mut unsolved_params = std::collections::HashSet::new();
+    {
+        let session = session_handle.borrow();
+        for (&param, term) in var_map {
+            if let Ok(ty) = session.materialize(term, ctx.store) {
+                solved_subst.bind(param, ty);
+            } else {
+                unsolved_params.insert(param);
+            }
+        }
+    }
+    if unsolved_params.is_empty() {
+        return false;
+    }
+
+    let mut seeded = false;
+    let constraints: Vec<(TypeTerm, crate::traits::TraitRef)> = domains
+        .signatures()
+        .flat_map(|sig| sig.constraints.iter())
+        .filter_map(|constraint| match constraint {
+            GenericConstraint::Conforms { subject, trait_ref } => Some((subject.clone(), trait_ref.clone())),
+            _ => None,
+        })
+        .collect();
+
+    for (subject, trait_ref) in constraints {
+        let TypeTerm::Canonical(subject_ty) = subject else {
+            continue;
+        };
+        let (resolved_subject, subject_proof) = {
+            let session = session_handle.borrow();
+            let term = session.type_id_to_inference(subject_ty, var_map, ctx.store);
+            let Ok(ty) = session.materialize(&term, ctx.store) else {
+                continue;
+            };
+            (ty, session.proof_state_for_term(&term))
+        };
+        let resolved_subject = ctx.normalize_static_type_applications_deep(resolved_subject);
+        let resolved_subject = crate::checker::iteration::normalize_projection(ctx, resolved_subject)
+            .type_id()
+            .unwrap_or(resolved_subject);
+
+        let template_args: Vec<TypeId> = trait_ref
+            .arguments
+            .iter()
+            .map(|&arg| {
+                let sub = solved_subst.apply(ctx.store, arg);
+                let norm = ctx.normalize_static_type_applications_deep(sub);
+                crate::impls::collapse_idempotent_behavioral_surface(ctx.store, norm)
+            })
+            .collect();
+        let unsolved_slice: Vec<TypeParameterId> = unsolved_params.iter().copied().collect();
+        let has_unsolved_arg = template_args
+            .iter()
+            .any(|&arg| type_contains_any_parameter(ctx.store, arg, &unsolved_slice));
+        if !has_unsolved_arg {
+            continue;
+        }
+
+        let mut candidates: Vec<std::collections::HashMap<TypeParameterId, TypeId>> = Vec::new();
+        for (_, contribution) in conformance_index.iter().filter(|(_, c)| c.is_lookup_eligible()) {
+            if contribution.trait_ref.declaration != trait_ref.declaration || contribution.trait_ref.arguments.len() != template_args.len() {
+                continue;
+            }
+            let mut impl_bindings = std::collections::HashMap::new();
+            if !crate::impls::match_impl_domain_head(
+                ctx.store,
+                contribution.target_head,
+                resolved_subject,
+                &contribution.impl_id,
+                &mut impl_bindings,
+            ) {
+                continue;
+            }
+            let mut concrete_ok = true;
+            for (&head_arg, &tmpl_arg) in contribution.trait_ref.arguments.iter().zip(template_args.iter()) {
+                if !type_contains_any_parameter(ctx.store, tmpl_arg, &unsolved_slice)
+                    && !crate::impls::match_impl_domain_head(ctx.store, head_arg, tmpl_arg, &contribution.impl_id, &mut impl_bindings)
+                {
+                    concrete_ok = false;
+                    break;
+                }
+            }
+            if !concrete_ok {
+                continue;
+            }
+            let impl_subst = impl_bindings.iter().fold(crate::TypeSubstitution::new(), |mut subst, (&param, &ty)| {
+                subst.bind(param, ty);
+                subst
+            });
+            let mut inferred = std::collections::HashMap::new();
+            let mut template_ok = true;
+            for (&head_arg, &tmpl_arg) in contribution.trait_ref.arguments.iter().zip(template_args.iter()) {
+                if !type_contains_any_parameter(ctx.store, tmpl_arg, &unsolved_slice) {
+                    continue;
+                }
+                let concrete_impl_arg = impl_subst.apply(ctx.store, head_arg);
+                let concrete_impl_arg = crate::impls::collapse_idempotent_behavioral_surface(ctx.store, concrete_impl_arg);
+                if !match_unsolved_template_against_concrete(ctx.store, tmpl_arg, concrete_impl_arg, &unsolved_params, &mut inferred) {
+                    template_ok = false;
+                    break;
+                }
+            }
+            if template_ok && !inferred.is_empty() {
+                candidates.push(inferred);
+            }
+        }
+
+        if candidates.len() == 1 {
+            let inferred = candidates.pop().unwrap();
+            let mut session = session_handle.borrow_mut();
+            for (param, ty) in inferred {
+                if let Some(var_term) = var_map.get(&param) {
+                    // The binding is the unique solution admitted by the
+                    // coherent conformance index for this subject, so it is
+                    // exactly as strong as the subject's own evidence; the
+                    // where-clause discharge still proves the full
+                    // conformance afterwards.
+                    let support = match subject_proof {
+                        crate::checker::inference::InferenceProofState::Established => InferenceSupport::Established,
+                        _ => InferenceSupport::Assumed,
+                    };
+                    session.add_constraint_with_support(
+                        InferenceRelation::Equivalent(var_term.clone(), InferenceTerm::Canonical(ty)),
+                        ConstraintOrigin::Explicit,
+                        None,
+                        support,
+                    );
+                    session.record_derived_selection(var_term, subject_proof.clone());
+                    seeded = true;
+                }
+            }
+        }
+    }
+
+    seeded
+}
+
+fn match_unsolved_template_against_concrete(
+    store: &mut crate::types::store::TypeStore,
+    template: TypeId,
+    concrete: TypeId,
+    unsolved: &std::collections::HashSet<TypeParameterId>,
+    inferred: &mut std::collections::HashMap<TypeParameterId, TypeId>,
+) -> bool {
+    if template == concrete {
+        return true;
+    }
+    if let TypeData::Parameter(param) = store.get(template)
+        && unsolved.contains(param)
+    {
+        if store.kind_of(template) != store.kind_of(concrete) {
+            return false;
+        }
+        if let Some(&existing) = inferred.get(param) {
+            return existing == concrete;
+        }
+        inferred.insert(*param, concrete);
+        return true;
+    }
+    match (store.get(template).clone(), store.get(concrete).clone()) {
+        (
+            TypeData::Applied {
+                origin: left_origin,
+                arguments: left_args,
+            },
+            TypeData::Applied {
+                origin: right_origin,
+                arguments: right_args,
+            },
+        ) => {
+            left_args.len() == right_args.len()
+                && match_unsolved_template_against_concrete(store, left_origin, right_origin, unsolved, inferred)
+                && left_args
+                    .iter()
+                    .zip(right_args.iter())
+                    .all(|(la, ra)| match (la.as_type_id(), ra.as_type_id()) {
+                        (Some(lt), Some(rt)) => match_unsolved_template_against_concrete(store, lt, rt, unsolved, inferred),
+                        (None, None) => la == ra,
+                        _ => false,
+                    })
+        }
+        (TypeData::TypeMemberProjection(left_proj), TypeData::TypeMemberProjection(right_proj)) => {
+            if left_proj.selector == right_proj.selector && left_proj.arguments.len() == right_proj.arguments.len() {
+                let mut saved = inferred.clone();
+                let subject_ok = match (&left_proj.subject, &right_proj.subject) {
+                    (crate::types::type_member::ProjectionSubject::Type(ls), crate::types::type_member::ProjectionSubject::Type(rs)) => {
+                        match_unsolved_template_against_concrete(store, *ls, *rs, unsolved, &mut saved)
+                    }
+                    (ls, rs) => ls == rs,
+                };
+                if subject_ok
+                    && left_proj
+                        .arguments
+                        .iter()
+                        .zip(right_proj.arguments.iter())
+                        .all(|(la, ra)| match (la, ra) {
+                            (crate::types::type_member::TypeMemberArgument::Type(lt), crate::types::type_member::TypeMemberArgument::Type(rt)) => {
+                                match_unsolved_template_against_concrete(store, *lt, *rt, unsolved, &mut saved)
+                            }
+                            (la, ra) => la == ra,
+                        })
+                {
+                    *inferred = saved;
+                    return true;
+                }
+            }
+            if let Some(left_sub) = crate::impls::behavioral_surface_subject(&left_proj)
+                && crate::types::projection::is_protocol_form(store, concrete)
+            {
+                return match_unsolved_template_against_concrete(store, left_sub, concrete, unsolved, inferred);
+            }
+            if let Some(right_sub) = crate::impls::behavioral_surface_subject(&right_proj)
+                && crate::types::projection::is_protocol_form(store, template)
+            {
+                return match_unsolved_template_against_concrete(store, template, right_sub, unsolved, inferred);
+            }
+            false
+        }
+        (TypeData::Tuple(left), TypeData::Tuple(right)) => {
+            left.elements.len() == right.elements.len()
+                && left
+                    .elements
+                    .iter()
+                    .zip(right.elements.iter())
+                    .all(|(le, re)| le.label == re.label && match_unsolved_template_against_concrete(store, le.ty, re.ty, unsolved, inferred))
+        }
+        (TypeData::Callable(left), TypeData::Callable(right)) => {
+            left.parameters.len() == right.parameters.len()
+                && left
+                    .parameters
+                    .iter()
+                    .zip(right.parameters.iter())
+                    .all(|(lp, rp)| {
+                        lp.label == rp.label
+                            && lp.rest == rp.rest
+                            && match_unsolved_template_against_concrete(store, lp.ty, rp.ty, unsolved, inferred)
+                    })
+                && match_unsolved_template_against_concrete(store, left.return_type, right.return_type, unsolved, inferred)
+        }
+        _ => false,
     }
 }
 

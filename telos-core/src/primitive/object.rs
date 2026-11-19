@@ -98,6 +98,15 @@ pub fn object_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::err
         }
         return Ok(crate::primitive::hash_code(hasher.finish()));
     }
+    if let Some((variant, values)) = receiver.as_obj().and_then(|id| adt_case_components(vm, id)).transpose()? {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = telos_type_meta::stable_hash::StableHasher::new();
+        variant.hash(&mut hasher);
+        for value in values {
+            crate::primitive::send_hash(vm, value)?.hash(&mut hasher);
+        }
+        return Ok(crate::primitive::hash_code(hasher.finish()));
+    }
     let bits = if let Some(id) = receiver.as_obj() {
         id.to_opaque_u64()
     } else if let Some(b) = receiver.as_bool() {
@@ -114,7 +123,52 @@ pub fn object_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::err
     Ok(crate::primitive::hash_code(bits))
 }
 
+/// The variant and payload components of an ADT case object (a payload-carrying
+/// sum variant), or `None` when `id` is not one.
+fn adt_case_components(vm: &VM, id: crate::heap::ObjRef) -> Option<Result<(crate::adt::RuntimeVariantId, Vec<Value>), RuntimeError>> {
+    let crate::heap::Object::AdtCase(case) = vm.heap.try_get(id)? else {
+        return None;
+    };
+    let Some(layout) = vm.heap.product_layouts.get(case.storage.layout_id()) else {
+        return Some(Err(RuntimeError::Internal("missing ADT case layout".into())));
+    };
+    Some(
+        layout
+            .components
+            .iter()
+            .map(|component| case.storage.load_component(layout, component.logical_index))
+            .collect::<Result<Vec<_>, _>>()
+            .map(|values| (case.variant, values))
+            .map_err(|error| RuntimeError::Internal(error.into())),
+    )
+}
+
+/// Structural equality of two ADT case objects: the same variant and
+/// component-wise `==` payloads. `None` when neither operand is an ADT case.
+fn adt_case_eq(vm: &mut VM, lhs: Value, rhs: Value) -> crate::error::VmDriveResult<Option<bool>> {
+    let lhs_case = lhs.as_obj().and_then(|id| adt_case_components(vm, id)).transpose()?;
+    let rhs_case = rhs.as_obj().and_then(|id| adt_case_components(vm, id)).transpose()?;
+    match (lhs_case, rhs_case) {
+        (None, None) => Ok(None),
+        (Some((variant_a, values_a)), Some((variant_b, values_b))) => {
+            if variant_a != variant_b || values_a.len() != values_b.len() {
+                return Ok(Some(false));
+            }
+            for (va, vb) in values_a.into_iter().zip(values_b) {
+                if !crate::primitive::send_eq(vm, va, vb)? {
+                    return Ok(Some(false));
+                }
+            }
+            Ok(Some(true))
+        }
+        _ => Ok(Some(false)),
+    }
+}
+
 fn data_eq(vm: &mut VM, lhs: Value, rhs: Value) -> crate::error::VmDriveResult<Option<bool>> {
+    if let Some(eq) = adt_case_eq(vm, lhs, rhs)? {
+        return Ok(Some(eq));
+    }
     let lhs_singleton = lhs.as_data_singleton();
     let rhs_singleton = rhs.as_data_singleton();
     let lhs_obj = lhs.as_obj();

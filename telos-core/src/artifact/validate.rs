@@ -13,8 +13,8 @@ use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, Por
 use telos_compiler_artifact::executable::prototype::{PortablePrototypeV1, PrototypeOwnerV1, UpvalueCaptureV1};
 use telos_compiler_artifact::executable::semantic::{
     PortableConformanceSlotEntryV1, PortableConformanceSlotV1, PortableFamilyTargetV1, PortableInvocationTargetV1, PortableKindRecipeV1,
-    PortableRuntimeTypeRecipeV1, PortableSemanticPoolV1, PortableTraitRequirementV1, PortableTraitSelectionTargetV1, PortableTypeParameterOwnerV1,
-    PortableTypeParameterRefV1, PortableTypeRecipeV1,
+    PortableProxyCreationHandlerV1, PortableRuntimeTypeRecipeV1, PortableSemanticPoolV1, PortableTraitRequirementV1, PortableTraitSelectionTargetV1,
+    PortableTypeParameterOwnerV1, PortableTypeParameterRefV1, PortableTypeRecipeV1,
 };
 use telos_modules::linker::{LinkedModule, LinkedReadSpec};
 use telos_semantic::canonical_image::CanonicalUniverseFormalImage;
@@ -491,16 +491,24 @@ impl<'a> ExecutableValidationContext<'a> {
 /// owner named by its semantic pools must be in `admitted_conformance`, the
 /// conformance implementations of the composed world. Other semantic owner
 /// resolution is checked at installation.
-/// Executable images must be schema 5 through 10: older schemas decode for inspection only.
+/// Executable images must be schema 5 through 11: older schemas decode for inspection only.
 /// Schema 7 retains typed send-site caller contracts while keeping bytecode ABI 5; schema 10
-/// persists explicit proven and checked send-site rows.
+/// persists explicit proven and checked send-site rows; schema 11 persists portable proxy-creation
+/// evidence.
 fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
     use telos_compiler_artifact::executable::{
         EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
+        EXECUTABLE_SCHEMA_V11,
     };
     if !matches!(
         image.compatibility.executable_schema,
-        EXECUTABLE_SCHEMA_V5 | EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 | EXECUTABLE_SCHEMA_V8 | EXECUTABLE_SCHEMA_V9 | EXECUTABLE_SCHEMA_V10
+        EXECUTABLE_SCHEMA_V5
+            | EXECUTABLE_SCHEMA_V6
+            | EXECUTABLE_SCHEMA_V7
+            | EXECUTABLE_SCHEMA_V8
+            | EXECUTABLE_SCHEMA_V9
+            | EXECUTABLE_SCHEMA_V10
+            | EXECUTABLE_SCHEMA_V11
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -5112,6 +5120,29 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
         for (row, parameter) in pool.type_parameter_class_receivers.iter().enumerate() {
             validate_type_parameter_identity(context, pool_index, "type-parameter class receiver", row, parameter)?;
         }
+        for (row, spec) in pool.proxy_creation_specs.iter().enumerate() {
+            if let Some(PortableProxyCreationHandlerV1::Exact {
+                handler_invocation,
+                site_parameter,
+                arm_parameter,
+                ..
+            }) = &spec.handler
+            {
+                if (*handler_invocation as usize) >= pool.trait_invocations.len() {
+                    return Err(ExecutableValidationError::InvalidSemanticProduct {
+                        pool: pool_index,
+                        family: "proxy creation spec",
+                        row,
+                        detail: format!("handler invocation {handler_invocation} is out of bounds"),
+                    });
+                }
+                validate_type_parameter_identity(context, pool_index, "proxy-creation handler site parameter", row, site_parameter)?;
+                validate_type_parameter_identity(context, pool_index, "proxy-creation handler arm parameter", row, arm_parameter)?;
+            }
+            if let Some(transform) = &spec.transform {
+                validate_runtime_type_recipe(pool_index, "proxy creation transform", row, pool, transform)?;
+            }
+        }
     }
     Ok(())
 }
@@ -5616,6 +5647,7 @@ mod tests {
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
+            proxy_creation_sites: Vec::new(),
             spans: vec![],
         };
         let root = PortablePrototypeV1 {
@@ -5636,6 +5668,7 @@ mod tests {
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
+            proxy_creation_sites: Vec::new(),
             spans: vec![],
         };
         let child = PortablePrototypeV1 {
@@ -5659,6 +5692,7 @@ mod tests {
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
+            proxy_creation_sites: Vec::new(),
             spans: vec![],
         };
         let mut image = empty_image();
@@ -5782,6 +5816,7 @@ mod tests {
             exact_value_types: vec![],
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
+            proxy_creation_specs: vec![],
             provenance: None,
         }];
 
@@ -5831,6 +5866,7 @@ mod tests {
             exact_value_types: vec![],
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
+            proxy_creation_specs: vec![],
             provenance: None,
         }];
 
@@ -6355,6 +6391,7 @@ mod tests {
                 source: SourceMapId(0),
                 semantics: SemanticPoolId(0),
                 send_sites: Vec::new(),
+                proxy_creation_sites: Vec::new(),
                 spans: vec![],
             };
             validate_prototype_control_flow(&image, &context, 0, &prototype).unwrap();
@@ -6403,6 +6440,7 @@ mod tests {
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
+            proxy_creation_sites: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_operands(&image, &context, 0, &oob_pack_proto).unwrap_err();
@@ -6429,6 +6467,7 @@ mod tests {
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
+            proxy_creation_sites: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_operands(&image, &context, 0, &oob_invoke_proto).unwrap_err();
@@ -6455,6 +6494,7 @@ mod tests {
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
+            proxy_creation_sites: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_stack(&image, 0, &underflow_pack_proto, PrototypeActivationRoles::default()).unwrap_err();
@@ -6481,6 +6521,7 @@ mod tests {
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
+            proxy_creation_sites: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_stack(&image, 0, &underflow_invoke_proto, PrototypeActivationRoles::default()).unwrap_err();
@@ -6588,6 +6629,7 @@ mod tests {
             exact_value_types: vec![],
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
+            proxy_creation_specs: vec![],
             provenance: None,
         }
     }
@@ -6800,6 +6842,7 @@ mod tests {
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
+            proxy_creation_sites: Vec::new(),
         }
     }
 

@@ -319,7 +319,10 @@ impl Comparison<'_> {
                     // Call keys have no structural projection: `project` returning None makes
                     // `compare_types` treat them as equal only to the same overlay id, so
                     // distinct call keys never compare equal (fail-closed).
-                    RuntimeOverlayTypeNode::CallKey(_) => return None,
+                    RuntimeOverlayTypeNode::CallKey(_)
+                    | RuntimeOverlayTypeNode::SurfaceOf(_)
+                    | RuntimeOverlayTypeNode::Surface(_)
+                    | RuntimeOverlayTypeNode::SurfaceSelf(_) => return None,
                 }
             }
         };
@@ -530,6 +533,22 @@ fn map_type_children(form: &mut TypeNode, mut map: impl FnMut(&mut TypeNodeId)) 
                 map(argument);
             }
         }
+        TypeNode::Surface(row) | TypeNode::RecursiveSurface(row) => {
+            for entry in &mut row.entries {
+                for arm in &mut entry.arms {
+                    map(&mut arm.signature);
+                }
+            }
+            for rest in &mut row.rest_entries {
+                for arm in &mut rest.arms {
+                    map(&mut arm.signature);
+                }
+            }
+            if let telos_type_meta::type_node::SurfaceRowTailRef::Projection(proj) = &mut row.tail {
+                map(proj);
+            }
+        }
+        TypeNode::SurfaceSelf(_) => {}
         TypeNode::Union(nodes) | TypeNode::TypePack(nodes) | TypeNode::TypePackConcat(nodes) | TypeNode::LabeledTypePackConcat(nodes) => {
             for node in nodes {
                 map(node);

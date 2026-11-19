@@ -502,12 +502,13 @@ pub(crate) fn value_satisfies_surface_row_spec(
     let right_id = adapter.surface_row_spec(spec)?;
     let raw_left_if_nominal = if class_side_target.is_some() {
         None
-    } else {
-        let raw_left = adapter.ty(actual)?;
+    } else if let Some(raw_left) = adapter.ty(actual) {
         match adapter.store.get(raw_left) {
             TypeData::Nominal { .. } | TypeData::Applied { .. } | TypeData::ExactCase { .. } => Some(raw_left),
             _ => None,
         }
+    } else {
+        None
     };
 
     let hierarchy = RuntimeBehavioralHierarchy {
@@ -523,6 +524,89 @@ pub(crate) fn value_satisfies_surface_row_spec(
         viewer_origin,
         parameter_records: &adapter.parameter_records,
         static_domains: &adapter.static_domains,
+    };
+
+    let left_id = if let Some(target_cls) = class_side_target {
+        hierarchy.behavioral_surface_for_class(&mut adapter.store, target_cls, true, None)?
+    } else if let Some(raw_left) = raw_left_if_nominal {
+        raw_left
+    } else {
+        hierarchy.behavioral_surface_for_class(&mut adapter.store, value_class, false, None)?
+    };
+
+    let mut budget = telos_semantic::types::outcome::QueryBudget::default();
+    let cancellation = telos_semantic::types::outcome::CancellationToken::new();
+    match check_subtype_bounded(&mut adapter.store, &hierarchy, left_id, right_id, &mut budget, &cancellation) {
+        telos_semantic::types::outcome::RelationOutcome::Proven { .. } => Some(true),
+        telos_semantic::types::outcome::RelationOutcome::Refuted(_) => Some(false),
+        _ => None,
+    }
+}
+
+/// Checks whether a value with runtime type `actual` (and `value_class`,
+/// `class_side_target`) satisfies a reified `Surface`, `RecursiveSurface`, or
+/// `SurfaceOf` runtime type viewed from `viewer`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn value_satisfies_runtime_surface(
+    context: &TypingContextData,
+    registry: &RuntimeTypingRegistry,
+    heap: &Heap,
+    dispatch_world: &DispatchWorld,
+    module_registry: &ModuleRegistry,
+    core_classes: &CoreClasses,
+    interner: &Interner,
+    actual: RuntimeTypeRef,
+    value_class: ClassId,
+    class_side_target: Option<ClassId>,
+    target_surface: RuntimeTypeRef,
+    viewer: Option<&ModuleId>,
+) -> Option<bool> {
+    let mut adapter = RuntimeTypes::new(context, registry);
+    let (map, decl_to_class) = build_hierarchy(&mut adapter, heap);
+    let viewer_origin = viewer_access_origin(viewer, module_registry, heap);
+
+    let surface_of_class = match target_surface {
+        RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id) {
+            Some(RuntimeOverlayTypeNode::SurfaceOf(inner)) => crate::typing::inspect::surface_origin_class(context, registry, *inner),
+            _ => None,
+        },
+        _ => None,
+    };
+    let direct_right_id = if surface_of_class.is_some() {
+        None
+    } else {
+        Some(adapter.ty(target_surface)?)
+    };
+    let raw_left_if_nominal = if class_side_target.is_some() {
+        None
+    } else if let Some(raw_left) = adapter.ty(actual) {
+        match adapter.store.get(raw_left) {
+            TypeData::Nominal { .. } | TypeData::Applied { .. } | TypeData::ExactCase { .. } => Some(raw_left),
+            _ => None,
+        }
+    } else {
+        None
+    };
+
+    let hierarchy = RuntimeBehavioralHierarchy {
+        map,
+        decl_to_class,
+        context,
+        registry,
+        heap,
+        dispatch_world,
+        interner,
+        any_class: core_classes.any_class,
+        object_class: core_classes.object_class,
+        viewer_origin,
+        parameter_records: &adapter.parameter_records,
+        static_domains: &adapter.static_domains,
+    };
+
+    let right_id = if let Some(cls) = surface_of_class {
+        hierarchy.behavioral_surface_for_class(&mut adapter.store, cls, false, None)?
+    } else {
+        direct_right_id?
     };
 
     let left_id = if let Some(target_cls) = class_side_target {
@@ -1512,6 +1596,59 @@ impl<'a> RuntimeTypes<'a> {
                                 result_kind,
                             )
                         }
+                        TypeNode::Surface(ref row) | TypeNode::RecursiveSurface(ref row) => {
+                            let is_recursive = matches!(form, TypeNode::RecursiveSurface(_));
+                            let mut entries = Vec::with_capacity(row.entries.len());
+                            for entry in row.entries.iter() {
+                                let selector = telos_common::selector::Selector::try_decode_exact(&entry.selector).ok()?;
+                                let mut arms = Vec::with_capacity(entry.arms.len());
+                                for arm in entry.arms.iter() {
+                                    arms.push(telos_semantic::types::row::SurfaceRouteArm {
+                                        signature: self.ty(child(arm.signature))?,
+                                        is_final: arm.is_final,
+                                        routable: arm.routable,
+                                    });
+                                }
+                                entries.push(telos_semantic::types::row::SurfaceRowEntry {
+                                    selector,
+                                    optional: entry.optional,
+                                    arms: arms.into_boxed_slice(),
+                                });
+                            }
+                            let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
+                            for rest in row.rest_entries.iter() {
+                                let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(&rest.pattern).ok()?;
+                                let mut arms = Vec::with_capacity(rest.arms.len());
+                                for arm in rest.arms.iter() {
+                                    arms.push(telos_semantic::types::row::SurfaceRouteArm {
+                                        signature: self.ty(child(arm.signature))?,
+                                        is_final: arm.is_final,
+                                        routable: arm.routable,
+                                    });
+                                }
+                                rest_entries.push(telos_semantic::types::row::SurfaceRestEntry {
+                                    pattern,
+                                    optional: rest.optional,
+                                    arms: arms.into_boxed_slice(),
+                                });
+                            }
+                            let tail = match &row.tail {
+                                telos_type_meta::type_node::SurfaceRowTailRef::Closed => telos_semantic::types::row::SurfaceRowTail::Closed,
+                                telos_type_meta::type_node::SurfaceRowTailRef::Open => telos_semantic::types::row::SurfaceRowTail::Open,
+                                telos_type_meta::type_node::SurfaceRowTailRef::Projection(proj) => {
+                                    telos_semantic::types::row::SurfaceRowTail::Projection(self.ty(child(*proj))?)
+                                }
+                                telos_type_meta::type_node::SurfaceRowTailRef::Parameter(_) => return None,
+                            };
+                            let row_data = telos_semantic::types::row::SurfaceRowData::new(entries, rest_entries, tail).ok()?;
+                            if is_recursive {
+                                let row_id = self.store.intern_surface_row(row_data);
+                                self.store.recursive_surface(row_id)
+                            } else {
+                                self.store.surface(row_data)
+                            }
+                        }
+                        TypeNode::SurfaceSelf(depth) => self.store.surface_self(depth),
                         TypeNode::SelfType(_) => return self.self_replacement,
                         TypeNode::TypeMemberProjection(proj) if proj.arguments.is_empty() => {
                             let subject = self.ty(child(proj.subject))?;
@@ -1610,9 +1747,59 @@ impl<'a> RuntimeTypes<'a> {
                     RuntimeOverlayTypeNode::Special(name) if &*name == "Never" => Some(self.store.never()),
                     RuntimeOverlayTypeNode::Special(name) if &*name == "Unit" => Some(self.store.unit()),
                     RuntimeOverlayTypeNode::SelfType(_) => return self.self_replacement,
+                    RuntimeOverlayTypeNode::Surface(row) => {
+                        let mut entries = Vec::with_capacity(row.entries.len());
+                        for entry in row.entries.iter() {
+                            let selector = telos_common::selector::Selector::try_decode_exact(&entry.selector).ok()?;
+                            let mut arms = Vec::with_capacity(entry.arms.len());
+                            for arm in entry.arms.iter() {
+                                arms.push(telos_semantic::types::row::SurfaceRouteArm {
+                                    signature: self.ty(arm.signature)?,
+                                    is_final: arm.is_final,
+                                    routable: arm.routable,
+                                });
+                            }
+                            entries.push(telos_semantic::types::row::SurfaceRowEntry {
+                                selector,
+                                optional: entry.optional,
+                                arms: arms.into_boxed_slice(),
+                            });
+                        }
+                        let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
+                        for rest in row.rest_entries.iter() {
+                            let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(&rest.pattern).ok()?;
+                            let mut arms = Vec::with_capacity(rest.arms.len());
+                            for arm in rest.arms.iter() {
+                                arms.push(telos_semantic::types::row::SurfaceRouteArm {
+                                    signature: self.ty(arm.signature)?,
+                                    is_final: arm.is_final,
+                                    routable: arm.routable,
+                                });
+                            }
+                            rest_entries.push(telos_semantic::types::row::SurfaceRestEntry {
+                                pattern,
+                                optional: rest.optional,
+                                arms: arms.into_boxed_slice(),
+                            });
+                        }
+                        let tail = if row.closed {
+                            telos_semantic::types::row::SurfaceRowTail::Closed
+                        } else {
+                            telos_semantic::types::row::SurfaceRowTail::Open
+                        };
+                        let row_data = telos_semantic::types::row::SurfaceRowData::new(entries, rest_entries, tail).ok()?;
+                        if row.is_recursive {
+                            let row_id = self.store.intern_surface_row(row_data);
+                            Some(self.store.recursive_surface(row_id))
+                        } else {
+                            Some(self.store.surface(row_data))
+                        }
+                    }
+                    RuntimeOverlayTypeNode::SurfaceSelf(depth) => Some(self.store.surface_self(depth)),
                     RuntimeOverlayTypeNode::Special(_)
                     | RuntimeOverlayTypeNode::TypeLambda { .. }
-                    | RuntimeOverlayTypeNode::CallKey(_) => None,
+                    | RuntimeOverlayTypeNode::CallKey(_)
+                    | RuntimeOverlayTypeNode::SurfaceOf(_) => None,
                 },
             }
         })();

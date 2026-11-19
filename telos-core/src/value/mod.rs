@@ -490,12 +490,9 @@ impl Value {
             if heap.as_data(a).is_some() || heap.as_data(b).is_some() {
                 return false;
             }
-            // Modules were never equal under the pre-heap `PartialEq`
-            // (they fell through to `_ => false`); preserve that.
-            if matches!(heap.get(a), Object::Module(_)) || matches!(heap.get(b), Object::Module(_)) {
-                return false;
-            }
-            // Instances, classes and methods compare by identity.
+            // Instances, classes, methods and modules compare by identity. A
+            // module is one loaded object, so identity is its equality; data
+            // that carries a module (such as `TypeConstructor`) relies on it.
             return a == b;
         }
 

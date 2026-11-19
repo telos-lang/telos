@@ -341,7 +341,65 @@ record!(PortableReifiedTypeTestV1 {
     viewer: StableModuleRef,
 });
 
+// Kind of typed interception handler carried by a proxy-creation site.
+tagged!(PortableInterceptionHandlerKindV1 {
+    0 => Interceptor,
+    1 => Transformer,
+});
+
+// Handler evidence attached to one proxy-creation site.
+tagged!(PortableProxyCreationHandlerV1 {
+    // Exact handler invocation proved at the creating send.
+    // `handler_invocation` indexes `PortableSemanticPoolV1.trait_invocations`.
+    0 => Exact {
+        kind: PortableInterceptionHandlerKindV1,
+        handler_invocation: u32,
+        site_parameter: PortableTypeParameterRefV1,
+        arm_parameter: PortableTypeParameterRefV1
+    },
+    // Statically verified forwarded/derived `Intercept` or `TransformSend`
+    // bound; runtime resolves the witness from the `Proxy` call frame's
+    // conformance environment.
+    1 => Forwarded {
+        kind: PortableInterceptionHandlerKindV1
+    },
+});
+
+// Portable compiler-certified creation evidence for one proxy/capability send.
+record!(PortableProxyCreationSpecV1 {
+    selectors: Option<Vec<String>>,
+    handler: Option<PortableProxyCreationHandlerV1>,
+    transform: Option<PortableRuntimeTypeRecipeV1>,
+});
+
 record!(PortableSemanticPoolV1 {
+    type_recipes: Vec<PortableTypeRecipeV1>,
+    kind_recipes: Vec<PortableKindRecipeV1>,
+    enum_specs: Vec<PortableEnumSpecV1>,
+    variant_targets: Vec<StableVariantRef>,
+    data_specs: Vec<PortableDataSpecV1>,
+    data_targets: Vec<StableDeclarationRef>,
+    data_constructions: Vec<PortableDataConstructionV1>,
+    anonymous_products: Vec<PortableAnonymousProductV1>,
+    call_environments: Vec<PortableCallEnvironmentV1>,
+    associated_targets: Vec<PortableInvocationTargetV1>,
+    family_descriptors: Vec<PortableFamilyDescriptorV1>,
+    conditional_families: Vec<PortableConditionalFamilyV1>,
+    family_operations: Vec<PortableFamilyOperationV1>,
+    family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
+    trait_invocations: Vec<PortableTraitInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    existential_requirement_invocations: Vec<PortableExistentialRequirementInvocationV1>,
+    existential_packs: Vec<PortableExistentialPackSpecV1>,
+    type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
+    type_tests: Vec<PortableReifiedTypeTestV1>,
+    exact_value_types: Vec<PortableRuntimeTypeRecipeV1>,
+    proxy_creation_specs: Vec<PortableProxyCreationSpecV1>,
+    provenance: Option<SpanV1>,
+});
+
+// Preserve the semantic-pool wire layout used by executable schemas 9 and 10.
+record!(PortableSemanticPoolPreProxyCreationV1 {
     type_recipes: Vec<PortableTypeRecipeV1>,
     kind_recipes: Vec<PortableKindRecipeV1>,
     enum_specs: Vec<PortableEnumSpecV1>,
@@ -365,6 +423,70 @@ record!(PortableSemanticPoolV1 {
     exact_value_types: Vec<PortableRuntimeTypeRecipeV1>,
     provenance: Option<SpanV1>,
 });
+
+impl From<PortableSemanticPoolPreProxyCreationV1> for PortableSemanticPoolV1 {
+    fn from(pool: PortableSemanticPoolPreProxyCreationV1) -> Self {
+        Self {
+            type_recipes: pool.type_recipes,
+            kind_recipes: pool.kind_recipes,
+            enum_specs: pool.enum_specs,
+            variant_targets: pool.variant_targets,
+            data_specs: pool.data_specs,
+            data_targets: pool.data_targets,
+            data_constructions: pool.data_constructions,
+            anonymous_products: pool.anonymous_products,
+            call_environments: pool.call_environments,
+            associated_targets: pool.associated_targets,
+            family_descriptors: pool.family_descriptors,
+            conditional_families: pool.conditional_families,
+            family_operations: pool.family_operations,
+            family_candidate_sets: pool.family_candidate_sets,
+            trait_invocations: pool.trait_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations,
+            existential_requirement_invocations: pool.existential_requirement_invocations,
+            existential_packs: pool.existential_packs,
+            type_parameter_class_receivers: pool.type_parameter_class_receivers,
+            type_tests: pool.type_tests,
+            exact_value_types: pool.exact_value_types,
+            proxy_creation_specs: Vec::new(),
+            provenance: pool.provenance,
+        }
+    }
+}
+
+impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreProxyCreationV1 {
+    type Error = ArtifactError;
+
+    fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
+        if !pool.proxy_creation_specs.is_empty() {
+            return Err(invalid("proxy-creation semantic-pool entries require executable schema 11"));
+        }
+        Ok(Self {
+            type_recipes: pool.type_recipes.clone(),
+            kind_recipes: pool.kind_recipes.clone(),
+            enum_specs: pool.enum_specs.clone(),
+            variant_targets: pool.variant_targets.clone(),
+            data_specs: pool.data_specs.clone(),
+            data_targets: pool.data_targets.clone(),
+            data_constructions: pool.data_constructions.clone(),
+            anonymous_products: pool.anonymous_products.clone(),
+            call_environments: pool.call_environments.clone(),
+            associated_targets: pool.associated_targets.clone(),
+            family_descriptors: pool.family_descriptors.clone(),
+            conditional_families: pool.conditional_families.clone(),
+            family_operations: pool.family_operations.clone(),
+            family_candidate_sets: pool.family_candidate_sets.clone(),
+            trait_invocations: pool.trait_invocations.clone(),
+            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            existential_requirement_invocations: pool.existential_requirement_invocations.clone(),
+            existential_packs: pool.existential_packs.clone(),
+            type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
+            type_tests: pool.type_tests.clone(),
+            exact_value_types: pool.exact_value_types.clone(),
+            provenance: pool.provenance.clone(),
+        })
+    }
+}
 
 // Preserve the semantic-pool wire layout used by executable schema 8.
 record!(PortableSemanticPoolPreExactValueTypesV1 {
@@ -415,6 +537,7 @@ impl From<PortableSemanticPoolPreExactValueTypesV1> for PortableSemanticPoolV1 {
             type_parameter_class_receivers: pool.type_parameter_class_receivers,
             type_tests: pool.type_tests,
             exact_value_types: Vec::new(),
+            proxy_creation_specs: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -424,6 +547,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExactValueTypes
     type Error = ArtifactError;
 
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
+        if !pool.proxy_creation_specs.is_empty() {
+            return Err(invalid("proxy-creation semantic-pool entries require executable schema 11"));
+        }
         if !pool.exact_value_types.is_empty() {
             return Err(invalid("exact value-type semantic-pool entries require executable schema 9"));
         }
@@ -501,6 +627,7 @@ impl From<PortableSemanticPoolPreReifiedV1> for PortableSemanticPoolV1 {
             type_parameter_class_receivers: pool.type_parameter_class_receivers,
             type_tests: Vec::new(),
             exact_value_types: Vec::new(),
+            proxy_creation_specs: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -510,6 +637,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreReifiedV1 {
     type Error = ArtifactError;
 
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
+        if !pool.proxy_creation_specs.is_empty() {
+            return Err(invalid("proxy-creation semantic-pool entries require executable schema 11"));
+        }
         if !pool.exact_value_types.is_empty() {
             return Err(invalid("exact value-type semantic-pool entries require executable schema 9"));
         }
@@ -588,6 +718,7 @@ impl From<PortableSemanticPoolPreExistentialV1> for PortableSemanticPoolV1 {
             type_parameter_class_receivers: pool.type_parameter_class_receivers,
             type_tests: Vec::new(),
             exact_value_types: Vec::new(),
+            proxy_creation_specs: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -597,6 +728,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExistentialV1 {
     type Error = ArtifactError;
 
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
+        if !pool.proxy_creation_specs.is_empty() {
+            return Err(invalid("proxy-creation semantic-pool entries require executable schema 11"));
+        }
         if !pool.exact_value_types.is_empty() {
             return Err(invalid("exact value-type semantic-pool entries require executable schema 9"));
         }

@@ -27,9 +27,13 @@
 use crate::heap::{ClassId, Object};
 use crate::primitive::route_reflection::universe_declaration;
 use crate::typing::handle::{MetadataPoolId, RuntimeTypeRef};
-use crate::typing::overlay::{RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeRecordField, RuntimeStaticArgument, RuntimeTupleElement};
+use crate::typing::overlay::{
+    RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeRecordField, RuntimeStaticArgument, RuntimeSurfaceEntry, RuntimeSurfaceRestEntry,
+    RuntimeSurfaceRouteArm, RuntimeSurfaceRow, RuntimeTupleElement,
+};
 use crate::value::Value;
 use crate::vm::VM;
+use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
 use telos_semantic::field_key::FieldKey;
 use telos_semantic::identity::DeclarationId;
 use telos_type_meta::identity::StableDeclarationRef;
@@ -212,7 +216,7 @@ fn project(vm: &mut VM, descriptor: Value, depth: usize) -> Projected<RuntimeTyp
         "Variant" => unsupported("variant types have no exact runtime type form"),
         "Routes" => unsupported("route-set types have no exact runtime type form"),
         "Intersection" => unsupported("intersection types have no exact runtime type form"),
-        "Surface" => unsupported("surface types have no exact runtime type form"),
+        "Surface" => surface(vm, payload(vm, descriptor, 0, "Surface")?, next),
         "Generated" => unsupported("generated types have no exact runtime type form"),
         other => malformed(format!("unknown TypeDescriptor case `{other}`")),
     }
@@ -413,6 +417,148 @@ fn callable(vm: &mut VM, signature: Value, depth: usize) -> Projected<RuntimeTyp
     }))
 }
 
+fn routes_owner(name: &str) -> DeclarationId {
+    universe_declaration(&["reflect", "routes"], name)
+}
+
+fn rest_route_pattern(vm: &VM, route: Value) -> Projected<Box<str>> {
+    let route_owner = routes_owner("DispatchRoute");
+    if case_of(vm, route, &route_owner).as_deref() != Some("RestMethod") {
+        return malformed("RestSurfaceEntry.route is not DispatchRoute.RestMethod");
+    }
+    let base = symbol_text(vm, payload(vm, route, 0, "RestMethod")?, "RestMethod base")?;
+    let shape = payload(vm, route, 1, "RestMethod")?;
+    let shape_owner = routes_owner("ParameterShape");
+    let count = component(vm, shape, &shape_owner, "positionalCount")?
+        .as_int()
+        .and_then(|value| usize::try_from(value).ok())
+        .ok_or_else(|| DescriptorProjectError::Malformed("ParameterShape.positionalCount is not a non-negative Int".into()))?;
+    let lane_owner = routes_owner("LaneTail");
+    let positional_open = match case_of(vm, component(vm, shape, &shape_owner, "positionalTail")?, &lane_owner).as_deref() {
+        Some("Open") => true,
+        Some("Closed") => false,
+        _ => return malformed("ParameterShape.positionalTail is not a LaneTail"),
+    };
+    let labeled_open = match case_of(vm, component(vm, shape, &shape_owner, "labeledTail")?, &lane_owner).as_deref() {
+        Some("Open") => true,
+        Some("Closed") => false,
+        _ => return malformed("ParameterShape.labeledTail is not a LaneTail"),
+    };
+    let labels = positionals(vm, component(vm, shape, &shape_owner, "labels")?, "ParameterShape.labels")?
+        .into_iter()
+        .map(|label| symbol_text(vm, label, "ParameterShape label").map(|text| SelectorSlot::Label(text.into_string())))
+        .collect::<Projected<Vec<_>>>()?;
+
+    let pattern = if positional_open && labeled_open && count == 0 && labels.is_empty() {
+        SelectorPattern::new(SelectorBase::Named(base.into_string()), SelectorKindPattern::AnyNamed, [], [], true)
+    } else if positional_open && !labeled_open {
+        let prefix = vec![SelectorSlot::Positional; count];
+        SelectorPattern::new(
+            SelectorBase::Named(base.into_string()),
+            SelectorKindPattern::Exact(SelectorKind::Method),
+            prefix,
+            labels,
+            true,
+        )
+    } else if labeled_open {
+        let mut prefix = vec![SelectorSlot::Positional; count];
+        prefix.extend(labels);
+        SelectorPattern::new(
+            SelectorBase::Named(base.into_string()),
+            SelectorKindPattern::Exact(SelectorKind::Method),
+            prefix,
+            [],
+            true,
+        )
+    } else {
+        return malformed("RestMethod ParameterShape has neither positionalTail nor labeledTail open");
+    }
+    .map_err(|error| DescriptorProjectError::Malformed(format!("invalid RestMethod pattern: {error}")))?;
+    Ok(pattern.encode().into_boxed_str())
+}
+
+/// Projects a `SurfaceDescriptor` value into `RuntimeOverlayTypeNode::Surface`.
+fn surface(vm: &mut VM, surface_val: Value, depth: usize) -> Projected<RuntimeTypeRef> {
+    let surface_owner = routes_owner("SurfaceDescriptor");
+    let tail_val = component(vm, surface_val, &surface_owner, "tail")?;
+    let closed = match expect_case(vm, tail_val, "RowTail")?.as_str() {
+        "Closed" => true,
+        "Open" => false,
+        other => return malformed(format!("unknown RowTail case `{other}`")),
+    };
+    let presence_owner = universe_declaration(&["reflect", "structural"], "Presence");
+    let entry_owner = routes_owner("SurfaceEntry");
+    let route_owner = routes_owner("RouteDescriptor");
+    let rest_owner = routes_owner("RestSurfaceEntry");
+
+    let entry_vals = positionals(vm, component(vm, surface_val, &surface_owner, "entries")?, "SurfaceDescriptor.entries")?;
+    let mut entries = Vec::with_capacity(entry_vals.len());
+    for entry_val in entry_vals {
+        let selector_val = component(vm, entry_val, &entry_owner, "selector")?;
+        let selector = vm
+            .decode_selector_value(selector_val)
+            .ok_or_else(|| DescriptorProjectError::Malformed("SurfaceEntry.selector is not a Selector".into()))?
+            .encode()
+            .into_boxed_str();
+        let optional = match case_of(vm, component(vm, entry_val, &entry_owner, "presence")?, &presence_owner).as_deref() {
+            Some("Required") => false,
+            Some("Optional") => true,
+            _ => return malformed("SurfaceEntry.presence is not a Presence"),
+        };
+        let routable = component(vm, entry_val, &entry_owner, "routable")?
+            .as_bool()
+            .ok_or_else(|| DescriptorProjectError::Malformed("SurfaceEntry.routable is not a Bool".into()))?;
+        let is_final = component(vm, entry_val, &entry_owner, "isFinal")?
+            .as_bool()
+            .ok_or_else(|| DescriptorProjectError::Malformed("SurfaceEntry.isFinal is not a Bool".into()))?;
+        let routes = positionals(vm, component(vm, entry_val, &entry_owner, "routes")?, "SurfaceEntry.routes")?;
+        let mut arms = Vec::with_capacity(routes.len());
+        for route_val in routes {
+            let sig_val = component(vm, route_val, &route_owner, "signature")?;
+            let signature = callable(vm, sig_val, depth)?;
+            arms.push(RuntimeSurfaceRouteArm { signature, is_final, routable });
+        }
+        entries.push(RuntimeSurfaceEntry {
+            selector,
+            optional,
+            arms: arms.into_boxed_slice(),
+        });
+    }
+
+    let rest_vals = positionals(vm, component(vm, surface_val, &surface_owner, "restEntries")?, "SurfaceDescriptor.restEntries")?;
+    let mut rest_entries = Vec::with_capacity(rest_vals.len());
+    for rest_val in rest_vals {
+        let route_val = component(vm, rest_val, &rest_owner, "route")?;
+        let pattern = rest_route_pattern(vm, route_val)?;
+        let optional = match case_of(vm, component(vm, rest_val, &rest_owner, "presence")?, &presence_owner).as_deref() {
+            Some("Required") => false,
+            Some("Optional") => true,
+            _ => return malformed("RestSurfaceEntry.presence is not a Presence"),
+        };
+        let routable = component(vm, rest_val, &rest_owner, "routable")?
+            .as_bool()
+            .ok_or_else(|| DescriptorProjectError::Malformed("RestSurfaceEntry.routable is not a Bool".into()))?;
+        let is_final = component(vm, rest_val, &rest_owner, "isFinal")?
+            .as_bool()
+            .ok_or_else(|| DescriptorProjectError::Malformed("RestSurfaceEntry.isFinal is not a Bool".into()))?;
+        let decl_val = component(vm, rest_val, &rest_owner, "declaration")?;
+        let sig_val = component(vm, decl_val, &route_owner, "signature")?;
+        let signature = callable(vm, sig_val, depth)?;
+        rest_entries.push(RuntimeSurfaceRestEntry {
+            pattern,
+            optional,
+            arms: Box::new([RuntimeSurfaceRouteArm { signature, is_final, routable }]),
+        });
+    }
+
+    Ok(vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Surface(RuntimeSurfaceRow {
+        is_recursive: false,
+        entries: entries.into_boxed_slice(),
+        rest_entries: rest_entries.into_boxed_slice(),
+        closed,
+    })))
+}
+
 #[cfg(test)]
 mod tests {
     use super::{DescriptorProjectError, project_type_descriptor};
@@ -432,10 +578,11 @@ mod tests {
         let projected = project_type_descriptor(vm, descriptor);
         vm.stack.pop();
         let projected = projected.unwrap_or_else(|error| panic!("{ty:?} reified but did not project: {error}"));
-        assert!(
-            equivalent(&vm.runtime_typing_context, &vm.typing_registry, ty, projected),
-            "{ty:?} projected to a non-equivalent {projected:?}"
-        );
+        let same = equivalent(&vm.runtime_typing_context, &vm.typing_registry, ty, projected)
+            || crate::typing::relation::canonical_type_eq(&vm.runtime_typing_context, &vm.typing_registry, ty, projected) == Some(true)
+            || (crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, ty, projected) == Some(true)
+                && crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, projected, ty) == Some(true));
+        assert!(same, "{ty:?} projected to a non-equivalent {projected:?}");
         true
     }
 

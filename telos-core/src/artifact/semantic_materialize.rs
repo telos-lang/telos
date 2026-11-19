@@ -42,6 +42,15 @@ pub(crate) fn materialize_semantic_pool(
     SemanticPoolRelocator::new(vm, source, local_constants).materialize()
 }
 
+pub(super) fn materialize_runtime_type_recipe(
+    vm: &mut VM,
+    source: &portable::PortableSemanticPoolV1,
+    local_constants: &[ConstantId],
+    recipe: &portable::PortableRuntimeTypeRecipeV1,
+) -> PhResult<RuntimeTypeRecipe> {
+    SemanticPoolRelocator::new(vm, source, local_constants).runtime_type_recipe(recipe)
+}
+
 struct SemanticPoolRelocator<'a> {
     vm: &'a mut VM,
     source: &'a portable::PortableSemanticPoolV1,
@@ -914,7 +923,7 @@ fn product_layout(row: &portable::PortableProductLayoutV1) -> ProductLayoutSpec 
     )
 }
 
-fn type_parameter(row: &portable::PortableTypeParameterRefV1) -> PhResult<StableTypeParameterRef> {
+pub(super) fn type_parameter(row: &portable::PortableTypeParameterRefV1) -> PhResult<StableTypeParameterRef> {
     Ok(StableTypeParameterRef {
         owner: match &row.owner {
             portable::PortableTypeParameterOwnerV1::Declaration { owner } => StableTypeParameterOwnerRef::Declaration(owner.clone()),

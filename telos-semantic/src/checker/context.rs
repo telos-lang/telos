@@ -4901,6 +4901,52 @@ impl<'a> CheckingContext<'a> {
     /// entry (step 2 of "Typing a send"). The send stays a dynamic selector
     /// send; no nominal callable is selected. Optional entries need narrowing
     /// first, and symbolic rest clauses are not yet synthesized here.
+    /// Grounds a symbolic row-preserving surface operator chain to a concrete
+    /// `Surface` row: `C::Surface` grounds to the viewer surface of `C`
+    /// (exactly what relation uses for nominal-to-protocol), idempotent
+    /// `S::Surface::Surface` collapses, and each operator above is re-evaluated
+    /// over the grounded subject. Returns `None` when any layer stays
+    /// symbolic, so the caller keeps its ordinary fallback.
+    fn ground_surface_operator_receiver(&mut self, receiver: TypeId, depth: u32) -> Option<TypeId> {
+        use crate::types::type_member::{ProjectionSubject, TypeLevelProjection};
+        const MAX_SURFACE_OPERATOR_DEPTH: u32 = 32;
+        if depth > MAX_SURFACE_OPERATOR_DEPTH {
+            return None;
+        }
+        if matches!(self.store.get(receiver), TypeData::Surface(_) | TypeData::RecursiveSurface(_)) {
+            return Some(receiver);
+        }
+        let receiver = crate::impls::collapse_idempotent_behavioral_surface(self.store, receiver);
+        if let Some(subject) = crate::types::projection::behavioral_surface_subject(self.store, receiver) {
+            if crate::types::projection::is_protocol_form(self.store, subject) {
+                return self.ground_surface_operator_receiver(subject, depth + 1);
+            }
+            let surface = crate::types::relation::TypeHierarchy::behavioral_surface(&self.hierarchy, self.store, subject);
+            let surface = surface?;
+            return matches!(self.store.get(surface), TypeData::Surface(_) | TypeData::RecursiveSurface(_)).then_some(surface);
+        }
+        let TypeData::TypeMemberProjection(projection) = self.store.get(receiver).clone() else {
+            return None;
+        };
+        let ProjectionSubject::Type(subject) = projection.subject else {
+            return None;
+        };
+        let grounded_subject = self.ground_surface_operator_receiver(subject, depth + 1)?;
+        let kind = self.store.kind_of(receiver);
+        let rebuilt = self.store.type_member_projection(
+            TypeLevelProjection {
+                subject: ProjectionSubject::Type(grounded_subject),
+                selector: projection.selector,
+                arguments: projection.arguments,
+                source_declaration: projection.source_declaration,
+                viewer: projection.viewer,
+            },
+            kind,
+        );
+        let normalized = crate::checker::iteration::normalize_projection(self, rebuilt).type_id()?;
+        matches!(self.store.get(normalized), TypeData::Surface(_) | TypeData::RecursiveSurface(_)).then_some(normalized)
+    }
+
     fn resolve_surface_row_target(&mut self, receiver: TypeId, selector: &Selector) -> Option<ResolvedDispatchResult> {
         let (TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id)) = self.store.get(receiver) else {
             return None;
@@ -5332,6 +5378,16 @@ impl<'a> CheckingContext<'a> {
                 return self.resolve_dispatch_target_with_specialization(subject, specialization_receiver.map(|_| subject), fallback_side, selector, lookup);
             }
             if let Some(result) = self.resolve_surface_row_target(dispatch_receiver, selector) {
+                return result;
+            }
+            // A surface operator over a behavior-bearing subject, such as the
+            // transformed `C::Surface::MapResults<F>`, has no declaration
+            // owner. Ground its subject to the viewer surface row, evaluate
+            // the operator, and type the send against the resulting row.
+            if let Some(row) = self.ground_surface_operator_receiver(dispatch_receiver, 0)
+                && row != dispatch_receiver
+                && let Some(result) = self.resolve_surface_row_target(row, selector)
+            {
                 return result;
             }
         }

@@ -11,8 +11,9 @@
 //! source member `Self(for:with:)`, which checks the shape here
 //! (`rawShapeAgrees`, MSG-OF-CHECKED) and then uses the data constructor, so
 //! the caller's `TSel`, `A` and `R` come from its generic environment.
-//! Remaining work is `argumentTypes` and `decode`; these require exact
-//! complete-pack projection.
+//! `argumentTypes` and `decode<B>()` project the closed pack types `A` and `B`
+//! onto the message's values in selector slot order (see
+//! [`aligned_lane_types`]).
 
 use crate::error::{PhResult, RuntimeError};
 use crate::value::Value;
@@ -26,6 +27,10 @@ struct MessageParts {
     symbol: crate::interner::Symbol,
     /// Selector kind, which decides whether the final argument is an assigned value.
     kind: SelectorKind,
+    /// The decoded selector, whose slots order the arguments.
+    selector: telos_common::selector::Selector,
+    /// The `arguments` pack value itself.
+    arguments: Value,
     /// Arguments in selector slot order, followed by a setter's assigned value.
     ordered_arguments: Vec<Value>,
 }
@@ -70,6 +75,8 @@ fn message_parts(vm: &mut VM, receiver: &Value) -> PhResult<MessageParts> {
     Ok(MessageParts {
         symbol,
         kind: selector.kind.clone(),
+        selector,
+        arguments,
         ordered_arguments,
     })
 }
@@ -120,16 +127,117 @@ fn send_checked(vm: &mut VM, message: Value, target: Value, parts: &MessageParts
     Ok(vm.check_result_boundary(parts.symbol, result, expected, viewer_module, "Message.send(to)")?)
 }
 
-fn unimplemented_member(signature: &'static str) -> RuntimeError {
-    RuntimeError::Message(format!(
-        "{signature} is not implemented yet: it needs the data-based TypeDescriptor reflection of the reified A and R"
-    ))
+/// Splits a closed pack type into its positional lanes (in order) and its
+/// labeled lanes. Returns `None` for an open pack (a remainder), an optional
+/// member, or a type that is not a pack.
+fn pack_type_lanes(vm: &VM, ty: crate::typing::RuntimeTypeRef) -> Option<(Vec<crate::typing::RuntimeTypeRef>, Vec<(Box<str>, crate::typing::RuntimeTypeRef)>)> {
+    use crate::typing::RuntimeTypeRef;
+    use telos_type_meta::type_node::{AnonymousTupleRemainderRef, StructuralMemberPresenceRef, TypeNode};
+    let mut positionals = Vec::new();
+    let mut labeled = Vec::new();
+    match ty {
+        RuntimeTypeRef::Base { pool, node } => {
+            let form = vm.typing_registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form.clone();
+            match form {
+                TypeNode::Pack(pack) => {
+                    if pack.positional_remainder != AnonymousTupleRemainderRef::None
+                        || pack.labeled_remainder != AnonymousTupleRemainderRef::None
+                        || pack.elements.iter().any(|element| element.presence != StructuralMemberPresenceRef::Required)
+                    {
+                        return None;
+                    }
+                    for element in pack.elements.iter() {
+                        let lane = RuntimeTypeRef::Base { pool, node: element.ty };
+                        match &element.label {
+                            Some(label) => labeled.push((label.clone(), lane)),
+                            None => positionals.push(lane),
+                        }
+                    }
+                }
+                TypeNode::TypePack(elements) => positionals.extend(elements.iter().map(|element| RuntimeTypeRef::Base { pool, node: *element })),
+                TypeNode::LabeledTypePack(elements) => labeled.extend(
+                    elements
+                        .iter()
+                        .map(|element| (element.label.clone(), RuntimeTypeRef::Base { pool, node: element.element })),
+                ),
+                _ => return None,
+            }
+        }
+        RuntimeTypeRef::Overlay(id) => match vm.runtime_typing_context.overlay.type_node(id)? {
+            crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements) => {
+                for element in elements.iter() {
+                    match &element.label {
+                        Some(label) => labeled.push((label.clone(), element.ty)),
+                        None => positionals.push(element.ty),
+                    }
+                }
+            }
+            _ => return None,
+        },
+    }
+    Some((positionals, labeled))
+}
+
+/// Aligns the lanes of closed pack type `ty` with `selector`'s slots, in the
+/// same order as [`MessageParts::ordered_arguments`]: one lane per slot, then
+/// any remaining positional lane (a setter's assigned value). Returns `None`
+/// when `ty` is not a closed pack or its lanes do not match the selector.
+fn aligned_lane_types(vm: &VM, ty: crate::typing::RuntimeTypeRef, selector: &telos_common::selector::Selector) -> Option<Vec<crate::typing::RuntimeTypeRef>> {
+    let (positionals, labeled) = pack_type_lanes(vm, ty)?;
+    let mut positionals = positionals.into_iter();
+    let mut ordered = Vec::with_capacity(selector.slots.len());
+    for slot in selector.slots.iter() {
+        match slot {
+            SelectorSlot::Positional => ordered.push(positionals.next()?),
+            SelectorSlot::Label(label) => ordered.push(labeled.iter().find(|(lane, _)| lane.as_ref() == label.as_str())?.1),
+        }
+    }
+    ordered.extend(positionals);
+    if labeled.len() != selector.slots.iter().filter(|slot| matches!(slot, SelectorSlot::Label(_))).count() {
+        return None;
+    }
+    Some(ordered)
 }
 
 /// Signature: `Message.argumentTypes`
+///
+/// Reifies the caller-static argument types from the message's `A`, in
+/// value/slot order. An unparameterized message, or one whose `A` is not a
+/// closed pack matching its selector, reports each argument's exact runtime type.
 #[telos_native_macros::primitive(Message, "argumentTypes")]
-pub fn message_argument_types(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unimplemented_member("Message.argumentTypes").into())
+pub fn message_argument_types(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let parts = message_parts(vm, receiver)?;
+    let declared = vm
+        .message_runtime_type_arguments(*receiver)?
+        .and_then(|(_, arguments, _)| aligned_lane_types(vm, arguments, &parts.selector))
+        .filter(|lanes| lanes.len() == parts.ordered_arguments.len());
+    let lanes = match declared {
+        Some(lanes) => lanes,
+        None => parts
+            .ordered_arguments
+            .iter()
+            .map(|value| crate::typing::reify::runtime_type_of_value(vm, *value))
+            .collect(),
+    };
+    let rooted = vm.stack.len();
+    vm.stack.push(*receiver);
+    let result = (|| -> PhResult<Value> {
+        let mut descriptors = Vec::with_capacity(lanes.len());
+        for lane in lanes {
+            let descriptor = crate::typing::descriptor_materialize::reify_runtime_type(vm, lane)
+                .map_err(|error| RuntimeError::Message(format!("Message argument type cannot be reified exactly: {error:?}")))?;
+            vm.stack.push(descriptor);
+            descriptors.push(descriptor);
+        }
+        crate::primitive::route_reflection::positional_pack(vm, descriptors)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+/// Resolves a one-payload `Result` variant (`Ok(_)` or `Error(_)`).
+fn result_variant(vm: &VM, name: &str) -> Result<crate::adt::RuntimeVariantId, RuntimeError> {
+    crate::modules::reflection_cache::ReflectionCache::universe_variant_id_with_arity(vm, telos_native_meta::UniverseKey::Result, name, 1)
 }
 
 /// Signature: `Message.expects`
@@ -144,9 +252,47 @@ pub fn message_expects(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResu
 }
 
 /// Signature: `Message.decode()`
+///
+/// Checks each argument, in selector slot order, against the matching lane of
+/// the closed pack type `B`. Returns `Ok(arguments)` when every lane admits its
+/// value, otherwise `Error(TypeError(site: Argument(selector, slot)))` for the
+/// first slot that does not.
 #[telos_native_macros::primitive(Message, "decode()")]
-pub fn message_decode(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unimplemented_member("Message.decode").into())
+pub fn message_decode(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let parts = message_parts(vm, receiver)?;
+    let target = vm
+        .current_native_generic_type(0)
+        .ok_or_else(|| RuntimeError::Message("Message.decode<B>() has no runtime type for B at this call site".into()))?;
+    let lanes = aligned_lane_types(vm, target, &parts.selector)
+        .filter(|lanes| lanes.len() == parts.ordered_arguments.len())
+        .ok_or_else(|| RuntimeError::Message("Message.decode<B>() requires B to be a closed pack type matching the message selector".into()))?;
+    let viewer = vm.current_viewer_module().map(|module| vm.heap.module(module).id.clone());
+    let rooted = vm.stack.len();
+    vm.stack.push(*receiver);
+    let result = (|| -> PhResult<Value> {
+        for (slot, (value, expected)) in parts.ordered_arguments.iter().zip(lanes).enumerate() {
+            match crate::typing::membership::reflected_value_membership_with_viewer(vm, *value, expected, viewer.as_ref()) {
+                crate::typing::membership::ReflectedMembership::Member => {}
+                crate::typing::membership::ReflectedMembership::NotMember => {
+                    let slot = u16::try_from(slot).map_err(|_| RuntimeError::Internal("Message.decode slot exceeds u16".into()))?;
+                    let error = match vm.route_type_error(parts.symbol, slot, false, *value, expected)? {
+                        RuntimeError::Raise { error, .. } => error,
+                        other => return Err(other.into()),
+                    };
+                    vm.stack.push(error);
+                    let variant = result_variant(vm, "Error")?;
+                    return Ok(vm.construct_variant_value(variant, vec![error])?);
+                }
+                crate::typing::membership::ReflectedMembership::Unavailable => {
+                    return Err(RuntimeError::Message("Message.decode<B>() requires unavailable runtime membership evidence".into()).into());
+                }
+            }
+        }
+        let variant = result_variant(vm, "Ok")?;
+        Ok(vm.construct_variant_value(variant, vec![parts.arguments])?)
+    })();
+    vm.stack.truncate(rooted);
+    result
 }
 
 /// Signature: `Message::rawShapeAgrees(_,_)`

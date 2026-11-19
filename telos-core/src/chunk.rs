@@ -78,20 +78,58 @@ impl CheckedCallSiteSpec {
         Self::split(message_construction, &bundle.types, EXACT_BUNDLE_PLACEHOLDER_POOL, root)
     }
 
-    /// Splits `A` and `R` out of a materialized `Message` construction whose
-    /// type recipe already names an installed pool.
+    /// Splits `A` and `R` out of a materialized `Message` construction.
+    ///
+    /// A closed contract names an installed metadata pool node. A generic
+    /// (template) contract is relocated structurally, so its root is an
+    /// overlay `Applied` node whose `TSel`/`A`/`R` arguments are themselves
+    /// runtime type references; those are split directly, keeping the
+    /// recipe kind of the message.
     pub fn from_relocated_message(
         message_construction: Arc<DataConstructionLoweringSpec>,
         registry: &crate::typing::registry::RuntimeTypingRegistry,
+        overlay: &crate::typing::overlay::RuntimeTypingOverlay,
     ) -> Result<Self, String> {
         let (RuntimeTypeRecipe::Closed(root) | RuntimeTypeRecipe::Template(root)) = message_construction.type_recipe;
-        let crate::typing::RuntimeTypeRef::Base { pool, node } = root else {
-            return Err("checked caller contract Message root is not a metadata node".into());
+        match root {
+            crate::typing::RuntimeTypeRef::Base { pool, node } => {
+                let loaded = registry
+                    .get_pool(pool)
+                    .ok_or_else(|| format!("checked caller contract names absent metadata pool {}", pool.0))?;
+                Self::split(message_construction, &loaded.bundle.types, pool, node)
+            }
+            crate::typing::RuntimeTypeRef::Overlay(id) => {
+                let node = overlay
+                    .type_node(id)
+                    .ok_or_else(|| format!("checked caller contract names absent overlay type {}", id.0))?;
+                Self::split_overlay(message_construction, node)
+            }
+        }
+    }
+
+    fn split_overlay(
+        message_construction: Arc<DataConstructionLoweringSpec>,
+        node: &crate::typing::overlay::RuntimeOverlayTypeNode,
+    ) -> Result<Self, String> {
+        use crate::typing::overlay::RuntimeStaticArgument;
+        if message_construction.constructor.owner != telos_semantic::caller_contract::message_declaration() {
+            return Err("checked caller contract is not a Message".into());
+        }
+        let crate::typing::overlay::RuntimeOverlayTypeNode::Applied { arguments, .. } = node else {
+            return Err("checked caller contract is not an applied Message".into());
         };
-        let loaded = registry
-            .get_pool(pool)
-            .ok_or_else(|| format!("checked caller contract names absent metadata pool {}", pool.0))?;
-        Self::split(message_construction, &loaded.bundle.types, pool, node)
+        let [_selector, RuntimeStaticArgument::Term(arguments), RuntimeStaticArgument::Term(result)] = &**arguments else {
+            return Err("checked caller contract has no TSel/A/R type indices".into());
+        };
+        let recipe = |ty| match message_construction.type_recipe {
+            RuntimeTypeRecipe::Closed(_) => RuntimeTypeRecipe::Closed(ty),
+            RuntimeTypeRecipe::Template(_) => RuntimeTypeRecipe::Template(ty),
+        };
+        Ok(Self {
+            arguments: recipe(*arguments),
+            result: recipe(*result),
+            message_construction,
+        })
     }
 
     fn split(
@@ -289,6 +327,36 @@ impl ExecutableTraitInvocationSpec {
             .ok()
             .map(|index| &self.requirement_targets[index].1)
     }
+}
+
+/// Runtime-owned handler evidence attached to a generated-proxy creation site.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub enum ExecutableProxyCreationHandler {
+    /// Exact handler invocation proved at this creating send.
+    /// `handler_invocation_slot` indexes `ExecutableSemanticPool.trait_invocations`
+    /// and `ExecutableSemanticPool.runtime_trait_invocations`.
+    Exact {
+        kind: InterceptionHandlerKind,
+        handler_invocation_slot: u32,
+        site_parameter: StableTypeParameterRef,
+        arm_parameter: StableTypeParameterRef,
+    },
+    /// Statically verified forwarded/derived `Intercept` or `TransformSend`
+    /// bound; runtime resolves the witness from `Proxy`'s activation
+    /// `conformance_environment`.
+    Forwarded(InterceptionHandlerKind),
+}
+
+/// Runtime-owned creation evidence attached to a generated-proxy send instruction.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct ExecutableProxyCreationSpec {
+    /// Encoded selectors that receive stubs when the static surface is a ground
+    /// structural row; `None` for a nominal/reified surface.
+    pub selectors: Option<Box<[Box<str>]>>,
+    /// Handler evidence proved at this creating send.
+    pub handler: Option<ExecutableProxyCreationHandler>,
+    /// Runtime recipe of the result map `F` of a transforming creation.
+    pub transform: Option<RuntimeTypeRecipe>,
 }
 
 /// Runtime-owned projection of one exact typed-interception handler witness.
@@ -691,7 +759,7 @@ pub struct Chunk {
     pub send_sites_recorded: bool,
     /// Generated-proxy creation evidence keyed by the instruction index (`ip`)
     /// of the creating send. Read by the creation native from its caller frame.
-    pub proxy_creation_sites: HashMap<usize, Arc<crate::modules::semantic_lowering::ProxyCreationSpec>>,
+    pub proxy_creation_sites: HashMap<usize, Arc<ExecutableProxyCreationSpec>>,
     /// Certified structural surface type-test specs indexed by `Bytecode::TypeTestSurface::index`.
     pub type_test_surfaces: Vec<Arc<crate::typing::membership::SurfaceTestSpec>>,
     /// Typed pool of executable semantic specifications.
@@ -763,12 +831,12 @@ impl Chunk {
     }
 
     /// Attaches generated-proxy creation evidence to the send at `ip`.
-    pub fn register_proxy_creation_site_at(&mut self, ip: usize, spec: Arc<crate::modules::semantic_lowering::ProxyCreationSpec>) {
+    pub fn register_proxy_creation_site_at(&mut self, ip: usize, spec: Arc<ExecutableProxyCreationSpec>) {
         self.proxy_creation_sites.insert(ip, spec);
     }
 
     /// The generated-proxy creation evidence of the send at `ip`, if any.
-    pub fn proxy_creation_site_at(&self, ip: usize) -> Option<&Arc<crate::modules::semantic_lowering::ProxyCreationSpec>> {
+    pub fn proxy_creation_site_at(&self, ip: usize) -> Option<&Arc<ExecutableProxyCreationSpec>> {
         self.proxy_creation_sites.get(&ip)
     }
 
@@ -1246,9 +1314,38 @@ mod tests {
         assert!(CheckedCallSiteSpec::split(message_construction(message.clone(), root), &two_indices, pool, TypeNodeId(4)).is_err());
         // An artifact-relocated contract must name an installed pool.
         let registry = crate::typing::registry::RuntimeTypingRegistry::default();
-        assert!(CheckedCallSiteSpec::from_relocated_message(message_construction(message.clone(), root), &registry).is_err());
+        assert!(CheckedCallSiteSpec::from_relocated_message(message_construction(message.clone(), root), &registry, &crate::typing::overlay::RuntimeTypingOverlay::default()).is_err());
         // A source contract without its exact bundle cannot be split.
         assert!(CheckedCallSiteSpec::from_exact_message(message_construction(message, root)).is_err());
+    }
+
+    #[test]
+    fn checked_call_site_spec_splits_structurally_relocated_template_message() {
+        use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeTypingOverlay};
+        let mut overlay = RuntimeTypingOverlay::default();
+        let selector = overlay.type_ref(RuntimeOverlayTypeNode::Special("Selector".into()));
+        let arguments = overlay.type_ref(RuntimeOverlayTypeNode::Special("Arguments".into()));
+        let result = overlay.type_ref(RuntimeOverlayTypeNode::Special("Result".into()));
+        let origin = overlay.type_ref(RuntimeOverlayTypeNode::Special("Message".into()));
+        let root = overlay.type_ref(RuntimeOverlayTypeNode::Applied {
+            origin,
+            arguments: vec![
+                RuntimeStaticArgument::Term(selector),
+                RuntimeStaticArgument::Term(arguments),
+                RuntimeStaticArgument::Term(result),
+            ]
+            .into_boxed_slice(),
+        });
+        let registry = crate::typing::registry::RuntimeTypingRegistry::default();
+        let message = telos_semantic::caller_contract::message_declaration();
+        let spec = CheckedCallSiteSpec::from_relocated_message(message_construction(message.clone(), RuntimeTypeRecipe::Template(root)), &registry, &overlay)
+            .expect("split overlay Message");
+        assert_eq!(spec.arguments, RuntimeTypeRecipe::Template(arguments));
+        assert_eq!(spec.result, RuntimeTypeRecipe::Template(result));
+        // A non-applied overlay root and a non-Message owner stay rejected.
+        assert!(CheckedCallSiteSpec::from_relocated_message(message_construction(message.clone(), RuntimeTypeRecipe::Template(result)), &registry, &overlay).is_err());
+        let other = DeclarationId::new(message.module.clone(), "Other".into());
+        assert!(CheckedCallSiteSpec::from_relocated_message(message_construction(other, RuntimeTypeRecipe::Template(root)), &registry, &overlay).is_err());
     }
 
     #[test]

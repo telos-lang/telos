@@ -11,7 +11,7 @@ use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, Prototy
 use super::semantic::*;
 use super::{
     EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6,
-    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
+    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10, EXECUTABLE_SCHEMA_V11, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
     PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6, PORTABLE_BYTECODE_ABI_V7, VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire};
@@ -97,6 +97,12 @@ pub struct ExecutableImageV1 {
 }
 
 impl ExecutableImageV1 {
+    /// Reports whether any proxy-creation evidence requires schema 11.
+    pub fn requires_executable_schema_v11(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| !pool.proxy_creation_specs.is_empty())
+            || self.prototypes.iter().any(|prototype| !prototype.proxy_creation_sites.is_empty())
+    }
+
     /// Reports whether any proven send-site row requires schema 10.
     pub fn requires_executable_schema_v10(&self) -> bool {
         self.prototypes.iter().any(PortablePrototypeV1::has_proven_send_sites)
@@ -222,6 +228,12 @@ impl ExecutableImageV1 {
                 .map(PortableSemanticPoolPreExactValueTypesV1::try_from)
                 .collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
+        } else if compatibility.executable_schema < EXECUTABLE_SCHEMA_V11 {
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreProxyCreationV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
         } else {
             semantic_pools.write(&mut out)?;
         }
@@ -278,7 +290,7 @@ impl ExecutableImageV1 {
             EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V4,
             EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V5,
             EXECUTABLE_SCHEMA_V8 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V6,
-            EXECUTABLE_SCHEMA_V9 | EXECUTABLE_SCHEMA_V10 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V7,
+            EXECUTABLE_SCHEMA_V9 | EXECUTABLE_SCHEMA_V10 | EXECUTABLE_SCHEMA_V11 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V7,
             _ => false,
         };
         if !compatible_abi
@@ -315,6 +327,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V10 && self.requires_executable_schema_v10() {
             return Err(invalid("proven send-site rows require executable schema 10"));
+        }
+        if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V11 && self.requires_executable_schema_v11() {
+            return Err(invalid("proxy-creation evidence requires executable schema 11"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V8 && self.requires_executable_schema_v8() {
             return Err(invalid("reified type-test forms require schema 8 and portable bytecode ABI 6"));
@@ -473,6 +488,14 @@ impl ExecutableImageV1 {
                 if !has_canonical_message_construction_shape(construction) {
                     return Err(invalid(format!(
                         "prototype row {index} send-site Message construction must preserve the canonical two-component mapping"
+                    )));
+                }
+            }
+            for site in &prototype.proxy_creation_sites {
+                if (site.spec as usize) >= semantic_pool.proxy_creation_specs.len() {
+                    return Err(invalid(format!(
+                        "prototype row {index} proxy-creation site references absent spec {}",
+                        site.spec
                     )));
                 }
             }
@@ -871,6 +894,7 @@ fn decode_inner(
             | EXECUTABLE_SCHEMA_V8
             | EXECUTABLE_SCHEMA_V9
             | EXECUTABLE_SCHEMA_V10
+            | EXECUTABLE_SCHEMA_V11
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -922,6 +946,11 @@ fn decode_inner(
             .collect()
     } else if schema < EXECUTABLE_SCHEMA_V9 {
         read_vec_with_cap::<PortableSemanticPoolPreExactValueTypesV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    } else if schema < EXECUTABLE_SCHEMA_V11 {
+        read_vec_with_cap::<PortableSemanticPoolPreProxyCreationV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
             .into_iter()
             .map(Into::into)
             .collect()
@@ -1271,6 +1300,7 @@ impl PortableSemanticPoolV1 {
             self.type_parameter_class_receivers.len(),
             self.type_tests.len(),
             self.exact_value_types.len(),
+            self.proxy_creation_specs.len(),
         ]
         .into_iter()
         .try_fold(0usize, usize::checked_add)?;
@@ -1530,6 +1560,20 @@ impl PortableSemanticPoolV1 {
                         check_conformance_slot(&slot.recipe, type_len)?;
                     }
                 }
+            }
+        }
+        let trait_len = self.trait_invocations.len();
+        for spec in &self.proxy_creation_specs {
+            if let Some(PortableProxyCreationHandlerV1::Exact { handler_invocation, .. }) = &spec.handler {
+                if (*handler_invocation as usize) >= trait_len {
+                    return Err(invalid(format!(
+                        "proxy-creation handler trait invocation reference {} is out of bounds",
+                        handler_invocation
+                    )));
+                }
+            }
+            if let Some(transform) = &spec.transform {
+                check_runtime_type_recipe(transform, type_len)?;
             }
         }
         Ok(())

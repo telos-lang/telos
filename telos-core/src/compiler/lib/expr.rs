@@ -807,6 +807,64 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
+    /// Lowers a semantically certified unqualified `Pack(...)` construction.
+    fn compile_pack_construction(&mut self, args: Vec<PackItem>, range: SourceRange) -> Result<(), CompilerError> {
+        if let Some(spec) = self.lowering().and_then(|lowering| lowering.anonymous_products.get(&range)).cloned() {
+            let spec_idx = self
+                .functions
+                .last_mut()
+                .unwrap()
+                .chunk
+                .executable_semantics
+                .add_anonymous_product_spec(spec, range)?;
+            for arg in &args {
+                match arg {
+                    telos_ast::ast::PackItem::Positional { expr, .. } | telos_ast::ast::PackItem::Labeled { value: expr, .. } => {
+                        self.compile_expr(expr.clone())?;
+                    }
+                    telos_ast::ast::PackItem::Expand { .. } => unreachable!("static pack spec cannot contain expansion"),
+                }
+            }
+            self.emit(Bytecode::BuildStaticPack { spec: spec_idx }, range);
+            return Ok(());
+        }
+        if Self::needs_dynamic_pack(&args) {
+            let builder_slot = self.reserve_pack_scratch("$pack_builder", range)?;
+            self.emit(Bytecode::NewArgumentPack, range);
+            self.emit(Bytecode::SetLocal(builder_slot), range);
+            self.emit(Bytecode::Pop, range);
+            self.compile_dynamic_pack_items(builder_slot, args)?;
+            self.emit(Bytecode::GetLocal(builder_slot), range);
+            self.emit(Bytecode::FinishPack, range);
+            self.release_pack_scratch_from(builder_slot, 1, range);
+            return Ok(());
+        }
+        let mut positional = 0u16;
+        let mut labeled = 0u16;
+        for arg in args {
+            match arg {
+                PackItem::Positional { expr, .. } => {
+                    positional = checked_product_count("Pack positional", usize::from(positional) + 1, range)?;
+                    self.compile_expr(expr)?;
+                }
+                PackItem::Labeled {
+                    label: PackLabel::Static { text, range: label_range },
+                    value,
+                    ..
+                } => {
+                    labeled = checked_product_count("Pack labeled", usize::from(labeled) + 1, range)?;
+                    let symbol = self.vm.interner.intern(&text);
+                    let index = self.add_constant(Value::symbol(symbol), label_range)?;
+                    self.emit(Bytecode::Constant(index), label_range);
+                    self.compile_expr(value)?;
+                }
+                _ => unreachable!("dynamic Pack items use the builder path"),
+            }
+        }
+        self.emit(Bytecode::BuildPack { positional, labeled }, range);
+        Ok(())
+    }
+
     fn compile_non_binary_expr_want(&mut self, expr: Expr, want_value: bool) -> Result<(), CompilerError> {
         match expr {
             Expr::UnqualifiedCall(call) => {
@@ -824,60 +882,7 @@ impl<'vm> Compiler<'vm> {
                     return Ok(());
                 }
                 if self.is_pack_construction(&call.name, call.range) {
-                    if let Some(spec) = self.lowering().and_then(|lowering| lowering.anonymous_products.get(&call.range)).cloned() {
-                        let spec_idx = self
-                            .functions
-                            .last_mut()
-                            .unwrap()
-                            .chunk
-                            .executable_semantics
-                            .add_anonymous_product_spec(spec, call.range)?;
-                        for arg in &call.args {
-                            match arg {
-                                telos_ast::ast::PackItem::Positional { expr, .. } | telos_ast::ast::PackItem::Labeled { value: expr, .. } => {
-                                    self.compile_expr(expr.clone())?;
-                                }
-                                telos_ast::ast::PackItem::Expand { .. } => unreachable!("static pack spec cannot contain expansion"),
-                            }
-                        }
-                        self.emit(Bytecode::BuildStaticPack { spec: spec_idx }, call.range);
-                        return Ok(());
-                    }
-                    if Self::needs_dynamic_pack(&call.args) {
-                        let builder_slot = self.reserve_pack_scratch("$pack_builder", call.range)?;
-                        self.emit(Bytecode::NewArgumentPack, call.range);
-                        self.emit(Bytecode::SetLocal(builder_slot), call.range);
-                        self.emit(Bytecode::Pop, call.range);
-                        self.compile_dynamic_pack_items(builder_slot, call.args)?;
-                        self.emit(Bytecode::GetLocal(builder_slot), call.range);
-                        self.emit(Bytecode::FinishPack, call.range);
-                        self.release_pack_scratch_from(builder_slot, 1, call.range);
-                        return Ok(());
-                    }
-                    let mut positional = 0u16;
-                    let mut labeled = 0u16;
-                    for arg in call.args {
-                        match arg {
-                            PackItem::Positional { expr, .. } => {
-                                positional = checked_product_count("Pack positional", usize::from(positional) + 1, call.range)?;
-                                self.compile_expr(expr)?;
-                            }
-                            PackItem::Labeled {
-                                label: PackLabel::Static { text, range },
-                                value,
-                                ..
-                            } => {
-                                labeled = checked_product_count("Pack labeled", usize::from(labeled) + 1, call.range)?;
-                                let symbol = self.vm.interner.intern(&text);
-                                let index = self.add_constant(Value::symbol(symbol), range)?;
-                                self.emit(Bytecode::Constant(index), range);
-                                self.compile_expr(value)?;
-                            }
-                            _ => unreachable!("dynamic Pack items use the builder path"),
-                        }
-                    }
-                    self.emit(Bytecode::BuildPack { positional, labeled }, call.range);
-                    return Ok(());
+                    return self.compile_pack_construction(call.args, call.range);
                 }
                 if let Some(spec) = self.resolved_invocation_spec(call.range, None) {
                     for arg in &call.args {
@@ -2381,11 +2386,13 @@ impl<'vm> Compiler<'vm> {
                 }
             }
             Expr::Assignment(assign_expr) => {
+                let assignment_range = assign_expr.range;
                 if let Some(spec) = self.resolved_invocation_spec(assign_expr.range, None) {
                     self.compile_expr(assign_expr.value)?;
                     self.emit_resolved_invocation(spec, assign_expr.range)?;
                     self.emit(Bytecode::Pop, assign_expr.range);
-                    self.emit(Bytecode::Nil, assign_expr.range);
+                    let unit_idx = self.add_constant(Value::unit(), assign_expr.range)?;
+                    self.emit(Bytecode::Constant(unit_idx), assign_expr.range);
                     return Ok(());
                 }
                 match *assign_expr.name {
@@ -2478,6 +2485,16 @@ impl<'vm> Compiler<'vm> {
                         }
                     }
                     _ => return Err(CompilerError::InvalidAssignmentTarget),
+                }
+                // An assignment is a `Unit` expression. The stores above leave
+                // the assigned value on the stack; a value position (a tail
+                // expression of a `-> Unit` body or block, an argument) must
+                // observe `()`, as the resolved-setter path above does. An
+                // unused statement position pops it anyway.
+                if want_value {
+                    self.emit(Bytecode::Pop, assignment_range);
+                    let unit_idx = self.add_constant(Value::unit(), assignment_range)?;
+                    self.emit(Bytecode::Constant(unit_idx), assignment_range);
                 }
             }
             Expr::Binary(_) => unreachable!("binary expressions are dispatched before other expression forms"),

@@ -956,10 +956,23 @@ pub(crate) fn reflected_value_membership_with_viewer(
                     check_callable_membership(vm, value, CallableCheckTarget::Reified(target), viewer)
                 }
                 RuntimeOverlayTypeNode::Applied { .. } => check_applied_membership(vm, value, target),
+                RuntimeOverlayTypeNode::SurfaceOf(inner) => {
+                    if let Some(proxy_surface) = vm.generated_proxy_source_surface(value)
+                        && crate::typing::inspect::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, proxy_surface, target)
+                    {
+                        return ReflectedMembership::Member;
+                    }
+                    match reflected_value_membership_with_viewer(vm, value, inner, viewer) {
+                        ReflectedMembership::Member => ReflectedMembership::Member,
+                        _ => check_reified_surface_membership(vm, value, target, viewer),
+                    }
+                }
+                RuntimeOverlayTypeNode::Surface(_) => check_reified_surface_membership(vm, value, target, viewer),
                 RuntimeOverlayTypeNode::Special(_)
                 | RuntimeOverlayTypeNode::TypeLambda { .. }
                 | RuntimeOverlayTypeNode::SelfType(_)
-                | RuntimeOverlayTypeNode::CallKey(_) => ReflectedMembership::Unavailable,
+                | RuntimeOverlayTypeNode::CallKey(_)
+                | RuntimeOverlayTypeNode::SurfaceSelf(_) => ReflectedMembership::Unavailable,
             }
         }
         RuntimeTypeRef::Base { pool, node } => {
@@ -1124,7 +1137,21 @@ pub(crate) fn reflected_value_membership_with_viewer(
                     ReflectedMembership::Unavailable
                 }
                 TypeNode::Applied { .. } => check_applied_membership(vm, value, target),
-                TypeNode::StaticData(_)
+                TypeNode::Surface(_) | TypeNode::RecursiveSurface(_) => check_reified_surface_membership(vm, value, target, viewer),
+                // A closed `X::Surface` published in a pool is the same type as
+                // the runtime `SurfaceOf(X)` that instantiation builds.
+                TypeNode::TypeMemberProjection(projection)
+                    if projection.arguments.is_empty()
+                        && matches!(&projection.selector, telos_type_meta::type_node::TypeMemberSelectorRef::Named(name) if &**name == "Surface") =>
+                {
+                    let surface = vm
+                        .runtime_typing_context
+                        .overlay
+                        .type_ref(RuntimeOverlayTypeNode::SurfaceOf(RuntimeTypeRef::Base { pool, node: projection.subject }));
+                    reflected_value_membership_with_viewer(vm, value, surface, viewer)
+                }
+                TypeNode::SurfaceSelf(_)
+                | TypeNode::StaticData(_)
                 | TypeNode::BoundType(_)
                 | TypeNode::Parameter(_)
                 | TypeNode::SelfType(_)
@@ -1142,8 +1169,86 @@ pub(crate) fn reflected_value_membership_with_viewer(
     }
 }
 
+fn check_reified_surface_membership(vm: &mut VM, value: Value, target: RuntimeTypeRef, viewer: Option<&ModuleId>) -> ReflectedMembership {
+    let actual = reify::runtime_type_of_value(vm, value);
+    let value_class = value.class(vm);
+    let class_side_target = value
+        .as_obj()
+        .and_then(|id| matches!(vm.heap.get(id), Object::Class(_)).then_some(id));
+    match relation::value_satisfies_runtime_surface(
+        &vm.runtime_typing_context,
+        &vm.typing_registry,
+        &vm.heap,
+        &vm.dispatch_world,
+        &vm.module_registry,
+        &vm.universe.classes,
+        &vm.interner,
+        actual,
+        value_class,
+        class_side_target,
+        target,
+        viewer,
+    ) {
+        Some(true) => ReflectedMembership::Member,
+        Some(false) => ReflectedMembership::NotMember,
+        None => ReflectedMembership::Unavailable,
+    }
+}
+
+/// Membership in an application whose every argument is `Dynamic`, such as
+/// Universe's `PositionalPackView<Dynamic>`.
+///
+/// `Dynamic` admits every argument, so the application constrains only the
+/// declaration: a value belongs exactly when its class descends from the
+/// applied origin. This decides values that retain no type arguments, such as
+/// data cases. Returns `None` for any other target.
+fn dynamic_application_membership(vm: &mut VM, value: Value, target: RuntimeTypeRef) -> Option<ReflectedMembership> {
+    let arguments = inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, target)?;
+    if arguments.is_empty() || !arguments.iter().all(|argument| matches!(argument, crate::typing::overlay::RuntimeStaticArgument::DynamicType)) {
+        return None;
+    }
+    let origin = inspect::nominal_origin_class(&vm.runtime_typing_context, &vm.typing_registry, target)?;
+    Some(ReflectedMembership::from_bool(value_in_class_ancestry(vm, value, origin)))
+}
+
+/// Membership of a native `Option` value in an applied `Option<X>`.
+///
+/// Native `Some`/`None` carry no retained type arguments (an unspecialized
+/// `Some` reifies as its bare variant class), so the applied relation alone
+/// cannot decide them. `Option` is an immutable covariant sum: `None` belongs
+/// to every `Option<X>`, and `Some(v)` belongs to `Option<X>` exactly when `v`
+/// belongs to `X`. Returns `None` when `value` is not a native Option or
+/// `target` is not an application of the native Option declaration.
+fn native_option_membership(vm: &mut VM, value: Value, target: RuntimeTypeRef) -> Option<ReflectedMembership> {
+    if !value.is_option() {
+        return None;
+    }
+    let variants = vm.adt_registry.native_option_variants()?;
+    let enum_id = vm.adt_registry.variant_descriptor(variants.some)?.enum_id;
+    let root = vm.adt_registry.enum_descriptor(enum_id)?.root_class;
+    if inspect::nominal_origin_class(&vm.runtime_typing_context, &vm.typing_registry, target)? != root {
+        return None;
+    }
+    let arguments = inspect::arguments(&vm.runtime_typing_context, &vm.typing_registry, target)?;
+    let [payload_type] = arguments.as_slice() else {
+        return None;
+    };
+    let payload_type = *payload_type;
+    if value.is_none() {
+        return Some(ReflectedMembership::Member);
+    }
+    let payload = value.unwrap_some()?;
+    Some(reflected_value_membership(vm, payload, payload_type))
+}
+
 fn check_applied_membership(vm: &mut VM, value: Value, target: RuntimeTypeRef) -> ReflectedMembership {
     if let Some(member) = interception_membership(vm, value, target) {
+        return member;
+    }
+    if let Some(member) = native_option_membership(vm, value, target) {
+        return member;
+    }
+    if let Some(member) = dynamic_application_membership(vm, value, target) {
         return member;
     }
     let actual = reify::runtime_type_of_value(vm, value);

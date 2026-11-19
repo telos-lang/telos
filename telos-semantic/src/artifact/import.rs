@@ -243,6 +243,18 @@ fn record_callable_import_allocation_diagnostic_stage(
 #[inline(always)]
 fn record_import_allocation_diagnostic_stage(_index: usize, _allocations: &AllocationBudget) {}
 
+/// Whether a trait-dispatch row names a trait this artifact does not own.
+///
+/// An artifact exports trait surfaces only for the traits its own modules
+/// declare, so a dispatch on a dependency's trait (for example Universe
+/// `Iterate`) has no row in the local surface table; its requirement is
+/// validated against the owning artifact when the worlds are linked. Without
+/// the owned module list ownership is unknown, and the check stays
+/// fail-closed.
+fn trait_surface_is_foreign(owned_modules: Option<&[crate::identity::ModuleId]>, declaration: &DeclarationId) -> bool {
+    owned_modules.is_some_and(|modules| !modules.contains(&declaration.module))
+}
+
 fn referential(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
 }
@@ -2556,6 +2568,7 @@ pub(crate) fn import_callable_expression_dispatch_authority(
     store: &TypeStore,
     source_plan_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
     trait_surfaces: Option<&crate::traits::TraitSurfaceTable>,
+    owned_modules: Option<&[crate::identity::ModuleId]>,
     allocations: &mut AllocationBudget,
     max_depth: usize,
 ) -> Result<Vec<ImportedCallableExpressionDispatchAuthority>, ArtifactError> {
@@ -2619,7 +2632,8 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                                         return Err(referential("assumed trait dispatch requirement is not in the trait's surface"));
                                     }
                                 }
-                                None => return Err(referential("assumed trait dispatch unknown trait surface")),
+                                None if !trait_surface_is_foreign(owned_modules, &conformance.trait_ref.declaration) => return Err(referential("assumed trait dispatch unknown trait surface")),
+                                None => {}
                             }
                         }
                         crate::trait_dispatch::TraitDispatchSite::Assumed(crate::trait_dispatch::AssumedTraitDispatchSelection {
@@ -2642,7 +2656,8 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                                         return Err(referential("existential trait dispatch requirement is not in the trait's surface"));
                                     }
                                 }
-                                None => return Err(referential("existential trait dispatch unknown trait surface")),
+                                None if !trait_surface_is_foreign(owned_modules, &trait_ref.declaration) => return Err(referential("existential trait dispatch unknown trait surface")),
+                                None => {}
                             }
                         }
                         crate::trait_dispatch::TraitDispatchSite::Existential(crate::trait_dispatch::ExistentialDispatchSelection {
@@ -2683,7 +2698,10 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                                         return Err(referential("evidenced trait dispatch requirement is not in the trait's surface"));
                                     }
                                 }
-                                None => return Err(referential("evidenced trait dispatch unknown trait surface")),
+                                None if !trait_surface_is_foreign(owned_modules, &exact_trait_ref.declaration) => {
+                                    return Err(referential(format!("evidenced trait dispatch unknown trait surface `{:?}`", exact_trait_ref.declaration)));
+                                }
+                                None => {}
                             }
                         }
                         let callable = selection
@@ -6137,6 +6155,15 @@ pub(super) fn import_callable_analysis_records(
     let mut diagnostic_previous_ledger = child.requested();
     let mut rows = child.vector(records.len()).map_err(allocation_error)?;
     let mut binding_range_entries = child.vector(records.len()).map_err(allocation_error)?;
+    let owned_modules = module_world
+        .map(|module_world| {
+            module_world
+                .modules
+                .iter()
+                .map(|row| import_stable_module_with_allocation_budget(&row.identity, &mut child))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .transpose()?;
     record_callable_import_allocation_diagnostic_stage(0, &child, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
     for (body_index, record) in records.iter().enumerate() {
         let callable = import_stable_callable_with_allocation_budget(&record.callable, &mut child)?;
@@ -6179,6 +6206,7 @@ pub(super) fn import_callable_analysis_records(
             store,
             source_plan_fingerprints,
             trait_surfaces,
+            owned_modules.as_deref(),
             &mut child,
             limits.max_recursion_depth,
         )?;

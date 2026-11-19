@@ -53,6 +53,18 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
                 children.push(key.result);
                 Some(children)
             }
+            RuntimeOverlayTypeNode::SurfaceOf(inner) => Some(vec![*inner]),
+            RuntimeOverlayTypeNode::Surface(row) => {
+                let mut children = Vec::new();
+                for entry in row.entries.iter() {
+                    children.extend(entry.arms.iter().map(|arm| arm.signature));
+                }
+                for rest in row.rest_entries.iter() {
+                    children.extend(rest.arms.iter().map(|arm| arm.signature));
+                }
+                Some(children)
+            }
+            RuntimeOverlayTypeNode::SurfaceSelf(_) => Some(Vec::new()),
         },
         RuntimeTypeRef::Base { pool, node } => {
             let entry = &registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form;
@@ -152,7 +164,10 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
             RuntimeOverlayTypeNode::TypeLambda { .. }
             | RuntimeOverlayTypeNode::Special(_)
             | RuntimeOverlayTypeNode::SelfType(_)
-            | RuntimeOverlayTypeNode::CallKey(_) => Some(Vec::new()),
+            | RuntimeOverlayTypeNode::CallKey(_)
+            | RuntimeOverlayTypeNode::SurfaceOf(_)
+            | RuntimeOverlayTypeNode::Surface(_)
+            | RuntimeOverlayTypeNode::SurfaceSelf(_) => Some(Vec::new()),
         },
         RuntimeTypeRef::Base { pool, node } => match &registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form {
             TypeNode::Applied { .. } => static_arguments(context, registry, handle)?
@@ -221,6 +236,9 @@ pub fn remaining_parameter_count(context: &TypingContextData, registry: &Runtime
             | Some(RuntimeOverlayTypeNode::Special(_))
             | Some(RuntimeOverlayTypeNode::SelfType(_))
             | Some(RuntimeOverlayTypeNode::CallKey(_))
+            | Some(RuntimeOverlayTypeNode::SurfaceOf(_))
+            | Some(RuntimeOverlayTypeNode::Surface(_))
+            | Some(RuntimeOverlayTypeNode::SurfaceSelf(_))
             | None => 0,
         },
         RuntimeTypeRef::Base { pool, node } => match registry.get_pool(pool).and_then(|loaded| loaded.bundle.types.get(node.0 as usize)) {
@@ -332,6 +350,9 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
             Some(RuntimeOverlayTypeNode::Special(name)) => name.to_string(),
             Some(RuntimeOverlayTypeNode::SelfType(_)) => "Self".to_string(),
             Some(RuntimeOverlayTypeNode::CallKey(key)) => format!("CallKey<{}, ...>", display_inner(context, registry, heap, key.surface, depth + 1)),
+            Some(RuntimeOverlayTypeNode::SurfaceOf(inner)) => format!("{}::Surface", display_inner(context, registry, heap, *inner, depth + 1)),
+            Some(RuntimeOverlayTypeNode::Surface(_)) => "protocol { ... }".to_string(),
+            Some(RuntimeOverlayTypeNode::SurfaceSelf(idx)) => format!("Self#{idx}"),
             None => "<invalid-type>".to_string(),
         },
         RuntimeTypeRef::Base { pool, node } => match registry.get_pool(pool).and_then(|pool| pool.bundle.types.get(node.0 as usize)) {
@@ -390,6 +411,8 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                         .join(", ");
                     format!("{name}<{args}>")
                 }
+                TypeNode::Surface(_) | TypeNode::RecursiveSurface(_) => "protocol { ... }".to_string(),
+                TypeNode::SurfaceSelf(idx) => format!("Self#{idx}"),
                 TypeNode::Union(members) => members
                     .iter()
                     .map(|member| display_inner(context, registry, heap, RuntimeTypeRef::Base { pool, node: *member }, depth + 1))
@@ -714,9 +737,44 @@ pub fn nominal_origin_class(context: &TypingContextData, registry: &RuntimeTypin
     }
 }
 
+/// Resolves the nominal class object represented by a closed nominal, applied,
+/// or behavioral-surface (`T::Surface`) runtime type.
+pub fn surface_origin_class(context: &TypingContextData, registry: &RuntimeTypingRegistry, handle: RuntimeTypeRef) -> Option<ClassId> {
+    match handle {
+        RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)? {
+            RuntimeOverlayTypeNode::SurfaceOf(inner) => surface_origin_class(context, registry, *inner),
+            _ => nominal_origin_class(context, registry, handle),
+        },
+        RuntimeTypeRef::Base { pool, node } => {
+            // A closed `X::Surface` published in a pool stays a member
+            // projection; runtime instantiation only rewrites it to
+            // `SurfaceOf` when it rebuilds the node.
+            if let Some(entry) = registry.get_pool(pool).and_then(|loaded| loaded.bundle.types.get(node.0 as usize))
+                && let TypeNode::TypeMemberProjection(projection) = &entry.form
+                && projection.arguments.is_empty()
+                && matches!(&projection.selector, telos_type_meta::type_node::TypeMemberSelectorRef::Named(name) if &**name == "Surface")
+            {
+                return surface_origin_class(context, registry, RuntimeTypeRef::Base { pool, node: projection.subject });
+            }
+            nominal_origin_class(context, registry, handle)
+        }
+    }
+}
+
 pub fn subtype(context: &TypingContextData, registry: &RuntimeTypingRegistry, heap: &Heap, left: RuntimeTypeRef, right: RuntimeTypeRef) -> bool {
     if equivalent(context, registry, left, right) {
         return true;
+    }
+    if let RuntimeTypeRef::Overlay(right_id) = right
+        && let Some(RuntimeOverlayTypeNode::SurfaceOf(right_inner)) = context.overlay.type_node(right_id)
+    {
+        let right_inner = *right_inner;
+        if let RuntimeTypeRef::Overlay(left_id) = left
+            && let Some(RuntimeOverlayTypeNode::SurfaceOf(left_inner)) = context.overlay.type_node(left_id)
+        {
+            return subtype(context, registry, heap, *left_inner, right_inner);
+        }
+        return subtype(context, registry, heap, left, right_inner);
     }
     if let (Some(left_class), Some(right_class)) = (nominal_class(context, registry, left), nominal_class(context, registry, right)) {
         let mut current = heap.class(left_class).superclass;

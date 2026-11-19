@@ -35,6 +35,9 @@ pub const EXECUTABLE_SCHEMA_V9: u32 = 9;
 /// Executable image schema 10. Prototype send-site rows carry explicit proven
 /// or checked boundary kinds instead of checked caller contracts only.
 pub const EXECUTABLE_SCHEMA_V10: u32 = 10;
+/// Executable image schema 11. Semantic pools carry portable proxy-creation
+/// specs and prototypes persist instruction-indexed proxy-creation sites.
+pub const EXECUTABLE_SCHEMA_V11: u32 = 11;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

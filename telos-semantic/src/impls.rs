@@ -1780,6 +1780,8 @@ pub fn check_witness_compatibility_with_visibility(
         Ok(result) => result,
         Err(result) => return result,
     };
+    let required_return = reduce_mapped_rekey_result(store, &required.signature.generics, required_return);
+    let candidate_return = reduce_mapped_rekey_result(store, &required.signature.generics, candidate_return);
     if let Err(result) = witness_relation_result(check_subtype_bounded(store, hierarchy, candidate_return, required_return, &mut budget, &cancel)) {
         return result;
     }
@@ -1787,6 +1789,88 @@ pub fn check_witness_compatibility_with_visibility(
         requirement: required.requirement.clone(),
         candidate: candidate.callable.clone(),
     })
+}
+
+/// Reduces the mapped-surface Rekey result law used by `TransformSend`.
+///
+/// For a handler arm `Arm` whose declared bound places it on the call-site
+/// family of `S` (`Arm |= CallSite<S>`, `ArmOf<S>` or `Intercepted<S>`), the
+/// corresponding arm on the result-mapped surface `S::Surface::MapResults<F>`
+/// has result `F<Arm::Result>` by construction (the uniform result map of
+/// `MapResults`). This rewrites
+/// `<Rekey<Arm, X::MapResults<F>> as CallSite<_>>::Result`, with `X` equal to
+/// `S` or `S::Surface`, to `F<<Arm as CallSite<S>>::Result>`. Any other type is
+/// returned unchanged, so the relation still decides every other witness.
+///
+/// This is a bridge for the current Universe `TransformSend` declaration,
+/// which still names `Rekey`; the ratified transformer design removes Rekey
+/// (XFORM-NO-REKEY) and states the mapped result directly.
+fn reduce_mapped_rekey_result(store: &mut TypeStore, generics: &Option<GenericSignature>, ty: TypeId) -> TypeId {
+    use crate::core_surface::identity::DispatchUniverseIds;
+    use crate::types::store::StaticArgument;
+    use crate::types::type_member::{ProjectionSubject, TypeMemberArgument, TypeMemberSelector};
+    let TypeData::AssociatedProjection(projection) = store.get(ty).clone() else {
+        return ty;
+    };
+    let ids = DispatchUniverseIds::new();
+    if projection.trait_ref.declaration != ids.call_site {
+        return ty;
+    }
+    let Some((rekey, rekey_arguments)) = store.applied_nominal_static_parts(projection.subject) else {
+        return ty;
+    };
+    let [StaticArgument::Term(arm), StaticArgument::Term(target)] = rekey_arguments.as_slice() else {
+        return ty;
+    };
+    if !ids.is_rekey(&rekey) {
+        return ty;
+    }
+    let (arm, target) = (*arm, *target);
+    let TypeData::TypeMemberProjection(mapped) = store.get(target).clone() else {
+        return ty;
+    };
+    let (ProjectionSubject::Type(mapped_subject), TypeMemberSelector::Named(selector), [TypeMemberArgument::Type(result_map)]) =
+        (&mapped.subject, &mapped.selector, mapped.arguments.as_ref())
+    else {
+        return ty;
+    };
+    if selector.as_ref() != "MapResults" {
+        return ty;
+    }
+    let (mapped_subject, result_map) = (*mapped_subject, *result_map);
+    let Some(generics) = generics else {
+        return ty;
+    };
+    let source_surface = generics.constraints.iter().find_map(|constraint| match constraint {
+        GenericConstraint::Conforms {
+            subject: TypeTerm::Canonical(subject),
+            trait_ref,
+        } if *subject == arm
+            && (trait_ref.declaration == ids.call_site || trait_ref.declaration == ids.arm_of || trait_ref.declaration == ids.intercepted)
+            && trait_ref.arguments.len() == 1 =>
+        {
+            Some(trait_ref.arguments[0])
+        }
+        _ => None,
+    });
+    let Some(source_surface) = source_surface else {
+        return ty;
+    };
+    let names_source_surface = mapped_subject == source_surface
+        || collapse_idempotent_behavioral_surface(store, mapped_subject) == source_surface
+        || matches!(
+            store.get(mapped_subject),
+            TypeData::TypeMemberProjection(surface)
+                if matches!(&surface.selector, TypeMemberSelector::Named(name) if name.as_ref() == "Surface")
+                    && surface.arguments.is_empty()
+                    && matches!(surface.subject, ProjectionSubject::Type(inner) if inner == source_surface)
+        );
+    if !names_source_surface {
+        return ty;
+    }
+    let source_trait = TraitRef::new(projection.trait_ref.declaration.clone(), vec![source_surface].into_boxed_slice());
+    let arm_result = store.associated_projection(arm, source_trait, projection.requirement.clone());
+    store.apply_type_form(result_map, &[arm_result]).unwrap_or(ty)
 }
 
 fn normalize_witness_type(
@@ -3489,7 +3573,10 @@ impl ConformanceIndex {
                         .trait_ref
                         .arguments
                         .iter()
-                        .map(|&argument| substitution.apply(store, argument))
+                        .map(|&argument| {
+                            let applied = substitution.apply(store, argument);
+                            collapse_idempotent_behavioral_surface(store, applied)
+                        })
                         .collect::<Vec<_>>()
                         .into_boxed_slice(),
                 );
@@ -3959,9 +4046,109 @@ fn match_conformance_head_with_mode(
                     _ => false,
                 }
         }
-        (TypeData::TypeMemberProjection(left), TypeData::TypeMemberProjection(right)) => left == right,
+        (TypeData::TypeMemberProjection(left_proj), TypeData::TypeMemberProjection(right_proj)) => {
+            if left_proj.selector == right_proj.selector && left_proj.arguments.len() == right_proj.arguments.len() {
+                let mut saved = bindings.clone();
+                let subject_ok = match (&left_proj.subject, &right_proj.subject) {
+                    (crate::types::type_member::ProjectionSubject::Type(ls), crate::types::type_member::ProjectionSubject::Type(rs)) => {
+                        match_conformance_head_with_mode(store, *ls, *rs, mode, &mut saved)
+                    }
+                    (ls, rs) => ls == rs,
+                };
+                if subject_ok
+                    && left_proj
+                        .arguments
+                        .iter()
+                        .zip(right_proj.arguments.iter())
+                        .all(|(la, ra)| match (la, ra) {
+                            (crate::types::type_member::TypeMemberArgument::Type(lt), crate::types::type_member::TypeMemberArgument::Type(rt)) => {
+                                match_conformance_head_with_mode(store, *lt, *rt, mode, &mut saved)
+                            }
+                            (la, ra) => la == ra,
+                        })
+                {
+                    *bindings = saved;
+                    return true;
+                }
+            }
+            if let Some(left_sub) = behavioral_surface_subject(&left_proj)
+                && crate::types::projection::is_protocol_form(store, right)
+            {
+                return match_conformance_head_with_mode(store, left_sub, right, mode, bindings);
+            }
+            if let Some(right_sub) = behavioral_surface_subject(&right_proj)
+                && crate::types::projection::is_protocol_form(store, left)
+            {
+                return match_conformance_head_with_mode(store, left, right_sub, mode, bindings);
+            }
+            false
+        }
+        (TypeData::TypeMemberProjection(left_proj), _)
+            if behavioral_surface_subject(&left_proj).is_some() && crate::types::projection::is_protocol_form(store, right) =>
+        {
+            let left_sub = behavioral_surface_subject(&left_proj).unwrap();
+            match_conformance_head_with_mode(store, left_sub, right, mode, bindings)
+        }
+        (_, TypeData::TypeMemberProjection(right_proj))
+            if behavioral_surface_subject(&right_proj).is_some() && crate::types::projection::is_protocol_form(store, left) =>
+        {
+            let right_sub = behavioral_surface_subject(&right_proj).unwrap();
+            match_conformance_head_with_mode(store, left, right_sub, mode, bindings)
+        }
         (TypeData::AssociatedProjection(left), TypeData::AssociatedProjection(right)) => left == right,
         _ => false,
+    }
+}
+
+pub(crate) fn behavioral_surface_subject(proj: &crate::types::type_member::TypeLevelProjection) -> Option<TypeId> {
+    if !proj.arguments.is_empty() {
+        return None;
+    }
+    if !matches!(proj.selector, crate::types::type_member::TypeMemberSelector::Named(ref name) if &**name == "Surface") {
+        return None;
+    }
+    match proj.subject {
+        crate::types::type_member::ProjectionSubject::Type(subject) => Some(subject),
+        crate::types::type_member::ProjectionSubject::RecordRow(_) => None,
+    }
+}
+
+pub(crate) fn collapse_idempotent_behavioral_surface(store: &mut TypeStore, ty: TypeId) -> TypeId {
+    let kind = store.kind_of(ty);
+    match store.get(ty).clone() {
+        TypeData::TypeMemberProjection(proj) => {
+            let subject = match proj.subject {
+                crate::types::type_member::ProjectionSubject::Type(sub) => {
+                    crate::types::type_member::ProjectionSubject::Type(collapse_idempotent_behavioral_surface(store, sub))
+                }
+                crate::types::type_member::ProjectionSubject::RecordRow(r) => crate::types::type_member::ProjectionSubject::RecordRow(r),
+            };
+            let arguments = proj
+                .arguments
+                .iter()
+                .map(|arg| match arg {
+                    crate::types::type_member::TypeMemberArgument::Type(arg_ty) => {
+                        crate::types::type_member::TypeMemberArgument::Type(collapse_idempotent_behavioral_surface(store, *arg_ty))
+                    }
+                    other => other.clone(),
+                })
+                .collect::<Vec<_>>()
+                .into_boxed_slice();
+            let rewritten_proj = crate::types::type_member::TypeLevelProjection {
+                subject,
+                selector: proj.selector,
+                arguments,
+                source_declaration: proj.source_declaration,
+                viewer: proj.viewer,
+            };
+            if let Some(sub) = behavioral_surface_subject(&rewritten_proj)
+                && crate::types::projection::is_protocol_form(store, sub)
+            {
+                return sub;
+            }
+            store.type_member_projection(rewritten_proj, kind)
+        }
+        _ => ty,
     }
 }
 

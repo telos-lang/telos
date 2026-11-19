@@ -175,11 +175,77 @@ impl<'a> SemanticMetadataImporter<'a> {
                     crate::types::id::KindId::TYPE,
                 )
             }
+            TypeNode::Surface(row) => {
+                let row_data = self.resolve_surface_row(row)?;
+                self.types.surface(row_data)
+            }
+            TypeNode::RecursiveSurface(row) => {
+                let row_data = self.resolve_surface_row(row)?;
+                let row_id = self.types.intern_surface_row(row_data);
+                self.types.recursive_surface(row_id)
+            }
+            TypeNode::SurfaceSelf(depth) => self.types.surface_self(*depth),
             _ => self.types.unit(),
         };
 
         self.type_map.insert(node_id, ty);
         Ok(ty)
+    }
+
+    fn resolve_surface_row(
+        &mut self,
+        row: &telos_type_meta::type_node::SurfaceRowRef,
+    ) -> Result<crate::types::row::SurfaceRowData, MetadataExportError> {
+        let mut entries = Vec::with_capacity(row.entries.len());
+        for entry in row.entries.iter() {
+            let selector = telos_common::selector::Selector::try_decode_exact(&entry.selector)
+                .map_err(|e| MetadataExportError::StaticValue(format!("invalid surface selector: {e}")))?;
+            let mut arms = Vec::with_capacity(entry.arms.len());
+            for arm in entry.arms.iter() {
+                arms.push(crate::types::row::SurfaceRouteArm {
+                    signature: self.resolve_type(arm.signature)?,
+                    is_final: arm.is_final,
+                    routable: arm.routable,
+                });
+            }
+            entries.push(crate::types::row::SurfaceRowEntry {
+                selector,
+                optional: entry.optional,
+                arms: arms.into_boxed_slice(),
+            });
+        }
+        let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
+        for rest in row.rest_entries.iter() {
+            let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(&rest.pattern)
+                .map_err(|e| MetadataExportError::StaticValue(format!("invalid surface rest pattern: {e}")))?;
+            let mut arms = Vec::with_capacity(rest.arms.len());
+            for arm in rest.arms.iter() {
+                arms.push(crate::types::row::SurfaceRouteArm {
+                    signature: self.resolve_type(arm.signature)?,
+                    is_final: arm.is_final,
+                    routable: arm.routable,
+                });
+            }
+            rest_entries.push(crate::types::row::SurfaceRestEntry {
+                pattern,
+                optional: rest.optional,
+                arms: arms.into_boxed_slice(),
+            });
+        }
+        let tail = match &row.tail {
+            telos_type_meta::type_node::SurfaceRowTailRef::Closed => crate::types::row::SurfaceRowTail::Closed,
+            telos_type_meta::type_node::SurfaceRowTailRef::Open => crate::types::row::SurfaceRowTail::Open,
+            telos_type_meta::type_node::SurfaceRowTailRef::Projection(proj) => {
+                crate::types::row::SurfaceRowTail::Projection(self.resolve_type(*proj)?)
+            }
+            telos_type_meta::type_node::SurfaceRowTailRef::Parameter(_) => {
+                return Err(MetadataExportError::StaticValue(
+                    "parameterized surface row tail is not supported in static-value import".into(),
+                ));
+            }
+        };
+        crate::types::row::SurfaceRowData::new(entries, rest_entries, tail)
+            .map_err(|e| MetadataExportError::StaticValue(format!("invalid imported surface row: {e}")))
     }
 
     /// Reconstructs one static value, and the values and types it mentions, on demand. Types and

@@ -1025,6 +1025,14 @@ impl InferenceSession {
         self.record_term_proof_state(term, InferenceProofState::Assumed);
     }
 
+    /// Records that `term` was selected by a derivation from other inference
+    /// premises (for example the unique conformance contribution matching an
+    /// already-proven subject). The selection is exactly as strong as `proof`,
+    /// the proof state of the premises it was derived from.
+    pub fn record_derived_selection(&mut self, term: &InferenceTerm, proof: InferenceProofState) {
+        self.record_term_proof_state(term, proof);
+    }
+
     /// Returns proof state for all inference variables occurring in a term.
     pub fn proof_state_for_term(&self, term: &InferenceTerm) -> InferenceProofState {
         let mut variables = self.term_variables(term).into_iter();

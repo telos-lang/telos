@@ -856,6 +856,51 @@ impl VM {
         result
     }
 
+    /// Entry half of a checked (Dynamic) send: each fixed argument must be a
+    /// member of the selected arm's declared parameter type before the arm runs
+    /// (`TypeError(site: Argument(selector))`), mirroring the result boundary.
+    ///
+    /// The window is `receiver_idx + 1 ..= receiver_idx + arity` on the VM stack.
+    /// A parameter whose template cannot be grounded in `type_environment`
+    /// (an unbound generic parameter) or whose membership has no runtime
+    /// evidence is left to the arm, as before; only a decided miss raises.
+    fn check_checked_entry_arguments(
+        &mut self,
+        method: ObjRef,
+        selector: Symbol,
+        receiver_idx: usize,
+        arity: usize,
+        type_environment: crate::typing::RuntimeTypeEnvironmentId,
+    ) -> PhResult<()> {
+        let templates = crate::primitive::route_reflection::arm_templates(self, method);
+        if templates.is_empty() {
+            return Ok(());
+        }
+        let environment = self.runtime_type_environments.get(type_environment).cloned().unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
+        let viewer = self.current_viewer_module().map(|module_obj| self.heap.module(module_obj).id.clone());
+        for (slot, template) in templates {
+            if slot >= arity {
+                break;
+            }
+            let Some(expected) = crate::typing::environment::instantiate_ground_type_recipe(
+                crate::typing::environment::RuntimeTypeRecipe::Template(template),
+                &environment,
+                &mut self.runtime_typing_context,
+                &self.typing_registry,
+            ) else {
+                continue;
+            };
+            let actual = self.stack[receiver_idx + 1 + slot];
+            if let crate::typing::membership::ReflectedMembership::NotMember =
+                crate::typing::membership::reflected_value_membership_with_viewer(self, actual, expected, viewer.as_ref())
+            {
+                let slot = u16::try_from(slot).map_err(|_| RuntimeError::Internal("checked entry slot exceeds u16".into()))?;
+                return Err(self.route_type_error(selector, slot, false, actual, expected)?.into());
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn check_checked_return_boundary(&mut self, boundary: crate::frame::CheckedReturnBoundary, value: Value) -> PhResult<Value> {
         self.check_result_boundary(boundary.selector, value, boundary.expected, boundary.viewer_module, "checked return boundary")
     }
@@ -961,6 +1006,9 @@ impl VM {
         self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
         let receiver_idx = self.stack.len() - arity - 1;
         let receiver = self.stack[receiver_idx];
+        if matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. })) {
+            self.check_checked_entry_arguments(method, selector, receiver_idx, arity, type_environment)?;
+        }
         match self.heap.method(method).kind {
             MethodKind::Closure(closure_id) => {
                 let context = callee.to_context(&self.heap);
@@ -1690,8 +1738,9 @@ impl VM {
         self.stack[receiver_idx] = receiver;
         let total = view.physical_arity();
         let before = self.frames.len();
-        let outcome =
-            if self.heap.method(method).signature.rest.is_some() && !matches!(self.heap.method(method).kind, MethodKind::Primitive(PrimitiveFn::Shape(_))) {
+        let outcome = if self.heap.method(method).signature.rest.is_some()
+            && !matches!(self.heap.method(method).kind, MethodKind::Primitive(PrimitiveFn::Shape(_)) | MethodKind::ProxyStub)
+        {
                 self.call_rest_method_as_with_environments(
                     &receiver,
                     method,

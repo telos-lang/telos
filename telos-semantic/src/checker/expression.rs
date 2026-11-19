@@ -5922,16 +5922,19 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
             let premise = CallPremise::established(TypeKnowledge::established(data_info.root_form, EvidenceOrigin::DeclarationSemantics));
             let mut target = callable_target_for_data_info(&data_info);
             target.access_denied = !ctx.data_constructor_is_accessible(&data_info);
-            // A typed open Pack remainder is a supertype of the inferred exact
-            // lanes. Solve the variadic constructor from its arguments first;
-            // the ordinary type relation checks the completed result against
-            // the contextual contract below.
+            // The variadic constructor's lanes are fully determined by its
+            // arguments, so solve it from them first; the ordinary type
+            // relation then checks the completed result against the
+            // contextual Pack contract below. This covers a typed open
+            // remainder (a supertype of the inferred exact lanes) and a closed
+            // `Pack<Int>`: the solver-local relation cannot equate the
+            // constructor's `Pack<***Es>` application with a canonical Pack
+            // type, so seeding the expected type would report a spurious
+            // conflict. A contextual block argument still needs the expected
+            // seed for its parameter types.
             let open_pack_context = decl == ctx.core_ids.pack
-                && expected.ty().is_some_and(|ty| {
-                    matches!(ctx.store.get(ty), TypeData::Pack(pack)
-                    if pack.positional_remainder != crate::types::store::AnonymousTupleRemainder::None
-                        || pack.labeled_remainder != crate::types::store::AnonymousTupleRemainder::None)
-                });
+                && !super::call::arguments_contain_contextual_block(&arguments)
+                && expected.ty().is_some_and(|ty| matches!(ctx.store.get(ty), TypeData::Pack(_)));
             let constructor_expected = if open_pack_context { &ExpectedType::None } else { expected };
             let result = apply_resolved_callable(ctx, &target, &premise, &arguments, constructor_expected, call.range);
             let result_type = result

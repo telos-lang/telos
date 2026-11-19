@@ -1417,6 +1417,37 @@ pub fn validate_metadata_bundle_with_budget(
                 actual_kinds_scratch.extend(application.arguments.iter().map(|argument| bundle.types[argument.0 as usize].kind));
                 validate_static_type_application(bundle, &application.definition, &actual_kinds_scratch, entry.kind)?;
             }
+            TypeNode::Surface(row) | TypeNode::RecursiveSurface(row) => {
+                for surface_entry in row.entries.iter() {
+                    for arm in surface_entry.arms.iter() {
+                        if arm.signature.0 as usize >= i {
+                            return Err(MetadataValidationError::TopologicalOrderViolation {
+                                index: i as u32,
+                                target: arm.signature.0,
+                            });
+                        }
+                    }
+                }
+                for rest_entry in row.rest_entries.iter() {
+                    for arm in rest_entry.arms.iter() {
+                        if arm.signature.0 as usize >= i {
+                            return Err(MetadataValidationError::TopologicalOrderViolation {
+                                index: i as u32,
+                                target: arm.signature.0,
+                            });
+                        }
+                    }
+                }
+                if let crate::type_node::SurfaceRowTailRef::Projection(proj) = row.tail
+                    && proj.0 as usize >= i
+                {
+                    return Err(MetadataValidationError::TopologicalOrderViolation {
+                        index: i as u32,
+                        target: proj.0,
+                    });
+                }
+            }
+            TypeNode::SurfaceSelf(_) => {}
             TypeNode::Union(members) => {
                 for &m in members.iter() {
                     if m.0 as usize >= i {

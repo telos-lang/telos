@@ -816,6 +816,9 @@ fn node_shape(node: &TypeNode) -> &'static str {
         TypeNode::PackFromPacks { .. } => "PackFromPacks",
         TypeNode::Exact(_) => "Exact",
         TypeNode::StaticApplication(_) => "StaticApplication",
+        TypeNode::Surface(_) => "Surface",
+        TypeNode::RecursiveSurface(_) => "RecursiveSurface",
+        TypeNode::SurfaceSelf(_) => "SurfaceSelf",
         // Handled by the planner before this point.
         TypeNode::Never
         | TypeNode::Unit

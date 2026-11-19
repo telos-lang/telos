@@ -25,11 +25,11 @@
 //!
 //! Method and route arm contracts now use the source-owned descriptor reifier;
 //! `DynamicRoute.descriptor` synthesizes exact route descriptors when a
-//! producer did not cache one. Remaining unavailable operations are kept
+//! producer did not cache one. `TypeDescriptor.surface(viewedFrom:)` and
+//! `TypeDescriptor.isSubtype(of:viewedFrom:)` project viewer-scoped surfaces and
+//! structural/nominal subtype checks. Remaining unavailable operations are kept
 //! explicit rather than approximated:
 //!
-//! * `TypeDescriptor.surface(viewedFrom:)` and viewer-relative subtype checks
-//!   still need an authority-filtered semantic surface query.
 //! * `TypeDescriptor.of(_)` reifies retained metadata/runtime-overlay forms
 //!   exactly and rejects runtime-only forms that have no source descriptor.
 //! * generic resolution reports undecidable trait bounds, higher-kinded
@@ -49,7 +49,7 @@ use crate::heap::{ClassId, DynamicRouteSnapshot, ObjRef, Object, RouteReflection
 use crate::method::RuntimeAccessOrigin;
 use crate::value::Value;
 use crate::vm::VM;
-use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorSlot};
+use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
 use telos_modules::identity::ModuleId;
 use telos_semantic::identity::DeclarationId;
 use telos_semantic::route_kernel::{Admission, LeastArm, select_least_arm};
@@ -128,10 +128,6 @@ fn data_component(vm: &VM, value: Value, owner: &DeclarationId, name: &str) -> O
     }
     let ordinal = declaration.components.iter().find(|candidate| candidate.local_name.as_ref() == name)?.id.index;
     vm.get_data_component(value, ordinal as u32).ok()
-}
-
-fn not_implemented(signature: &str, needs: &str) -> crate::error::PhError {
-    RuntimeError::Message(format!("{signature} is not implemented yet: it needs {needs}")).into()
 }
 
 // ---------------------------------------------------------------------------
@@ -1000,16 +996,600 @@ pub fn surface_descriptor_resolve(vm: &mut VM, receiver: &Value, args: &[Value])
 // TypeDescriptor.surface, of, reflect, isSubtype
 // ---------------------------------------------------------------------------
 
+fn viewer_origin_from_arg(vm: &VM, arg: Value) -> PhResult<RuntimeAccessOrigin> {
+    let Some(id) = arg.as_obj() else {
+        return Err(RuntimeError::Type {
+            expected: "Module",
+            found: arg.type_name(),
+        }
+        .into());
+    };
+    if !matches!(vm.heap.try_get(id), Some(Object::Module(_))) {
+        return Err(RuntimeError::Type {
+            expected: "Module",
+            found: arg.type_name(),
+        }
+        .into());
+    }
+    Ok(vm.access_origin_for_module(id))
+}
+
+fn is_routable_selector(vm: &VM, owner: ClassId, selector_text: &str) -> bool {
+    let is_root_owner = owner == vm.universe.classes.any_class
+        || owner == vm.universe.classes.object_class
+        || owner == vm.universe.classes.value_class;
+    let is_reserved = crate::modules::semantic_lowering::RESERVED_ROOT_SELECTORS.contains(&selector_text);
+    !(is_root_owner || is_reserved)
+}
+
+fn construct_surface_descriptor(
+    vm: &mut VM,
+    entries: Vec<Value>,
+    rest_entries: Vec<Value>,
+    closed: bool,
+) -> PhResult<Value> {
+    let rooted = vm.stack.len();
+    vm.stack.extend(entries.iter().copied());
+    vm.stack.extend(rest_entries.iter().copied());
+    let result = (|| -> PhResult<Value> {
+        let entries = positional_pack(vm, entries)?;
+        vm.stack.push(entries);
+        let rest_entries = positional_pack(vm, rest_entries)?;
+        vm.stack.push(rest_entries);
+        let tail_owner = universe_declaration(&["reflect", "type_descriptor"], "RowTail");
+        let tail = construct_variant(vm, &tail_owner, if closed { "Closed" } else { "Open" }, Vec::new())?;
+        vm.stack.push(tail);
+        vm.construct_registered_data_named(
+            &routes_declaration("SurfaceDescriptor"),
+            [("entries", entries), ("restEntries", rest_entries), ("tail", tail)],
+        )
+        .map_err(Into::into)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+/// Empty closed `SurfaceDescriptor` (used for `Never` / `TypeDescriptor.Bottom`).
+pub(crate) fn surface_descriptor_empty(vm: &mut VM) -> PhResult<Value> {
+    construct_surface_descriptor(vm, Vec::new(), Vec::new(), true)
+}
+
+fn dispatch_route_for_pattern(vm: &mut VM, pattern: &SelectorPattern) -> PhResult<Value> {
+    let SelectorBase::Named(name) = &pattern.base else {
+        return Err(RuntimeError::Internal("rest surface pattern has no named base".into()).into());
+    };
+    let route_owner = routes_declaration("DispatchRoute");
+    let shape_owner = routes_declaration("ParameterShape");
+    let lane_owner = routes_declaration("LaneTail");
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        let positional_count = pattern
+            .prefix
+            .iter()
+            .chain(pattern.suffix.iter())
+            .filter(|slot| matches!(slot, SelectorSlot::Positional))
+            .count();
+        let label_values = pattern
+            .prefix
+            .iter()
+            .chain(pattern.suffix.iter())
+            .filter_map(|slot| match slot {
+                SelectorSlot::Label(label) => Some(Value::symbol(vm.get_or_intern(label))),
+                SelectorSlot::Positional => None,
+            })
+            .collect::<Vec<_>>();
+        let has_prefix_label = pattern.prefix.iter().any(|slot| matches!(slot, SelectorSlot::Label(_)));
+        let has_suffix_positional = pattern.suffix.iter().any(|slot| matches!(slot, SelectorSlot::Positional));
+        let is_any_named = matches!(pattern.kind, SelectorKindPattern::AnyNamed);
+        let positional_open = pattern.has_gap && !has_prefix_label;
+        let labeled_open = pattern.has_gap && (is_any_named || (has_prefix_label && !has_suffix_positional));
+
+        let positional_tail = construct_variant(vm, &lane_owner, if positional_open { "Open" } else { "Closed" }, Vec::new())?;
+        vm.stack.push(positional_tail);
+        let labeled_tail = construct_variant(vm, &lane_owner, if labeled_open { "Open" } else { "Closed" }, Vec::new())?;
+        vm.stack.push(labeled_tail);
+        let labels = positional_pack(vm, label_values)?;
+        vm.stack.push(labels);
+        let shape = vm.construct_registered_data_named(
+            &shape_owner,
+            [
+                ("positionalCount", Value::int(positional_count as i64)),
+                ("positionalTail", positional_tail),
+                ("labels", labels),
+                ("labeledTail", labeled_tail),
+            ],
+        )?;
+        vm.stack.push(shape);
+        let base = Value::symbol(vm.get_or_intern(name));
+        vm.stack.push(base);
+        Ok(construct_variant(vm, &route_owner, "RestMethod", vec![base, shape])?)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+/// Converts a runtime structural surface row into a `SurfaceDescriptor` value.
+pub(crate) fn surface_descriptor_for_runtime_surface(
+    vm: &mut VM,
+    row: &crate::typing::overlay::RuntimeSurfaceRow,
+) -> PhResult<Value> {
+    let presence_owner = universe_declaration(&["reflect", "structural"], "Presence");
+    let route_owner = routes_declaration("RouteDescriptor");
+    let entry_owner = routes_declaration("SurfaceEntry");
+    let rest_owner = routes_declaration("RestSurfaceEntry");
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        let mut keyed_entries: Vec<(Selector, Value)> = Vec::with_capacity(row.entries.len());
+        for entry in row.entries.iter() {
+            let selector = Selector::try_decode_exact(&entry.selector)
+                .map_err(|_| RuntimeError::Internal(format!("surface entry selector `{}` is not canonical", entry.selector)))?;
+            let selector_val = selector_value(vm, &selector)?;
+            vm.stack.push(selector_val);
+            let presence = construct_variant(
+                vm,
+                &presence_owner,
+                if entry.optional { "Optional" } else { "Required" },
+                Vec::new(),
+            )?;
+            vm.stack.push(presence);
+            let mut routes = Vec::with_capacity(entry.arms.len());
+            for arm in entry.arms.iter() {
+                let signature = crate::typing::descriptor_materialize::reify_runtime_type_callable_signature(vm, arm.signature)
+                    .map_err(|error| RuntimeError::Message(format!("surface entry signature cannot be reified: {error:?}")))?;
+                vm.stack.push(signature);
+                let origin = vm.none_value();
+                let route_desc = vm.construct_registered_data_named(&route_owner, [("signature", signature), ("origin", origin)])?;
+                vm.stack.push(route_desc);
+                routes.push(route_desc);
+            }
+            let routes_pack = positional_pack(vm, routes)?;
+            vm.stack.push(routes_pack);
+            let routable = entry.arms.first().is_none_or(|arm| arm.routable);
+            let is_final = !entry.arms.is_empty() && entry.arms.iter().all(|arm| arm.is_final);
+            let entry_val = vm.construct_registered_data_named(
+                &entry_owner,
+                [
+                    ("selector", selector_val),
+                    ("presence", presence),
+                    ("routes", routes_pack),
+                    ("routable", Value::bool(routable)),
+                    ("isFinal", Value::bool(is_final)),
+                ],
+            )?;
+            vm.stack.push(entry_val);
+            keyed_entries.push((selector, entry_val));
+        }
+        keyed_entries.sort_by(|left, right| left.0.cmp(&right.0));
+        let exact_vals = keyed_entries.into_iter().map(|(_, value)| value).collect::<Vec<_>>();
+
+        let mut rest_vals = Vec::with_capacity(row.rest_entries.len());
+        for rest in row.rest_entries.iter() {
+            let pattern = SelectorPattern::try_decode_pattern(&rest.pattern)
+                .map_err(|_| RuntimeError::Internal(format!("surface rest pattern `{}` is not canonical", rest.pattern)))?;
+            let route = dispatch_route_for_pattern(vm, &pattern)?;
+            vm.stack.push(route);
+            let presence = construct_variant(
+                vm,
+                &presence_owner,
+                if rest.optional { "Optional" } else { "Required" },
+                Vec::new(),
+            )?;
+            vm.stack.push(presence);
+            let arm = rest
+                .arms
+                .first()
+                .ok_or_else(|| RuntimeError::Internal("surface rest entry has no route arm".into()))?;
+            let signature = crate::typing::descriptor_materialize::reify_runtime_type_callable_signature(vm, arm.signature)
+                .map_err(|error| RuntimeError::Message(format!("surface rest entry signature cannot be reified: {error:?}")))?;
+            vm.stack.push(signature);
+            let origin = vm.none_value();
+            let declaration = vm.construct_registered_data_named(&route_owner, [("signature", signature), ("origin", origin)])?;
+            vm.stack.push(declaration);
+            let rest_val = vm.construct_registered_data_named(
+                &rest_owner,
+                [
+                    ("route", route),
+                    ("presence", presence),
+                    ("declaration", declaration),
+                    ("routable", Value::bool(arm.routable)),
+                    ("isFinal", Value::bool(arm.is_final)),
+                ],
+            )?;
+            vm.stack.push(rest_val);
+            rest_vals.push(rest_val);
+        }
+
+        construct_surface_descriptor(vm, exact_vals, rest_vals, row.closed)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+/// Converts a metadata structural surface row into a `SurfaceDescriptor` value.
+pub(crate) fn surface_descriptor_for_meta_surface(
+    vm: &mut VM,
+    pool: crate::typing::handle::MetadataPoolId,
+    row: &telos_type_meta::type_node::SurfaceRowRef,
+) -> PhResult<Value> {
+    use crate::typing::handle::RuntimeTypeRef;
+    use crate::typing::overlay::{RuntimeSurfaceEntry, RuntimeSurfaceRestEntry, RuntimeSurfaceRouteArm, RuntimeSurfaceRow};
+    use telos_type_meta::type_node::SurfaceRowTailRef;
+
+    let closed = match &row.tail {
+        SurfaceRowTailRef::Closed => true,
+        SurfaceRowTailRef::Open => false,
+        SurfaceRowTailRef::Parameter(_) | SurfaceRowTailRef::Projection(_) => {
+            return Err(RuntimeError::Message(
+                "surface row with symbolic tail has no closed/open SurfaceDescriptor".into(),
+            )
+            .into());
+        }
+    };
+    let entries = row
+        .entries
+        .iter()
+        .map(|entry| RuntimeSurfaceEntry {
+            selector: entry.selector.clone(),
+            optional: entry.optional,
+            arms: entry
+                .arms
+                .iter()
+                .map(|arm| RuntimeSurfaceRouteArm {
+                    signature: RuntimeTypeRef::Base { pool, node: arm.signature },
+                    is_final: arm.is_final,
+                    routable: arm.routable,
+                })
+                .collect(),
+        })
+        .collect();
+    let rest_entries = row
+        .rest_entries
+        .iter()
+        .map(|rest| RuntimeSurfaceRestEntry {
+            pattern: rest.pattern.clone(),
+            optional: rest.optional,
+            arms: rest
+                .arms
+                .iter()
+                .map(|arm| RuntimeSurfaceRouteArm {
+                    signature: RuntimeTypeRef::Base { pool, node: arm.signature },
+                    is_final: arm.is_final,
+                    routable: arm.routable,
+                })
+                .collect(),
+        })
+        .collect();
+    surface_descriptor_for_runtime_surface(
+        vm,
+        &RuntimeSurfaceRow {
+            is_recursive: false,
+            entries,
+            rest_entries,
+            closed,
+        },
+    )
+}
+
+/// Builds a viewer-scoped `SurfaceDescriptor` from `class`'s effective methods.
+pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: RuntimeAccessOrigin) -> PhResult<Value> {
+    let mut exact_collected: Vec<(ClassId, String, Vec<ObjRef>)> = Vec::new();
+    let mut rest_collected: Vec<(ClassId, ObjRef)> = Vec::new();
+    {
+        let capture = vm.capture_dispatch_world();
+        let mut exact_seen = HashSet::<String>::new();
+        let mut rest_seen = HashSet::<String>::new();
+        let mut current = Some(class);
+
+        while let Some(owner) = current {
+            let superclass = vm.heap.class(owner).superclass;
+
+            let mut exact = capture
+                .world()
+                .local_methods(owner)
+                .map(|(selector, binding)| (vm.resolve_symbol(selector).to_owned(), binding))
+                .collect::<Vec<_>>();
+            exact.sort_by(|left, right| left.0.cmp(&right.0));
+            for (selector_text, binding) in exact {
+                if !exact_seen.insert(selector_text.clone()) {
+                    continue;
+                }
+                let arms = match binding {
+                    crate::vm::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms
+                        .iter()
+                        .copied()
+                        .collect::<Option<Vec<_>>>()
+                        .ok_or_else(|| RuntimeError::Internal(format!("typed route `{selector_text}` has an uninstalled arm")))?,
+                    crate::vm::dispatch_world::WorldMethodBinding::Direct(method) => vec![method],
+                };
+                let mut visible_arms = Vec::new();
+                for method in arms {
+                    if vm.authorize_method_access_as(method, None, viewer).is_ok() {
+                        let rank = match vm.heap.method(method).route.as_deref() {
+                            Some(crate::method::MethodRoute::Arm(route)) => route.rank,
+                            _ => 0,
+                        };
+                        visible_arms.push((rank, method));
+                    }
+                }
+                if !visible_arms.is_empty() {
+                    visible_arms.sort_by_key(|(rank, _)| *rank);
+                    exact_collected.push((owner, selector_text, visible_arms.into_iter().map(|(_, m)| m).collect()));
+                }
+            }
+
+            let mut rest = capture
+                .world()
+                .local_rest_methods(owner)
+                .map(|(base, binding)| (vm.resolve_symbol(base).to_owned(), binding.head()))
+                .collect::<Vec<_>>();
+            rest.sort_by(|left, right| left.0.cmp(&right.0));
+            for (base, method) in rest {
+                if !rest_seen.insert(base) {
+                    continue;
+                }
+                if vm.authorize_method_access_as(method, None, viewer).is_ok() {
+                    rest_collected.push((owner, method));
+                }
+            }
+
+            current = superclass;
+        }
+    }
+
+    let presence_owner = universe_declaration(&["reflect", "structural"], "Presence");
+    let route_owner = routes_declaration("RouteDescriptor");
+    let entry_owner = routes_declaration("SurfaceEntry");
+    let rest_owner = routes_declaration("RestSurfaceEntry");
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        let mut keyed_entries: Vec<(Selector, Value)> = Vec::with_capacity(exact_collected.len());
+        for (owner, selector_text, arms) in exact_collected {
+            let Ok(selector) = Selector::try_decode_exact(&selector_text) else {
+                continue;
+            };
+            let routable = is_routable_selector(vm, owner, &selector_text);
+            let mut routes = Vec::with_capacity(arms.len());
+            let mut all_final = true;
+            for method in arms {
+                let _ = vm.ensure_method_semantics(method);
+                let Ok(signature) = reify_method_signature(vm, method) else {
+                    continue;
+                };
+                vm.stack.push(signature);
+                let origin = match reify_method_origin(vm, method) {
+                    Ok(Some(origin)) => {
+                        vm.stack.push(origin);
+                        origin.wrap_some()?
+                    }
+                    _ => vm.none_value(),
+                };
+                vm.stack.push(origin);
+                let route_desc = vm.construct_registered_data_named(&route_owner, [("signature", signature), ("origin", origin)])?;
+                vm.stack.push(route_desc);
+                if !reflected_method_is_final(vm, method).unwrap_or(false) {
+                    all_final = false;
+                }
+                routes.push(route_desc);
+            }
+            if routes.is_empty() {
+                continue;
+            }
+            let routes_pack = positional_pack(vm, routes)?;
+            vm.stack.push(routes_pack);
+            let selector_val = selector_value(vm, &selector)?;
+            vm.stack.push(selector_val);
+            let presence = construct_variant(vm, &presence_owner, "Required", Vec::new())?;
+            vm.stack.push(presence);
+            let entry_val = vm.construct_registered_data_named(
+                &entry_owner,
+                [
+                    ("selector", selector_val),
+                    ("presence", presence),
+                    ("routes", routes_pack),
+                    ("routable", Value::bool(routable)),
+                    ("isFinal", Value::bool(all_final)),
+                ],
+            )?;
+            vm.stack.push(entry_val);
+            keyed_entries.push((selector, entry_val));
+        }
+        keyed_entries.sort_by(|left, right| left.0.cmp(&right.0));
+        let exact_vals = keyed_entries.into_iter().map(|(_, value)| value).collect::<Vec<_>>();
+
+        let mut rest_vals = Vec::with_capacity(rest_collected.len());
+        for (owner, method) in rest_collected {
+            let _ = vm.ensure_method_semantics(method);
+            let Ok(signature) = reify_method_signature(vm, method) else {
+                continue;
+            };
+            vm.stack.push(signature);
+            let route = dispatch_route_for_method(vm, method)?;
+            vm.stack.push(route);
+            let origin = match reify_method_origin(vm, method) {
+                Ok(Some(origin)) => {
+                    vm.stack.push(origin);
+                    origin.wrap_some()?
+                }
+                _ => vm.none_value(),
+            };
+            vm.stack.push(origin);
+            let declaration = vm.construct_registered_data_named(&route_owner, [("signature", signature), ("origin", origin)])?;
+            vm.stack.push(declaration);
+            let presence = construct_variant(vm, &presence_owner, "Required", Vec::new())?;
+            vm.stack.push(presence);
+            let selector_text = vm.resolve_symbol(vm.heap.method(method).signature.selector).to_owned();
+            let routable = is_routable_selector(vm, owner, &selector_text);
+            let is_final = reflected_method_is_final(vm, method).unwrap_or(false);
+            let rest_val = vm.construct_registered_data_named(
+                &rest_owner,
+                [
+                    ("route", route),
+                    ("presence", presence),
+                    ("declaration", declaration),
+                    ("routable", Value::bool(routable)),
+                    ("isFinal", Value::bool(is_final)),
+                ],
+            )?;
+            vm.stack.push(rest_val);
+            rest_vals.push(rest_val);
+        }
+
+        construct_surface_descriptor(vm, exact_vals, rest_vals, true)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+fn type_constructor_class(vm: &VM, head: Value) -> Option<ClassId> {
+    let owner = universe_declaration(&["reflect", "type_descriptor"], "TypeConstructor");
+    let name = data_component(vm, head, &owner, "name")?.symbol_value()?;
+    let module = data_component(vm, head, &owner, "module")?.as_obj()?;
+    if let Some(Object::Module(module_obj)) = vm.heap.try_get(module) {
+        let name_str = vm.resolve_symbol(name);
+        if let Some(declaration) = vm.typing_registry.declaration_identity(&module_obj.id, name_str)
+            && let Some(class) = vm.typing_registry.resolve_nominal(declaration)
+        {
+            return Some(class);
+        }
+        if let Some(class) = module_obj
+            .get(name)
+            .and_then(|value| value.as_obj())
+            .filter(|&id| matches!(vm.heap.try_get(id), Some(Object::Class(_))))
+        {
+            return Some(class);
+        }
+        if let Some(behavior_class) = module_obj.behavior_class
+            && vm.heap.class(behavior_class).name == name_str
+        {
+            return Some(behavior_class);
+        }
+    }
+    None
+}
+
+fn type_descriptor_surface_class(vm: &mut VM, descriptor: Value) -> PhResult<Option<ClassId>> {
+    let type_desc_owner = universe_declaration(&["reflect", "type_descriptor"], "TypeDescriptor");
+    let Some(case) = variant_name(vm, descriptor) else {
+        return Err(RuntimeError::Type {
+            expected: "TypeDescriptor",
+            found: descriptor.type_name(),
+        }
+        .into());
+    };
+    if vm.runtime_variant_of(descriptor).and_then(|v| vm.adt_registry.variant_descriptor(v)).map(|d| &d.semantic_id.owner) != Some(&type_desc_owner) {
+        return Err(RuntimeError::Type {
+            expected: "TypeDescriptor",
+            found: descriptor.type_name(),
+        }
+        .into());
+    }
+    match case.as_str() {
+        "Bottom" => Ok(None),
+        "Top" => Ok(Some(vm.universe.classes.any_class)),
+        "Tuple" => Ok(Some(vm.universe.classes.tuple_class)),
+        "Record" => Ok(Some(vm.universe.classes.record_class)),
+        "Callable" | "Routes" => Ok(Some(vm.universe.classes.function_class)),
+        "Singleton" => Ok(Some(vm.case_payload_at(descriptor, 0)?.class(vm))),
+        "Meta" => {
+            let instance = vm.case_payload_at(descriptor, 0)?;
+            let instance_class = type_descriptor_surface_class(vm, instance)?.unwrap_or(vm.universe.classes.any_class);
+            Ok(Some(vm.heap.class(instance_class).class))
+        }
+        "Applied" | "Existential" => {
+            if let Ok(projected) = crate::typing::descriptor_project::project_type_descriptor(vm, descriptor)
+                && let Some(class) = crate::typing::inspect::surface_origin_class(&vm.runtime_typing_context, &vm.typing_registry, projected)
+            {
+                return Ok(Some(class));
+            }
+            let head = vm.case_payload_at(descriptor, 0)?;
+            let head_owner = universe_declaration(&["reflect", "type_descriptor"], "TypeConstructor");
+            if let Some(name) = data_component(vm, head, &head_owner, "name").and_then(|v| v.symbol_value())
+                && vm.resolve_symbol(name) == "Meta"
+                && let Ok(args_val) = vm.case_payload_at(descriptor, 1)
+                && let Ok(args) = pack_positionals(vm, args_val, "PositionalPack<TypeDescriptor>")
+                && args.len() == 1
+            {
+                let instance_class = type_descriptor_surface_class(vm, args[0])?.unwrap_or(vm.universe.classes.any_class);
+                return Ok(Some(vm.heap.class(instance_class).class));
+            }
+            type_constructor_class(vm, head)
+                .map(Some)
+                .ok_or_else(|| RuntimeError::Message("TypeDescriptor nominal constructor has no live behavior class".into()).into())
+        }
+        "Variant" => {
+            let sum = vm.case_payload_at(descriptor, 0)?;
+            type_descriptor_surface_class(vm, sum)
+        }
+        "Union" => {
+            let members_val = vm.case_payload_at(descriptor, 0)?;
+            let members = pack_positionals(vm, members_val, "PositionalPack<TypeDescriptor>")?;
+            if members.is_empty() {
+                return Ok(None);
+            }
+            let mut common: Option<ClassId> = None;
+            for member in members {
+                let Some(cls) = type_descriptor_surface_class(vm, member)? else {
+                    continue;
+                };
+                common = Some(match common {
+                    None => cls,
+                    Some(prev) => {
+                        let mut cur = Some(prev);
+                        while let Some(candidate) = cur {
+                            if class_in_ancestry(vm, cls, candidate) {
+                                break;
+                            }
+                            cur = vm.heap.class(candidate).superclass;
+                        }
+                        cur.unwrap_or(vm.universe.classes.any_class)
+                    }
+                });
+            }
+            Ok(Some(common.unwrap_or(vm.universe.classes.any_class)))
+        }
+        "Intersection" | "Parameter" => Ok(Some(vm.universe.classes.any_class)),
+        _ => Err(RuntimeError::Internal(format!("unexpected TypeDescriptor variant `{case}`")).into()),
+    }
+}
+
+fn type_descriptor_surface_for_origin(vm: &mut VM, descriptor: Value, viewer: RuntimeAccessOrigin) -> PhResult<Value> {
+    let type_desc_owner = universe_declaration(&["reflect", "type_descriptor"], "TypeDescriptor");
+    let valid_variant = vm
+        .runtime_variant_of(descriptor)
+        .and_then(|v| vm.adt_registry.variant_descriptor(v))
+        .is_some_and(|d| d.semantic_id.owner == type_desc_owner);
+    if !valid_variant {
+        return Err(RuntimeError::Type {
+            expected: "TypeDescriptor",
+            found: descriptor.type_name(),
+        }
+        .into());
+    }
+    match variant_name(vm, descriptor).as_deref() {
+        Some("Surface") => Ok(vm.case_payload_at(descriptor, 0)?),
+        Some("Generated") => Ok(vm.case_payload_at(descriptor, 1)?),
+        Some(_) => match type_descriptor_surface_class(vm, descriptor)? {
+            Some(class) => surface_descriptor_for_class(vm, class, viewer),
+            None => surface_descriptor_empty(vm),
+        },
+        None => Err(RuntimeError::Type {
+            expected: "TypeDescriptor",
+            found: descriptor.type_name(),
+        }
+        .into()),
+    }
+}
+
 /// Behavioral surface of a type descriptor visible to `viewer`.
-///
-/// Callable signatures are reifiable; the remaining blocker is the
-/// authority-filtered semantic surface lookup for the requested viewer.
 #[telos_native_macros::primitive(TypeDescriptor, "surface(viewedFrom)")]
-pub fn type_descriptor_surface(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented(
-        "TypeDescriptor#surface(viewedFrom:)",
-        "data-based CallableSignature reification and a viewer-scoped semantic surface lookup",
-    ))
+pub fn type_descriptor_surface(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let viewer_arg = *args.first().ok_or(RuntimeError::Arity {
+        signature: "TypeDescriptor#surface(viewedFrom:)",
+        expected: 1,
+        found: args.len(),
+    })?;
+    let viewer = viewer_origin_from_arg(vm, viewer_arg)?;
+    type_descriptor_surface_for_origin(vm, *receiver, viewer)
 }
 
 /// Exact reified semantic type retained by a live value.
@@ -1054,16 +1634,533 @@ pub fn type_descriptor_hash(vm: &mut VM, receiver: &Value, args: &[Value]) -> cr
     crate::primitive::object::object_hash(vm, receiver, args)
 }
 
+fn structural_value_eq(vm: &VM, left: Value, right: Value) -> bool {
+    if left.value_eq(&right, &vm.heap) {
+        return true;
+    }
+    if let (Some(left_variant), Some(right_variant)) = (vm.runtime_variant_of(left), vm.runtime_variant_of(right)) {
+        if left_variant != right_variant {
+            return false;
+        }
+        let Some(len) = vm.case_payload_len(left) else {
+            return false;
+        };
+        if vm.case_payload_len(right) != Some(len) {
+            return false;
+        }
+        return (0..len).all(|index| {
+            let (Ok(lv), Ok(rv)) = (vm.case_payload_at(left, index), vm.case_payload_at(right, index)) else {
+                return false;
+            };
+            structural_value_eq(vm, lv, rv)
+        });
+    }
+    if let (Some(left_pack), Some(right_pack)) = (vm.pack_view_value(left), vm.pack_view_value(right)) {
+        let lp = left_pack.positionals();
+        let rp = right_pack.positionals();
+        if lp.len() != rp.len() || left_pack.labeled_len() != right_pack.labeled_len() {
+            return false;
+        }
+        if !lp.into_iter().zip(rp).all(|(l, r)| structural_value_eq(vm, l, r)) {
+            return false;
+        }
+        let ll = left_pack.labeled_entries();
+        let rl = right_pack.labeled_entries();
+        return ll
+            .into_iter()
+            .zip(rl)
+            .all(|((lk, lv), (rk, rv))| lk == rk && structural_value_eq(vm, lv, rv));
+    }
+    if let (Some(lo), Some(ro)) = (left.as_obj(), right.as_obj())
+        && let (Some(ld), Some(rd)) = (vm.heap.as_data(lo), vm.heap.as_data(ro))
+    {
+        if ld.descriptor != rd.descriptor {
+            return false;
+        }
+        let Some(layout) = vm.heap.product_layouts.get(ld.storage.layout_id()) else {
+            return false;
+        };
+        return layout.components.iter().all(|component| {
+            let (Ok(lv), Ok(rv)) = (
+                ld.storage.load_component(layout, component.logical_index),
+                rd.storage.load_component(layout, component.logical_index),
+            ) else {
+                return false;
+            };
+            structural_value_eq(vm, lv, rv)
+        });
+    }
+    false
+}
+
+fn require_type_descriptor_case(vm: &VM, value: Value) -> PhResult<String> {
+    let type_desc_owner = universe_declaration(&["reflect", "type_descriptor"], "TypeDescriptor");
+    let Some(variant) = vm.runtime_variant_of(value) else {
+        return Err(RuntimeError::Type {
+            expected: "TypeDescriptor",
+            found: value.type_name(),
+        }
+        .into());
+    };
+    let Some(desc) = vm.adt_registry.variant_descriptor(variant) else {
+        return Err(RuntimeError::Type {
+            expected: "TypeDescriptor",
+            found: value.type_name(),
+        }
+        .into());
+    };
+    if desc.semantic_id.owner != type_desc_owner {
+        return Err(RuntimeError::Type {
+            expected: "TypeDescriptor",
+            found: value.type_name(),
+        }
+        .into());
+    }
+    desc.semantic_id
+        .selector
+        .name()
+        .map(str::to_owned)
+        .ok_or_else(|| RuntimeError::Internal("TypeDescriptor variant has no name".into()).into())
+}
+
+const MAX_DESCRIPTOR_SUBTYPE_DEPTH: usize = 128;
+
+fn is_callable_descriptor_subtype(
+    vm: &mut VM,
+    sub_sig: Value,
+    sup_sig: Value,
+    viewer: RuntimeAccessOrigin,
+    depth: usize,
+) -> PhResult<bool> {
+    let sig_owner = universe_declaration(&["reflect", "type_descriptor"], "CallableSignature");
+    let sub_const = data_component(vm, sub_sig, &sig_owner, "isConst")
+        .and_then(|v| v.as_bool())
+        .ok_or_else(|| RuntimeError::Internal("CallableSignature.isConst is missing".into()))?;
+    let sup_const = data_component(vm, sup_sig, &sig_owner, "isConst")
+        .and_then(|v| v.as_bool())
+        .ok_or_else(|| RuntimeError::Internal("CallableSignature.isConst is missing".into()))?;
+    if !sub_const && sup_const {
+        return Ok(false);
+    }
+    let sub_generics_pack = data_component(vm, sub_sig, &sig_owner, "generics")
+        .ok_or_else(|| RuntimeError::Internal("CallableSignature.generics is missing".into()))?;
+    let sup_generics_pack = data_component(vm, sup_sig, &sig_owner, "generics")
+        .ok_or_else(|| RuntimeError::Internal("CallableSignature.generics is missing".into()))?;
+    let sub_generics = pack_positionals(vm, sub_generics_pack, "PositionalPack<GenericParameterDescriptor>")?;
+    let sup_generics = pack_positionals(vm, sup_generics_pack, "PositionalPack<GenericParameterDescriptor>")?;
+    if sub_generics.len() != sup_generics.len() {
+        return Ok(false);
+    }
+    if !sub_generics.is_empty() && !structural_value_eq(vm, sub_generics_pack, sup_generics_pack) {
+        return Ok(false);
+    }
+    let sub_params = pack_positionals(
+        vm,
+        data_component(vm, sub_sig, &sig_owner, "parameters")
+            .ok_or_else(|| RuntimeError::Internal("CallableSignature.parameters is missing".into()))?,
+        "PositionalPack<ParameterDescriptor>",
+    )?;
+    let sup_params = pack_positionals(
+        vm,
+        data_component(vm, sup_sig, &sig_owner, "parameters")
+            .ok_or_else(|| RuntimeError::Internal("CallableSignature.parameters is missing".into()))?,
+        "PositionalPack<ParameterDescriptor>",
+    )?;
+    if sub_params.len() != sup_params.len() {
+        return Ok(false);
+    }
+    for (sp, rp) in sub_params.into_iter().zip(sup_params) {
+        let s_case = variant_name(vm, sp).ok_or_else(|| RuntimeError::Internal("invalid ParameterDescriptor".into()))?;
+        let r_case = variant_name(vm, rp).ok_or_else(|| RuntimeError::Internal("invalid ParameterDescriptor".into()))?;
+        match (s_case.as_str(), r_case.as_str()) {
+            ("Positional", "Positional") | ("Assigned", "Assigned") => {
+                let st = vm.case_payload_at(sp, 0)?;
+                let rt = vm.case_payload_at(rp, 0)?;
+                if !is_descriptor_subtype(vm, rt, st, viewer, depth + 1)? {
+                    return Ok(false);
+                }
+            }
+            ("Labeled", "Labeled") => {
+                let sl = vm.case_payload_at(sp, 0)?;
+                let st = vm.case_payload_at(sp, 1)?;
+                let rl = vm.case_payload_at(rp, 0)?;
+                let rt = vm.case_payload_at(rp, 1)?;
+                if sl != rl || !is_descriptor_subtype(vm, rt, st, viewer, depth + 1)? {
+                    return Ok(false);
+                }
+            }
+            ("Rest", "Rest") => {
+                let sk = vm.case_payload_at(sp, 0)?;
+                let sc = vm.case_payload_at(sp, 1)?;
+                let rk = vm.case_payload_at(rp, 0)?;
+                let rc = vm.case_payload_at(rp, 1)?;
+                if variant_name(vm, sk) != variant_name(vm, rk) {
+                    return Ok(false);
+                }
+                match (variant_name(vm, sc).as_deref(), variant_name(vm, rc).as_deref()) {
+                    (Some("Unconstrained"), _) => {}
+                    (_, Some("Unconstrained")) => return Ok(false),
+                    (Some("Element"), Some("Element")) | (Some("Lane"), Some("Lane")) => {
+                        let st = vm.case_payload_at(sc, 0)?;
+                        let rt = vm.case_payload_at(rc, 0)?;
+                        if !is_descriptor_subtype(vm, rt, st, viewer, depth + 1)? {
+                            return Ok(false);
+                        }
+                    }
+                    _ => return Ok(false),
+                }
+            }
+            _ => return Ok(false),
+        }
+    }
+    let sub_result = data_component(vm, sub_sig, &sig_owner, "result")
+        .ok_or_else(|| RuntimeError::Internal("CallableSignature.result is missing".into()))?;
+    let sup_result = data_component(vm, sup_sig, &sig_owner, "result")
+        .ok_or_else(|| RuntimeError::Internal("CallableSignature.result is missing".into()))?;
+    is_descriptor_subtype(vm, sub_result, sup_result, viewer, depth + 1)
+}
+
+fn is_surface_descriptor_subtype(
+    vm: &mut VM,
+    cand_surf: Value,
+    req_surf: Value,
+    viewer: RuntimeAccessOrigin,
+    depth: usize,
+) -> PhResult<bool> {
+    let rooted = vm.stack.len();
+    vm.stack.push(cand_surf);
+    vm.stack.push(req_surf);
+    let result = (|| -> PhResult<bool> {
+        let (cand_entries, cand_rest) = surface_entries(vm, &cand_surf)?;
+        let (req_entries, req_rest) = surface_entries(vm, &req_surf)?;
+        let entry_owner = routes_declaration("SurfaceEntry");
+        let rest_owner = routes_declaration("RestSurfaceEntry");
+        let route_owner = routes_declaration("RouteDescriptor");
+
+        for req_entry in req_entries {
+            let sel_val = data_component(vm, req_entry, &entry_owner, "selector")
+                .ok_or_else(|| RuntimeError::Internal("SurfaceEntry.selector is missing".into()))?;
+            let selector = vm
+                .decode_selector_value(sel_val)
+                .ok_or_else(|| RuntimeError::Internal("SurfaceEntry.selector is not a Selector".into()))?;
+            let req_presence = data_component(vm, req_entry, &entry_owner, "presence").and_then(|v| variant_name(vm, v));
+            let Some(cand_entry) = find_exact_entry(vm, &cand_entries, &selector) else {
+                if req_presence.as_deref() == Some("Required") {
+                    return Ok(false);
+                }
+                continue;
+            };
+            let cand_presence = data_component(vm, cand_entry, &entry_owner, "presence").and_then(|v| variant_name(vm, v));
+            if cand_presence.as_deref() == Some("Optional") && req_presence.as_deref() == Some("Required") {
+                return Ok(false);
+            }
+            let req_final = data_component(vm, req_entry, &entry_owner, "isFinal").and_then(|v| v.as_bool()).unwrap_or(false);
+            let cand_final = data_component(vm, cand_entry, &entry_owner, "isFinal").and_then(|v| v.as_bool()).unwrap_or(false);
+            if req_final && !cand_final {
+                return Ok(false);
+            }
+            let req_routes = pack_positionals(
+                vm,
+                data_component(vm, req_entry, &entry_owner, "routes")
+                    .ok_or_else(|| RuntimeError::Internal("SurfaceEntry.routes is missing".into()))?,
+                "PositionalPack<RouteDescriptor>",
+            )?;
+            let cand_routes = pack_positionals(
+                vm,
+                data_component(vm, cand_entry, &entry_owner, "routes")
+                    .ok_or_else(|| RuntimeError::Internal("SurfaceEntry.routes is missing".into()))?,
+                "PositionalPack<RouteDescriptor>",
+            )?;
+            for req_route in req_routes {
+                let req_sig = data_component(vm, req_route, &route_owner, "signature")
+                    .ok_or_else(|| RuntimeError::Internal("RouteDescriptor.signature is missing".into()))?;
+                let mut covered = false;
+                for &cand_route in &cand_routes {
+                    let cand_sig = data_component(vm, cand_route, &route_owner, "signature")
+                        .ok_or_else(|| RuntimeError::Internal("RouteDescriptor.signature is missing".into()))?;
+                    if is_callable_descriptor_subtype(vm, cand_sig, req_sig, viewer, depth + 1)? {
+                        covered = true;
+                        break;
+                    }
+                }
+                if !covered {
+                    return Ok(false);
+                }
+            }
+        }
+
+        for req_r in req_rest {
+            let req_presence = data_component(vm, req_r, &rest_owner, "presence").and_then(|v| variant_name(vm, v));
+            let req_route = data_component(vm, req_r, &rest_owner, "route")
+                .ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.route is missing".into()))?;
+            let req_decl = data_component(vm, req_r, &rest_owner, "declaration")
+                .ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.declaration is missing".into()))?;
+            let req_sig = data_component(vm, req_decl, &route_owner, "signature")
+                .ok_or_else(|| RuntimeError::Internal("RouteDescriptor.signature is missing".into()))?;
+            let req_final = data_component(vm, req_r, &rest_owner, "isFinal").and_then(|v| v.as_bool()).unwrap_or(false);
+
+            let mut covered = false;
+            for &cand_r in &cand_rest {
+                let cand_presence = data_component(vm, cand_r, &rest_owner, "presence").and_then(|v| variant_name(vm, v));
+                if cand_presence.as_deref() == Some("Optional") && req_presence.as_deref() == Some("Required") {
+                    continue;
+                }
+                let cand_final = data_component(vm, cand_r, &rest_owner, "isFinal").and_then(|v| v.as_bool()).unwrap_or(false);
+                if req_final && !cand_final {
+                    continue;
+                }
+                let cand_route = data_component(vm, cand_r, &rest_owner, "route")
+                    .ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.route is missing".into()))?;
+                if !structural_value_eq(vm, cand_route, req_route) {
+                    continue;
+                }
+                let cand_decl = data_component(vm, cand_r, &rest_owner, "declaration")
+                    .ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.declaration is missing".into()))?;
+                let cand_sig = data_component(vm, cand_decl, &route_owner, "signature")
+                    .ok_or_else(|| RuntimeError::Internal("RouteDescriptor.signature is missing".into()))?;
+                if is_callable_descriptor_subtype(vm, cand_sig, req_sig, viewer, depth + 1)? {
+                    covered = true;
+                    break;
+                }
+            }
+            if !covered && req_presence.as_deref() == Some("Required") {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+fn is_descriptor_subtype(
+    vm: &mut VM,
+    sub_desc: Value,
+    sup_desc: Value,
+    viewer: RuntimeAccessOrigin,
+    depth: usize,
+) -> PhResult<bool> {
+    if depth > MAX_DESCRIPTOR_SUBTYPE_DEPTH {
+        return Err(RuntimeError::Message("TypeDescriptor#isSubtype(of:viewedFrom:) recursion limit exceeded".into()).into());
+    }
+    let sub_case = require_type_descriptor_case(vm, sub_desc)?;
+    let sup_case = require_type_descriptor_case(vm, sup_desc)?;
+    if sub_case == "Bottom" || sup_case == "Top" {
+        return Ok(true);
+    }
+
+    if sup_case == "Surface" || sup_case == "Generated" {
+        let req_surf = if sup_case == "Surface" {
+            vm.case_payload_at(sup_desc, 0)?
+        } else {
+            vm.case_payload_at(sup_desc, 1)?
+        };
+        let rooted = vm.stack.len();
+        vm.stack.push(req_surf);
+        let res = (|| -> PhResult<bool> {
+            let cand_surf = type_descriptor_surface_for_origin(vm, sub_desc, viewer)?;
+            is_surface_descriptor_subtype(vm, cand_surf, req_surf, viewer, depth + 1)
+        })();
+        vm.stack.truncate(rooted);
+        return res;
+    }
+
+    if sub_case == "Surface" || sub_case == "Generated" {
+        if sup_case == "Union" {
+            let members = pack_positionals(vm, vm.case_payload_at(sup_desc, 0)?, "PositionalPack<TypeDescriptor>")?;
+            for member in members {
+                if is_descriptor_subtype(vm, sub_desc, member, viewer, depth + 1)? {
+                    return Ok(true);
+                }
+            }
+            return Ok(false);
+        }
+        if sup_case == "Intersection" {
+            let members = pack_positionals(vm, vm.case_payload_at(sup_desc, 0)?, "PositionalPack<TypeDescriptor>")?;
+            for member in members {
+                if !is_descriptor_subtype(vm, sub_desc, member, viewer, depth + 1)? {
+                    return Ok(false);
+                }
+            }
+            return Ok(true);
+        }
+        return Ok(false);
+    }
+
+    if let (Ok(left), Ok(right)) = (
+        crate::typing::descriptor_project::project_type_descriptor(vm, sub_desc),
+        crate::typing::descriptor_project::project_type_descriptor(vm, sup_desc),
+    ) {
+        if let Some(outcome) = crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, left, right) {
+            return Ok(outcome);
+        }
+        return Ok(crate::typing::inspect::subtype(
+            &vm.runtime_typing_context,
+            &vm.typing_registry,
+            &vm.heap,
+            left,
+            right,
+        ));
+    }
+
+    if sub_case == "Union" {
+        let members = pack_positionals(vm, vm.case_payload_at(sub_desc, 0)?, "PositionalPack<TypeDescriptor>")?;
+        for member in members {
+            if !is_descriptor_subtype(vm, member, sup_desc, viewer, depth + 1)? {
+                return Ok(false);
+            }
+        }
+        return Ok(true);
+    }
+    if sup_case == "Union" {
+        let members = pack_positionals(vm, vm.case_payload_at(sup_desc, 0)?, "PositionalPack<TypeDescriptor>")?;
+        for member in members {
+            if is_descriptor_subtype(vm, sub_desc, member, viewer, depth + 1)? {
+                return Ok(true);
+            }
+        }
+        return Ok(false);
+    }
+    if sub_case == "Intersection" {
+        let members = pack_positionals(vm, vm.case_payload_at(sub_desc, 0)?, "PositionalPack<TypeDescriptor>")?;
+        for member in members {
+            if is_descriptor_subtype(vm, member, sup_desc, viewer, depth + 1)? {
+                return Ok(true);
+            }
+        }
+        return Ok(false);
+    }
+    if sup_case == "Intersection" {
+        let members = pack_positionals(vm, vm.case_payload_at(sup_desc, 0)?, "PositionalPack<TypeDescriptor>")?;
+        for member in members {
+            if !is_descriptor_subtype(vm, sub_desc, member, viewer, depth + 1)? {
+                return Ok(false);
+            }
+        }
+        return Ok(true);
+    }
+
+    match (sub_case.as_str(), sup_case.as_str()) {
+        ("Callable", "Callable") => {
+            let sub_sig = vm.case_payload_at(sub_desc, 0)?;
+            let sup_sig = vm.case_payload_at(sup_desc, 0)?;
+            is_callable_descriptor_subtype(vm, sub_sig, sup_sig, viewer, depth + 1)
+        }
+        ("Routes", "Callable") => {
+            let sub_arms = pack_positionals(vm, vm.case_payload_at(sub_desc, 0)?, "PositionalPack<CallableSignature>")?;
+            let sup_sig = vm.case_payload_at(sup_desc, 0)?;
+            for sub_sig in sub_arms {
+                if is_callable_descriptor_subtype(vm, sub_sig, sup_sig, viewer, depth + 1)? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        }
+        ("Callable", "Routes") => {
+            let sub_sig = vm.case_payload_at(sub_desc, 0)?;
+            let sup_arms = pack_positionals(vm, vm.case_payload_at(sup_desc, 0)?, "PositionalPack<CallableSignature>")?;
+            for sup_sig in sup_arms {
+                if !is_callable_descriptor_subtype(vm, sub_sig, sup_sig, viewer, depth + 1)? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+        ("Routes", "Routes") => {
+            let sub_arms = pack_positionals(vm, vm.case_payload_at(sub_desc, 0)?, "PositionalPack<CallableSignature>")?;
+            let sup_arms = pack_positionals(vm, vm.case_payload_at(sup_desc, 0)?, "PositionalPack<CallableSignature>")?;
+            for sup_sig in sup_arms {
+                let mut covered = false;
+                for &sub_sig in &sub_arms {
+                    if is_callable_descriptor_subtype(vm, sub_sig, sup_sig, viewer, depth + 1)? {
+                        covered = true;
+                        break;
+                    }
+                }
+                if !covered {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+        ("Tuple", "Tuple") => {
+            let sub_els = pack_positionals(vm, vm.case_payload_at(sub_desc, 0)?, "PositionalPack<TypeDescriptor>")?;
+            let sup_els = pack_positionals(vm, vm.case_payload_at(sup_desc, 0)?, "PositionalPack<TypeDescriptor>")?;
+            if sub_els.len() != sup_els.len() {
+                return Ok(false);
+            }
+            for (s, r) in sub_els.into_iter().zip(sup_els) {
+                if !is_descriptor_subtype(vm, s, r, viewer, depth + 1)? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+        ("Meta", "Meta") => {
+            let sub_inner = vm.case_payload_at(sub_desc, 0)?;
+            let sup_inner = vm.case_payload_at(sup_desc, 0)?;
+            is_descriptor_subtype(vm, sub_inner, sup_inner, viewer, depth + 1)
+        }
+        ("Applied", "Applied") | ("Existential", "Existential") => {
+            let sub_head = vm.case_payload_at(sub_desc, 0)?;
+            let sup_head = vm.case_payload_at(sup_desc, 0)?;
+            let sub_args = pack_positionals(vm, vm.case_payload_at(sub_desc, 1)?, "PositionalPack<TypeDescriptor>")?;
+            let sup_args = pack_positionals(vm, vm.case_payload_at(sup_desc, 1)?, "PositionalPack<TypeDescriptor>")?;
+            if structural_value_eq(vm, sub_head, sup_head) && sub_args.len() == sup_args.len() {
+                let ctor_owner = universe_declaration(&["reflect", "type_descriptor"], "TypeConstructor");
+                let param_owner = universe_declaration(&["reflect", "type_descriptor"], "TypeParameterDescriptor");
+                let params = pack_positionals(
+                    vm,
+                    data_component(vm, sub_head, &ctor_owner, "parameters")
+                        .ok_or_else(|| RuntimeError::Internal("TypeConstructor.parameters is missing".into()))?,
+                    "PositionalPack<TypeParameterDescriptor>",
+                )?;
+                for (index, (sub_arg, sup_arg)) in sub_args.into_iter().zip(sup_args).enumerate() {
+                    let variance = params
+                        .get(index)
+                        .and_then(|param| data_component(vm, *param, &param_owner, "variance"))
+                        .and_then(|v| variant_name(vm, v));
+                    let ok = match variance.as_deref() {
+                        Some("Covariant") => is_descriptor_subtype(vm, sub_arg, sup_arg, viewer, depth + 1)?,
+                        Some("Contravariant") => is_descriptor_subtype(vm, sup_arg, sub_arg, viewer, depth + 1)?,
+                        _ => {
+                            is_descriptor_subtype(vm, sub_arg, sup_arg, viewer, depth + 1)?
+                                && is_descriptor_subtype(vm, sup_arg, sub_arg, viewer, depth + 1)?
+                        }
+                    };
+                    if !ok {
+                        return Ok(false);
+                    }
+                }
+                return Ok(true);
+            }
+            if sup_args.is_empty()
+                && let (Some(sub_class), Some(sup_class)) = (type_constructor_class(vm, sub_head), type_constructor_class(vm, sup_head))
+            {
+                return Ok(class_in_ancestry(vm, sub_class, sup_class));
+            }
+            Ok(false)
+        }
+        _ => Ok(structural_value_eq(vm, sub_desc, sup_desc)),
+    }
+}
+
 /// Viewer-relative subtype relation through the public surface.
-///
-/// Placeholder: viewer-scoped subtype checking requires a semantic surface
-/// lookup with authority filtering, not yet available at runtime.
 #[telos_native_macros::primitive(TypeDescriptor, "isSubtype(of,viewedFrom)")]
-pub fn type_descriptor_is_subtype(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented(
-        "TypeDescriptor#isSubtype(of:viewedFrom:)",
-        "viewer-scoped semantic surface lookup for subtype checking",
-    ))
+pub fn type_descriptor_is_subtype(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if args.len() != 2 {
+        return Err(RuntimeError::Arity {
+            signature: "TypeDescriptor#isSubtype(of:viewedFrom:)",
+            expected: 2,
+            found: args.len(),
+        }
+        .into());
+    }
+    let other = args[0];
+    let viewer = viewer_origin_from_arg(vm, args[1])?;
+    let outcome = is_descriptor_subtype(vm, *receiver, other, viewer, 0)?;
+    Ok(Value::bool(outcome))
 }
 
 // ---------------------------------------------------------------------------
@@ -1847,7 +2944,7 @@ pub(crate) fn arm_result_template(vm: &VM, method: ObjRef) -> Option<crate::typi
 
 /// Uninstantiated parameter templates of one arm, by selector slot, up to its
 /// first rest lane (rest slots never observe).
-fn arm_templates(vm: &VM, method: ObjRef) -> Vec<(usize, crate::typing::RuntimeTypeRef)> {
+pub(crate) fn arm_templates(vm: &VM, method: ObjRef) -> Vec<(usize, crate::typing::RuntimeTypeRef)> {
     let Some(callable) = vm.typing_registry.method_semantics.get(method) else {
         return Vec::new();
     };

@@ -96,6 +96,15 @@ pub struct PortableSendSiteV2 {
     pub kind: PortableSendSiteKindV1,
 }
 
+/// One proxy-creation evidence row of a prototype.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortableProxyCreationSiteV1 {
+    /// Instruction index of the creating send opcode.
+    pub instruction: u32,
+    /// Index into the prototype's `PortableSemanticPoolV1.proxy_creation_specs`.
+    pub spec: u32,
+}
+
 const SEND_SITE_TAG_PROVEN: u8 = 0;
 const SEND_SITE_TAG_CHECKED: u8 = 1;
 
@@ -118,6 +127,9 @@ pub struct PortablePrototypeV1 {
     /// Send-site boundary rows, strictly sorted by instruction. Checked rows are
     /// present from executable schema 7; proven rows from schema 10.
     pub send_sites: Vec<PortableSendSiteV2>,
+    /// Proxy-creation evidence rows, strictly sorted by instruction. Present
+    /// from executable schema 11.
+    pub proxy_creation_sites: Vec<PortableProxyCreationSiteV1>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -129,6 +141,7 @@ pub struct ExecutablePrototypeLimitsV1 {
     pub max_local_names: usize,
     pub max_spans: usize,
     pub max_send_sites: usize,
+    pub max_proxy_creation_sites: usize,
     pub max_frame_slots: u32,
     pub max_string_bytes: usize,
 }
@@ -142,6 +155,7 @@ impl Default for ExecutablePrototypeLimitsV1 {
             max_local_names: 65_536,
             max_spans: 1_000_000,
             max_send_sites: 1_000_000,
+            max_proxy_creation_sites: 1_000_000,
             max_frame_slots: 65_536,
             max_string_bytes: 16 * 1024 * 1024,
         }
@@ -258,7 +272,7 @@ impl PortablePrototypeV1 {
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
-        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V10)
+        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V11)
     }
 
     /// Reports whether any proven send-site row requires executable schema 10.
@@ -275,6 +289,9 @@ impl PortablePrototypeV1 {
         }
         if schema < super::EXECUTABLE_SCHEMA_V10 && self.has_proven_send_sites() {
             return Err(invalid("proven send-site rows require executable schema 10"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V11 && !self.proxy_creation_sites.is_empty() {
+            return Err(invalid("proxy-creation site rows require executable schema 11"));
         }
         if schema < super::EXECUTABLE_SCHEMA_V8
             && self
@@ -385,13 +402,20 @@ impl PortablePrototypeV1 {
                 out.write_u32(construction);
             }
         }
+        if schema >= super::EXECUTABLE_SCHEMA_V11 {
+            put_count(self.proxy_creation_sites.len(), &mut out)?;
+            for site in &self.proxy_creation_sites {
+                out.write_u32(site.instruction);
+                out.write_u32(site.spec);
+            }
+        }
         Ok(out.into_vec())
     }
 
     /// Decodes one standalone row transactionally. A containing image must
     /// still validate prototype/constant/source-map domains and capture edges.
     pub fn decode(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget) -> Result<Self, ArtifactError> {
-        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V10)
+        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V11)
     }
 
     pub(crate) fn decode_for_schema(
@@ -553,6 +577,18 @@ fn decode_inner(
     } else {
         Vec::new()
     };
+    let proxy_creation_sites = if schema >= super::EXECUTABLE_SCHEMA_V11 {
+        let count = count(&mut input.reader, caps.max_proxy_creation_sites, 8, "prototype proxy-creation sites")?;
+        let mut sites = input.allocations.vector(count)?;
+        for _ in 0..count {
+            let instruction = input.reader.read_u32()?;
+            let spec = input.reader.read_u32()?;
+            sites.push(PortableProxyCreationSiteV1 { instruction, spec });
+        }
+        sites
+    } else {
+        Vec::new()
+    };
     if input.reader.has_remaining() {
         return Err(CodecError::CorruptedData("trailing prototype bytes".into()).into());
     }
@@ -575,6 +611,7 @@ fn decode_inner(
         semantics,
         spans,
         send_sites,
+        proxy_creation_sites,
     };
     validate_shape(&row, caps)?;
     Ok(row)
@@ -600,6 +637,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
         || row.local_names.len() > caps.max_local_names
         || row.spans.len() > caps.max_spans
         || row.send_sites.len() > caps.max_send_sites
+        || row.proxy_creation_sites.len() > caps.max_proxy_creation_sites
     {
         return Err(invalid("prototype count exceeds executable limit"));
     }
@@ -624,6 +662,19 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
     }
     if row.send_sites.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
         return Err(invalid("prototype send-site contracts must be strictly sorted by instruction"));
+    }
+    if row.proxy_creation_sites.iter().any(|site| site.instruction as usize >= row.code.len()) {
+        return Err(invalid("prototype proxy-creation site instruction is out of bounds"));
+    }
+    if row
+        .proxy_creation_sites
+        .iter()
+        .any(|site| !instruction_accepts_send_site_contract(&row.code[site.instruction as usize]))
+    {
+        return Err(invalid("prototype proxy-creation site is attached to a non-send instruction"));
+    }
+    if row.proxy_creation_sites.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
+        return Err(invalid("prototype proxy-creation sites must be strictly sorted by instruction"));
     }
     if row.name.len() > caps.max_string_bytes
         || row

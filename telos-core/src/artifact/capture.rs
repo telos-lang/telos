@@ -772,6 +772,7 @@ impl ExecutableImageCapture {
             semantics,
             spans: Vec::new(),
             send_sites: Vec::new(),
+            proxy_creation_sites: Vec::new(),
         });
         self.prototype_by_closure.insert(closure_ref, prototype_id);
 
@@ -785,6 +786,7 @@ impl ExecutableImageCapture {
             &callable.chunk.executable_semantics,
             &constants,
             &callable.chunk.send_sites,
+            &callable.chunk.proxy_creation_sites,
         )
         .map_err(|error| ExecutableCaptureError::UnsupportedSemanticProduct {
             module: stable_module.clone(),
@@ -798,6 +800,7 @@ impl ExecutableImageCapture {
             source,
             semantics,
             send_sites: projected_semantics.send_sites,
+            proxy_creation_sites: projected_semantics.proxy_creation_sites,
         };
         let mut projected = crate::artifact::project::project_callable_prototype(&callable, &vm.interner, owner, relocations)
             .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
@@ -1322,7 +1325,9 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v10() {
+        self.image.compatibility = if self.image.requires_executable_schema_v11() {
+            ExecutableCompatibilityV1::current_v11(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v10() {
             ExecutableCompatibilityV1::current_v10(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v9() {
             ExecutableCompatibilityV1::current_v9(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
@@ -1574,6 +1579,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         exact_value_types: Vec::new(),
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
+        proxy_creation_specs: Vec::new(),
         provenance: None,
     }
 }

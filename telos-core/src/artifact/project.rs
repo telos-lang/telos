@@ -9,7 +9,8 @@ use crate::chunk::Chunk;
 use crate::interner::Interner;
 use crate::parameters::{ParameterShape, RestKind};
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteV2, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId, UpvalueCaptureV1,
+    ConstantId, ParameterShapeV1, PortablePrototypeV1, PortableProxyCreationSiteV1, PortableSendSiteV2, PrototypeOwnerV1, RestKindV1, SemanticPoolId,
+    SourceMapId, UpvalueCaptureV1,
 };
 use telos_compiler_artifact::module_world::SpanV1;
 
@@ -20,6 +21,7 @@ pub struct PrototypeRelocations {
     pub source: SourceMapId,
     pub semantics: SemanticPoolId,
     pub send_sites: Vec<PortableSendSiteV2>,
+    pub proxy_creation_sites: Vec<PortableProxyCreationSiteV1>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -44,15 +46,6 @@ pub enum ExecutableProjectionError {
         owner: Box<PrototypeOwnerV1>,
         instruction: usize,
         index: u32,
-    },
-    /// A send carries generated-proxy creation evidence, which has no portable
-    /// executable form yet; the artifact is refused rather than built without it.
-    #[error("{owner:?}: instruction {instruction} creates a generated proxy whose surface evidence is not yet portable")]
-    UnportableProxyCreation {
-        /// Prototype owning the creating send.
-        owner: Box<PrototypeOwnerV1>,
-        /// Instruction index of the creating send.
-        instruction: usize,
     },
 }
 
@@ -99,18 +92,11 @@ pub fn project_callable_prototype(
         send_sites: _,
         // Implied by the executable schema on load; never persisted.
         send_sites_recorded: _,
-        proxy_creation_sites,
+        // Projected through relocations alongside the prototype's semantic pool.
+        proxy_creation_sites: _,
         type_test_surfaces: _,
         executable_semantics,
     } = chunk;
-    // Proxy-creation evidence has no portable form yet. Dropping it would
-    // turn every creation into a runtime failure, so projection fails closed.
-    if let Some(&instruction) = proxy_creation_sites.keys().min() {
-        return Err(ExecutableProjectionError::UnportableProxyCreation {
-            owner: Box::new(owner.clone()),
-            instruction,
-        });
-    }
     for (field, found, expected) in [
         ("constant relocations", relocations.constants.len(), constants.len()),
         ("instruction spans", spans.len(), code.len()),
@@ -186,6 +172,7 @@ pub fn project_callable_prototype(
             })
             .collect(),
         send_sites: relocations.send_sites,
+        proxy_creation_sites: relocations.proxy_creation_sites,
     };
     Ok(projected)
 }
@@ -367,6 +354,7 @@ mod tests {
                 source: SourceMapId(0),
                 semantics: SemanticPoolId(0),
                 send_sites: Vec::new(),
+                proxy_creation_sites: Vec::new(),
             },
         )
         .unwrap_err();

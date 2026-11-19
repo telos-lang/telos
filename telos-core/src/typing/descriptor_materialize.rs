@@ -21,14 +21,19 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::error::RuntimeError;
-use crate::primitive::route_reflection::{construct_variant, positional_pack, universe_declaration};
+use crate::heap::ClassId;
+use crate::method::RuntimeAccessOrigin;
+use crate::primitive::route_reflection::{
+    construct_variant, positional_pack, surface_descriptor_empty, surface_descriptor_for_class, surface_descriptor_for_meta_surface,
+    surface_descriptor_for_runtime_surface, universe_declaration,
+};
 use crate::typing::descriptor_plan::{
     BinderPlan, BoundPlan, CallablePlan, CallableSignaturePlan, ConstructorPlan, DescriptorPlan, FormPlan, GenericParameterPlan, KindPlan, ParameterPlan,
-    PresencePlan, RecordFieldPlan, ReifyBlock, RestContractPlan, RestKindPlan, RowTailPlan, SignatureParameterPlan, TypeParameterPlan, VariancePlan,
-    plan_callable_signature, plan_constructor, plan_published_slot, plan_type_node,
+    PresencePlan, RecordFieldPlan, ReifyBlock, RestContractPlan, RestKindPlan, RowTailPlan, SignatureParameterPlan, TypeParameterPlan, UnsupportedForm,
+    VariancePlan, plan_callable_signature, plan_constructor, plan_published_slot, plan_type_node,
 };
-use crate::typing::handle::{RuntimeCallableParameterRef, RuntimeCallableSignatureRef, RuntimeTypeRef};
-use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeStaticArgument};
+use crate::typing::handle::{MetadataPoolId, RuntimeCallableParameterRef, RuntimeCallableSignatureRef, RuntimeTypeRef};
+use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeSurfaceRow};
 use crate::value::Value;
 use crate::vm::VM;
 use telos_semantic::identity::DeclarationId;
@@ -37,6 +42,7 @@ use telos_type_meta::declaration::PublishedTypeSlot;
 use telos_type_meta::field_key::FieldKeyRef;
 use telos_type_meta::identity::{StableDeclarationRef, StableProjectRef};
 use telos_type_meta::scalar::StaticInt;
+use telos_type_meta::type_node::{AnonymousRecordRemainderRef, StaticArgumentRef, StructuralMemberPresenceRef, SurfaceRowRef, TypeNode, TypeNodeId};
 
 /// Why a published type could not become a `TypeDescriptor` value.
 #[derive(Debug)]
@@ -298,13 +304,44 @@ pub fn reify_declaration_type(vm: &mut VM, declaration: &StableDeclarationRef) -
 /// Reifies one live runtime type handle into the source-owned
 /// `TypeDescriptor` algebra.
 ///
-/// Base handles use the durable metadata planner directly. Overlay handles are
-/// accepted only when every semantic component is retained exactly by the
-/// runtime overlay; unsupported forms fail closed rather than falling back to
-/// class/display-name reconstruction.
+/// Base handles use the durable metadata planner directly, with runtime
+/// extensions for `Surface`, `RecursiveSurface`, `SurfaceOf`, and generated
+/// proxy classes (`TypeDescriptor::Generated`). Unsupported forms fail closed
+/// rather than falling back to display-name reconstruction.
 pub fn reify_runtime_type(vm: &mut VM, handle: RuntimeTypeRef) -> Outcome<Value> {
-    let plan = runtime_descriptor_plan(vm, handle, 0)?;
-    reify_descriptor_plan(vm, &plan)
+    let plan = runtime_plan(vm, handle, 0)?;
+    reify_runtime_plan(vm, &plan)
+}
+
+/// Reifies one callable runtime type handle directly as a `CallableSignature`
+/// value, preserving nested `Surface`/`Generated`/`SurfaceOf` parameter or
+/// return descriptors.
+pub(crate) fn reify_runtime_type_callable_signature(vm: &mut VM, handle: RuntimeTypeRef) -> Outcome<Value> {
+    let plan = runtime_plan(vm, handle, 0)?;
+    let bundle = vm
+        .typing_registry
+        .pools()
+        .first()
+        .cloned()
+        .ok_or(MaterializeError::MissingMetadata)?;
+    let rooted = vm.stack.len();
+    let result = {
+        let mut materializer = Materializer {
+            vm,
+            bundle: &bundle.bundle,
+            constructors: HashMap::new(),
+            in_progress: HashSet::new(),
+        };
+        match &plan {
+            RuntimePlan::Descriptor(DescriptorPlan::Callable(callable)) => materializer.callable_signature(callable),
+            RuntimePlan::Callable { parameters, result } => materializer.runtime_callable_signature(parameters, result),
+            _ => Err(MaterializeError::UnsupportedRuntimeType(
+                "surface route arm signature is not a Callable".into(),
+            )),
+        }
+    };
+    vm.stack.truncate(rooted);
+    result
 }
 
 /// Materializes one already-authoritative descriptor plan through the same
@@ -328,6 +365,28 @@ pub(crate) fn reify_descriptor_plan(vm: &mut VM, plan: &DescriptorPlan) -> Outco
     result
 }
 
+fn reify_runtime_plan(vm: &mut VM, plan: &RuntimePlan) -> Outcome<Value> {
+    if let RuntimePlan::Descriptor(descriptor) = plan {
+        return reify_descriptor_plan(vm, descriptor);
+    }
+    let bundle = vm
+        .typing_registry
+        .pools()
+        .first()
+        .cloned()
+        .ok_or(MaterializeError::MissingMetadata)?;
+    let rooted = vm.stack.len();
+    let result = Materializer {
+        vm,
+        bundle: &bundle.bundle,
+        constructors: HashMap::new(),
+        in_progress: HashSet::new(),
+    }
+    .runtime_descriptor(plan);
+    vm.stack.truncate(rooted);
+    result
+}
+
 /// Canonical top type used by erased/unparameterized reflection contracts.
 pub(crate) fn reify_top_descriptor(vm: &mut VM) -> Outcome<Value> {
     reify_descriptor_plan(vm, &DescriptorPlan::Top)
@@ -335,16 +394,40 @@ pub(crate) fn reify_top_descriptor(vm: &mut VM) -> Outcome<Value> {
 
 const MAX_RUNTIME_DESCRIPTOR_DEPTH: usize = 128;
 
-fn runtime_descriptor_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<DescriptorPlan> {
+enum RuntimePlan {
+    Descriptor(DescriptorPlan),
+    Generated(ClassId),
+    SurfaceOf(RuntimeTypeRef),
+    RuntimeSurface(RuntimeSurfaceRow),
+    MetaSurface {
+        pool: MetadataPoolId,
+        row: SurfaceRowRef,
+    },
+    Applied {
+        head: StableDeclarationRef,
+        is_trait: bool,
+        arguments: Vec<RuntimePlan>,
+    },
+    Tuple(Vec<RuntimePlan>),
+    Union(Vec<RuntimePlan>),
+    Record {
+        fields: Vec<(FieldKeyRef, RuntimePlan, PresencePlan)>,
+        tail: RowTailPlan,
+    },
+    Callable {
+        parameters: Vec<(Option<Box<str>>, RuntimePlan)>,
+        result: Box<RuntimePlan>,
+    },
+    Meta(Box<RuntimePlan>),
+}
+
+fn runtime_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<RuntimePlan> {
     if depth > MAX_RUNTIME_DESCRIPTOR_DEPTH {
         return Err(MaterializeError::UnsupportedRuntimeType("runtime type descriptor depth exceeds the reflection limit".into()));
     }
     let next = depth + 1;
     match handle {
-        RuntimeTypeRef::Base { pool, node } => {
-            let loaded = vm.typing_registry.get_pool(pool).ok_or(MaterializeError::MissingMetadata)?;
-            plan_type_node(&loaded.bundle, node).map_err(Into::into)
-        }
+        RuntimeTypeRef::Base { pool, node } => plan_runtime_base_node(vm, pool, node, depth),
         RuntimeTypeRef::Overlay(id) => {
             let node = vm
                 .runtime_typing_context
@@ -354,28 +437,28 @@ fn runtime_descriptor_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Out
                 .ok_or_else(|| MaterializeError::UnsupportedRuntimeType("runtime overlay type is absent".into()))?;
             match node {
                 RuntimeOverlayTypeNode::Nominal { class } => {
-                    let declaration = vm
-                        .typing_registry
-                        .declaration_for_nominal(class)
-                        .cloned()
-                        .ok_or_else(|| MaterializeError::UnsupportedRuntimeType("runtime nominal has no stable source declaration".into()))?;
-                    Ok(DescriptorPlan::Applied {
-                        head: declaration,
-                        arguments: Vec::new(),
-                    })
+                    if let Some(declaration) = vm.typing_registry.declaration_for_nominal(class).cloned() {
+                        Ok(RuntimePlan::Descriptor(DescriptorPlan::Applied {
+                            head: declaration,
+                            arguments: Vec::new(),
+                        }))
+                    } else {
+                        Ok(RuntimePlan::Generated(class))
+                    }
                 }
                 RuntimeOverlayTypeNode::Applied { origin, arguments } => {
-                    let origin = runtime_descriptor_plan(vm, origin, next)?;
-                    let DescriptorPlan::Applied {
-                        head,
-                        arguments: origin_arguments,
-                    } = origin
-                    else {
-                        return Err(MaterializeError::UnsupportedRuntimeType(
-                            "runtime applied type does not have a nominal origin".into(),
-                        ));
+                    let origin = runtime_plan(vm, origin, next)?;
+                    let (head, is_trait, origin_arguments_empty) = match origin {
+                        RuntimePlan::Descriptor(DescriptorPlan::Applied { head, arguments }) => (head, false, arguments.is_empty()),
+                        RuntimePlan::Descriptor(DescriptorPlan::Existential { head, arguments }) => (head, true, arguments.is_empty()),
+                        RuntimePlan::Applied { head, is_trait, arguments } => (head, is_trait, arguments.is_empty()),
+                        _ => {
+                            return Err(MaterializeError::UnsupportedRuntimeType(
+                                "runtime applied type does not have a nominal origin".into(),
+                            ));
+                        }
                     };
-                    if !origin_arguments.is_empty() {
+                    if !origin_arguments_empty {
                         return Err(MaterializeError::UnsupportedRuntimeType(
                             "runtime applied type has a pre-specialized origin".into(),
                         ));
@@ -383,7 +466,7 @@ fn runtime_descriptor_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Out
                     let mut planned = Vec::with_capacity(arguments.len());
                     for argument in arguments {
                         match argument {
-                            RuntimeStaticArgument::Term(ty) => planned.push(runtime_descriptor_plan(vm, ty, next)?),
+                            RuntimeStaticArgument::Term(ty) => planned.push(runtime_plan(vm, ty, next)?),
                             RuntimeStaticArgument::RecordRow(_) => {
                                 return Err(MaterializeError::UnsupportedRuntimeType(
                                     "record-row static arguments are not proper TypeDescriptor arguments".into(),
@@ -401,17 +484,18 @@ fn runtime_descriptor_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Out
                             }
                         }
                     }
-                    Ok(DescriptorPlan::Applied {
+                    Ok(RuntimePlan::Applied {
                         head,
+                        is_trait,
                         arguments: planned,
                     })
                 }
                 RuntimeOverlayTypeNode::Union(members) => members
                     .iter()
                     .copied()
-                    .map(|member| runtime_descriptor_plan(vm, member, next))
+                    .map(|member| runtime_plan(vm, member, next))
                     .collect::<Outcome<Vec<_>>>()
-                    .map(DescriptorPlan::Union),
+                    .map(RuntimePlan::Union),
                 RuntimeOverlayTypeNode::Tuple(elements) => {
                     if elements.iter().any(|element| element.label.is_some()) {
                         return Err(MaterializeError::UnsupportedRuntimeType(
@@ -420,9 +504,9 @@ fn runtime_descriptor_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Out
                     }
                     elements
                         .iter()
-                        .map(|element| runtime_descriptor_plan(vm, element.ty, next))
+                        .map(|element| runtime_plan(vm, element.ty, next))
                         .collect::<Outcome<Vec<_>>>()
-                        .map(DescriptorPlan::Tuple)
+                        .map(RuntimePlan::Tuple)
                 }
                 RuntimeOverlayTypeNode::Pack(_) => Err(MaterializeError::UnsupportedRuntimeType(
                     "argument packs have no canonical TypeDescriptor case".into(),
@@ -437,14 +521,10 @@ fn runtime_descriptor_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Out
                                 telos_semantic::field_key::FieldKey::Int(value) => FieldKeyRef::Int(StaticInt::new(value.to_bigint())),
                                 telos_semantic::field_key::FieldKey::Bool(value) => FieldKeyRef::Bool(*value),
                             };
-                            Ok(RecordFieldPlan {
-                                key,
-                                ty: runtime_descriptor_plan(vm, field.ty, next)?,
-                                presence: PresencePlan::Required,
-                            })
+                            Ok((key, runtime_plan(vm, field.ty, next)?, PresencePlan::Required))
                         })
                         .collect::<Outcome<Vec<_>>>()?;
-                    Ok(DescriptorPlan::Record {
+                    Ok(RuntimePlan::Record {
                         fields,
                         tail: RowTailPlan::Closed,
                     })
@@ -457,16 +537,12 @@ fn runtime_descriptor_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Out
                                 "runtime callable rest parameters do not retain an exact RestKind contract".into(),
                             ));
                         }
-                        let ty = runtime_descriptor_plan(vm, parameter.ty, next)?;
-                        planned.push(match parameter.label {
-                            Some(label) => ParameterPlan::Labeled { label, ty },
-                            None => ParameterPlan::Positional(ty),
-                        });
+                        planned.push((parameter.label, runtime_plan(vm, parameter.ty, next)?));
                     }
-                    Ok(DescriptorPlan::Callable(CallablePlan {
+                    Ok(RuntimePlan::Callable {
                         parameters: planned,
-                        result: Box::new(runtime_descriptor_plan(vm, return_type, next)?),
-                    }))
+                        result: Box::new(runtime_plan(vm, return_type, next)?),
+                    })
                 }
                 RuntimeOverlayTypeNode::TypeLambda { .. } => Err(MaterializeError::UnsupportedRuntimeType(
                     "type-level lambdas have no canonical TypeDescriptor case".into(),
@@ -480,8 +556,190 @@ fn runtime_descriptor_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Out
                 RuntimeOverlayTypeNode::CallKey(_) => Err(MaterializeError::UnsupportedRuntimeType(
                     "runtime call keys have no canonical TypeDescriptor case".into(),
                 )),
+                RuntimeOverlayTypeNode::SurfaceOf(inner) => Ok(RuntimePlan::SurfaceOf(inner)),
+                RuntimeOverlayTypeNode::Surface(row) => Ok(RuntimePlan::RuntimeSurface(row)),
+                RuntimeOverlayTypeNode::SurfaceSelf(_) => Err(MaterializeError::UnsupportedRuntimeType(
+                    "recursive surface self reference has no canonical TypeDescriptor case".into(),
+                )),
             }
         }
+    }
+}
+
+fn is_meta_declaration(declaration: &StableDeclarationRef) -> bool {
+    matches!(&declaration.module.project, StableProjectRef::Builtin { namespace, .. } if namespace.as_ref() == "universe")
+        && declaration.module.path.iter().map(AsRef::as_ref).eq(["type", "type"])
+        && declaration.path.iter().map(AsRef::as_ref).eq(["Meta"])
+}
+
+fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth: usize) -> Outcome<RuntimePlan> {
+    if depth > MAX_RUNTIME_DESCRIPTOR_DEPTH {
+        return Err(MaterializeError::UnsupportedRuntimeType("runtime type descriptor depth exceeds the reflection limit".into()));
+    }
+    let loaded = vm.typing_registry.get_pool(pool).ok_or(MaterializeError::MissingMetadata)?;
+    let form = &loaded
+        .bundle
+        .types
+        .get(node.0 as usize)
+        .ok_or(ReifyBlock::DanglingNode(node))?
+        .form;
+    match form {
+        TypeNode::Surface(row) | TypeNode::RecursiveSurface(row) => {
+            return Ok(RuntimePlan::MetaSurface {
+                pool,
+                row: row.clone(),
+            });
+        }
+        TypeNode::SurfaceSelf(_) => {
+            return Err(MaterializeError::UnsupportedRuntimeType(
+                "recursive surface self reference has no canonical TypeDescriptor case".into(),
+            ));
+        }
+        _ => {}
+    }
+
+    match plan_type_node(&loaded.bundle, node) {
+        Ok(plan) => Ok(RuntimePlan::Descriptor(plan)),
+        Err(ReifyBlock::Unsupported(UnsupportedForm::Node("Surface" | "RecursiveSurface"))) => {
+            let next = depth + 1;
+            match form {
+                TypeNode::Applied { origin, arguments } => {
+                    let origin_form = &loaded
+                        .bundle
+                        .types
+                        .get(origin.0 as usize)
+                        .ok_or(ReifyBlock::DanglingNode(*origin))?
+                        .form;
+                    let TypeNode::Nominal { declaration } = origin_form else {
+                        return Err(ReifyBlock::NonNominalHead(*origin).into());
+                    };
+                    if is_meta_declaration(declaration) {
+                        return match arguments.as_ref() {
+                            [StaticArgumentRef::Term(instance)] => {
+                                Ok(RuntimePlan::Meta(Box::new(plan_runtime_base_node(vm, pool, *instance, next)?)))
+                            }
+                            _ => Err(ReifyBlock::MalformedMeta(node).into()),
+                        };
+                    }
+                    let is_trait = loaded
+                        .bundle
+                        .declarations
+                        .iter()
+                        .find(|record| &record.declaration == declaration)
+                        .is_some_and(|record| record.flags.is_trait);
+                    let mut planned = Vec::with_capacity(arguments.len());
+                    for argument in arguments.iter() {
+                        match argument {
+                            StaticArgumentRef::Term(term) => planned.push(plan_runtime_base_node(vm, pool, *term, next)?),
+                            StaticArgumentRef::DynamicType => return Err(ReifyBlock::DynamicArgument.into()),
+                            StaticArgumentRef::RecordRow(row) => {
+                                let tail = match (&row.tail, &row.remainder) {
+                                    (None, None) => RowTailPlan::Closed,
+                                    (None, Some(AnonymousRecordRemainderRef::Unconstrained)) => RowTailPlan::Open,
+                                    _ => return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail).into()),
+                                };
+                                let fields = row
+                                    .fields
+                                    .iter()
+                                    .map(|field| {
+                                        Ok((
+                                            field.key.clone(),
+                                            plan_runtime_base_node(vm, pool, field.ty, next + 1)?,
+                                            match field.presence {
+                                                StructuralMemberPresenceRef::Required => PresencePlan::Required,
+                                                StructuralMemberPresenceRef::Optional => PresencePlan::Optional,
+                                            },
+                                        ))
+                                    })
+                                    .collect::<Outcome<Vec<_>>>()?;
+                                planned.push(RuntimePlan::Record { fields, tail });
+                            }
+                            StaticArgumentRef::GeneralRecordRow(_) | StaticArgumentRef::Value(_) => {
+                                return Err(ReifyBlock::Unsupported(UnsupportedForm::StaticValueArgument).into());
+                            }
+                        }
+                    }
+                    Ok(RuntimePlan::Applied {
+                        head: declaration.clone(),
+                        is_trait,
+                        arguments: planned,
+                    })
+                }
+                TypeNode::Union(members) => members
+                    .iter()
+                    .map(|member| plan_runtime_base_node(vm, pool, *member, next))
+                    .collect::<Outcome<Vec<_>>>()
+                    .map(RuntimePlan::Union),
+                TypeNode::Tuple(elements) => {
+                    let mut plans = Vec::with_capacity(elements.len());
+                    for element in elements.iter() {
+                        if element.label.is_some() {
+                            return Err(ReifyBlock::Unsupported(UnsupportedForm::LabeledTupleElement).into());
+                        }
+                        if element.presence != StructuralMemberPresenceRef::Required {
+                            return Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement).into());
+                        }
+                        plans.push(plan_runtime_base_node(vm, pool, element.ty, next)?);
+                    }
+                    Ok(RuntimePlan::Tuple(plans))
+                }
+                TypeNode::Record(fields) => {
+                    let fields = fields
+                        .iter()
+                        .map(|field| {
+                            Ok((
+                                field.key.clone(),
+                                plan_runtime_base_node(vm, pool, field.ty, next)?,
+                                match field.presence {
+                                    StructuralMemberPresenceRef::Required => PresencePlan::Required,
+                                    StructuralMemberPresenceRef::Optional => PresencePlan::Optional,
+                                },
+                            ))
+                        })
+                        .collect::<Outcome<Vec<_>>>()?;
+                    Ok(RuntimePlan::Record {
+                        fields,
+                        tail: RowTailPlan::Closed,
+                    })
+                }
+                TypeNode::AnonymousRecord(record) => {
+                    let tail = match record.remainder {
+                        AnonymousRecordRemainderRef::Unconstrained => RowTailPlan::Open,
+                        AnonymousRecordRemainderRef::Typed(_) => return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail).into()),
+                    };
+                    let fields = record
+                        .fields
+                        .iter()
+                        .map(|field| {
+                            Ok((
+                                field.key.clone(),
+                                plan_runtime_base_node(vm, pool, field.ty, next)?,
+                                match field.presence {
+                                    StructuralMemberPresenceRef::Required => PresencePlan::Required,
+                                    StructuralMemberPresenceRef::Optional => PresencePlan::Optional,
+                                },
+                            ))
+                        })
+                        .collect::<Outcome<Vec<_>>>()?;
+                    Ok(RuntimePlan::Record { fields, tail })
+                }
+                TypeNode::Callable(callable) => {
+                    let mut parameters = Vec::with_capacity(callable.parameters.len());
+                    for parameter in callable.parameters.iter() {
+                        if parameter.rest {
+                            return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane).into());
+                        }
+                        parameters.push((parameter.label.clone(), plan_runtime_base_node(vm, pool, parameter.ty, next)?));
+                    }
+                    Ok(RuntimePlan::Callable {
+                        parameters,
+                        result: Box::new(plan_runtime_base_node(vm, pool, callable.return_type, next)?),
+                    })
+                }
+                _ => Err(ReifyBlock::Unsupported(UnsupportedForm::Node("Surface")).into()),
+            }
+        }
+        Err(block) => Err(block.into()),
     }
 }
 
@@ -531,6 +789,179 @@ impl Materializer<'_> {
     fn descriptors(&mut self, plans: &[DescriptorPlan]) -> Outcome<Value> {
         let values = plans.iter().map(|plan| self.descriptor(plan)).collect::<Outcome<Vec<_>>>()?;
         self.pack(values)
+    }
+
+    fn runtime_descriptors(&mut self, plans: &[RuntimePlan]) -> Outcome<Value> {
+        let values = plans.iter().map(|plan| self.runtime_descriptor(plan)).collect::<Outcome<Vec<_>>>()?;
+        self.pack(values)
+    }
+
+    fn runtime_descriptor(&mut self, plan: &RuntimePlan) -> Outcome<Value> {
+        let owner = descriptor_owner("TypeDescriptor");
+        match plan {
+            RuntimePlan::Descriptor(descriptor) => self.descriptor(descriptor),
+            RuntimePlan::Generated(class) => {
+                let identity = self.data("GeneratedTypeIdentity", Vec::new())?;
+                let surface = surface_descriptor_for_class(self.vm, *class, RuntimeAccessOrigin::none())
+                    .map_err(|error| MaterializeError::Runtime(RuntimeError::Message(error.to_string())))?;
+                let surface = self.root(surface);
+                self.variant(owner, "Generated", vec![identity, surface])
+            }
+            RuntimePlan::SurfaceOf(inner) => {
+                let surface = self.surface_of(*inner)?;
+                let surface = self.root(surface);
+                self.variant(owner, "Surface", vec![surface])
+            }
+            RuntimePlan::RuntimeSurface(row) => {
+                let surface = surface_descriptor_for_runtime_surface(self.vm, row)
+                    .map_err(|error| MaterializeError::Runtime(RuntimeError::Message(error.to_string())))?;
+                let surface = self.root(surface);
+                self.variant(owner, "Surface", vec![surface])
+            }
+            RuntimePlan::MetaSurface { pool, row } => {
+                let surface = surface_descriptor_for_meta_surface(self.vm, *pool, row)
+                    .map_err(|error| MaterializeError::Runtime(RuntimeError::Message(error.to_string())))?;
+                let surface = self.root(surface);
+                self.variant(owner, "Surface", vec![surface])
+            }
+            RuntimePlan::Applied { head, is_trait, arguments } => {
+                let constructor = self.constructor(head)?;
+                let arguments = self.runtime_descriptors(arguments)?;
+                let case_name = if *is_trait { "Existential" } else { "Applied" };
+                self.variant(owner, case_name, vec![constructor, arguments])
+            }
+            RuntimePlan::Tuple(elements) => {
+                let elements = self.runtime_descriptors(elements)?;
+                self.variant(owner, "Tuple", vec![elements])
+            }
+            RuntimePlan::Union(members) => {
+                let members = self.runtime_descriptors(members)?;
+                self.variant(owner, "Union", vec![members])
+            }
+            RuntimePlan::Record { fields, tail } => {
+                let row = self.runtime_record_row(fields, *tail)?;
+                self.variant(owner, "Record", vec![row])
+            }
+            RuntimePlan::Callable { parameters, result } => {
+                let signature = self.runtime_callable_signature(parameters, result)?;
+                self.variant(owner, "Callable", vec![signature])
+            }
+            RuntimePlan::Meta(instance) => {
+                let instance = self.runtime_descriptor(instance)?;
+                self.variant(owner, "Meta", vec![instance])
+            }
+        }
+    }
+
+    fn surface_of(&mut self, inner: RuntimeTypeRef) -> Outcome<Value> {
+        if let Some(class) = crate::typing::inspect::surface_origin_class(&self.vm.runtime_typing_context, &self.vm.typing_registry, inner) {
+            return surface_descriptor_for_class(self.vm, class, RuntimeAccessOrigin::none())
+                .map_err(|error| MaterializeError::Runtime(RuntimeError::Message(error.to_string())));
+        }
+        let map_err = |error: crate::error::PhError| MaterializeError::Runtime(RuntimeError::Message(error.to_string()));
+        match inner {
+            RuntimeTypeRef::Overlay(id) => {
+                let node = self
+                    .vm
+                    .runtime_typing_context
+                    .overlay
+                    .type_node(id)
+                    .cloned()
+                    .ok_or_else(|| MaterializeError::UnsupportedRuntimeType("runtime overlay type is absent".into()))?;
+                match node {
+                    RuntimeOverlayTypeNode::Surface(row) => surface_descriptor_for_runtime_surface(self.vm, &row).map_err(map_err),
+                    RuntimeOverlayTypeNode::SurfaceOf(nested) => self.surface_of(nested),
+                    RuntimeOverlayTypeNode::Tuple(_) => {
+                        surface_descriptor_for_class(self.vm, self.vm.universe.classes.tuple_class, RuntimeAccessOrigin::none()).map_err(map_err)
+                    }
+                    RuntimeOverlayTypeNode::Record(_) => {
+                        surface_descriptor_for_class(self.vm, self.vm.universe.classes.record_class, RuntimeAccessOrigin::none()).map_err(map_err)
+                    }
+                    RuntimeOverlayTypeNode::Callable { .. } => {
+                        surface_descriptor_for_class(self.vm, self.vm.universe.classes.function_class, RuntimeAccessOrigin::none()).map_err(map_err)
+                    }
+                    RuntimeOverlayTypeNode::Special(ref name) if &**name == "Any" => {
+                        surface_descriptor_for_class(self.vm, self.vm.universe.classes.any_class, RuntimeAccessOrigin::none()).map_err(map_err)
+                    }
+                    RuntimeOverlayTypeNode::Special(ref name) if &**name == "Unit" => {
+                        surface_descriptor_for_class(self.vm, self.vm.universe.classes.tuple_class, RuntimeAccessOrigin::none()).map_err(map_err)
+                    }
+                    RuntimeOverlayTypeNode::Special(ref name) if &**name == "Never" => surface_descriptor_empty(self.vm).map_err(map_err),
+                    _ => Err(MaterializeError::UnsupportedRuntimeType(
+                        "SurfaceOf target has no runtime surface representation".into(),
+                    )),
+                }
+            }
+            RuntimeTypeRef::Base { pool, node } => {
+                let loaded = self.vm.typing_registry.get_pool(pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
+                let form = loaded
+                    .bundle
+                    .types
+                    .get(node.0 as usize)
+                    .map(|entry| &entry.form)
+                    .ok_or(ReifyBlock::DanglingNode(node))?;
+                match form {
+                    TypeNode::Surface(row) | TypeNode::RecursiveSurface(row) => {
+                        surface_descriptor_for_meta_surface(self.vm, pool, row).map_err(map_err)
+                    }
+                    TypeNode::Any => {
+                        surface_descriptor_for_class(self.vm, self.vm.universe.classes.any_class, RuntimeAccessOrigin::none()).map_err(map_err)
+                    }
+                    TypeNode::Never => surface_descriptor_empty(self.vm).map_err(map_err),
+                    TypeNode::Unit | TypeNode::Tuple(_) => {
+                        surface_descriptor_for_class(self.vm, self.vm.universe.classes.tuple_class, RuntimeAccessOrigin::none()).map_err(map_err)
+                    }
+                    TypeNode::Record(_) | TypeNode::AnonymousRecord(_) => {
+                        surface_descriptor_for_class(self.vm, self.vm.universe.classes.record_class, RuntimeAccessOrigin::none()).map_err(map_err)
+                    }
+                    TypeNode::Callable(_) => {
+                        surface_descriptor_for_class(self.vm, self.vm.universe.classes.function_class, RuntimeAccessOrigin::none()).map_err(map_err)
+                    }
+                    _ => Err(MaterializeError::UnsupportedRuntimeType(
+                        "SurfaceOf target has no runtime surface representation".into(),
+                    )),
+                }
+            }
+        }
+    }
+
+    fn runtime_record_row(&mut self, fields: &[(FieldKeyRef, RuntimePlan, PresencePlan)], tail: RowTailPlan) -> Outcome<Value> {
+        let mut values = Vec::with_capacity(fields.len());
+        for (key, ty, presence) in fields {
+            let key = self.field_key(key)?;
+            let ty = self.runtime_descriptor(ty)?;
+            let presence_name = match presence {
+                PresencePlan::Required => "Required",
+                PresencePlan::Optional => "Optional",
+            };
+            let presence = self.variant(universe_declaration(&["reflect", "structural"], "Presence"), presence_name, vec![])?;
+            values.push(self.data("RecordFieldDescriptor", vec![("key", key), ("type", ty), ("presence", presence)])?);
+        }
+        let fields = self.pack(values)?;
+        let tail = self.variant(descriptor_owner("RowTail"), if tail == RowTailPlan::Open { "Open" } else { "Closed" }, vec![])?;
+        self.data("RecordRowDescriptor", vec![("fields", fields), ("tail", tail)])
+    }
+
+    fn runtime_callable_signature(&mut self, parameters: &[(Option<Box<str>>, RuntimePlan)], result: &RuntimePlan) -> Outcome<Value> {
+        let owner = descriptor_owner("ParameterDescriptor");
+        let mut built = Vec::with_capacity(parameters.len());
+        for (label, ty) in parameters {
+            let ty = self.runtime_descriptor(ty)?;
+            built.push(match label {
+                Some(label) => {
+                    let label = Value::symbol(self.vm.get_or_intern(label));
+                    self.variant(owner.clone(), "Labeled", vec![label, ty])?
+                }
+                None => self.variant(owner.clone(), "Positional", vec![ty])?,
+            });
+        }
+        let parameters = self.pack(built)?;
+        let generics = self.pack(Vec::new())?;
+        let result = self.runtime_descriptor(result)?;
+        self.data(
+            "CallableSignature",
+            vec![("generics", generics), ("parameters", parameters), ("result", result), ("isConst", Value::bool(false))],
+        )
     }
 
     fn descriptor(&mut self, plan: &DescriptorPlan) -> Outcome<Value> {

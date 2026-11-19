@@ -266,6 +266,47 @@ pub struct PackTypeRef {
     pub labeled_remainder: AnonymousTupleRemainderRef,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub struct SurfaceRouteArmRef {
+    pub signature: TypeNodeId,
+    #[serde(default)]
+    pub is_final: bool,
+    #[serde(default)]
+    pub routable: bool,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub struct SurfaceRowEntryRef {
+    pub selector: Box<str>,
+    #[serde(default)]
+    pub optional: bool,
+    pub arms: Box<[SurfaceRouteArmRef]>,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub struct SurfaceRestEntryRef {
+    pub pattern: Box<str>,
+    #[serde(default)]
+    pub optional: bool,
+    pub arms: Box<[SurfaceRouteArmRef]>,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub enum SurfaceRowTailRef {
+    Closed,
+    Open,
+    Parameter(StableTypeParameterRef),
+    Projection(TypeNodeId),
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub struct SurfaceRowRef {
+    pub entries: Box<[SurfaceRowEntryRef]>,
+    #[serde(default)]
+    pub rest_entries: Box<[SurfaceRestEntryRef]>,
+    pub tail: SurfaceRowTailRef,
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
 pub enum TypeNode {
     Never,
@@ -325,6 +366,12 @@ pub enum TypeNode {
     Exact(crate::static_value::StaticValueNodeId),
     /// Symbolic application of a Type-returning static definition.
     StaticApplication(StaticTypeApplicationRef),
+    /// Structural behavioral surface `protocol { ... }`.
+    Surface(SurfaceRowRef),
+    /// Recursive structural behavioral surface (`mu` binder around a surface row).
+    RecursiveSurface(SurfaceRowRef),
+    /// De Bruijn index referencing an enclosing `RecursiveSurface`.
+    SurfaceSelf(u32),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]

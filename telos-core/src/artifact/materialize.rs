@@ -25,6 +25,17 @@ fn internal(message: impl Into<String>) -> PhError {
     RuntimeError::Internal(message.into()).into()
 }
 
+fn interception_handler_kind(
+    kind: &telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1,
+) -> crate::modules::semantic_lowering::InterceptionHandlerKind {
+    use crate::modules::semantic_lowering::InterceptionHandlerKind;
+    use telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerKindV1;
+    match kind {
+        PortableInterceptionHandlerKindV1::Interceptor => InterceptionHandlerKind::Interceptor,
+        PortableInterceptionHandlerKindV1::Transformer => InterceptionHandlerKind::Transformer,
+    }
+}
+
 /// Failures while resolving a foreign method reference through an installed
 /// dependency's canonical callable registry.
 #[derive(Debug, thiserror::Error, Eq, PartialEq)]
@@ -594,7 +605,7 @@ impl<'a> ExecutableMaterializer<'a> {
                                 id.0
                             ))
                         })?;
-                    let caller_contract = crate::chunk::CheckedCallSiteSpec::from_relocated_message(caller_contract, &self.vm.typing_registry)
+                    let caller_contract = crate::chunk::CheckedCallSiteSpec::from_relocated_message(caller_contract, &self.vm.typing_registry, &self.vm.runtime_typing_context.overlay)
                         .map_err(|error| internal(format!("artifact prototype {} send-site contract: {error}", id.0)))?;
                     crate::chunk::ExecutableSendSite::Checked {
                         caller_contract: std::sync::Arc::new(caller_contract),
@@ -602,6 +613,64 @@ impl<'a> ExecutableMaterializer<'a> {
                 }
             };
             chunk.register_send_site_at(site.instruction as usize, send_site);
+        }
+        if !row.proxy_creation_sites.is_empty() {
+            let mut materialized_specs: Vec<Option<Arc<crate::chunk::ExecutableProxyCreationSpec>>> = vec![None; semantic_pool.proxy_creation_specs.len()];
+            for site in &row.proxy_creation_sites {
+                let spec_index = site.spec as usize;
+                let spec = if let Some(cached) = materialized_specs.get(spec_index).and_then(Option::as_ref) {
+                    Arc::clone(cached)
+                } else {
+                    let portable_spec = semantic_pool
+                        .proxy_creation_specs
+                        .get(spec_index)
+                        .ok_or_else(|| internal(format!("artifact prototype {} proxy-creation site references absent spec {}", id.0, site.spec)))?;
+                    let handler = portable_spec
+                        .handler
+                        .as_ref()
+                        .map(|handler| match handler {
+                            telos_compiler_artifact::executable::semantic::PortableProxyCreationHandlerV1::Exact {
+                                kind,
+                                handler_invocation,
+                                site_parameter,
+                                arm_parameter,
+                            } => {
+                                if (*handler_invocation as usize) >= chunk.executable_semantics.runtime_trait_invocations.len() {
+                                    return Err(internal(format!(
+                                        "artifact prototype {} proxy-creation handler trait invocation {} is out of bounds",
+                                        id.0, handler_invocation
+                                    )));
+                                }
+                                Ok(crate::chunk::ExecutableProxyCreationHandler::Exact {
+                                    kind: interception_handler_kind(kind),
+                                    handler_invocation_slot: *handler_invocation,
+                                    site_parameter: super::semantic_materialize::type_parameter(site_parameter)?,
+                                    arm_parameter: super::semantic_materialize::type_parameter(arm_parameter)?,
+                                })
+                            }
+                            telos_compiler_artifact::executable::semantic::PortableProxyCreationHandlerV1::Forwarded { kind } => {
+                                Ok(crate::chunk::ExecutableProxyCreationHandler::Forwarded(interception_handler_kind(kind)))
+                            }
+                        })
+                        .transpose()?;
+                    let transform = portable_spec
+                        .transform
+                        .as_ref()
+                        .map(|recipe| super::semantic_materialize::materialize_runtime_type_recipe(self.vm, semantic_pool, &row.constants, recipe))
+                        .transpose()?;
+                    let spec = Arc::new(crate::chunk::ExecutableProxyCreationSpec {
+                        selectors: portable_spec
+                            .selectors
+                            .as_ref()
+                            .map(|selectors| selectors.iter().map(|s| s.clone().into_boxed_str()).collect()),
+                        handler,
+                        transform,
+                    });
+                    materialized_specs[spec_index] = Some(Arc::clone(&spec));
+                    spec
+                };
+                chunk.register_proxy_creation_site_at(site.instruction as usize, spec);
+            }
         }
         for (index, instruction) in row.code.into_iter().enumerate() {
             let span = row.spans.get(index).map_or_else(SourceRange::default, |span| {

@@ -41,6 +41,42 @@ pub enum RuntimeOverlayTypeNode {
     /// Ground `CallKey<S, Sel, G, A>` built only by typed interception.
     /// Runtime-only: it never enters portable artifacts.
     CallKey(Box<RuntimeCallKey>),
+    /// Behavioral surface `T::Surface` of a runtime type `T`.
+    /// Idempotent (`SurfaceOf(SurfaceOf(T)) == SurfaceOf(T)`) and runtime-only.
+    SurfaceOf(RuntimeTypeRef),
+    /// Structural behavioral surface `protocol { ... }` instantiated at runtime.
+    Surface(RuntimeSurfaceRow),
+    /// De Bruijn index referencing an enclosing recursive structural surface.
+    SurfaceSelf(u32),
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct RuntimeSurfaceRouteArm {
+    pub signature: RuntimeTypeRef,
+    pub is_final: bool,
+    pub routable: bool,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct RuntimeSurfaceEntry {
+    pub selector: Box<str>,
+    pub optional: bool,
+    pub arms: Box<[RuntimeSurfaceRouteArm]>,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct RuntimeSurfaceRestEntry {
+    pub pattern: Box<str>,
+    pub optional: bool,
+    pub arms: Box<[RuntimeSurfaceRouteArm]>,
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct RuntimeSurfaceRow {
+    pub is_recursive: bool,
+    pub entries: Box<[RuntimeSurfaceEntry]>,
+    pub rest_entries: Box<[RuntimeSurfaceRestEntry]>,
+    pub closed: bool,
 }
 
 /// Argument pack carried by a runtime call key.

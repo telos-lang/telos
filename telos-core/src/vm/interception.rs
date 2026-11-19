@@ -378,9 +378,16 @@ impl VM {
             // PROXY-ONE-SURFACE: a nominal `S` owns the route the source arm
             // is selected in. A structural `S` has no runtime class, so its
             // certified entries are resolved on the target that proved it.
-            let selection = match crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, request.surface) {
-                Some(class) => ArmSelection::Surface(class),
-                None => ArmSelection::Receiver,
+            // Stacked proxies wrap an inner proxy whose stubs already carry
+            // the source callable metadata, so selecting on the receiver keeps
+            // outer -> inner -> target chaining intact.
+            let selection = if self.generated_proxy_source_surface(request.target).is_some() {
+                ArmSelection::Receiver
+            } else {
+                match crate::typing::inspect::surface_origin_class(&self.runtime_typing_context, &self.typing_registry, request.surface) {
+                    Some(class) => ArmSelection::Surface(class),
+                    None => ArmSelection::Receiver,
+                }
             };
             // INT-G-PRESERVED: the caller's already-fixed `G` wins; a bound
             // generic send carries it in the callee environment it supplied.
@@ -451,7 +458,8 @@ impl VM {
                 }
             };
             if site_mode == InterceptionSiteMode::Proven
-                && !crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result)
+                && !crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result)
+                    .unwrap_or_else(|| crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result))
             {
                 return Err(RuntimeError::Internal("selected interception arm does not refine its surface route result".into()).into());
             }
@@ -513,7 +521,7 @@ impl VM {
                 },
             })))))
         })();
-        self.stack.truncate(roots);
+        self.truncate_native_roots(roots);
         result
     }
 
@@ -692,15 +700,15 @@ impl VM {
         access_class: Option<ClassId>,
         access_origin: RuntimeAccessOrigin,
     ) -> VmDriveResult<Value> {
-        let crate::chunk::ExecutableTraitSelectionTarget::Callable(callable) = &handler.spec.handler_invocation.selection else {
-            return Err(RuntimeError::Internal("generated proxy handler selection is not a callable".into()).into());
-        };
         let source_range = telos_common::range::SourceRange::default();
         let capture = self.capture_dispatch_world_for_send_site(source_range);
-        let binding = self.resolve_conformance_method_in_world(callable, &callable.selector, interceptor, &capture)?;
+        let binding = match handler.callable.as_ref() {
+            Some(callable) => self.resolve_conformance_method_in_world(callable, &callable.selector, interceptor, &capture)?,
+            None => super::dispatch_world::WorldMethodBinding::capture(&self.heap, handler.witness.method),
+        };
         let method = binding.head();
         let (site_parameter, arm_parameter) = if method == handler.witness.method {
-            (handler.spec.site_parameter.clone(), handler.spec.arm_parameter.clone())
+            (handler.site_parameter.clone(), handler.arm_parameter.clone())
         } else {
             // A live override binds its own parameters; the requirement's
             // Site/Arm roles keep their binder positions.
@@ -762,10 +770,10 @@ impl VM {
         } else {
             InterceptionHandlerKind::Interceptor
         };
-        if handler.spec.kind != expected_kind {
+        if handler.kind != expected_kind {
             return Err(RuntimeError::Internal(format!(
                 "generated proxy delivers to a {:?} handler where a {expected_kind:?} is required",
-                handler.spec.kind
+                handler.kind
             ))
             .into());
         }
@@ -797,7 +805,7 @@ impl VM {
             self.check_checked_site_boundary(&call, value)?;
             Ok(value)
         })();
-        self.stack.truncate(roots);
+        self.truncate_native_roots(roots);
         result
     }
 
@@ -914,7 +922,7 @@ impl VM {
                 payload: InterceptionPayload::Proceed { call, lease },
             })))))
         })();
-        self.stack.truncate(roots);
+        self.truncate_native_roots(roots);
         result
     }
 
@@ -951,7 +959,7 @@ impl VM {
             }
             Ok(message)
         })();
-        self.stack.truncate(roots);
+        self.truncate_native_roots(roots);
         result
     }
 
@@ -1052,7 +1060,7 @@ impl VM {
             self.check_interception_value(value, call.result_type)?;
             Ok(value)
         })();
-        self.stack.truncate(roots);
+        self.truncate_native_roots(roots);
         result
     }
 
@@ -1096,7 +1104,10 @@ impl VM {
             )
             .ok()
             .and_then(|(_, result)| result)
-            .is_some_and(|result| crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result, lease.result));
+            .is_some_and(|result| {
+                crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result, lease.result)
+                    .unwrap_or_else(|| crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result, lease.result))
+            });
             if !refines {
                 return Err(RuntimeError::Message(format!(
                     "publication of {} would widen the result an escaped Proceed retains",

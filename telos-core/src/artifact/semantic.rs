@@ -5,7 +5,7 @@ use crate::modules::semantic_lowering::{DataConstructionLoweringSpec, Executable
 use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeConformanceSlotRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
 use std::sync::Arc;
 use telos_compiler_artifact::executable::constant::{SelectorPatternV1, StableClassRefV1};
-use telos_compiler_artifact::executable::prototype::{ConstantId, PortableSendSiteKindV1, PortableSendSiteV2};
+use telos_compiler_artifact::executable::prototype::{ConstantId, PortableProxyCreationSiteV1, PortableSendSiteKindV1, PortableSendSiteV2};
 use telos_compiler_artifact::executable::semantic::*;
 use telos_semantic::impls::RequirementSelectionTemplate;
 use telos_semantic::metadata::stable_identity::{to_stable_callable, to_stable_declaration, to_stable_impl, to_stable_module, to_stable_variant};
@@ -29,6 +29,7 @@ fn fail<T>(family: &'static str, reason: impl Into<String>) -> ProjectionResult<
 pub(crate) struct ProjectedSemanticPool {
     pub pool: PortableSemanticPoolV1,
     pub send_sites: Vec<PortableSendSiteV2>,
+    pub proxy_creation_sites: Vec<PortableProxyCreationSiteV1>,
 }
 
 pub(crate) fn project_semantic_pool(
@@ -37,6 +38,7 @@ pub(crate) fn project_semantic_pool(
     source: &ExecutableSemanticPool,
     constants: &[ConstantId],
     send_sites: &std::collections::HashMap<usize, crate::chunk::ExecutableSendSite>,
+    proxy_creation_sites: &std::collections::HashMap<usize, Arc<crate::chunk::ExecutableProxyCreationSpec>>,
 ) -> ProjectionResult<ProjectedSemanticPool> {
     // Keep this exhaustive so every emitter-pool field gets an explicit
     // portable, reconstructed, or runtime-only disposition.
@@ -242,11 +244,64 @@ pub(crate) fn project_semantic_pool(
         });
     }
 
+    let mut proxy_site_rows = proxy_creation_sites.iter().collect::<Vec<_>>();
+    proxy_site_rows.sort_by_key(|(instruction, _)| **instruction);
+    let mut portable_proxy_creation_sites = Vec::with_capacity(proxy_site_rows.len());
+    for (&instruction, spec) in proxy_site_rows {
+        let instruction = u32::try_from(instruction).map_err(|_| SemanticProjectionError {
+            family: "proxy_creation_sites",
+            reason: format!("proxy-creation instruction {instruction} exceeds u32"),
+        })?;
+        let handler = spec
+            .handler
+            .as_ref()
+            .map(|handler| match handler {
+                crate::chunk::ExecutableProxyCreationHandler::Exact {
+                    kind,
+                    handler_invocation_slot,
+                    site_parameter,
+                    arm_parameter,
+                } => {
+                    if (*handler_invocation_slot as usize) >= project.output.trait_invocations.len() {
+                        return fail(
+                            "proxy_creation_specs",
+                            format!(
+                                "proxy-creation handler invocation slot {handler_invocation_slot} is out of bounds (pool has {})",
+                                project.output.trait_invocations.len()
+                            ),
+                        );
+                    }
+                    Ok(PortableProxyCreationHandlerV1::Exact {
+                        kind: portable_interception_handler_kind(*kind),
+                        handler_invocation: *handler_invocation_slot,
+                        site_parameter: portable_type_parameter(site_parameter),
+                        arm_parameter: portable_type_parameter(arm_parameter),
+                    })
+                }
+                crate::chunk::ExecutableProxyCreationHandler::Forwarded(kind) => Ok(PortableProxyCreationHandlerV1::Forwarded {
+                    kind: portable_interception_handler_kind(*kind),
+                }),
+            })
+            .transpose()?;
+        let transform = spec.transform.map(|recipe| project.runtime_type_recipe(recipe)).transpose()?;
+        let spec_index = u32::try_from(project.output.proxy_creation_specs.len()).map_err(|_| SemanticProjectionError {
+            family: "proxy_creation_specs",
+            reason: "proxy-creation spec count exceeds u32".into(),
+        })?;
+        project.output.proxy_creation_specs.push(PortableProxyCreationSpecV1 {
+            selectors: spec.selectors.as_ref().map(|selectors| selectors.iter().map(|s| s.to_string()).collect()),
+            handler,
+            transform,
+        });
+        portable_proxy_creation_sites.push(PortableProxyCreationSiteV1 { instruction, spec: spec_index });
+    }
+
     let mut output = project.output;
     canonicalize_type_recipe_ids(&mut output)?;
     Ok(ProjectedSemanticPool {
         pool: output,
         send_sites: portable_send_sites,
+        proxy_creation_sites: portable_proxy_creation_sites,
     })
 }
 
@@ -728,6 +783,11 @@ fn canonicalize_type_recipe_ids(pool: &mut PortableSemanticPoolV1) -> Projection
     }
     for recipe in &mut pool.exact_value_types {
         remap_runtime_type_recipe(recipe, &remap)?;
+    }
+    for spec in &mut pool.proxy_creation_specs {
+        if let Some(transform) = &mut spec.transform {
+            remap_runtime_type_recipe(transform, &remap)?;
+        }
     }
     for environment in &mut pool.call_environments {
         for binding in &mut environment.bindings {
@@ -1433,6 +1493,11 @@ impl SemanticPoolProjector<'_> {
                     crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(_) => {
                         return fail("type_recipes", "runtime call keys are not portable");
                     }
+                    crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceOf(_)
+                    | crate::typing::overlay::RuntimeOverlayTypeNode::Surface(_)
+                    | crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceSelf(_) => {
+                        return fail("type_recipes", "runtime behavioral surfaces are not portable");
+                    }
                 };
                 self.intern_type_recipe(recipe)
             }
@@ -1597,7 +1662,16 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         exact_value_types: Vec::new(),
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
+        proxy_creation_specs: Vec::new(),
         provenance: None,
+    }
+}
+
+fn portable_interception_handler_kind(kind: crate::modules::semantic_lowering::InterceptionHandlerKind) -> PortableInterceptionHandlerKindV1 {
+    use crate::modules::semantic_lowering::InterceptionHandlerKind;
+    match kind {
+        InterceptionHandlerKind::Interceptor => PortableInterceptionHandlerKindV1::Interceptor,
+        InterceptionHandlerKind::Transformer => PortableInterceptionHandlerKindV1::Transformer,
     }
 }
 
@@ -1808,8 +1882,15 @@ mod type_recipe_canonicalization_tests {
         });
         let mut source = ExecutableSemanticPool::new();
         source.add_data_construction(spec, Default::default()).expect("construction fits in pool");
-        let error = project_semantic_pool(&crate::vm::VM::new_kernel(), &snapshot, &source, &[], &std::collections::HashMap::new())
-            .expect_err("a source-only type recipe cannot be persisted");
+        let error = project_semantic_pool(
+            &crate::vm::VM::new_kernel(),
+            &snapshot,
+            &source,
+            &[],
+            &std::collections::HashMap::new(),
+            &std::collections::HashMap::new(),
+        )
+        .expect_err("a source-only type recipe cannot be persisted");
         assert_eq!(error.family, "type_recipes");
         assert!(error.reason.contains("unresolved"), "unexpected error: {error:?}");
     }
@@ -1850,7 +1931,15 @@ mod type_recipe_canonicalization_tests {
         let first = source.add_call_environment_recipe(recipe.clone(), span).unwrap();
         let second = source.add_call_environment_recipe(recipe, span).unwrap();
         assert_ne!(first, second);
-        let projected = project_semantic_pool(&vm, &snapshot, &source, &[], &std::collections::HashMap::new()).unwrap();
+        let projected = project_semantic_pool(
+            &vm,
+            &snapshot,
+            &source,
+            &[],
+            &std::collections::HashMap::new(),
+            &std::collections::HashMap::new(),
+        )
+        .unwrap();
         assert_eq!(projected.pool.call_environments.len(), 2);
         assert_eq!(
             projected.pool.call_environments[first as usize],

@@ -8142,6 +8142,7 @@ mod callable_analysis_status_tests {
             &imported_store,
             &[],
             None,
+            None,
             &mut allocations,
             ValidationLimits::default().max_recursion_depth,
         )

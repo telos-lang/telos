@@ -401,12 +401,70 @@ fn instantiate_type_ref(
                     key.result = instantiate_type_ref(key.result, env, context, registry, mode, depth + 1)?;
                     Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(Box::new(key))))
                 }
+                crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceOf(inner) => {
+                    let inner = instantiate_type_ref(inner, env, context, registry, mode, depth + 1)?;
+                    Some(match inner {
+                        RuntimeTypeRef::Overlay(inner_id)
+                            if matches!(context.overlay.type_node(inner_id), Some(crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceOf(_))) =>
+                        {
+                            inner
+                        }
+                        _ => context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceOf(inner)),
+                    })
+                }
                 crate::typing::overlay::RuntimeOverlayTypeNode::Special(name) => {
                     (mode != RecipeInstantiationMode::Ground || name.as_ref() != "Dynamic").then_some(ty)
                 }
                 crate::typing::overlay::RuntimeOverlayTypeNode::SelfType(Some(class)) if mode == RecipeInstantiationMode::Ground => {
                     Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class }))
                 }
+                crate::typing::overlay::RuntimeOverlayTypeNode::Surface(row) => {
+                    let mut entries = Vec::with_capacity(row.entries.len());
+                    for entry in row.entries.iter() {
+                        let mut arms = Vec::with_capacity(entry.arms.len());
+                        for arm in entry.arms.iter() {
+                            arms.push(crate::typing::overlay::RuntimeSurfaceRouteArm {
+                                signature: instantiate_type_ref(arm.signature, env, context, registry, mode, depth + 1)?,
+                                is_final: arm.is_final,
+                                routable: arm.routable,
+                            });
+                        }
+                        entries.push(crate::typing::overlay::RuntimeSurfaceEntry {
+                            selector: entry.selector.clone(),
+                            optional: entry.optional,
+                            arms: arms.into_boxed_slice(),
+                        });
+                    }
+                    let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
+                    for rest in row.rest_entries.iter() {
+                        let mut arms = Vec::with_capacity(rest.arms.len());
+                        for arm in rest.arms.iter() {
+                            arms.push(crate::typing::overlay::RuntimeSurfaceRouteArm {
+                                signature: instantiate_type_ref(arm.signature, env, context, registry, mode, depth + 1)?,
+                                is_final: arm.is_final,
+                                routable: arm.routable,
+                            });
+                        }
+                        rest_entries.push(crate::typing::overlay::RuntimeSurfaceRestEntry {
+                            pattern: rest.pattern.clone(),
+                            optional: rest.optional,
+                            arms: arms.into_boxed_slice(),
+                        });
+                    }
+                    Some(
+                        context
+                            .overlay
+                            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Surface(
+                                crate::typing::overlay::RuntimeSurfaceRow {
+                                    is_recursive: row.is_recursive,
+                                    entries: entries.into_boxed_slice(),
+                                    rest_entries: rest_entries.into_boxed_slice(),
+                                    closed: row.closed,
+                                },
+                            )),
+                    )
+                }
+                crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceSelf(_) => Some(ty),
                 crate::typing::overlay::RuntimeOverlayTypeNode::TypeLambda { .. } | crate::typing::overlay::RuntimeOverlayTypeNode::SelfType(_) => {
                     (mode != RecipeInstantiationMode::Ground).then_some(ty)
                 }
@@ -847,6 +905,101 @@ fn instantiate_type_ref(
                     }
                     if mode == RecipeInstantiationMode::Ground { None } else { Some(ty) }
                 }
+                telos_type_meta::type_node::TypeNode::TypeMemberProjection(proj)
+                    if proj.arguments.is_empty()
+                        && matches!(proj.selector, telos_type_meta::type_node::TypeMemberSelectorRef::Named(ref s) if &**s == "Surface") =>
+                {
+                    let subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: proj.subject }, env, context, registry, mode, depth + 1)?;
+                    let already_surface = match subject {
+                        RuntimeTypeRef::Overlay(inner_id) => matches!(
+                            context.overlay.type_node(inner_id),
+                            Some(
+                                crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceOf(_)
+                                    | crate::typing::overlay::RuntimeOverlayTypeNode::Surface(_)
+                            )
+                        ),
+                        RuntimeTypeRef::Base { pool: sp, node: sn } => matches!(
+                            registry.get_pool(sp).and_then(|p| p.bundle.types.get(sn.0 as usize)).map(|e| &e.form),
+                            Some(telos_type_meta::type_node::TypeNode::Surface(_) | telos_type_meta::type_node::TypeNode::RecursiveSurface(_))
+                        ),
+                    };
+                    Some(if already_surface {
+                        subject
+                    } else {
+                        context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceOf(subject))
+                    })
+                }
+                telos_type_meta::type_node::TypeNode::Surface(row) | telos_type_meta::type_node::TypeNode::RecursiveSurface(row) => {
+                    let is_recursive = matches!(&entry.form, telos_type_meta::type_node::TypeNode::RecursiveSurface(_));
+                    let closed = match &row.tail {
+                        telos_type_meta::type_node::SurfaceRowTailRef::Closed => true,
+                        telos_type_meta::type_node::SurfaceRowTailRef::Open => false,
+                        telos_type_meta::type_node::SurfaceRowTailRef::Parameter(_)
+                        | telos_type_meta::type_node::SurfaceRowTailRef::Projection(_) => {
+                            return if mode == RecipeInstantiationMode::Ground { None } else { Some(ty) };
+                        }
+                    };
+                    let mut changed = false;
+                    let mut entries = Vec::with_capacity(row.entries.len());
+                    for s_entry in row.entries.iter() {
+                        let mut arms = Vec::with_capacity(s_entry.arms.len());
+                        for arm in s_entry.arms.iter() {
+                            let orig = RuntimeTypeRef::Base { pool, node: arm.signature };
+                            let sig = instantiate_type_ref(orig, env, context, registry, mode, depth + 1)?;
+                            if sig != orig {
+                                changed = true;
+                            }
+                            arms.push(crate::typing::overlay::RuntimeSurfaceRouteArm {
+                                signature: sig,
+                                is_final: arm.is_final,
+                                routable: arm.routable,
+                            });
+                        }
+                        entries.push(crate::typing::overlay::RuntimeSurfaceEntry {
+                            selector: s_entry.selector.clone(),
+                            optional: s_entry.optional,
+                            arms: arms.into_boxed_slice(),
+                        });
+                    }
+                    let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
+                    for rest in row.rest_entries.iter() {
+                        let mut arms = Vec::with_capacity(rest.arms.len());
+                        for arm in rest.arms.iter() {
+                            let orig = RuntimeTypeRef::Base { pool, node: arm.signature };
+                            let sig = instantiate_type_ref(orig, env, context, registry, mode, depth + 1)?;
+                            if sig != orig {
+                                changed = true;
+                            }
+                            arms.push(crate::typing::overlay::RuntimeSurfaceRouteArm {
+                                signature: sig,
+                                is_final: arm.is_final,
+                                routable: arm.routable,
+                            });
+                        }
+                        rest_entries.push(crate::typing::overlay::RuntimeSurfaceRestEntry {
+                            pattern: rest.pattern.clone(),
+                            optional: rest.optional,
+                            arms: arms.into_boxed_slice(),
+                        });
+                    }
+                    if !changed {
+                        Some(ty)
+                    } else {
+                        Some(
+                            context
+                                .overlay
+                                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Surface(
+                                    crate::typing::overlay::RuntimeSurfaceRow {
+                                        is_recursive,
+                                        entries: entries.into_boxed_slice(),
+                                        rest_entries: rest_entries.into_boxed_slice(),
+                                        closed,
+                                    },
+                                )),
+                        )
+                    }
+                }
+                telos_type_meta::type_node::TypeNode::SurfaceSelf(_) => Some(ty),
                 _ if mode == RecipeInstantiationMode::Ground => None,
                 _ => Some(ty),
             }

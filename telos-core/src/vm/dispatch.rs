@@ -678,7 +678,7 @@ impl VM {
         }
         if matches!(
             self.heap.method(method).kind,
-            crate::method::MethodKind::Primitive(crate::method::PrimitiveFn::Shape(_))
+            crate::method::MethodKind::Primitive(crate::method::PrimitiveFn::Shape(_)) | crate::method::MethodKind::ProxyStub
         ) {
             return self.call_method_with_selector_as_and_environments_at_site(
                 receiver,
@@ -794,7 +794,7 @@ impl VM {
         }
         if matches!(
             self.heap.method(method).kind,
-            crate::method::MethodKind::Primitive(crate::method::PrimitiveFn::Shape(_))
+            crate::method::MethodKind::Primitive(crate::method::PrimitiveFn::Shape(_)) | crate::method::MethodKind::ProxyStub
         ) {
             return self.call_method_with_selector_as_and_environments_at_site(
                 receiver,
@@ -1193,6 +1193,17 @@ impl VM {
         }
     }
 
+    /// Drops a native activation's stack temporaries above `len`.
+    ///
+    /// A nested drive that raised leaves its frames in place for the control
+    /// unwinder, so open upvalues may still point above `len`. They are closed
+    /// first, as a frame return would, so an escaping closure keeps its value
+    /// and the later unwind never reads a slot that no longer exists.
+    pub(crate) fn truncate_native_roots(&mut self, len: usize) {
+        self.close_upvalues_from(len);
+        self.stack.truncate(len);
+    }
+
     /// [`Self::close_upvalues_from`]'s counterpart for a **parked** fiber:
     /// closes every open upvalue at absolute stack index `>= from` recorded
     /// in `fiber_ref`'s own [`crate::heap::FiberObject::open_upvalues`],
@@ -1416,7 +1427,7 @@ impl VM {
         // through unchanged, exactly as before U-FIBER (existing
         // non-local-return goldens, C-FIB-7).
         if base_frames != 0 {
-            return self.run_until_inner(base_frames);
+            return self.run_until_nested(base_frames);
         }
         let mut draining_root = false;
         loop {
@@ -2844,6 +2855,51 @@ impl VM {
         let result = self.invoke_at(callable, cache_ip, arity, selector_idx, None);
         self.compiler_internal_dispatch_depth -= 1;
         result
+    }
+
+    /// Drives a native re-entry (`base_frames != 0`) to completion.
+    ///
+    /// A raise that escapes [`Self::run_until_inner`] is first offered to the
+    /// control records whose protected owner frame belongs to this drive
+    /// (`callback_floor > base_frames`). Those `try`/`ensure` regions resume
+    /// here, while their frames and stack window are still intact and the
+    /// native caller is still waiting for this drive's value. Only a raise no
+    /// owned record consumes propagates out to the native caller.
+    fn run_until_nested(&mut self, base_frames: usize) -> VmDriveResult<Value> {
+        loop {
+            let error = match self.run_until_inner(base_frames) {
+                Err(crate::error::VmDriveError::Guest(error)) => error,
+                other => return other,
+            };
+            self.pending_candidate_probe = None;
+            if self.fatal_fault().is_some() {
+                return Err(self.fatal_authority(error));
+            }
+            if !self.control_stack.top().is_some_and(|control| control.callback_floor > base_frames) {
+                return Err(crate::error::VmDriveError::Guest(error));
+            }
+            match self.step_control_transfer_above(Transfer::Raise(error), Some(base_frames))? {
+                ControlStepOutcome::Continued => {}
+                ControlStepOutcome::Completed(value) => {
+                    if self.frames.len() <= base_frames {
+                        return Ok(value);
+                    }
+                }
+                ControlStepOutcome::Propagate(Transfer::Raise(error)) => return Err(error.into()),
+                ControlStepOutcome::Propagate(Transfer::Returned(value)) => {
+                    if self.frames.len() <= base_frames {
+                        return Ok(value);
+                    }
+                    self.stack.push(value);
+                }
+                ControlStepOutcome::Propagate(Transfer::NonLocalReturn { target, value }) => {
+                    self.execute_non_local_return(target, value)?;
+                }
+                ControlStepOutcome::Propagate(Transfer::OperatorDecline { .. }) => {
+                    return Err(RuntimeError::Internal("operator decline escaped its probe".into()).into());
+                }
+            }
+        }
     }
 
     /// The inner dispatch loop, unaware of fibers: drains bytecode until

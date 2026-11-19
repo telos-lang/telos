@@ -2186,13 +2186,17 @@ impl<'a> MetadataExporter<'a> {
                 })
             }
             TypeData::ConstInt(value) => TypeNode::ConstInt(value.clone()),
-            // No portable metadata node exists for `any Tr` yet; recorded as an
-            // open B0.4 item rather than silently erased.
-            TypeData::Existential { .. }
-            | TypeData::Surface(_)
-            | TypeData::SurfaceRow(_)
-            | TypeData::RecursiveSurface(_)
-            | TypeData::SurfaceSelf(_) => return Err(MetadataExportError::NonExportableForm(ty)),
+            TypeData::Surface(row_id) => {
+                let row = self.export_surface_row(row_id)?;
+                TypeNode::Surface(row)
+            }
+            TypeData::RecursiveSurface(row_id) => {
+                let row = self.export_surface_row(row_id)?;
+                TypeNode::RecursiveSurface(row)
+            }
+            TypeData::SurfaceSelf(depth) => TypeNode::SurfaceSelf(depth),
+            // No portable metadata node exists for `any Tr` or bare `SurfaceRow` yet.
+            TypeData::Existential { .. } | TypeData::SurfaceRow(_) => return Err(MetadataExportError::NonExportableForm(ty)),
             TypeData::Exact(value) => {
                 let context = self
                     .identity_context
@@ -2621,6 +2625,47 @@ impl<'a> MetadataExporter<'a> {
                     fp_b.write_fingerprint(self.types[argument.0 as usize].structural_fingerprint);
                 }
             }
+            TypeNode::Surface(row) | TypeNode::RecursiveSurface(row) => {
+                fp_b.write_u8(if matches!(form, TypeNode::RecursiveSurface(_)) { 34 } else { 33 });
+                fp_b.write_u32(row.entries.len() as u32);
+                for entry in row.entries.iter() {
+                    fp_b.write_str(&entry.selector);
+                    fp_b.write_u8(if entry.optional { 1 } else { 0 });
+                    fp_b.write_u32(entry.arms.len() as u32);
+                    for arm in entry.arms.iter() {
+                        fp_b.write_fingerprint(self.types[arm.signature.0 as usize].structural_fingerprint);
+                        fp_b.write_u8(if arm.is_final { 1 } else { 0 });
+                        fp_b.write_u8(if arm.routable { 1 } else { 0 });
+                    }
+                }
+                fp_b.write_u32(row.rest_entries.len() as u32);
+                for rest in row.rest_entries.iter() {
+                    fp_b.write_str(&rest.pattern);
+                    fp_b.write_u8(if rest.optional { 1 } else { 0 });
+                    fp_b.write_u32(rest.arms.len() as u32);
+                    for arm in rest.arms.iter() {
+                        fp_b.write_fingerprint(self.types[arm.signature.0 as usize].structural_fingerprint);
+                        fp_b.write_u8(if arm.is_final { 1 } else { 0 });
+                        fp_b.write_u8(if arm.routable { 1 } else { 0 });
+                    }
+                }
+                match &row.tail {
+                    telos_type_meta::type_node::SurfaceRowTailRef::Closed => fp_b.write_u8(0),
+                    telos_type_meta::type_node::SurfaceRowTailRef::Open => fp_b.write_u8(1),
+                    telos_type_meta::type_node::SurfaceRowTailRef::Parameter(param) => {
+                        fp_b.write_u8(2);
+                        self.write_stable_parameter_fingerprint(&mut fp_b, param);
+                    }
+                    telos_type_meta::type_node::SurfaceRowTailRef::Projection(proj) => {
+                        fp_b.write_u8(3);
+                        fp_b.write_fingerprint(self.types[proj.0 as usize].structural_fingerprint);
+                    }
+                }
+            }
+            TypeNode::SurfaceSelf(depth) => {
+                fp_b.write_u8(35);
+                fp_b.write_u32(*depth);
+            }
         }
         let structural_fingerprint = fp_b.finish();
 
@@ -2632,6 +2677,57 @@ impl<'a> MetadataExporter<'a> {
         });
         self.type_map.insert(form, id);
         Ok(id)
+    }
+
+    fn export_surface_row(&mut self, row_id: crate::types::id::SurfaceRowId) -> Result<telos_type_meta::type_node::SurfaceRowRef, MetadataExportError> {
+        let row = self.store.surface_row(row_id).clone();
+        let mut entries = Vec::with_capacity(row.entries.len());
+        for entry in row.entries.iter() {
+            let mut arms = Vec::with_capacity(entry.arms.len());
+            for arm in entry.arms.iter() {
+                arms.push(telos_type_meta::type_node::SurfaceRouteArmRef {
+                    signature: self.export_type_form(arm.signature)?,
+                    is_final: arm.is_final,
+                    routable: arm.routable,
+                });
+            }
+            entries.push(telos_type_meta::type_node::SurfaceRowEntryRef {
+                selector: entry.selector.encode().into_boxed_str(),
+                optional: entry.optional,
+                arms: arms.into_boxed_slice(),
+            });
+        }
+        let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
+        for rest in row.rest_entries.iter() {
+            let mut arms = Vec::with_capacity(rest.arms.len());
+            for arm in rest.arms.iter() {
+                arms.push(telos_type_meta::type_node::SurfaceRouteArmRef {
+                    signature: self.export_type_form(arm.signature)?,
+                    is_final: arm.is_final,
+                    routable: arm.routable,
+                });
+            }
+            rest_entries.push(telos_type_meta::type_node::SurfaceRestEntryRef {
+                pattern: rest.pattern.encode().into_boxed_str(),
+                optional: rest.optional,
+                arms: arms.into_boxed_slice(),
+            });
+        }
+        let tail = match row.tail {
+            crate::types::row::SurfaceRowTail::Closed => telos_type_meta::type_node::SurfaceRowTailRef::Closed,
+            crate::types::row::SurfaceRowTail::Open => telos_type_meta::type_node::SurfaceRowTailRef::Open,
+            crate::types::row::SurfaceRowTail::Parameter(param) => {
+                telos_type_meta::type_node::SurfaceRowTailRef::Parameter(self.export_type_parameter(param)?)
+            }
+            crate::types::row::SurfaceRowTail::Projection(proj) => {
+                telos_type_meta::type_node::SurfaceRowTailRef::Projection(self.export_type_form(proj)?)
+            }
+        };
+        Ok(telos_type_meta::type_node::SurfaceRowRef {
+            entries: entries.into_boxed_slice(),
+            rest_entries: rest_entries.into_boxed_slice(),
+            tail,
+        })
     }
 
     /// Fingerprints a canonical type using the same projection that owns its
@@ -3381,15 +3477,14 @@ impl<'a> MetadataExporter<'a> {
                     | TypeData::BoundType(_)
                     | TypeData::Nominal { .. }
                     | TypeData::SelfType(_)
-                    | TypeData::ConstInt(_) => true,
+                    | TypeData::ConstInt(_)
+                    | TypeData::SurfaceSelf(_) => true,
+                    TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id) => self.check_surface_row(*row_id),
                     TypeData::ClassObject { .. }
                     | TypeData::Family(_)
                     | TypeData::StaticDomainForm { .. }
                     | TypeData::Existential { .. }
-                    | TypeData::Surface(_)
-                    | TypeData::SurfaceRow(_)
-                    | TypeData::RecursiveSurface(_)
-                    | TypeData::SurfaceSelf(_) => false,
+                    | TypeData::SurfaceRow(_) => false,
                     TypeData::TypeForm(kind) => self.check_kind(*kind),
                     TypeData::Parameter(param) => self.check_kind(self.store.type_parameter(*param).kind),
                     TypeData::Applied { origin, arguments } => {
@@ -3491,6 +3586,18 @@ impl<'a> MetadataExporter<'a> {
                     crate::types::row::RecordRowTail::Projection(_) => false,
                 };
                 tail_ok && row.fields.iter().all(|field| self.check_type(field.ty))
+            }
+
+            fn check_surface_row(&mut self, row_id: crate::types::id::SurfaceRowId) -> bool {
+                let row = self.store.surface_row(row_id).clone();
+                let tail_ok = match row.tail {
+                    crate::types::row::SurfaceRowTail::Closed | crate::types::row::SurfaceRowTail::Open => true,
+                    crate::types::row::SurfaceRowTail::Parameter(param) => self.check_kind(self.store.type_parameter(param).kind),
+                    crate::types::row::SurfaceRowTail::Projection(proj) => self.check_type(proj),
+                };
+                tail_ok
+                    && row.entries.iter().all(|entry| entry.arms.iter().all(|arm| self.check_type(arm.signature)))
+                    && row.rest_entries.iter().all(|rest| rest.arms.iter().all(|arm| self.check_type(arm.signature)))
             }
 
             fn check_static_arg(&mut self, arg: &StaticArgument) -> bool {

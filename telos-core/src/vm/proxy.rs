@@ -15,12 +15,12 @@ use std::sync::Arc;
 
 use super::VM;
 use super::interception::{GenericSupply, InterceptionRequest};
-use crate::chunk::ExecutableInterceptionHandlerSpec;
+use crate::chunk::{ExecutableProxyCreationHandler, ExecutableProxyCreationSpec, ExecutableTraitSelectionTarget};
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{ClassId, InstanceObject, ObjRef, Object};
 use crate::interner::Symbol;
 use crate::method::{MemberVisibility, MethodKind, MethodObject, ProxyStubDelivery, ProxyStubRuntimeSpec, RuntimeAccessOrigin};
-use crate::modules::semantic_lowering::{InterceptionHandlerKind, ProxyCreationSpec};
+use crate::modules::semantic_lowering::InterceptionHandlerKind;
 use crate::typing::{RuntimeConformanceSlot, RuntimeTypeEnvironment, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
 use telos_type_meta::StableTypeParameterRef;
@@ -85,8 +85,14 @@ pub struct ProxyTypeKey {
 /// the witness's impl bindings and conformance slots.
 #[derive(Debug, Clone)]
 pub struct GeneratedProxyHandler {
-    /// Compiler-projected exact handler invocation with stable roles.
-    pub spec: Arc<ExecutableInterceptionHandlerSpec>,
+    /// Handler kind (`Interceptor` or `Transformer`).
+    pub kind: InterceptionHandlerKind,
+    /// Canonical handler callable for live world resolution when available.
+    pub callable: Option<telos_semantic::identity::CallableId>,
+    /// Stable `Site` generic parameter of the selected handler callable.
+    pub site_parameter: StableTypeParameterRef,
+    /// Stable `Arm` generic parameter of the selected handler callable.
+    pub arm_parameter: StableTypeParameterRef,
     /// The selected witness as materialized by the creating call.
     pub witness: RuntimeConformanceSlot,
     /// Arity of the requirement's generic binder.
@@ -149,9 +155,28 @@ impl ProxyTypeKey {
 }
 
 /// The construction inputs a transforming creation adds to synthesis.
-pub(crate) type ProxyTransformInputs<'a> = (&'a ProxyCreationSpec, ProxyRekeyLaw);
+pub(crate) type ProxyTransformInputs<'a> = (&'a ExecutableProxyCreationSpec, RuntimeTypeEnvironmentId, ProxyRekeyLaw);
 
 impl VM {
+    /// Source surface of a generated proxy instance, if `value` is one.
+    pub(crate) fn generated_proxy_source_surface(&self, value: Value) -> Option<RuntimeTypeRef> {
+        let obj = value.as_obj()?;
+        if !matches!(self.heap.try_get(obj), Some(Object::Instance(_))) {
+            return None;
+        }
+        let class = value.class(self);
+        if let Some(surface) = self
+            .heap
+            .class(class)
+            .methods
+            .values()
+            .find_map(|&method| self.heap.method(method).proxy_stub.as_ref().map(|spec| spec.source_surface))
+        {
+            return Some(surface);
+        }
+        self.proxy_types.iter().find_map(|(key, &cls)| (cls == class).then_some(key.surface))
+    }
+
     /// Lexical authority of the code that called the currently executing
     /// source member (PROXY-AUTHORITY).
     ///
@@ -192,35 +217,98 @@ impl VM {
     /// hold a witness for that same requirement. Missing evidence fails closed:
     /// a generated proxy never falls back to looking up `intercept(around:)`
     /// or `transformSend(around:)` by name.
-    pub(crate) fn proxy_creation_handler(&self, creation: Option<&ProxyCreationSpec>, kind: InterceptionHandlerKind) -> PhResult<Arc<GeneratedProxyHandler>> {
-        let semantic = creation
-            .and_then(|creation| creation.handler.as_ref())
-            .ok_or_else(|| RuntimeError::Message("generated proxy creation carries no compiler-certified exact handler at this call site".into()))?;
-        if semantic.kind != kind {
-            return Err(RuntimeError::Internal(format!(
-                "generated proxy creation expected a {kind:?} handler; the creating send certified a {:?}",
-                semantic.kind
-            ))
-            .into());
-        }
-        let spec = Arc::new(ExecutableInterceptionHandlerSpec::from_semantic(semantic));
-        let selector = spec.handler_invocation.requirement.selector.encode();
-        let witness = self
-            .proxy_creator_handler_witness(&selector)
-            .ok_or_else(|| RuntimeError::Internal(format!("generated proxy creation has no conformance witness for `{selector}`")))?;
-        let binder = crate::primitive::route_reflection::method_binder_parameters(self, witness.method)
-            .ok_or_else(|| RuntimeError::Internal("generated proxy handler witness publishes no generic binder".into()))?;
-        let position = |role: &StableTypeParameterRef| binder.iter().position(|parameter| parameter == role);
-        let (Some(site_position), Some(arm_position), 2) = (position(&spec.site_parameter), position(&spec.arm_parameter), binder.len()) else {
-            return Err(RuntimeError::Internal("generated proxy handler witness does not bind the compiler-projected Site/Arm roles".into()).into());
+    pub(crate) fn proxy_creation_handler(
+        &self,
+        creation: Option<(&ExecutableProxyCreationSpec, ObjRef)>,
+        kind: InterceptionHandlerKind,
+    ) -> PhResult<Arc<GeneratedProxyHandler>> {
+        let Some((creation, creator_closure)) = creation else {
+            return Err(RuntimeError::Message("generated proxy creation carries no compiler-certified exact handler at this call site".into()).into());
         };
-        Ok(Arc::new(GeneratedProxyHandler {
-            spec,
-            witness,
-            binder_arity: binder.len(),
-            site_position,
-            arm_position,
-        }))
+        let Some(handler_spec) = creation.handler.as_ref() else {
+            return Err(RuntimeError::Message("generated proxy creation carries no compiler-certified exact handler at this call site".into()).into());
+        };
+        match handler_spec {
+            ExecutableProxyCreationHandler::Exact {
+                kind: certified_kind,
+                handler_invocation_slot,
+                site_parameter,
+                arm_parameter,
+            } => {
+                if *certified_kind != kind {
+                    return Err(RuntimeError::Internal(format!(
+                        "generated proxy creation expected a {kind:?} handler; the creating send certified a {certified_kind:?}",
+                    ))
+                    .into());
+                }
+                let invocation = self
+                    .heap
+                    .closure(creator_closure)
+                    .callable
+                    .chunk
+                    .executable_semantics
+                    .runtime_trait_invocations
+                    .get(*handler_invocation_slot as usize)
+                    .ok_or_else(|| RuntimeError::Internal(format!("proxy creation references absent handler invocation slot {handler_invocation_slot}")))?;
+                let ExecutableTraitSelectionTarget::Callable(callable) = &invocation.selection else {
+                    return Err(RuntimeError::Internal("generated proxy handler selection is not a callable".into()).into());
+                };
+                let selector = invocation.requirement.selector.encode();
+                let witness = self
+                    .proxy_creator_handler_witness(&selector)
+                    .ok_or_else(|| RuntimeError::Internal(format!("generated proxy creation has no conformance witness for `{selector}`")))?;
+                let binder = crate::primitive::route_reflection::method_binder_parameters(self, witness.method)
+                    .ok_or_else(|| RuntimeError::Internal("generated proxy handler witness publishes no generic binder".into()))?;
+                let position = |role: &StableTypeParameterRef| binder.iter().position(|parameter| parameter == role);
+                let (Some(site_position), Some(arm_position), 2) = (position(site_parameter), position(arm_parameter), binder.len()) else {
+                    return Err(RuntimeError::Internal("generated proxy handler witness does not bind the compiler-projected Site/Arm roles".into()).into());
+                };
+                Ok(Arc::new(GeneratedProxyHandler {
+                    kind: *certified_kind,
+                    callable: Some(callable.clone()),
+                    site_parameter: site_parameter.clone(),
+                    arm_parameter: arm_parameter.clone(),
+                    witness,
+                    binder_arity: binder.len(),
+                    site_position,
+                    arm_position,
+                }))
+            }
+            ExecutableProxyCreationHandler::Forwarded(forwarded_kind) => {
+                if *forwarded_kind != kind {
+                    return Err(RuntimeError::Internal(format!(
+                        "generated proxy creation expected a {kind:?} handler; the creating send forwarded a {forwarded_kind:?}",
+                    ))
+                    .into());
+                }
+                let selector = match kind {
+                    InterceptionHandlerKind::Interceptor => "intercept(around)",
+                    InterceptionHandlerKind::Transformer => "transformSend(around)",
+                };
+                let witness = self
+                    .proxy_creator_handler_witness(selector)
+                    .ok_or_else(|| RuntimeError::Internal(format!("generated proxy creation has no conformance witness for `{selector}`")))?;
+                let binder = crate::primitive::route_reflection::method_binder_parameters(self, witness.method)
+                    .ok_or_else(|| RuntimeError::Internal("generated proxy handler witness publishes no generic binder".into()))?;
+                if binder.len() != 2 {
+                    return Err(RuntimeError::Internal("generated proxy handler witness must bind exactly <Site, Arm>".into()).into());
+                }
+                let callable = self
+                    .detached_method_objects
+                    .iter()
+                    .find_map(|(id, &method)| (method == witness.method).then(|| id.clone()));
+                Ok(Arc::new(GeneratedProxyHandler {
+                    kind,
+                    callable,
+                    site_parameter: binder[0].clone(),
+                    arm_parameter: binder[1].clone(),
+                    witness,
+                    binder_arity: 2,
+                    site_position: 0,
+                    arm_position: 1,
+                }))
+            }
+        }
     }
 
     /// The canonical result-only `Rekey` law, read from the compiled
@@ -401,7 +489,7 @@ impl VM {
             self.finalize_class_base_names(class);
             Ok(class)
         })();
-        self.stack.truncate(roots);
+        self.truncate_native_roots(roots);
         let class = result?;
         self.proxy_types.insert(key, class);
         Ok(class)
@@ -419,13 +507,20 @@ impl VM {
     pub(crate) fn proxy_creation_site(
         &self,
     ) -> Option<(
-        Arc<crate::modules::semantic_lowering::ProxyCreationSpec>,
+        Arc<ExecutableProxyCreationSpec>,
         (Option<ClassId>, RuntimeAccessOrigin),
+        RuntimeTypeEnvironmentId,
+        ObjRef,
     )> {
         let frame = self.frames.len().checked_sub(2).and_then(|index| self.frames.get(index))?;
         let closure = self.heap.closure(frame.closure);
         let spec = closure.callable.chunk.proxy_creation_site_at(frame.ip.checked_sub(1)?)?.clone();
-        Some((spec, (closure.lexical_class, self.access_origin_for_module(closure.module))))
+        Some((
+            spec,
+            (closure.lexical_class, self.access_origin_for_module(closure.module)),
+            frame.type_environment,
+            frame.closure,
+        ))
     }
 
     /// Synthesizes a proxy over `target`.
@@ -460,14 +555,24 @@ impl VM {
         };
         let (interceptor, handler) = interceptor.map_or((None, None), |(value, handler)| (Some(value), Some(handler)));
         let (transform, law) = match transform {
-            Some((creation, law)) => (
-                Some(
-                    creation
-                        .transform
-                        .ok_or_else(|| RuntimeError::Message("Proxy.transforming has no compiler-certified closed transform at this call site".into()))?,
-                ),
-                Some(law),
-            ),
+            Some((creation, creator_env, law)) => {
+                let recipe = creation
+                    .transform
+                    .ok_or_else(|| RuntimeError::Message("Proxy.transforming has no compiler-certified closed transform at this call site".into()))?;
+                let env = self
+                    .runtime_type_environments
+                    .get(creator_env)
+                    .cloned()
+                    .ok_or_else(|| RuntimeError::Internal("missing creator runtime type environment".into()))?;
+                let resolved = crate::typing::environment::instantiate_ground_type_recipe(
+                    recipe,
+                    &env,
+                    &mut self.runtime_typing_context,
+                    &self.typing_registry,
+                )
+                .ok_or_else(|| RuntimeError::Message("Proxy.transforming could not ground its result transform at this call site".into()))?;
+                (Some(resolved), Some(law))
+            }
             None => (None, None),
         };
         if let (Some(interceptor), Some(handler)) = (interceptor, handler.as_ref()) {
@@ -480,7 +585,7 @@ impl VM {
         }
         let result: PhResult<Value> = (|| {
             let nominal_surface =
-                surface.and_then(|surface| crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, surface));
+                surface.and_then(|surface| crate::typing::inspect::surface_origin_class(&self.runtime_typing_context, &self.typing_registry, surface));
             let shape_class = match (only, nominal_surface) {
                 // A structural `S`: its certified selectors are looked up on
                 // the target, which the creating site proved satisfies `S`.
@@ -513,7 +618,7 @@ impl VM {
                 handler: handler.as_ref().map(|handler| handler.witness.clone()),
                 roles: handler
                     .as_ref()
-                    .map(|handler| (handler.spec.site_parameter.clone(), handler.spec.arm_parameter.clone())),
+                    .map(|handler| (handler.site_parameter.clone(), handler.arm_parameter.clone())),
                 transform,
                 shape,
             };
@@ -525,15 +630,15 @@ impl VM {
             }
             Ok(Value::obj(self.heap.alloc(Object::Instance(instance))))
         })();
-        self.stack.truncate(roots);
+        self.truncate_native_roots(roots);
         result
     }
 
     /// Checks that the creation-frame witness is the very callable the
     /// compiler selected for `interceptor` in the current dispatch world.
     fn check_generated_proxy_handler(&mut self, interceptor: Value, handler: &GeneratedProxyHandler) -> PhResult<()> {
-        let crate::chunk::ExecutableTraitSelectionTarget::Callable(callable) = &handler.spec.handler_invocation.selection else {
-            return Err(RuntimeError::Internal("generated proxy handler selection is not a callable".into()).into());
+        let Some(callable) = handler.callable.as_ref() else {
+            return Ok(());
         };
         let capture = self.capture_dispatch_world();
         let binding = self.resolve_conformance_method_in_world(callable, &callable.selector, interceptor, &capture)?;
@@ -655,7 +760,7 @@ impl VM {
             )?;
             self.drive_interception_arm(target, &resolved, roots, selector, arguments.len(), access_class, access_origin)
         })();
-        self.stack.truncate(roots);
+        self.truncate_native_roots(roots);
         result
     }
 }

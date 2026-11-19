@@ -31,12 +31,15 @@ pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
     };
     let authority = vm.proxy_creator_authority();
     let surface = vm.current_native_generic_type(0);
-    let creation = vm.proxy_creation_site().map(|(spec, _)| spec);
+    let creation = vm.proxy_creation_site().map(|(spec, _, _, closure)| (spec, closure));
     let only = creation
         .as_ref()
-        .and_then(|spec| spec.selectors.as_ref())
+        .and_then(|(spec, _)| spec.selectors.as_ref())
         .map(|selectors| selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>());
-    let handler = vm.proxy_creation_handler(creation.as_deref(), InterceptionHandlerKind::Interceptor)?;
+    let handler = vm.proxy_creation_handler(
+        creation.as_ref().map(|(spec, closure)| (spec.as_ref(), *closure)),
+        InterceptionHandlerKind::Interceptor,
+    )?;
     vm.synthesize_proxy(*target, Some((*interceptor, handler)), None, surface, only.as_deref(), authority)
 }
 
@@ -63,7 +66,7 @@ pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
     };
     let authority = vm.proxy_creator_authority();
     let surface = vm.current_native_generic_type(0);
-    let Some((creation, _)) = vm.proxy_creation_site() else {
+    let Some((creation, _, creator_env, creator_closure)) = vm.proxy_creation_site() else {
         return Err(RuntimeError::Message(
             "Proxy.transforming has no compiler-certified creation evidence at this call site".into(),
         )
@@ -73,9 +76,16 @@ pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
         .selectors
         .as_ref()
         .map(|selectors| selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>());
-    let handler = vm.proxy_creation_handler(Some(&creation), InterceptionHandlerKind::Transformer)?;
+    let handler = vm.proxy_creation_handler(Some((creation.as_ref(), creator_closure)), InterceptionHandlerKind::Transformer)?;
     let law = vm.proxy_rekey_law(*receiver)?;
-    vm.synthesize_proxy(*target, Some((*transformer, handler)), Some((&creation, law)), surface, only.as_deref(), authority)
+    vm.synthesize_proxy(
+        *target,
+        Some((*transformer, handler)),
+        Some((&creation, creator_env, law)),
+        surface,
+        only.as_deref(),
+        authority,
+    )
 }
 
 /// Signature: `Proxy::rekeyLawUnreachable()`
@@ -107,7 +117,7 @@ pub fn capability_raw_attenuate(vm: &mut VM, _receiver: &Value, args: &[Value]) 
         }
         .into());
     };
-    let Some((spec, authority)) = vm.proxy_creation_site() else {
+    let Some((spec, authority, _, _)) = vm.proxy_creation_site() else {
         return Err(RuntimeError::Message(
             "Capability.attenuate(_) has no compiler-certified surface evidence at this call site".into(),
         )

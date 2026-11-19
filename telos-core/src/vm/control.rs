@@ -460,7 +460,19 @@ impl VM {
     }
 
     /// Drives the control reducer when a callback returns, raises, or non-locally returns.
-    pub(crate) fn step_control_transfer(&mut self, mut transfer: Transfer) -> VmDriveResult<ControlStepOutcome> {
+    pub(crate) fn step_control_transfer(&mut self, transfer: Transfer) -> VmDriveResult<ControlStepOutcome> {
+        self.step_control_transfer_above(transfer, None)
+    }
+
+    /// [`Self::step_control_transfer`] restricted to the control records a
+    /// nested drive owns.
+    ///
+    /// With `Some(base_frames)`, only records whose protected owner frame lies
+    /// at or above frame index `base_frames` (`callback_floor > base_frames`)
+    /// are consumed. Older records belong to frames below the native re-entry
+    /// and are left for the drive that runs those frames, so the transfer is
+    /// propagated to it once the owned records are exhausted.
+    pub(crate) fn step_control_transfer_above(&mut self, mut transfer: Transfer, base_frames: Option<usize>) -> VmDriveResult<ControlStepOutcome> {
         // Any raise abandons an armed-but-unconsumed candidate probe, so a
         // later unrelated frame push can never inherit it.
         if matches!(transfer, Transfer::Raise(_)) {
@@ -477,6 +489,9 @@ impl VM {
             return Err(fatal);
         }
         while let Some(top) = self.control_stack.records.last() {
+            if base_frames.is_some_and(|base| top.callback_floor <= base) {
+                break;
+            }
             if let Transfer::NonLocalReturn { target, .. } = &transfer {
                 // A non-local return stays within any enclosing control region
                 // whose protected frame sits below `target.frame_index`.
@@ -580,7 +595,14 @@ impl VM {
                                 .as_obj()
                                 .filter(|id| self.heap.as_class(*id).is_some())
                                 .ok_or_else(|| RuntimeError::Internal("catch class operand is not a class".into()))?;
-                            let matched = crate::typing::membership::value_in_class_ancestry(self, error_val, class_id);
+                            // `Error` is the raisable root (`catch e` desugars to
+                            // `on(Error)`): it admits every ordinary guest raise,
+                            // including structured data raises such as
+                            // `Unsupported` and `TypeError` that do not inherit
+                            // from class `Error` (ERR-RAISE-VALUE). Fatal faults
+                            // never reach this reducer.
+                            let matched = class_id == self.universe.classes.error_class
+                                || crate::typing::membership::value_in_class_ancestry(self, error_val, class_id);
                             transfer = Transfer::Returned(Value::bool(matched));
                             continue;
                         }
