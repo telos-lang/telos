@@ -1,0 +1,92 @@
+{
+  "schema_version": 3,
+  "template_only": false,
+  "paper": "typed-interception",
+  "type_universe": ["Builder", "Node", "Result", "WrappedResult"],
+  "subtype_pairs": [],
+  "calls": {
+    "left": {
+      "site": {
+        "selector": "read",
+        "generic": null,
+        "arguments": ["Node"],
+        "result": "WrappedResult"
+      },
+      "site_mode": "proven",
+      "exposed_arm": {
+        "arm_id": "left-source@exposed",
+        "selector": "read",
+        "generic": null,
+        "arguments": ["Node"],
+        "result": "WrappedResult"
+      },
+      "source_arm": {
+        "arm_id": "left-source",
+        "selector": "read",
+        "generic": null,
+        "arguments": ["Node"],
+        "result": "Result"
+      },
+      "transform": {
+        "argument_map": null,
+        "result_map": [["Result", "WrappedResult"]]
+      },
+      "exact_call": {
+        "receiver": "Builder",
+        "selector": "read",
+        "generic": null,
+        "arguments": ["Node"]
+      },
+      "parent_invocation_id": null,
+      "parent_proceed_id": null,
+      "target_final": false,
+      "expected_proceed_count": 0,
+      "caller_result_bounds": ["WrappedResult"],
+      "caller_representation_claim": "safe"
+    },
+    "right": {
+      "site": {
+        "selector": "read",
+        "generic": null,
+        "arguments": ["Node"],
+        "result": "WrappedResult"
+      },
+      "site_mode": "proven",
+      "exposed_arm": {
+        "arm_id": "right-source@exposed",
+        "selector": "read",
+        "generic": null,
+        "arguments": ["Node"],
+        "result": "WrappedResult"
+      },
+      "source_arm": {
+        "arm_id": "right-source",
+        "selector": "read",
+        "generic": null,
+        "arguments": ["Node"],
+        "result": "Result"
+      },
+      "transform": {
+        "argument_map": null,
+        "result_map": [["Result", "WrappedResult"]]
+      },
+      "exact_call": {
+        "receiver": "Builder",
+        "selector": "read",
+        "generic": null,
+        "arguments": ["Node"]
+      },
+      "parent_invocation_id": null,
+      "parent_proceed_id": null,
+      "target_final": false,
+      "expected_proceed_count": 0,
+      "caller_result_bounds": ["WrappedResult"],
+      "caller_representation_claim": "safe"
+    }
+  },
+  "review": {
+    "source": "MappedArmOf provenance collision control",
+    "reviewer": "",
+    "notes": "The exposed signatures are equal; only retained derivation identity distinguishes the sources."
+  }
+}
