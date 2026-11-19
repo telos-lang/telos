@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "paper": "typed-interception",
+  "canonical_for_parent_promotion": true,
+  "production_snapshot": {
+    "label": "latest-recorded-production",
+    "primary_revision": "203c95dd8",
+    "older_compatible_revision": "70371773a"
+  },
+  "parents": {
+    "TI-P1": {
+      "production_state": "INCONCLUSIVE",
+      "required_children": [
+        "TI-P1a", "TI-P1b", "TI-P1c", "TI-P1d", "TI-P1e", "TI-P1f"
+      ],
+      "children": {
+        "TI-P1a": {
+          "production_state": "BLOCKED",
+          "parent_scope_satisfied": false,
+          "scope": "canonical initiating caller Site transport",
+          "blocker": "Proven production path still uses a route-contract Site; Dynamic caller Site transport also fails under TI-P5C."
+        },
+        "TI-P1b": {
+          "production_state": "CHECKED_IMPLEMENTATION",
+          "parent_scope_satisfied": true,
+          "scope": "recorded plain, stacked and final traces",
+          "blocker": ""
+        },
+        "TI-P1c": {
+          "production_state": "INCONCLUSIVE",
+          "parent_scope_satisfied": false,
+          "scope": "fixed generic descriptor G without re-inference",
+          "blocker": "Recorded traces agree where G is present, but no production generic differential proves absence of re-inference."
+        },
+        "TI-P1d": {
+          "production_state": "CHECKED_IMPLEMENTATION",
+          "parent_scope_satisfied": false,
+          "scope": "nominal promised surface S only",
+          "blocker": "Structural-S adversarial selection remains unclosed."
+        },
+        "TI-P1e": {
+          "production_state": "CHECKED_IMPLEMENTATION",
+          "parent_scope_satisfied": true,
+          "scope": "recorded broad-Site/narrow-Arm cases",
+          "blocker": ""
+        },
+        "TI-P1f": {
+          "production_state": "CHECKED_IMPLEMENTATION",
+          "parent_scope_satisfied": true,
+          "scope": "recorded proven traces",
+          "blocker": ""
+        }
+      }
+    },
+    "TI-P2": {
+      "production_state": "BLOCKED",
+      "required_children": [
+        "TI-P2a", "TI-P2b", "TI-P2c", "TI-P2d",
+        "TI-P2e", "TI-P2f", "TI-P2g", "TI-P2h"
+      ],
+      "children": {
+        "TI-P2a": {
+          "production_state": "BLOCKED",
+          "parent_scope_satisfied": false,
+          "scope": "independent mapped route admission",
+          "blocker": "Ratified transformed route construction is absent."
+        },
+        "TI-P2b": {
+          "production_state": "BLOCKED",
+          "parent_scope_satisfied": false,
+          "scope": "runtime selection in TransformedSurface<S,FA,FR>",
+          "blocker": "Current production path remains pre-ratification."
+        },
+        "TI-P2c": {
+          "production_state": "BLOCKED",
+          "parent_scope_satisfied": false,
+          "scope": "retained MappedArmOf Source provenance",
+          "blocker": "No production MappedArmOf transport."
+        },
+        "TI-P2d": {
+          "production_state": "BLOCKED",
+          "parent_scope_satisfied": false,
+          "scope": "MapPack source-to-exposed argument correspondence",
+          "blocker": "No ratified transformed production path."
+        },
+        "TI-P2e": {
+          "production_state": "BLOCKED",
+          "parent_scope_satisfied": false,
+          "scope": "FR source-to-exposed result correspondence",
+          "blocker": "No ratified transformed production path."
+        },
+        "TI-P2f": {
+          "production_state": "BLOCKED",
+          "parent_scope_satisfied": false,
+          "scope": "exposed-first selection without source preselection",
+          "blocker": "Production still needs exposed-first selection."
+        },
+        "TI-P2g": {
+          "production_state": "BLOCKED",
+          "parent_scope_satisfied": false,
+          "scope": "absence of executable Rekey lookup",
+          "blocker": "Executable/runtime Rekey residue remains until migration."
+        },
+        "TI-P2h": {
+          "production_state": "BLOCKED",
+          "parent_scope_satisfied": false,
+          "scope": "fixed-G symbolic generic family coherence",
+          "blocker": "No production generic transformed-family correspondence trace."
+        }
+      }
+    },
+    "TI-P5C": {
+      "production_state": "FAILED",
+      "required_children": [
+        "TI-P5C-a", "TI-P5C-b", "TI-P5C-c", "TI-P5C-d", "TI-P5C-e"
+      ],
+      "children": {
+        "TI-P5C-a": {
+          "production_state": "FAILED",
+          "parent_scope_satisfied": false,
+          "scope": "checked Site remains non-proven",
+          "blocker": "Dynamic checked call is currently classified proven."
+        },
+        "TI-P5C-b": {
+          "production_state": "BLOCKED",
+          "parent_scope_satisfied": false,
+          "scope": "no fabricated Arm.Result <: Site.Result fact",
+          "blocker": "No correct checked production event reaches mediation with caller Site intact."
+        },
+        "TI-P5C-c": {
+          "production_state": "BLOCKED",
+          "parent_scope_satisfied": false,
+          "scope": "valid checked result accepted",
+          "blocker": "Checked Site transport is not trustworthy end-to-end."
+        },
+        "TI-P5C-d": {
+          "production_state": "FAILED",
+          "parent_scope_satisfied": false,
+          "scope": "invalid checked result rejected at outer boundary",
+          "blocker": "Recorded checked-reject fixture delivers String to caller expecting Int."
+        },
+        "TI-P5C-e": {
+          "production_state": "CHECKED_IMPLEMENTATION",
+          "parent_scope_satisfied": true,
+          "scope": "recorded proven traces",
+          "blocker": ""
+        }
+      }
+    },
+    "TI-P8": {
+      "production_state": "INCONCLUSIVE",
+      "required_children": [
+        "TI-P8a", "TI-P8b", "TI-P8c", "TI-P8d", "TI-P8e"
+      ],
+      "children": {
+        "TI-P8a": {
+          "production_state": "CHECKED_IMPLEMENTATION",
+          "parent_scope_satisfied": true,
+          "scope": "source-level escaped Proceed acquisition",
+          "blocker": ""
+        },
+        "TI-P8b": {
+          "production_state": "CHECKED_IMPLEMENTATION",
+          "parent_scope_satisfied": true,
+          "scope": "focused implementation repeatability/fresh sends",
+          "blocker": ""
+        },
+        "TI-P8c": {
+          "production_state": "INCONCLUSIVE",
+          "parent_scope_satisfied": false,
+          "scope": "existing Proceed observes compatible later world",
+          "blocker": "No guest-level W0 to W1 production experiment."
+        },
+        "TI-P8d": {
+          "production_state": "CHECKED_IMPLEMENTATION",
+          "parent_scope_satisfied": false,
+          "scope": "focused lease/unit publication refusal",
+          "blocker": "Guest-level publication trace while lease is live is still missing."
+        },
+        "TI-P8e": {
+          "production_state": "INCONCLUSIVE",
+          "parent_scope_satisfied": false,
+          "scope": "publication succeeds after continuation dependency release",
+          "blocker": "No end-to-end W2 retry after release."
+        }
+      }
+    }
+  }
+}
