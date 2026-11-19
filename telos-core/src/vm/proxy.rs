@@ -66,6 +66,8 @@ pub struct ProxyTypeKey {
     handler: Option<RuntimeConformanceSlot>,
     /// Stable `Site`/`Arm` roles of the compiler-selected handler callable.
     roles: Option<(StableTypeParameterRef, StableTypeParameterRef)>,
+    /// Compiler-certified live handler candidates of the creating site.
+    live: Option<crate::modules::semantic_lowering::InterceptionHandlerLiveSpec>,
     /// Closed result map `F` of a transforming proxy.
     transform: Option<RuntimeTypeRef>,
     /// Stubbed selectors with the target method each stub was shaped from.
@@ -514,6 +516,7 @@ impl VM {
                 roles: handler
                     .as_ref()
                     .map(|handler| (handler.spec.site_parameter.clone(), handler.spec.arm_parameter.clone())),
+                live: handler.as_ref().map(|handler| handler.spec.live.clone()),
                 transform,
                 shape,
             };

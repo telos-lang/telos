@@ -2515,7 +2515,7 @@ impl VM {
     /// Resolves evidence for a type argument from its selected callable alone.
     /// The value receiving the enclosing call has no relation to that argument,
     /// and may answer the same selector with an unrelated method.
-    fn resolve_selected_conformance_method_in_world(
+    pub(super) fn resolve_selected_conformance_method_in_world(
         &mut self,
         callable: &telos_semantic::identity::CallableId,
         selector: &telos_common::selector::Selector,
