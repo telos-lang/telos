@@ -1505,13 +1505,13 @@ pub enum ProjectionError {
     SymbolicDataProductShape { constructor: DataConstructorId },
     #[error("data constructor {constructor:?} is missing a complete argument mapping")]
     MissingDataArgumentMapping { constructor: DataConstructorId },
-    /// A Data-construction type root required by the module's static-value census is absent
+    /// A Data-construction type root required by the module's census is absent
     /// from portable metadata (or the source-side root map), so projection fails closed.
     #[error("portable metadata is missing runtime Data type root `{key}` for module {module}")]
     MissingRuntimeDataTypeRoot { module: ModuleId, key: String },
     /// The number of exported Data-construction roots for a module differs from the number of
     /// census entries it must bind, so ordinal binding would be ambiguous.
-    #[error("module {module} exports {found} runtime Data type roots but its static-value census requires {expected}")]
+    #[error("module {module} exports {found} runtime Data type roots but its census requires {expected}")]
     RuntimeDataTypeRootCountMismatch { module: ModuleId, expected: usize, found: usize },
     #[error("static Data value graph could not be projected: {0}")]
     StaticDataProjection(String),
@@ -5387,10 +5387,18 @@ pub(crate) fn route_expected_runtime_root_key(ordinal: usize) -> String {
     format!("route-expected-{ordinal}")
 }
 
-/// Returns every exact data-construction result type that executable lowering
-/// may materialize in this module. Root order follows canonical semantic
+/// Returns every exact data-construction result type that executable *body*
+/// lowering may materialize in this module, derived from the module's
+/// executable analyses. Root order follows canonical semantic
 /// traversal/first occurrence. Store-local TypeId values are used only for
 /// same-snapshot duplicate detection and never as a portable ordering key.
+///
+/// These roots are exported under [`data_construction_runtime_root_key`] and
+/// consumed only by source-backed lowering, which bakes their portable
+/// runtime type references into the executable image. A source-free load has
+/// no executable analyses to recompute this census from, so it never rebinds
+/// these roots to `TypeId`s; it only checks their key shape. Static constants
+/// have their own census, [`static_data_construction_type_roots`].
 pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Result<Vec<TypeId>, ProjectionError> {
     let mut seen = BTreeSet::new();
     let mut roots = Vec::new();
@@ -5435,8 +5443,23 @@ pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
             }
         }
     }
+    Ok(roots)
+}
+
+/// Returns every exact Data result type reachable from this module's
+/// successful static-constant values, in canonical value-graph order.
+///
+/// This census is independent of [`data_construction_type_roots`]: it reads
+/// only the static-constant table and static-value store, both of which a
+/// source-free artifact snapshot reconstructs. Source compilation exports
+/// these roots under [`static_data_construction_runtime_root_key`], and both
+/// the source and the artifact path bind them by ordinal, so a static Data
+/// value's portable runtime type is recovered without source.
+pub fn static_data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Result<Vec<TypeId>, ProjectionError> {
     let values = snapshot.static_values();
     let mut seen_values = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    let mut roots = Vec::new();
     for product in snapshot.static_constants().module_constants(module) {
         if !product.is_successful() {
             continue;
@@ -5473,14 +5496,28 @@ fn collect_static_data_construction_roots(
     Ok(())
 }
 
-/// Returns the canonical metadata root key shared by source projection and
-/// source-free artifact reconstruction for one module-local Data recipe.
+/// Returns the canonical metadata root key for one module-local Data recipe
+/// from the body census ([`data_construction_type_roots`]).
 pub(crate) fn data_construction_runtime_root_key(ordinal: usize) -> String {
     format!("data-construction-{ordinal}")
 }
 
-/// Rebinds a module's canonical Data-construction root census to the exact
-/// runtime roots carried by a validated artifact metadata bundle.
+/// Returns the canonical metadata root key shared by source projection and
+/// source-free artifact reconstruction for one module-local static Data
+/// recipe from [`static_data_construction_type_roots`].
+pub(crate) fn static_data_construction_runtime_root_key(ordinal: usize) -> String {
+    format!("static-data-construction-{ordinal}")
+}
+
+/// Rebinds a module's static-constant Data root census to the exact runtime
+/// roots carried by a validated artifact metadata bundle.
+///
+/// Only the static census is rebound: it is the only Data census a
+/// source-free snapshot can recompute, and static-constant projection is the
+/// only load-time consumer. Body-derived roots were already resolved into the
+/// executable image at compile time; they are still checked to form the
+/// exact ordinal key set `data-construction-0..n`, so a hostile artifact
+/// cannot smuggle gapped or duplicated body roots past the loader.
 pub(crate) fn runtime_data_type_roots_from_metadata(
     module: &ModuleId,
     snapshot: &SemanticSnapshot,
@@ -5488,14 +5525,22 @@ pub(crate) fn runtime_data_type_roots_from_metadata(
     metadata: &telos_type_meta::SemanticMetadataBundle,
 ) -> Result<BTreeMap<TypeId, RuntimeTypeRef>, ProjectionError> {
     let stable_module = telos_semantic::metadata::stable_identity::to_stable_module_with_context(module, identity);
-    let census = data_construction_type_roots(module, snapshot)?;
-    let module_roots = metadata
-        .runtime_roots
-        .iter()
-        .filter(|root| root.module == stable_module && root.local_key.0.starts_with(DATA_CONSTRUCTION_ROOT_PREFIX))
-        .map(|root| (root.local_key.0.as_ref(), root.form))
-        .collect::<Vec<_>>();
-    bind_data_construction_roots(module, &census, &module_roots, data_construction_runtime_root_key)
+    let prefixed_roots = |prefix: &str| {
+        metadata
+            .runtime_roots
+            .iter()
+            .filter(|root| root.module == stable_module && root.local_key.0.starts_with(prefix))
+            .map(|root| (root.local_key.0.as_ref(), root.form))
+            .collect::<Vec<_>>()
+    };
+    require_ordinal_root_keys(module, &prefixed_roots(DATA_CONSTRUCTION_ROOT_PREFIX), data_construction_runtime_root_key)?;
+    let census = static_data_construction_type_roots(module, snapshot)?;
+    bind_data_construction_roots(
+        module,
+        &census,
+        &prefixed_roots(STATIC_DATA_CONSTRUCTION_ROOT_PREFIX),
+        static_data_construction_runtime_root_key,
+    )
 }
 
 /// Rebinds a module's canonical route expected-atom census
@@ -5524,6 +5569,30 @@ const ROUTE_EXPECTED_ROOT_PREFIX: &str = "route-expected-";
 
 /// Key prefix shared by every ordinal key from [`data_construction_runtime_root_key`].
 const DATA_CONSTRUCTION_ROOT_PREFIX: &str = "data-construction-";
+
+/// Key prefix shared by every ordinal key from [`static_data_construction_runtime_root_key`].
+/// It does not start with [`DATA_CONSTRUCTION_ROOT_PREFIX`], so the two censuses never mix.
+const STATIC_DATA_CONSTRUCTION_ROOT_PREFIX: &str = "static-data-construction-";
+
+/// Checks that a module's prefixed roots form exactly the ordinal key set
+/// `root_key(0)..root_key(n)`, where `n` is the number of roots.
+///
+/// With `n` roots, any duplicated or out-of-range key leaves some ordinal
+/// below `n` without a root, which fails closed with
+/// [`ProjectionError::MissingRuntimeDataTypeRoot`].
+fn require_ordinal_root_keys(
+    module: &ModuleId,
+    module_roots: &[(&str, TypeNodeId)],
+    root_key: fn(usize) -> String,
+) -> Result<(), ProjectionError> {
+    for ordinal in 0..module_roots.len() {
+        let key = root_key(ordinal);
+        if !module_roots.iter().any(|(candidate, _)| *candidate == key.as_str()) {
+            return Err(ProjectionError::MissingRuntimeDataTypeRoot { module: module.clone(), key });
+        }
+    }
+    Ok(())
+}
 
 /// Binds a module's Data-construction census to its exported runtime roots, by ordinal.
 ///
@@ -7784,6 +7853,39 @@ mod tests {
             Err(ProjectionError::MissingRuntimeDataTypeRoot { key, .. }) => assert_eq!(key, "data-construction-1"),
             other => panic!("expected missing ordinal-1 root, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn body_root_keys_must_form_exact_ordinal_set() {
+        let module = ModuleId::universe_root();
+        assert!(super::require_ordinal_root_keys(&module, &[], super::data_construction_runtime_root_key).is_ok());
+        assert!(
+            super::require_ordinal_root_keys(
+                &module,
+                &[("data-construction-1", root_node(5)), ("data-construction-0", root_node(4))],
+                super::data_construction_runtime_root_key,
+            )
+            .is_ok()
+        );
+        for hostile in [
+            &[("data-construction-0", root_node(4)), ("data-construction-2", root_node(5))][..],
+            &[("data-construction-0", root_node(4)), ("data-construction-0", root_node(5))][..],
+        ] {
+            match super::require_ordinal_root_keys(&module, hostile, super::data_construction_runtime_root_key) {
+                Err(ProjectionError::MissingRuntimeDataTypeRoot { key, .. }) => assert_eq!(key, "data-construction-1"),
+                other => panic!("expected missing ordinal-1 body root, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn static_and_body_root_prefixes_are_disjoint() {
+        let static_key = super::static_data_construction_runtime_root_key(0);
+        assert!(static_key.starts_with(super::STATIC_DATA_CONSTRUCTION_ROOT_PREFIX));
+        assert!(!static_key.starts_with(super::DATA_CONSTRUCTION_ROOT_PREFIX));
+        let body_key = super::data_construction_runtime_root_key(0);
+        assert!(body_key.starts_with(super::DATA_CONSTRUCTION_ROOT_PREFIX));
+        assert!(!body_key.starts_with(super::STATIC_DATA_CONSTRUCTION_ROOT_PREFIX));
     }
 
     /// A reconstructed user-enum variant value. `intern_variant_reconstructed` checks neither

@@ -563,7 +563,6 @@ if left.trace != 12 { unreachable() }
 /// checked send-site rows, and a source-free load still enforces the checked
 /// caller contract of a `Dynamic` send at its result boundary.
 #[test]
-#[ignore = "source-free load recomputes the Data-construction root census from the artifact snapshot, which has no executable analyses, so the checked-site Message root exported from body analysis (semantic_lowering::data_construction_type_roots) fails RuntimeDataTypeRootCountMismatch (exports 1, census 0); same defect as nested_static_data_survives_source_free_package_loading"]
 fn checked_send_site_boundary_survives_source_free_package_loading() {
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};

@@ -2495,6 +2495,15 @@ impl ProgramCompiler {
             {
                 runtime_data_root_specs.push((id.clone(), ty, super::semantic_lowering::data_construction_runtime_root_key(ordinal)));
             }
+            // Static constants carry their own census and key namespace: it is the only
+            // Data census a source-free load can recompute and rebind.
+            for (ordinal, ty) in super::semantic_lowering::static_data_construction_type_roots(id, &analyzed.semantic)
+                .map_err(|error| ProgramCompileError::Io(format!("static data-construction root projection error in {id}: {error}")))?
+                .into_iter()
+                .enumerate()
+            {
+                runtime_data_root_specs.push((id.clone(), ty, super::semantic_lowering::static_data_construction_runtime_root_key(ordinal)));
+            }
             for (ordinal, ty) in super::semantic_lowering::route_expected_type_roots(id, &analyzed.semantic).into_iter().enumerate() {
                 runtime_route_root_specs.push((id.clone(), ty, super::semantic_lowering::route_expected_runtime_root_key(ordinal)));
             }
