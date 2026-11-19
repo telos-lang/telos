@@ -4,5 +4,6 @@ expose .choices
 expose .engine
 expose .integration
 expose .property
+expose .strategies
 expose .blocked
 expose .main

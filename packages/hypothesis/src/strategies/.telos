@@ -1,2 +1,7 @@
 expose .strategy
 expose .primitives
+expose .combinators
+expose .collections
+expose .filter
+expose .flatmap
+expose .recursive

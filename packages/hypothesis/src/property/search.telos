@@ -150,6 +150,7 @@ class SearchEngine<T, S>
     let mut attempted = 0
     let mut valid = 0
     let mut discarded = 0
+    let mut filterDiscarded = 0
 
     // Phase 3: edge examples (counted in attempted/valid/discarded; tagged Phase::Edge).
     let mut edgeIndex = 0
@@ -199,8 +200,11 @@ class SearchEngine<T, S>
         ExampleStatus::Passed(_, _) => {
           valid += 1
         }
-        ExampleStatus::Discarded(_) => {
+        ExampleStatus::Discarded(reason) => {
           discarded += 1
+          if not (reason != "filter rejected candidate") {
+            filterDiscarded += 1
+          }
           if discarded > maxDiscards {
             let statistics = Statistics(
               attemptedExamples: attempted,
@@ -210,9 +214,14 @@ class SearchEngine<T, S>
               acceptedShrinks: 0,
               verificationReplays: 0
             )
+            let health = if filterDiscarded * 2 >= discarded and filterDiscarded > 0 {
+              HealthFailure::SparseFilter(discarded, attempted, reason)
+            } else {
+              HealthFailure::TooManyDiscards(discarded, maxDiscards)
+            }
             return PropertyResult<T>::GaveUp(
               "discard budget exceeded",
-              HealthFailure::TooManyDiscards(discarded, maxDiscards),
+              health,
               statistics
             )
           }
@@ -306,8 +315,11 @@ class SearchEngine<T, S>
           valid += 1
         }
 
-        ExampleStatus::Discarded(_) => {
+        ExampleStatus::Discarded(reason) => {
           discarded += 1
+          if not (reason != "filter rejected candidate") {
+            filterDiscarded += 1
+          }
           if discarded > maxDiscards {
             let statistics = Statistics(
               attemptedExamples: attempted,
@@ -317,9 +329,14 @@ class SearchEngine<T, S>
               acceptedShrinks: 0,
               verificationReplays: 0
             )
+            let health = if filterDiscarded * 2 >= discarded and filterDiscarded > 0 {
+              HealthFailure::SparseFilter(discarded, attempted, reason)
+            } else {
+              HealthFailure::TooManyDiscards(discarded, maxDiscards)
+            }
             return PropertyResult<T>::GaveUp(
               "discard budget exceeded",
-              HealthFailure::TooManyDiscards(discarded, maxDiscards),
+              health,
               statistics
             )
           }

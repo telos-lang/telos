@@ -1,0 +1,37 @@
+import .strategy as StrategyModule
+import ..choices.data as ChoiceData
+import ..choices.provider as Providers
+from ..choices.region import RegionKind
+
+/// Generates `List<T>` with size in `[minSize, maxSize]` and per-element regions.
+data ListStrategy<T, S>(
+  element: S,
+  minSize: Int,
+  maxSize: Int,
+)
+
+impl<T, S> StrategyModule.Strategy<List<T>> for ListStrategy<T, S>
+    where S |= StrategyModule.Strategy<T>
+{
+  draw<P>(drawData: ChoiceData.DrawData<P>) -> List<T>
+      where P |= Providers.ChoiceProvider
+  {
+    if minSize < 0 or maxSize < minSize {
+      throw Error("invalid ListStrategy size bounds")
+    }
+    let colToken = drawData.enterRegion(RegionKind::Collection)
+    let size = drawData.drawInt(min: minSize, max: maxSize, shrinkTowards: minSize)
+    let mut result = List<T>()
+    let mut i = 0
+    while i < size {
+      let elemToken = drawData.enterRegion(RegionKind::Element(i))
+      result.append(element.draw(drawData: drawData))
+      drawData.exitRegion(elemToken)
+      i += 1
+    }
+    drawData.exitRegion(colToken)
+    result
+  }
+}
+
+export ListStrategy

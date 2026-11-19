@@ -4,5 +4,6 @@ expose .span
 expose .example
 expose .buffer
 expose .provider
+expose .edge
 expose .region
 expose .data

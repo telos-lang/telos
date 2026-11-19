@@ -1,0 +1,88 @@
+import .choice as Choices
+import .provider as Providers
+import .request as Requests
+from .choice import Choice
+from .request import ChoiceRequest
+
+/// Deterministic edge-value choice provider that serves domain-clipped
+/// boundary values (0, 1, -1, min, max / false, true / index 0, last).
+class EdgeChoiceProvider {
+  _kind: Int
+  mut _consumedChoices: Int = 0
+
+  init Self(kind: Int) {
+    _kind = kind
+  }
+
+  internal pickInt(min: Int, max: Int) -> Int {
+    let raw = if _kind == 0 {
+      0
+    } else if _kind == 1 {
+      1
+    } else if _kind == 2 {
+      -1
+    } else if _kind == 3 {
+      min
+    } else {
+      max
+    }
+    if raw < min { min } else if raw > max { max } else { raw }
+  }
+
+  internal pickBool() -> Bool {
+    (_kind % 2) == 1
+  }
+
+  internal pickIndex(size: Int) -> Int {
+    if size <= 0 {
+      throw Error("index size must be positive")
+    }
+    if _kind == 4 { size - 1 } else { 0 }
+  }
+}
+
+impl Providers.ChoiceProvider for EdgeChoiceProvider {
+  choose(request: Requests.ChoiceRequest) -> Choices.Choice {
+    _consumedChoices += 1
+    match request {
+      ChoiceRequest::Integer(min, max, target) => {
+        Choice::Integer(self.pickInt(min: min, max: max), min, max, target)
+      }
+      ChoiceRequest::Boolean(target) => {
+        Choice::Boolean(self.pickBool(), target)
+      }
+      ChoiceRequest::Index(size, target) => {
+        Choice::Index(self.pickIndex(size: size), size, target)
+      }
+      ChoiceRequest::Bytes(minSize, maxSize, target) => {
+        let len = if _kind == 3 { minSize } else if _kind == 4 { maxSize } else { minSize }
+        let mut bytes = Bytes()
+        let mut i = 0
+        while i < len {
+          bytes.append(0)
+          i += 1
+        }
+        Choice::Bytes(bytes, minSize, maxSize, target)
+      }
+    }
+  }
+
+  consumedChoices -> Int = _consumedChoices
+
+  remainingChoices -> Option<Int> = Option::None
+}
+
+/// Produces the standard sequence of edge providers (`0, 1, -1, min, max`).
+class EdgeProviderFactory {
+  Self.standard() -> List<EdgeChoiceProvider> {
+    [
+      EdgeChoiceProvider(kind: 0),
+      EdgeChoiceProvider(kind: 1),
+      EdgeChoiceProvider(kind: 2),
+      EdgeChoiceProvider(kind: 3),
+      EdgeChoiceProvider(kind: 4),
+    ]
+  }
+}
+
+export (EdgeChoiceProvider, EdgeProviderFactory)

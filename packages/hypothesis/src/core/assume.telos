@@ -1,11 +1,19 @@
 /// Internal control-flow error raised when an assumption or filter rejects an example.
-class Discard is Error {
+base class Discard is Error {
   init Self(_ reason: String) {
     super(reason)
   }
 
   init Self() {
     super("assumption failed")
+  }
+}
+
+/// Specialized `Discard` raised by `FilterStrategy` so sparse filters can be
+/// distinguished from user `Assume.that(...)` calls.
+class FilterDiscard is Discard {
+  init Self(_ reason: String) {
+    super(reason)
   }
 }
 
@@ -26,4 +34,4 @@ class Assume {
   }
 }
 
-export (Discard, Assume)
+export (Discard, FilterDiscard, Assume)

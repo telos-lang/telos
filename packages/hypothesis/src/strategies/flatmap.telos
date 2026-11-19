@@ -1,0 +1,23 @@
+import .strategy as StrategyModule
+import ..choices.data as ChoiceData
+import ..choices.provider as Providers
+
+/// Dependent strategy that draws `outer` then binds a dependent `inner` strategy.
+data FlatMapStrategy<A, B, SA, SB>(
+  outer: SA,
+  bind: (A) -> SB,
+)
+
+impl<A, B, SA, SB> StrategyModule.Strategy<B> for FlatMapStrategy<A, B, SA, SB>
+    where SA |= StrategyModule.Strategy<A>, SB |= StrategyModule.Strategy<B>
+{
+  draw<P>(drawData: ChoiceData.DrawData<P>) -> B
+      where P |= Providers.ChoiceProvider
+  {
+    let outerValue = outer.draw(drawData: drawData)
+    let dependent = bind.call(outerValue)
+    dependent.draw(drawData: drawData)
+  }
+}
+
+export FlatMapStrategy
