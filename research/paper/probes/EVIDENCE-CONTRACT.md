@@ -56,12 +56,12 @@ A P3 submission must be able to trace at least these claims to raw evidence:
 | TI-N1 site-only unsoundness | minimal counterexample + shrink | formal counterexample theorem/derivation | compiler rejection/control if applicable |
 | TI-N2 join boundary | enumerated transforms | theorem | optional |
 | TI-P1 Site/Arm alignment | generated finite calls | theorem | captured invocation trace |
-| TI-P2 Rekey safety | random mapped routes | theorem | generated stub/key dump |
+| TI-P2 exposed-arm transformation safety | mapped-route/exposed-selection controls | theorem | transformed surface/ExposedArm/Source provenance trace |
 | TI-P3 Proceed reselection | model transition | theorem | target-selection trace |
 | TI-P6 stack composition | stacked model | theorem | nested handler trace |
 | TI-P8 live-world proceed | P1/P3 model composition | theorem depending on BWR result | publication + escaped proceed trace |
 | TI-P9 rest exactness | symbolic-rest generator | theorem/lemma | stub-count + exact-selector trace |
-| TI-P10 finality | final-route controls | theorem | handler-bypass trace |
+| TI-P10 finality | final-route controls | theorem | mediated final-route trace |
 | TI-P11 no forgery/opacity | negative model surface | scoped theorem | reflection/authority attack suite |
 | allocation claim | n/a | n/a | allocation/GC measurements |
 
@@ -75,3 +75,17 @@ If evidence fails, narrow the prose before weakening the model. Examples:
 - if prior art already covers a claimed theorem shape, withdraw the novelty claim and retain only the implementation/design contribution.
 
 Historical P1 result records moved under the P1 paper directory remain historical evidence. Their relocation does not change status.
+
+
+## Parent-claim promotion rule
+
+For typed-interception production claims that bundle multiple semantic obligations, a parent claim must not be promoted merely because one representative trace passes. The following parents are conjunctive:
+
+- `TI-P1`: exact Site transport, selector equality, fixed `G`, selection from promised surface `S`, Site/Arm pack separation, and proven result refinement;
+- `TI-P2`: mapped route admission, exposed-arm selection, retained source provenance, argument-map correspondence, result-map correspondence, no source preselection, and absence of executable Rekey lookup;
+- `TI-P5C`: checked Site remains non-proven, no fabricated Arm-to-Site result fact, valid checked result accepted, invalid checked result rejected, and proven sites never boundary-rejected;
+- `TI-P8`: continuation source-acquirable, repeatable, observes compatible later worlds, incompatible widening publication refused while retained, and dependency released when the continuation dies.
+
+A parent may be reported `CHECKED_IMPLEMENTATION` only when every required child is itself supported by production evidence at the same or explicitly compatible revision. Partial success must be reported at child granularity and the parent remains `INCONCLUSIVE`, `BLOCKED`, or `FAILED` as appropriate.
+
+Model or proof evidence for one child does not substitute for production evidence for another child.
