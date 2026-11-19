@@ -577,6 +577,15 @@ pub struct CleanArgs {
 }
 
 /// Options of `archon test`.
+/// Execution lane selector for `archon test`.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, clap::ValueEnum)]
+pub enum TestLaneArg {
+    Runtime,
+    Source,
+    #[default]
+    All,
+}
+
 #[derive(Debug, Args)]
 pub struct TestArgs {
     /// Shared options; `--test <name>` selects one test target.
@@ -588,6 +597,9 @@ pub struct TestArgs {
     /// Only report cases whose `<target>::<suite>::<case>` name contains this text.
     #[arg(long = "filter", value_name = "FILTER", conflicts_with = "filter")]
     pub filter_flag: Option<String>,
+    /// Select which test lane to run.
+    #[arg(long, value_enum, default_value_t = TestLaneArg::All)]
+    pub lane: TestLaneArg,
     /// Build the test targets without running them.
     #[arg(long)]
     pub no_run: bool,
@@ -4098,18 +4110,23 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
         crate::discovery::InvocationContext::Standalone(_) => {
             let session = Session::open(&args.common)?;
             let manifest = session.manifest();
-            let targets = match &args.common.test {
-                Some(name) => vec![target::select_named_target(manifest, TargetKind::Test, name)?],
-                None => manifest
-                    .tests
-                    .iter()
-                    .map(|declared| target::select_named_target(manifest, TargetKind::Test, &declared.name))
-                    .collect::<Result<Vec<_>, _>>()?,
+            let package_name = manifest.package.name.to_string();
+            let package_root = session.graph.nodes[session.graph.root()].root_dir.clone();
+            let run_runtime = matches!(args.lane, TestLaneArg::Runtime | TestLaneArg::All);
+            let run_source = matches!(args.lane, TestLaneArg::Source | TestLaneArg::All);
+            let targets = if run_runtime {
+                match &args.common.test {
+                    Some(name) => vec![target::select_named_target(manifest, TargetKind::Test, name)?],
+                    None => manifest
+                        .tests
+                        .iter()
+                        .map(|declared| target::select_named_target(manifest, TargetKind::Test, &declared.name))
+                        .collect::<Result<Vec<_>, _>>()?,
+                }
+            } else {
+                Vec::new()
             };
-            if targets.is_empty() {
-                println!("no test targets in {}", manifest.package.name);
-                return Ok(());
-            }
+            let filter_pat = args.filter.as_deref().or(args.filter_flag.as_deref());
             let mut builder = session.builder();
             let (mut failed, mut crashed, mut passed) = (0, 0, 0);
             for target in targets {
@@ -4125,7 +4142,6 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
                 let sink = HarnessSink::new(std::io::stdout());
                 let handle = sink.handle();
                 let run = run_program(&session.toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)));
-                let filter_pat = args.filter.as_deref().or(args.filter_flag.as_deref());
                 let report = TargetReport::aggregate(&name, &handle.records(), filter_pat);
                 for (case, message) in &report.failed {
                     println!("  FAIL {case}: {message}");
@@ -4153,6 +4169,21 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
                 );
                 passed += report.passed;
                 failed += report.failed.len();
+            }
+            if run_source {
+                let (src_passed, src_failed) = crate::source_test::run_source_lane(
+                    &package_name,
+                    &package_root,
+                    &session.toolchain,
+                    filter_pat,
+                    args.no_run,
+                );
+                passed += src_passed;
+                failed += src_failed;
+            }
+            if passed == 0 && failed == 0 && crashed == 0 && !args.no_run {
+                println!("no test targets in {package_name}");
+                return Ok(());
             }
             if failed > 0 || crashed > 0 {
                 return Err(ArchonError::TestsFailed { failed, crashed });
