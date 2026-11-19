@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "template_only": false,
+  "paper": "typed-interception",
+  "scenario_kind": "live_proceed_world",
+  "claim_ids": ["TI-P8c", "TI-P8d", "TI-P8e"],
+  "repository_revision": "",
+  "preconditions": [
+    "W0 contains broad and specific source arms",
+    "escaped Proceed retains the specific source Arm contract"
+  ],
+  "steps": [
+    "retain_proceed",
+    "publish_compatible_world",
+    "invoke_after_compatible_publication",
+    "reject_incompatible_world_while_live",
+    "release_proceed",
+    "publish_after_release"
+  ],
+  "required_observations": [
+    "compatible_publication_accepted",
+    "proceed_observes_new_specialization",
+    "incompatible_publication_rejected_while_live",
+    "publication_accepted_after_release",
+    "released_proceed_cannot_resume"
+  ],
+  "forbidden_observations": [
+    "proceed_uses_capture_world_after_compatible_publication",
+    "incompatible_publication_accepted_while_live"
+  ],
+  "review": {
+    "source": "TI-P8 conjunctive subclaim ledger",
+    "reviewer": "",
+    "notes": "This is preregistration only; no production result is implied."
+  }
+}
