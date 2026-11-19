@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Report typed-interception production-readiness blockers without executing Telos.
 
-This is a structural paper-side reporter.  It runs only static audits over the
-checkout and emits JSON.  It does not invoke Cargo, Coq, benchmarks, the full
+This is a structural paper-side reporter. It runs only static audits over the
+checkout and emits JSON. It does not invoke Cargo, Coq, benchmarks, the full
 Python model suite, or CI.
 
 Exit status is zero by default even when blockers are present, because current
-development is expected to be incomplete.  Pass --strict to return nonzero when
+development is expected to be incomplete. Pass --strict to return nonzero when
 any audited blocker remains.
 """
 
@@ -16,7 +16,6 @@ import argparse
 from dataclasses import asdict
 import json
 from pathlib import Path
-import sys
 
 from research.paper.probes.analysis.interception_artifact_portability_audit import (
     audit_checkout as audit_artifacts,
@@ -59,7 +58,11 @@ def main(argv: list[str] | None = None) -> int:
             "paper_consistency": asdict(paper_consistency),
         },
     }
-    blockers = (\n        tuple(surface.reasons)\n        + tuple(artifacts.reasons)\n        + tuple(paper_consistency.reasons)\n    )
+    blockers = (
+        tuple(surface.reasons)
+        + tuple(artifacts.reasons)
+        + tuple(paper_consistency.reasons)
+    )
     document["blocker_count"] = len(blockers)
     document["blockers"] = sorted(set(blockers))
 
