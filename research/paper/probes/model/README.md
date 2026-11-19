@@ -55,9 +55,10 @@ The current paper-side extension layer includes several intentionally narrow mod
 - `interception_forward_authority.py` — explicit-forward confused-deputy model separating hidden creator authority from explicit-target grants.
 - `interception_lower_arguments.py` — typed `LowerArguments<FA>` pack traversal preserving order, labels, rest topology, assigned RHS lane and source slot types without requiring a value-level inverse law.
 - `interception_evidence_roles.py` — authority-role separation for proven/checked sites, declared/selected arms and mapped provenance.
+- `interception_artifact_recipe.py` — portable proxy semantic-recipe round trip for surface/target type identities, handler requirement, FA/FR maps, mapped provenance and exact rest-selector topology; process-local identities are rejected.
 - `interception_live_proceed.py` — escaped Proceed retention, fresh-world invocation, dependency-protected publication and explicit release.
 - `test_interception_mapped_admission_negatives.py` — negative transformed-surface formation corpus: missing FA/FR rows, unknown mapped types, result-monotonicity breakage, domain collapse, and guarded nonidentity-FA routes.
 
 These modules are research correspondence controls. They do not establish production behavior, and the symbolic generic/authority Coq extensions remain separately gated.
 
-The standalone generic-family, forward-authority, LowerArguments and evidence-role controls were checked in `../evidence/runs/2026-11-19-p3-extension-model/`: 29/29 tests passed from byte-identical `next` blobs. Dispatch-dependent extension tests remain outside that bounded run.
+The standalone generic-family, forward-authority, LowerArguments, evidence-role and portable artifact-recipe controls were checked in `../evidence/runs/2026-11-19-p3-extension-model/`: 37/37 tests passed from byte-identical `next` blobs. Dispatch-dependent extension tests remain outside that bounded run.
