@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "template_only": false,
+  "type_universe": [
+    "Target",
+    "Int",
+    "String",
+    "Bool",
+    "Int | String"
+  ],
+  "subtype_pairs": [
+    [
+      "Int",
+      "Int | String"
+    ],
+    [
+      "String",
+      "Int | String"
+    ]
+  ],
+  "calls": {
+    "call1": {
+      "site": {
+        "selector": "pick(_)",
+        "generic": null,
+        "arguments": [
+          "Bool"
+        ],
+        "result": "Int"
+      },
+      "site_mode": "checked",
+      "exposed_arm": {
+        "selector": "pick(_)",
+        "generic": null,
+        "arguments": [
+          "Bool"
+        ],
+        "result": "Int | String",
+        "arm_id": "Target.pick(_)"
+      },
+      "source_arm": {
+        "selector": "pick(_)",
+        "generic": null,
+        "arguments": [
+          "Bool"
+        ],
+        "result": "Int | String",
+        "arm_id": "Target.pick(_)"
+      },
+      "transform": null,
+      "exact_call": {
+        "receiver": "Target",
+        "selector": "pick(_)",
+        "generic": null,
+        "arguments": [
+          "Bool"
+        ]
+      },
+      "parent_invocation_id": null,
+      "parent_proceed_id": null,
+      "expected_proceed_count": 1,
+      "caller_result_bounds": [
+        "Int | String"
+      ],
+      "caller_representation_claim": "safe"
+    }
+  }
+}

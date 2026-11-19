@@ -1,0 +1,96 @@
+{
+  "events": [
+    {
+      "exact_call": {
+        "arguments": [
+          "False"
+        ],
+        "generic": null,
+        "receiver": "Target",
+        "selector": "pick(_)"
+      },
+      "exposed_arm": {
+        "arguments": [
+          "Bool"
+        ],
+        "arm_id": "Target.pick(_)",
+        "generic": null,
+        "result": "Int | String",
+        "selector": "pick(_)"
+      },
+      "invocation_id": "call1",
+      "kind": "interception_enter",
+      "seq": 1,
+      "site": {
+        "arguments": [
+          "Bool"
+        ],
+        "generic": null,
+        "result": "Int | String",
+        "selector": "pick(_)"
+      },
+      "site_mode": "proven",
+      "source_arm": {
+        "arguments": [
+          "Bool"
+        ],
+        "arm_id": "Target.pick(_)",
+        "generic": null,
+        "result": "Int | String",
+        "selector": "pick(_)"
+      }
+    },
+    {
+      "arguments": [
+        "False"
+      ],
+      "continuation_token": {
+        "fiber_seq": 1,
+        "frame_index": 5,
+        "generation": 3675,
+        "ordinal": 2
+      },
+      "invocation_id": "call1",
+      "kind": "proceed_select",
+      "proceed_id": "call1/proceed1",
+      "seq": 2,
+      "target_arm": {
+        "arguments": [
+          "Bool"
+        ],
+        "arm_id": "Target.pick(_)",
+        "generic": null,
+        "result": "Int | String",
+        "selector": "pick(_)"
+      }
+    },
+    {
+      "continuation_token": {
+        "fiber_seq": 1,
+        "frame_index": 5,
+        "generation": 3675,
+        "ordinal": 2
+      },
+      "invocation_id": "call1",
+      "kind": "target_return",
+      "proceed_id": "call1/proceed1",
+      "result_type": "String",
+      "return_to": "handler",
+      "seq": 3
+    },
+    {
+      "invocation_id": "call1",
+      "kind": "handler_return",
+      "result_type": "String",
+      "seq": 4
+    },
+    {
+      "check": "none",
+      "invocation_id": "call1",
+      "kind": "deliver",
+      "result_type": "String",
+      "seq": 5
+    }
+  ],
+  "schema_version": 3
+}

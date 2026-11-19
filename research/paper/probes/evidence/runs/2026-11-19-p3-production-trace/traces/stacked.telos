@@ -1,0 +1,30 @@
+
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+class Gate {
+  init Self() {}
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+
+protocol Twice {
+  twice(_ n: Int) -> Int; ...
+}
+class Target {
+  init Self() {}
+  twice(_ n: Int) -> Int { n * 2 }
+}
+class Wrap {
+  Self.over(_ target: Twice, via gate: Gate) -> Twice::Surface {
+    Proxy(of: target, via: gate)
+  }
+}
+let inner = Wrap.over(Target(), via: Gate())
+let outer = Wrap.over(inner, via: Gate())
+let value = outer.twice(5)

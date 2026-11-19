@@ -1,0 +1,16 @@
+== plain
+PASS
+call1:proven:plain:delivered:proceed=1
+exit=0
+== stacked
+PASS
+call1:proven:plain:delivered:proceed=1
+call2:proven:plain:delivered:proceed=1
+exit=0
+== final-route
+PASS
+call1:proven:plain:delivered:proceed=1
+exit=0
+== checked-reject
+FAIL: call1: traced Site differs from manifest
+exit=1

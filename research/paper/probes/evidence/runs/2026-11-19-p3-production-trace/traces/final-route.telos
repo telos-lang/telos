@@ -1,0 +1,21 @@
+
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+class Gate {
+  init Self() {}
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+
+class Target {
+  init Self() {}
+  final audit() -> Int { 3 }
+}
+let proxy = Proxy(of: Target(), via: Gate())
+let value = proxy.audit()

@@ -1,0 +1,13 @@
+# revision 203c95dd80ff081969cd0b1836f4d2e48d8642b2 (branch next); tracked tree clean at acquisition
+# sha256 of audited sources and oracle
+2b73f3cc6979b71ff6d936dde8ba20983de82916b577a5996cc76d40cf8de48b  telos-core/src/vm/interception.rs
+115c5d93ced3c002d81a877b12ae29cb5595d4a97a36891819967d7f0de99c6d  telos-core/src/vm/proxy.rs
+1a953d3845b077343b106856c689fcec32a0edc01bc16d7ac4421accb3e4b825  telos-core/src/vm/dispatch.rs
+a60266d1b20c420e1cb513a4c723241a6ff60c7244cb07830395791cef17ddc4  telos-core/src/heap/interception.rs
+71213d25e4f030ba90a1f3a95bab211242d9ae51e17db78ec705b1cd77c42163  telos-core/src/primitive/interception.rs
+fb34935e85a0f2855db8a83de626f985bcc40d8ab4d3526b68ec99e4ab97ed27  telos-core/src/primitive/route_reflection.rs
+68d46cd9bc084967b2cd94eb96f3178a5466a5952f1e23787fba9b3db3a376eb  telos-core/src/typing/reify.rs
+51e87553317ffc6f06bd198bdfefaadf863246f115d0e81668222b262bfb79b8  packages/universe/src/callable/dispatch.telos
+f766385b584ed19acee56759f66e5539ea06d01b76ef16cc83ec0be0ba7c7520  artifacts/universe.telosc
+f821e8d1c78d9ce262122b41efd7426c102d2e37515355b5d9ecff03ef94f4b5  telos-core/tests/core/language/typed_interception.rs
+7d1cf4f41d55db59b0c21e9970c029bd9e7fb7b07e425df93b3fb4a0aee9fb9f  research/paper/probes/runtime/interception_trace_oracle.py

@@ -1,0 +1,49 @@
+{
+  "schema_version": 3,
+  "template_only": false,
+  "type_universe": [
+    "Target",
+    "Int"
+  ],
+  "subtype_pairs": [],
+  "calls": {
+    "call1": {
+      "site": {
+        "selector": "audit()",
+        "generic": null,
+        "arguments": [],
+        "result": "Int"
+      },
+      "site_mode": "proven",
+      "exposed_arm": {
+        "selector": "audit()",
+        "generic": null,
+        "arguments": [],
+        "result": "Int",
+        "arm_id": "Target.audit()"
+      },
+      "source_arm": {
+        "selector": "audit()",
+        "generic": null,
+        "arguments": [],
+        "result": "Int",
+        "arm_id": "Target.audit()"
+      },
+      "transform": null,
+      "exact_call": {
+        "receiver": "Target",
+        "selector": "audit()",
+        "generic": null,
+        "arguments": []
+      },
+      "parent_invocation_id": null,
+      "parent_proceed_id": null,
+      "expected_proceed_count": 1,
+      "caller_result_bounds": [
+        "Int"
+      ],
+      "caller_representation_claim": "exact",
+      "target_final": true
+    }
+  }
+}

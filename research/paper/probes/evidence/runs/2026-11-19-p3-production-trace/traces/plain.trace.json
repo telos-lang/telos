@@ -1,0 +1,96 @@
+{
+  "events": [
+    {
+      "exact_call": {
+        "arguments": [
+          "Int"
+        ],
+        "generic": null,
+        "receiver": "Target",
+        "selector": "twice(_)"
+      },
+      "exposed_arm": {
+        "arguments": [
+          "Int"
+        ],
+        "arm_id": "Target.twice(_)",
+        "generic": null,
+        "result": "Int",
+        "selector": "twice(_)"
+      },
+      "invocation_id": "call1",
+      "kind": "interception_enter",
+      "seq": 1,
+      "site": {
+        "arguments": [
+          "Int"
+        ],
+        "generic": null,
+        "result": "Int",
+        "selector": "twice(_)"
+      },
+      "site_mode": "proven",
+      "source_arm": {
+        "arguments": [
+          "Int"
+        ],
+        "arm_id": "Target.twice(_)",
+        "generic": null,
+        "result": "Int",
+        "selector": "twice(_)"
+      }
+    },
+    {
+      "arguments": [
+        "Int"
+      ],
+      "continuation_token": {
+        "fiber_seq": 1,
+        "frame_index": 2,
+        "generation": 3672,
+        "ordinal": 2
+      },
+      "invocation_id": "call1",
+      "kind": "proceed_select",
+      "proceed_id": "call1/proceed1",
+      "seq": 2,
+      "target_arm": {
+        "arguments": [
+          "Int"
+        ],
+        "arm_id": "Target.twice(_)",
+        "generic": null,
+        "result": "Int",
+        "selector": "twice(_)"
+      }
+    },
+    {
+      "continuation_token": {
+        "fiber_seq": 1,
+        "frame_index": 2,
+        "generation": 3672,
+        "ordinal": 2
+      },
+      "invocation_id": "call1",
+      "kind": "target_return",
+      "proceed_id": "call1/proceed1",
+      "result_type": "Int",
+      "return_to": "handler",
+      "seq": 3
+    },
+    {
+      "invocation_id": "call1",
+      "kind": "handler_return",
+      "result_type": "Int",
+      "seq": 4
+    },
+    {
+      "check": "none",
+      "invocation_id": "call1",
+      "kind": "deliver",
+      "result_type": "Int",
+      "seq": 5
+    }
+  ],
+  "schema_version": 3
+}

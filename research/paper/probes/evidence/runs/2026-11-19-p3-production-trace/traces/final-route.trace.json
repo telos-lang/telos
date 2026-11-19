@@ -1,0 +1,84 @@
+{
+  "events": [
+    {
+      "exact_call": {
+        "arguments": [],
+        "generic": null,
+        "receiver": "Target",
+        "selector": "audit()"
+      },
+      "exposed_arm": {
+        "arguments": [],
+        "arm_id": "Target.audit()",
+        "generic": null,
+        "result": "Int",
+        "selector": "audit()"
+      },
+      "invocation_id": "call1",
+      "kind": "interception_enter",
+      "seq": 1,
+      "site": {
+        "arguments": [],
+        "generic": null,
+        "result": "Int",
+        "selector": "audit()"
+      },
+      "site_mode": "proven",
+      "source_arm": {
+        "arguments": [],
+        "arm_id": "Target.audit()",
+        "generic": null,
+        "result": "Int",
+        "selector": "audit()"
+      }
+    },
+    {
+      "arguments": [],
+      "continuation_token": {
+        "fiber_seq": 1,
+        "frame_index": 2,
+        "generation": 3672,
+        "ordinal": 2
+      },
+      "invocation_id": "call1",
+      "kind": "proceed_select",
+      "proceed_id": "call1/proceed1",
+      "seq": 2,
+      "target_arm": {
+        "arguments": [],
+        "arm_id": "Target.audit()",
+        "generic": null,
+        "result": "Int",
+        "selector": "audit()"
+      }
+    },
+    {
+      "continuation_token": {
+        "fiber_seq": 1,
+        "frame_index": 2,
+        "generation": 3672,
+        "ordinal": 2
+      },
+      "invocation_id": "call1",
+      "kind": "target_return",
+      "proceed_id": "call1/proceed1",
+      "result_type": "Int",
+      "return_to": "handler",
+      "seq": 3
+    },
+    {
+      "invocation_id": "call1",
+      "kind": "handler_return",
+      "result_type": "Int",
+      "seq": 4
+    },
+    {
+      "check": "none",
+      "invocation_id": "call1",
+      "kind": "deliver",
+      "result_type": "Int",
+      "seq": 5
+    }
+  ],
+  "schema_version": 3
+}

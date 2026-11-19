@@ -1,0 +1,102 @@
+{
+  "schema_version": 3,
+  "template_only": false,
+  "type_universe": [
+    "Target",
+    "Proxy<Target>",
+    "Int"
+  ],
+  "subtype_pairs": [],
+  "calls": {
+    "call1": {
+      "site": {
+        "selector": "twice(_)",
+        "generic": null,
+        "arguments": [
+          "Int"
+        ],
+        "result": "Int"
+      },
+      "site_mode": "proven",
+      "exposed_arm": {
+        "selector": "twice(_)",
+        "generic": null,
+        "arguments": [
+          "Int"
+        ],
+        "result": "Int",
+        "arm_id": "Proxy<Target>.twice(_)"
+      },
+      "source_arm": {
+        "selector": "twice(_)",
+        "generic": null,
+        "arguments": [
+          "Int"
+        ],
+        "result": "Int",
+        "arm_id": "Proxy<Target>.twice(_)"
+      },
+      "transform": null,
+      "exact_call": {
+        "receiver": "Proxy<Target>",
+        "selector": "twice(_)",
+        "generic": null,
+        "arguments": [
+          "Int"
+        ]
+      },
+      "parent_invocation_id": null,
+      "parent_proceed_id": null,
+      "expected_proceed_count": 1,
+      "caller_result_bounds": [
+        "Int"
+      ],
+      "caller_representation_claim": "exact"
+    },
+    "call2": {
+      "site": {
+        "selector": "twice(_)",
+        "generic": null,
+        "arguments": [
+          "Int"
+        ],
+        "result": "Int"
+      },
+      "site_mode": "proven",
+      "exposed_arm": {
+        "selector": "twice(_)",
+        "generic": null,
+        "arguments": [
+          "Int"
+        ],
+        "result": "Int",
+        "arm_id": "Target.twice(_)"
+      },
+      "source_arm": {
+        "selector": "twice(_)",
+        "generic": null,
+        "arguments": [
+          "Int"
+        ],
+        "result": "Int",
+        "arm_id": "Target.twice(_)"
+      },
+      "transform": null,
+      "exact_call": {
+        "receiver": "Target",
+        "selector": "twice(_)",
+        "generic": null,
+        "arguments": [
+          "Int"
+        ]
+      },
+      "parent_invocation_id": "call1",
+      "parent_proceed_id": "call1/proceed1",
+      "expected_proceed_count": 1,
+      "caller_result_bounds": [
+        "Int"
+      ],
+      "caller_representation_claim": "exact"
+    }
+  }
+}
