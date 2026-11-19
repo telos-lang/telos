@@ -1,0 +1,50 @@
+{
+  "schema_version": 3,
+  "template_only": false,
+  "paper": "typed-interception",
+  "type_universe": ["Builder", "Node", "Result", "Int", "String"],
+  "subtype_pairs": [["Int", "Result"], ["String", "Result"]],
+  "calls": {
+    "checked-boundary": {
+      "site": {
+        "selector": "parse",
+        "generic": null,
+        "arguments": ["Node"],
+        "result": "Int"
+      },
+      "site_mode": "checked",
+      "exposed_arm": {
+        "arm_id": "parse-node",
+        "selector": "parse",
+        "generic": null,
+        "arguments": ["Node"],
+        "result": "Result"
+      },
+      "source_arm": {
+        "arm_id": "parse-node",
+        "selector": "parse",
+        "generic": null,
+        "arguments": ["Node"],
+        "result": "Result"
+      },
+      "transform": null,
+      "exact_call": {
+        "receiver": "Builder",
+        "selector": "parse",
+        "generic": null,
+        "arguments": ["Node"]
+      },
+      "parent_invocation_id": null,
+      "parent_proceed_id": null,
+      "target_final": false,
+      "expected_proceed_count": 0,
+      "caller_result_bounds": ["Result"],
+      "caller_representation_claim": "safe"
+    }
+  },
+  "review": {
+    "source": "INT-CHECKED-SITE-RESULT / SOUND-CHECKED-SEND",
+    "reviewer": "",
+    "notes": "A valid trace may deliver Int; an invalid trace must boundary-reject String."
+  }
+}
