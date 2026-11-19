@@ -21,7 +21,7 @@ import unittest
 
 
 MODULES = (
-    "research.paper.probes.model.test_interception_transform_extensions",
+    "research.paper.probes.model.test_interception_transform_extensions",\n    "research.paper.probes.model.test_interception_rest_cache_extensions",
     "research.paper.probes.runtime.test_interception_trace_transform_extensions",
     "research.paper.probes.analysis.test_interception_ratified_surface_audit",
     "research.paper.probes.analysis.test_interception_artifact_portability_audit",
