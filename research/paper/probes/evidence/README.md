@@ -14,8 +14,9 @@ See [../EVIDENCE-CONTRACT.md](../EVIDENCE-CONTRACT.md) for the cross-paper statu
 - corpus protocol/sampling files — preregistration and deterministic sample selection.
 - benchmark protocol/raw CSV schemas — acquisition contracts.
 - [claim-ledger.md](claim-ledger.md) — cross-paper claim-to-evidence index.
-- `typed-interception-manifest-template.json` — v2 independently reviewed Site/Arm/Rekey/handler/caller/Proceed expectations, finite type universe when exact representation is claimed, semantic caller bounds, and concrete caller Result representation.
-- `typed-interception-trace-template.json` — v2 production trace container.
+- `typed-interception-manifest-template.json` — schema-3 independently reviewed Site/ExposedArm/SourceArm, proven-vs-checked, transformation, caller-result and Proceed expectations.
+- `typed-interception-trace-template.json` — schema-3 production trace container.
+- `validate_typed_interception_manifest.py` — validates authored schema-3 manifests before any production trace exists.
 - `typed-interception-run-template.json` — P3 claim/probe provenance record.
 - [typed-interception-mutation-ledger.md](typed-interception-mutation-ledger.md) — required defect-injection controls.
 
@@ -27,4 +28,4 @@ The behavior-world paper's previous evidence README, claim ledger, corpus protoc
 
 ## Status
 
-No evidence command was run as part of this reorganization. New or rewritten tooling documentation is descriptive only.
+Evidence status is recorded per run/checkpoint. The schema-3 templates and validators are current; an authored manifest that validates is still expectation data, not production evidence.
