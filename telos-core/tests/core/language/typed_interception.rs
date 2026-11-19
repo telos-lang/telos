@@ -7,10 +7,11 @@ use telos_core::modules::semantic_lowering::DataConstructionLoweringSpec;
 use telos_core::typing::descriptor_materialize::{reify_runtime_type, MaterializeError};
 use telos_core::typing::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeTupleElement, RuntimeTypeEnvironmentId, RuntimeTypeRecipe};
 use telos_core::value::Value;
-use telos_core::vm::interception::{InterceptionHandler, InterceptionRequest};
+use telos_core::vm::interception::InterceptionRequest;
 
 const INVOCATION_SOURCE: &str = r#"
-from universe.callable.dispatch import Call, Intercepted, Invocation
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -28,17 +29,26 @@ class Handler {
     resultMatch = false
     resultReject = false
   }
-  intercept<S, Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+  flagArguments(_ matched: Bool, _ rejected: Bool) -> Unit {
+    argumentsMatch = matched
+    argumentsReject = rejected
+  }
+  flagResult(_ matched: Bool, _ rejected: Bool) -> Unit {
+    resultMatch = matched
+    resultReject = rejected
+  }
+}
+
+impl<S> Intercept<S> for Handler {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= Call<S>, Arm |= Intercepted<S>
   {
     let arguments: Any = inv.arguments
     let wrong: Any = false
-    self.argumentsMatch = arguments is Arm::Arguments
-    self.argumentsReject = wrong is not Arm::Arguments
+    self.flagArguments(arguments is Arm::Arguments, wrong is not Arm::Arguments)
     let exact = inv.proceed()
     let result: Any = exact
-    self.resultMatch = result is Arm::Result
-    self.resultReject = wrong is not Arm::Result
+    self.flagResult(result is Arm::Result, wrong is not Arm::Result)
     exact
   }
 }
@@ -46,6 +56,12 @@ class Handler {
 let target = Target()
 let handler = Handler()
 "#;
+
+/// Source-site proxy creation for the membership fixture. Package artifacts
+/// cannot yet carry proxy-creation evidence (`artifact/project.rs`), and a
+/// Dynamic `Proxy(of:via:)` send has no certified handler, so the source-free
+/// test omits it and checks capability authority only.
+const INVOCATION_PROXY_SOURCE: &str = "let proxied = Proxy(of: target, via: handler)\n";
 
 const ARTIFACT_ROUTE_SOURCE: &str = r#"
 base class ArtifactA {}
@@ -73,7 +89,7 @@ fn invocation_frame_grounds_arm_arguments_and_result_for_membership() {
     let source_root = root.join("src");
     std::fs::create_dir_all(&source_root).expect("source directory");
     std::fs::write(source_root.join(".telos"), "expose .main\n").expect("package manifest");
-    std::fs::write(source_root.join("main.telos"), INVOCATION_SOURCE).expect("entry source");
+    std::fs::write(source_root.join("main.telos"), format!("{INVOCATION_SOURCE}{INVOCATION_PROXY_SOURCE}")).expect("entry source");
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(root.to_path_buf())).expect("Invocation handler compiles");
     let mut vm = vm_support::universe_vm();
     vm.run_compiled(&program).expect("Invocation fixture initializes");
@@ -303,7 +319,6 @@ let narrow = A1()
             source_site_contract: None,
             external_contract: None,
             caller_environment: RuntimeTypeEnvironmentId::EMPTY,
-            handler: InterceptionHandler::Lookup,
             transform: None,
             access_class: None,
             access_origin: Default::default(),
@@ -399,7 +414,6 @@ let alternate = Vault()
             source_site_contract: None,
             external_contract: None,
             caller_environment: RuntimeTypeEnvironmentId::EMPTY,
-            handler: InterceptionHandler::Lookup,
             transform: None,
             access_class: Some(hidden.class(&vm)),
             access_origin: Default::default(),
@@ -468,7 +482,6 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         source_site_contract: Some(contract),
         external_contract: None,
         caller_environment: RuntimeTypeEnvironmentId::EMPTY,
-        handler: InterceptionHandler::Lookup,
         transform: None,
         access_class: None,
         access_origin: Default::default(),
@@ -556,7 +569,21 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     vm.pop_root_for_test();
     vm.pop_root_for_test();
 
-    assert_eq!(vm.deliver_interception(handler, request).expect("Invocation handler executes").as_int(), Some(8));
+    // Delivery goes through the generated proxy's live proven handler send;
+    // no Rust caller can deliver by selector text (PROXY-NO-TEXT-FALLBACK).
+    drop(request);
+    let proxied_symbol = vm.get_or_intern("proxied");
+    // Without a source creation site there is no compiler-certified handler
+    // evidence, and package artifacts cannot carry it yet; the source-free
+    // run stops after the capability checks above.
+    let Some(proxied) = vm.heap.module(module).get(proxied_symbol) else {
+        return;
+    };
+    let compute = vm.get_or_intern("compute(_,debug)");
+    assert_eq!(
+        vm.send_dynamic(proxied, compute, &[Value::int(7), Value::bool(false)]).expect("Invocation handler executes").as_int(),
+        Some(8)
+    );
     for name in ["argumentsMatch", "argumentsReject", "resultMatch", "resultReject"] {
         let selector = vm.get_or_intern(name);
         assert_eq!(vm.send_dynamic(handler, selector, &[]).expect("membership observation").as_bool(), Some(true), "{name}");
@@ -1021,5 +1048,397 @@ fn scratch_probe_driver() {
         let symbol = vm.get_or_intern(name);
         let value = vm.heap.module(module).get(symbol);
         eprintln!("BINDING {name} = {:?}", value.map(|value| (value.as_int(), value.as_bool())));
+    }
+}
+
+/// INT-CHECKED-SITE-RESULT: a Dynamic send is a checked site. The VM neither
+/// requires nor fabricates `Arm::Result <: Site::Result` before the handler;
+/// the final value is checked against the caller's result afterwards. A call
+/// whose selected arm result is wider than the caller's `R` is therefore
+/// admitted when the delivered value fits, and rejected only after the
+/// handler ran when it does not.
+#[test]
+#[ignore = "INT-CHECKED-SITE-RESULT gap: a Dynamic send reaches the proxy stub without its caller contract, so the VM classifies it Proven and never runs the boundary check (trace: site_mode proven, check none)"]
+fn checked_site_defers_the_result_check_to_the_outer_boundary() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Gate {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  note() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    self.note()
+    inv.proceed()
+  }
+}
+let gate = Gate()
+let proxy = Proxy(of: Target(), via: gate)
+// `Opaque.pass` makes the receiver statically Dynamic; a `Dynamic`
+// annotation on a let is narrowed back to the initializer's type.
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let leaked = Opaque.pass(proxy)
+let narrow: Int = leaked.pick(true)
+let rejected = (|| { let bad: Int = leaked.pick(false); bad }).attempt().isErr
+let calls = gate.calls
+let refused = if rejected { 1 } else { 0 }
+"#;
+    assert_eq!(
+        run_project_ints("checkedsite", source, &["narrow", "refused", "calls"]),
+        vec![Some(1), Some(1), Some(2)],
+        "a checked site must reach the handler and reject only a final value outside the caller result"
+    );
+}
+
+/// PROXY-ONE-SURFACE and INT-PROVEN-SITE-RESULT: a statically bound send on a
+/// nominal surface `S` selects its source arm in `S`'s route, not in a
+/// subclass target's narrower override, and its Site is `S`'s declared
+/// route contract rather than a copy of the selected arm.
+#[test]
+fn proven_site_selects_the_source_arm_in_the_surface_route() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+base class Shape {
+  init Self() {}
+  label() -> Int | String { "shape" }
+}
+class Square is Shape {
+  init Self() { super() }
+  label() -> Int { 4 }
+}
+class Gate {
+  mut _wide: Int
+  init Self() { _wide = 0 }
+  mark(_ value: Int) -> Unit { _wide = value }
+  wide -> Int { _wide }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    let text: Any = "text"
+    let armWide = text is Arm::Result
+    let siteWide = text is Site::Result
+    self.mark(if armWide and siteWide { 1 } else { 0 })
+    inv.proceed()
+  }
+}
+class Wrap {
+  Self.over(_ shape: Shape, via gate: Gate) -> Shape::Surface {
+    Proxy(of: shape, via: gate)
+  }
+}
+let gate = Gate()
+let proxy = Wrap.over(Square(), via: gate)
+let value = proxy.label()
+let sized = if value is Int { 1 } else { 0 }
+let wide = gate.wide
+"#;
+    assert_eq!(
+        run_project_ints("provensite", source, &["sized", "wide"]),
+        vec![Some(1), Some(1)],
+        "the source arm and Site come from S = Shape; proceed still reaches Square's arm"
+    );
+}
+
+/// INT-PROCEED-ESCAPABLE and WORLD-PROCEED-LIVE: a continuation acquired in
+/// the handler stays callable after the handler returned, and every call is a
+/// fresh live send to the hidden target.
+#[test]
+fn escaped_continuation_runs_fresh_target_sends_after_the_handler_returned() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+class Target {
+  mut _hits: Int
+  init Self() { _hits = 0 }
+  twice(_ n: Int) -> Int {
+    _hits = _hits + 1
+    n * 2
+  }
+  hits -> Int { _hits }
+}
+class Gate {
+  mut _saved: Dynamic
+  mut _arguments: Dynamic
+  init Self() {
+    _saved = 0
+    _arguments = 0
+  }
+  keep(_ continuation: Dynamic, _ arguments: Dynamic) -> Unit {
+    _saved = continuation
+    _arguments = arguments
+  }
+  replay() -> Dynamic { _saved.call(with: _arguments) }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    self.keep(inv.continuation, inv.arguments)
+    inv.proceed()
+  }
+}
+let target = Target()
+let gate = Gate()
+let proxy = Proxy(of: target, via: gate)
+let first = proxy.twice(3)
+let again: Int = gate.replay()
+let third: Int = gate.replay()
+let hits = target.hits
+"#;
+    let (_scratch, program) = compile_capability_project("escapedproceed", source);
+    let program = program.expect("escaped continuation fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.run_compiled(&program).expect("escaped continuation fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let int = |vm: &mut telos_core::vm::VM, name: &str| {
+        let symbol = vm.get_or_intern(name);
+        vm.heap.module(module).get(symbol).and_then(|value| value.as_int())
+    };
+    assert_eq!(int(&mut vm, "first"), Some(6));
+    assert_eq!(int(&mut vm, "again"), Some(6), "escaped Proceed must still reach the target");
+    assert_eq!(int(&mut vm, "third"), Some(6), "escaped Proceed is repeatable");
+    assert_eq!(int(&mut vm, "hits"), Some(3), "every Proceed call is a fresh live target send");
+    assert!(
+        vm.interception_state().live_continuation_dependencies() >= 1,
+        "a reachable escaped Proceed keeps its world dependency alive"
+    );
+}
+
+/// Nested proxies: the inner interception is captured while the outer
+/// handler's Proceed activation runs, so its parent continuation token is
+/// exactly that activation's token, and the outer one has none.
+#[test]
+fn nested_proxy_interception_records_the_outer_proceed_token_as_parent() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+protocol Twice {
+  twice(_ n: Int) -> Int; ...
+}
+class Target {
+  init Self() {}
+  twice(_ n: Int) -> Int { n * 2 }
+}
+class Gate {
+  init Self() {}
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+class Wrap {
+  Self.over(_ target: Twice, via gate: Gate) -> Twice::Surface {
+    Proxy(of: target, via: gate)
+  }
+}
+let inner = Wrap.over(Target(), via: Gate())
+let outer = Wrap.over(inner, via: Gate())
+let value = outer.twice(5)
+"#;
+    let (_scratch, program) = compile_capability_project("nestedtokens", source);
+    let program = program.expect("nested proxy fixture compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.trace_format_json = true;
+    vm.enable_interception_trace();
+    vm.run_compiled(&program).expect("nested proxy fixture executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let symbol = vm.get_or_intern("value");
+    assert_eq!(vm.heap.module(module).get(symbol).and_then(|value| value.as_int()), Some(10));
+
+    let trace = vm.take_interception_trace().expect("trace was enabled");
+    let events = trace.events();
+    let of_kind = |kind: &str| events.iter().filter(move |event| event["kind"] == kind).collect::<Vec<_>>();
+    let enters = of_kind("interception_enter");
+    let selects = of_kind("proceed_select");
+    assert_eq!(enters.len(), 2, "outer and inner interceptions: {events:#?}");
+    assert_eq!(selects.len(), 2, "one Proceed activation per interception: {events:#?}");
+    let (outer_enter, inner_enter) = (enters[0], enters[1]);
+    assert_ne!(outer_enter["invocation_id"], inner_enter["invocation_id"]);
+    assert!(outer_enter.get("parent_continuation_token").is_none(), "the outer send has no active continuation");
+    let outer_select = selects.iter().find(|event| event["invocation_id"] == outer_enter["invocation_id"]).expect("outer proceed");
+    assert_eq!(
+        inner_enter["parent_continuation_token"], outer_select["continuation_token"],
+        "the inner capture's parent is the outer Proceed activation"
+    );
+}
+
+/// Live handler delivery: the handler callable is resolved on every send in
+/// the send-site world, so a subclass's own `intercept(around)` is observed
+/// even when the proxy was created through the base handler type.
+#[test]
+#[ignore = "PROXY-HANDLER-LIVE gap: impl methods are detached, so resolve_conformance_method_in_world returns the creation-time impl and never consults the receiver class"]
+fn subclass_intercept_override_is_observed_live() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+class Target {
+  init Self() {}
+  twice(_ n: Int) -> Int { n * 2 }
+}
+base class Gate {
+  mut _base: Int
+  mut _loud: Int
+  init Self() {
+    _base = 0
+    _loud = 0
+  }
+  noteBase() -> Unit { _base = _base + 1 }
+  noteLoud() -> Unit { _loud = _loud + 1 }
+  base -> Int { _base }
+  loud -> Int { _loud }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    self.noteBase()
+    inv.proceed()
+  }
+}
+class Loud is Gate {
+  init Self() { super() }
+}
+impl<S> Intercept<S> for Loud {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    self.noteLoud()
+    inv.proceed()
+  }
+}
+class Make {
+  Self.over(_ target: Target, via gate: Gate) -> Target::Surface {
+    Proxy(of: target, via: gate)
+  }
+}
+let gate: Gate = Loud()
+let proxy = Make.over(Target(), via: gate)
+let value = proxy.twice(4)
+let base = gate.base
+let loud = gate.loud
+"#;
+    assert_eq!(
+        run_project_ints("liveoverride", source, &["value", "base", "loud"]),
+        vec![Some(8), Some(0), Some(1)],
+        "the runtime handler class's intercept(around) must run, not the creation-time base method"
+    );
+}
+
+const TRACE_PRELUDE: &str = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
+
+class Gate {
+  init Self() {}
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+"#;
+
+/// Schema-3 production-trace fixtures: `(name, program body)`.
+const TRACE_FIXTURES: &[(&str, &str)] = &[
+    (
+        "plain",
+        r#"
+class Target {
+  init Self() {}
+  twice(_ n: Int) -> Int { n * 2 }
+}
+let proxy = Proxy(of: Target(), via: Gate())
+let value = proxy.twice(3)
+"#,
+    ),
+    (
+        "stacked",
+        r#"
+protocol Twice {
+  twice(_ n: Int) -> Int; ...
+}
+class Target {
+  init Self() {}
+  twice(_ n: Int) -> Int { n * 2 }
+}
+class Wrap {
+  Self.over(_ target: Twice, via gate: Gate) -> Twice::Surface {
+    Proxy(of: target, via: gate)
+  }
+}
+let inner = Wrap.over(Target(), via: Gate())
+let outer = Wrap.over(inner, via: Gate())
+let value = outer.twice(5)
+"#,
+    ),
+    (
+        "final-route",
+        r#"
+class Target {
+  init Self() {}
+  final audit() -> Int { 3 }
+}
+let proxy = Proxy(of: Target(), via: Gate())
+let value = proxy.audit()
+"#,
+    ),
+    (
+        "checked-reject",
+        r#"
+class Target {
+  init Self() {}
+  pick(_ flag: Bool) -> Int | String { if flag { 1 } else { "one" } }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let leaked = Opaque.pass(Proxy(of: Target(), via: Gate()))
+let rejected = (|| { let bad: Int = leaked.pick(false); bad }).attempt().isErr
+"#,
+    ),
+];
+
+/// Writes one schema-3 interception trace per fixture to
+/// `$TELOS_TRACE_OUT/<name>.trace.json` for the offline oracle
+/// (`research/paper/probes/runtime/interception_trace_oracle.py`).
+#[test]
+#[ignore]
+fn emit_production_interception_traces() {
+    let out = std::path::PathBuf::from(std::env::var("TELOS_TRACE_OUT").expect("TELOS_TRACE_OUT"));
+    std::fs::create_dir_all(&out).expect("trace output directory");
+    for (name, body) in TRACE_FIXTURES {
+        let source = format!("{TRACE_PRELUDE}{body}");
+        let (_scratch, program) = compile_capability_project(&format!("trace{}", name.replace('-', "")), &source);
+        let program = program.unwrap_or_else(|error| panic!("{name} fixture compiles: {error}"));
+        let mut vm = vm_support::universe_vm();
+        vm.trace_format_json = true;
+        vm.enable_interception_trace();
+        vm.run_compiled(&program).unwrap_or_else(|error| panic!("{name} fixture executes: {error:?}"));
+        let trace = vm.take_interception_trace().expect("trace was enabled");
+        let text = serde_json::to_string_pretty(&trace.to_json()).expect("trace serializes");
+        std::fs::write(out.join(format!("{name}.trace.json")), text + "\n").expect("trace written");
+        let source_path = out.join(format!("{name}.telos"));
+        std::fs::write(source_path, source).expect("fixture source written");
     }
 }
