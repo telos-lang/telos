@@ -68,6 +68,7 @@ class SubclaimPromotionValidatorTests(unittest.TestCase):
     def test_failed_parent_requires_failed_child(self):
         mutant = copy.deepcopy(self.document)
         parent = mutant["parents"]["TI-P5C"]
+        parent["production_state"] = "FAILED"
         for child in parent["children"].values():
             if child["production_state"] == "FAILED":
                 child["production_state"] = "BLOCKED"

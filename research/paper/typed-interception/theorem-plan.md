@@ -1,6 +1,6 @@
 # Typed-interception theorem plan
 
-**Status (2026-11-18).** Aligned with the dispatch suite ratified 2026-11-16. Every theorem family below except TI-E1 has a checked proof in run `probes/evidence/runs/2026-11-18-p3-ratified/` (18 libraries, 215/215 closed). The manuscript is [paper.md](paper.md); its Appendix A maps ratified rules to formal artifacts.
+**Status (2026-11-19).** Aligned with the dispatch suite ratified 2026-11-16. Every theorem family below except TI-E1 has a checked proof in run `probes/evidence/runs/2026-11-18-p3-ratified/` (18 libraries, 215/215 closed). The four post-ratification scoped extensions (evidence roles, `LowerArguments`, generic-family commutation, explicit-forward authority) are checked in run `probes/evidence/runs/2026-11-19-p3-extension-formal/` (all 22/22 compile, 236/236 closed). The manuscript is [paper.md](paper.md); its Appendix A maps ratified rules to formal artifacts.
 
 ## 1. Parameterized base calculus
 

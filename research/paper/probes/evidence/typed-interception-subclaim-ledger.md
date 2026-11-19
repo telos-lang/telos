@@ -8,11 +8,11 @@ This ledger decomposes the production-facing parent claims whose previous rows b
 
 | Child | Obligation | Model / proof state | Production state at latest recorded production run | Promotion blocker |
 |---|---|---|---|---|
-| TI-P1a | captured Site is the initiating caller Site, not reconstructed from the selected Arm or a broad route surrogate | checked model / checked proof | **BLOCKED** | proven production path still uses a route-contract Site rather than demonstrating the canonical caller key; Dynamic caller Site transport fails under TI-P5C |
+| TI-P1a | captured Site is the initiating caller Site, not reconstructed from the selected Arm or a broad route surrogate | checked model / checked proof | **BLOCKED** | proven production path still uses a route-contract Site rather than demonstrating the canonical caller key (CALL-NO-ARM-CONFLATION deferred: proven sites carry no caller A/R) |
 | TI-P1b | Site selector = Arm selector = exact incoming selector | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded plain/stacked/final traces | rest-selector production coverage still separate under TI-P9 |
 | TI-P1c | one fixed generic descriptor `G` is preserved through Site and Arm without re-inference | checked central model / checked central proof; symbolic transformed-family Python extension **CHECKED_MODEL** in `2026-11-19-p3-extension-model`; Coq extension authored but unchecked | **INCONCLUSIVE** | recorded traces agree where `G` is present, but no production generic differential proves absence of re-inference; preregistered `generic-transformed-family.json` |
 | TI-P1d | interception Arm is selected from promised surface `S`, not from hidden target extras | central model/proof checked; standalone structural-`S` adversarial control **CHECKED_MODEL** in `2026-11-19-p3-live-handler-structural-model` | **CHECKED_IMPLEMENTATION** for nominal `S` only | structural `S` production experiment remains unclosed; preregistered `future-experiments/structural-surface-selection.json` |
-| TI-P1e | Site arguments retain caller pack while Arm arguments retain selected declared pack; they may differ | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded broad-Site/narrow-Arm cases | checked caller-pack transport remains blocked by TI-P5C |
+| TI-P1e | Site arguments retain caller pack while Arm arguments retain selected declared pack; they may differ | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded broad-Site/narrow-Arm cases | checked caller-pack transport is traced only for the Dynamic-receiver `checked-reject` fixture |
 | TI-P1f | at proven sites, selected Arm result refines Site result | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded proven traces | none for the traced plain subset |
 
 **Parent TI-P1:** **INCONCLUSIVE**. The checked implementation evidence is a subset only; full promotion remains forbidden until TI-P1a, TI-P1c and structural TI-P1d close.
@@ -36,13 +36,13 @@ This ledger decomposes the production-facing parent claims whose previous rows b
 
 | Child | Obligation | Model / proof state | Production state | Promotion blocker |
 |---|---|---|---|---|
-| TI-P5C-a | checked Site remains `CallSite<S>` and is not promoted to proven `Call<S>` | checked model / checked proof | **FAILED** | Dynamic checked call is currently classified proven |
-| TI-P5C-b | VM does not require or fabricate `Arm.Result <: Site.Result` for checked Site | checked model / checked proof | **BLOCKED** | no correct checked production event reaches mediation with caller Site intact |
-| TI-P5C-c | final value inside checked `Site.Result` is accepted | checked model / checked proof | **BLOCKED** | checked Site transport is not yet trustworthy end-to-end |
-| TI-P5C-d | final value outside checked `Site.Result` is rejected at the outer boundary | checked model / checked proof | **FAILED** | recorded checked-reject fixture delivers `String` to caller expecting `Int` |
+| TI-P5C-a | checked Site remains `CallSite<S>` and is not promoted to proven `Call<S>` | checked model / checked proof | **CHECKED_IMPLEMENTATION** for the recorded Dynamic-receiver `checked-reject` trace at C10 (`site_mode: checked`) | only one checked path is traced; Message/perform sends and artifact-loaded checked rows are not |
+| TI-P5C-b | VM does not require or fabricate `Arm.Result <: Site.Result` for checked Site | checked model / checked proof | **CHECKED_IMPLEMENTATION** for the recorded `checked-reject` trace: the handler is entered although `Arm.Result = Int \| String` is not a subtype of `Site.Result = Int` | only one checked path is traced |
+| TI-P5C-c | final value inside checked `Site.Result` is accepted | checked model / checked proof | **INCONCLUSIVE** | no production trace of a checked site whose final value lies inside `Site.Result` |
+| TI-P5C-d | final value outside checked `Site.Result` is rejected at the outer boundary | checked model / checked proof | **CHECKED_IMPLEMENTATION** for the recorded `checked-reject` trace: `String` is rejected by `boundary_reject` (`site_result`) for caller `R = Int` | only one checked path is traced |
 | TI-P5C-e | proven sites do not boundary-reject | checked model / checked proof | **CHECKED_IMPLEMENTATION** for recorded proven traces | none for the traced plain subset |
 
-**Parent TI-P5C:** **FAILED** until a new production trace closes TI-P5C-a and TI-P5C-d.
+**Parent TI-P5C:** **INCONCLUSIVE**. The C10 re-acquisition (`runs/2026-11-19-p3-production-trace`) closes the earlier FAILED children for the traced Dynamic-receiver fixture. Promotion needs a checked-accept trace (TI-P5C-c) and checked traces beyond that one fixture.
 
 ## TI-P8 — escaped Proceed across worlds
 

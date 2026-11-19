@@ -4,7 +4,7 @@
   "canonical_for_parent_promotion": true,
   "production_snapshot": {
     "label": "latest-recorded-production",
-    "primary_revision": "203c95dd8",
+    "primary_revision": "1c0d607da",
     "older_compatible_revision": "70371773a"
   },
   "parents": {
@@ -18,7 +18,7 @@
           "production_state": "BLOCKED",
           "parent_scope_satisfied": false,
           "scope": "canonical initiating caller Site transport",
-          "blocker": "Proven production path still uses a route-contract Site; Dynamic caller Site transport also fails under TI-P5C."
+          "blocker": "Proven production path still uses a route-contract Site (CALL-NO-ARM-CONFLATION deferred: proven sites carry no caller A/R)."
         },
         "TI-P1b": {
           "production_state": "CHECKED_IMPLEMENTATION",
@@ -110,34 +110,34 @@
       }
     },
     "TI-P5C": {
-      "production_state": "FAILED",
+      "production_state": "INCONCLUSIVE",
       "required_children": [
         "TI-P5C-a", "TI-P5C-b", "TI-P5C-c", "TI-P5C-d", "TI-P5C-e"
       ],
       "children": {
         "TI-P5C-a": {
-          "production_state": "FAILED",
+          "production_state": "CHECKED_IMPLEMENTATION",
           "parent_scope_satisfied": false,
-          "scope": "checked Site remains non-proven",
-          "blocker": "Dynamic checked call is currently classified proven."
+          "scope": "recorded Dynamic-receiver checked-reject trace at C10",
+          "blocker": "Only one checked path is traced; Message/perform sends and artifact-loaded checked rows are not."
         },
         "TI-P5C-b": {
-          "production_state": "BLOCKED",
+          "production_state": "CHECKED_IMPLEMENTATION",
           "parent_scope_satisfied": false,
-          "scope": "no fabricated Arm.Result <: Site.Result fact",
-          "blocker": "No correct checked production event reaches mediation with caller Site intact."
+          "scope": "recorded checked-reject trace: handler entered with Arm.Result Int | String not <: Site.Result Int",
+          "blocker": "Only one checked path is traced."
         },
         "TI-P5C-c": {
-          "production_state": "BLOCKED",
+          "production_state": "INCONCLUSIVE",
           "parent_scope_satisfied": false,
           "scope": "valid checked result accepted",
-          "blocker": "Checked Site transport is not trustworthy end-to-end."
+          "blocker": "No production trace of a checked site whose final value lies inside Site.Result."
         },
         "TI-P5C-d": {
-          "production_state": "FAILED",
+          "production_state": "CHECKED_IMPLEMENTATION",
           "parent_scope_satisfied": false,
-          "scope": "invalid checked result rejected at outer boundary",
-          "blocker": "Recorded checked-reject fixture delivers String to caller expecting Int."
+          "scope": "recorded checked-reject trace: String rejected by boundary_reject (site_result) for caller R = Int",
+          "blocker": "Only one checked path is traced."
         },
         "TI-P5C-e": {
           "production_state": "CHECKED_IMPLEMENTATION",

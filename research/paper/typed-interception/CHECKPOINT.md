@@ -1,10 +1,10 @@
 # Typed-interception research checkpoint
 
-**Branch:** `next` · **Updated:** 2026-11-19 · **Base revision:** `203c95dd8` (clean)
+**Branch:** `next` · **Updated:** 2026-11-19 · **Base revision:** `d7daf6457`
 
 ## Done
 
-**Formal (CHECKED_PROOF, run `../probes/evidence/runs/2026-11-18-p3-ratified/`).** `gate-p3.sh all`: 18/18 libraries compile, 215/215 theorems closed under the global context; base kernel gate 8/8, 217/217. Mutation controls on the calculus fail as required; an injected axiom fails the audit.
+**Formal (CHECKED_PROOF, runs `../probes/evidence/runs/2026-11-18-p3-ratified/` and `../probes/evidence/runs/2026-11-19-p3-extension-formal/`).** `gate-p3.sh all`: 22/22 libraries compile, 236/236 theorems closed under the global context across 20 audited libraries; base kernel gate 8/8, 217/217. Mutation controls on the calculus and on the four extensions fail as required; an injected axiom fails the audit.
 
 - TI-N1 (order level and operational), TI-N2, TI-N3.
 - Mediation calculus aligned with the ratified suite: Site / ExposedArm / Source keys, proven and checked sites, no finality bypass, live re-selecting Proceed. Preservation, progress, strong normalization, termination, arm-contract integrity, proven-site no-rejection, identity transparency (TI-P7), continuation-result leakage.
@@ -22,8 +22,8 @@
 
 ## Not done
 
-- **Production implementation.** Implementation pass done ([production-correspondence-p3-implementation.md](production-correspondence-p3-implementation.md), run `../probes/evidence/runs/2026-11-19-p3-production-trace/`): site modes, surface-route Site/Arm, live per-send handler resolution, `Invocation.continuation`, continuation tokens, escaped-continuation leases and a schema-3 trace recorder. Oracle PASS for plain, stacked and final-route traces; FAIL for checked-reject. Open, in order: (1) Dynamic sends lose their caller contract before the proxy stub, so checked sites are classified proven (TI-P5C); the same probe without a proxy also skips DSP-RESULT-EXPECTS; (2) a subclass `impl Intercept<S>` is never reached because detached impl methods resolve before the receiver class (TI-P4); (3) ratified transforming path (`Transformation`, `MappedArmOf`, exposed-arm selection) and Rekey removal; two Rekey-era tests still fail to compile; (4) TI-E1; (5) package artifacts cannot carry proxy-creation evidence.
-- **Formal extensions.** `LowerArguments` pack-shape theorem (SOUND-XFORM-LOWER-SHAPE); explicit-forward deputy rule in the authority model; generic route families and symbolic transformed surfaces in the finite instantiation.
+- **Production implementation.** Implementation pass done ([production-correspondence-p3-implementation.md](production-correspondence-p3-implementation.md), run `../probes/evidence/runs/2026-11-19-p3-production-trace/`): site modes, surface-route Site/Arm, live per-send handler resolution, `Invocation.continuation`, continuation tokens, escaped-continuation leases and a schema-3 trace recorder. Oracle PASS for plain, stacked, final-route and (since the C10 re-acquisition, after checked send-site contracts C8 to C10) checked-reject traces. Open, in order: (1) TI-P5C has no checked-accept trace and only one traced checked path; proven sites carry no caller A/R (CALL-NO-ARM-CONFLATION, deferred); (2) a subclass `impl Intercept<S>` is never reached because detached impl methods resolve before the receiver class (TI-P4); (3) ratified transforming path (`Transformation`, `MappedArmOf`, exposed-arm selection) and Rekey removal; two Rekey-era tests still fail to compile; (4) TI-E1; (5) package artifacts cannot carry proxy-creation evidence.
+- **Formal extensions.** Generic route families and symbolic transformed surfaces in the finite instantiation (the commutation lemma in `TypedInterceptionGenericFamilies.v` holds only under pointwise premises). `LowerArguments` and the explicit-forward deputy rule are now checked (scoped models).
 - **Evaluation.** Interceptor corpus, dispatch-agreement differential, opacity attack suite, allocation and latency protocol (gates G5–G7).
 - **Novelty.** Primary-source comparison against Join Point Interfaces and typed operation-algebra transformations (gate G1).
 
@@ -241,3 +241,11 @@ Run record: `probes/evidence/runs/2026-11-19-p3-experiment-result-validator/`.
 Mutation controls now extend through TI-M123, covering frozen handler bodies, selector-text delivery authority, hidden-target initial selection, incomplete/forbidden experiment observations, plan/run-record drift, zero-test promotion and evidence-free `PASS` adjudication.
 
 No Cargo, Coq gate, benchmark, full Python suite, or GitHub Actions workflow was run.
+
+
+## Extension gate and TI-P5C reconciliation (2026-11-19)
+
+- Ran `gate-p3.sh all` on the committed tree. It failed at `TypedInterceptionGenericFamilies.v:71`, and `TypedInterceptionForwardAuthority.v:130` also failed. Both were tactic-script defects (`simpl` not unfolding the arm definitions; `simpl` reducing `Nat.eqb` before the rewrite). The statements are unchanged.
+- After the two fixes and the `map_length` to `length_map` rename: core 14/14 and 192/192, ext 22/22 and 44/44, all 22/22 and 236/236, base 8/8 and 217/217. Mutation controls M-FA1 (target-only forward), M-GF1 (dropped FR commutation), M-LA1 (label erasure) and M-AX (injected axiom) are all rejected. Run: `../probes/evidence/runs/2026-11-19-p3-extension-formal/`. The four extension libraries are **CHECKED_PROOF** (scoped; see the run README).
+- TI-P5C was reconciled with the C10 trace re-acquisition (`../probes/evidence/runs/2026-11-19-p3-production-trace/`, commit `2a9bf91ea`). TI-P5C-a, -b and -d are CHECKED_IMPLEMENTATION for the Dynamic-receiver `checked-reject` fixture; -c is INCONCLUSIVE (no checked-accept trace). Parent TI-P5C moves from FAILED to **INCONCLUSIVE** in the canonical JSON, the subclaim ledger and the claim ledger. `validate_typed_interception_subclaims.py` passes with every parent aligned.
+- A full status report is in [status-report-2026-11-19.md](status-report-2026-11-19.md).
