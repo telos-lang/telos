@@ -31,10 +31,21 @@ Definition proceed_authority
     (grants : list TargetGrant) : list TargetGrant :=
   filter (grant_for_target hidden_target) grants.
 
+Definition is_explicit_target_grant (grant : TargetGrant) : bool :=
+  match grant_origin grant with
+  | ExplicitTargetGrant => true
+  | HiddenCreatorGrant => false
+  end.
+
 Definition forward_authority
     (explicit_target : nat)
     (grants : list TargetGrant) : list TargetGrant :=
-  filter (grant_for_target explicit_target) grants.
+  filter
+    (fun grant =>
+       andb
+         (grant_for_target explicit_target grant)
+         (is_explicit_target_grant grant))
+    grants.
 
 Theorem proceed_may_retain_hidden_creator_grant :
   forall hidden grants,
@@ -53,23 +64,19 @@ Proof.
     apply Nat.eqb_refl.
 Qed.
 
-Theorem explicit_forward_does_not_use_hidden_creator_grant :
+Theorem explicit_forward_never_uses_hidden_creator_grant :
   forall hidden explicit grants,
-    hidden <> explicit ->
     ~ In {| grant_target := hidden;
             grant_origin := HiddenCreatorGrant |}
         (forward_authority explicit grants).
 Proof.
-  intros hidden explicit grants Hdistinct Hin.
+  intros hidden explicit grants Hin.
   unfold forward_authority in Hin.
   apply filter_In in Hin.
-  destruct Hin as [_ Htarget].
-  unfold grant_for_target in Htarget.
-  simpl in Htarget.
-  apply Nat.eqb_eq in Htarget.
-  apply Hdistinct.
-  symmetry.
-  exact Htarget.
+  destruct Hin as [_ Hfilter].
+  simpl in Hfilter.
+  rewrite andb_false_r in Hfilter.
+  discriminate.
 Qed.
 
 Theorem explicit_forward_authority_mentions_only_explicit_target :
@@ -80,11 +87,48 @@ Proof.
   intros explicit grants grant Hin.
   unfold forward_authority in Hin.
   apply filter_In in Hin.
-  destruct Hin as [_ Htarget].
+  destruct Hin as [_ Hfilter].
+  apply andb_true_iff in Hfilter.
+  destruct Hfilter as [Htarget _].
   unfold grant_for_target in Htarget.
   apply Nat.eqb_eq in Htarget.
   symmetry.
   exact Htarget.
+Qed.
+
+Theorem explicit_forward_authority_has_explicit_origin :
+  forall explicit grants grant,
+    In grant (forward_authority explicit grants) ->
+    grant_origin grant = ExplicitTargetGrant.
+Proof.
+  intros explicit grants grant Hin.
+  unfold forward_authority in Hin.
+  apply filter_In in Hin.
+  destruct Hin as [_ Hfilter].
+  apply andb_true_iff in Hfilter.
+  destruct Hfilter as [_ Horigin].
+  unfold is_explicit_target_grant in Horigin.
+  destruct (grant_origin grant); simpl in Horigin.
+  - discriminate.
+  - reflexivity.
+Qed.
+
+Theorem explicit_forward_requires_explicit_grant :
+  forall explicit grants,
+    In {| grant_target := explicit;
+          grant_origin := ExplicitTargetGrant |} grants ->
+    In {| grant_target := explicit;
+          grant_origin := ExplicitTargetGrant |}
+      (forward_authority explicit grants).
+Proof.
+  intros explicit grants Hin.
+  unfold forward_authority.
+  apply filter_In.
+  split.
+  - exact Hin.
+  - simpl.
+    rewrite Nat.eqb_refl.
+    reflexivity.
 Qed.
 
 End TypedInterceptionForwardAuthority.
