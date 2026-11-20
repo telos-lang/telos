@@ -101,6 +101,9 @@ yet aligned in several places:
 - the feature API uses `intrinsic trait` target markers such as
   `StatefulLayoutTarget<R>` and `StorageLayoutTarget<R,T>`, but this branch has
   no `intrinsic trait` implementation;
+- a native `LayoutSlot` cannot be recreated as ordinary source data, and no
+  per-application capability recipe currently projects a staged reservation
+  into an executable implementation transformer;
 - `DeclarationInvocation` is a source data value carrying resume/redirect
   closures, while `dynamic.md` defines an opaque VM primitive preserving the
   accepted call evidence and hidden continuation cursor.
