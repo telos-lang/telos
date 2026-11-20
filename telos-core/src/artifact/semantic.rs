@@ -206,9 +206,15 @@ pub(crate) fn project_semantic_pool(
         project.output.trait_invocations.push(portable);
     }
     for invocation in &source.trait_requirement_invocations {
+        let call_environment = invocation
+            .call_environment_recipe
+            .as_ref()
+            .map(|recipe| project.ensure_call_environment(recipe))
+            .transpose()?;
         project.output.trait_requirement_invocations.push(PortableTraitRequirementInvocationV1 {
             requirement: portable_trait_requirement(&invocation.requirement),
             requirement_slot: invocation.requirement_slot,
+            call_environment,
         });
     }
     for invocation in &source.existential_requirement_invocations {

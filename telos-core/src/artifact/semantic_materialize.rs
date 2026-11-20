@@ -194,9 +194,19 @@ impl<'a> SemanticPoolRelocator<'a> {
         }
 
         for row in &self.source.trait_requirement_invocations {
+            let call_environment_recipe = row
+                .call_environment
+                .map(|id| {
+                    self.call_environments
+                        .get(id.0 as usize)
+                        .cloned()
+                        .ok_or_else(|| internal(format!("trait requirement call environment {} is absent", id.0)))
+                })
+                .transpose()?;
             output.trait_requirement_invocations.push(TraitRequirementInvocationSpec {
                 requirement: trait_requirement(&row.requirement)?,
                 requirement_slot: row.requirement_slot,
+                call_environment_recipe,
             });
         }
 
