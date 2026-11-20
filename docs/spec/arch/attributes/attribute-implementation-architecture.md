@@ -119,12 +119,15 @@ gap rather than weakening authority.
 
 ## Active implementation slices
 
-1. **Target and Universe contract reconciliation** — align source types and
-   semantic target authority with the feature specification. Keep runtime
-   invocation execution out of this slice.
-2. **Implementation-chain activation** — connect the exact installed method to
-   one VM-owned continuation kernel for implementation mediators/providers;
-   keep the compiler guard for unsupported dynamic chains and representations.
+1. **Target and Universe contract reconciliation — in progress** on
+   `codex/attributes-api`. Align pending target views, source capability types,
+   and native frame identities with the feature specification. Keep runtime
+   invocation execution out of this slice; compiler-derived layout-marker
+   evidence remains a recorded follow-up.
+2. **Implementation-chain activation — in progress** on
+   `codex/attributes-chain`. Connect the exact installed method to one VM-owned
+   continuation kernel for implementation mediators/providers. Keep the
+   compiler guard for unsupported dynamic chains and representations.
 3. **Dynamic declaration mediation** — the next user-managed implementation in
    the main `feat-attributes` worktree, after the Universe invocation API and
    implementation-chain kernel are integrated. It must preserve the selected
