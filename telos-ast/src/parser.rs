@@ -141,7 +141,8 @@ pub fn parse_source(source: &str, offset: usize) -> ParserResult<Program> {
 /// every recovered [`SyntaxError`].
 pub fn parse(source: &str, offset: usize) -> Parse {
     let mut parser = Parser::new(source, offset);
-    let program = parser.parse_program();
+    let mut program = parser.parse_program();
+    crate::derivation::expand_trait_derivations(&mut program, &mut parser.errors);
     Parse {
         program,
         errors: parser.errors,
@@ -5498,32 +5499,33 @@ impl<'source> Parser<'source> {
         Ok(modifiers)
     }
 
-    /// Parses an optional run of class-header attributes, then the class
-    /// declaration itself.
+    /// Parses the optional trailing contextual `deriving` clause that follows a
+    /// declaration body on the same line.
     ///
-    /// This is the class-header decorator position `ClassDef::attributes`'s
-    /// own doc calls "reserved for a future class-level decorator" — U-ANNOT-
-    /// LAYOUT is that future. A header attribute binds to the whole class,
-    /// distinct from a class-*body* member attribute
-    /// ([`Self::parse_class_body`]'s `pending_attrs` loop), and from the
-    /// standalone `@invariant(...)` carve-out (DEC-ANNOT-B), which is
-    /// body-position only. Newlines between a header attribute and the
-    /// following `class` keyword (or a subsequent header attribute) are
-    /// tolerated, mirroring the body-position attribute loop's own
-    /// newline-tolerance.
+    /// `deriving` is trailing-only (`docs/spec/next/attributes/syntax-and-migration.md`
+    /// "Derivation clause position"): `data p(x: Int) deriving (Eq, Hash)`,
+    /// `class C { ... } deriving Init`. The retired header position is not
+    /// accepted at all; it surfaces as an ordinary parse error. The clause must
+    /// begin on the line that closes the body, so a following statement is
+    /// never captured.
+    ///
+    /// A single derivation may be bare (`deriving Eq`); two or more must be
+    /// parenthesized. The parenthesized list is an unordered duplicate-free set
+    /// (ATTR-DERIVATION-SET): a syntactically repeated path is reported as
+    /// `attr.deriving.duplicate` (recoverable; the duplicate is dropped).
+    /// A second trailing clause is `attr.deriving.repeated-clause`.
     ///
     /// # Errors
     ///
-    /// Returns an error if a header attribute, the class name, braces, or any
-    /// member is malformed.
-    /// Parses the optional contextual `deriving` declaration-header clause.
+    /// Returns an error for a malformed derivation path, a missing `)`, or a
+    /// bare comma-separated list (`attr.deriving.unparenthesized-list`).
     fn parse_optional_deriving_clause(
         &mut self,
     ) -> ParserResult<(Vec<crate::ast::DerivationSyntax>, Option<SourceRange>)> {
         if !self.at_contextual_word("deriving") {
             return Ok((Vec::new(), None));
         }
-        let deriving_range = (self.cur_start()..self.tokens[self.pos].end).into();
+        let deriving_range: SourceRange = (self.cur_start()..self.tokens[self.pos].end).into();
         self.advance();
         self.skip_newlines();
         let parenthesized = self.eat(&Token::LParen);
@@ -5545,7 +5547,7 @@ impl<'source> Parser<'source> {
                 });
             }
             let range: SourceRange = (start..end).into();
-            derivations.push(crate::ast::DerivationSyntax {
+            let derivation = crate::ast::DerivationSyntax {
                 target: crate::ast::StaticSymbolRef {
                     root,
                     root_range,
@@ -5553,9 +5555,33 @@ impl<'source> Parser<'source> {
                     range,
                 },
                 range,
-            });
+            };
+            if derivations.iter().any(|existing: &crate::ast::DerivationSyntax| same_derivation_path(&existing.target, &derivation.target)) {
+                self.errors.push(SyntaxError {
+                    kind: SyntaxErrorKind::DuplicateDerivation {
+                        name: derivation_path_text(&derivation.target),
+                    },
+                    range: range.start..range.end,
+                });
+            } else {
+                derivations.push(derivation);
+            }
+            if !parenthesized {
+                if matches!(self.peek(), Token::Comma) {
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::UnparenthesizedDerivationList,
+                        range: deriving_range.start..self.tokens[self.pos].end,
+                    });
+                }
+                break;
+            }
             self.skip_newlines();
-            if !parenthesized || !self.eat(&Token::Comma) {
+            if !self.eat(&Token::Comma) {
+                break;
+            }
+            // Trailing comma before `)`, as other parenthesized lists allow.
+            self.skip_newlines();
+            if matches!(self.peek(), Token::RParen) {
                 break;
             }
         }
@@ -5563,9 +5589,33 @@ impl<'source> Parser<'source> {
             self.skip_newlines();
             self.expect(&Token::RParen, &["\")\""])?;
         }
+        if self.at_contextual_word("deriving") {
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::RepeatedDerivingClause,
+                range: self.cur_start()..self.tokens[self.pos].end,
+            });
+        }
         Ok((derivations, Some(deriving_range)))
     }
 
+    /// Parses an optional run of class-header attributes, then the class
+    /// declaration itself.
+    ///
+    /// This is the class-header decorator position `ClassDef::attributes`'s
+    /// own doc calls "reserved for a future class-level decorator" — U-ANNOT-
+    /// LAYOUT is that future. A header attribute binds to the whole class,
+    /// distinct from a class-*body* member attribute
+    /// ([`Self::parse_class_body`]'s `pending_attrs` loop), and from the
+    /// standalone `@invariant(...)` carve-out (DEC-ANNOT-B), which is
+    /// body-position only. Newlines between a header attribute and the
+    /// following `class` keyword (or a subsequent header attribute) are
+    /// tolerated, mirroring the body-position attribute loop's own
+    /// newline-tolerance.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a header attribute, the class name, braces, or any
+    /// member is malformed, or the trailing `deriving` clause is malformed.
     fn parse_class(&mut self, mut header_attrs: Vec<Attribute>, modifiers: ParsedModifiers) -> ParserResult<Statement> {
         if modifiers.is_sealed && !modifiers.is_base {
             let range = modifiers.sealed_range.unwrap_or_else(|| (self.cur_start()..self.tokens[self.pos].end).into());
@@ -5615,10 +5665,6 @@ impl<'source> Parser<'source> {
 
         self.skip_newlines();
 
-        let (derivations, deriving_range) = self.parse_optional_deriving_clause()?;
-
-        self.skip_newlines();
-
         let where_clause = if matches!(self.peek(), Token::Where) {
             Some(self.parse_where_clause()?)
         } else {
@@ -5634,6 +5680,7 @@ impl<'source> Parser<'source> {
         self.in_class_body = previous_class_context;
         let (members, body_attrs, invariants, associated_type_data) = body?;
         self.expect(&Token::RBrace, &["\"}\""])?;
+        let (derivations, deriving_range) = self.parse_optional_deriving_clause()?;
         let range = (start..self.prev_end).into();
         // `body_attrs` is always empty today (`parse_class_body`'s own doc:
         // no body-position grammar produces a class-level attribute); header
@@ -5834,9 +5881,6 @@ impl<'source> Parser<'source> {
             || self.skip_newlines_if_followed_by(&Token::Internal);
         let (constructor_visibility, constructor_visibility_range) = self.parse_data_constructor_visibility()?;
 
-        self.skip_newlines_if_followed_by(&Token::Identifier("deriving".to_string()));
-        let (derivations, deriving_range) = self.parse_optional_deriving_clause()?;
-
         self.skip_newlines_if_followed_by(&Token::Where);
         let mut where_clause = if matches!(self.peek(), Token::Where) {
             Some(self.parse_where_clause()?)
@@ -5866,6 +5910,8 @@ impl<'source> Parser<'source> {
         } else {
             return Err(self.error_here(strs(&["\"(\"", "\"{\""])));
         };
+
+        let (derivations, deriving_range) = self.parse_optional_deriving_clause()?;
 
         let range = (start..self.prev_end).into();
 
@@ -6471,8 +6517,19 @@ impl<'source> Parser<'source> {
 
         loop {
             self.skip_newlines();
+            let mut component_attrs: Vec<Attribute> = Vec::new();
+            while matches!(self.peek(), Token::At) {
+                self.parse_attribute_into(&mut component_attrs)?;
+                self.skip_newlines();
+            }
             let comp_start = self.cur_start();
             if matches!(self.peek(), Token::Asterisk | Token::DoubleAsterisk | Token::TripleAsterisk) {
+                if let Some(first) = component_attrs.first() {
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::AttributeOnExpansion,
+                        range: first.range.start..self.tokens[self.pos].end,
+                    });
+                }
                 let mode = if self.eat(&Token::TripleAsterisk) {
                     ExpansionMode::Complete
                 } else if self.eat(&Token::DoubleAsterisk) {
@@ -6580,6 +6637,7 @@ impl<'source> Parser<'source> {
                     annotation,
                     name_range,
                     range: comp_range,
+                    attributes: component_attrs,
                 }));
             }
 
@@ -6651,7 +6709,7 @@ impl<'source> Parser<'source> {
     fn parse_record_field(
         &mut self,
         field_labels: &mut std::collections::HashMap<String, SourceRange>,
-        _pending_attrs: Vec<Attribute>,
+        pending_attrs: Vec<Attribute>,
     ) -> ParserResult<DataComponentSyntax> {
         let comp_start = self.cur_start();
         if matches!(self.peek(), Token::Fn | Token::Static | Token::Construct) {
@@ -6716,6 +6774,7 @@ impl<'source> Parser<'source> {
             annotation,
             name_range,
             range: comp_range,
+            attributes: pending_attrs,
         })
     }
 
@@ -6815,6 +6874,7 @@ impl<'source> Parser<'source> {
                     annotation,
                     name_range,
                     range: comp_range,
+                    attributes: Vec::new(),
                 });
 
                 self.skip_newlines();
@@ -6925,6 +6985,12 @@ impl<'source> Parser<'source> {
             }
 
             if matches!(self.peek(), Token::DoubleAsterisk) {
+                if let Some(first) = pending_attrs.first() {
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::AttributeOnExpansion,
+                        range: first.range.start..self.tokens[self.pos].end,
+                    });
+                }
                 let exp_start = self.cur_start();
                 self.advance();
                 if seen_expansion {
@@ -7759,32 +7825,27 @@ impl<'source> Parser<'source> {
         }
     }
 
-    /// Parses a single `@name` or `@name(args…)` attribute, omitting retired
-    /// placement and construction attributes after reporting their migration.
+    /// Parses a single `@name` or `@name(args…)` attribute.
     ///
-    /// `args`, if present, is a parenthesized comma-separated list of
-    /// ordinary expressions (`self.parse_expr`), exactly the grammar
-    /// `annotations-legality-grammar.md` specifies — a bare identifier that
-    /// isn't otherwise meaningful in this position still parses as an
-    /// ordinary `Expr::Var`, so no special-casing is needed here.
+    /// The parenthesized argument list, if present, is the ordinary Telos
+    /// call-argument Pack grammar ([`Self::parse_arg_list`], ATTR-ARGS-CALL-PACK):
+    /// positional, labeled (`@retry(every: 13s, maximum: 5)`) and expansion
+    /// items, with ordinary line breaking and a trailing comma. Builtin
+    /// attributes are positional-only and report
+    /// `attr.builtin.positional-only` for any other item.
+    ///
+    /// Retired spellings get no dedicated migration diagnostic: `@construct`
+    /// and `@class` are keywords, not attribute names, and fail as ordinary
+    /// parse errors.
     ///
     /// # Errors
     ///
-    /// Returns an error if the `@` is not followed by an identifier, or the
+    /// Returns an error if the `@` is not followed by an attribute name, or the
     /// argument list is malformed.
     fn parse_attribute(&mut self) -> ParserResult<Option<Attribute>> {
         let start = self.cur_start();
         self.advance(); // '@'
-        // `construct` is a reserved keyword (`Token::Construct`, not
-        // `Token::Identifier`), so recognize its retired attribute spelling
-        // here to provide the targeted migration diagnostic below.
-        let name = if self.eat(&Token::Construct) {
-            "construct".to_string()
-        } else if self.eat(&Token::Class) {
-            // `class` is a declaration keyword elsewhere; accept its retired
-            // attribute spelling only long enough to diagnose it below.
-            "class".to_string()
-        } else if self.eat(&Token::Data) {
+        let name = if self.eat(&Token::Data) {
             "data".to_string()
         } else if self.eat(&Token::Native) {
             "native".to_string()
@@ -7805,32 +7866,41 @@ impl<'source> Parser<'source> {
         } else {
             self.expect_identifier(&["attribute name"])?
         };
-        let args = if self.eat(&Token::LParen) {
-            let args = self.parse_attribute_arg_list()?;
+        let arguments = if self.eat(&Token::LParen) {
+            let arguments = self.parse_arg_list()?;
             self.expect(&Token::RParen, &["\")\""])?;
-            args
+            arguments
         } else {
             Vec::new()
         };
         let range: SourceRange = (start..self.prev_end).into();
-        let migration = match name.as_str() {
-            "class" => Some("attr.retired: `@class` is retired; write a `Self.` declaration head"),
-            "constructor" => Some("attr.retired: `@constructor` is retired; write `init Self(...)` or `init Self.name(...)`"),
-            "construct" => Some("attr.retired: `@construct` is retired; write `deriving Init`"),
-            _ => None,
-        };
-        if let Some(message) = migration {
-            self.errors.push(SyntaxError {
-                kind: SyntaxErrorKind::Message(message.to_string()),
-                range: range.start..range.end,
-            });
-            return Ok(None);
-        }
         let kind = match BuiltinAttr::parse(&name) {
             Some(b) => AttrKind::Builtin(b),
             None => AttrKind::User(name.clone()),
         };
-        Ok(Some(Attribute { kind, name, args, range }))
+        if matches!(kind, AttrKind::Builtin(_))
+            && let Some(item) = arguments.iter().find(|item| !matches!(item, PackItem::Positional { .. }))
+        {
+            let item_range = item.range();
+            self.errors.push(SyntaxError {
+                kind: SyntaxErrorKind::BuiltinAttributePositionalOnly { name: name.clone() },
+                range: item_range.start..item_range.end,
+            });
+        }
+        let args = arguments
+            .iter()
+            .filter_map(|item| match item {
+                PackItem::Positional { expr, .. } => Some(expr.clone()),
+                _ => None,
+            })
+            .collect();
+        Ok(Some(Attribute {
+            kind,
+            name,
+            args,
+            arguments,
+            range,
+        }))
     }
 
     fn parse_attribute_into(&mut self, attributes: &mut Vec<Attribute>) -> ParserResult<()> {
@@ -7838,26 +7908,6 @@ impl<'source> Parser<'source> {
             attributes.push(attribute);
         }
         Ok(())
-    }
-
-    /// Parses a parenthesized, comma-separated list of attribute argument
-    /// expressions (no labels — attribute arguments are always positional).
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if any argument expression is malformed.
-    fn parse_attribute_arg_list(&mut self) -> ParserResult<Vec<Expr>> {
-        if matches!(self.peek(), Token::RParen) {
-            return Ok(Vec::new());
-        }
-        let mut args = Vec::new();
-        loop {
-            args.push(self.parse_expr()?);
-            if !self.eat(&Token::Comma) {
-                break;
-            }
-        }
-        Ok(args)
     }
 
     /// Attaches `attrs` to `member`'s `attributes` field.
@@ -14535,4 +14585,24 @@ native data NativeEnum {
             res.errors
         );
     }
+}
+
+/// Whether two derivation paths are spelled identically (root and members).
+///
+/// This is the syntactic half of ATTR-DERIVATION-SET; resolved-target
+/// duplicates through aliases are rejected after resolution.
+fn same_derivation_path(left: &crate::ast::StaticSymbolRef, right: &crate::ast::StaticSymbolRef) -> bool {
+    left.root == right.root
+        && left.members.len() == right.members.len()
+        && left.members.iter().zip(&right.members).all(|(l, r)| l.name == r.name)
+}
+
+/// Renders a derivation path as written (`Eq`, `traits.Hash`).
+fn derivation_path_text(path: &crate::ast::StaticSymbolRef) -> String {
+    let mut text = path.root.clone();
+    for member in &path.members {
+        text.push('.');
+        text.push_str(&member.name);
+    }
+    text
 }

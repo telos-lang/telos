@@ -673,10 +673,10 @@ fn class_side_declarations_use_self_and_class_attribute_is_retired() {
         ClassMember::Method(method) if method.side == MemberSideSyntax::Class
     ));
 
+    // `class` is a keyword, not an attribute name: the retired marker is an
+    // ordinary parse error with no dedicated migration diagnostic.
     let error = parse_source("class Counter {\n  @class make() -> Counter { Counter() }\n}\n", 0).expect_err("the retired @class marker must be rejected");
-    let message = error.to_string();
-    assert!(message.contains("attr.retired"), "unexpected diagnostic: {message}");
-    assert!(message.contains("Self."), "migration hint must name Self.: {message}");
+    assert!(!error.to_string().contains("attr.retired"), "no migration diagnostic expected: {error}");
 }
 
 #[test]

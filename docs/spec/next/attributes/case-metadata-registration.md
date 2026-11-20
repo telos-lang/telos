@@ -67,8 +67,8 @@ Framework duplicate-key rules are separate from Telos route-set rules.
 
 ## 3. HTTP routes
 
-Rich configuration can use one ordinary labeled data construction inside the
-single-line positional outer attribute application.
+Rich configuration can use labeled outer attribute arguments or one ordinary
+labeled data construction.
 
 ```telos
 data httpVerb {

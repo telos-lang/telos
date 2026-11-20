@@ -45,6 +45,8 @@ Likewise, keyed-collection equivalence is distinct from public `==`; see
 
 ## Derivation
 
-Data and identity-bearing class derivation are specified by
-[Derived conformance](derivation.md). A derived `Eq` witness must still satisfy
-the law above.
+`Eq` is never implied by declaration shape. Data and identity-bearing
+classes obtain it only by an explicit `deriving Eq` request, specified by
+[Derived conformance](derivation.md); a derived witness must still satisfy
+the law above, so for example a component of type `Float` (whose `==` is not
+reflexive for NaN) leaves the request unsatisfied.

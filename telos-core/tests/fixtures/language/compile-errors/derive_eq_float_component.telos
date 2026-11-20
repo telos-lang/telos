@@ -1,0 +1,7 @@
+from universe.traits import Eq
+
+fn needsEq<T |= Eq>(_ value: T) -> Bool = value == value
+
+data measurement(value: Float) deriving Eq
+
+System.print(needsEq(measurement(value: 1.0)))

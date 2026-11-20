@@ -1,9 +1,9 @@
-class Pair deriving Init {
+class Pair {
   mut _first
   mut _second
   first -> Int = _first
   second -> Int = _second
-}
+} deriving Init
 let mut p = Pair(first: 1, second: 2)
 System.print(p.first)
 System.print(p.second)

@@ -115,5 +115,5 @@ fn declarations_with_256_parameters_are_compile_errors() {
 
 #[test]
 fn generated_constructor_with_256_fields_is_a_compile_error() {
-    assert_arity_limit(&format!("class C deriving Init {{\n{}}}\n", fields(256)), "constructor declaration", 256);
+    assert_arity_limit(&format!("class C {{\n{}}} deriving Init\n", fields(256)), "constructor declaration", 256);
 }

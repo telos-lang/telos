@@ -344,7 +344,7 @@ class Fixed {
 
 #[test]
 fn compiler_lowering_receives_canonical_constructor_products() {
-    let source = "class Constructed deriving Init {\n  _required: Int\n  _defaulted: String = \"default\"\n}\n";
+    let source = "class Constructed {\n  _required: Int\n  _defaulted: String = \"default\"\n} deriving Init\n";
     let (_vm, program, _closure) = compile_inline(source).expect("constructor class should compile");
     let products = &program.modules[&program.entry].lowering.constructor_initializations;
     let product = products
@@ -369,10 +369,10 @@ fn compiler_lowering_receives_canonical_constructor_products() {
 #[test]
 fn compiler_installs_and_executes_canonical_constructor_projections() {
     let source = r#"
-class Constructed deriving Init {
+class Constructed {
   _required: Int
   _defaulted: Int = 4
-}
+} deriving Init
 
 @data
 class DataValue {

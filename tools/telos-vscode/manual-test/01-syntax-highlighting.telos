@@ -13,7 +13,7 @@ export T as Public
 
 /// Outer doc: documents the class below (this whole comment block is a
 /// distinct comment.block.documentation scope, not a plain `//` comment).
-class Account is Object deriving Init {
+class Account is Object {
   //! Inner doc: documents the enclosing class from inside its body.
 
   // Raw fields, stored-property projections, and `via` target keywords.
@@ -89,7 +89,7 @@ class Account is Object deriving Init {
     (amount > self._balance).ifTrue { throw InsufficientFunds("not enough funds") }
     self._balance = self._balance - amount
   }
-}
+} deriving Init
 
 // Initializer heads and expression-bodied callables.
 class InitializationExamples {

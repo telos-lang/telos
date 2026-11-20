@@ -720,10 +720,10 @@ class Probe {
 fn constructor_initialization_products_cover_source_and_generated_paths() {
     let f = Fixture::new(
         r#"
-class Constructed deriving Init {
+class Constructed {
   _required: Int
   _defaulted: String = "default"
-}
+} deriving Init
 
 @data
 class Datum {

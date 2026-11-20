@@ -229,7 +229,7 @@ A non-`AtomicRepresentable` logical type has no applicable layout conformance.
 
 ## 4. Fixed-width integer representation
 
-Outer attribute arguments use current positional syntax.
+Outer attribute arguments use the ordinary call-argument Pack grammar.
 
 ```telos
 data bits(_ width: Int)

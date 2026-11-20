@@ -592,7 +592,7 @@ impl StructuralHash for ProtocolMemberKind {
         }
     }
 }
-structure!(DataComponentSyntax { local_name, external_label, annotation ; name_range, range });
+structure!(DataComponentSyntax { local_name, external_label, annotation, attributes ; name_range, range });
 #[allow(deprecated)]
 impl StructuralHash for BuiltinAttr {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -655,7 +655,7 @@ impl StructuralHash for AttrKind {
     }
 }
 
-structure!(Attribute { kind, name, args ; range });
+structure!(Attribute { kind, name, arguments ; args, range });
 structure!(StaticSymbolRef { root, members ; root_range, range });
 structure!(TypeAnnotation { expr ; range });
 #[allow(deprecated)]

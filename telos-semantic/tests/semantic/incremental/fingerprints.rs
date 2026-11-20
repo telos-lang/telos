@@ -1511,7 +1511,7 @@ fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
     use telos_semantic::session::SemanticWorkspaceSession;
 
     let module = module("constructor_products");
-    let initial = "class Parent deriving Init {\n  _required: Int\n  _defaulted: Int = 1\n}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
+    let initial = "class Parent {\n  _required: Int\n  _defaulted: Int = 1\n} deriving Init\nclass Child is Parent {\n  _child: Int = 3\n}\n";
     let mut session = SemanticWorkspaceSession::new();
     let first = session
         .update(super::support::single_module_input(module.clone(), initial, 1))
@@ -1527,7 +1527,7 @@ fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
         Some(telos_semantic::ConstructorOrigin::DerivedFields)
     );
 
-    let changed_default = "class Parent deriving Init {\n  _required: Int\n  _defaulted: Int = 9\n}\nclass Child is Parent {\n  _child: Int = 3\n}\n";
+    let changed_default = "class Parent {\n  _required: Int\n  _defaulted: Int = 9\n} deriving Init\nclass Child is Parent {\n  _child: Int = 3\n}\n";
     let second = session
         .update(super::support::single_module_input(module.clone(), changed_default, 2))
         .expect("semantic test update should succeed");

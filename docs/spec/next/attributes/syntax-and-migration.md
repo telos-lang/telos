@@ -1,4 +1,4 @@
-# Attribute syntax and migration contract
+# Attribute syntax contract
 
 Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
 
@@ -12,9 +12,8 @@ The current parser accepts the following forms.
 
 ### Attribute attachment
 
-The current parser accepts `@name` and a positional-only
-`@name(expr,...)` path. The candidate syntax is now amended to converge that
-path with ordinary Telos calls:
+The parser accepts `@name` and `@name(arguments...)`; the argument list is
+the ordinary Telos call grammar:
 
 ```telos
 @name
@@ -35,9 +34,14 @@ including labels and normal line breaking:
 
 Nullary `@signal` denotes `signal()`.
 
-This is a deliberate parser migration from the current positional-only
-`parse_attribute_arg_list` behavior. It removes an attribute-specific
-mini-grammar rather than adding a metaprogramming syntax. See
+There is no attribute-specific argument mini-grammar: the parser reuses the
+call-argument Pack parser (positional, labeled and expansion items; a
+positional item cannot follow a labeled one; trailing comma allowed). The AST
+retains the complete Pack (`Attribute::arguments`); `Attribute::args` is only
+its positional projection. Compiler-builtin attributes (`@get`, `@set`,
+`@data`, `@requires`, `@ensures`, `@invariant`, ...) have positional-only
+contracts and reject any labeled or expanded item with
+`attr.builtin.positional-only`. See
 [construction-and-constants.md](construction-and-constants.md).
 
 ### Declaration identifiers
@@ -130,9 +134,9 @@ call must satisfy the ordinary static-call contract.
 
 ### Derivation clause position
 
-`deriving` is a trailing clause after the class/data body (user decision,
-2026-11-20). The header position `data point deriving (Eq, Hash) (...)` is
-retired.
+**ATTR-DERIVING-TRAILING.** `deriving` is a trailing clause after the class/data body. It is the only
+derivation position; a `deriving` clause anywhere in the declaration header is
+not part of the grammar and is an ordinary parse error.
 
 ```telos
 data point (
@@ -150,6 +154,23 @@ A single derivation may be written `deriving Init` or `deriving Eq`; two or
 more derivations use the parenthesized list form `deriving (Eq, Hash)`.
 A generic data declaration keeps `where` before the body and puts `deriving`
 after it: `data box<T> where T |= Eq ( ... ) deriving Eq`.
+
+The clause begins on the line that closes the body (`) deriving ...` or
+`} deriving ...`); a `deriving` token on a later line is not part of the
+declaration. Inside the parentheses ordinary line breaking and a trailing
+comma are allowed. Each entry is a static path (`Eq`, `traits.Eq`).
+
+| Input | Diagnostic |
+|---|---|
+| `deriving Eq, Hash` | `attr.deriving.unparenthesized-list` |
+| `deriving (Eq, Eq)` (same written path twice) | `attr.deriving.duplicate` (ATTR-DERIVATION-SET) |
+| `deriving Eq deriving Hash` | `attr.deriving.repeated-clause` |
+
+Duplicates that only coincide after name resolution (an alias and its target)
+elaborate to the same conformance twice and are rejected by coherence as a
+duplicate conformance. Only `Init`, `Enum`, `Eq` and `Hash` are derivable;
+another name is `attr.deriving.unknown`, and a known derivation on a
+declaration it cannot apply to is `attr.deriving.inapplicable`.
 
 ### Sum declarations
 
@@ -205,9 +226,11 @@ data user {
 This adds no token or attribute-definition syntax. It makes an already-existing
 attribute attachment convention symmetric across data product forms.
 
-Until that parser/AST completion lands, component-level examples in this
-subtree are **proposal syntax**, not claims about currently executable source.
-Header/member attributes elsewhere in the subtree use current syntax.
+The parser retains the prefix in `DataComponentSyntax::attributes`, in source
+order, for both product forms. An attribute prefix before a `*`/`**`/`***`
+expansion is rejected with `attr.component.expansion-target`: expansions are
+not declared components. Record case payload components have no attribute
+prefix grammar.
 
 **ATTR-COMPONENT-SYMMETRY.** Tuple and record data products have the same
 component-attribute attachment semantics and retain the same typed attribute
@@ -335,8 +358,8 @@ The `next` Universe already contains:
 export trait Attribute {}
 ```
 
-The parser currently stores an attribute application as a name plus positional
-expression arguments, and the implementation still has compiler-known
+The parser stores an attribute application as a name plus its complete
+call-argument Pack, and the implementation still has compiler-known
 attribute expansion paths.
 
 Current compilation already has user-attribute retention/attachment paths. The
@@ -391,13 +414,13 @@ requirements in a restricted declaration-elaboration evaluator. This avoids
 inventing general const-trait requirements and keeps the special staging tied
 to exact compiler-owned protocol identity.
 
-## 8. Migration requirements
+## 8. Implementation requirements
 
 Adoption requires at least these compiler changes:
 
 | Area | Required change |
 |---|---|
-| parser/AST | reuse ordinary call-argument Pack parsing for outer attribute applications, including labels/line breaking; retain component attributes symmetrically on tuple/record data components |
+| parser/AST | **landed:** ordinary call-argument Pack parsing for outer attribute applications, including labels/line breaking; component attributes retained symmetrically on tuple/record data components; trailing-only `deriving` |
 | semantic attribute resolution | resolve/type-check ordinary `Attribute` constructions; require closed static values only for privileged/static consumers |
 | static evaluator | execute privileged protocol requirements deterministically with scoped context capabilities |
 | declaration signatures | expose canonical typed target handles after structural formation |
@@ -419,7 +442,8 @@ A source code block presented as user-facing Telos must satisfy these rules:
 5. no arbitrary bodyless concrete member unless the surrounding text explicitly invokes the new pending-provider rule;
 6. no post-publication attribute mutation API;
 7. no arbitrary method/conformance creation API;
-8. component-level attributes are explicitly identified as the proposed symmetric data-component placement extension.
+8. component-level attributes use the symmetric tuple/record data-component placement of §2;
+9. `deriving` appears only as the trailing clause.
 
 Compiler-API declarations may be unimplemented, but their source spelling must
 use current Telos declaration grammar.

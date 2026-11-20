@@ -699,36 +699,6 @@ impl AttributeExpander for DataExpander {
     }
 }
 
-/// Registry entry for retired class-level modifier attributes. Keeping these
-/// names in the builtin registry gives both class and member attachment paths
-/// a migration diagnostic instead of treating them as unknown or misplaced.
-pub struct RetiredClassModifierExpander {
-    attribute: &'static str,
-    replacement: &'static str,
-}
-
-impl AttributeExpander for RetiredClassModifierExpander {
-    fn legal_targets(&self) -> &'static [Target] {
-        &[
-            Target::Class,
-            Target::Method,
-            Target::Getter,
-            Target::Setter,
-            Target::Construct,
-            Target::Field,
-            Target::Index,
-            Target::TypeMember,
-        ]
-    }
-
-    fn expand(&self, _ctx: &mut ExpandCtx, _member: &mut ClassMember, _args: &[Expr]) -> Result<(), CompilerError> {
-        Err(CompilerError::Message(format!(
-            "attr.retired: '@{}' is retired; write '{}' instead",
-            self.attribute, self.replacement
-        )))
-    }
-}
-
 /// Registry entry for `@On` — the builtin attribute carrying legality + tier
 /// for a user `Attribute` subclass's own header (M-ATTR-ROOT,
 /// `attribute-classes.md` §"`@On`"). Like [`InvariantExpander`]/
@@ -790,22 +760,6 @@ fn statements_mut_for_weaving(body: &mut MemberBody) -> Option<&mut Vec<Statemen
     }
 }
 
-/// Retains a targeted migration diagnostic for the retired `@primitive`
-/// spelling. Primitive classification is now a declaration modifier.
-pub struct RetiredPrimitiveExpander;
-
-impl AttributeExpander for RetiredPrimitiveExpander {
-    fn legal_targets(&self) -> &'static [Target] {
-        &[Target::Method, Target::Getter, Target::Setter, Target::Index]
-    }
-
-    fn expand(&self, _ctx: &mut ExpandCtx, _member: &mut ClassMember, _args: &[Expr]) -> Result<(), CompilerError> {
-        Err(CompilerError::Message(
-            "attr.retired: '@primitive' is retired; write 'native primitive' on the declaration instead".to_string(),
-        ))
-    }
-}
-
 pub struct AttributeRegistry {
     expanders: [Option<Box<dyn AttributeExpander + Send + Sync>>; 16],
 }
@@ -819,17 +773,8 @@ impl Default for AttributeRegistry {
         expanders[BuiltinAttr::Get as usize] = Some(Box::new(GetExpander));
         expanders[BuiltinAttr::Set as usize] = Some(Box::new(SetExpander));
         expanders[BuiltinAttr::Data as usize] = Some(Box::new(DataExpander));
-        expanders[BuiltinAttr::Sealed as usize] = Some(Box::new(RetiredClassModifierExpander {
-            attribute: "sealed",
-            replacement: "sealed class",
-        }));
-        expanders[BuiltinAttr::Abstract as usize] = Some(Box::new(RetiredClassModifierExpander {
-            attribute: "abstract",
-            replacement: "abstract class",
-        }));
         expanders[BuiltinAttr::On as usize] = Some(Box::new(OnExpander));
         expanders[BuiltinAttr::Ignore as usize] = Some(Box::new(IgnoreExpander));
-        expanders[BuiltinAttr::Primitive as usize] = Some(Box::new(RetiredPrimitiveExpander));
         Self { expanders }
     }
 }
@@ -2344,18 +2289,6 @@ pub fn expand_class_attributes(
     let class_attrs = std::mem::take(&mut class.attributes);
     let mut class_invariants = std::mem::take(&mut class.invariants);
     for attr in &class_attrs {
-        if matches!(&attr.kind, AttrKind::Builtin(BuiltinAttr::Sealed | BuiltinAttr::Abstract)) {
-            let replacement = if attr.name == "sealed" { "sealed class" } else { "abstract class" };
-            return Err(CompilerError::Message(format!(
-                "attr.retired: '@{}' is retired; write '{}' instead",
-                attr.name, replacement
-            )));
-        }
-        if matches!(&attr.kind, AttrKind::Builtin(BuiltinAttr::Primitive)) {
-            return Err(CompilerError::Message(
-                "attr.retired: '@primitive' is retired; write 'native primitive' on the declaration instead".to_string(),
-            ));
-        }
         if let Some(expander) = registry.get(&attr.name) {
             let legal = expander.legal_targets().contains(&Target::Class);
             if !legal {
@@ -2375,20 +2308,12 @@ pub fn expand_class_attributes(
                     BuiltinAttr::Data => {
                         derive_data(&mut class, ctx, attr.range)?;
                     }
-                    BuiltinAttr::Sealed | BuiltinAttr::Abstract => {
-                        let replacement = if attr.name == "sealed" { "sealed class" } else { "abstract class" };
-                        return Err(CompilerError::Message(format!(
-                            "attr.retired: '@{}' is retired; write '{}' instead",
-                            attr.name, replacement
-                        )));
-                    }
                     BuiltinAttr::Get
                     | BuiltinAttr::Set
                     | BuiltinAttr::Requires
                     | BuiltinAttr::Ensures
                     | BuiltinAttr::On
                     | BuiltinAttr::Ignore
-                    | BuiltinAttr::Primitive
                     | BuiltinAttr::Total => {}
                 },
                 AttrKind::User(_) => {}

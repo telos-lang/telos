@@ -271,7 +271,9 @@ pub struct ClassDef {
     /// superclass type template and its span for compile-time resolution and
     /// diagnostics.
     pub superclass: Option<TypeAnnotation>,
-    /// Header-position compiler derivations requested by this declaration.
+    /// Compiler derivations requested by this declaration's trailing
+    /// `deriving` clause, in source order (an unordered duplicate-free
+    /// request set, ATTR-DERIVATION-SET; order carries no meaning).
     pub derivations: Vec<DerivationSyntax>,
     /// Exact source range of the contextual `deriving` keyword, if present.
     pub deriving_range: Option<SourceRange>,
@@ -514,7 +516,9 @@ pub struct AlgebraicDef {
     pub implementation: ImplementationKind,
     pub implementation_range: Option<SourceRange>,
     pub generic_parameters: Vec<GenericParameterSyntax>,
-    /// Header-position compiler derivations requested by this declaration.
+    /// Compiler derivations requested by this declaration's trailing
+    /// `deriving` clause, in source order (an unordered duplicate-free
+    /// request set, ATTR-DERIVATION-SET; order carries no meaning).
     pub derivations: Vec<DerivationSyntax>,
     /// Exact source range of the contextual `deriving` keyword, if present.
     pub deriving_range: Option<SourceRange>,
@@ -524,7 +528,7 @@ pub struct AlgebraicDef {
     pub range: SourceRange,
 }
 
-/// A derivation target written in a declaration header.
+/// A derivation target written in a trailing `deriving` clause.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DerivationSyntax {
     pub target: StaticSymbolRef,
@@ -1104,13 +1108,44 @@ pub enum ProtocolMemberKind {
     },
 }
 
-#[derive(Debug, Clone, PartialEq)]
+/// One declared component of a data product or record case payload.
+#[derive(Debug, Clone)]
 pub struct DataComponentSyntax {
+    /// The component's local binding name.
     pub local_name: String,
+    /// The external constructor/pattern label, or `None` for a positional (`_`) component.
     pub external_label: Option<String>,
+    /// The component's declared type.
     pub annotation: TypeAnnotation,
+    /// Source span of the component's local name.
     pub name_range: SourceRange,
+    /// Source span of the whole component, excluding its attribute prefix.
     pub range: SourceRange,
+    /// The `attribute*` prefix written before this component, in source order.
+    ///
+    /// Both tuple-shaped (`data packet(@bits(3) flags: Int)`) and
+    /// record-shaped (`data user { @jsonName("user_id") id: UserId }`) product
+    /// components retain their attributes here
+    /// (`docs/spec/next/attributes/syntax-and-migration.md` §2). Record case
+    /// payload components carry no attribute grammar and are always empty.
+    pub attributes: Vec<Attribute>,
+}
+
+impl PartialEq for DataComponentSyntax {
+    /// Compares component shape and spans; attributes compare by name, kind,
+    /// argument count and span, since attribute argument expressions carry no
+    /// structural equality.
+    fn eq(&self, other: &Self) -> bool {
+        self.local_name == other.local_name
+            && self.external_label == other.external_label
+            && self.annotation == other.annotation
+            && self.name_range == other.name_range
+            && self.range == other.range
+            && self.attributes.len() == other.attributes.len()
+            && self.attributes.iter().zip(&other.attributes).all(|(left, right)| {
+                left.kind == right.kind && left.name == right.name && left.arguments.len() == right.arguments.len() && left.range == right.range
+            })
+    }
 }
 
 /// A `@name(args…)` attribute attached to a class or class member.
@@ -1131,15 +1166,12 @@ pub enum BuiltinAttr {
     Get,
     Set,
     Data,
-    Sealed,
     Invariant,
     Requires,
     Ensures,
     On,
     Ignore,
     Total,
-    Primitive,
-    Abstract,
 }
 
 impl BuiltinAttr {
@@ -1147,15 +1179,12 @@ impl BuiltinAttr {
         BuiltinAttr::Get,
         BuiltinAttr::Set,
         BuiltinAttr::Data,
-        BuiltinAttr::Sealed,
         BuiltinAttr::Invariant,
         BuiltinAttr::Requires,
         BuiltinAttr::Ensures,
         BuiltinAttr::On,
         BuiltinAttr::Ignore,
         BuiltinAttr::Total,
-        BuiltinAttr::Primitive,
-        BuiltinAttr::Abstract,
     ];
 
     pub fn name(&self) -> &'static str {
@@ -1163,15 +1192,12 @@ impl BuiltinAttr {
             BuiltinAttr::Get => "get",
             BuiltinAttr::Set => "set",
             BuiltinAttr::Data => "data",
-            BuiltinAttr::Sealed => "sealed",
             BuiltinAttr::Invariant => "invariant",
             BuiltinAttr::Requires => "requires",
             BuiltinAttr::Ensures => "ensures",
             BuiltinAttr::On => "On",
             BuiltinAttr::Ignore => "ignore",
             BuiltinAttr::Total => "total",
-            BuiltinAttr::Primitive => "primitive",
-            BuiltinAttr::Abstract => "abstract",
         }
     }
 
@@ -1180,15 +1206,12 @@ impl BuiltinAttr {
             "get" => Some(BuiltinAttr::Get),
             "set" => Some(BuiltinAttr::Set),
             "data" => Some(BuiltinAttr::Data),
-            "sealed" => Some(BuiltinAttr::Sealed),
             "invariant" => Some(BuiltinAttr::Invariant),
             "requires" => Some(BuiltinAttr::Requires),
             "ensures" => Some(BuiltinAttr::Ensures),
             "On" => Some(BuiltinAttr::On),
             "ignore" => Some(BuiltinAttr::Ignore),
             "total" => Some(BuiltinAttr::Total),
-            "primitive" => Some(BuiltinAttr::Primitive),
-            "abstract" => Some(BuiltinAttr::Abstract),
             _ => None,
         }
     }
@@ -1211,15 +1234,31 @@ impl AttrKind {
 
 #[derive(Debug, Clone)]
 pub struct Attribute {
+    /// Builtin or user classification of [`name`](Self::name).
     pub kind: AttrKind,
+    /// The attribute name as written after `@`.
     pub name: String,
+    /// Positional projection of [`arguments`](Self::arguments): the
+    /// expressions of its [`PackItem::Positional`] items, in order.
+    ///
+    /// Retained for consumers whose contract is positional-only (every
+    /// compiler-builtin attribute; the parser rejects labeled or expanded
+    /// arguments on those with `attr.builtin.positional-only`). Consumers of
+    /// user attributes must read [`arguments`](Self::arguments) so labeled
+    /// arguments are never silently dropped.
     pub args: Vec<Expr>,
+    /// The full call-argument Pack written in `@name(...)`
+    /// (ATTR-ARGS-CALL-PACK): positional, labeled (`every: 13s`) and
+    /// expansion items with ordinary call line-breaking. Empty for a bare
+    /// `@name` and for `@name()`.
+    pub arguments: Vec<PackItem>,
+    /// Source span of the whole attribute, from `@` through the closing `)`.
     pub range: SourceRange,
 }
 
 /// Computes the documentation attachment anchor offset for a declaration.
 ///
-/// If leading attributes precede the declaration (e.g. `@sealed` or `@requires`),
+/// If leading attributes precede the declaration (e.g. `@invariant` or `@requires`),
 /// documentation attached above the attributes belongs to this declaration. The anchor offset
 /// is the minimum starting offset among the attributes and the declaration itself.
 pub fn declaration_documentation_anchor(declaration_start: usize, attributes: &[Attribute]) -> usize {
@@ -3569,6 +3608,15 @@ pub enum PackItem {
     Positional { expr: Expr, range: SourceRange },
     Labeled { label: PackLabel, value: Expr, range: SourceRange },
     Expand { mode: ExpansionMode, expr: Expr, range: SourceRange },
+}
+
+impl PackItem {
+    /// Returns the source span of this whole argument item, label included.
+    pub fn range(&self) -> SourceRange {
+        match self {
+            Self::Positional { range, .. } | Self::Labeled { range, .. } | Self::Expand { range, .. } => *range,
+        }
+    }
 }
 
 /// A label contributed by a call/subscript argument pack.

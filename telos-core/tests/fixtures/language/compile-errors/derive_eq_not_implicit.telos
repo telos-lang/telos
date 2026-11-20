@@ -1,0 +1,7 @@
+from universe.traits import Eq
+
+fn needsEq<T |= Eq>(_ value: T) -> Bool = value == value
+
+data plain(x: Int)
+
+System.print(needsEq(plain(x: 1)))

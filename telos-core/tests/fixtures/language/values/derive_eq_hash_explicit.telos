@@ -1,0 +1,22 @@
+// area: values
+// spec: attributes/deriving.md; traits/derivation.md
+// status: PASS
+// ATTR-DERIVING-EXPLICIT: Eq/Hash are derived only on request, per logical
+// component, conditional on the exact applied type's evidence.
+from universe.traits import Eq, Hash
+
+fn needsEq<T |= Eq>(_ value: T) -> Bool = value == value
+fn needsHash<T |= Hash>(_ value: T) -> Int = value.hash
+
+data point(x: Int, y: Int) deriving (Eq, Hash)
+data box<T>(_ value: T) deriving Hash
+data shape {
+  Circle(_ radius: Int)
+  Empty
+} deriving Eq
+
+System.print(needsEq(point(x: 1, y: 2)))
+System.print(needsHash(point(x: 1, y: 2)) == needsHash(point(x: 1, y: 2)))
+System.print(needsHash(point(x: 1, y: 2)) == needsHash(point(x: 2, y: 1)))
+System.print(needsHash(box(3)) == box(3).hash)
+System.print(needsEq(shape.Circle(2)))

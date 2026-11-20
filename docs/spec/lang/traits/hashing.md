@@ -73,8 +73,9 @@ Hashability is a capability. Identity-bearing objects use the class-tower
 identity-hash mechanism only when their effective equality/hash contract makes
 that witness lawful.
 
-Data hashing and class identity derivation are specified by
-[Derived conformance](derivation.md).
+Data hashing and class identity hashing are opted into explicitly with
+`deriving Hash`, specified by [Derived conformance](derivation.md).
+Requesting `Hash` never requests `Eq`.
 
 ## Mutable values
 
