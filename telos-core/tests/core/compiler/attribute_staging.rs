@@ -428,11 +428,13 @@ mod elaboration {
                     target: callable.clone(),
                     frame: telos_core::compiler::attribute_plan::WrapperFrame::Callable,
                     transformer: value,
+                evidence: telos_semantic::attribute_context::StagedCallEvidence::default(),
                 }),
                 PrivilegedProtocol::Dynamic => effects.push(AttributeEffect::Intercept {
                     application: reference.clone(),
                     target: InterceptTarget::Callable(callable.clone()),
                     interceptor: value,
+                evidence: telos_semantic::attribute_context::StagedCallEvidence::default(),
                 }),
                 _ => {}
             }

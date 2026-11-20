@@ -1104,6 +1104,7 @@ pub struct AttributeRegistrationLoweringSpec {
     pub target: CallableId,
     pub key: Arc<StaticConstantRuntimeDescriptor>,
     pub metadata: Arc<StaticConstantRuntimeDescriptor>,
+    pub evidence: telos_semantic::attribute_context::StagedCallEvidence,
 }
 
 /// One physical-storage representation already reduced to a runtime payload.
@@ -1117,6 +1118,7 @@ pub struct AttributeRepresentationLoweringSpec {
     pub range: SourceRange,
     pub storage: telos_semantic::attribute_analysis::AttributeStorageId,
     pub representation: Arc<StaticConstantRuntimeDescriptor>,
+    pub evidence: telos_semantic::attribute_context::StagedCallEvidence,
 }
 
 /// One executable wrapper in a frozen attribute chain.
@@ -1127,6 +1129,7 @@ pub struct AttributeMediatorLoweringSpec {
     pub tier: crate::compiler::attribute_plan::MediationTier,
     pub frame: telos_semantic::attribute_context::WrapperFrame,
     pub value: Arc<StaticConstantRuntimeDescriptor>,
+    pub evidence: telos_semantic::attribute_context::StagedCallEvidence,
 }
 
 /// The effective base body under one frozen wrapper chain.
@@ -1138,6 +1141,7 @@ pub enum AttributeChainBodyLoweringSpec {
         range: SourceRange,
         frame: telos_semantic::attribute_context::WrapperFrame,
         body: Arc<StaticConstantRuntimeDescriptor>,
+        evidence: telos_semantic::attribute_context::StagedCallEvidence,
     },
 }
 
@@ -1183,6 +1187,7 @@ fn project_attribute_chain(
                 tier: mediator.tier,
                 frame: mediator.frame,
                 value: attribute_runtime_value(values, mediator.value, "attribute mediator")?,
+                evidence: mediator.evidence.clone(),
             })
         })
         .collect::<Result<Vec<_>, ProjectionError>>()?
@@ -1193,11 +1198,13 @@ fn project_attribute_chain(
             application,
             frame,
             body,
+            evidence,
         } => AttributeChainBodyLoweringSpec::Provided {
             application: application.id.clone(),
             range: application.range,
             frame: *frame,
             body: attribute_runtime_value(values, *body, "attribute provided body")?,
+            evidence: evidence.clone(),
         },
     };
     Ok(AttributeExecutableChainLoweringSpec {
@@ -3098,12 +3105,13 @@ pub(crate) fn project_module_lowering_with_source(
     let mut attribute_chains = BTreeMap::new();
     let mut attribute_registrations = Vec::new();
     for plan in attribute_plans.plans.values() {
-        for (storage, application, representation) in plan.representations() {
+        for (storage, application, representation, evidence) in plan.representations() {
             let spec = AttributeRepresentationLoweringSpec {
                 application: application.id.clone(),
                 range: application.range,
                 storage: storage.clone(),
                 representation: attribute_runtime_value(&attribute_values, representation, "attribute storage representation")?,
+                evidence: evidence.clone(),
             };
             if attribute_representations.insert(storage.clone(), spec).is_some() {
                 return Err(ProjectionError::StaticDataProjection(format!(
@@ -3126,6 +3134,7 @@ pub(crate) fn project_module_lowering_with_source(
                 target: registration.target.clone(),
                 key: attribute_runtime_value(&attribute_values, registration.key, "registration key")?,
                 metadata: attribute_runtime_value(&attribute_values, registration.metadata, "registration metadata")?,
+                evidence: registration.evidence.clone(),
             });
         }
     }
@@ -5954,11 +5963,11 @@ fn privileged_attribute_static_values(
             };
             for effect in effects.iter() {
                 match effect {
-                    Effect::Represent { representation: value }
+                    Effect::Represent { representation: value, .. }
                     | Effect::Transform { transformer: value, .. }
                     | Effect::Provide { body: value, .. }
                     | Effect::Intercept { interceptor: value, .. } => push(*value),
-                    Effect::Publish { key, metadata } => {
+                    Effect::Publish { key, metadata, .. } => {
                         push(*key);
                         push(*metadata);
                     }

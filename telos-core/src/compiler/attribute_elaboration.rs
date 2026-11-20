@@ -173,7 +173,10 @@ pub fn bind_staged_effect(
             key: key.clone(),
             logical: *logical,
         },
-        Staged::Represent { representation } => {
+        Staged::Represent {
+            representation,
+            evidence,
+        } => {
             let Some(storage) = &application.storage else {
                 return Err(staged_target_rejection(reference, "represent"));
             };
@@ -181,21 +184,36 @@ pub fn bind_staged_effect(
                 application: application_ref,
                 storage: storage.clone(),
                 representation: *representation,
+                evidence: evidence.clone(),
             }
         }
-        Staged::Transform { frame, transformer } => AttributeEffect::Transform {
+        Staged::Transform {
+            frame,
+            transformer,
+            evidence,
+        } => AttributeEffect::Transform {
             application: application_ref,
             target: callable().ok_or_else(|| staged_target_rejection(reference, "transform"))?,
             frame: *frame,
             transformer: *transformer,
+            evidence: evidence.clone(),
         },
-        Staged::Provide { frame, body } => AttributeEffect::Provide {
+        Staged::Provide {
+            frame,
+            body,
+            evidence,
+        } => AttributeEffect::Provide {
             application: application_ref,
             target: callable().ok_or_else(|| staged_target_rejection(reference, "provide"))?,
             frame: *frame,
             body: *body,
+            evidence: evidence.clone(),
         },
-        Staged::Intercept { class_wide, interceptor } => AttributeEffect::Intercept {
+        Staged::Intercept {
+            class_wide,
+            interceptor,
+            evidence,
+        } => AttributeEffect::Intercept {
             application: application_ref,
             target: if *class_wide {
                 crate::compiler::attribute_plan::InterceptTarget::ClassWide
@@ -203,12 +221,18 @@ pub fn bind_staged_effect(
                 crate::compiler::attribute_plan::InterceptTarget::Callable(callable().ok_or_else(|| staged_target_rejection(reference, "intercept"))?)
             },
             interceptor: *interceptor,
+            evidence: evidence.clone(),
         },
-        Staged::Publish { key, metadata } => AttributeEffect::Publish {
+        Staged::Publish {
+            key,
+            metadata,
+            evidence,
+        } => AttributeEffect::Publish {
             application: application_ref,
             target: callable().ok_or_else(|| staged_target_rejection(reference, "publish"))?,
             key: *key,
             metadata: *metadata,
+            evidence: evidence.clone(),
         },
     })
 }
