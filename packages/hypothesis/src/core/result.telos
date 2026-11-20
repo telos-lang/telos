@@ -1,42 +1,40 @@
-import .failure as Failures
+from .failure import Failure
 from .health import HealthFailure
-import .statistics as StatisticsModule
-import ..choices.example as Examples
+from .statistics import Statistics
+from ..choices.example import Example
 
 /// The outcome returned by `Property.check`.
-data PropertyResult<T> {
+export data PropertyResult<T> {
   /// The property held for every generated example.
   Passed(
-    _ statistics: StatisticsModule.Statistics
+    _ statistics: Statistics
   )
 
   /// A failing explicit example or a verified failure from generated search.
   Falsified(
     _ value: T,
-    _ failure: Failures.Failure,
-    _ example: Examples.Example,
-    _ statistics: StatisticsModule.Statistics
+    _ failure: Failure,
+    _ example: Example,
+    _ statistics: Statistics
   )
 
   /// Repeated replay did not produce a stable outcome.
   Flaky(
     _ value: T,
-    _ example: Examples.Example,
-    _ statistics: StatisticsModule.Statistics
+    _ example: Example,
+    _ statistics: Statistics
   )
 
   /// The search could not evaluate a usable example within its limits.
   GaveUp(
     _ reason: String,
     _ health: HealthFailure,
-    _ statistics: StatisticsModule.Statistics
+    _ statistics: Statistics
   )
 
   /// Provider or strategy execution failed before a property result was known.
   Errored(
     _ reason: String,
-    _ statistics: StatisticsModule.Statistics
+    _ statistics: Statistics
   )
 }
-
-export PropertyResult

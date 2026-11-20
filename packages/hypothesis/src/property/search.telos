@@ -12,7 +12,7 @@ import .specification as Specifications
 from .evaluator import Evaluator
 from ..core.status import ExampleStatus
 from ..engine.shrinker import Shrinker
-import ..strategies.strategy as StrategyModule
+from ..strategies import Strategy
 
 data EdgeInput {
   Generate(_ provider: EdgeChoiceProvider),
@@ -21,8 +21,8 @@ data EdgeInput {
 
 /// Evaluates examples across explicit, edge, and fresh phases until the budget
 /// is used or a failure is found.
-class SearchEngine<T, S>
-    where S |= StrategyModule.Strategy<T>
+export class SearchEngine<T, S>
+    where S |= Strategy<T>
 {
   _specification: Specifications.PropertySpec<T, S>
 
@@ -317,5 +317,3 @@ class SearchEngine<T, S>
     PropertyResult<T>::Passed(statistics)
   }
 }
-
-export SearchEngine

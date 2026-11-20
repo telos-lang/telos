@@ -6,15 +6,16 @@ from testkit import TestContext
 import .specification as Specifications
 from .search import SearchEngine
 import ..strategies.strategy as StrategyModule
+from ..strategies.strategy import Strategy
 
-class Property {
+export class Property {
   /// Runs with a fresh random stream derived from the executing test context.
   Self.checkInContext<T, S>(
     specification: Specifications.PropertySpec<T, S>,
     settings: SettingsModule.Settings,
     context: TestContext,
   ) -> PropertyResult<T>
-      where S |= StrategyModule.Strategy<T>
+      where S |= Strategy<T>
   {
     let factory = SystemRandomChoiceProviderFactory(context: context)
     Property.check(specification: specification, settings: settings, providers: factory.providerFactory)
