@@ -85,6 +85,40 @@ fn privileged_getter_layout_reduces_static_configuration_and_selects_getter_view
 }
 
 #[test]
+fn privileged_attribute_reduces_literal_labeled_configuration() {
+    use telos_semantic::static_value::StaticInt;
+
+    let analyzed = analyze(
+        r#"
+data Increment(by: Int)
+impl Attribute for Increment {}
+impl<R, A, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for Increment {
+  deriveImplementation(_ target: CallableTarget<R, A, Out>, _ context: ImplementationContext<R, CallableTarget<R, A, Out>>) -> Unit {}
+}
+class Counter {
+  @Increment(by: 1)
+  step() -> Int = 0
+}
+"#,
+    );
+    assert_entry_clean(&analyzed);
+    let application = only(&analyzed);
+    assert!(application.is_admitted());
+    let values = analyzed.semantic.static_values();
+    let configuration = application.configuration.expect("closed static value");
+    let StaticValueData::Data(data) = values.get(configuration).expect("configuration value") else {
+        panic!("configuration must be a canonical Data value");
+    };
+    let data = values.get_data(*data).expect("data payload");
+    assert_eq!(data.result_type, application.attribute_type);
+    assert_eq!(data.constructor.owner, application.application_id.declaration);
+    let [(_, amount)] = data.components.as_ref() else {
+        panic!("configuration must carry one component");
+    };
+    assert_eq!(values.get(*amount).expect("component value"), &StaticValueData::Int(StaticInt::Small(1)));
+}
+
+#[test]
 fn privileged_attribute_reduces_labeled_configuration() {
     use telos_semantic::static_value::StaticInt;
 

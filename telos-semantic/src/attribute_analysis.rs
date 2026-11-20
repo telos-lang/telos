@@ -5,7 +5,7 @@ use crate::checker::CallableAnalysis;
 use crate::identity::{CallableId, DataComponentId, DeclarationId, FieldId, ModuleId};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use telos_ast::ast::{AttrKind, Attribute, ClassMember, Expr, MethodCallExpr, Program, Statement};
+use telos_ast::ast::{AttrKind, Attribute, ClassMember, Expr, Program, Statement, UnqualifiedCallExpr};
 
 /// Canonical source owner of an attribute site.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -119,20 +119,14 @@ pub fn attribute_trait_declaration() -> DeclarationId {
     DeclarationId::new(crate::core_surface::universe_module(&["attribute"]), "Attribute".into())
 }
 
-/// The ordinary constructor expression shared by semantic checking and lowering.
+/// The ordinary `Name(arguments...)` expression shared by runtime and static
+/// attribute checking and lowering.
 pub fn runtime_attribute_construction(attribute: &Attribute) -> Expr {
-    let range = attribute.range;
-    Expr::MethodCall(Box::new(MethodCallExpr {
-        object: Expr::Var {
-            value: attribute.name.clone(),
-            range,
-        },
-        method: "call".into(),
-        method_range: None,
+    Expr::UnqualifiedCall(Box::new(UnqualifiedCallExpr {
+        name: attribute.name.clone(),
+        name_range: None,
         args: attribute.arguments.clone(),
-        type_arguments: Vec::new(),
-        invocation_authority: Default::default(),
-        range,
+        range: attribute.range,
     }))
 }
 
