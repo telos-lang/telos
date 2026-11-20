@@ -650,7 +650,10 @@ impl<'store> PortableIdentity<'store> {
                 }
                 Err(_) => return unresolved("static variant", vid.raw()),
             },
-            StaticValueData::Sequence(_) | StaticValueData::Record(_) | StaticValueData::Pack(_) => {
+            StaticValueData::Sequence(_)
+            | StaticValueData::Record(_)
+            | StaticValueData::Pack(_)
+            | StaticValueData::LayoutSlot(_) => {
                 return unresolved("static value", id.raw());
             }
         }

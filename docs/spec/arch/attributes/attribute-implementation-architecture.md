@@ -43,9 +43,9 @@ closed end to end.
 | Staging | Privileged hook evidence and typed effects are published through semantic lowering. Pending callable/getter target views now use canonical kinded type forms, and context effects require exact `CallableId` identity. | Source-level provider fixture is still blocked by unsupported static configuration reduction; verify component identity through artifacts. |
 | Plan composition | Declaration transactions freeze slots, representations, chains, providers, and registrations with conflict checks. | Complete runtime consumers before lifting compiler barriers. |
 | Hidden layout | Class compilation reserves private physical slots; VM helpers validate owner/application and read/write slots. | Connect authorized source APIs to invocation frames and close artifact persistence. |
-| Executable chains | Frozen implementation chains enter from the exact selected method. VM-owned invocation objects retain witnesses, arguments, receiver, and call environments; `proceed` resumes the next implementation stage and survives forced GC. A source-owned pending method kind preserves bodyless declaration identity. | The class compiler still rejects every chain. Source activation is unverified because the privileged attribute constructors in the probe are unsupported by static configuration evaluation. Runtime activation also rejects rest-lane calls and class-side receivers pending their ABI/evidence contracts. |
+| Executable chains | Frozen implementation chains enter from the exact selected method. VM-owned invocation objects retain witnesses, arguments, receiver, and call environments; `proceed` resumes the next implementation stage and survives forced GC. A source-owned pending method kind preserves bodyless declaration identity. Focused source tests now exercise a fixed-shape instance getter chain through repeated wrappers to its exact body. | Broader provider/generic behavior is unverified. Rest-lane calls, class-side chains, initializers/factories, and data declarations remain guarded. |
 | Physical representation | Representation effects and lowering specs are projected. | Storage construction/read/write/decomposition paths are not lowered; compilation rejects representation plans. |
-| Dynamic mediation | Dynamic effects and chain descriptors are planned. A VM-owned `DeclarationInvocation` primitive and its Universe identity are being added in the main worktree. | Native handlers, accepted call evidence at runtime, forwarding, cursor activation, and receiver-local state are not implemented. |
+| Dynamic mediation | Slice 3 implements the VM-owned `DeclarationInvocation`, fixed continuation, forwarding, and nil-safe hidden-slot initialization. Both focused source-to-VM tests and the targeted nil/unwind/GC VM regression pass. | Independent review found accepted-evidence and authority gaps: actual caller surface and exact proven Site are reconstructed or absent; slot handles lack application identity; forwarding omits target environment/result checks; `selector` is wider than `Site::Sel`. These are under fix on `codex/attributes-dynamic-slice-3`. Unsupported declaration shapes remain guarded. |
 | Registrations | Registration plans are published atomically at module initialization. | Public typed catalog consumption and artifact persistence remain open. |
 | Reflection/artifacts | Ordinary attributes and partial semantic products have existing infrastructure. | Provenance projection and attribute semantic/runtime artifact closure remain incomplete. |
 
@@ -134,16 +134,43 @@ gap rather than weakening authority.
    guard until a valid source-level implementation attribute reaches and passes
    activation. The current probe cleared target and Universe diagnostics but
    stopped at unsupported static configuration expressions.
-3. Dynamic declaration mediation is in progress under user management in the
-   main `feat-attributes` worktree. Its dependencies, the Universe API and
-   implementation-chain kernel, are merged. The working diff declares the
-   native primitive and Universe key. Preserve the selected call's typed
-   evidence and use an opaque VM-owned next-mediator cursor. Acceptance covers
-   repeatable `proceed`, fresh-send `forward`, dynamic hidden-slot access,
-   rooting, and VM error/control propagation. The task requirements are below.
-4. The next gates are physical storage, artifacts, reflection, registrations,
-   incremental invalidation, and reference attributes, in the order recorded by
-   the completion audit.
+3. Dynamic declaration mediation Slice 3 is under correction on
+   `codex/attributes-dynamic-slice-3` in a separate worktree. Commit `512fb335`
+   passes both focused source-to-VM gates and the targeted hidden-slot
+   nil/unwind/GC regression. Independent review rejected acceptance on five
+   findings: actual caller surface S is not carried; proven Site can be
+   reconstructed from the wrong dispatch world (notably `super`); a slot
+   handle lacks exact application provenance; forwarding carries the original
+   environments and skips selected result validation; and the public selector
+   type is `Selector` instead of `Site::Sel`. These findings are assigned to
+   fix round 1 on the same branch. Keep unsupported-shape guards intact. The
+   task requirements are below.
+4. Privileged static attribute construction is integrated at
+   `37e027822` from `codex/attributes-static-config`, whose tip matches
+   `feat-attributes`. Runtime attribute construction now uses the same call AST
+   as written `Name(arguments...)`, preserving checked constructor identity and
+   label mapping. `cargo check -p telos-semantic` and five focused evaluator /
+   staging cases passed, including `@Increment(by: 1)` and runtime-dependent or
+   identity-bearing rejection cases. The existing `@Retry(every: 13s,
+   maximum: 5)` case still fails: the duration suffix and literal share a span,
+   making the expression ID ambiguous, and the equivalent `s(13)` call is not
+   supported for a module function by the static evaluator. Source chain
+   activation remains to be probed; keep compiler barriers until it passes.
+5. Semantic artifact closure was investigated on
+   `codex/attributes-semantic-artifacts`, whose tip is an ancestor of
+   `feat-attributes`, but no implementation was produced. Current V19 artifact
+   worlds contain no per-application attribute sites, reduced configurations,
+   or hook effects, and cold reconstruction needs source scope that import no
+   longer retains. The existing portable query owner also conflates multiple
+   attribute arguments on the same callable. Closing this requires a versioned,
+   module-owned attribute semantic product family with exact application
+   identity and dependency/order authority, plus coordinated artifact version
+   handling. Pending provider preflight can be rebuilt from those persisted
+   applications. Keep executable capture rejection for hidden slots and
+   chains. The semantic artifact design and implementation are still open.
+6. Remaining gates include physical storage, runtime artifact persistence,
+   reflection, registrations, incremental invalidation, and reference
+   attributes, in the order recorded by the completion audit.
 
 ## Focused evidence on the integrated branch
 
@@ -153,6 +180,19 @@ gap rather than weakening authority.
   and reached its provider twice.
 - `cargo check -p telos-core --test core` passed. The chain branch reported 47
   library warnings and two test warnings.
+- The Slice 3 handoff reports `RUSTFLAGS='' cargo check -p telos-core` passed
+  and both focused VM attribute tests passed, including an escaped dynamic
+  invocation surviving forced GC and resuming through dynamic and
+  implementation tiers.
+- The focused source-to-VM tests for dynamic mediation and implementation
+  continuation selected one test each and passed on final Slice 3 code.
+- `hidden_attribute_slot_initialization_preserves_nil_and_discards_abrupt_transfers`
+  selected one test and passed after disk space recovered; it exercises valid
+  stored nil, exception/non-local-return behavior, and receiver rooting under
+  forced GC.
+- The regenerated Universe artifact was byte-identical across two generations
+  and matched the final generated projection (SHA-256
+  `c1125937ce0a016f351a2b412b43d7e2165d5e93e6e21edb8120f627d2540d0c`).
 - A source-level probe built a fresh canonical Universe and cleared target and
   Universe diagnostics. It stopped before hook execution because the static
   evaluator rejected the labeled attribute constructors as
@@ -163,13 +203,17 @@ fallback, and rooting for the exercised getter case. Replacement arguments,
 generic method environments, rest lanes, class-side receivers, dynamic chains,
 physical representation, and artifact reload remain unverified or guarded.
 
-## User-managed dynamic mediation task
+## Dynamic mediation Slice 3 task
 
-This slice is in progress in the main `feat-attributes` tree after integration
-of `02294784e` and `4d75f248c`. The user owns direct implementation and will
-provide progress updates. The working diff declares the native invocation
-primitive and Universe key. The coordinator tracks the live diff and this
-architecture record.
+This slice is being corrected on branch `codex/attributes-dynamic-slice-3` in
+`/Users/altunhasanli/.codex/worktrees/attributes-dynamic-slice-3/feat-attributes`.
+The Slice 3 changes are committed at `512fb335`; the worker owns fix round 1
+and the coordinator will review and integrate only after re-review. In addition
+to caller surface S and exact proven Site, the fix must carry application
+identity in dynamic slot handles, use target-specific forwarding environments
+with selected-result validation, and expose `selector` as `Site::Sel`. Keep the
+focused test evidence above while treating these runtime authority findings as
+open acceptance blockers.
 
 After ordinary typed route selection, activate the frozen dynamic chain
 attached to the exact selected method. Dynamic mediators surround the
@@ -179,12 +223,20 @@ call evidence, arguments, hidden receiver, and its fixed next-mediator cursor.
 
 ### Required operations and invariants
 
+- retain the accepted call-site/arm evidence and argument lane layout at the
+  post-dispatch boundary. `send.rs` has `InvocationLayout` and
+  `ExecutableSendSite` when it selects the exact method; the activation path
+  must carry the needed evidence into the capability rather than reconstruct
+  it later;
 - `proceed()` and `proceed(with:)` repeatably resume from the activation's same
   next cursor, without route selection or re-entry into an outer mediator;
 - `forward(to:)` and its replacement-argument form perform a fresh ordinary
   send through the specified runtime surface;
 - dynamic hidden-slot operations resolve through the hidden receiver and exact
   application/key identity, with ownership validation and rooted temporaries;
+- `layoutGetOrInit<T>` must distinguish an uninitialized slot from a valid
+  logical `nil`. `InstanceObject::new` currently nil-fills every slot, so this
+  needs an explicit hidden-slot initialization state;
 - generic/conformance environments, VM error propagation, control flow, and GC
   liveness remain intact across mediation;
 - the hidden receiver and physical offsets remain inaccessible to source.

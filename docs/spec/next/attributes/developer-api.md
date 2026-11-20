@@ -51,10 +51,12 @@ surfaces.
 
 ```telos
 /// Compiler-derived permission for receiver-local hidden mutable state.
-/// User source cannot implement this trait.
+/// Enforced by compiler-issued context and declaration-transaction validation
+/// (general `intrinsic trait` syntax is deferred).
 intrinsic trait StatefulLayoutTarget<R> {}
 
 /// Compiler-derived permission to replace physical backing of logical T.
+/// Enforced by compiler-issued context and declaration-transaction validation.
 intrinsic trait StorageLayoutTarget<R, T> {}
 
 intrinsic data DeclarationTarget<T> internal()

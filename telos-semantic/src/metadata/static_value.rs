@@ -187,6 +187,9 @@ impl<'a> StaticValueTableExporter<'a> {
                     labeled: lab_pairs.into_boxed_slice(),
                 }
             }
+            StaticValueData::LayoutSlot(_) => {
+                return Err(MetadataExportError::StaticValue("layout slot handles cannot be exported as metadata".into()));
+            }
             StaticValueData::Data(id) => {
                 let data_val = self.store.get_data(*id).map_err(|e| MetadataExportError::StaticValue(e.to_string()))?.clone();
                 let owner = to_stable_declaration_with_context(&data_val.owner, &self.context);

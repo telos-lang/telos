@@ -486,6 +486,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             }
         }
         Object::AttributeInvocation(object) => object.trace_handles(push),
+        Object::AttributeLayoutSlot(object) => push(object.class),
         Object::Interception(object) => {
             push(object.class);
             let call = match &object.payload {

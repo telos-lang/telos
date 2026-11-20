@@ -288,11 +288,11 @@ host proof needed to resolve the receiver-local cell.
 
 ## 9. Nominal derivation order
 
-Layout planning precedes compiler-owned nominal derivation so representation
-eligibility is known.
-
-Nominal derivation nevertheless consumes **logical declaration state**, never
-attribute slots or physical representation bytes.
+Layout planning precedes compiler-owned nominal derivation validation so representation
+eligibility is known. Syntactic `deriving` request expansion may run earlier as
+ordinary declaration formation, provided semantic validation consumes only
+**logical declaration state**, never attribute slots or physical representation
+bytes.
 
 Implementation derivation follows nominal derivation. It may transform a
 derivation-owned callable only when that derivation's owner explicitly permits

@@ -198,6 +198,7 @@ impl Value {
                 Object::RouteReflection(r) => r.class,
                 Object::Interception(object) => object.class,
                 Object::AttributeInvocation(object) => object.class,
+                Object::AttributeLayoutSlot(object) => object.class,
                 Object::AdtCase(case) => {
                     vm.adt_registry
                         .variant_descriptor(case.variant)
@@ -291,6 +292,7 @@ impl Value {
                 | Object::RouteReflection(_)
                 | Object::Interception(_)
                 | Object::AttributeInvocation(_)
+                | Object::AttributeLayoutSlot(_)
                 | Object::AdtCase(_)
                 | Object::Data(_)
                 | Object::AssociatedFamily(_)

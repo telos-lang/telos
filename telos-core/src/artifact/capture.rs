@@ -1671,6 +1671,7 @@ fn object_kind(object: &Object) -> &'static str {
         Object::RouteReflection(_) => "route reflection object",
         Object::Interception(_) => "interception capability",
         Object::AttributeInvocation(_) => "attribute invocation",
+        Object::AttributeLayoutSlot(_) => "attribute layout slot",
         Object::AdtCase(_) => "ADT case",
         Object::Data(_) => "data instance",
         Object::AssociatedFamily(_) => "associated family",

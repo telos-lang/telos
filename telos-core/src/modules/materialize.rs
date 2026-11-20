@@ -151,6 +151,7 @@ fn remap_static_constant_data_recipes(
                     remap(component, pool_id);
                 }
             }
+            D::LayoutSlot { .. } => {}
         }
     }
 

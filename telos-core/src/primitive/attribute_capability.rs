@@ -85,18 +85,31 @@ pub fn setter_proceed_with(vm: &mut VM, receiver: Value, args: ArgumentView) -> 
 }
 
 #[telos_native_macros::primitive(LayoutSlot, "get(_)")]
-pub fn layout_get(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unavailable().into())
+pub fn layout_get(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let target = args.first().copied().ok_or(RuntimeError::Arity {
+        signature: "LayoutSlot.get",
+        expected: 1,
+        found: args.len(),
+    })?;
+    vm.attribute_layout_slot_get(*receiver, target)
 }
 
 #[telos_native_macros::primitive(LayoutSlot, "set(_,_)")]
-pub fn layout_set(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unavailable().into())
+pub fn layout_set(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if args.len() != 2 {
+        return Err(RuntimeError::Arity {
+            signature: "LayoutSlot.set",
+            expected: 2,
+            found: args.len(),
+        }
+        .into());
+    }
+    vm.attribute_layout_slot_set(*receiver, args[0], args[1])
 }
 
 #[telos_native_macros::primitive(LayoutSlot, "getOrInit(_,_)", abi = shape)]
-pub fn layout_get_or_init(_vm: &mut VM, _receiver: Value, _args: ArgumentView) -> VmDriveResult<CallOutcome> {
-    Err(unavailable().into())
+pub fn layout_get_or_init(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    vm.attribute_layout_slot_get_or_init(receiver, args)
 }
 
 #[telos_native_macros::primitive(StorageCell, "load")]

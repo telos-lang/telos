@@ -93,6 +93,7 @@ impl VM {
                 }
                 self.construct_data_from_spec(construction, arguments)?
             }
+            D::LayoutSlot { application, key } => self.materialize_attribute_layout_slot(application, key)?,
         };
         self.push_temp_root(value);
         Ok(value)
@@ -116,6 +117,7 @@ impl VM {
                 self.data_registry.behavior_class_for_declaration(&construction.constructor.owner).is_some()
                     && components.iter().all(|component| self.runtime_descriptor_ready(component))
             }
+            D::LayoutSlot { .. } => self.attribute_layout_slot_class_ready(),
         }
     }
 

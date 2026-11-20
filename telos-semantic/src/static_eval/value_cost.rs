@@ -119,6 +119,10 @@ pub(crate) fn semantic_shallow_bytes(values: &StaticValueStore, value: StaticVal
                 cancellation,
             )
         }
+        StaticValueData::LayoutSlot(id) => {
+            let slot = values.get_layout_slot(*id)?;
+            logical_count(slot.key.len())
+        }
     }?;
 
     check_cancelled(cancellation)?;

@@ -11872,14 +11872,20 @@ impl<'source> Parser<'source> {
             }
             Token::NumericSuffix { coefficient, suffix } => {
                 self.advance();
+                let split = range.end.saturating_sub(suffix.len());
+                let (coeff_range, name_range) = if split > range.start {
+                    ((range.start..split).into(), (split..range.end).into())
+                } else {
+                    (range, range)
+                };
                 let literal = match coefficient {
-                    crate::token::ImaginaryCoefficient::Int { digits, radix } => Expr::Int { digits, radix, range },
-                    crate::token::ImaginaryCoefficient::Float(value) => Expr::Float { value, range },
+                    crate::token::ImaginaryCoefficient::Int { digits, radix } => Expr::Int { digits, radix, range: coeff_range },
+                    crate::token::ImaginaryCoefficient::Float(value) => Expr::Float { value, range: coeff_range },
                 };
                 Ok(Expr::UnqualifiedCall(Box::new(UnqualifiedCallExpr {
                     name: suffix,
-                    name_range: Some(range),
-                    args: vec![PackItem::Positional { expr: literal, range }],
+                    name_range: Some(name_range),
+                    args: vec![PackItem::Positional { expr: literal, range: coeff_range }],
                     range,
                 })))
             }

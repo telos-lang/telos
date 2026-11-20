@@ -714,3 +714,21 @@ The consolidation resolves these cross-spec mismatches:
 See [reflection.md](reflection.md),
 [construction-and-constants.md](construction-and-constants.md), and
 [staging-and-const.md](staging-and-const.md).
+
+## 19. Live branch status (`feat-attributes`)
+
+As of 2026-11-21 on `feat-attributes`:
+
+- **Reconciled Universe API (`attribute.telos`):** `PendingCallableTarget<R, A, Out>`,
+  `PendingGetterTarget<R, T>`, `LayoutSlot<R, T>` (`primitive class`),
+  `StorageCell<P>`, `StorageRepresentation<T>` (`initialize`/`read`/`write`),
+  and the five VM-owned implementation/provider frame classes are declared in
+  `packages/universe/src/attribute.telos`.
+- **Static configuration:** `Token::NumericSuffix` disambiguates coefficient vs.
+  suffix spans and `static_eval` admits pure module functions (`13s` / `s(13)`).
+- **Phase order:** Compiler `PHASE_ORDER` aligns with `Layout → Implementation → Registration → Dynamic → DynamicClass`.
+- **Remaining barriers:** `AttributeChainLoweringUnimplemented` (non-fixed-shape
+  callables), `AttributeRepresentationLoweringUnimplemented` (physical storage
+  lowering), `LayoutSlot` runtime capability recipes, dynamic Slice 3 review
+  fixes (`codex/attributes-dynamic-slice-3`), reflection provenance descriptors,
+  and executable/semantic artifact closure remain in progress.

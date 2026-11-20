@@ -119,6 +119,8 @@ pub enum ControlPhase {
         /// Trace correlation id of the proceed selection, when tracing.
         proceed_id: Option<String>,
     },
+    /// Lazy initializer evaluation for `LayoutSlot.getOrInit(receiver, initializer)`.
+    AttributeLayoutSlotInit { slot: Value, receiver: Value },
 }
 
 impl ControlPhase {
@@ -189,6 +191,14 @@ impl ControlPhase {
                     if let Some(obj) = argument.as_obj() {
                         push(obj);
                     }
+                }
+            }
+            ControlPhase::AttributeLayoutSlotInit { slot, receiver } => {
+                if let Some(obj) = slot.as_obj() {
+                    push(obj);
+                }
+                if let Some(obj) = receiver.as_obj() {
+                    push(obj);
                 }
             }
         }
@@ -794,6 +804,15 @@ impl VM {
                 },
                 ControlPhase::OrderingReverse { .. } => match transfer {
                     Transfer::Returned(val) => {
+                        return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
+                },
+                ControlPhase::AttributeLayoutSlotInit { slot, receiver } => match transfer {
+                    Transfer::Returned(val) => {
+                        self.write_attribute_layout_slot(*slot, *receiver, val)?;
                         return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
                     }
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {

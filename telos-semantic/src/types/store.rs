@@ -1678,7 +1678,8 @@ impl TypeStore {
                 | StaticValueData::Symbol(_)
                 | StaticValueData::Tuple(_)
                 | StaticValueData::Record(_)
-                | StaticValueData::Pack(_) => {}
+                | StaticValueData::Pack(_)
+                | StaticValueData::LayoutSlot(_) => {}
             }
         }
         Ok(())

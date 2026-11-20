@@ -297,6 +297,7 @@ impl Value {
                 Object::RouteReflection(_) => "<route reflection>".to_string(),
                 Object::Interception(_) => "<interception capability>".to_string(),
                 Object::AttributeInvocation(_) => "<attribute invocation>".to_string(),
+                Object::AttributeLayoutSlot(slot) => format!("<layout slot @{}:{}>", slot.application.name, slot.key),
                 Object::AdtCase(_) => "<case>".to_string(),
                 Object::AssociatedFamily(_) => "<associated family>".to_string(),
                 Object::Data(data) => {

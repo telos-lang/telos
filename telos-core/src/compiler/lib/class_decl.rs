@@ -9,7 +9,8 @@ use crate::value::Value;
 use crate::vm::ClassKey;
 use indexmap::IndexMap;
 use telos_ast::ast::{
-    AttrKind, Attribute, BuiltinAttr, ClassDef, ClassMember, ClosureParameters, DelegatedAccessorKind, Expr, ImplementationKind, IndexAccessor, PackItem, RestMode, Statement, Visibility,
+    AttrKind, Attribute, BuiltinAttr, ClassDef, ClassMember, ClosureParameters, DelegatedAccessorKind, Expr, ImplementationKind, IndexAccessor, PackItem,
+    RestMode, Statement, Visibility,
 };
 use telos_common::range::SourceRange;
 
@@ -146,7 +147,12 @@ fn validate_rest_usage(member: &ClassMember) -> Result<(), CompilerError> {
                 return Err(CompilerError::RestModeUnsupportedForMember(rest.range));
             }
         }
-        ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Delegation(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::TypeMember(_) => {}
+        ClassMember::Getter(_)
+        | ClassMember::Setter(_)
+        | ClassMember::Delegation(_)
+        | ClassMember::Field(_)
+        | ClassMember::StoredProperty(_)
+        | ClassMember::TypeMember(_) => {}
     }
     Ok(())
 }
@@ -203,8 +209,14 @@ fn abstract_member_key(member: &ClassMember, interner: &mut crate::interner::Int
             };
             (method.side == telos_ast::ast::MemberSideSyntax::Class, selector)
         }
-        ClassMember::Getter(getter) => (getter.side == telos_ast::ast::MemberSideSyntax::Class, make_signature(&getter.name, SignatureKind::Getter)),
-        ClassMember::Setter(setter) => (setter.side == telos_ast::ast::MemberSideSyntax::Class, make_signature(&setter.name, SignatureKind::Setter)),
+        ClassMember::Getter(getter) => (
+            getter.side == telos_ast::ast::MemberSideSyntax::Class,
+            make_signature(&getter.name, SignatureKind::Getter),
+        ),
+        ClassMember::Setter(setter) => (
+            setter.side == telos_ast::ast::MemberSideSyntax::Class,
+            make_signature(&setter.name, SignatureKind::Setter),
+        ),
         ClassMember::Index(index) => {
             let arity = checked_send_arity("subscript declaration", index.params.len(), index.range)?;
             let labels: Vec<Option<String>> = index.params.iter().map(|param| param.label.clone()).collect();
@@ -224,11 +236,7 @@ fn abstract_member_key(member: &ClassMember, interner: &mut crate::interner::Int
 
 fn simple_method_selector(method: &telos_ast::ast::MethodDef) -> String {
     let labels: Vec<Option<String>> = method.params.iter().map(|parameter| parameter.label.clone()).collect();
-    encode_selector(
-        &method.name,
-        &labels,
-        SignatureKind::Method(method.params.len().try_into().unwrap_or(u8::MAX)),
-    )
+    encode_selector(&method.name, &labels, SignatureKind::Method(method.params.len().try_into().unwrap_or(u8::MAX)))
 }
 
 /// Source parsing catches this first; compiler passes can synthesize members,
@@ -334,7 +342,13 @@ impl<'vm> Compiler<'vm> {
                     Some(lowering.callable_signatures.clone()),
                     Some(lowering.constructor_super_initializers.clone()),
                     Some(lowering.module.clone()),
-                    lowering.stored_properties.get(&telos_semantic::identity::DeclarationId::new(lowering.module.clone(), class_def.name.clone().into())).cloned(),
+                    lowering
+                        .stored_properties
+                        .get(&telos_semantic::identity::DeclarationId::new(
+                            lowering.module.clone(),
+                            class_def.name.clone().into(),
+                        ))
+                        .cloned(),
                 )
             });
         let constructor_owner = constructor_module.map(|module| telos_semantic::identity::DeclarationId::new(module, class_def.name.clone().into()));
@@ -405,7 +419,12 @@ impl<'vm> Compiler<'vm> {
                 ClassMember::Method(method) => validate_declaration_labels(&method.params)?,
                 ClassMember::Initializer(initializer) => validate_declaration_labels(&initializer.params)?,
                 ClassMember::Index(index) => validate_declaration_labels(&index.params)?,
-                ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Delegation(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::TypeMember(_) => {}
+                ClassMember::Getter(_)
+                | ClassMember::Setter(_)
+                | ClassMember::Delegation(_)
+                | ClassMember::Field(_)
+                | ClassMember::StoredProperty(_)
+                | ClassMember::TypeMember(_) => {}
             }
         }
         // Retained class-level attributes (M-ATTR-ROOT): needed after
@@ -424,7 +443,8 @@ impl<'vm> Compiler<'vm> {
         let storage_fields = storage_fields_for_class(&class_def, stored_property_products.as_deref().unwrap_or_default())?;
 
         let mut native_route_arms: Vec<NativeRouteArm> = Vec::new();
-        let mut route_arm_by_member: std::collections::HashMap<usize, crate::modules::semantic_lowering::RouteArmLoweringSpec> = std::collections::HashMap::new();
+        let mut route_arm_by_member: std::collections::HashMap<usize, crate::modules::semantic_lowering::RouteArmLoweringSpec> =
+            std::collections::HashMap::new();
         // Pass -1: duplicate-member scan (U-CTOR §3.2).
         // - Duplicate field declarations -> `class.duplicate_field`
         // - Same-side canonical selector collisions -> `class.duplicate_selector`
@@ -453,7 +473,11 @@ impl<'vm> Compiler<'vm> {
                         .filter(|(callable, _)| callable.try_declaration_owner() == Some(&class_declaration))
                         .map(|(callable, spec)| {
                             (
-                                (callable.side == telos_semantic::identity::DispatchSide::Class, callable.selector.encode(), callable.local.0),
+                                (
+                                    callable.side == telos_semantic::identity::DispatchSide::Class,
+                                    callable.selector.encode(),
+                                    callable.local.0,
+                                ),
                                 spec.clone(),
                             )
                         })
@@ -502,15 +526,27 @@ impl<'vm> Compiler<'vm> {
                             let labels: Vec<Option<String>> = m.params.iter().map(|p| p.label.clone()).collect();
                             encode_selector(&m.name, &labels, kind)
                         };
-                        (MemberKey::Selector(m.side == telos_ast::ast::MemberSideSyntax::Class, sel.clone()), sel, m.name_range)
+                        (
+                            MemberKey::Selector(m.side == telos_ast::ast::MemberSideSyntax::Class, sel.clone()),
+                            sel,
+                            m.name_range,
+                        )
                     }
                     ClassMember::Getter(g) => {
                         let sel = encode_selector(&g.name, &[], SignatureKind::Getter);
-                        (MemberKey::Selector(g.side == telos_ast::ast::MemberSideSyntax::Class, sel.clone()), sel, g.name_range)
+                        (
+                            MemberKey::Selector(g.side == telos_ast::ast::MemberSideSyntax::Class, sel.clone()),
+                            sel,
+                            g.name_range,
+                        )
                     }
                     ClassMember::Setter(s) => {
                         let sel = encode_selector(&s.name, &[], SignatureKind::Setter);
-                        (MemberKey::Selector(s.side == telos_ast::ast::MemberSideSyntax::Class, sel.clone()), sel, s.name_range)
+                        (
+                            MemberKey::Selector(s.side == telos_ast::ast::MemberSideSyntax::Class, sel.clone()),
+                            sel,
+                            s.name_range,
+                        )
                     }
                     ClassMember::Index(idx) => {
                         let labels: Vec<Option<String>> = idx.params.iter().map(|p| p.label.clone()).collect();
@@ -528,7 +564,11 @@ impl<'vm> Compiler<'vm> {
                             telos_ast::ast::InitializerFactorySyntax::Named { name, .. } => name,
                         };
                         let labels: Vec<Option<String>> = initializer.params.iter().map(|parameter| parameter.label.clone()).collect();
-                        let selector = encode_selector(name, &labels, SignatureKind::Method(checked_send_arity("initializer declaration", initializer.params.len(), initializer.range)?));
+                        let selector = encode_selector(
+                            name,
+                            &labels,
+                            SignatureKind::Method(checked_send_arity("initializer declaration", initializer.params.len(), initializer.range)?),
+                        );
                         (MemberKey::Selector(true, selector.clone()), selector, initializer.factory.name_range())
                     }
                     ClassMember::Delegation(_) => continue,
@@ -580,7 +620,8 @@ impl<'vm> Compiler<'vm> {
                 }
                 if let ClassMember::Method(method) = member
                     && method.params.iter().any(telos_ast::ast::ParameterDef::is_rest)
-                    && let Some(first_span) = rest_families.insert((method.side == telos_ast::ast::MemberSideSyntax::Class, method.name.clone()), member_name_range)
+                    && let Some(first_span) =
+                        rest_families.insert((method.side == telos_ast::ast::MemberSideSyntax::Class, method.name.clone()), member_name_range)
                 {
                     let source = self.source_text();
                     let (first_line, first_col) = crate::diagnostics::line_col(&source, first_span.start);
@@ -904,13 +945,55 @@ impl<'vm> Compiler<'vm> {
             }
             // Only the layout knows the inherited prefix and the physical
             // length of this class's own fields.
-            let plan = self.checked_attribute_plan(&target_decl, class_def.range)?;
+            let plan = self.checked_attribute_plan(&target_decl, class_def.range, true)?;
+            if let Some(plan) = plan {
+                use crate::compiler::attribute_plan::{ChainBody, MediationTier};
+                let supported: std::collections::HashMap<_, _> = class_def
+                    .members
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, member)| {
+                        let target = attribute_callable_by_member[index].as_ref()?;
+                        let (has_body, can_provide) = match member {
+                            ClassMember::Method(method)
+                                if method.side == telos_ast::ast::MemberSideSyntax::Instance
+                                    && !initializer_by_member.contains_key(&index)
+                                    && !factory_by_member.contains_key(&index) =>
+                            {
+                                (method.body.is_executable(), method.implementation == ImplementationKind::Telos)
+                            }
+                            ClassMember::Getter(getter) if getter.side == telos_ast::ast::MemberSideSyntax::Instance => {
+                                (getter.body.is_executable(), getter.implementation == ImplementationKind::Telos)
+                            }
+                            ClassMember::Setter(setter) if setter.side == telos_ast::ast::MemberSideSyntax::Instance => (setter.body.is_executable(), false),
+                            ClassMember::Index(accessor) if accessor.side == telos_ast::ast::MemberSideSyntax::Instance => {
+                                (accessor.body.is_executable(), false)
+                            }
+                            _ => return None,
+                        };
+                        Some((target, (has_body, can_provide)))
+                    })
+                    .collect();
+                if plan.chains().any(|(target, chain)| {
+                    chain.mediators.iter().any(|m| m.tier != MediationTier::Implementation)
+                        || !supported.get(target).is_some_and(|(has_body, can_provide)| match &chain.body {
+                            ChainBody::Declared => *has_body,
+                            ChainBody::Provided { .. } => !has_body && *can_provide,
+                        })
+                }) {
+                    return Err(CompilerError::AttributeChainLoweringUnimplemented(class_def.range));
+                }
+            }
             let own_field_count = u16::try_from(own_instance_fields.len()).map_err(|_| CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
-            let mut field_count = sc_field_count.checked_add(own_field_count).ok_or(CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
+            let mut field_count = sc_field_count
+                .checked_add(own_field_count)
+                .ok_or(CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
             let mut hidden_attribute_slots = std::collections::BTreeMap::new();
             for slot in plan.into_iter().flat_map(|plan| plan.hidden_slots()) {
                 hidden_attribute_slots.insert((slot.application.id.clone(), slot.key.clone()), field_count);
-                field_count = field_count.checked_add(1).ok_or(CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
+                field_count = field_count
+                    .checked_add(1)
+                    .ok_or(CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
             }
             for name in &immutable_instance_field_names {
                 if let Some(slot) = field_slots.get(name) {
@@ -1032,7 +1115,8 @@ impl<'vm> Compiler<'vm> {
         for arm in std::mem::take(&mut native_route_arms) {
             let key = arm.key.ok_or_else(|| {
                 CompilerError::Message(format!(
-                    "typed native arm `{}` (source ordinal {}) has no native surface identity", arm.selector, arm.local
+                    "typed native arm `{}` (source ordinal {}) has no native surface identity",
+                    arm.selector, arm.local
                 ))
             })?;
             let method_obj = crate::native::install::typed_arm_method(self.vm, key)
@@ -1069,9 +1153,9 @@ impl<'vm> Compiler<'vm> {
                     self.is_static_context = method_def.side == telos_ast::ast::MemberSideSyntax::Class;
                     let attribute_target = attribute_callable_by_member[member_index].as_ref();
                     let kind = match super::member_body_statements(method_def.body) {
-                        Some(stmts) => MethodKind::Closure(self.compile_block(
-                            stmts, selector_sym, ClosureParameters::fixed(param_names), true, false, None,
-                        )?),
+                        Some(stmts) => {
+                            MethodKind::Closure(self.compile_block(stmts, selector_sym, ClosureParameters::fixed(param_names), true, false, None)?)
+                        }
                         None if method_def.implementation == ImplementationKind::Telos && self.has_attribute_provider(attribute_target) => {
                             MethodKind::AttributeProvided
                         }
@@ -1086,7 +1170,11 @@ impl<'vm> Compiler<'vm> {
                         }
                     };
 
-                    tracing::debug!("[Compiler] Compiling method: {} (static: {})", selector, method_def.side == telos_ast::ast::MemberSideSyntax::Class);
+                    tracing::debug!(
+                        "[Compiler] Compiling method: {} (static: {})",
+                        selector,
+                        method_def.side == telos_ast::ast::MemberSideSyntax::Class
+                    );
 
                     let signature = match rest {
                         Some(rest) => Signature::new_with_arity(selector_sym, sig_kind, rest.fixed_positionals(), Some(rest)),
@@ -1118,7 +1206,10 @@ impl<'vm> Compiler<'vm> {
                     self.emit_route_arm_marker(route_arm_by_member.get(&member_index), method_obj, method_obj_idx, range)?;
 
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
-                    self.emit(Bytecode::Method(selector_idx, method_def.side == telos_ast::ast::MemberSideSyntax::Class), range);
+                    self.emit(
+                        Bytecode::Method(selector_idx, method_def.side == telos_ast::ast::MemberSideSyntax::Class),
+                        range,
+                    );
 
                     self.emit_member_attribute_attaches(&method_def.attributes, method_obj_idx, range)?;
                 }
@@ -1131,9 +1222,7 @@ impl<'vm> Compiler<'vm> {
                     self.is_static_context = getter_def.side == telos_ast::ast::MemberSideSyntax::Class;
                     let attribute_target = attribute_callable_by_member[member_index].as_ref();
                     let kind = match super::member_body_statements(getter_def.body) {
-                        Some(stmts) => MethodKind::Closure(self.compile_block(
-                            stmts, selector_sym, ClosureParameters::default(), true, false, None,
-                        )?),
+                        Some(stmts) => MethodKind::Closure(self.compile_block(stmts, selector_sym, ClosureParameters::default(), true, false, None)?),
                         None if getter_def.implementation == ImplementationKind::Telos && self.has_attribute_provider(attribute_target) => {
                             MethodKind::AttributeProvided
                         }
@@ -1148,7 +1237,11 @@ impl<'vm> Compiler<'vm> {
                         }
                     };
 
-                    tracing::debug!("[Compiler] Compiling getter: {} (static: {})", selector, getter_def.side == telos_ast::ast::MemberSideSyntax::Class);
+                    tracing::debug!(
+                        "[Compiler] Compiling getter: {} (static: {})",
+                        selector,
+                        getter_def.side == telos_ast::ast::MemberSideSyntax::Class
+                    );
 
                     let method_obj = self.alloc_source_method(MethodObject::new_single_positional(selector_sym, SignatureKind::Getter, kind));
                     self.vm.heap.method_mut(method_obj).visibility = member_visibility(getter_def.visibility);
@@ -1165,7 +1258,10 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::Constant(method_obj_idx), range);
 
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
-                    self.emit(Bytecode::Method(selector_idx, getter_def.side == telos_ast::ast::MemberSideSyntax::Class), range);
+                    self.emit(
+                        Bytecode::Method(selector_idx, getter_def.side == telos_ast::ast::MemberSideSyntax::Class),
+                        range,
+                    );
 
                     self.emit_member_attribute_attaches(&getter_def.attributes, method_obj_idx, range)?;
                 }
@@ -1197,7 +1293,11 @@ impl<'vm> Compiler<'vm> {
                         None,
                     )?;
 
-                    tracing::debug!("[Compiler] Compiling setter: {} (static: {})", selector, setter_def.side == telos_ast::ast::MemberSideSyntax::Class);
+                    tracing::debug!(
+                        "[Compiler] Compiling setter: {} (static: {})",
+                        selector,
+                        setter_def.side == telos_ast::ast::MemberSideSyntax::Class
+                    );
 
                     let method_obj = self.alloc_source_method(MethodObject::new_single_positional(
                         selector_sym,
@@ -1219,7 +1319,10 @@ impl<'vm> Compiler<'vm> {
                     self.emit_route_arm_marker(route_arm_by_member.get(&member_index), method_obj, method_obj_idx, range)?;
 
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
-                    self.emit(Bytecode::Method(selector_idx, setter_def.side == telos_ast::ast::MemberSideSyntax::Class), range);
+                    self.emit(
+                        Bytecode::Method(selector_idx, setter_def.side == telos_ast::ast::MemberSideSyntax::Class),
+                        range,
+                    );
 
                     self.emit_member_attribute_attaches(&setter_def.attributes, method_obj_idx, range)?;
                 }
@@ -1246,14 +1349,7 @@ impl<'vm> Compiler<'vm> {
                             return Err(CompilerError::DeclarationBodyRequiresImplementation(construct_def.name, construct_def.range));
                         }
                     };
-                    let closure = self.compile_block(
-                        body_stmts,
-                        selector_sym,
-                        ClosureParameters::fixed(param_names),
-                        true,
-                        true,
-                        None,
-                    )?;
+                    let closure = self.compile_block(body_stmts, selector_sym, ClosureParameters::fixed(param_names), true, true, None)?;
                     self.in_constructor = false;
 
                     tracing::debug!("[Compiler] Compiling constructor: {}", selector);
@@ -1490,11 +1586,7 @@ impl<'vm> Compiler<'vm> {
 
     /// Attaches the already-projected frozen attribute chain to the exact
     /// source method object. No runtime value is materialized here.
-    fn attach_attribute_chain_plan(
-        &mut self,
-        method: crate::heap::ObjRef,
-        callable: Option<&telos_semantic::identity::CallableId>,
-    ) {
+    fn attach_attribute_chain_plan(&mut self, method: crate::heap::ObjRef, callable: Option<&telos_semantic::identity::CallableId>) {
         let Some(callable) = callable else { return };
         let plan = self
             .lowering()
@@ -1545,6 +1637,7 @@ impl<'vm> Compiler<'vm> {
         &self,
         owner: &telos_semantic::identity::DeclarationId,
         range: SourceRange,
+        supports_source_chains: bool,
     ) -> Result<Option<&crate::compiler::attribute_plan::FrozenAttributePlan>, CompilerError> {
         use crate::compiler::attribute_elaboration::ElaborationFailure;
         let Some(lowering) = self.lowering() else { return Ok(None) };
@@ -1574,8 +1667,7 @@ impl<'vm> Compiler<'vm> {
             if plan.has_representations() {
                 return Err(CompilerError::AttributeRepresentationLoweringUnimplemented(range));
             }
-            // Source publication remains closed until a chain runs through the checked source pipeline.
-            if plan.chains().next().is_some() {
+            if !supports_source_chains && plan.chains().next().is_some() {
                 return Err(CompilerError::AttributeChainLoweringUnimplemented(range));
             }
         }

@@ -5528,7 +5528,8 @@ impl<'a> StaticEvaluator<'a> {
                 }
             }
             crate::static_callable::CheckedCall::Site(site) => {
-                if !class_side && receiver.is_none() {
+                let is_module_fn = site.target.is_module_function();
+                if !class_side && !is_module_fn && receiver.is_none() {
                     return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                 }
                 work.push(Work::EnterStaticCall(std::borrow::Cow::Owned(site), receiver.is_some(), arguments.len()));
@@ -6011,7 +6012,7 @@ impl<'a> StaticEvaluator<'a> {
         for binding in conformance_bindings {
             let evidence = match &binding.source {
                 GenericCallConformanceSource::Exact { evidence } => {
-                    GenericConformanceEvidence::Exact(evidence.clone())
+                    self.substitute_staged_conformance_evidence(GenericConformanceEvidence::Exact(evidence.clone()), caller_environment)?
                 }
                 GenericCallConformanceSource::Forwarded { caller_conformance } => {
                     let caller_key = self.canonical_conformance_key(caller_conformance, caller_environment)?;
@@ -6021,7 +6022,7 @@ impl<'a> StaticEvaluator<'a> {
                         .ok_or_else(|| Stop::invalid(StaticEvalError::MissingConformanceEvidence(site.target.clone())))?
                 }
                 GenericCallConformanceSource::Derived { evidence } => {
-                    GenericConformanceEvidence::Derived(evidence.clone())
+                    self.substitute_staged_conformance_evidence(GenericConformanceEvidence::Derived(evidence.clone()), caller_environment)?
                 }
                 GenericCallConformanceSource::CompilerDerived { evidence } => {
                     GenericConformanceEvidence::CompilerDerived(evidence.clone())
@@ -6047,6 +6048,89 @@ impl<'a> StaticEvaluator<'a> {
     /// Stages one compiler-issued attribute context operation on the active
     /// effect host. With no host the operation is outside any hook and fails
     /// closed: its Telos body is never a substitute for the staged effect.
+    fn substitute_staged_conformance_evidence(
+        &mut self,
+        evidence: crate::generic_evidence::GenericConformanceEvidence,
+        caller_environment: &StaticSpecializationEnvironmentKey,
+    ) -> Result<crate::generic_evidence::GenericConformanceEvidence, Stop> {
+        use crate::generic_evidence::{
+            DerivedConformanceEvidence, DerivedConformanceOrigin, GenericConformanceEvidence, NestedGenericEvidence,
+        };
+        if caller_environment.type_bindings().is_empty() {
+            return Ok(evidence);
+        }
+        match evidence {
+            GenericConformanceEvidence::Exact(exact) => {
+                if exact.impl_environment.bindings.is_empty() {
+                    return Ok(GenericConformanceEvidence::Exact(exact));
+                }
+                let mut updated = (*exact).clone();
+                let mut bindings = std::collections::HashMap::with_capacity(updated.impl_environment.bindings.len());
+                for (parameter, ty) in updated.impl_environment.bindings.iter() {
+                    let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
+                    let normalized = self.normalize_specialized_type(substituted)?;
+                    bindings.insert(*parameter, normalized);
+                }
+                updated.impl_environment.bindings = bindings.into();
+                let target_sub = self.substitute_specialization_type(updated.exact_target, caller_environment)?;
+                updated.exact_target = self.normalize_specialized_type(target_sub)?;
+                for ty in updated.exact_trait_ref.arguments.iter_mut() {
+                    let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
+                    *ty = self.normalize_specialized_type(substituted)?;
+                }
+                Ok(GenericConformanceEvidence::Exact(std::sync::Arc::new(updated)))
+            }
+            GenericConformanceEvidence::Derived(derived) => {
+                let mut bindings = std::collections::HashMap::with_capacity(derived.impl_bindings.bindings().len());
+                for (parameter, ty) in derived.impl_bindings.bindings() {
+                    let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
+                    let normalized = self.normalize_specialized_type(substituted)?;
+                    bindings.insert(*parameter, normalized);
+                }
+                let origin = match &derived.origin {
+                    DerivedConformanceOrigin::ConditionalSource { exact_source } => DerivedConformanceOrigin::ConditionalSource {
+                        exact_source: exact_source.clone(),
+                    },
+                    DerivedConformanceOrigin::GuardedRule {
+                        rule,
+                        exact_subject,
+                        exact_trait_ref,
+                    } => {
+                        let sub = self.substitute_specialization_type(*exact_subject, caller_environment)?;
+                        let exact_subject = self.normalize_specialized_type(sub)?;
+                        let mut exact_trait_ref = exact_trait_ref.clone();
+                        for ty in exact_trait_ref.arguments.iter_mut() {
+                            let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
+                            *ty = self.normalize_specialized_type(substituted)?;
+                        }
+                        DerivedConformanceOrigin::GuardedRule {
+                            rule: rule.clone(),
+                            exact_subject,
+                            exact_trait_ref,
+                        }
+                    }
+                };
+                let mut nested = Vec::with_capacity(derived.nested.len());
+                for item in derived.nested.iter() {
+                    match item {
+                        NestedGenericEvidence::Conformance(inner) => {
+                            nested.push(NestedGenericEvidence::Conformance(
+                                self.substitute_staged_conformance_evidence(inner.clone(), caller_environment)?,
+                            ));
+                        }
+                        other => nested.push(other.clone()),
+                    }
+                }
+                Ok(GenericConformanceEvidence::Derived(std::sync::Arc::new(DerivedConformanceEvidence {
+                    origin,
+                    impl_bindings: crate::types::substitution::TypeSubstitution::from_bindings(bindings),
+                    nested: nested.into_boxed_slice(),
+                })))
+            }
+            other => Ok(other),
+        }
+    }
+
     fn stage_context_operation(
         &mut self,
         callable: &crate::identity::CallableId,

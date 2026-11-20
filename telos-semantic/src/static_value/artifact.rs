@@ -241,6 +241,10 @@ impl StaticExportContext {
                     children.extend(backing.labeled_values.iter().copied());
                     None
                 }
+                StaticValueData::LayoutSlot(id) => {
+                    let slot = store.get_layout_slot(*id).map_err(store_error)?;
+                    Some(slot.result_type)
+                }
                 StaticValueData::Unit
                 | StaticValueData::Bool(_)
                 | StaticValueData::Char(_)
@@ -429,6 +433,9 @@ impl StaticExportContext {
                             self.context.pack_ids.insert(*pid, wid);
                             self.context.pack_order.push(*pid);
                         }
+                    }
+                    StaticValueData::LayoutSlot(_) => {
+                        return Err(referential("layout slot handles cannot be encoded in V1 static value artifacts"));
                     }
                 }
                 self.seen.remove(&val_id);
@@ -679,6 +686,9 @@ impl StaticExportContext {
                     StaticValueData::Pack(pid) => StaticValueV1::Pack {
                         id: *self.pack_ids.get(pid).ok_or_else(|| referential("missing pack id"))?,
                     },
+                    StaticValueData::LayoutSlot(_) => {
+                        return Err(referential("layout slot handles cannot be encoded in V1 static value artifacts"));
+                    }
                 })
             })
             .collect::<Result<_, ArtifactError>>()?;

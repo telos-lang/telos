@@ -193,6 +193,7 @@ impl MaterializationDescriptor {
                 }
             }
             StaticValueData::Type(ty) => Self::Unsupported(format!("type value {ty:?} cannot be materialized at runtime in P2")),
+            StaticValueData::LayoutSlot(_) => Self::Unsupported("layout slot handle requires descriptor lowering".into()),
         };
         Some(descriptor)
     }

@@ -873,6 +873,11 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
         }
         TypeData::Union(members) => members.iter().any(|&m| contains_type_parameter_with(store, projections, m)),
         TypeData::Tuple(elems) => elems.elements.iter().any(|e| contains_type_parameter_with(store, projections, e.ty)),
+        TypeData::Pack(pack) => {
+            pack.elements.iter().any(|e| contains_type_parameter_with(store, projections, e.ty))
+                || matches!(pack.positional_remainder, crate::types::store::AnonymousTupleRemainder::Typed(ty) if contains_type_parameter_with(store, projections, ty))
+                || matches!(pack.labeled_remainder, crate::types::store::AnonymousTupleRemainder::Typed(ty) if contains_type_parameter_with(store, projections, ty))
+        }
         TypeData::Record(row_id) => {
             let row = store.record_row(*row_id);
             row.fields.iter().any(|f| contains_type_parameter_with(store, projections, f.ty)) || matches!(row.tail, crate::types::row::RecordRowTail::Parameter(_))

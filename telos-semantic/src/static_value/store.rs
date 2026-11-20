@@ -157,6 +157,14 @@ structural_id!(StaticDataValueId);
 structural_id!(StaticVariantValueId);
 structural_id!(StaticPackBackingId);
 structural_id!(StaticPackId);
+structural_id!(StaticLayoutSlotId);
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct StaticLayoutSlotValue {
+    pub application: crate::attribute_analysis::AttributeApplicationId,
+    pub key: Box<str>,
+    pub result_type: TypeId,
+}
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct StaticPackBacking {
@@ -289,6 +297,8 @@ pub enum StaticValueData {
     Variant(StaticVariantValueId),
     /// Immutable first-class Pack value (whole or slice).
     Pack(StaticPackId),
+    /// Compiler-issued hidden layout slot capability handle (`LayoutSlot<R, T>`).
+    LayoutSlot(StaticLayoutSlotId),
 }
 
 /// One edge out of a stored value: a child value or a type the value mentions.
@@ -477,6 +487,8 @@ pub struct StaticValueStore {
     pack_backing_ids: LazyHashMap<StaticPackBacking, StaticPackBackingId>,
     packs: Vector<StaticPackData>,
     pack_ids: LazyHashMap<StaticPackData, StaticPackId>,
+    layout_slots: Vector<StaticLayoutSlotValue>,
+    layout_slot_ids: LazyHashMap<StaticLayoutSlotValue, StaticLayoutSlotId>,
 }
 
 impl Default for StaticValueStore {
@@ -592,7 +604,7 @@ impl StaticValueStore {
                 let root = self.intern_pack(positionals, labeled)?;
                 self.intern_pack_slice(root, slice.positional_start, slice.positional_len, slice.labeled_start, slice.labeled_len)?
             }
-            StaticValueData::Sequence(_) | StaticValueData::Record(_) | StaticValueData::Pack(_) => {
+            StaticValueData::Sequence(_) | StaticValueData::Record(_) | StaticValueData::Pack(_) | StaticValueData::LayoutSlot(_) => {
                 return Err(StaticValueStoreError::NotATypeArgument);
             }
         })
@@ -623,6 +635,8 @@ impl StaticValueStore {
             pack_backing_ids: LazyHashMap::default(),
             packs: Vector::new(),
             pack_ids: LazyHashMap::default(),
+            layout_slots: Vector::new(),
+            layout_slot_ids: LazyHashMap::default(),
         }
     }
 
@@ -651,6 +665,8 @@ impl StaticValueStore {
             pack_backing_ids: LazyHashMap::default(),
             packs: Vector::new(),
             pack_ids: LazyHashMap::default(),
+            layout_slots: Vector::new(),
+            layout_slot_ids: LazyHashMap::default(),
         }
     }
 
@@ -1402,6 +1418,10 @@ impl StaticValueStore {
                 let (_, backing) = self.get_pack(*pack)?;
                 values(&mut backing.positionals.iter().chain(backing.labeled_values.iter()).copied())
             }
+            StaticValueData::LayoutSlot(slot) => {
+                let slot = self.get_layout_slot(*slot)?;
+                vec![StaticValueEdgeRef::Type(slot.result_type)]
+            }
         })
     }
 
@@ -1437,6 +1457,34 @@ impl StaticValueStore {
             id
         };
         Ok(self.intern(StaticValueData::Sequence(id)))
+    }
+
+    /// Interns an application-owned `LayoutSlot<R, T>` handle.
+    pub fn intern_layout_slot(
+        &mut self,
+        application: crate::attribute_analysis::AttributeApplicationId,
+        key: &str,
+        result_type: TypeId,
+    ) -> StaticValueRef {
+        let node = StaticLayoutSlotValue {
+            application,
+            key: key.into(),
+            result_type,
+        };
+        let id = if let Some(&id) = self.layout_slot_ids.get(&node) {
+            id
+        } else {
+            let id = StaticLayoutSlotId(self.layout_slots.len() as u32);
+            self.layout_slots.push_back(node.clone());
+            self.layout_slot_ids.insert(node, id);
+            id
+        };
+        self.intern(StaticValueData::LayoutSlot(id))
+    }
+
+    /// Reads an interned `LayoutSlot<R, T>` handle descriptor.
+    pub fn get_layout_slot(&self, id: StaticLayoutSlotId) -> Result<&StaticLayoutSlotValue, StaticValueStoreError> {
+        self.layout_slots.get(id.0 as usize).ok_or(StaticValueStoreError::UnknownValue(id.0))
     }
 
     /// Interns a data value reconstructed from durable metadata without re-checking declaration tables.
@@ -1641,6 +1689,11 @@ impl StaticValueStore {
                     .pack(elements.into_boxed_slice())
                     .map_err(|_| StaticValueStoreError::StructuralValueNeedsSemanticProducts)?
             }
+            StaticValueData::LayoutSlot(id) => {
+                let slot = self.get_layout_slot(id)?;
+                self.checked_kind(slot.result_type, types)?;
+                slot.result_type
+            }
         })
     }
 
@@ -1735,7 +1788,8 @@ impl StaticValueStore {
             | StaticValueData::Record(_)
             | StaticValueData::Data(_)
             | StaticValueData::Variant(_)
-            | StaticValueData::Pack(_) => {
+            | StaticValueData::Pack(_)
+            | StaticValueData::LayoutSlot(_) => {
                 return Err(StaticValueStoreError::StructuralValueNeedsSemanticProducts);
             }
         };
@@ -1829,6 +1883,7 @@ impl StaticValueStore {
                 }
                 true
             }
+            (StaticValueData::LayoutSlot(a), StaticValueData::LayoutSlot(b)) => self.get_layout_slot(*a)? == self.get_layout_slot(*b)?,
             _ => false,
         })
     }
@@ -1931,6 +1986,13 @@ impl StaticValueStore {
                     hash.u64(self.content_fingerprint(child)?);
                 }
             }
+            StaticValueData::LayoutSlot(id) => {
+                hash.byte(13);
+                let slot = self.get_layout_slot(*id)?;
+                slot.application.hash(&mut hash);
+                hash.bytes(slot.key.as_bytes());
+                hash.u32(slot.result_type.0);
+            }
         }
         Ok(hash.finish())
     }
@@ -2032,6 +2094,13 @@ impl StaticValueStore {
                     hash.bytes(spelling.as_bytes());
                     hash.u64(self.semantic_hash(child)?);
                 }
+            }
+            StaticValueData::LayoutSlot(id) => {
+                hash.byte(13);
+                let slot = self.get_layout_slot(*id)?;
+                slot.application.hash(&mut hash);
+                hash.bytes(slot.key.as_bytes());
+                hash.u32(slot.result_type.0);
             }
         }
         Ok(hash.finish())

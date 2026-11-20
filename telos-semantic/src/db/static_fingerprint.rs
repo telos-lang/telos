@@ -629,6 +629,12 @@ impl<'a> StaticSemanticFingerprinter<'a> {
                     hash.write_fingerprint(self.value(value)?);
                 }
             }
+            StaticValueData::LayoutSlot(id) => {
+                hash.write_u8(15);
+                let slot = self.values.get_layout_slot(id).map_err(|error| error.to_string())?;
+                hash.write_str(slot.key.as_ref());
+                hash.write_fingerprint(self.ty(slot.result_type)?);
+            }
         }
         Ok(hash.finish())
     }

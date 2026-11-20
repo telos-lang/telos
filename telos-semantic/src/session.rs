@@ -11297,7 +11297,16 @@ impl SemanticWorkspaceSession {
                 Owner::Module(_) => unreachable!("module sites have no nominal host"),
             };
             let store = Arc::make_mut(&mut self.store);
-            let host = store.nominal_type(host_declaration.clone());
+            let host = if let Some(signature) = declarations.generic_signature(&host_declaration) {
+                if let Some(origin) = declarations.form(&host_declaration) {
+                    let args: Vec<_> = signature.parameters.iter().map(|&param| store.parameter_form(param)).collect();
+                    store.apply_type_form(origin, &args).unwrap_or_else(|_| store.nominal_type(host_declaration.clone()))
+                } else {
+                    store.nominal_type(host_declaration.clone())
+                }
+            } else {
+                store.nominal_type(host_declaration.clone())
+            };
             let views = shape.map(|shape| crate::attribute_staging::target_views(store, &declarations, host, &shape)).unwrap_or_default();
             let mut protocols = Vec::new();
             for protocol in heads.iter().copied() {
@@ -11467,7 +11476,13 @@ impl SemanticWorkspaceSession {
                     let (Some(target), Some(context)) = (target, context) else {
                         break 'hook HookOutcome::Failed("the compiler-issued hook handles could not be formed".into());
                     };
-                    let mut recorder = crate::attribute_context::HookRecorder::new(selected.protocol, context, target, selected.view.kind);
+                    let mut recorder = crate::attribute_context::HookRecorder::new(
+                        application.application_id.clone(),
+                        selected.protocol,
+                        context,
+                        target,
+                        selected.view.kind,
+                    );
                     let call = crate::static_eval::StaticRootCall {
                         callable,
                         receiver: configuration,

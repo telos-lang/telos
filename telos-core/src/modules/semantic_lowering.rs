@@ -356,6 +356,10 @@ pub enum StaticConstantRuntimeDescriptor {
         construction: Arc<DataConstructionLoweringSpec>,
         components: Arc<[StaticConstantRuntimeDescriptor]>,
     },
+    LayoutSlot {
+        application: telos_semantic::attribute_analysis::AttributeApplicationId,
+        key: Arc<str>,
+    },
 }
 
 /// Lowering specification for an accepted member defined in an inherent `impl` block.
@@ -3708,6 +3712,7 @@ fn static_value_contains_surface(
                 .is_ok_and(|elems| elems.iter().any(|(_, e)| static_value_contains_surface(store, e.value_id(), visited)));
             pos || lab
         }
+        StaticValueData::LayoutSlot(id) => values.get_layout_slot(*id).is_ok_and(|slot| type_contains_surface(store, slot.result_type, visited)),
     }
 }
 
@@ -3838,6 +3843,11 @@ fn collect_static_value_non_surface_roots(
                 for (_, elem) in lab {
                     collect_static_value_non_surface_roots(store, elem.value_id(), out, visited);
                 }
+            }
+        }
+        StaticValueData::LayoutSlot(id) => {
+            if let Ok(slot) = values.get_layout_slot(*id) {
+                collect_maximal_non_surface_roots(store, slot.result_type, out, visited);
             }
         }
     }
@@ -4349,6 +4359,7 @@ fn project_surface_static_value(
                 .collect::<Result<Box<[_]>, ProjectionError>>()?;
             Ok(SurfaceStaticValueSpec::Pack { positionals, labeled })
         }
+        StaticValueData::LayoutSlot(_) => Err(ProjectionError::DataTypeMetadata("layout slot handle cannot be projected as surface value".into())),
     }
 }
 
@@ -4752,7 +4763,8 @@ fn static_value_children(
         | StaticValueData::Float(_)
         | StaticValueData::String(_)
         | StaticValueData::Symbol(_)
-        | StaticValueData::Type(_) => Vec::new(),
+        | StaticValueData::Type(_)
+        | StaticValueData::LayoutSlot(_) => Vec::new(),
     };
     Ok(children)
 }
@@ -4947,6 +4959,13 @@ fn project_static_constant_runtime_descriptor(
             StaticConstantRuntimeDescriptor::Data {
                 construction: Arc::new(construction),
                 components: data.components.iter().map(|(_, value)| child(*value)).collect::<Result<Vec<_>, _>>()?.into(),
+            }
+        }
+        StaticValueData::LayoutSlot(id) => {
+            let slot = store.get_layout_slot(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            StaticConstantRuntimeDescriptor::LayoutSlot {
+                application: slot.application.clone(),
+                key: Arc::from(slot.key.as_ref()),
             }
         }
         _ => {

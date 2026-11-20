@@ -123,6 +123,419 @@ class Engine {}
 }
 
 #[test]
+fn implementation_attributes_execute_chains_replacements_and_providers() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, CallableTarget, DerivedGetterInvocation, DerivedInvocation, GetterImplementationBody, GetterImplementationInvocation, GetterImplementationTransform, GetterTarget, ImplementationBody, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform, PendingCallableTarget, PendingGetterTarget, SetterImplementationInvocation, SetterImplementationTransform, SetterTarget
+from universe.pack import Pack, PositionalPackView
+
+data Repeat(_ times: Int)
+data Increment(_ by: Int)
+data ScaleArg(_ factor: Int)
+data ClampSetter(_ max: Int)
+data ConstProvider(_ value: Int)
+data AddProvider(_ offset: Int)
+
+impl Attribute for Repeat {}
+impl Attribute for Increment {}
+impl Attribute for ScaleArg {}
+impl Attribute for ClampSetter {}
+impl Attribute for ConstProvider {}
+impl Attribute for AddProvider {}
+
+impl GetterImplementationTransform<Counter, Int> for Repeat {
+  invoke(_ invocation: GetterImplementationInvocation<Counter, Int>) -> Int {
+    invocation.proceed() + invocation.proceed()
+  }
+}
+
+impl GetterImplementationTransform<Counter, Int> for Increment {
+  invoke(_ invocation: GetterImplementationInvocation<Counter, Int>) -> Int {
+    invocation.proceed() + by
+  }
+}
+
+impl ImplementationDerive<Counter, GetterTarget<Counter, Int>> for Repeat {
+  deriveImplementation(_ target: GetterTarget<Counter, Int>, _ context: ImplementationContext<Counter, GetterTarget<Counter, Int>>) -> Unit {
+    context.transformGetter(target, using: Repeat(2))
+  }
+}
+
+impl ImplementationDerive<Counter, GetterTarget<Counter, Int>> for Increment {
+  deriveImplementation(_ target: GetterTarget<Counter, Int>, _ context: ImplementationContext<Counter, GetterTarget<Counter, Int>>) -> Unit {
+    context.transformGetter(target, using: Increment(1))
+  }
+}
+
+impl ImplementationTransform<Counter, Pack<Int>, Int> for ScaleArg {
+  invoke(_ invocation: ImplementationInvocation<Counter, Pack<Int>, Int>) -> Int {
+    let x = match invocation.arguments.positionalView {
+      PositionalPackView::Entry(head, _) => if head is Int { head } else { 0 }
+      PositionalPackView::Empty => 0
+    }
+    let replacement: Pack<Int> = Pack(x * factor)
+    invocation.proceed(with: replacement)
+  }
+}
+
+impl ImplementationDerive<Counter, CallableTarget<Counter, Pack<Int>, Int>> for ScaleArg {
+  deriveImplementation(_ target: CallableTarget<Counter, Pack<Int>, Int>, _ context: ImplementationContext<Counter, CallableTarget<Counter, Pack<Int>, Int>>) -> Unit {
+    context.transform(target, using: ScaleArg(3))
+  }
+}
+
+impl SetterImplementationTransform<Counter, Int> for ClampSetter {
+  invoke(_ invocation: SetterImplementationInvocation<Counter, Int>) -> Unit {
+    let v = invocation.value
+    if v > max {
+      invocation.proceed(with: max)
+    } else {
+      invocation.proceed()
+    }
+  }
+}
+
+impl ImplementationDerive<Counter, SetterTarget<Counter, Int>> for ClampSetter {
+  deriveImplementation(_ target: SetterTarget<Counter, Int>, _ context: ImplementationContext<Counter, SetterTarget<Counter, Int>>) -> Unit {
+    context.transformSetter(target, using: ClampSetter(10))
+  }
+}
+
+impl GetterImplementationBody<Counter, Int> for ConstProvider {
+  invoke(_ invocation: DerivedGetterInvocation<Counter, Int>) -> Int {
+    invocation.receiver.base + value
+  }
+}
+
+impl ImplementationDerive<Counter, PendingGetterTarget<Counter, Int>> for ConstProvider {
+  deriveImplementation(_ target: PendingGetterTarget<Counter, Int>, _ context: ImplementationContext<Counter, PendingGetterTarget<Counter, Int>>) -> Unit {
+    context.provideGetter(target, using: ConstProvider(7))
+  }
+}
+
+impl ImplementationBody<Counter, Pack<Int>, Int> for AddProvider {
+  invoke(_ invocation: DerivedInvocation<Counter, Pack<Int>, Int>) -> Int {
+    let x = match invocation.arguments.positionalView {
+      PositionalPackView::Entry(head, _) => if head is Int { head } else { 0 }
+      PositionalPackView::Empty => 0
+    }
+    invocation.receiver.base + x + offset
+  }
+}
+
+impl ImplementationDerive<Counter, PendingCallableTarget<Counter, Pack<Int>, Int>> for AddProvider {
+  deriveImplementation(_ target: PendingCallableTarget<Counter, Pack<Int>, Int>, _ context: ImplementationContext<Counter, PendingCallableTarget<Counter, Pack<Int>, Int>>) -> Unit {
+    context.provide(target, using: AddProvider(5))
+  }
+}
+
+class Counter {
+  mut base: Int = 4
+  init Self() {}
+
+  @Repeat(2)
+  @Increment(1)
+  count -> Int = base
+
+  @ScaleArg(3)
+  compute(_ x: Int) -> Int = base + x
+
+  @ClampSetter(10)
+  total = (_ v: Int) -> Unit { base = v }
+
+  @ConstProvider(7)
+  derivedGetter -> Int
+
+  @AddProvider(5)
+  derivedMethod(_ x: Int) -> Int
+}
+
+let c = Counter()
+export let getterResult = c.count
+export let methodResult = c.compute(2)
+c.total = 99
+export let setterResult = c.base
+export let providedGetterResult = c.derivedGetter
+export let providedMethodResult = c.derivedMethod(3)
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("implementation and provider chains compile");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("implementation and provider chains execute");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let mut get = |name: &str| {
+        let sym = vm.interner.intern(name);
+        vm.heap.module(object).get(sym).unwrap().as_int()
+    };
+    assert_eq!(get("getterResult"), Some(10));
+    assert_eq!(get("methodResult"), Some(10));
+    assert_eq!(get("setterResult"), Some(10));
+    assert_eq!(get("providedGetterResult"), Some(17));
+    assert_eq!(get("providedMethodResult"), Some(18));
+}
+
+#[test]
+fn implementation_attributes_preserve_generic_host_and_method_environments() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, CallableTarget, GetterImplementationInvocation, GetterImplementationTransform, GetterTarget, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
+from universe.pack import Pack
+
+data WrapGetter()
+data WrapMethod()
+impl Attribute for WrapGetter {}
+impl Attribute for WrapMethod {}
+
+impl<T> GetterImplementationTransform<Box<T>, T> for WrapGetter {
+  invoke(_ invocation: GetterImplementationInvocation<Box<T>, T>) -> T {
+    invocation.proceed()
+  }
+}
+
+impl<T> ImplementationDerive<Box<T>, GetterTarget<Box<T>, T>> for WrapGetter {
+  deriveImplementation(_ target: GetterTarget<Box<T>, T>, _ context: ImplementationContext<Box<T>, GetterTarget<Box<T>, T>>) -> Unit {
+    context.transformGetter(target, using: WrapGetter())
+  }
+}
+
+impl<R, A, Out> ImplementationTransform<R, A, Out> for WrapMethod {
+  invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {
+    invocation.proceed()
+  }
+}
+
+impl<R, A, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for WrapMethod {
+  deriveImplementation(_ target: CallableTarget<R, A, Out>, _ context: ImplementationContext<R, CallableTarget<R, A, Out>>) -> Unit {
+    context.transform(target, using: WrapMethod())
+  }
+}
+
+class Box<T> {
+  _item: T
+  init Self(_ value: T) { _item = value }
+
+  @WrapGetter
+  value -> T = _item
+
+  @WrapMethod
+  pair<U>(_ other: U) -> (T, U) = (_item, other)
+}
+
+let b = Box<Int>(21)
+export let got = b.value
+let (pairedFirst, _) = b.pair<String>("ok")
+export pairedFirst
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("generic implementation attributes compile");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("generic implementation attributes execute");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let mut get = |name: &str| {
+        let sym = vm.interner.intern(name);
+        vm.heap.module(object).get(sym).unwrap().as_int()
+    };
+    assert_eq!(get("got"), Some(21));
+    assert_eq!(get("pairedFirst"), Some(21));
+}
+
+#[test]
+fn implementation_attributes_support_rest_lane_methods_and_replacements() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, CallableTarget, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
+from universe.pack import Pack, PositionalPack
+
+data DoubleFirst()
+impl Attribute for DoubleFirst {}
+
+impl<R, A, Out> ImplementationTransform<R, A, Out> for DoubleFirst {
+  invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {
+    invocation.proceed()
+  }
+}
+
+impl<R, A, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for DoubleFirst {
+  deriveImplementation(_ target: CallableTarget<R, A, Out>, _ context: ImplementationContext<R, CallableTarget<R, A, Out>>) -> Unit {
+    context.transform(target, using: DoubleFirst())
+  }
+}
+
+data ReplaceRest()
+impl Attribute for ReplaceRest {}
+
+impl ImplementationTransform<Summer, PositionalPack<Int>, Int> for ReplaceRest {
+  invoke(_ invocation: ImplementationInvocation<Summer, PositionalPack<Int>, Int>) -> Int {
+    let replacement: PositionalPack<Int> = Pack(20, 7, 8)
+    invocation.proceed(with: replacement)
+  }
+}
+
+impl ImplementationDerive<Summer, CallableTarget<Summer, PositionalPack<Int>, Int>> for ReplaceRest {
+  deriveImplementation(_ target: CallableTarget<Summer, PositionalPack<Int>, Int>, _ context: ImplementationContext<Summer, CallableTarget<Summer, PositionalPack<Int>, Int>>) -> Unit {
+    context.transform(target, using: ReplaceRest())
+  }
+}
+
+class Summer {
+  init Self() {}
+
+  @DoubleFirst
+  sum(_ head: Int, *tail: Int, bias: Int) -> Number = head + bias + tail.size
+
+  @ReplaceRest
+  replaced(*values: Int) -> Int = values.size
+}
+
+let s = Summer()
+export let direct = s.sum(10, 5, bias: 2)
+export let replaced = s.replaced(1)
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("rest-lane implementation attributes compile");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("rest-lane implementation attributes execute");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let sym = vm.interner.intern("direct");
+    assert_eq!(vm.heap.module(object).get(sym).unwrap().as_int(), Some(13));
+    let replaced_sym = vm.interner.intern("replaced");
+    assert_eq!(vm.heap.module(object).get(replaced_sym).unwrap().as_int(), Some(3));
+}
+
+#[test]
+fn layout_slot_capabilities_support_lazy_memoization_inheritance_and_generics() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, DerivedGetterInvocation, GetterImplementationBody, GetterImplementationTransform, GetterImplementationInvocation, GetterTarget, ImplementationContext, ImplementationDerive, LayoutContext, LayoutDerive, LayoutSlot, PendingGetterTarget
+
+data Lazy()
+impl Attribute for Lazy {}
+
+data LazyWrapper<R, T>(_ slot: LayoutSlot<R, T>)
+
+impl<R, T> LayoutDerive<R, GetterTarget<R, T>> for Lazy {
+  deriveLayout(_ target: GetterTarget<R, T>, _ context: LayoutContext<R, GetterTarget<R, T>>) -> Unit {
+    let slot: LayoutSlot<R, T> = context.reserve(#cached)
+  }
+}
+
+impl<R, T> GetterImplementationTransform<R, T> for LazyWrapper<R, T> {
+  invoke(_ invocation: GetterImplementationInvocation<R, T>) -> T {
+    slot.getOrInit(invocation.receiver, || { invocation.proceed() })
+  }
+}
+
+impl<R, T> ImplementationDerive<R, GetterTarget<R, T>> for Lazy {
+  deriveImplementation(_ target: GetterTarget<R, T>, _ context: ImplementationContext<R, GetterTarget<R, T>>) -> Unit {
+    let slot: LayoutSlot<R, T> = context.layout(#cached)
+    context.transformGetter(target, using: LazyWrapper(slot))
+  }
+}
+
+base class Node {
+  mut ticks: Int = 0
+  init Self() {}
+
+  @Lazy
+  expensive -> Int {
+    ticks = ticks + 1
+    ticks * 10
+  }
+}
+
+class ChildNode is Node {
+  mut bonus: Int = 5
+  init Self() {
+    super()
+  }
+
+  @Lazy
+  childValue -> Int {
+    ticks = ticks + 1
+    bonus + ticks
+  }
+}
+
+class Holder<T> {
+  _item: T
+  mut calls: Int = 0
+  init Self(_ value: T) {
+    _item = value
+  }
+
+  @Lazy
+  cachedItem -> T {
+    calls = calls + 1
+    _item
+  }
+}
+
+let n = Node()
+export let first = n.expensive
+export let second = n.expensive
+export let nodeTicks = n.ticks
+
+let c = ChildNode()
+export let childFirst = c.expensive
+export let childSecond = c.expensive
+export let childOwn1 = c.childValue
+export let childOwn2 = c.childValue
+export let childTicks = c.ticks
+
+let hi = Holder<Int>(42)
+export let heldInt1 = hi.cachedItem
+export let heldInt2 = hi.cachedItem
+export let heldIntCalls = hi.calls
+
+let hs = Holder<String>("ok")
+export let heldStr1 = hs.cachedItem
+export let heldStr2 = hs.cachedItem
+export let heldStrCalls = hs.calls
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("layout slot lazy attribute compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("layout slot lazy attribute executes");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let mut get_int = |name: &str| {
+        let sym = vm.interner.intern(name);
+        vm.heap.module(object).get(sym).unwrap().as_int()
+    };
+    assert_eq!(get_int("first"), Some(10));
+    assert_eq!(get_int("second"), Some(10));
+    assert_eq!(get_int("nodeTicks"), Some(1));
+    assert_eq!(get_int("childFirst"), Some(10));
+    assert_eq!(get_int("childSecond"), Some(10));
+    assert_eq!(get_int("childOwn1"), Some(7));
+    assert_eq!(get_int("childOwn2"), Some(7));
+    assert_eq!(get_int("childTicks"), Some(2));
+    assert_eq!(get_int("heldInt1"), Some(42));
+    assert_eq!(get_int("heldInt2"), Some(42));
+    assert_eq!(get_int("heldIntCalls"), Some(1));
+    assert_eq!(get_int("heldStrCalls"), Some(1));
+}
+
+#[test]
 fn project_hierarchy_preserves_class_relationships_and_root_bindings() {
     let mut vm = VM::new();
     let fixture_dir = fixture_path("project_hierarchy");

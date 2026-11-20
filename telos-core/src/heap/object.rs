@@ -225,6 +225,8 @@ pub enum Object {
     Interception(Box<super::interception::InterceptionObject>),
     /// A VM-issued frame for one frozen implementation-stage activation.
     AttributeInvocation(Box<crate::vm::attribute::AttributeInvocationObject>),
+    /// A compiler-issued handle to one attribute-owned hidden layout slot.
+    AttributeLayoutSlot(Box<crate::vm::attribute::AttributeLayoutSlotObject>),
     /// ADT case object with immutable payload values.
     AdtCase(Box<super::adt::AdtCaseObject>),
     /// Materialized positive-arity data instance.

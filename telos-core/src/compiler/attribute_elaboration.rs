@@ -6,7 +6,7 @@
 //! into one [`DeclarationTransaction`] per declaration:
 //!
 //! ```text
-//! Layout → Implementation → Dynamic / DynamicClass → Registration
+//! Layout → Implementation → Registration → Dynamic / DynamicClass
 //! ```
 //!
 //! - ATTR-STATIC-BEFORE-HOOK: if any application on a declaration failed
@@ -33,9 +33,9 @@ use telos_semantic::identity::DeclarationId;
 pub const PHASE_ORDER: [PrivilegedProtocol; 5] = [
     PrivilegedProtocol::Layout,
     PrivilegedProtocol::Implementation,
+    PrivilegedProtocol::Registration,
     PrivilegedProtocol::Dynamic,
     PrivilegedProtocol::DynamicClass,
-    PrivilegedProtocol::Registration,
 ];
 
 /// A hook rejected its declaration (`AttributeContext.reject`) or could not

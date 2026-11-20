@@ -291,6 +291,7 @@ pub fn intern_handle(values: &mut StaticValueStore, types: &TypeStore, ty: TypeI
 /// Records the effects of one hook invocation.
 #[derive(Debug)]
 pub struct HookRecorder {
+    application_id: crate::attribute_analysis::AttributeApplicationId,
     protocol: PrivilegedProtocol,
     context: StaticValueRef,
     target: StaticValueRef,
@@ -300,8 +301,21 @@ pub struct HookRecorder {
 
 impl HookRecorder {
     /// A recorder for one `protocol` hook with the issued handles.
-    pub fn new(protocol: PrivilegedProtocol, context: StaticValueRef, target: StaticValueRef, target_kind: TargetViewKind) -> Self {
-        Self { protocol, context, target, target_kind, effects: Vec::new() }
+    pub fn new(
+        application_id: crate::attribute_analysis::AttributeApplicationId,
+        protocol: PrivilegedProtocol,
+        context: StaticValueRef,
+        target: StaticValueRef,
+        target_kind: TargetViewKind,
+    ) -> Self {
+        Self {
+            application_id,
+            protocol,
+            context,
+            target,
+            target_kind,
+            effects: Vec::new(),
+        }
     }
 
     /// The recorded effects in issue order.
@@ -355,9 +369,20 @@ impl AttributeEffectHost for HookRecorder {
                 return Err(ContextCallFailure::Rejected(text));
             }
             Op::Reserve | Op::ImplementationLayout => {
-                // The source-native capability requires a validated
-                // application-owned recipe before it can cross staging.
-                return Err(misuse("implementation layout slot capabilities are unavailable"));
+                let key_value = argument(0)?;
+                let key = symbol_text(values, key_value).ok_or_else(|| misuse("slot key is not a static Symbol"))?;
+                let logical = slot_logical(types, call.result_type).ok_or_else(|| misuse("slot type is not closed"))?;
+                let result_type = call.result_type.ok_or_else(|| misuse("slot type is not closed"))?;
+                if types.nominal_origin_declaration(result_type) != Some(&attribute_declaration("LayoutSlot")) {
+                    return Err(misuse("invalid layout slot result type"));
+                }
+                let slot = values.intern_layout_slot(self.application_id.clone(), &key, result_type);
+                let effect = match call.operation {
+                    Op::Reserve => StagedHookEffect::Reserve { key, logical },
+                    _ => StagedHookEffect::LayoutLookup { key, logical },
+                };
+                self.effects.push(effect);
+                return Ok(slot);
             }
             Op::DynamicLayout => {
                 let key_value = argument(0)?;

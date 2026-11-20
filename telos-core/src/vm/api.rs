@@ -170,6 +170,14 @@ impl VM {
             self.heap.class_mut(class).field_slots = layout.field_slots;
             self.heap.class_mut(class).field_count = layout.field_count;
             self.heap.class_mut(class).immutable_instance_slots = layout.immutable_instance_slots;
+            let mut hidden_offsets = self
+                .heap
+                .class(class)
+                .superclass
+                .map(|superclass| self.heap.class(superclass).hidden_attribute_slot_offsets.clone())
+                .unwrap_or_default();
+            hidden_offsets.extend(layout.hidden_attribute_slots.values().copied());
+            self.heap.class_mut(class).hidden_attribute_slot_offsets = hidden_offsets;
             self.heap.class_mut(class).immutable_static_slots = layout.immutable_static_slots.clone();
             self.heap.class_mut(metaclass).field_slots = layout.static_field_slots;
             self.heap.class_mut(metaclass).field_count = layout.static_field_count;
@@ -283,8 +291,9 @@ impl VM {
         let class_object = self.heap.class(class);
         let field_count = class_object.field_count;
         let immutable_slots = class_object.immutable_instance_slots.clone();
+        let hidden_slots = class_object.hidden_attribute_slot_offsets.clone();
         let mut instance = crate::heap::InstanceObject::new(class, field_count);
-        for slot in immutable_slots {
+        for slot in immutable_slots.into_iter().chain(hidden_slots) {
             if let Some(value) = instance.slots.get_mut(slot as usize) {
                 *value = Value::uninitialized_binding();
             }
