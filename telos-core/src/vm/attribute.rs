@@ -138,3 +138,90 @@ impl VM {
         Ok(())
     }
 }
+
+
+impl VM {
+    /// Materializes and caches the frozen attribute chain attached to one exact
+    /// method. Every heap value is temporarily rooted until the complete chain
+    /// is committed to the MethodObject.
+    pub(crate) fn ensure_method_attribute_chain_ready(
+        &mut self,
+        method: crate::heap::ObjRef,
+    ) -> Result<Option<std::sync::Arc<crate::method::RuntimeAttributeChain>>, RuntimeError> {
+        use crate::method::{
+            MethodAttributeChain, RuntimeAttributeChain, RuntimeAttributeChainBody, RuntimeAttributeMediator,
+        };
+        use crate::modules::semantic_lowering::AttributeChainBodyLoweringSpec;
+
+        let pending = match self.heap.method(method).attribute_chain.as_ref() {
+            None => return Ok(None),
+            Some(MethodAttributeChain::Ready(chain)) => return Ok(Some(std::sync::Arc::clone(chain))),
+            Some(MethodAttributeChain::Pending(plan)) => std::sync::Arc::clone(plan),
+        };
+
+        let root_depth = self.temp_root_depth();
+        let staged = (|| -> Result<RuntimeAttributeChain, RuntimeError> {
+            let mut mediators = Vec::new();
+            mediators.try_reserve_exact(pending.mediators.len()).map_err(|_| RuntimeError::ResourceLimit)?;
+            for mediator in pending.mediators.iter() {
+                let owner = format!(
+                    "attribute mediator @{} for {}",
+                    mediator.application.name,
+                    pending.target.selector.encode()
+                );
+                let value = self.materialize_runtime_descriptor(&mediator.value, &owner)?;
+                mediators.push(RuntimeAttributeMediator {
+                    application: mediator.application.clone(),
+                    range: mediator.range,
+                    tier: mediator.tier,
+                    frame: mediator.frame,
+                    value,
+                    witness: mediator.witness.clone(),
+                });
+            }
+
+            let body = match &pending.body {
+                AttributeChainBodyLoweringSpec::Declared => RuntimeAttributeChainBody::Declared,
+                AttributeChainBodyLoweringSpec::Provided {
+                    application,
+                    range,
+                    frame,
+                    body,
+                    witness,
+                    ..
+                } => {
+                    let owner = format!(
+                        "attribute provided body @{} for {}",
+                        application.name,
+                        pending.target.selector.encode()
+                    );
+                    RuntimeAttributeChainBody::Provided {
+                        application: application.clone(),
+                        range: *range,
+                        frame: *frame,
+                        value: self.materialize_runtime_descriptor(body, &owner)?,
+                        witness: witness.clone(),
+                    }
+                }
+            };
+            Ok(RuntimeAttributeChain {
+                target: pending.target.clone(),
+                mediators: mediators.into_boxed_slice(),
+                body,
+            })
+        })();
+
+        match staged {
+            Ok(chain) => {
+                let chain = std::sync::Arc::new(chain);
+                self.heap.method_mut(method).attribute_chain = Some(MethodAttributeChain::Ready(std::sync::Arc::clone(&chain)));
+                self.truncate_temp_roots(root_depth);
+                Ok(Some(chain))
+            }
+            Err(error) => {
+                self.truncate_temp_roots(root_depth);
+                Err(error)
+            }
+        }
+    }
+}

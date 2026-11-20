@@ -1476,10 +1476,6 @@ impl<'vm> Compiler<'vm> {
     /// receiver. Freezes the method's own store afterward, same rationale as
     /// the class-level freeze.
     ///
-    /// # Errors
-    ///
-    /// Propagates any error compiling a retained attribute's constructor
-    /// arguments.
     /// Attaches the already-projected frozen attribute chain to the exact
     /// source method object. No runtime value is materialized here.
     fn attach_attribute_chain_plan(
@@ -1494,7 +1490,7 @@ impl<'vm> Compiler<'vm> {
             .cloned()
             .map(std::sync::Arc::new);
         if let Some(plan) = plan {
-            self.vm.heap.method_mut(method).attribute_chain = Some(plan);
+            self.vm.heap.method_mut(method).attribute_chain = Some(crate::method::MethodAttributeChain::Pending(plan));
         }
     }
 
@@ -1573,6 +1569,12 @@ impl<'vm> Compiler<'vm> {
         Ok(plan)
     }
 
+    /// Emits retained member attribute values and freezes the method metadata
+    /// store after the final attachment.
+    ///
+    /// # Errors
+    ///
+    /// Propagates any error compiling a retained attribute constructor.
     pub(crate) fn emit_member_attribute_attaches(&mut self, attrs: &[Attribute], method_obj_idx: u16, range: SourceRange) -> Result<(), CompilerError> {
         let mut any = false;
         for attr in attrs {

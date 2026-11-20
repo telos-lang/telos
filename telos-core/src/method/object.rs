@@ -610,6 +610,47 @@ impl FrozenMethodBinding {
     }
 }
 
+/// One materialized implementation/dynamic mediator.
+#[derive(Debug, Clone)]
+pub struct RuntimeAttributeMediator {
+    pub application: telos_semantic::attribute_analysis::AttributeApplicationId,
+    pub range: telos_common::range::SourceRange,
+    pub tier: crate::compiler::attribute_plan::MediationTier,
+    pub frame: telos_semantic::attribute_context::WrapperFrame,
+    pub value: Value,
+    pub witness: crate::modules::semantic_lowering::AttributeProtocolWitnessLoweringSpec,
+}
+
+/// Effective body beneath a runtime attribute chain.
+#[derive(Debug, Clone)]
+pub enum RuntimeAttributeChainBody {
+    Declared,
+    Provided {
+        application: telos_semantic::attribute_analysis::AttributeApplicationId,
+        range: telos_common::range::SourceRange,
+        frame: telos_semantic::attribute_context::WrapperFrame,
+        value: Value,
+        witness: crate::modules::semantic_lowering::AttributeProtocolWitnessLoweringSpec,
+    },
+}
+
+/// Fully materialized chain cached on one exact MethodObject.
+#[derive(Debug, Clone)]
+pub struct RuntimeAttributeChain {
+    pub target: telos_semantic::identity::CallableId,
+    pub mediators: Box<[RuntimeAttributeMediator]>,
+    pub body: RuntimeAttributeChainBody,
+}
+
+/// Installation state of one method's frozen attribute chain.
+#[derive(Debug, Clone)]
+pub enum MethodAttributeChain {
+    /// Static descriptors and preselected witness recipes; no runtime Values.
+    Pending(std::sync::Arc<crate::modules::semantic_lowering::AttributeExecutableChainLoweringSpec>),
+    /// Runtime Values materialized exactly once and rooted by this MethodObject.
+    Ready(std::sync::Arc<RuntimeAttributeChain>),
+}
+
 /// A callable method: its implementation, signature, and holder class.
 #[derive(Debug)]
 pub struct MethodObject {
@@ -662,7 +703,7 @@ pub struct MethodObject {
     ///
     /// Typed route arms retain distinct MethodObjects and therefore distinct
     /// plans even when they share one selector entry.
-    pub attribute_chain: Option<std::sync::Arc<crate::modules::semantic_lowering::AttributeExecutableChainLoweringSpec>>,
+    pub attribute_chain: Option<MethodAttributeChain>,
 }
 
 impl MethodObject {

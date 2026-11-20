@@ -153,6 +153,14 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             for attr in &method.attributes {
                 trace_value(*attr, push);
             }
+            if let Some(crate::method::MethodAttributeChain::Ready(chain)) = &method.attribute_chain {
+                for mediator in chain.mediators.iter() {
+                    trace_value(mediator.value, push);
+                }
+                if let crate::method::RuntimeAttributeChainBody::Provided { value, .. } = &chain.body {
+                    trace_value(*value, push);
+                }
+            }
         }
         Object::Module(module) => {
             if let Some(behavior_class) = module.behavior_class {
