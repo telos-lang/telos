@@ -39,9 +39,10 @@ http = "1"
 http-body-util = "0.1"
 bytes = "1"
 getrandom = "0.2"
+tempfile = "3"
 
 [build-dependencies]
 telos-toolchain-info = { path = "../telos-toolchain-info" }
 
 [dev-dependencies]
-tempfile = "3"
+telos-test-support = { path = "../telos-test-support" }

@@ -215,7 +215,8 @@ impl ExecutableCompatibilityV1 {
     }
 
     /// Builds schema 13 compatibility: portable variant-construction
-    /// specializations over portable bytecode ABI 7.
+    /// specializations and trait-requirement call environments over portable
+    /// bytecode ABI 7.
     pub fn current_v13(
         compilation_profile: CompilationProfileV1,
         native_anchors: &[PortableNativeAnchorV1],

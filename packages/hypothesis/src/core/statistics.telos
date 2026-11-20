@@ -1,10 +1,19 @@
 /// Counters captured at the end of a property run.
 data Statistics(
-  generatedExamples: Int,
+  attemptedExamples: Int,
+  validExamples: Int,
+  discardedExamples: Int,
   shrinkEvaluations: Int,
   acceptedShrinks: Int,
-  discards: Int,
   verificationReplays: Int,
 )
+
+impl Statistics {
+  /// Compatibility accessor for pre-P0 callers.
+  generatedExamples -> Int = attemptedExamples
+
+  /// Compatibility accessor for pre-P0 callers.
+  discards -> Int = discardedExamples
+}
 
 export Statistics

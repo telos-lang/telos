@@ -5036,7 +5036,12 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
         }
 
         for (row, environment) in pool.call_environments.iter().enumerate() {
-            require_p7_callable(context, pool_index, "call environment", row, &environment.callable)?;
+            // Method-level environments of generic trait requirements name the
+            // abstract requirement, which is a trait-surface identity rather
+            // than a callable record.
+            if !context.trait_requirements.contains(&environment.callable) {
+                require_p7_callable(context, pool_index, "call environment", row, &environment.callable)?;
+            }
             for binding in &environment.bindings {
                 validate_type_parameter_identity(context, pool_index, "call-environment binding", row, &binding.parameter)?;
             }
@@ -5128,6 +5133,7 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
         }
         for (row, invocation) in pool.trait_requirement_invocations.iter().enumerate() {
             validate_trait_requirement(pool_index, "trait requirement invocation", row, context, &invocation.requirement)?;
+            validate_call_environment_index(pool_index, row, pool, invocation.call_environment.map(|id| id.0), "trait requirement invocation")?;
         }
         for (row, parameter) in pool.type_parameter_class_receivers.iter().enumerate() {
             validate_type_parameter_identity(context, pool_index, "type-parameter class receiver", row, parameter)?;

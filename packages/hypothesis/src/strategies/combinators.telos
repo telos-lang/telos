@@ -1,0 +1,140 @@
+import .strategy as StrategyModule
+import ..choices.data as ChoiceData
+import ..choices.provider as Providers
+from ..choices.region import RegionKind
+
+/// Transforms values produced by an inner strategy.
+data MapStrategy<A, B, S>(
+  inner: S,
+  transform: (A) -> B,
+)
+
+impl<A, B, S> StrategyModule.Strategy<B> for MapStrategy<A, B, S>
+    where S |= StrategyModule.Strategy<A>
+{
+  draw<P>(drawData: ChoiceData.DrawData<P>) -> B
+      where P |= Providers.ChoiceProvider
+  {
+    let value = inner.draw(drawData: drawData)
+    transform.call(value)
+  }
+}
+
+/// Generates `Option::None` or `Option::Some` with an optional payload region.
+data OptionalStrategy<T, S>(inner: S)
+
+impl<T, S> StrategyModule.Strategy<Option<T>> for OptionalStrategy<T, S>
+    where S |= StrategyModule.Strategy<T>
+{
+  draw<P>(drawData: ChoiceData.DrawData<P>) -> Option<T>
+      where P |= Providers.ChoiceProvider
+  {
+    let optToken = drawData.enterRegion(RegionKind::Optional)
+    let present = drawData.drawIndex(size: 2, shrinkTowards: 0)
+    if present == 0 {
+      drawData.exitRegion(optToken)
+      return Option<T>::None
+    }
+    let payloadToken = drawData.enterRegion(RegionKind::Payload)
+    let value = inner.draw(drawData: drawData)
+    drawData.exitRegion(payloadToken)
+    drawData.exitRegion(optToken)
+    Option<T>::Some(value)
+  }
+}
+
+/// Two-component product value.
+data Product2<A, B>(first: A, second: B)
+
+/// Generates `Product2<A, B>` with ordered component regions.
+data Product2Strategy<A, B, SA, SB>(first: SA, second: SB)
+
+impl<A, B, SA, SB> StrategyModule.Strategy<Product2<A, B>> for Product2Strategy<A, B, SA, SB>
+    where SA |= StrategyModule.Strategy<A>, SB |= StrategyModule.Strategy<B>
+{
+  draw<P>(drawData: ChoiceData.DrawData<P>) -> Product2<A, B>
+      where P |= Providers.ChoiceProvider
+  {
+    let prodToken = drawData.enterRegion(RegionKind::Product)
+    let c0 = drawData.enterRegion(RegionKind::Component(0))
+    let a = first.draw(drawData: drawData)
+    drawData.exitRegion(c0)
+    let c1 = drawData.enterRegion(RegionKind::Component(1))
+    let b = second.draw(drawData: drawData)
+    drawData.exitRegion(c1)
+    drawData.exitRegion(prodToken)
+    Product2<A, B>(first: a, second: b)
+  }
+}
+
+/// Three-component product value.
+data Product3<A, B, C>(first: A, second: B, third: C)
+
+/// Generates `Product3<A, B, C>` with ordered component regions.
+data Product3Strategy<A, B, C, SA, SB, SC>(first: SA, second: SB, third: SC)
+
+impl<A, B, C, SA, SB, SC> StrategyModule.Strategy<Product3<A, B, C>> for Product3Strategy<A, B, C, SA, SB, SC>
+    where SA |= StrategyModule.Strategy<A>, SB |= StrategyModule.Strategy<B>, SC |= StrategyModule.Strategy<C>
+{
+  draw<P>(drawData: ChoiceData.DrawData<P>) -> Product3<A, B, C>
+      where P |= Providers.ChoiceProvider
+  {
+    let prodToken = drawData.enterRegion(RegionKind::Product)
+    let c0 = drawData.enterRegion(RegionKind::Component(0))
+    let a = first.draw(drawData: drawData)
+    drawData.exitRegion(c0)
+    let c1 = drawData.enterRegion(RegionKind::Component(1))
+    let b = second.draw(drawData: drawData)
+    drawData.exitRegion(c1)
+    let c2 = drawData.enterRegion(RegionKind::Component(2))
+    let c = third.draw(drawData: drawData)
+    drawData.exitRegion(c2)
+    drawData.exitRegion(prodToken)
+    Product3<A, B, C>(first: a, second: b, third: c)
+  }
+}
+
+/// Weighted branch entry for `OneOfStrategy`.
+data WeightedBranch<T, S>(weight: Int, strategy: S)
+
+/// Selects one of `branches` using an index decision and a variant payload region.
+data OneOfStrategy<T, S>(branches: List<WeightedBranch<T, S>>)
+
+impl<T, S> StrategyModule.Strategy<T> for OneOfStrategy<T, S>
+    where S |= StrategyModule.Strategy<T>
+{
+  draw<P>(drawData: ChoiceData.DrawData<P>) -> T
+      where P |= Providers.ChoiceProvider
+  {
+    if branches.size == 0 {
+      throw Error("OneOfStrategy requires at least one branch")
+    }
+    let mut totalWeight = 0
+    let mut i = 0
+    while i < branches.size {
+      if branches[i].weight <= 0 {
+        throw Error("OneOfStrategy branch weight must be positive")
+      }
+      totalWeight += branches[i].weight
+      i += 1
+    }
+    let sumToken = drawData.enterRegion(RegionKind::Sum)
+    let branchIndex = drawData.drawIndex(size: branches.size, shrinkTowards: 0)
+    let varToken = drawData.enterRegion(RegionKind::Variant(branchIndex))
+    let value = branches[branchIndex].strategy.draw(drawData: drawData)
+    drawData.exitRegion(varToken)
+    drawData.exitRegion(sumToken)
+    value
+  }
+}
+
+export (
+  MapStrategy,
+  OptionalStrategy,
+  Product2,
+  Product2Strategy,
+  Product3,
+  Product3Strategy,
+  WeightedBranch,
+  OneOfStrategy,
+)

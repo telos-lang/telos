@@ -1,0 +1,38 @@
+from .failure import AssertionRelation
+from .identity import SourceIdentity
+from .value import TestValue
+
+/// Typed assertion error carrying source identity and rendered operands.
+class AssertionRaised is Error {
+  _site: SourceIdentity
+  _relation: AssertionRelation
+  _actual: TestValue
+  _expected: TestValue
+  _detailMessage: Option<String>
+
+  init Self(
+    site: SourceIdentity,
+    relation: AssertionRelation,
+    actual: TestValue,
+    expected: TestValue,
+    message: Option<String>,
+  ) {
+    super(match message {
+      Option::Some(m) => m
+      Option::None => "assertion failed: " + actual.rendered + " " + relation.label + " " + expected.rendered
+    })
+    _site = site
+    _relation = relation
+    _actual = actual
+    _expected = expected
+    _detailMessage = message
+  }
+
+  site -> SourceIdentity = _site
+  relation -> AssertionRelation = _relation
+  actual -> TestValue = _actual
+  expected -> TestValue = _expected
+  detailMessage -> Option<String> = _detailMessage
+}
+
+export AssertionRaised

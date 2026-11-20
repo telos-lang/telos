@@ -3,6 +3,9 @@ name = "hypothesis"
 namespace = "hypothesis"
 version = "0.1.0"
 
+[dependencies]
+testkit = { path = "../testkit" }
+
 [lib]
 
 [[bin]]
@@ -12,3 +15,7 @@ entry = "hypothesis.main"
 [tests]
 namespace = "hypothesis_tests"
 path = "tests/runtime/src"
+
+[[test]]
+name = "runtime"
+entry = "hypothesis_tests.main"

@@ -1,0 +1,10 @@
+[package]
+name = "module_fn_in_closure"
+namespace = "module_fn_in_closure"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "module_fn_in_closure"
+entry = "module_fn_in_closure.main"

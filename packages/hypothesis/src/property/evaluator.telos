@@ -1,22 +1,44 @@
 import .specification as Specifications
 import ..choices.data as ChoiceData
-from ..core.failure import Failure, FailureOrigin
+from ..core.assume import Discard
+from ..core.failure import Failure, PropertyFailureOrigin
 from ..core.phase import Phase
 from ..core.status import ExampleStatus
 import ..choices.provider as Providers
 from ..strategies.strategy import Strategy
+from testkit import AssertionRaised, SourceIdentity
 
 data DrawOutcome<T> {
   Value(_ value: T)
+  Discarded(_ reason: String)
   Errored(_ reason: String)
 }
 
 data PredicateOutcome {
   Returned(_ passed: Bool)
-  Raised(_ reason: String)
+  Discarded(_ reason: String)
+  Raised(_ errorType: String, _ reason: String)
+  AssertionRaised(_ site: SourceIdentity, _ reason: String)
 }
 
 class Evaluator<T, S> {
+  private classifyDrawError(_ error: Error) -> DrawOutcome<T> {
+    if error is Discard {
+      return DrawOutcome<T>::Discarded(error.message)
+    }
+    DrawOutcome<T>::Errored(error.message)
+  }
+
+  private classifyPredicateError(_ error: Error) -> PredicateOutcome {
+    if error is Discard {
+      return PredicateOutcome::Discarded(error.message)
+    }
+    if error is AssertionRaised {
+      return PredicateOutcome::AssertionRaised(error.site, error.message)
+    }
+    PredicateOutcome::Raised(error.class.name, error.message)
+  }
+
   /// Evaluates a single generated value and records the consumed example.
   evaluate<P>(
     specification: Specifications.PropertySpec<T, S>,
@@ -27,17 +49,20 @@ class Evaluator<T, S> {
       where S |= Strategy<T>, P |= Providers.ChoiceProvider
   {
     let mut drawOutcome: DrawOutcome<T> =
-      DrawOutcome::Errored("strategy evaluation did not complete")
+      DrawOutcome<T>::Errored("strategy evaluation did not complete")
     try {
-      drawOutcome = DrawOutcome::Value(
+      drawOutcome = DrawOutcome<T>::Value(
         specification.strategy.draw(drawData: drawData)
       )
     } catch error {
-      drawOutcome = DrawOutcome::Errored(error.message)
+      drawOutcome = self.classifyDrawError(error)
     }
 
     let value = match drawOutcome {
       DrawOutcome::Value(value) => value
+      DrawOutcome::Discarded(reason) => {
+        return ExampleStatus::Discarded(reason)
+      }
       DrawOutcome::Errored(reason) => {
         return ExampleStatus::Errored(reason)
       }
@@ -57,13 +82,13 @@ class Evaluator<T, S> {
     }
 
     let mut predicateOutcome: PredicateOutcome =
-      PredicateOutcome::Raised("property evaluation did not complete")
+      PredicateOutcome::Raised("Error", "property evaluation did not complete")
     try {
       predicateOutcome = PredicateOutcome::Returned(
         specification.property(value)
       )
     } catch error {
-      predicateOutcome = PredicateOutcome::Raised(error.message)
+      predicateOutcome = self.classifyPredicateError(error)
     }
 
     match predicateOutcome {
@@ -74,7 +99,7 @@ class Evaluator<T, S> {
           let failure = Failure(
             exampleIndex: exampleIndex,
             phase: phase,
-            origin: FailureOrigin(
+            origin: PropertyFailureOrigin.of(
               kind: #propertyReturnedFalse,
               property: specification.identity
             ),
@@ -85,15 +110,34 @@ class Evaluator<T, S> {
         }
       }
 
-      PredicateOutcome::Raised(reason) => {
+      PredicateOutcome::Discarded(reason) => {
+        ExampleStatus::Discarded(reason)
+      }
+
+      PredicateOutcome::AssertionRaised(site, reason) => {
         let failure = Failure(
           exampleIndex: exampleIndex,
           phase: phase,
-          origin: FailureOrigin(
+          origin: PropertyFailureOrigin(
+            kind: #assertionFailed,
+            property: specification.identity,
+            site: Option::Some(site)
+          ),
+          message: reason
+        )
+
+        ExampleStatus::Falsified(value, failure, example)
+      }
+
+      PredicateOutcome::Raised(errorType, reason) => {
+        let failure = Failure(
+          exampleIndex: exampleIndex,
+          phase: phase,
+          origin: PropertyFailureOrigin.of(
             kind: #propertyRaised,
             property: specification.identity
           ),
-          message: "property raised: " + reason
+          message: "property raised (" + errorType + "): " + reason
         )
 
         ExampleStatus::Falsified(value, failure, example)

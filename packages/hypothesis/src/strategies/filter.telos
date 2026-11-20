@@ -1,0 +1,27 @@
+import .strategy as StrategyModule
+import ..choices.data as ChoiceData
+import ..choices.provider as Providers
+from ..core.assume import FilterDiscard
+
+/// Filters values from `inner` by signaling `FilterDiscard` once on rejection
+/// (no hidden retry loop).
+data FilterStrategy<T, S>(
+  inner: S,
+  predicate: (T) -> Bool,
+)
+
+impl<T, S> StrategyModule.Strategy<T> for FilterStrategy<T, S>
+    where S |= StrategyModule.Strategy<T>
+{
+  draw<P>(drawData: ChoiceData.DrawData<P>) -> T
+      where P |= Providers.ChoiceProvider
+  {
+    let candidate = inner.draw(drawData: drawData)
+    if not predicate.call(candidate) {
+      throw FilterDiscard("filter rejected candidate")
+    }
+    candidate
+  }
+}
+
+export FilterStrategy

@@ -1,0 +1,198 @@
+from hypothesis.choices.buffer import ChoiceBuffer
+from hypothesis.choices.choice import Choice
+from hypothesis.choices.data import DrawData
+from hypothesis.choices.edge import EdgeChoiceProvider, EdgeProviderFactory
+from hypothesis.choices.example import Example
+from hypothesis.choices.provider import ReplayChoiceProvider
+from hypothesis.choices.region import RegionKind
+from hypothesis.core.assume import FilterDiscard
+from hypothesis.strategies.collections import ListStrategy
+from hypothesis.strategies.combinators import (
+  MapStrategy,
+  OneOfStrategy,
+  OptionalStrategy,
+  Product2Strategy,
+  WeightedBranch,
+)
+from hypothesis.strategies.filter import FilterStrategy
+from hypothesis.strategies.flatmap import FlatMapStrategy
+from hypothesis.strategies.primitives import IndexStrategy, IntStrategy, TextStrategy
+from hypothesis.strategies.recursive import RecursiveStrategy
+from testkit import Suite
+import hypothesis_tests.support.test as Testing
+
+fn isFilterDiscard(_ error: Error) -> Bool {
+  error is FilterDiscard
+}
+
+let suite = Suite("strategies.combinators")
+
+// C-G1: IndexStrategy & TextStrategy
+suite.case("C-G1: IndexStrategy and TextStrategy draw and replay") {
+  let idxStrat = IndexStrategy(size: 3, shrinkTowards: 0)
+  let dd = DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: [Choice::Index(2, 3, 0)])),
+    buffer: ChoiceBuffer(),
+  )
+  Testing.Test.expect(idxStrat.draw(drawData: dd) == 2, "C-G1: index == 2")
+
+  let textStrat = TextStrategy(alphabet: ["a", "b"], minLength: 2, maxLength: 2)
+  let textDd = DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: [
+      Choice::Integer(2, 2, 2, 2),
+      Choice::Index(0, 2, 0),
+      Choice::Index(1, 2, 0),
+    ])),
+    buffer: ChoiceBuffer(),
+  )
+  let s = textStrat.draw(drawData: textDd)
+  Testing.Test.expect(not (s != "ab"), "C-G1: expected 'ab'")
+}
+
+// C-G2: MapStrategy calls transform once and replays identically
+suite.case("C-G2: MapStrategy calls transform once") {
+  let mut calls = 0
+  let strat = MapStrategy<Int, Int, IntStrategy>(
+    inner: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    transform: |x: Int| {
+      calls += 1
+      x * 2
+    },
+  )
+  let dd = DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: [Choice::Integer(4, 0, 10, 0)])),
+    buffer: ChoiceBuffer(),
+  )
+  let v = strat.draw(drawData: dd)
+  Testing.Test.expect(v == 8 and calls == 1, "C-G2: expected 8 and calls == 1")
+}
+
+// C-G3/G4: FlatMapStrategy compatible & incompatible replay
+suite.case("C-G3/G4: FlatMapStrategy compatible and incompatible replay") {
+  let fm = FlatMapStrategy<Int, Int, IntStrategy, IndexStrategy>(
+    outer: IntStrategy(min: 1, max: 3, shrinkTowards: 1),
+    bind: |n: Int| { IndexStrategy(size: n, shrinkTowards: 0) },
+  )
+  let okDd = DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: [
+      Choice::Integer(2, 1, 3, 1),
+      Choice::Index(1, 2, 0),
+    ])),
+    buffer: ChoiceBuffer(),
+  )
+  Testing.Test.expect(fm.draw(drawData: okDd) == 1, "C-G3: expected inner index 1")
+
+  let badDd = DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: [
+      Choice::Integer(1, 1, 3, 1),
+      Choice::Index(1, 2, 0),
+    ])),
+    buffer: ChoiceBuffer(),
+  )
+  let mut rejected = false
+  try {
+    let _ = fm.draw(drawData: badDd)
+  } catch error {
+    rejected = true
+  }
+  Testing.Test.expect(rejected, "C-G4: incompatible inner index must be rejected, not clamped")
+}
+
+// C-G5: FilterStrategy signals FilterDiscard once
+suite.case("C-G5: FilterStrategy signals FilterDiscard on rejection") {
+  let filt = FilterStrategy<Int, IntStrategy>(
+    inner: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    predicate: |x: Int| { x > 5 },
+  )
+  let dd = DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: [Choice::Integer(2, 0, 10, 0)])),
+    buffer: ChoiceBuffer(),
+  )
+  let mut gotFilterDiscard = false
+  try {
+    let _ = filt.draw(drawData: dd)
+  } catch error {
+    if isFilterDiscard(error) { gotFilterDiscard = true }
+  }
+  Testing.Test.expect(gotFilterDiscard, "C-G5: expected FilterDiscard")
+}
+
+// C-G6..G11: Region hooks for Optional, Product2, OneOf, List, nested List
+suite.case("C-G6..G11: Region hooks record structural boundaries") {
+  let opt = OptionalStrategy<Int, IntStrategy>(inner: IntStrategy(min: 0, max: 10, shrinkTowards: 0))
+  let noneDd = DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: [Choice::Index(0, 2, 0)])),
+    buffer: ChoiceBuffer(),
+  )
+  let _ = opt.draw(drawData: noneDd)
+  Testing.Test.expect(noneDd.regions.size == 1, "C-G7: None has only Optional region")
+
+  let listStrat = ListStrategy<Int, IntStrategy>(
+    element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    minSize: 0,
+    maxSize: 5,
+  )
+  let listDd = DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: [
+      Choice::Integer(2, 0, 5, 0),
+      Choice::Integer(3, 0, 10, 0),
+      Choice::Integer(7, 0, 10, 0),
+    ])),
+    buffer: ChoiceBuffer(),
+  )
+  let items = listStrat.draw(drawData: listDd)
+  Testing.Test.expect(items.size == 2 and listDd.regions.size == 3, "C-G9: Collection + 2 Element regions")
+
+  let prod = Product2Strategy<Int, Int, IntStrategy, IntStrategy>(
+    first: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    second: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+  )
+  let prodDd = DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: [
+      Choice::Integer(1, 0, 10, 0),
+      Choice::Integer(2, 0, 10, 0),
+    ])),
+    buffer: ChoiceBuffer(),
+  )
+  let p = prod.draw(drawData: prodDd)
+  Testing.Test.expect(p.first == 1 and p.second == 2 and prodDd.regions.size == 3, "C-G8: Product + 2 Component regions")
+
+  let oneOf = OneOfStrategy<Int, IntStrategy>(branches: [
+    WeightedBranch<Int, IntStrategy>(weight: 1, strategy: IntStrategy(min: 0, max: 5, shrinkTowards: 0)),
+    WeightedBranch<Int, IntStrategy>(weight: 2, strategy: IntStrategy(min: 10, max: 20, shrinkTowards: 10)),
+  ])
+  let sumDd = DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: [
+      Choice::Index(1, 2, 0),
+      Choice::Integer(15, 10, 20, 10),
+    ])),
+    buffer: ChoiceBuffer(),
+  )
+  Testing.Test.expect(oneOf.draw(drawData: sumDd) == 15 and sumDd.regions.size == 2, "C-G6/G11: Sum + Variant region")
+}
+
+// C-G12/G13: RecursiveStrategy respects shared SizeBudget
+suite.case("C-G12/G13: RecursiveStrategy respects shared SizeBudget") {
+  let rec = RecursiveStrategy<Int, IntStrategy, IntStrategy>(
+    base: IntStrategy(min: 0, max: 5, shrinkTowards: 0),
+    step: |b: IntStrategy| { IntStrategy(min: 10, max: 20, shrinkTowards: 10) },
+    maxDepth: 2,
+  )
+  let dd = DrawData<EdgeChoiceProvider>(
+    provider: EdgeProviderFactory.standard()[0],
+    buffer: ChoiceBuffer(),
+  )
+  dd.setSizeBudget(0)
+  // With budget 0, even if index == 1, falls back to base
+  let ddForceStep = DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: [
+      Choice::Index(1, 2, 0),
+      Choice::Integer(3, 0, 5, 0),
+    ])),
+    buffer: ChoiceBuffer(),
+  )
+  ddForceStep.setSizeBudget(0)
+  Testing.Test.expect(rec.draw(drawData: ddForceStep) == 3, "C-G12: exhausted SizeBudget must select base")
+}
+
+export suite

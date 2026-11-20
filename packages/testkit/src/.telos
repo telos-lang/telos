@@ -1,9 +1,25 @@
-@!documentation("Explicit test registration for archon test binaries.")
+@!documentation("Explicit test registration and structured outcomes for archon test binaries.")
 
 expose .suite
 expose .harness
+expose .identity
+expose .phase
+expose .origin
+expose .value
+expose .failure
+expose .assertion
+expose .outcome
+expose .legacy
 
 from .suite import Suite
 from .harness import Harness
+from .identity import TestLane, TestId, SourceIdentity
+from .phase import TestPhase, CrashKind, ErrorType
+from .origin import FailureOrigin
+from .value import TestValue
+from .failure import AssertionRelation, AssertionFailure, PropertyFailureDetail, FailureDetail, TestFailure
+from .assertion import AssertionRaised
+from .outcome import PassedTest, SkippedTest, TimedOutTest, CrashedTest, CancelledTest, TestOutcome
+from .legacy import LegacyRenderer
 
-export Suite, Harness
+export Suite, Harness, TestLane, TestId, SourceIdentity, TestPhase, CrashKind, ErrorType, FailureOrigin, TestValue, AssertionRelation, AssertionFailure, PropertyFailureDetail, FailureDetail, TestFailure, AssertionRaised, PassedTest, SkippedTest, TimedOutTest, CrashedTest, CancelledTest, TestOutcome, LegacyRenderer

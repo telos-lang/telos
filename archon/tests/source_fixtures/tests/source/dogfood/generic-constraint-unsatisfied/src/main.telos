@@ -1,0 +1,13 @@
+trait Marker {
+  mark() -> Int
+}
+
+class Plain {
+  init Self() {}
+}
+
+fn useMarker<T>(_ x: T) -> Int where T |= Marker {
+  x.mark()
+}
+
+let _ = /*@call*/useMarker(Plain())

@@ -1,0 +1,23 @@
+/// Structural kind for a draw-time region recorded on `DrawData`.
+data RegionKind {
+  Product,
+  Component(_ index: Int),
+  Sum,
+  Variant(_ index: Int),
+  Collection,
+  Element(_ index: Int),
+  Optional,
+  Payload,
+}
+
+/// Recorded choice-tape span `[startChoice, endChoice)` for a structural region.
+data Region(
+  kind: RegionKind,
+  startChoice: Int,
+  endChoice: Int,
+)
+
+/// Opaque handle returned by `DrawData.enterRegion` and passed to `exitRegion`.
+data RegionToken(index: Int)
+
+export (RegionKind, Region, RegionToken)

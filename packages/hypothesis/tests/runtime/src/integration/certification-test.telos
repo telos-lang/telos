@@ -1,0 +1,167 @@
+from hypothesis.choices.buffer import ChoiceBuffer
+from hypothesis.choices.choice import Choice
+from hypothesis.choices.data import DrawData
+from hypothesis.choices.example import Example
+from hypothesis.choices.provider import ChoiceProviderFactory, ReplayChoiceProvider
+from hypothesis.core.assume import Assume
+from hypothesis.core.health import HealthFailure
+from hypothesis.core.result import PropertyResult
+from hypothesis.core.settings import Settings
+from hypothesis.integration.outcome import OutcomeAdapter
+from hypothesis.property.search import SearchEngine
+from hypothesis.property.specification import PropertySpec
+from hypothesis.strategies.filter import FilterStrategy
+from hypothesis.strategies.flatmap import FlatMapStrategy
+from hypothesis.strategies.primitives import IndexStrategy, IntStrategy
+from testkit import (
+  AssertionRaised,
+  AssertionRelation,
+  FailureDetail,
+  FailureOrigin,
+  PropertyFailureDetail,
+  SourceIdentity,
+  Suite,
+  TestId,
+  TestLane,
+  TestOutcome,
+  TestValue,
+)
+import hypothesis_tests.support.test as Testing
+
+let suite = Suite("integration.certification")
+
+// P0-X1: assume(false)-heavy -> Discarded -> maxDiscards exceeded -> GaveUp(TooManyDiscards) -> TestOutcome.Failed(PropertyGaveUp)
+suite.case("P0-X1: assume(false)-heavy property maps to TestOutcome::Failed(PropertyGaveUp)") {
+  let spec = PropertySpec<Int, IntStrategy>(
+    strategy: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    property: |_: Int| {
+      Assume.that(false)
+      true
+    },
+    identity: #p0x1Prop,
+  )
+  let factory = ChoiceProviderFactory<ReplayChoiceProvider>(create: |_: Int| {
+    ReplayChoiceProvider(example: Example(choices: [Choice::Integer(1, 0, 10, 0)]))
+  })
+  let settings = Settings.with(maxExamples: 5, maxDiscards: 3, maxShrinkEvaluations: 10, maxAcceptedShrinks: 5)
+  let result = SearchEngine<Int, IntStrategy>(specification: spec).run(settings: settings, factory: factory)
+  let testId = TestId(lane: TestLane::Runtime, namespace: "hypothesis", path: ["cert", "x1"])
+  let outcome = OutcomeAdapter.toTestOutcome(result, testId: testId, counterexample: "")
+
+  match outcome {
+    TestOutcome::Failed(f) => match f.detail {
+      FailureDetail::Property(p) => match p {
+        PropertyFailureDetail::PropertyGaveUp(hk, _, att, val, disc, _, _, _) => {
+          Testing.Test.expect(hk == #tooManyDiscards, "P0-X1: expected #tooManyDiscards")
+          Testing.Test.expect(att == 4 and val == 0 and disc == 4, "P0-X1: exact counters")
+        }
+        _ => Testing.Test.expect(false, "P0-X1: expected PropertyGaveUp")
+      }
+      _ => Testing.Test.expect(false, "P0-X1: expected Property")
+    }
+    _ => Testing.Test.expect(false, "P0-X1: GaveUp must map to Failed, never Passed")
+  }
+}
+
+// P0-X2: property with two assertion sites A and B -> FailureOrigin::Assertion(A) != FailureOrigin::Assertion(B)
+suite.case("P0-X2: distinct AssertionRaised sites produce distinct TestOutcome origins") {
+  let siteA = SourceIdentity(package: "hypothesis", path: "tests/cert.telos", site: "assert:A")
+  let siteB = SourceIdentity(package: "hypothesis", path: "tests/cert.telos", site: "assert:B")
+
+  let makeSpec = |site: SourceIdentity| {
+    PropertySpec<Int, IntStrategy>(
+      strategy: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+      property: |x: Int| {
+        throw AssertionRaised(
+          site: site,
+          relation: AssertionRelation::Equal,
+          actual: TestValue(rendered: x.toString, typeName: "Int"),
+          expected: TestValue(rendered: "99", typeName: "Int"),
+          message: Option::Some("mismatch"),
+        )
+      },
+      identity: #p0x2Prop,
+    )
+  }
+
+  let factory = ChoiceProviderFactory<ReplayChoiceProvider>(create: |_: Int| {
+    ReplayChoiceProvider(example: Example(choices: [Choice::Integer(1, 0, 10, 0)]))
+  })
+  let settings = Settings.with(maxExamples: 1, maxDiscards: 5, maxShrinkEvaluations: 0, maxAcceptedShrinks: 0)
+  let resA = SearchEngine<Int, IntStrategy>(specification: makeSpec(siteA)).run(settings: settings, factory: factory)
+  let resB = SearchEngine<Int, IntStrategy>(specification: makeSpec(siteB)).run(settings: settings, factory: factory)
+
+  let testId = TestId(lane: TestLane::Runtime, namespace: "hypothesis", path: ["cert", "x2"])
+  let outA = OutcomeAdapter.toTestOutcome(resA, testId: testId, counterexample: "1")
+  let outB = OutcomeAdapter.toTestOutcome(resB, testId: testId, counterexample: "1")
+
+  match outA {
+    TestOutcome::Failed(fA) => match outB {
+      TestOutcome::Failed(fB) => {
+        Testing.Test.expect(not fA.origin.sameOrigin(fB.origin), "P0-X2: Assertion(A) != Assertion(B)")
+      }
+      _ => Testing.Test.expect(false, "P0-X2: expected Failed B")
+    }
+    _ => Testing.Test.expect(false, "P0-X2: expected Failed A")
+  }
+}
+
+// P0-X3: sparse filter -> rejections visible as discards -> GaveUp(SparseFilter) with no hidden retry loop
+suite.case("P0-X3: sparse filter terminates with SparseFilter and no hidden retry loop") {
+  let mut predicateCalls = 0
+  let strat = FilterStrategy<Int, IntStrategy>(
+    inner: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    predicate: |_: Int| {
+      predicateCalls += 1
+      false
+    },
+  )
+  let spec = PropertySpec<Int, FilterStrategy<Int, IntStrategy>>(
+    strategy: strat,
+    property: |_: Int| { true },
+    identity: #p0x3Prop,
+  )
+  let factory = ChoiceProviderFactory<ReplayChoiceProvider>(create: |_: Int| {
+    ReplayChoiceProvider(example: Example(choices: [Choice::Integer(1, 0, 10, 0)]))
+  })
+  let settings = Settings.with(maxExamples: 5, maxDiscards: 3, maxShrinkEvaluations: 0, maxAcceptedShrinks: 0)
+  let res = SearchEngine<Int, FilterStrategy<Int, IntStrategy>>(specification: spec).run(settings: settings, factory: factory)
+
+  Testing.Test.expect(predicateCalls == 4, "P0-X3: exactly 4 calls (no hidden retry loop)")
+  match res {
+    PropertyResult::GaveUp(_, health, stats) => {
+      Testing.Test.expect(stats.attemptedExamples == 4 and stats.discardedExamples == 4, "P0-X3: stats")
+      match health {
+        HealthFailure::SparseFilter(d, att, _) => {
+          Testing.Test.expect(d == 4 and att == 4, "P0-X3: SparseFilter(4, 4)")
+        }
+        _ => Testing.Test.expect(false, "P0-X3: expected SparseFilter")
+      }
+    }
+    _ => Testing.Test.expect(false, "P0-X3: expected GaveUp")
+  }
+}
+
+// P0-X4: flatMap replay with changed outer decision -> explicit incompatibility
+suite.case("P0-X4: flatMap replay with changed outer decision rejects incompatible inner choice") {
+  let fm = FlatMapStrategy<Int, Int, IntStrategy, IndexStrategy>(
+    outer: IntStrategy(min: 1, max: 3, shrinkTowards: 1),
+    bind: |n: Int| { IndexStrategy(size: n, shrinkTowards: 0) },
+  )
+  let dd = DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: [
+      Choice::Integer(1, 1, 3, 1),
+      Choice::Index(1, 2, 0),
+    ])),
+    buffer: ChoiceBuffer(),
+  )
+  let mut rejected = false
+  try {
+    let _ = fm.draw(drawData: dd)
+  } catch error {
+    rejected = true
+  }
+  Testing.Test.expect(rejected, "P0-X4: incompatible flatMap replay must fail explicitly")
+}
+
+export suite

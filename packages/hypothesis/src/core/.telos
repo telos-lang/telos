@@ -4,3 +4,5 @@ expose .failure
 expose .status
 expose .statistics
 expose .result
+expose .assume
+expose .health

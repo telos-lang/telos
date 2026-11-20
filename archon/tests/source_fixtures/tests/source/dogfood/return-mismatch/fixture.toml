@@ -1,0 +1,5 @@
+mode = "fail"
+
+[[expect]]
+code = "type.return.mismatch"
+at   = "ret"

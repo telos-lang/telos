@@ -1,0 +1,7 @@
+class Check {
+  Self.require(_ condition: Bool, _ message: String) -> Unit {
+    if not condition { throw Error(message) }
+  }
+}
+
+export Check

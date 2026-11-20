@@ -8,6 +8,22 @@ Testing.Test.expect(
   "Settings.defaults.maxExamples must be 100"
 )
 Testing.Test.expect(
+  settings.maxDiscards == 1000,
+  "Settings.defaults.maxDiscards must be 1000"
+)
+Testing.Test.expect(
+  settings.maxAttempts == 1100,
+  "Settings.defaults.maxAttempts must be 1100"
+)
+Testing.Test.expect(
+  settings.maxShrinkEvaluations == 5000,
+  "Settings.defaults.maxShrinkEvaluations must be 5000"
+)
+Testing.Test.expect(
+  settings.maxAcceptedShrinks == 500,
+  "Settings.defaults.maxAcceptedShrinks must be 500"
+)
+Testing.Test.expect(
   settings.maxShrinkSteps == 500,
   "Settings.defaults.maxShrinkSteps must be 500"
 )

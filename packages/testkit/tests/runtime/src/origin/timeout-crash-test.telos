@@ -1,0 +1,31 @@
+from testkit import CrashKind, FailureOrigin, Suite, TestId, TestLane, TestPhase
+from testkit_tests.support.check import Check
+
+let suite = Suite("origin.timeout_crash")
+
+suite.case("timeout and crash are distinct for the same test") {
+  let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case"])
+  let timeout = FailureOrigin::TimedOut(test, TestPhase::Body)
+  let crash = FailureOrigin::Crashed(test, CrashKind::Panic)
+  Check.require(not timeout.sameOrigin(crash), "timeout must not equal crash")
+}
+
+suite.case("timeout phases are distinct") {
+  let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case"])
+  let bodyTimeout = FailureOrigin::TimedOut(test, TestPhase::Body)
+  let shrinkTimeout = FailureOrigin::TimedOut(test, TestPhase::Shrink)
+  let bodyTimeout2 = FailureOrigin::TimedOut(test, TestPhase::Body)
+  Check.require(bodyTimeout.sameOrigin(bodyTimeout2), "same phase timeout must be equal")
+  Check.require(not bodyTimeout.sameOrigin(shrinkTimeout), "different phases must differ")
+}
+
+suite.case("crash kinds and signals are distinct") {
+  let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case"])
+  let sig9 = FailureOrigin::Crashed(test, CrashKind::Signal(9))
+  let sig11 = FailureOrigin::Crashed(test, CrashKind::Signal(11))
+  let sig9Dup = FailureOrigin::Crashed(test, CrashKind::Signal(9))
+  Check.require(sig9.sameOrigin(sig9Dup), "same signal must be equal")
+  Check.require(not sig9.sameOrigin(sig11), "different signals must differ")
+}
+
+export suite

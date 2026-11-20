@@ -1,0 +1,14 @@
+fn twice(_ a: Int) -> Int {
+  a + a
+}
+
+class Runner {
+  _bodies: List<() -> Int> = List<() -> Int>()
+  init Self() {}
+  add(_ body: () -> Int) -> Unit { _bodies.append(body) }
+  run() -> Int { _bodies[0]() }
+}
+
+let stored = Runner()
+stored.add { twice(21) }
+export Runner, stored

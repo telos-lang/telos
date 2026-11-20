@@ -16,7 +16,12 @@ let specification = PropertySpec<Int, IntStrategy>(
   property: |value| { value < 10 },
   identity: #integerBelow10
 )
-let settings = Settings(maxExamples: 1, maxShrinkSteps: 100)
+let settings = Settings.with(
+  maxExamples: 1,
+  maxDiscards: 100,
+  maxShrinkEvaluations: 500,
+  maxAcceptedShrinks: 100,
+)
 let factory = Providers.ScriptedChoiceProviderFactory(script: script)
 let result = Property.check(
   specification: specification,
@@ -50,7 +55,7 @@ match result {
     { throw Error("threshold property unexpectedly passed") }
   PropertyResult::Flaky(_, _, _) =>
     { throw Error("deterministic threshold property became flaky") }
-  PropertyResult::GaveUp(_, _) =>
+  PropertyResult::GaveUp(_, _, _) =>
     { throw Error("search gave up before finding the scripted failure") }
   PropertyResult::Errored(reason, _) =>
     { throw Error("search errored: " + reason) }

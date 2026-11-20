@@ -1,0 +1,64 @@
+from .identity import SourceIdentity, TestId
+from .phase import CrashKind, ErrorType, TestPhase
+
+/// Semantic failure origin for deduplication and shrink stability.
+data FailureOrigin {
+  Assertion(_ test: TestId, _ assertion: SourceIdentity),
+  Raised(_ test: TestId, _ errorType: ErrorType, _ site: Option<SourceIdentity>),
+  TimedOut(_ test: TestId, _ phase: TestPhase),
+  Crashed(_ test: TestId, _ kind: CrashKind),
+  Explicit(_ test: TestId, _ key: Symbol),
+}
+
+fn sameOptionalSite(_ left: Option<SourceIdentity>, _ right: Option<SourceIdentity>) -> Bool {
+  match left {
+    Option::Some(leftSite) => match right {
+      Option::Some(rightSite) => leftSite.sameIdentity(rightSite)
+      Option::None => false
+    }
+    Option::None => match right {
+      Option::None => true
+      Option::Some(_) => false
+    }
+  }
+}
+
+impl FailureOrigin {
+  /// Structural equality over semantic identity fields only.
+  sameOrigin(_ other: FailureOrigin) -> Bool {
+    match self {
+      FailureOrigin::Assertion(leftTest, leftSite) => match other {
+        FailureOrigin::Assertion(rightTest, rightSite) => {
+          leftTest.sameId(rightTest) and leftSite.sameIdentity(rightSite)
+        }
+        _ => false
+      }
+      FailureOrigin::Raised(leftTest, leftType, leftSite) => match other {
+        FailureOrigin::Raised(rightTest, rightType, rightSite) => {
+          leftTest.sameId(rightTest) and leftType.sameType(rightType) and sameOptionalSite(leftSite, rightSite)
+        }
+        _ => false
+      }
+      FailureOrigin::TimedOut(leftTest, leftPhase) => match other {
+        FailureOrigin::TimedOut(rightTest, rightPhase) => {
+          leftTest.sameId(rightTest) and leftPhase.samePhase(rightPhase)
+        }
+        _ => false
+      }
+      FailureOrigin::Crashed(leftTest, leftKind) => match other {
+        FailureOrigin::Crashed(rightTest, rightKind) => {
+          leftTest.sameId(rightTest) and leftKind.sameKind(rightKind)
+        }
+        _ => false
+      }
+      FailureOrigin::Explicit(leftTest, leftKey) => match other {
+        FailureOrigin::Explicit(rightTest, rightKey) => {
+          leftTest.sameId(rightTest) and leftKey == rightKey
+        }
+        _ => false
+      }
+    }
+  }
+}
+
+export FailureOrigin

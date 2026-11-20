@@ -1,15 +1,34 @@
 import .phase as Phases
+from testkit import SourceIdentity
+
+fn sameOptionalSite(_ left: Option<SourceIdentity>, _ right: Option<SourceIdentity>) -> Bool {
+  match left {
+    Option::Some(l) => match right {
+      Option::Some(r) => l.sameIdentity(r)
+      Option::None => false
+    }
+    Option::None => match right {
+      Option::None => true
+      Option::Some(_) => false
+    }
+  }
+}
 
 /// Identifies a property failure independently of its message or example.
-data FailureOrigin(
+data PropertyFailureOrigin(
   kind: Symbol,
-  property: Symbol
+  property: Symbol,
+  site: Option<SourceIdentity>,
 )
 
-impl FailureOrigin {
-  /// Compares both the failure category and stable property identity.
-  sameOrigin(other: FailureOrigin) -> Bool {
-    kind == other.kind and property == other.property
+impl PropertyFailureOrigin {
+  Self.of(kind: Symbol, property: Symbol) -> PropertyFailureOrigin {
+    PropertyFailureOrigin(kind: kind, property: property, site: Option::None)
+  }
+
+  /// Compares the failure category, property identity, and optional assertion site.
+  sameOrigin(other: PropertyFailureOrigin) -> Bool {
+    kind == other.kind and property == other.property and sameOptionalSite(site, other.site)
   }
 }
 
@@ -17,7 +36,7 @@ impl FailureOrigin {
 data Failure(
   exampleIndex: Int,
   phase: Phases.Phase,
-  origin: FailureOrigin,
+  origin: PropertyFailureOrigin,
   message: String,
 )
 
@@ -28,4 +47,4 @@ impl Failure {
   }
 }
 
-export (FailureOrigin, Failure)
+export (PropertyFailureOrigin, Failure)

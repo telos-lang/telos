@@ -6,6 +6,9 @@ data Phase {
   /// A previously saved example was replayed.
   Reuse,
 
+  /// A boundary/edge example was evaluated.
+  Edge,
+
   /// A fresh example was generated.
   Generate,
 

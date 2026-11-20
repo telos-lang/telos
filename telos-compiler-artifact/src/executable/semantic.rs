@@ -298,10 +298,39 @@ record!(PortableTraitRequirementSlotV1 {
     requirement: PortableTraitRequirementV1,
     slot: u16,
 });
-record!(PortableTraitRequirementInvocationV1 {
+record!(PortableTraitRequirementInvocationPreTraitCallEnvV1 {
     requirement: PortableTraitRequirementV1,
     requirement_slot: u16,
 });
+record!(PortableTraitRequirementInvocationV1 {
+    requirement: PortableTraitRequirementV1,
+    requirement_slot: u16,
+    call_environment: Option<PortableCallEnvironmentId>,
+});
+
+impl From<PortableTraitRequirementInvocationPreTraitCallEnvV1> for PortableTraitRequirementInvocationV1 {
+    fn from(invocation: PortableTraitRequirementInvocationPreTraitCallEnvV1) -> Self {
+        Self {
+            requirement: invocation.requirement,
+            requirement_slot: invocation.requirement_slot,
+            call_environment: None,
+        }
+    }
+}
+
+impl TryFrom<&PortableTraitRequirementInvocationV1> for PortableTraitRequirementInvocationPreTraitCallEnvV1 {
+    type Error = ArtifactError;
+
+    fn try_from(invocation: &PortableTraitRequirementInvocationV1) -> Result<Self, Self::Error> {
+        if invocation.call_environment.is_some() {
+            return Err(invalid("generic trait-requirement call environments require executable schema 13"));
+        }
+        Ok(Self {
+            requirement: invocation.requirement.clone(),
+            requirement_slot: invocation.requirement_slot,
+        })
+    }
+}
 
 record!(PortableExistentialRequirementInvocationV1 {
     trait_ref: StableDeclarationRef,
@@ -752,7 +781,7 @@ record!(PortableSemanticPoolPreVariantConstructionsV1 {
     family_operations: Vec<PortableFamilyOperationV1>,
     family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
     trait_invocations: Vec<PortableTraitInvocationV1>,
-    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationPreTraitCallEnvV1>,
     existential_requirement_invocations: Vec<PortableExistentialRequirementInvocationV1>,
     existential_packs: Vec<PortableExistentialPackSpecV1>,
     type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
@@ -781,7 +810,7 @@ impl From<PortableSemanticPoolPreVariantConstructionsV1> for PortableSemanticPoo
             family_operations: pool.family_operations,
             family_candidate_sets: pool.family_candidate_sets,
             trait_invocations: pool.trait_invocations,
-            trait_requirement_invocations: pool.trait_requirement_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations.into_iter().map(Into::into).collect(),
             existential_requirement_invocations: pool.existential_requirement_invocations,
             existential_packs: pool.existential_packs,
             type_parameter_class_receivers: pool.type_parameter_class_receivers,
@@ -802,6 +831,11 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreVariantConstruc
         if !pool.variant_constructions.is_empty() {
             return Err(invalid("variant-construction semantic-pool entries require executable schema 13"));
         }
+        let trait_requirement_invocations = pool
+            .trait_requirement_invocations
+            .iter()
+            .map(PortableTraitRequirementInvocationPreTraitCallEnvV1::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             type_recipes: pool.type_recipes.clone(),
             kind_recipes: pool.kind_recipes.clone(),
@@ -818,7 +852,7 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreVariantConstruc
             family_operations: pool.family_operations.clone(),
             family_candidate_sets: pool.family_candidate_sets.clone(),
             trait_invocations: pool.trait_invocations.clone(),
-            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            trait_requirement_invocations,
             existential_requirement_invocations: pool.existential_requirement_invocations.clone(),
             existential_packs: pool.existential_packs.clone(),
             type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
@@ -848,7 +882,7 @@ record!(PortableSemanticPoolPreSurfaceTestsV1 {
     family_operations: Vec<PortableFamilyOperationV1>,
     family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
     trait_invocations: Vec<PortableTraitInvocationV1>,
-    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationPreTraitCallEnvV1>,
     existential_requirement_invocations: Vec<PortableExistentialRequirementInvocationV1>,
     existential_packs: Vec<PortableExistentialPackSpecV1>,
     type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
@@ -876,7 +910,7 @@ impl From<PortableSemanticPoolPreSurfaceTestsV1> for PortableSemanticPoolV1 {
             family_operations: pool.family_operations,
             family_candidate_sets: pool.family_candidate_sets,
             trait_invocations: pool.trait_invocations,
-            trait_requirement_invocations: pool.trait_requirement_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations.into_iter().map(Into::into).collect(),
             existential_requirement_invocations: pool.existential_requirement_invocations,
             existential_packs: pool.existential_packs,
             type_parameter_class_receivers: pool.type_parameter_class_receivers,
@@ -897,6 +931,11 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreSurfaceTestsV1 
         if !pool.type_test_surfaces.is_empty() {
             return Err(invalid("structural-surface type-test entries require executable schema 12"));
         }
+        let trait_requirement_invocations = pool
+            .trait_requirement_invocations
+            .iter()
+            .map(PortableTraitRequirementInvocationPreTraitCallEnvV1::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
         if !pool.variant_constructions.is_empty() {
             return Err(invalid("variant-construction semantic-pool entries require executable schema 13"));
         }
@@ -916,7 +955,7 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreSurfaceTestsV1 
             family_operations: pool.family_operations.clone(),
             family_candidate_sets: pool.family_candidate_sets.clone(),
             trait_invocations: pool.trait_invocations.clone(),
-            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            trait_requirement_invocations,
             existential_requirement_invocations: pool.existential_requirement_invocations.clone(),
             existential_packs: pool.existential_packs.clone(),
             type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
@@ -945,7 +984,7 @@ record!(PortableSemanticPoolPreProxyCreationV1 {
     family_operations: Vec<PortableFamilyOperationV1>,
     family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
     trait_invocations: Vec<PortableTraitInvocationV1>,
-    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationPreTraitCallEnvV1>,
     existential_requirement_invocations: Vec<PortableExistentialRequirementInvocationV1>,
     existential_packs: Vec<PortableExistentialPackSpecV1>,
     type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
@@ -972,7 +1011,7 @@ impl From<PortableSemanticPoolPreProxyCreationV1> for PortableSemanticPoolV1 {
             family_operations: pool.family_operations,
             family_candidate_sets: pool.family_candidate_sets,
             trait_invocations: pool.trait_invocations,
-            trait_requirement_invocations: pool.trait_requirement_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations.into_iter().map(Into::into).collect(),
             existential_requirement_invocations: pool.existential_requirement_invocations,
             existential_packs: pool.existential_packs,
             type_parameter_class_receivers: pool.type_parameter_class_receivers,
@@ -996,6 +1035,11 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreProxyCreationV1
         if !pool.type_test_surfaces.is_empty() {
             return Err(invalid("structural-surface type-test entries require executable schema 12"));
         }
+        let trait_requirement_invocations = pool
+            .trait_requirement_invocations
+            .iter()
+            .map(PortableTraitRequirementInvocationPreTraitCallEnvV1::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
         if !pool.variant_constructions.is_empty() {
             return Err(invalid("variant-construction semantic-pool entries require executable schema 13"));
         }
@@ -1015,7 +1059,7 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreProxyCreationV1
             family_operations: pool.family_operations.clone(),
             family_candidate_sets: pool.family_candidate_sets.clone(),
             trait_invocations: pool.trait_invocations.clone(),
-            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            trait_requirement_invocations,
             existential_requirement_invocations: pool.existential_requirement_invocations.clone(),
             existential_packs: pool.existential_packs.clone(),
             type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
@@ -1043,7 +1087,7 @@ record!(PortableSemanticPoolPreExactValueTypesV1 {
     family_operations: Vec<PortableFamilyOperationV1>,
     family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
     trait_invocations: Vec<PortableTraitInvocationV1>,
-    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationPreTraitCallEnvV1>,
     existential_requirement_invocations: Vec<PortableExistentialRequirementInvocationV1>,
     existential_packs: Vec<PortableExistentialPackSpecV1>,
     type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
@@ -1069,7 +1113,7 @@ impl From<PortableSemanticPoolPreExactValueTypesV1> for PortableSemanticPoolV1 {
             family_operations: pool.family_operations,
             family_candidate_sets: pool.family_candidate_sets,
             trait_invocations: pool.trait_invocations,
-            trait_requirement_invocations: pool.trait_requirement_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations.into_iter().map(Into::into).collect(),
             existential_requirement_invocations: pool.existential_requirement_invocations,
             existential_packs: pool.existential_packs,
             type_parameter_class_receivers: pool.type_parameter_class_receivers,
@@ -1096,6 +1140,11 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExactValueTypes
         if !pool.type_test_surfaces.is_empty() {
             return Err(invalid("structural-surface type-test entries require executable schema 12"));
         }
+        let trait_requirement_invocations = pool
+            .trait_requirement_invocations
+            .iter()
+            .map(PortableTraitRequirementInvocationPreTraitCallEnvV1::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
         if !pool.variant_constructions.is_empty() {
             return Err(invalid("variant-construction semantic-pool entries require executable schema 13"));
         }
@@ -1115,7 +1164,7 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExactValueTypes
             family_operations: pool.family_operations.clone(),
             family_candidate_sets: pool.family_candidate_sets.clone(),
             trait_invocations: pool.trait_invocations.clone(),
-            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            trait_requirement_invocations,
             existential_requirement_invocations: pool.existential_requirement_invocations.clone(),
             existential_packs: pool.existential_packs.clone(),
             type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
@@ -1142,7 +1191,7 @@ record!(PortableSemanticPoolPreReifiedV1 {
     family_operations: Vec<PortableFamilyOperationV1>,
     family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
     trait_invocations: Vec<PortableTraitInvocationV1>,
-    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationPreTraitCallEnvV1>,
     existential_requirement_invocations: Vec<PortableExistentialRequirementInvocationV1>,
     existential_packs: Vec<PortableExistentialPackSpecV1>,
     type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
@@ -1167,7 +1216,7 @@ impl From<PortableSemanticPoolPreReifiedV1> for PortableSemanticPoolV1 {
             family_operations: pool.family_operations,
             family_candidate_sets: pool.family_candidate_sets,
             trait_invocations: pool.trait_invocations,
-            trait_requirement_invocations: pool.trait_requirement_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations.into_iter().map(Into::into).collect(),
             existential_requirement_invocations: pool.existential_requirement_invocations,
             existential_packs: pool.existential_packs,
             type_parameter_class_receivers: pool.type_parameter_class_receivers,
@@ -1197,6 +1246,11 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreReifiedV1 {
         if !pool.type_test_surfaces.is_empty() {
             return Err(invalid("structural-surface type-test entries require executable schema 12"));
         }
+        let trait_requirement_invocations = pool
+            .trait_requirement_invocations
+            .iter()
+            .map(PortableTraitRequirementInvocationPreTraitCallEnvV1::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
         if !pool.variant_constructions.is_empty() {
             return Err(invalid("variant-construction semantic-pool entries require executable schema 13"));
         }
@@ -1216,7 +1270,7 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreReifiedV1 {
             family_operations: pool.family_operations.clone(),
             family_candidate_sets: pool.family_candidate_sets.clone(),
             trait_invocations: pool.trait_invocations.clone(),
-            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            trait_requirement_invocations,
             existential_requirement_invocations: pool.existential_requirement_invocations.clone(),
             existential_packs: pool.existential_packs.clone(),
             type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
@@ -1243,7 +1297,7 @@ record!(PortableSemanticPoolPreExistentialV1 {
     family_operations: Vec<PortableFamilyOperationV1>,
     family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
     trait_invocations: Vec<PortableTraitInvocationV1>,
-    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationPreTraitCallEnvV1>,
     type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
     provenance: Option<SpanV1>,
 });
@@ -1266,7 +1320,7 @@ impl From<PortableSemanticPoolPreExistentialV1> for PortableSemanticPoolV1 {
             family_operations: pool.family_operations,
             family_candidate_sets: pool.family_candidate_sets,
             trait_invocations: pool.trait_invocations,
-            trait_requirement_invocations: pool.trait_requirement_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations.into_iter().map(Into::into).collect(),
             existential_requirement_invocations: Vec::new(),
             existential_packs: Vec::new(),
             type_parameter_class_receivers: pool.type_parameter_class_receivers,
@@ -1299,6 +1353,11 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExistentialV1 {
         if !pool.type_test_surfaces.is_empty() {
             return Err(invalid("structural-surface type-test entries require executable schema 12"));
         }
+        let trait_requirement_invocations = pool
+            .trait_requirement_invocations
+            .iter()
+            .map(PortableTraitRequirementInvocationPreTraitCallEnvV1::try_from)
+            .collect::<Result<Vec<_>, _>>()?;
         if !pool.variant_constructions.is_empty() {
             return Err(invalid("variant-construction semantic-pool entries require executable schema 13"));
         }
@@ -1318,7 +1377,7 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExistentialV1 {
             family_operations: pool.family_operations.clone(),
             family_candidate_sets: pool.family_candidate_sets.clone(),
             trait_invocations: pool.trait_invocations.clone(),
-            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            trait_requirement_invocations,
             type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
             provenance: pool.provenance.clone(),
         })

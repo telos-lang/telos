@@ -1112,6 +1112,39 @@ fn inherent_impl_domain_for_callable<'a>(
         .map(|member| member.domain.as_ref())
 }
 
+/// Builds ONLY the method-level generic evidence layout for a trait requirement
+/// invoked through an assumed or abstract requirement dispatch site. The witness
+/// owner/impl environment is already carried by the requirement slot.
+pub(crate) fn callable_method_generic_evidence(
+    snapshot: &telos_semantic::SemanticSnapshot,
+    callable: &telos_semantic::identity::CallableId,
+) -> Result<telos_semantic::generic_evidence::GenericEvidenceEnvironment, ProgramCompileError> {
+    // An abstract trait requirement keeps its method generics (and bounds such
+    // as `P |= Source`) on the trait surface member, not in the ordinary
+    // callable signature table.
+    let surface_generics = || {
+        snapshot
+            .trait_surfaces
+            .get(callable.declaration_owner())
+            .and_then(|surface| surface.iter().map(|(_, member)| member).find(|member| &member.callable == callable))
+            .and_then(|member| member.signature.generics.as_ref())
+    };
+    let Some(generics) = snapshot
+        .callable_signatures
+        .get(callable)
+        .and_then(|signature| signature.generics.as_ref())
+        .or_else(surface_generics)
+    else {
+        return Ok(telos_semantic::generic_evidence::GenericEvidenceEnvironment::empty());
+    };
+    telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
+        &generics.constraints,
+        generics.owner.clone(),
+        &snapshot.trait_surfaces,
+    )
+    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))
+}
+
 /// Builds the canonical runtime evidence layout for one callable's lexical context.
 ///
 /// This is shared by callable body lowering, call-site recipe construction, and
@@ -3282,7 +3315,19 @@ impl ProgramCompiler {
                     .map(|specialization| &specialization.callable)
                     .or_else(|| capability.map(|capability| &capability.selection.callable))
                     .expect("a specialization or conditional capability was checked above");
-                let callee_evidence = callable_generic_evidence(&analyzed.semantic, callee)?;
+                let is_trait_requirement_call = capability.is_none()
+                    && matches!(
+                        expression.trait_dispatch.as_ref(),
+                        Some(
+                            telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                                | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. }
+                        )
+                    );
+                let callee_evidence = if is_trait_requirement_call {
+                    callable_method_generic_evidence(&analyzed.semantic, callee)?
+                } else {
+                    callable_generic_evidence(&analyzed.semantic, callee)?
+                };
                 if let Some(capability) = capability {
                     let provenance = capability.applicability.conformance_provenance.as_deref().ok_or_else(|| {
                         ProgramCompileError::GenericEvidenceLayout(format!(
@@ -3335,6 +3380,18 @@ impl ProgramCompiler {
                 if let Some(capability) = capability {
                     for (&parameter, &ty) in &capability.applicability.bindings {
                         callee_instantiation.bind_type(parameter, ty);
+                    }
+                }
+                // An evidenced trait selection instantiates the selected impl's
+                // own parameters; method-level specialization binds only the
+                // callable's generics.
+                if let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = expression.trait_dispatch.as_ref()
+                    && let telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived) = &selection.evidence
+                {
+                    for (&parameter, &ty) in derived.impl_bindings.bindings().iter() {
+                        if callee_instantiation.argument(parameter).is_none() {
+                            callee_instantiation.bind_type(parameter, ty);
+                        }
                     }
                 }
                 if let Some(covering) = analyzed
@@ -3413,6 +3470,16 @@ impl ProgramCompiler {
                             .collect::<Result<Vec<_>, _>>()?,
                     );
                     let instantiated_conformance = telos_semantic::generic_evidence::GenericConformanceKey::new(instantiated_subject, instantiated_trait_ref);
+                    // A call selected through evidenced trait dispatch discharges
+                    // the impl's own `where` antecedents with the selection's
+                    // nested proofs; the call specialization carries only the
+                    // method-level bindings.
+                    let selection_binding = match expression.trait_dispatch.as_ref() {
+                        Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) => {
+                            evidenced_selection_binding(&selection.evidence, &instantiated_conformance)
+                        }
+                        _ => None,
+                    };
                     let binding = specialization
                         .into_iter()
                         .flat_map(|specialization| specialization.conformances.iter())
@@ -3422,7 +3489,8 @@ impl ProgramCompiler {
                                 .into_iter()
                                 .flat_map(|capability| capability.applicability.conformance_provenance.iter().flatten())
                                 .find(|binding| binding.callee_conformance == instantiated_conformance)
-                        });
+                        })
+                        .or(selection_binding.as_ref());
                     if let Some(binding) = binding {
                         match &binding.source {
                             telos_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
@@ -3575,10 +3643,24 @@ impl ProgramCompiler {
                                                 let source_conformance_key =
                                                     telos_semantic::generic_evidence::GenericConformanceKey::new(subject.clone(), trait_ref.clone());
                                                 let actual_key = nested_conformance.key();
-                                                if actual_key.trait_ref != *trait_ref {
+                                                let expected_trait_ref = telos_semantic::traits::TraitRef::new(
+                                                    trait_ref.declaration.clone(),
+                                                    trait_ref
+                                                        .arguments
+                                                        .iter()
+                                                        .map(|&arg| {
+                                                            evidence.impl_bindings.try_apply(&mut materialization_store, arg).map_err(|error| {
+                                                                ProgramCompileError::GenericEvidenceLayout(format!(
+                                                                    "derived nested trait instantiation failed: {error:?}"
+                                                                ))
+                                                            })
+                                                        })
+                                                        .collect::<Result<Vec<_>, _>>()?,
+                                                );
+                                                if actual_key.trait_ref != expected_trait_ref {
                                                     return Err(ProgramCompileError::GenericEvidenceLayout(format!(
                                                         "derived nested proof trait {:?} does not match expected constraint trait {:?}",
-                                                        actual_key.trait_ref, trait_ref
+                                                        actual_key.trait_ref, expected_trait_ref
                                                     )));
                                                 }
                                                 match nested_conformance {
@@ -3810,7 +3892,7 @@ impl ProgramCompiler {
                             }
                         };
                         return Err(ProgramCompileError::GenericEvidenceLayout(format!(
-                            "missing runtime conformance recipe for semantic slot {idx} (key={slot_key:?}; {source_detail}) at call to {callee:?}"
+                            "missing runtime conformance recipe for semantic slot {idx} (key={slot_key:?}; {source_detail}) at call to {callee:?} from {callable:?} at {call_site:?}"
                         )));
                     }
                 }
@@ -4329,7 +4411,7 @@ fn bind_receiver_owner_parameters_from_bindings<'k>(
     use std::collections::HashMap;
     fn matches(
         store: &telos_semantic::types::store::TypeStore,
-        owner: &telos_semantic::identity::DeclarationId,
+        owner: &TypeParameterOwner,
         instantiation: &telos_semantic::types::instantiation::GenericInstantiation,
         pattern: telos_semantic::types::id::TypeId,
         concrete: telos_semantic::types::id::TypeId,
@@ -4340,8 +4422,7 @@ fn bind_receiver_owner_parameters_from_bindings<'k>(
         }
         match (store.get(pattern), store.get(concrete)) {
             (TypeData::Parameter(parameter), _)
-                if matches!(&store.type_parameter(*parameter).owner, TypeParameterOwner::Declaration(declaration) if declaration == owner)
-                    && instantiation.argument(*parameter).is_none() =>
+                if &store.type_parameter(*parameter).owner == owner && instantiation.argument(*parameter).is_none() =>
             {
                 *found.entry(*parameter).or_insert(concrete) == concrete
             }
@@ -4368,7 +4449,11 @@ fn bind_receiver_owner_parameters_from_bindings<'k>(
             _ => false,
         }
     }
-    let owner = callee.declaration_owner().clone();
+    let owner = match &callee.owner {
+        telos_semantic::identity::CallableOwnerId::Declaration(decl) => TypeParameterOwner::Declaration(decl.clone()),
+        telos_semantic::identity::CallableOwnerId::Variant(var) => TypeParameterOwner::Declaration(var.owner.clone()),
+        telos_semantic::identity::CallableOwnerId::Conformance(impl_id) => TypeParameterOwner::Impl(impl_id.clone()),
+    };
     let mut recovered: HashMap<telos_semantic::types::id::TypeParameterId, telos_semantic::types::id::TypeId> = HashMap::new();
     for slot_key in slot_keys {
         let conformance = &slot_key.conformance;
@@ -4416,4 +4501,37 @@ fn bind_receiver_owner_parameters_from_bindings<'k>(
         instantiation.bind_type(parameter, ty);
     }
     Ok(())
+}
+
+/// Finds the nested proof of an evidenced trait selection that discharges
+/// `wanted` and republishes it as a call conformance binding.
+fn evidenced_selection_binding(
+    evidence: &telos_semantic::generic_evidence::GenericConformanceEvidence,
+    wanted: &telos_semantic::generic_evidence::GenericConformanceKey,
+) -> Option<telos_semantic::checker::analysis::GenericCallConformanceBinding> {
+    use telos_semantic::checker::analysis::{GenericCallConformanceBinding, GenericCallConformanceSource};
+    use telos_semantic::generic_evidence::{GenericConformanceEvidence, NestedGenericEvidence};
+    let GenericConformanceEvidence::Derived(derived) = evidence else {
+        return None;
+    };
+    derived.nested.iter().find_map(|nested| {
+        let NestedGenericEvidence::Conformance(proof) = nested else {
+            return None;
+        };
+        if &proof.key() != wanted {
+            return None;
+        }
+        let source = match proof {
+            GenericConformanceEvidence::Exact(evidence) => GenericCallConformanceSource::Exact { evidence: evidence.clone() },
+            GenericConformanceEvidence::Derived(evidence) => GenericCallConformanceSource::Derived { evidence: evidence.clone() },
+            GenericConformanceEvidence::CompilerDerived(evidence) => GenericCallConformanceSource::CompilerDerived { evidence: evidence.clone() },
+            GenericConformanceEvidence::Assumed(assumed) => GenericCallConformanceSource::Forwarded {
+                caller_conformance: assumed.key.clone(),
+            },
+        };
+        Some(GenericCallConformanceBinding {
+            callee_conformance: wanted.clone(),
+            source,
+        })
+    })
 }

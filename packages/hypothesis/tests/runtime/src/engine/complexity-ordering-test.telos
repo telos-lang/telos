@@ -3,9 +3,9 @@ import hypothesis.choices.example as Examples
 import hypothesis.engine.complexity as Complexities
 import hypothesis_tests.support.test as Testing
 
-let mut oneChoice = List()
+let mut oneChoice = List<Choice>()
 oneChoice.append(Choice::Integer(50, 0, 100, 0))
-let mut twoMinimalChoices = List()
+let mut twoMinimalChoices = List<Choice>()
 twoMinimalChoices.append(Choice::Integer(0, 0, 100, 0))
 twoMinimalChoices.append(Choice::Integer(0, 0, 100, 0))
 
@@ -20,10 +20,10 @@ Testing.Test.expect(
   "choice count must precede magnitude in complexity ordering"
 )
 
-let mut shortValues = List()
+let mut shortValues = List<Choice>()
 shortValues.append(Choice::Integer(0, 0, 100, 0))
 shortValues.append(Choice::Integer(5, 0, 100, 0))
-let mut longValues = List()
+let mut longValues = List<Choice>()
 longValues.append(Choice::Integer(0, 0, 100, 0))
 longValues.append(Choice::Integer(20, 0, 100, 0))
 

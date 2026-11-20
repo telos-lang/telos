@@ -1,0 +1,60 @@
+from testkit import (
+  AssertionRelation,
+  ErrorType,
+  FailureDetail,
+  FailureOrigin,
+  Harness,
+  LegacyRenderer,
+  PassedTest,
+  SkippedTest,
+  SourceIdentity,
+  Suite,
+  TestFailure,
+  TestId,
+  TestLane,
+  TestOutcome,
+  TestValue,
+)
+from testkit_tests.support.check import Check
+
+let suite = Suite("legacy.harness_compat")
+
+suite.case("legacy rendering matches sentinel lines for pass fail skip") {
+  let test = TestId(lane: TestLane::Runtime, namespace: "", path: ["math", "adds"])
+  let passedLine = LegacyRenderer.render(TestOutcome::Passed(PassedTest(test: test)))
+  Check.require(not (passedLine != "##archon-test\tpass\tmath\tadds\t"), "pass sentinel mismatch: " + passedLine)
+
+  let skippedLine = LegacyRenderer.render(TestOutcome::Skipped(SkippedTest(test: test, reason: "wip")))
+  Check.require(not (skippedLine != "##archon-test\tskip\tmath\tadds\twip"), "skip sentinel mismatch: " + skippedLine)
+
+  let errType = ErrorType(qualifiedName: "Error")
+  let failOutcome = TestOutcome::Failed(TestFailure(
+    origin: FailureOrigin::Raised(test, errType, Option::None),
+    detail: FailureDetail::Raised(errType, "boom"),
+    message: Option::Some("boom"),
+  ))
+  let failLine = LegacyRenderer.render(failOutcome)
+  Check.require(not (failLine != "##archon-test\tfail\tmath\tadds\tboom"), "fail sentinel mismatch: " + failLine)
+}
+
+suite.case("public Suite and Harness API executes registered cases") {
+  let inner = Suite("inner")
+  let mut ran = 0
+  inner.case("one") { ran = ran + 1 }
+  inner.skip("two", reason: "skip me")
+  let h = Harness()
+  h.register(inner)
+  let o0 = h.evaluateCase(inner, 0)
+  let o1 = h.evaluateCase(inner, 1)
+  Check.require(ran == 1, "expected case one to run")
+  match o0 {
+    TestOutcome::Passed(_) => ()
+    _ => Check.require(false, "expected Passed")
+  }
+  match o1 {
+    TestOutcome::Skipped(s) => Check.require(not (s.reason != "skip me"), "expected skip reason")
+    _ => Check.require(false, "expected Skipped")
+  }
+}
+
+export suite

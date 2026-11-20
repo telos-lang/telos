@@ -348,3 +348,132 @@ let x = 1
     ));
     assert!(vm.detached_method(&detached_spec.callable).is_some());
 }
+
+#[test]
+fn module_function_call_inside_closure_resolves_and_runs() {
+    let source = r#"
+fn twice(_ a: Int) -> Int {
+  a + a
+}
+
+class Runner {
+  init Self() {}
+  run(_ body: () -> Int) -> Int { body() }
+}
+
+let result = Runner().run { twice(21) }
+"#;
+    let (mut vm, program, closure) = compile_inline(source).expect("module fn call from closure should compile");
+    let _ = &program;
+    let module = vm.entry_module().expect("entry module materialized");
+    vm.run_in_module(module, closure).expect("module fn call from closure must run, not 'undefined variable'");
+    let result = vm.get_or_intern("result");
+    let module_object = vm.heap.module(module);
+    let slot = module_object.slot_of(result).expect("result binding must exist");
+    assert_eq!(module_object.globals[slot], telos_core::value::Value::int(42));
+}
+
+#[test]
+fn module_function_call_in_match_arm_inside_closure_resolves_and_runs() {
+    let source = r#"
+fn require(_ cond: Bool, _ msg: String) -> Unit {
+  if not cond { throw Error(msg) }
+}
+
+class Runner {
+  init Self() {}
+  run(_ body: () -> Unit) -> Unit { body() }
+}
+
+let r = Runner().run {
+  let v = Option::Some(1)
+  match v {
+    Option::Some(p) => require(p == 1, "ok")
+    Option::None => require(false, "bad")
+  }
+}
+"#;
+    let (mut vm, _program, closure) = compile_inline(source).expect("should compile");
+    let module = vm.entry_module().expect("entry module materialized");
+    vm.run_in_module(module, closure).expect("module fn call in match arm in closure must run");
+}
+
+#[test]
+fn module_function_call_with_unknown_argument_type_is_statically_lowered() {
+    let source = r#"
+fn isInt(_ v: Dynamic) -> Bool {
+  true
+}
+
+class Runner {
+  init Self() {}
+  run(_ body: () -> Bool) -> Bool { body() }
+}
+
+let result = Runner().run {
+  let mystery = Runner().missing(1)
+  isInt(mystery)
+}
+"#;
+    let (_vm, program, _closure) = compile_inline(source).expect("should compile");
+    let lowering = &program.modules[&program.entry].lowering;
+    assert!(
+        lowering.resolved_invocations.keys().any(|site| matches!(site.kind, LoweringSiteKind::ResolvedInvoke)),
+        "module fn call with an unknown-typed argument must keep its ResolvedInvoke site"
+    );
+}
+
+#[test]
+fn generic_data_conditional_impl_dispatches_generic_trait_method() {
+    let source = r#"
+trait Source {
+  next() -> Int
+}
+trait Strategy<T> {
+  draw<P>(src: P) -> T where P |= Source
+}
+class Counter {
+  init Self() {}
+}
+impl Source for Counter {
+  next() -> Int { 20 }
+}
+data Leaf()
+impl Strategy<Int> for Leaf {
+  draw<P>(src: P) -> Int where P |= Source { src.next() }
+}
+data Mapped<A, B, S>(inner: S, transform: (A) -> B)
+impl<A, B, S> Strategy<B> for Mapped<A, B, S> where S |= Strategy<A> {
+  draw<P>(src: P) -> B where P |= Source {
+    let value = inner.draw(src: src)
+    transform.call(value)
+  }
+}
+let strat = Mapped<Int, Int, Leaf>(inner: Leaf(), transform: |x: Int| { x + 1 })
+let result = strat.draw(src: Counter())
+"#;
+    let (mut vm, _program, closure) = compile_inline(source).expect("should compile");
+    let module = vm.entry_module().expect("entry module materialized");
+    vm.run_in_module(module, closure).expect("conditional generic impl draw must dispatch");
+    let result = vm.get_or_intern("result");
+    let module_object = vm.heap.module(module);
+    let slot = module_object.slot_of(result).expect("result binding must exist");
+    assert_eq!(module_object.globals[slot], telos_core::value::Value::int(21));
+}
+
+#[test]
+fn trait_impl_with_impl_generic_trait_argument_dispatches_on_concrete_receiver() {
+    let source = r#"
+trait Tr<T> { go() -> T }
+data D<A>(x: A)
+impl<A> Tr<A> for D<A> { go() -> A { x } }
+let result = D<Int>(x: 7).go()
+"#;
+    let (mut vm, _program, closure) = compile_inline(source).expect("should compile");
+    let module = vm.entry_module().expect("entry module materialized");
+    vm.run_in_module(module, closure).expect("impl<A> Tr<A> for D<A> must dispatch on D<Int>");
+    let result = vm.get_or_intern("result");
+    let module_object = vm.heap.module(module);
+    let slot = module_object.slot_of(result).expect("result binding must exist");
+    assert_eq!(module_object.globals[slot], telos_core::value::Value::int(7));
+}

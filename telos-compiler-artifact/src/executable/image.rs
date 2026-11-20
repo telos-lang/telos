@@ -97,10 +97,12 @@ pub struct ExecutableImageV1 {
 }
 
 impl ExecutableImageV1 {
-    /// Reports whether variant-construction specialization rows require schema 13.
+    /// Reports whether variant-construction specialization rows or generic
+    /// trait-requirement call environments require schema 13.
     pub fn requires_executable_schema_v13(&self) -> bool {
-        self.semantic_pools.iter().any(|pool| !pool.variant_constructions.is_empty())
-            || self.prototypes.iter().any(|prototype| !prototype.variant_constructions.is_empty())
+        self.semantic_pools.iter().any(|pool| {
+            !pool.variant_constructions.is_empty() || pool.trait_requirement_invocations.iter().any(|row| row.call_environment.is_some())
+        }) || self.prototypes.iter().any(|prototype| !prototype.variant_constructions.is_empty())
     }
 
     /// Reports whether structural-surface type tests or resolved
@@ -362,7 +364,7 @@ impl ExecutableImageV1 {
             return Err(invalid("structural-surface type tests and resolved call environments require executable schema 12"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V13 && self.requires_executable_schema_v13() {
-            return Err(invalid("variant-construction specializations require executable schema 13"));
+            return Err(invalid("variant-construction specializations and generic trait-requirement call environments require executable schema 13"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V8 && self.requires_executable_schema_v8() {
             return Err(invalid("reified type-test forms require schema 8 and portable bytecode ABI 6"));

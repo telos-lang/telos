@@ -159,3 +159,14 @@ fn test_module_export_send_dispatch() {
     let val = res.unwrap();
     assert!(val.as_obj().is_some());
 }
+
+#[test]
+fn module_function_called_from_closure_run_in_another_module() {
+    let fixture_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/modules_v1/module_fn_in_closure");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(fixture_dir)).expect("fixture should compile");
+    let sink = BufferedOutput::new();
+    let handle = sink.handle();
+    let mut vm = VM::new_with_output(Box::new(sink));
+    vm.run_compiled(&program).expect("closure calling a module fn must run from another module");
+    assert_eq!(handle.bytes(), b"42\n4\n");
+}

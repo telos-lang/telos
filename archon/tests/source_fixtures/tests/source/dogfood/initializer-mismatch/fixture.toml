@@ -1,0 +1,8 @@
+mode = "fail"
+
+[[expect]]
+code = "type.binding.initializer_mismatch"
+at   = "value"
+
+  [[expect.related]]
+  at = "declared"

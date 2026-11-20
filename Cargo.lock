@@ -113,6 +113,7 @@ dependencies = [
  "telos-interactive",
  "telos-modules",
  "telos-semantic",
+ "telos-test-support",
  "telos-toolchain-info",
  "tempfile",
  "thiserror",

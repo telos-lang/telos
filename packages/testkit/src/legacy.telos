@@ -1,0 +1,74 @@
+from .failure import FailureDetail, PropertyFailureDetail, TestFailure
+from .identity import TestId
+from .origin import FailureOrigin
+from .outcome import TestOutcome
+
+/// Renders `TestOutcome` values into the legacy `##archon-test` sentinel format.
+class LegacyRenderer {
+  Self.suiteNameOf(_ test: TestId) -> String {
+    if test.path.size > 0 { test.path[0] } else { test.namespace }
+  }
+
+  Self.caseNameOf(_ test: TestId) -> String {
+    if test.path.size > 1 { test.path[1] } else { "" }
+  }
+
+  Self.failureTestId(_ failure: TestFailure) -> TestId {
+    match failure.origin {
+      FailureOrigin::Assertion(test, _) => test
+      FailureOrigin::Raised(test, _, _) => test
+      FailureOrigin::TimedOut(test, _) => test
+      FailureOrigin::Crashed(test, _) => test
+      FailureOrigin::Explicit(test, _) => test
+    }
+  }
+
+  Self.failureMessage(_ failure: TestFailure) -> String {
+    match failure.message {
+      Option::Some(m) => m
+      Option::None => match failure.detail {
+        FailureDetail::Assertion(a) => match a.message {
+          Option::Some(m) => m
+          Option::None => "assertion failed: " + a.actual.rendered + " " + a.relation.label + " " + a.expected.rendered
+        }
+        FailureDetail::Raised(_, msg) => msg
+        FailureDetail::Property(p) => match p {
+          PropertyFailureDetail::PropertyFalsified(counterexample, _, _, _, _, _, _, _, _) => "falsified: " + counterexample
+          PropertyFailureDetail::PropertyFlaky(_, _, _, _, _, _) => "flaky property"
+          PropertyFailureDetail::PropertyGaveUp(_, detail, _, _, _, _, _, _) => detail
+          PropertyFailureDetail::PropertyErrored(reason, _, _, _, _, _, _) => reason
+        }
+        FailureDetail::Timeout(phase) => "timed out in " + phase.label
+        FailureDetail::Crash(kind) => "crashed: " + kind.label
+        FailureDetail::Explicit(_) => "explicit failure"
+      }
+    }
+  }
+
+  /// Renders a `TestOutcome` into the legacy `##archon-test` sentinel line.
+  Self.render(_ outcome: TestOutcome) -> String {
+    match outcome {
+      TestOutcome::Passed(p) => {
+        "##archon-test\tpass\t" + LegacyRenderer.suiteNameOf(p.test) + "\t" + LegacyRenderer.caseNameOf(p.test) + "\t"
+      }
+      TestOutcome::Failed(f) => {
+        let test = LegacyRenderer.failureTestId(f)
+        "##archon-test\tfail\t" + LegacyRenderer.suiteNameOf(test) + "\t" + LegacyRenderer.caseNameOf(test) + "\t" + LegacyRenderer.failureMessage(f)
+      }
+      TestOutcome::Skipped(s) => {
+        "##archon-test\tskip\t" + LegacyRenderer.suiteNameOf(s.test) + "\t" + LegacyRenderer.caseNameOf(s.test) + "\t" + s.reason
+      }
+      TestOutcome::TimedOut(t) => {
+        "##archon-test\tfail\t" + LegacyRenderer.suiteNameOf(t.test) + "\t" + LegacyRenderer.caseNameOf(t.test) + "\ttimed out in " + t.phase.label
+      }
+      TestOutcome::Crashed(c) => {
+        "##archon-test\tfail\t" + LegacyRenderer.suiteNameOf(c.test) + "\t" + LegacyRenderer.caseNameOf(c.test) + "\tcrashed: " + c.kind.label
+      }
+      TestOutcome::Cancelled(x) => {
+        "##archon-test\tfail\t" + LegacyRenderer.suiteNameOf(x.test) + "\t" + LegacyRenderer.caseNameOf(x.test) + "\tcancelled"
+      }
+    }
+  }
+}
+
+export LegacyRenderer

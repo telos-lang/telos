@@ -3,7 +3,7 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:7a81b852ce2e85f919111a5a7f92496746a712311cd35c5cb9facc148f43268c"
+resolution-digest = "blake3:efb867d77a4823eda9487df9737da5fd1d9149f7417f2780de8bf1e530531fde"
 
 [[member]]
 name = "experiments"
@@ -17,7 +17,7 @@ name = "hypothesis"
 namespace = "hypothesis"
 version = "0.1.0"
 path = "packages/hypothesis"
-resolution-digest = "blake3:757b428d19f1c9cb3854f21d1f9347d45798c1ee469b4f39abe526c6b8a89653"
+resolution-digest = "blake3:ddca46ae2388812b21fad099b480994185463e48811b232d168cae6c09574ab1"
 
 [[member]]
 name = "measure"

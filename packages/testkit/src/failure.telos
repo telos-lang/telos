@@ -1,0 +1,95 @@
+from .origin import FailureOrigin
+from .phase import CrashKind, ErrorType, TestPhase
+from .value import TestValue
+
+/// Relation checked by a structured assertion.
+data AssertionRelation {
+  Equal,
+  NotEqual,
+  True,
+  False,
+  Custom(_ label: String),
+}
+
+impl AssertionRelation {
+  label -> String {
+    match self {
+      AssertionRelation::Equal => "=="
+      AssertionRelation::NotEqual => "!="
+      AssertionRelation::True => "true"
+      AssertionRelation::False => "false"
+      AssertionRelation::Custom(name) => name
+    }
+  }
+}
+
+/// Structured detail for a failed assertion.
+data AssertionFailure(
+  origin: FailureOrigin,
+  relation: AssertionRelation,
+  actual: TestValue,
+  expected: TestValue,
+  message: Option<String>,
+)
+
+/// Property-testing detail retained inside `FailureDetail::Property` without
+/// creating a dependency from `testkit` onto `hypothesis`.
+data PropertyFailureDetail {
+  PropertyFalsified(
+    counterexample: String,
+    originKind: Symbol,
+    originProperty: Symbol,
+    attemptedExamples: Int,
+    validExamples: Int,
+    discardedExamples: Int,
+    shrinkEvaluations: Int,
+    acceptedShrinks: Int,
+    verificationReplays: Int,
+  ),
+  PropertyFlaky(
+    attemptedExamples: Int,
+    validExamples: Int,
+    discardedExamples: Int,
+    shrinkEvaluations: Int,
+    acceptedShrinks: Int,
+    verificationReplays: Int,
+  ),
+  PropertyGaveUp(
+    healthKind: Symbol,
+    detail: String,
+    attemptedExamples: Int,
+    validExamples: Int,
+    discardedExamples: Int,
+    shrinkEvaluations: Int,
+    acceptedShrinks: Int,
+    verificationReplays: Int,
+  ),
+  PropertyErrored(
+    reason: String,
+    attemptedExamples: Int,
+    validExamples: Int,
+    discardedExamples: Int,
+    shrinkEvaluations: Int,
+    acceptedShrinks: Int,
+    verificationReplays: Int,
+  ),
+}
+
+/// Typed detail payload for a `TestFailure`.
+data FailureDetail {
+  Assertion(_ failure: AssertionFailure),
+  Raised(_ errorType: ErrorType, _ message: String),
+  Property(_ detail: PropertyFailureDetail),
+  Timeout(_ phase: TestPhase),
+  Crash(_ kind: CrashKind),
+  Explicit(_ key: Symbol),
+}
+
+/// Structured failure record carrying both semantic origin and typed detail.
+data TestFailure(
+  origin: FailureOrigin,
+  detail: FailureDetail,
+  message: Option<String>,
+)
+
+export AssertionRelation, AssertionFailure, PropertyFailureDetail, FailureDetail, TestFailure

@@ -1,1 +1,2 @@
+expose .combinators_test
 expose .integer_replay_test

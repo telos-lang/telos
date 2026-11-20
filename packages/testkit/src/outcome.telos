@@ -1,0 +1,31 @@
+from .failure import TestFailure
+from .identity import TestId
+from .origin import FailureOrigin
+from .phase import CrashKind, TestPhase
+
+/// Payload for a passing test execution.
+data PassedTest(test: TestId)
+
+/// Payload for a skipped test execution.
+data SkippedTest(test: TestId, reason: String)
+
+/// Payload for a timed-out test execution.
+data TimedOutTest(test: TestId, phase: TestPhase, origin: FailureOrigin)
+
+/// Payload for a crashed test execution.
+data CrashedTest(test: TestId, kind: CrashKind, origin: FailureOrigin)
+
+/// Payload for a cancelled test execution.
+data CancelledTest(test: TestId, reason: String)
+
+/// Closed sum of all terminal test outcomes.
+data TestOutcome {
+  Passed(_ passed: PassedTest),
+  Failed(_ failure: TestFailure),
+  Skipped(_ skipped: SkippedTest),
+  TimedOut(_ timedOut: TimedOutTest),
+  Crashed(_ crashed: CrashedTest),
+  Cancelled(_ cancelled: CancelledTest),
+}
+
+export PassedTest, SkippedTest, TimedOutTest, CrashedTest, CancelledTest, TestOutcome

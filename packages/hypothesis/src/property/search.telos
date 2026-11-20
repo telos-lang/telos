@@ -1,9 +1,11 @@
 import ..core.settings as SettingsModule
+from ..core.health import Deadline, HealthFailure
 from ..core.statistics import Statistics
 from ..core.result import PropertyResult
 from ..core.phase import Phase
 from ..choices.data import DrawData
-from ..choices.provider import ChoiceProvider, ChoiceProviderFactory
+from ..choices.example import Example
+from ..choices.provider import ChoiceProvider, ChoiceProviderFactory, ReplayChoiceProvider
 from ..choices.buffer import ChoiceBuffer
 import .specification as Specifications
 from .evaluator import Evaluator
@@ -12,7 +14,8 @@ from ..engine.shrinker import Shrinker
 from ..engine.shrink_pass import IntegerShrinkPass
 import ..strategies.strategy as StrategyModule
 
-/// Evaluates examples until the budget is used or a failure is found.
+/// Evaluates examples across explicit, edge, and fresh phases until the budget
+/// is used or a failure is found.
 class SearchEngine<T, S>
     where S |= StrategyModule.Strategy<T>
 {
@@ -20,6 +23,13 @@ class SearchEngine<T, S>
 
   init Self(specification: Specifications.PropertySpec<T, S>) {
     _specification = specification
+  }
+
+  private deadlineExpired(_ deadline: Option<Deadline>) -> Bool {
+    match deadline {
+      Option::Some(d) => d.isExpired
+      Option::None => false
+    }
   }
 
   /// Runs bounded generation and shrinks the first falsifying example.
@@ -30,32 +40,264 @@ class SearchEngine<T, S>
       where
         P |= ChoiceProvider
   {
-    let evaluator = Evaluator<T, S>()
-    let mut exampleIndex = 0
-    let mut examples = 0
-    let mut discards = 0
+    let noExplicit = List<Example>()
+    let noEdge = List<P>()
+    self.runPhases(
+      settings: settings,
+      factory: factory,
+      explicitExamples: noExplicit,
+      edgeProviders: noEdge,
+      deadline: Option::None,
+    )
+  }
 
+  /// Runs all four phases: explicit, persisted (reserved), edge, and fresh.
+  runPhases<P>(
+    settings: SettingsModule.Settings,
+    factory: ChoiceProviderFactory<P>,
+    explicitExamples: List<Example>,
+    edgeProviders: List<P>,
+    deadline: Option<Deadline>,
+  ) -> PropertyResult<T>
+      where
+        P |= ChoiceProvider
+  {
+    let evaluator = Evaluator<T, S>()
     let maxExamples = settings.maxExamples
-    if maxExamples <= 0 or settings.maxShrinkSteps < 0 {
+    let maxDiscards = settings.maxDiscards
+    let maxAttempts = settings.maxAttempts
+
+    if maxExamples <= 0 or maxDiscards < 0 or maxAttempts <= 0 or settings.maxAcceptedShrinks < 0 or settings.maxShrinkEvaluations < 0 {
       let statistics = Statistics(
-        generatedExamples: 0,
+        attemptedExamples: 0,
+        validExamples: 0,
+        discardedExamples: 0,
         shrinkEvaluations: 0,
         acceptedShrinks: 0,
-        discards: 0,
         verificationReplays: 0
       )
 
+      let reason = if maxExamples <= 0 {
+        "maxExamples must be positive"
+      } else if maxAttempts <= 0 {
+        "maxAttempts must be positive"
+      } else if maxDiscards < 0 {
+        "maxDiscards must not be negative"
+      } else {
+        "maxShrinkSteps must not be negative"
+      }
       return PropertyResult<T>::GaveUp(
-        if maxExamples <= 0 {
-          "maxExamples must be positive"
-        } else {
-          "maxShrinkSteps must not be negative"
-        },
+        reason,
+        HealthFailure::AttemptsExhausted(0, maxAttempts),
         statistics
       )
     }
 
-    while exampleIndex < maxExamples {
+    // Phase 1: explicit examples (counters unchanged for attempted/valid/discarded).
+    let mut explicitIndex = 0
+    while explicitIndex < explicitExamples.size {
+      let explicitData = DrawData<ReplayChoiceProvider>(
+        provider: ReplayChoiceProvider(example: explicitExamples[explicitIndex]),
+        buffer: ChoiceBuffer()
+      )
+      let explicitStatus = evaluator.evaluate(
+        specification: _specification,
+        drawData: explicitData,
+        exampleIndex: explicitIndex,
+        phase: Phase::Explicit
+      )
+      match explicitStatus {
+        ExampleStatus::Passed(_, _) => ()
+        ExampleStatus::Discarded(_) => ()
+        ExampleStatus::Falsified(value, failure, example) => {
+          let shrinker = Shrinker(
+            specification: _specification,
+            pass: IntegerShrinkPass()
+          )
+          return shrinker.shrink(
+            initialValue: value,
+            initialFailure: failure,
+            initialExample: example,
+            maxShrinkEvaluations: settings.maxShrinkEvaluations,
+            maxAcceptedShrinks: settings.maxAcceptedShrinks,
+            initialStatistics: Statistics(
+              attemptedExamples: 0,
+              validExamples: 0,
+              discardedExamples: 0,
+              shrinkEvaluations: 0,
+              acceptedShrinks: 0,
+              verificationReplays: 0
+            )
+          )
+        }
+        ExampleStatus::Errored(reason) => {
+          let statistics = Statistics(
+            attemptedExamples: 0,
+            validExamples: 0,
+            discardedExamples: 0,
+            shrinkEvaluations: 0,
+            acceptedShrinks: 0,
+            verificationReplays: 0
+          )
+          return PropertyResult<T>::Errored(reason, statistics)
+        }
+      }
+      explicitIndex += 1
+    }
+
+    // Phase 2: persisted examples (reserved in P0).
+
+    let mut attempted = 0
+    let mut valid = 0
+    let mut discarded = 0
+    let mut filterDiscarded = 0
+
+    // Phase 3: edge examples (counted in attempted/valid/discarded; tagged Phase::Edge).
+    let mut edgeIndex = 0
+    while edgeIndex < edgeProviders.size and valid < maxExamples {
+      if self.deadlineExpired(deadline) {
+        let statistics = Statistics(
+          attemptedExamples: attempted,
+          validExamples: valid,
+          discardedExamples: discarded,
+          shrinkEvaluations: 0,
+          acceptedShrinks: 0,
+          verificationReplays: 0
+        )
+        return PropertyResult<T>::GaveUp(
+          "deadline exhausted",
+          HealthFailure::DeadlineExhausted(valid, maxExamples),
+          statistics
+        )
+      }
+      if attempted >= maxAttempts {
+        let statistics = Statistics(
+          attemptedExamples: attempted,
+          validExamples: valid,
+          discardedExamples: discarded,
+          shrinkEvaluations: 0,
+          acceptedShrinks: 0,
+          verificationReplays: 0
+        )
+        return PropertyResult<T>::GaveUp(
+          "attempt budget exhausted",
+          HealthFailure::AttemptsExhausted(attempted, maxAttempts),
+          statistics
+        )
+      }
+      attempted += 1
+      let edgeData = DrawData<P>(
+        provider: edgeProviders[edgeIndex],
+        buffer: ChoiceBuffer()
+      )
+      let edgeStatus = evaluator.evaluate(
+        specification: _specification,
+        drawData: edgeData,
+        exampleIndex: attempted - 1,
+        phase: Phase::Edge
+      )
+      match edgeStatus {
+        ExampleStatus::Passed(_, _) => {
+          valid += 1
+        }
+        ExampleStatus::Discarded(reason) => {
+          discarded += 1
+          if not (reason != "filter rejected candidate") {
+            filterDiscarded += 1
+          }
+          if discarded > maxDiscards {
+            let statistics = Statistics(
+              attemptedExamples: attempted,
+              validExamples: valid,
+              discardedExamples: discarded,
+              shrinkEvaluations: 0,
+              acceptedShrinks: 0,
+              verificationReplays: 0
+            )
+            let health = if filterDiscarded * 2 >= discarded and filterDiscarded > 0 {
+              HealthFailure::SparseFilter(discarded, attempted, reason)
+            } else {
+              HealthFailure::TooManyDiscards(discarded, maxDiscards)
+            }
+            return PropertyResult<T>::GaveUp(
+              "discard budget exceeded",
+              health,
+              statistics
+            )
+          }
+        }
+        ExampleStatus::Falsified(value, failure, example) => {
+          valid += 1
+          let shrinker = Shrinker(
+            specification: _specification,
+            pass: IntegerShrinkPass()
+          )
+          return shrinker.shrink(
+            initialValue: value,
+            initialFailure: failure,
+            initialExample: example,
+            maxShrinkEvaluations: settings.maxShrinkEvaluations,
+            maxAcceptedShrinks: settings.maxAcceptedShrinks,
+            initialStatistics: Statistics(
+              attemptedExamples: attempted,
+              validExamples: valid,
+              discardedExamples: discarded,
+              shrinkEvaluations: 0,
+              acceptedShrinks: 0,
+              verificationReplays: 0
+            )
+          )
+        }
+        ExampleStatus::Errored(reason) => {
+          let statistics = Statistics(
+            attemptedExamples: attempted,
+            validExamples: valid,
+            discardedExamples: discarded,
+            shrinkEvaluations: 0,
+            acceptedShrinks: 0,
+            verificationReplays: 0
+          )
+          return PropertyResult<T>::Errored(reason, statistics)
+        }
+      }
+      edgeIndex += 1
+    }
+
+    // Phase 4: fresh generation.
+    let mut exampleIndex = 0
+    while valid < maxExamples {
+      if self.deadlineExpired(deadline) {
+        let statistics = Statistics(
+          attemptedExamples: attempted,
+          validExamples: valid,
+          discardedExamples: discarded,
+          shrinkEvaluations: 0,
+          acceptedShrinks: 0,
+          verificationReplays: 0
+        )
+        return PropertyResult<T>::GaveUp(
+          "deadline exhausted",
+          HealthFailure::DeadlineExhausted(valid, maxExamples),
+          statistics
+        )
+      }
+      if attempted >= maxAttempts {
+        let statistics = Statistics(
+          attemptedExamples: attempted,
+          validExamples: valid,
+          discardedExamples: discarded,
+          shrinkEvaluations: 0,
+          acceptedShrinks: 0,
+          verificationReplays: 0
+        )
+        return PropertyResult<T>::GaveUp(
+          "attempt budget exhausted",
+          HealthFailure::AttemptsExhausted(attempted, maxAttempts),
+          statistics
+        )
+      }
+
+      attempted += 1
       let provider = factory.create(exampleIndex: exampleIndex)
       let drawData = DrawData<P>(
         provider: provider,
@@ -67,16 +309,41 @@ class SearchEngine<T, S>
         exampleIndex: exampleIndex,
         phase: Phase::Generate
       )
-      examples += 1
 
       match status {
-        ExampleStatus::Passed(_, _) => ()
+        ExampleStatus::Passed(_, _) => {
+          valid += 1
+        }
 
-        ExampleStatus::Discarded(_) => {
-          discards += 1
+        ExampleStatus::Discarded(reason) => {
+          discarded += 1
+          if not (reason != "filter rejected candidate") {
+            filterDiscarded += 1
+          }
+          if discarded > maxDiscards {
+            let statistics = Statistics(
+              attemptedExamples: attempted,
+              validExamples: valid,
+              discardedExamples: discarded,
+              shrinkEvaluations: 0,
+              acceptedShrinks: 0,
+              verificationReplays: 0
+            )
+            let health = if filterDiscarded * 2 >= discarded and filterDiscarded > 0 {
+              HealthFailure::SparseFilter(discarded, attempted, reason)
+            } else {
+              HealthFailure::TooManyDiscards(discarded, maxDiscards)
+            }
+            return PropertyResult<T>::GaveUp(
+              "discard budget exceeded",
+              health,
+              statistics
+            )
+          }
         }
 
         ExampleStatus::Falsified(value, failure, example) => {
+          valid += 1
           let shrinker = Shrinker(
             specification: _specification,
             pass: IntegerShrinkPass()
@@ -86,37 +353,30 @@ class SearchEngine<T, S>
             initialValue: value,
             initialFailure: failure,
             initialExample: example,
-            maxShrinkSteps: settings.maxShrinkSteps,
-            generatedExamples: examples,
-            initialDiscards: discards
+            maxShrinkEvaluations: settings.maxShrinkEvaluations,
+            maxAcceptedShrinks: settings.maxAcceptedShrinks,
+            initialStatistics: Statistics(
+              attemptedExamples: attempted,
+              validExamples: valid,
+              discardedExamples: discarded,
+              shrinkEvaluations: 0,
+              acceptedShrinks: 0,
+              verificationReplays: 0
+            )
           )
         }
 
         ExampleStatus::Errored(reason) => {
           let statistics = Statistics(
-            generatedExamples: examples,
+            attemptedExamples: attempted,
+            validExamples: valid,
+            discardedExamples: discarded,
             shrinkEvaluations: 0,
             acceptedShrinks: 0,
-            discards: discards,
             verificationReplays: 0
           )
 
           return PropertyResult<T>::Errored(reason, statistics)
-        }
-
-        _ => {
-          let statistics = Statistics(
-            generatedExamples: examples,
-            shrinkEvaluations: 0,
-            acceptedShrinks: 0,
-            discards: discards,
-            verificationReplays: 0
-          )
-
-          return PropertyResult<T>::Errored(
-            "evaluator returned an unknown status",
-            statistics
-          )
         }
       }
 
@@ -124,21 +384,15 @@ class SearchEngine<T, S>
     }
 
     let statistics = Statistics(
-      generatedExamples: examples,
+      attemptedExamples: attempted,
+      validExamples: valid,
+      discardedExamples: discarded,
       shrinkEvaluations: 0,
       acceptedShrinks: 0,
-      discards: discards,
       verificationReplays: 0
     )
 
-    if discards == examples {
-      PropertyResult<T>::GaveUp(
-        "no non-discarded examples were evaluated",
-        statistics
-      )
-    } else {
-      PropertyResult<T>::Passed(statistics)
-    }
+    PropertyResult<T>::Passed(statistics)
   }
 }
 
