@@ -53,6 +53,10 @@ A specialized test-kind attribute may admit another callable shape.
 **TEST-TEST-SHAPE.** Ordinary `@test` is statically shape-checked and does not
 defer arity/result validation to the runner.
 
+*T1 prototype status:* enforced by `telos-semantic` for the testkit `@test`
+marker, at class-member attribute sites only (see `migration.md` §3). The
+runtime `TestDescriptor.rejection` check remains as a defensive backstop.
+
 ## 3. Policy contribution registration
 
 Optional testing policy attributes publish separate typed records keyed by the
@@ -143,3 +147,7 @@ testing.duplicate-isolation
 testing.duplicate-skip
 testing.registration-key-conflict
 ```
+
+*T1 prototype:* implemented as `testing.illegal_test_target` and
+`testing.registration_key_conflict` (underscores, matching existing
+`attr.*` codes); the spelling is unreconciled with the hyphenated names above.

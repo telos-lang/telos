@@ -39,6 +39,17 @@ policy contributions
 duplicate/orphan diagnostics
 ```
 
+**Status (commit `9352f2227`).** Partially landed. `@test` stays a library user
+attribute; `telos-semantic` recognizes it by declaration identity
+(`testing_attribute.rs`) and emits `testing.illegal_test_target`
+(non-method target, class-side, parameters, generic parameters, non-`Unit`
+result) and `testing.registration_key_conflict` (second `@test` on one member).
+Not done: compiler-issued `TestId`, source identity, policy contributions,
+orphan diagnostics (T2/T3). Limits: marker matched by module path
+`registration` plus name `test` (no package identity on `ModuleId`); the
+`Unit` result check is syntactic; only class and class-member attributes are
+covered; codes use underscores like `attr.conformance_required`.
+
 ## 4. T2 — runtime catalog and private entry table
 
 Emit:

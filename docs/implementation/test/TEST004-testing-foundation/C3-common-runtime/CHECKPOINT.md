@@ -46,6 +46,17 @@ the explicit test identity and seed input required by Hypothesis stream
 derivation. Runtime cancellation, output/attachment sinks, cleanup, and Archon
 transport remain later work.
 
+## T1 compiler checks for `@test` (2026-11-20, `9352f2227`)
+
+`telos-semantic` now rejects wrong-shape `@test` methods at compile time
+(`testing.illegal_test_target`, `testing.registration_key_conflict`). Marker
+identity is path `registration` + name `test`; `@test` stays a library
+attribute and the artifact format is unchanged. `TestDescriptor.rejection`
+stays as a defensive check. Verified by `archon` vertical
+`a_wrong_shape_test_method_is_rejected_at_compile_time` (compile failure exits
+non-zero; observed 65) and testkit (48 passed). T2 (`RuntimeTestCatalog`,
+compiler-issued `TestId`) not started.
+
 ## Interim library registration and assertions (2026-11-20)
 
 Library-only, no compiler change; the compiler-assisted T1/T2 path in
