@@ -225,7 +225,7 @@ fn p11_module_functions_execute_from_source_denied_v8_package_chain() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from routeprov.api import identity, answer\nSystem.print(identity(7))\nSystem.print(answer)\n",
+                "from routeprov.api import identity(_), answer\nSystem.print(identity(7))\nSystem.print(answer)\n",
             ),
         ],
     );
@@ -324,7 +324,7 @@ fn p11_reexported_generic_module_function_keeps_provider_origin_source_free() {
         &["routebridge"],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "from routebridge.relay import decode\nSystem.print(decode(9))\n"),
+            ("main.telos", "from routebridge.relay import decode(_)\nSystem.print(decode(9))\n"),
         ],
     );
 
@@ -416,7 +416,7 @@ fn p11_labeled_module_function_executes_from_source_denied_v8_package_chain() {
         &["labelprov"],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "from labelprov.api import scale\nSystem.print(scale(6, by: 7))\n"),
+            ("main.telos", "from labelprov.api import scale(_,by)\nSystem.print(scale(6, by: 7))\n"),
         ],
     );
 
