@@ -5,6 +5,14 @@ use telos_core::modules::compile::{EntrySelection, ProgramAnalyzer, ProgramCompi
 use telos_core::value::Value;
 use std::sync::Arc;
 
+fn analyze_against_canonical_image(source: &str) -> telos_core::modules::compile::AnalyzedProgram {
+    let limits = telos_compiler_artifact::limits::ValidationLimits::default();
+    let scratch = tempfile::TempDir::new().expect("scratch directory for canonical Universe artifact");
+    let universe = super::super::modules_package_chain_support::full_universe(&limits, scratch.path());
+    ProgramAnalyzer::analyze_entry_selection_with_image(EntrySelection::Inline(Arc::from(source)), universe.formal_image.clone())
+        .expect("source analyzes against the canonical Universe image")
+}
+
 #[test]
 fn random_facade_client_has_complete_source_trait_evidence() {
     let source = "from universe.random import Xoshiro256PlusPlus\nlet rng = Xoshiro256PlusPlus.seed(42)\nlet result = rng.nextBool\n";
@@ -363,7 +371,7 @@ let top = Mixer().combine(Left(), Right())
 let member = Caller.exact(Mixer())
 let forwarded = Caller.forwarded(Mixer(), Right(), Left())
 "#;
-    let analyzed = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("generic trait source analyzes");
+    let analyzed = analyze_against_canonical_image(source);
     assert!(!analyzed.semantic.has_errors(), "{:#?}", analyzed.semantic.diagnostics);
     let program = ProgramCompiler::compile_analyzed(&analyzed).expect("canonical witness specialization compiles");
     let lowering = &program.modules[&program.entry].lowering;
@@ -479,7 +487,7 @@ class Caller {
   }
 }
 "#;
-    let analyzed = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("canonical Universe source should analyze");
+    let analyzed = analyze_against_canonical_image(source);
     assert!(!analyzed.semantic.has_errors(), "semantic diagnostics: {:#?}", analyzed.semantic.diagnostics);
 
     let find_selection = |occurrence: &str| {
@@ -666,16 +674,16 @@ let result = Caller().run(Doubler())
 fn specialized_generic_targets_keep_distinct_trait_execution() {
     let source = r#"
 trait Tagged { tag -> String }
-class Value<T> { init Self() {} }
-impl Tagged for Value<String> { tag -> String = "string" }
-impl Tagged for Value<Int> { tag -> String = "int" }
+class Stash<T> { init Self() {} }
+impl Tagged for Stash<String> { tag -> String = "string" }
+impl Tagged for Stash<Int> { tag -> String = "int" }
 class Caller {
-  stringTag(_ value: Value<String>) -> String = value.tag
-  intTag(_ value: Value<Int>) -> String = value.tag
+  stringTag(_ value: Stash<String>) -> String = value.tag
+  intTag(_ value: Stash<Int>) -> String = value.tag
 }
 let caller = Caller()
-let stringValue: Value<String> = Value()
-let intValue: Value<Int> = Value()
+let stringValue: Stash<String> = Stash()
+let intValue: Stash<Int> = Stash()
 let stringResult = caller.stringTag(stringValue)
 let intResult = caller.intTag(intValue)
 "#;
@@ -696,11 +704,11 @@ trait Tagged {
 }
 base class NumericBase {}
 class Numeric is NumericBase {}
-class Value<T> { init Self() {} }
-impl<T> Value<T> where T <: NumericBase { tag -> String = "number" }
-impl<T> Tagged for Value<T> {}
-class Caller { run(_ value: Value<Numeric>) -> String = value.label }
-let value: Value<Numeric> = Value()
+class Stash<T> { init Self() {} }
+impl<T> Stash<T> where T <: NumericBase { tag -> String = "number" }
+impl<T> Tagged for Stash<T> {}
+class Caller { run(_ value: Stash<Numeric>) -> String = value.label }
+let value: Stash<Numeric> = Stash()
 let result = Caller().run(value)
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("conditional inherent trait witness compiles");
@@ -768,7 +776,7 @@ impl Named for Person {}
 class Caller { run(_ person: Person) -> String = person.label }
 let result = Caller().run(Person(name: "data-user"))
 "#;
-    let analyzed = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("data-component trait source analyzes");
+    let analyzed = analyze_against_canonical_image(source);
     assert!(!analyzed.semantic.has_errors(), "semantic diagnostics: {:#?}", analyzed.semantic.diagnostics);
     let person = telos_modules::DeclarationId::new(analyzed.entry.clone(), "Person".into());
     assert!(

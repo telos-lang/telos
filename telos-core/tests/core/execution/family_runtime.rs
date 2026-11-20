@@ -38,9 +38,16 @@ fn lane_probe(vm: &mut VM, receiver: Value, args: ArgumentView) -> telos_core::e
     Ok(CallOutcome::Returned(Value::unit()))
 }
 
+fn run_inline_module(source: &str) -> (VM, telos_core::heap::ObjRef) {
+    let (mut vm, program, _closure) = compile_inline(source).expect("fixture should compile");
+    vm.run_compiled(&program).expect("fixture should initialize");
+    let module = vm.module_registry.get(&program.entry).expect("entry module should exist").object;
+    (vm, module)
+}
+
 #[test]
 fn make_family_uses_explicit_exact_discriminator() {
-    let source = "const f = &1.bitAt(_)\n";
+    let source = "let f = &1.bitAt(_)\n";
     let (mut vm, program, closure) = compile_inline(source).expect("exact family compiles");
     let chunk = &vm.heap.closure(closure).callable.chunk;
     assert!(chunk.code.iter().any(|opcode| matches!(
@@ -55,7 +62,7 @@ fn make_family_uses_explicit_exact_discriminator() {
 
 #[test]
 fn make_family_compiles_pattern_object_without_punctuation_heuristic() {
-    let source = "const f = &1.bitAt...\n";
+    let source = "let f = &1.bitAt...\n";
     let (mut vm, program, closure) = compile_inline(source).expect("pattern family compiles");
     let chunk = &vm.heap.closure(closure).callable.chunk;
     let pattern = chunk.constants.iter().find_map(|constant| {
@@ -79,7 +86,7 @@ fn make_family_compiles_pattern_object_without_punctuation_heuristic() {
 
 #[test]
 fn family_pattern_mismatch_returns_typed_error_before_dispatch() {
-    let source = "class Router { route() -> Int = 0 route(_ value: Dynamic) -> Dynamic = value }\nlet family = &Router().route(_, ...)\nfamily()\n";
+    let source = "class Router {\n  init Self() {}\n  route() -> Int = 0\n  route(_ value: Dynamic) -> Dynamic = value\n}\nlet router = Router()\nlet family = &router.route(_, ...)\nfamily()\n";
     let (mut vm, program, _closure) = compile_inline(source).expect("family mismatch fixture compiles");
 
     let error = vm.run_compiled(&program).expect_err("mismatched family call must fail");
@@ -195,13 +202,7 @@ fn method_family_bind_captures_receiver_without_live_selection() {
 
 #[test]
 fn captured_method_can_use_dynamic_behavior_on_foreign_receiver() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "captured_method_dynamic_foreign_receiver");
-    vm.interpret_source(
-        module,
-        "class Source { label -> Int = self.title }\nclass Target { title -> Int = 42 }\nlet source = Source()\nlet target = Target()\n",
-    )
-    .expect("source and target classes should compile");
+    let (mut vm, module) = run_inline_module("class Source {\n  init Self() {}\n  label -> Int = self.title\n}\nclass Target {\n  init Self() {}\n  title -> Int = 42\n}\nlet source = Source()\nlet target = Target()\n");
 
     let source = vm.heap.module(module).get(vm.interner.intern("source")).expect("source should exist");
     let target = vm.heap.module(module).get(vm.interner.intern("target")).expect("target should exist");
@@ -232,13 +233,7 @@ fn captured_method_rejects_foreign_field_layout_before_slot_access() {
 
 #[test]
 fn captured_method_nested_native_block_preserves_foreign_layout_guard() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "captured_method_nested_native_block");
-    vm.interpret_source(
-        module,
-        "class Source { init Self() { _field = 41 } read -> Int = true.ifTrue { _field } }\nclass Target { init Self() { _other = 99 } }\nlet source = Source()\nlet target = Target()\n",
-    )
-    .expect("nested block fixture should compile");
+    let (mut vm, module) = run_inline_module("class Source {\n  _field: Int\n  init Self() { _field = 41 }\n  read -> Dynamic = true.ifTrue { _field }\n}\nclass Target {\n  _other: Int\n  init Self() { _other = 99 }\n}\nlet source = Source()\nlet target = Target()\n");
 
     let source = vm.heap.module(module).get(vm.interner.intern("source")).expect("source should exist");
     let target = vm.heap.module(module).get(vm.interner.intern("target")).expect("target should exist");
@@ -251,13 +246,7 @@ fn captured_method_nested_native_block_preserves_foreign_layout_guard() {
 
 #[test]
 fn captured_method_allows_subclass_layout_and_lexical_super() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "captured_method_subclass_layout_and_lexical_super");
-    vm.interpret_source(
-        module,
-        "class Parent { value -> Int = 7 }\nclass Source is Parent { init Self() { _field = 41 } read -> Int = _field viaSuper -> Int = super.value }\nclass Child is Source { init Self() { _child = 42 } }\nlet source = Source()\nlet child = Child()\n",
-    )
-    .expect("parent and subclass classes should compile");
+    let (mut vm, module) = run_inline_module("base class Parent {\n  init Self() {}\n  value -> Int = 7\n}\nbase class Source is Parent {\n  _field: Int\n  init Self() { super()\n    _field = 41 }\n  read -> Int = _field\n  viaSuper -> Int = super.value\n}\nclass Child is Source {\n  _child: Int\n  init Self() { super()\n    _child = 42 }\n}\nlet source = Source()\nlet child = Child()\n");
 
     let source = vm.heap.module(module).get(vm.interner.intern("source")).expect("source should exist");
     let child = vm.heap.module(module).get(vm.interner.intern("child")).expect("child should exist");
@@ -336,13 +325,7 @@ fn method_family_reflection_exposes_snapshot_routes_without_allocation_access() 
 
 #[test]
 fn any_named_bound_family_prefers_method_shape_over_accessor_shapes() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "any_named_bound_family_shapes");
-    vm.interpret_source(
-        module,
-        "class Source { name -> Int = 1 name() -> Int = 2 name=(_ value: Int) -> Int = 3 name(_ value: Int) -> Int = 4 }\nlet source = Source()\nlet family = Source >> #name(...)\nlet bound = family.bind(source)\nlet nullary = bound()\nlet unary = bound(9)\n",
-    )
-    .expect("accessor and method overloads should compile");
+    let (mut vm, module) = run_inline_module("class Source {\n  init Self() {}\n  mark -> Int = 1\n  mark() -> Int = 2\n  mark=(_ value: Int) -> Int = 3\n  mark(_ value: Int) -> Int = 4\n}\nlet source = Source()\nlet family = Source >> #mark(...)\nlet bound = family.bind(source)\nlet nullary = bound()\nlet unary = bound(9)\n");
     let nullary = vm.heap.module(module).get(vm.interner.intern("nullary")).expect("nullary result should exist");
     let unary = vm.heap.module(module).get(vm.interner.intern("unary")).expect("unary result should exist");
     assert_eq!(nullary, Value::int(2));
@@ -363,7 +346,7 @@ fn bound_subscript_family_activates_get_and_set_lanes() {
 
 #[test]
 fn pattern_subscript_family_labeled_setter_preserves_tuple_and_rhs_lanes() {
-    let source = "class Table { init Self() { _seen = 0 } [_ key: Int, debug flag: Int]=(_ value: Int) -> Int { _seen = key + flag * 10 + value * 100 } seen -> Int = _seen }\nlet table = Table()\nlet setter = &table[...]=(_)\nsetter[2, debug: 3] = 4\nlet direct = table.seen\nsetter.set((5, debug: 6), 7)\nlet tuple = table.seen\n";
+    let source = "class Table {\n  mut _seen: Int\n  init Self() { _seen = 0 }\n  [_ key: Int, debug flag: Int]=(_ value: Int) -> Int { _seen = key + flag * 10 + value * 100 }\n  seen -> Int = _seen\n}\nlet table = Table()\nlet setter = &table[...]=(_)\nsetter[2, debug: 3] = 4\nlet direct = table.seen\nsetter.set((5, debug: 6), 7)\nlet tuple = table.seen\n";
     let (mut vm, program, _closure) = compile_inline(source).expect("pattern labeled setter fixture should compile");
     vm.run_compiled(&program).expect("pattern labeled setter fixture should execute");
     let module = vm.module_registry.get(&program.entry).expect("entry module should be materialized").object;
@@ -415,7 +398,7 @@ fn family_subscript_tuple_apis_preserve_index_shape_and_rhs_lane() {
 
 #[test]
 fn family_labeled_subscript_setter_keeps_tuple_and_rhs_lanes_separate() {
-    let source = "class Table { init Self() { _seen = 0 } [_ key: Int, debug flag: Int]=(_ value: Int) -> Unit { _seen = key + flag * 10 + value * 100 } seen -> Int = _seen }\nlet table = Table()\nlet setter = &table[_, debug]=(_)\nsetter[2, debug: 3] = 4\nlet direct = table.seen\nsetter.set((5, debug: 6), 7)\nlet tuple = table.seen\n";
+    let source = "class Table {\n  mut _seen: Int\n  init Self() { _seen = 0 }\n  [_ key: Int, debug flag: Int]=(_ value: Int) -> Unit { _seen = key + flag * 10 + value * 100 }\n  seen -> Int = _seen\n}\nlet table = Table()\nlet setter = &table[_, debug]=(_)\nsetter[2, debug: 3] = 4\nlet direct = table.seen\nsetter.set((5, debug: 6), 7)\nlet tuple = table.seen\n";
     let (mut vm, program, _closure) = compile_inline(source).expect("labeled setter fixture should compile");
     vm.run_compiled(&program).expect("labeled setter fixture should execute");
     let module = vm.module_registry.get(&program.entry).expect("entry module should be materialized").object;
@@ -427,13 +410,7 @@ fn family_labeled_subscript_setter_keeps_tuple_and_rhs_lanes_separate() {
 
 #[test]
 fn shape_aware_subscript_setter_reads_structural_and_rhs_lanes() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "shape_aware_subscript_setter");
-    vm.interpret_source(
-        module,
-        "class Table { init Self() { _seen = 0 } seen -> Int = _seen }\nlet table = Table()\n",
-    )
-    .expect("shape-aware setter receiver should compile");
+    let (mut vm, module) = run_inline_module("class Table {\n  mut _seen: Int\n  init Self() { _seen = 0 }\n  seen -> Int = _seen\n}\nlet table = Table()\n");
     let table = vm.heap.module(module).get(vm.interner.intern("table")).expect("table should exist");
     let table_id = table.as_obj().expect("table should be an instance");
     let class = vm.heap.instance(table_id).class;
@@ -442,7 +419,8 @@ fn shape_aware_subscript_setter_reads_structural_and_rhs_lanes() {
     let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_shape_primitive(
         selector, signature, lane_probe, class,
     ))));
-    vm.heap.class_mut(class).add_method(selector, method);
+    vm.install_method_binding(class, selector, method)
+        .expect("shape-aware setter installs through the publication path");
 
     vm.interpret_source(module, "table[42, debug: true] = 99\n")
         .expect("static subscript setter should dispatch");
