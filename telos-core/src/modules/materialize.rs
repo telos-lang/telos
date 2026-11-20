@@ -261,13 +261,17 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
     }
     for spec in lowering.attribute_representations.values_mut() {
         remap_static_constant_data_recipes(&mut spec.representation, pool_id);
+        remap_runtime_conformance_slot(&mut spec.encode_witness.recipe, pool_id);
+        remap_runtime_conformance_slot(&mut spec.decode_witness.recipe, pool_id);
     }
     for chain in lowering.attribute_chains.values_mut() {
         for mediator in chain.mediators.iter_mut() {
             remap_static_constant_data_recipes(&mut mediator.value, pool_id);
+            remap_runtime_conformance_slot(&mut mediator.witness.recipe, pool_id);
         }
-        if let crate::modules::semantic_lowering::AttributeChainBodyLoweringSpec::Provided { body, .. } = &mut chain.body {
+        if let crate::modules::semantic_lowering::AttributeChainBodyLoweringSpec::Provided { body, witness, .. } = &mut chain.body {
             remap_static_constant_data_recipes(body, pool_id);
+            remap_runtime_conformance_slot(&mut witness.recipe, pool_id);
         }
     }
     for registration in lowering.attribute_registrations.iter_mut() {

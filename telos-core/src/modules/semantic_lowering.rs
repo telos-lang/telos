@@ -1093,6 +1093,17 @@ pub struct StaticConstantLoweringSpec {
     pub runtime_descriptor: Option<Arc<StaticConstantRuntimeDescriptor>>,
 }
 
+/// Preselected executable witness for one canonical privileged-attribute
+/// protocol requirement.
+///
+/// This is the same runtime conformance-slot representation used by ordinary
+/// generic calls. The VM consumes it without trait discovery.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AttributeProtocolWitnessLoweringSpec {
+    pub requirement: telos_semantic::traits::TraitRequirementId,
+    pub recipe: crate::typing::RuntimeConformanceSlotRecipe,
+}
+
 /// One committed typed registration with every static payload projected into
 /// an executable runtime materialization recipe.
 ///
@@ -1119,6 +1130,8 @@ pub struct AttributeRepresentationLoweringSpec {
     pub storage: telos_semantic::attribute_analysis::AttributeStorageId,
     pub representation: Arc<StaticConstantRuntimeDescriptor>,
     pub evidence: telos_semantic::attribute_context::StagedCallEvidence,
+    pub encode_witness: AttributeProtocolWitnessLoweringSpec,
+    pub decode_witness: AttributeProtocolWitnessLoweringSpec,
 }
 
 /// One executable wrapper in a frozen attribute chain.
@@ -1130,6 +1143,7 @@ pub struct AttributeMediatorLoweringSpec {
     pub frame: telos_semantic::attribute_context::WrapperFrame,
     pub value: Arc<StaticConstantRuntimeDescriptor>,
     pub evidence: telos_semantic::attribute_context::StagedCallEvidence,
+    pub witness: AttributeProtocolWitnessLoweringSpec,
 }
 
 /// The effective base body under one frozen wrapper chain.
@@ -1142,6 +1156,7 @@ pub enum AttributeChainBodyLoweringSpec {
         frame: telos_semantic::attribute_context::WrapperFrame,
         body: Arc<StaticConstantRuntimeDescriptor>,
         evidence: telos_semantic::attribute_context::StagedCallEvidence,
+        witness: AttributeProtocolWitnessLoweringSpec,
     },
 }
 
@@ -1170,10 +1185,190 @@ fn attribute_runtime_value(
     })
 }
 
+fn attribute_protocol_requirement(
+    snapshot: &SemanticSnapshot,
+    trait_name: &str,
+    selector_text: &str,
+) -> Result<telos_semantic::traits::TraitRequirementId, ProjectionError> {
+    let owner = telos_semantic::attribute_context::attribute_declaration(trait_name);
+    let selector = telos_common::selector::Selector::try_decode_exact(selector_text)
+        .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("invalid canonical attribute protocol selector {selector_text}: {error}")))?;
+    let requirement = telos_semantic::traits::TraitRequirementId {
+        owner: owner.clone(),
+        selector,
+        side: telos_semantic::identity::DispatchSide::Instance,
+    };
+    if snapshot
+        .trait_surfaces
+        .get(&owner)
+        .and_then(|surface| surface.get(&requirement))
+        .is_none()
+    {
+        return Err(ProjectionError::GenericEvidenceLayout(format!(
+            "canonical attribute protocol {trait_name} has no requirement {selector_text}"
+        )));
+    }
+    Ok(requirement)
+}
+
+fn attribute_protocol_conformance<'a>(
+    evidence: &'a telos_semantic::attribute_context::StagedCallEvidence,
+    requirement: &telos_semantic::traits::TraitRequirementId,
+) -> Result<
+    (
+        &'a telos_semantic::generic_evidence::GenericConformanceKey,
+        &'a telos_semantic::generic_evidence::GenericConformanceEvidence,
+    ),
+    ProjectionError,
+> {
+    let mut matches = evidence
+        .conformances
+        .iter()
+        .filter(|(key, _)| key.trait_ref.declaration == requirement.owner);
+    let first = matches.next().ok_or_else(|| {
+        ProjectionError::GenericEvidenceLayout(format!(
+            "privileged attribute operation retained no checked conformance for {}",
+            requirement.owner.name
+        ))
+    })?;
+    if matches.next().is_some() {
+        return Err(ProjectionError::GenericEvidenceLayout(format!(
+            "privileged attribute operation retained ambiguous conformances for {}",
+            requirement.owner.name
+        )));
+    }
+    Ok((&first.0, &first.1))
+}
+
+fn attribute_protocol_type_bindings(
+    proof: &telos_semantic::generic_evidence::GenericConformanceEvidence,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> Result<BTreeMap<(telos_semantic::types::id::TypeParameterId, TypeId), (telos_type_meta::StableTypeParameterRef, RuntimeTypeRecipe)>, ProjectionError> {
+    let mut pairs = Vec::new();
+    visit_attribute_conformance_bindings(proof, &mut |parameter, ty| pairs.push((parameter, ty)));
+    pairs.sort();
+    pairs.dedup();
+
+    let mut exporter = telos_semantic::metadata::MetadataExporter::new(
+        snapshot.store(),
+        Some(snapshot.declarations()),
+        Some(snapshot.callable_signatures().as_ref()),
+        None,
+        telos_type_meta::header::MetadataProfile::RuntimePublic,
+    )
+    .with_project_universe(projects);
+    let mut bindings = BTreeMap::new();
+    for (parameter, ty) in pairs {
+        let root = runtime_type_roots.get(&ty).copied().ok_or_else(|| {
+            ProjectionError::GenericEvidenceLayout(format!(
+                "attribute protocol proof type {} has no runtime metadata root",
+                snapshot.store.format_type(ty)
+            ))
+        })?;
+        let stable_parameter = exporter
+            .export_type_parameter(parameter)
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("attribute witness parameter export failed: {error}")))?;
+        let recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(snapshot.store(), ty) {
+            RuntimeTypeRecipe::Template(root)
+        } else {
+            RuntimeTypeRecipe::Closed(root)
+        };
+        bindings.insert((parameter, ty), (stable_parameter, recipe));
+    }
+    Ok(bindings)
+}
+
+fn project_attribute_protocol_witness(
+    evidence: &telos_semantic::attribute_context::StagedCallEvidence,
+    trait_name: &str,
+    selector_text: &str,
+    caller: Option<&CallableId>,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> Result<AttributeProtocolWitnessLoweringSpec, ProjectionError> {
+    use telos_semantic::generic_evidence::{GenericConformanceEvidence, GenericEvidenceEnvironment, GenericEvidenceSlotKey};
+
+    let requirement = attribute_protocol_requirement(snapshot, trait_name, selector_text)?;
+    let (conformance, proof) = attribute_protocol_conformance(evidence, &requirement)?;
+    let selected_callable = match proof {
+        GenericConformanceEvidence::Exact(exact) => exact
+            .requirements
+            .get(&requirement)
+            .and_then(telos_semantic::trait_dispatch::selected_callable),
+        GenericConformanceEvidence::Derived(derived) => derived
+            .requirements()
+            .get(&requirement)
+            .and_then(telos_semantic::trait_dispatch::selected_callable),
+        GenericConformanceEvidence::Assumed(_) => None,
+        GenericConformanceEvidence::CompilerDerived(_) => {
+            return Err(ProjectionError::GenericEvidenceLayout(format!(
+                "compiler-derived evidence cannot install runtime attribute protocol witness {trait_name}"
+            )));
+        }
+    };
+    let fallback_caller = selected_callable.as_ref();
+    let caller = match (caller, proof) {
+        (Some(caller), _) => caller,
+        (None, GenericConformanceEvidence::Assumed(_)) => {
+            return Err(ProjectionError::GenericEvidenceLayout(format!(
+                "storage attribute protocol witness {trait_name} depends on caller-forwarded evidence"
+            )));
+        }
+        (None, _) => fallback_caller.ok_or_else(|| {
+            ProjectionError::GenericEvidenceLayout(format!(
+                "attribute protocol witness {trait_name} selected no executable callable"
+            ))
+        })?,
+    };
+    let caller_evidence = if caller == fallback_caller.ok_or_else(|| {
+        ProjectionError::GenericEvidenceLayout(format!("attribute protocol witness {trait_name} has no fallback callable"))
+    })? && selected_callable.as_ref() == Some(caller) {
+        GenericEvidenceEnvironment::empty()
+    } else {
+        super::compile::callable_generic_evidence(snapshot, caller)
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?
+    };
+    let type_bindings = attribute_protocol_type_bindings(proof, snapshot, projects, runtime_type_roots)?;
+    let key = GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
+    let recipe = super::compile::project_checked_conformance_slot(
+        snapshot,
+        caller,
+        &caller_evidence,
+        proof,
+        &key,
+        &|parameter, ty| type_bindings.get(&(parameter, ty)).cloned(),
+    )
+    .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?;
+    Ok(AttributeProtocolWitnessLoweringSpec { requirement, recipe })
+}
+
+fn implementation_protocol_for_frame(
+    frame: telos_semantic::attribute_context::WrapperFrame,
+    provider: bool,
+) -> Result<(&'static str, &'static str), ProjectionError> {
+    use telos_semantic::attribute_context::WrapperFrame;
+    match (provider, frame) {
+        (false, WrapperFrame::Callable) => Ok(("ImplementationTransform", "invoke(_)")),
+        (false, WrapperFrame::Getter) => Ok(("GetterImplementationTransform", "invoke(_)")),
+        (false, WrapperFrame::Setter) => Ok(("SetterImplementationTransform", "invoke(_)")),
+        (true, WrapperFrame::Callable) => Ok(("ImplementationBody", "invoke(_)")),
+        (true, WrapperFrame::Getter) => Ok(("GetterImplementationBody", "invoke(_)")),
+        (true, WrapperFrame::Setter) => Err(ProjectionError::GenericEvidenceLayout(
+            "setter declarations cannot be supplied by an attribute provider".into(),
+        )),
+    }
+}
+
 fn project_attribute_chain(
     target: &CallableId,
     chain: &crate::compiler::attribute_plan::ExecutableChain,
     values: &BTreeMap<telos_semantic::static_value::StaticValueRef, Arc<StaticConstantRuntimeDescriptor>>,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<AttributeExecutableChainLoweringSpec, ProjectionError> {
     use crate::compiler::attribute_plan::ChainBody;
 
@@ -1181,6 +1376,19 @@ fn project_attribute_chain(
         .mediators
         .iter()
         .map(|mediator| {
+            let (trait_name, selector) = match mediator.tier {
+                crate::compiler::attribute_plan::MediationTier::Dynamic => ("DeclarationIntercept", "intercept(around)"),
+                crate::compiler::attribute_plan::MediationTier::Implementation => implementation_protocol_for_frame(mediator.frame, false)?,
+            };
+            let witness = project_attribute_protocol_witness(
+                &mediator.evidence,
+                trait_name,
+                selector,
+                Some(target),
+                snapshot,
+                projects,
+                runtime_type_roots,
+            )?;
             Ok(AttributeMediatorLoweringSpec {
                 application: mediator.application.id.clone(),
                 range: mediator.application.range,
@@ -1188,6 +1396,7 @@ fn project_attribute_chain(
                 frame: mediator.frame,
                 value: attribute_runtime_value(values, mediator.value, "attribute mediator")?,
                 evidence: mediator.evidence.clone(),
+                witness,
             })
         })
         .collect::<Result<Vec<_>, ProjectionError>>()?
@@ -1199,13 +1408,26 @@ fn project_attribute_chain(
             frame,
             body,
             evidence,
-        } => AttributeChainBodyLoweringSpec::Provided {
-            application: application.id.clone(),
-            range: application.range,
-            frame: *frame,
-            body: attribute_runtime_value(values, *body, "attribute provided body")?,
-            evidence: evidence.clone(),
-        },
+        } => {
+            let (trait_name, selector) = implementation_protocol_for_frame(*frame, true)?;
+            let witness = project_attribute_protocol_witness(
+                evidence,
+                trait_name,
+                selector,
+                Some(target),
+                snapshot,
+                projects,
+                runtime_type_roots,
+            )?;
+            AttributeChainBodyLoweringSpec::Provided {
+                application: application.id.clone(),
+                range: application.range,
+                frame: *frame,
+                body: attribute_runtime_value(values, *body, "attribute provided body")?,
+                evidence: evidence.clone(),
+                witness,
+            }
+        }
     };
     Ok(AttributeExecutableChainLoweringSpec {
         target: target.clone(),
@@ -3106,12 +3328,32 @@ pub(crate) fn project_module_lowering_with_source(
     let mut attribute_registrations = Vec::new();
     for plan in attribute_plans.plans.values() {
         for (storage, application, representation, evidence) in plan.representations() {
+            let encode_witness = project_attribute_protocol_witness(
+                evidence,
+                "StorageRepresentation",
+                "encode(_)",
+                None,
+                snapshot,
+                projects,
+                runtime_data_type_roots,
+            )?;
+            let decode_witness = project_attribute_protocol_witness(
+                evidence,
+                "StorageRepresentation",
+                "decode(_)",
+                None,
+                snapshot,
+                projects,
+                runtime_data_type_roots,
+            )?;
             let spec = AttributeRepresentationLoweringSpec {
                 application: application.id.clone(),
                 range: application.range,
                 storage: storage.clone(),
                 representation: attribute_runtime_value(&attribute_values, representation, "attribute storage representation")?,
                 evidence: evidence.clone(),
+                encode_witness,
+                decode_witness,
             };
             if attribute_representations.insert(storage.clone(), spec).is_some() {
                 return Err(ProjectionError::StaticDataProjection(format!(
@@ -3120,7 +3362,14 @@ pub(crate) fn project_module_lowering_with_source(
             }
         }
         for (target, chain) in plan.chains() {
-            let spec = project_attribute_chain(target, chain, &attribute_values)?;
+            let spec = project_attribute_chain(
+                target,
+                chain,
+                &attribute_values,
+                snapshot,
+                projects,
+                runtime_data_type_roots,
+            )?;
             if attribute_chains.insert(target.clone(), spec).is_some() {
                 return Err(ProjectionError::StaticDataProjection(format!(
                     "duplicate committed attribute chain for callable {}",
@@ -5991,36 +6240,42 @@ fn attached_static_attribute_configurations<'a>(
         .filter_map(|application| Some((application.range, application.configuration?)))
 }
 
-fn collect_attribute_conformance_type_roots(
+fn visit_attribute_conformance_bindings(
     evidence: &telos_semantic::generic_evidence::GenericConformanceEvidence,
-    seen: &mut BTreeSet<TypeId>,
-    roots: &mut Vec<TypeId>,
+    visit: &mut impl FnMut(telos_semantic::types::id::TypeParameterId, TypeId),
 ) {
     use telos_semantic::generic_evidence::{GenericConformanceEvidence, NestedGenericEvidence};
 
-    let mut push = |ty| {
-        if seen.insert(ty) {
-            roots.push(ty);
-        }
-    };
     match evidence {
         GenericConformanceEvidence::Exact(exact) => {
-            for &ty in exact.impl_environment.bindings.values() {
-                push(ty);
+            for (&parameter, &ty) in exact.impl_environment.bindings.iter() {
+                visit(parameter, ty);
             }
         }
         GenericConformanceEvidence::Derived(derived) => {
-            for &ty in derived.impl_bindings.bindings().values() {
-                push(ty);
+            for (&parameter, &ty) in derived.impl_bindings.bindings().iter() {
+                visit(parameter, ty);
             }
             for nested in derived.nested.iter() {
                 if let NestedGenericEvidence::Conformance(proof) = nested {
-                    collect_attribute_conformance_type_roots(proof, seen, roots);
+                    visit_attribute_conformance_bindings(proof, visit);
                 }
             }
         }
         GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => {}
     }
+}
+
+fn collect_attribute_conformance_type_roots(
+    evidence: &telos_semantic::generic_evidence::GenericConformanceEvidence,
+    seen: &mut BTreeSet<TypeId>,
+    roots: &mut Vec<TypeId>,
+) {
+    visit_attribute_conformance_bindings(evidence, &mut |_, ty| {
+        if seen.insert(ty) {
+            roots.push(ty);
+        }
+    });
 }
 
 fn collect_attribute_call_evidence_type_roots(
