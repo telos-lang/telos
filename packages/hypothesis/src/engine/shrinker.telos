@@ -148,6 +148,9 @@ export class Shrinker<T, S>
           ExampleStatus::Errored(reason) =>
             PropertyResult<T>::Errored(reason, statistics)
 
+          ExampleStatus::Faulted(reason) =>
+            PropertyResult<T>::Errored(reason, statistics)
+
           _ => PropertyResult<T>::Flaky(currentValue, currentExample, statistics)
         }
       }
@@ -156,6 +159,9 @@ export class Shrinker<T, S>
         PropertyResult<T>::Flaky(currentValue, currentExample, statistics)
 
       ExampleStatus::Errored(reason) =>
+        PropertyResult<T>::Errored(reason, statistics)
+
+      ExampleStatus::Faulted(reason) =>
         PropertyResult<T>::Errored(reason, statistics)
 
       _ => PropertyResult<T>::Flaky(currentValue, currentExample, statistics)

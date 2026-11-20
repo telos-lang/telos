@@ -20,8 +20,14 @@ data ExampleStatus<T> {
     _ example: Examples.Example
   ),
 
-  /// Strategy/provider execution could not produce a valid evaluation.
+  /// The strategy raised while generating. This is a statement about the
+  /// strategy, so the search budgets it like a discard.
   Errored(_ reason: String),
+
+  /// The framework's own invariants broke: provider consumption disagrees with
+  /// the captured example, the tape was not fully consumed, or evaluation never
+  /// completed. Never a verdict about the strategy; the search stops immediately.
+  Faulted(_ reason: String),
 }
 
 export ExampleStatus

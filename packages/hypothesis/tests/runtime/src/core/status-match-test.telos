@@ -27,6 +27,7 @@ suite.case("each result variant preserves its payload") {
     ExampleStatus::Discarded(_) => { throw Error("expected passed status") }
     ExampleStatus::Falsified(_, _, _) => { throw Error("expected passed status") }
     ExampleStatus::Errored(_) => { throw Error("expected passed status") }
+    ExampleStatus::Faulted(_) => { throw Error("expected passed status") }
   }
 
   let discarded: ExampleStatus<Int> = ExampleStatus::Discarded("assumption")
@@ -36,6 +37,7 @@ suite.case("each result variant preserves its payload") {
       Testing.Test.expect(not (reason != "assumption"), "discarded status must retain its reason")
     ExampleStatus::Falsified(_, _, _) => { throw Error("expected discarded status") }
     ExampleStatus::Errored(_) => { throw Error("expected discarded status") }
+    ExampleStatus::Faulted(_) => { throw Error("expected discarded status") }
   }
 
   let falsified: ExampleStatus<Int> = ExampleStatus::Falsified(7, failure, example)
@@ -43,6 +45,7 @@ suite.case("each result variant preserves its payload") {
     ExampleStatus::Passed(_, _) => { throw Error("expected falsified status") }
     ExampleStatus::Discarded(_) => { throw Error("expected falsified status") }
     ExampleStatus::Errored(_) => { throw Error("expected falsified status") }
+    ExampleStatus::Faulted(_) => { throw Error("expected falsified status") }
     ExampleStatus::Falsified(value, observed, recorded) => {
       Testing.Test.expect(value == 7, "falsified status must retain its value")
       Testing.Test.expect(

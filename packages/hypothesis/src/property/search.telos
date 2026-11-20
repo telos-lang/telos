@@ -94,15 +94,6 @@ export class SearchEngine<T, S>
     self.search(settings: settings, factory: factory, explicitExamples: explicitExamples, edges: edges, deadline: deadline)
   }
 
-  /// Evaluator-originated errors that indicate a broken provider or capture,
-  /// not a strategy that raised while generating.
-  private isFrameworkError(_ reason: String) -> Bool {
-    let consumption = not (reason != "provider consumption does not match the captured example")
-    let tape = not (reason != "provider tape contains unconsumed choices")
-    let incomplete = not (reason != "strategy evaluation did not complete")
-    consumption or tape or incomplete
-  }
-
   private search<P>(
     settings: SettingsModule.Settings,
     factory: ChoiceProviderFactory<P>,
@@ -165,6 +156,9 @@ export class SearchEngine<T, S>
           )
         }
         ExampleStatus::Errored(reason) => {
+          return PropertyResult<T>::Errored(reason, Statistics.empty)
+        }
+        ExampleStatus::Faulted(reason) => {
           return PropertyResult<T>::Errored(reason, Statistics.empty)
         }
       }
@@ -317,10 +311,6 @@ export class SearchEngine<T, S>
             verificationReplays: 0
           )
 
-          // Provider/consumption violations stay immediate framework errors.
-          if self.isFrameworkError(reason) {
-            return PropertyResult<T>::Errored(reason, statistics)
-          }
           // Errors raised by the strategy while generating are budgeted like
           // discards; exceeding the budget is a health failure, not a verdict.
           errored += 1
@@ -331,6 +321,21 @@ export class SearchEngine<T, S>
               statistics
             )
           }
+        }
+
+        // A broken framework invariant is never budgeted: stop with the fault.
+        ExampleStatus::Faulted(reason) => {
+          return PropertyResult<T>::Errored(
+            reason,
+            Statistics(
+              attemptedExamples: attempted,
+              validExamples: valid,
+              discardedExamples: discarded,
+              shrinkEvaluations: 0,
+              acceptedShrinks: 0,
+              verificationReplays: 0
+            )
+          )
         }
       }
     }

@@ -3,6 +3,10 @@ from hypothesis.choices.data import DrawData
 from hypothesis.choices.example import Example
 from hypothesis.choices.provider import ChoiceProvider, ChoiceProviderFactory, ReplayChoiceProvider
 from hypothesis.core.health import HealthFailure
+from hypothesis.core.phase import Phase
+from hypothesis.core.status import ExampleStatus
+from hypothesis.choices.buffer import ChoiceBuffer
+from hypothesis.property.evaluator import Evaluator
 from hypothesis.core.result import PropertyResult
 from hypothesis.core.settings import Settings
 from hypothesis.property.search import SearchEngine
@@ -76,6 +80,49 @@ suite.case("framework provider violations remain immediate Errored") {
   match result {
     PropertyResult::Errored(_, _) => ()
     _ => Testing.Test.expect(false, "expected Errored")
+  }
+}
+
+fn replayData(_ choices: List<Choice>) -> DrawData<ReplayChoiceProvider> {
+  DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: choices)),
+    buffer: ChoiceBuffer(),
+  )
+}
+
+suite.case("the evaluator types framework faults apart from strategy errors") {
+  // A tape longer than the draw leaves unconsumed choices: a framework fault.
+  let unconsumed = PropertySpec<Int, IntStrategy>(
+    strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+    property: |v: Int| { true },
+    identity: #faultProp,
+  )
+  let faulted = Evaluator<Int, IntStrategy>().evaluate(
+    specification: unconsumed,
+    drawData: replayData([Choice::Integer(1, 0, 100, 0), Choice::Integer(2, 0, 100, 0)]),
+    exampleIndex: 0,
+    phase: Phase::Generate,
+  )
+  match faulted {
+    ExampleStatus::Faulted(reason) => Testing.Test.expect(not (reason != "provider tape contains unconsumed choices"), "fault carries its reason")
+    _ => Testing.Test.expect(false, "unconsumed tape must be Faulted")
+  }
+
+  // A strategy that raises is an Errored status: about the strategy, not the framework.
+  let raising = PropertySpec<Int, RaisesOnSeven>(
+    strategy: RaisesOnSeven(),
+    property: |v: Int| { true },
+    identity: #errorProp,
+  )
+  let errored = Evaluator<Int, RaisesOnSeven>().evaluate(
+    specification: raising,
+    drawData: replayData([Choice::Integer(7, 0, 100, 0)]),
+    exampleIndex: 0,
+    phase: Phase::Generate,
+  )
+  match errored {
+    ExampleStatus::Errored(_) => ()
+    _ => Testing.Test.expect(false, "a raising strategy must be Errored, not Faulted")
   }
 }
 

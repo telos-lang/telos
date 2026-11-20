@@ -15,6 +15,7 @@ export data DrawOutcome<T> {
   Value(_ value: T, _ example: Example)
   Discarded(_ reason: String)
   Errored(_ reason: String)
+  Faulted(_ reason: String)
 }
 
 export data PredicateOutcome {
@@ -52,16 +53,16 @@ export class Evaluator<T, S> {
       where S |= Strategy<T>, P |= Providers.ChoiceProvider
   {
     let mut drawOutcome: DrawOutcome<T> =
-      DrawOutcome<T>::Errored("strategy evaluation did not complete")
+      DrawOutcome<T>::Faulted("strategy evaluation did not complete")
     try {
       let value = specification.strategy.draw(drawData: drawData)
       let example = drawData.example
 
       if drawData.consumedChoices != example.size {
-        return ExampleStatus<T>::Errored("provider consumption does not match the captured example")
+        return ExampleStatus<T>::Faulted("provider consumption does not match the captured example")
       }
       if not drawData.fullyConsumed {
-        return ExampleStatus<T>::Errored("provider tape contains unconsumed choices")
+        return ExampleStatus<T>::Faulted("provider tape contains unconsumed choices")
       }
       drawOutcome = DrawOutcome<T>::Value(value, example)
     } catch error {
@@ -73,6 +74,7 @@ export class Evaluator<T, S> {
         self.evaluatePredicate(specification: specification, value: value, example: example, exampleIndex: exampleIndex, phase: phase)
       DrawOutcome::Discarded(reason) => ExampleStatus::Discarded(reason)
       DrawOutcome::Errored(reason) => ExampleStatus::Errored(reason)
+      DrawOutcome::Faulted(reason) => ExampleStatus::Faulted(reason)
     }
   }
 

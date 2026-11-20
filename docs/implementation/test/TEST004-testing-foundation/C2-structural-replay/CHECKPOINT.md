@@ -53,6 +53,11 @@ runtime target passed 75 cases, 0 failed on 2026-11-20 (63 before the discard-ow
   generation errors share the discard budget). `SizeGrowth`, `NoBaseBranch`
   and `PersistedIncompatible` remain declarative: no failure signal exists
   (`tryConsumeSizeBudget` falls back to the base case).
+  Framework faults are typed, not string-matched: `ExampleStatus::Faulted`
+  (provider consumption mismatch, unconsumed tape, evaluation never completed)
+  stops the search immediately as `Errored`, while `ExampleStatus::Errored`
+  (the strategy raised) is budgeted. The earlier `isFrameworkError` message
+  comparison is gone.
 
 ## Remaining acceptance
 
