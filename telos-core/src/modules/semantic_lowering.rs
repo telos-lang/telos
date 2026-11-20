@@ -1215,12 +1215,6 @@ pub struct ModuleLoweringSemantics {
     pub static_constants: BTreeMap<String, StaticConstantLoweringSpec>,
     /// Closed, statically accepted attribute configurations attached by source lowering.
     pub attribute_configurations: BTreeMap<SourceRange, Arc<StaticConstantRuntimeDescriptor>>,
-    /// Runtime materialization recipes for every closed privileged attribute
-    /// value retained by configuration or a normalized staged effect.
-    ///
-    /// The key remains a snapshot-local semantic reference; this table is a
-    /// source-backed lowering product, not an artifact identity.
-    pub attribute_values: BTreeMap<telos_semantic::static_value::StaticValueRef, Arc<StaticConstantRuntimeDescriptor>>,
     /// Canonical callable signatures used to materialize compiler-only
     /// constructor projections without rebuilding signature authority.
     pub callable_signatures: Arc<telos_semantic::signature::CallableSignatureTable>,
@@ -1742,7 +1736,6 @@ impl ModuleLoweringSemantics {
             module,
             static_constants: BTreeMap::new(),
             attribute_configurations: BTreeMap::new(),
-            attribute_values: BTreeMap::new(),
             callable_signatures: Arc::new(telos_semantic::signature::CallableSignatureTable::default()),
             constructor_initializations: Arc::new(telos_semantic::signature::ConstructorInitializationTable::default()),
             stored_properties: BTreeMap::new(),
@@ -3149,7 +3142,6 @@ pub(crate) fn project_module_lowering_with_source(
         module: module.clone(),
         static_constants,
         attribute_configurations,
-        attribute_values,
         callable_signatures: snapshot.callable_signatures.clone(),
         constructor_initializations: snapshot.constructor_initializations.clone(),
         stored_properties,

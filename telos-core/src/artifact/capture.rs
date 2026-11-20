@@ -83,6 +83,11 @@ pub enum ExecutableCaptureError {
     },
     #[error("canonical detached-method object {object:?} is registered under multiple callable identities")]
     AmbiguousCanonicalDetachedMethod { object: ObjRef },
+    #[error("class {class:?}: executable artifacts cannot yet persist {hidden_slots} hidden attribute slot identities")]
+    UnsupportedAttributeLayout {
+        class: telos_type_meta::identity::StableDeclarationRef,
+        hidden_slots: usize,
+    },
     #[error("module {module:?}, prototype {owner:?}: template closure captures runtime upvalues")]
     CapturedTemplate { module: StableModuleRef, owner: Box<PrototypeOwnerV1> },
     #[error("prototype {owner:?} refers to a non-closure heap object")]
@@ -577,6 +582,12 @@ impl ExecutableImageCapture {
             declaration: declaration.clone(),
             side: StableDispatchSide::Class,
         };
+        if !layout.hidden_attribute_slots.is_empty() {
+            return Err(ExecutableCaptureError::UnsupportedAttributeLayout {
+                class: declaration,
+                hidden_slots: layout.hidden_attribute_slots.len(),
+            });
+        }
         let parent = vm.class_parents.get(&key).copied();
         let (parent_instance, parent_class) = if let Some(parent) = parent {
             let parent_module = vm.heap.module(parent.module).id.clone();

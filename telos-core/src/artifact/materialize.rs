@@ -370,6 +370,10 @@ impl<'a> ExecutableMaterializer<'a> {
                 ClassLayout {
                     name: name_symbol,
                     field_slots,
+                    // The executable class recipe does not yet carry hidden
+                    // attribute-slot identities. Capture rejects source
+                    // layouts that contain them, so an accepted artifact is
+                    // guaranteed to materialize an empty map here.
                     hidden_attribute_slots: Default::default(),
                     field_count: u16::try_from(recipe.field_count).map_err(|_| internal("artifact instance field count exceeds u16"))?,
                     static_field_slots,
