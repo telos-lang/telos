@@ -336,6 +336,9 @@ impl VM {
         let chain = self
             .ensure_method_attribute_chain_ready(method)?
             .ok_or_else(|| RuntimeError::Internal("selected method has no attribute chain".into()))?;
+        if chain.target.side.is_class() {
+            return Err(RuntimeError::NotAllowed("attribute implementation frames require a nominal instance receiver".into()).into());
+        }
         if provider_backed != matches!(chain.body, RuntimeAttributeChainBody::Provided { .. }) {
             return Err(RuntimeError::Internal("attribute chain body disagrees with its selected source method".into()).into());
         }
