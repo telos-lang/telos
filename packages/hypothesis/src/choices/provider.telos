@@ -270,7 +270,7 @@ class SystemRandomChoiceProviderFactory {
       path.append(sourcePath[index])
       index += 1
     }
-    _test = TestId(lane: test.lane, namespace: test.namespace, path: path)
+    _test = makeTestId(test.lane, test.namespace, path)
     _seedRoot = context.seedRoot
     _laneOrdinal = context.laneOrdinal
   }
@@ -415,3 +415,10 @@ export (
   SystemRandomChoiceProvider,
   SystemRandomChoiceProviderFactory
 )
+
+/// Builds a test identity outside the factory class body. A bare `TestId(...)`
+/// call inside a class body dispatches as a message to `self`, which fails at
+/// runtime, so construction stays in a module-level function.
+fn makeTestId(_ lane: TestLane, _ namespace: String, _ path: List<String>) -> TestId {
+  TestId(lane: lane, namespace: namespace, path: path)
+}

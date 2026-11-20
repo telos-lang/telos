@@ -70,7 +70,7 @@ class Harness {
   }
 
   private caseIdentity(_ suite: Suite, _ index: Int) -> TestId {
-    TestId(lane: TestLane::Runtime, namespace: "", path: [suite.name, suite.nameAt(index)])
+    makeCaseId([suite.name, suite.nameAt(index)])
   }
 
   /// Evaluates a single case into a structured `TestOutcome` before rendering.
@@ -128,3 +128,10 @@ class Harness {
 }
 
 export Harness
+
+/// Builds a runtime case identity outside the Harness class body. A bare
+/// `TestId(...)` call inside a class body dispatches as a message to `self`,
+/// so construction stays in a module-level function.
+fn makeCaseId(_ path: List<String>) -> TestId {
+  TestId(lane: TestLane::Runtime, namespace: "", path: path)
+}

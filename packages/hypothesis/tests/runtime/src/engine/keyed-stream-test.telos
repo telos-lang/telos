@@ -64,7 +64,7 @@ suite.caseWithContext("fresh streams are independent of request order", |context
 })
 
 suite.case("factory snapshots the supplied test identity") {
-  let path = ["suite", "case"]
+  let mut path: List<String> = ["suite", "case"]
   let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: path)
   let instance = TestInstanceIdentity(run: TestRunIdentity(key: "run"), test: test, ordinal: 0)
   let context = TestContext(instance: instance, seedRoot: 7, laneOrdinal: 0)
