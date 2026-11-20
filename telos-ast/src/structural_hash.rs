@@ -607,9 +607,6 @@ impl StructuralHash for BuiltinAttr {
             Self::Data => {
                 5u16.hash_structure(state);
             }
-            Self::Sealed => {
-                6u16.hash_structure(state);
-            }
             Self::Invariant => {
                 7u16.hash_structure(state);
             }
@@ -627,12 +624,6 @@ impl StructuralHash for BuiltinAttr {
             }
             Self::Total => {
                 12u16.hash_structure(state);
-            }
-            Self::Primitive => {
-                13u16.hash_structure(state);
-            }
-            Self::Abstract => {
-                14u16.hash_structure(state);
             }
         }
     }

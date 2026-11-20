@@ -527,6 +527,7 @@ instructions! {
     140 => TypeTestSurface => Fallthrough { index: u16 => Count, negated: bool => Flag },
     141 => TypeTestReified => Fallthrough { index: u16 => ReifiedTypeTest, negated: bool => Flag },
     142 => RetainRuntimeType => Fallthrough { index: u16 => ExactValueType },
+    143 => BuildFrozenArray => Fallthrough { operand0: u16 => Count },
 }
 
 const _: () = {

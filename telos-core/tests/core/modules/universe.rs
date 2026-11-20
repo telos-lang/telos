@@ -53,12 +53,14 @@ fn runtime_attributes_construct_imported_data_and_class_marker_types() {
 from universe.attribute import Attribute
 export data Marker()
 impl Attribute for Marker {}
-export data Label(_ label: String)
+export data Label(label: String)
 impl Attribute for Label {}
 export class Author {
   mut _name: String
-  init Self(_ name: String) { _name = name }
+  mut _rank: Int
+  init Self(_ name: String, rank: Int) { _name = name; _rank = rank }
   name -> String = _name
+  rank -> Int = _rank
 }
 impl Attribute for Author {}
 "#,
@@ -69,10 +71,10 @@ impl Attribute for Author {}
         r#"
 from .annotations import Marker, Label, Author
 @Marker
-@Label("group")
-@Author("Ada")
+@Label(label: "group")
+@Author("Ada", rank: 2)
 class Engine {
-  @Label("hot")
+  @Label(label: "hot")
   run() -> Int = 42
 }
 export Engine
@@ -93,6 +95,8 @@ export Engine
     assert_eq!(vm.heap.string(label.as_obj().unwrap()).as_str(), "group");
     let author = metadata_send(&mut vm, attributes[2], "name", &[]);
     assert_eq!(vm.heap.string(author.as_obj().unwrap()).as_str(), "Ada");
+    let rank = metadata_send(&mut vm, attributes[2], "rank", &[]);
+    assert_eq!(rank.as_int(), Some(2));
     let method_name = vm.interner.intern("run()");
     let method = vm.heap.class(engine).methods.get(&method_name).copied().unwrap();
     let method_attributes = vm.heap.method(method).attributes.clone();

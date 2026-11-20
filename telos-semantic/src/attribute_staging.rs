@@ -105,6 +105,8 @@ pub enum TargetViewKind {
     Setter,
     /// `StorageTarget<R, T>`: physical backing of one logical stored property.
     Storage,
+    MutableProperty,
+    DataComponent,
 }
 
 impl TargetViewKind {
@@ -119,6 +121,8 @@ impl TargetViewKind {
             Self::UnaryMethod => "UnaryMethodTarget",
             Self::Setter => "SetterTarget",
             Self::Storage => "StorageTarget",
+            Self::MutableProperty => "MutablePropertyTarget",
+            Self::DataComponent => "DataComponentTarget",
         }
     }
 
@@ -128,12 +132,13 @@ impl TargetViewKind {
     }
 
     /// Whether `self` is a strict compiler target-view refinement of `other`.
-    /// Specialized callable shapes refine the general `CallableTarget` view;
-    /// no other pair is comparable.
+    /// Callable refinements preserve the callable schema. Property and
+    /// component refinements preserve the logical storage type.
     pub const fn refines(self, other: Self) -> bool {
         matches!(
             (self, other),
             (Self::Getter | Self::NullaryMethod | Self::UnaryMethod | Self::Setter, Self::Callable)
+                | (Self::MutableProperty | Self::DataComponent, Self::Storage)
         )
     }
 }
@@ -159,8 +164,8 @@ pub enum TargetShape {
     Callable {
         /// Selector kind of the declaration.
         kind: SelectorKind,
-        /// Declared parameter types with external labels, in order.
-        parameters: Vec<(Option<Box<str>>, TypeId)>,
+        /// Canonical caller-facing parameter contracts, in declaration order.
+        parameters: Box<[crate::signature::CallableParameterSemantic]>,
         /// Declared result type.
         result: TypeId,
     },
@@ -168,6 +173,8 @@ pub enum TargetShape {
     Storage {
         /// Declared logical type.
         logical: TypeId,
+        /// More specific view of this storage when the site is a property or component.
+        refinement: Option<TargetViewKind>,
     },
 }
 
@@ -188,12 +195,16 @@ pub struct ProtocolApplication {
 pub struct PrivilegedAttributeApplication {
     /// Stable identity of the attribute construction site.
     pub id: AttributeArgumentId,
+    /// Stable identity of the application and its resolved attribute declaration.
+    pub application_id: crate::attribute_analysis::AttributeApplicationId,
     /// Source range of the application, the primary diagnostic span.
     pub range: SourceRange,
     /// The checked constructed attribute type.
     pub attribute_type: TypeId,
     /// Nominal host `R` of the attributed declaration.
     pub host: TypeId,
+    /// Canonical logical storage, when the site denotes storage.
+    pub storage: Option<crate::attribute_analysis::AttributeStorageId>,
     /// Every discovered protocol head, in canonical order.
     pub protocol_heads: Box<[PrivilegedProtocol]>,
     /// The applicable protocol phases, in canonical order. Empty when
@@ -213,12 +224,7 @@ pub struct PrivilegedAttributeApplication {
 
 /// The nominal host declaration of one attribute application.
 pub fn host_declaration(id: &AttributeArgumentId) -> Option<DeclarationId> {
-    match &id.owner {
-        AttributeOwnerId::Declaration(declaration) => Some(declaration.clone()),
-        AttributeOwnerId::Callable(callable) => callable.try_declaration_owner().cloned(),
-        AttributeOwnerId::Field(field) => Some(field.owner.clone()),
-        AttributeOwnerId::Module(_) => None,
-    }
+    id.owner.declaration().cloned()
 }
 
 /// Diagnostic for a hook that rejected or could not execute.
@@ -249,6 +255,48 @@ impl PrivilegedAttributeApplication {
     pub fn protocol(&self, protocol: PrivilegedProtocol) -> Option<&ProtocolApplication> {
         self.protocols.iter().find(|application| application.protocol == protocol)
     }
+}
+
+/// Declaration-only callables whose body is deferred to admitted derivations,
+/// with the exact directly attached applications that claimed provider eligibility.
+pub type PendingAttributeProviders = std::collections::BTreeMap<crate::identity::CallableId, Vec<AttributeArgumentId>>;
+
+pub(crate) fn provider_preflight(
+    classes: &std::collections::BTreeMap<DeclarationId, &telos_ast::ast::ClassDef>,
+    applications: &std::collections::BTreeMap<AttributeArgumentId, Arc<PrivilegedAttributeApplication>>,
+) -> PendingAttributeProviders {
+    use crate::checker::declaration_signature::callable_id_for_member_in;
+    use crate::class_instantiation::class_member_is_requirement;
+    use telos_ast::ast::ClassMember;
+
+    let mut candidates = PendingAttributeProviders::new();
+    for (id, application) in applications {
+        let AttributeOwnerId::Callable(callable) = &id.owner else { continue };
+        if application.is_admitted() && application.protocol(PrivilegedProtocol::Implementation).is_some() {
+            candidates.entry(callable.clone()).or_default().push(id.clone());
+        }
+    }
+    if candidates.is_empty() {
+        return candidates;
+    }
+
+    let mut pending = PendingAttributeProviders::new();
+    for (owner, class) in classes {
+        if class.is_abstract {
+            continue;
+        }
+        for member in &class.members {
+            if !matches!(member, ClassMember::Method(_) | ClassMember::Getter(_)) || !class_member_is_requirement(member) {
+                continue;
+            }
+            if let Some(callable) = callable_id_for_member_in(owner, &class.members, member)
+                && let Some(providers) = candidates.remove(&callable)
+            {
+                pending.insert(callable, providers);
+            }
+        }
+    }
+    pending
 }
 
 /// Discovers the privileged protocol heads an attribute type conforms to.
@@ -286,29 +334,108 @@ pub fn target_views(store: &mut TypeStore, host: TypeId, shape: &TargetShape) ->
             let kind = if *is_data { TargetViewKind::Data } else { TargetViewKind::Class };
             views.extend(apply_view(store, kind, &[host]));
         }
-        TargetShape::Storage { logical } => views.extend(apply_view(store, TargetViewKind::Storage, &[host, *logical])),
+        TargetShape::Storage { logical, refinement } => {
+            if let Some(kind) = refinement {
+                views.extend(apply_view(store, *kind, &[host, *logical]));
+            }
+            views.extend(apply_view(store, TargetViewKind::Storage, &[host, *logical]));
+        }
         TargetShape::Callable { kind, parameters, result } => {
-            let specialized = match (kind, parameters.as_slice()) {
+            let specialized = match (kind, parameters.as_ref()) {
                 (SelectorKind::Getter, []) => apply_view(store, TargetViewKind::Getter, &[host, *result]),
-                (SelectorKind::Setter, [(_, value)]) => apply_view(store, TargetViewKind::Setter, &[host, *value]),
                 (SelectorKind::Method, []) => apply_view(store, TargetViewKind::NullaryMethod, &[host, *result]),
-                (SelectorKind::Method, [(None, argument)]) => apply_view(store, TargetViewKind::UnaryMethod, &[host, *argument, *result]),
+                (kind @ (SelectorKind::Setter | SelectorKind::Method), [parameter])
+                    if parameter.rest == telos_ast::ast::RestMode::None && parameter.external_label.is_none() =>
+                {
+                    let argument = known_declared_type(&parameter.declared_type);
+                    match (kind, argument) {
+                        (SelectorKind::Setter, Some(argument)) => apply_view(store, TargetViewKind::Setter, &[host, argument]),
+                        (_, Some(argument)) => apply_view(store, TargetViewKind::UnaryMethod, &[host, argument, *result]),
+                        (_, None) => None,
+                    }
+                }
                 _ => None,
             };
             views.extend(specialized);
-            let elements = parameters
-                .iter()
-                .map(|(label, ty)| crate::types::store::PackTypeElement {
-                    label: label.clone().map(Into::into),
-                    ty: *ty,
-                })
-                .collect::<Box<[_]>>();
-            if let Ok(pack) = store.pack(elements) {
+            if let Some(pack) = declared_argument_pack(store, parameters) {
                 views.extend(apply_view(store, TargetViewKind::Callable, &[host, pack, *result]));
             }
         }
     }
     views
+}
+
+/// Forms the proper Pack type accepted by the callable, including the fixed
+/// prefix and declared rest contract of each lane.
+fn declared_argument_pack(store: &mut TypeStore, parameters: &[crate::signature::CallableParameterSemantic]) -> Option<TypeId> {
+    use crate::signature::{ParameterContract, RestValueContract};
+    use crate::types::store::{AnonymousTupleRemainder, LabeledTypePackElement, PackTypeElement};
+    use telos_ast::ast::RestMode;
+
+    let mut positionals = Vec::new();
+    let mut labeled = Vec::new();
+    let mut positional_remainder = AnonymousTupleRemainder::None;
+    let mut labeled_remainder = AnonymousTupleRemainder::None;
+    let mut positional_lanes = Vec::new();
+    let mut labeled_lanes = Vec::new();
+    for parameter in parameters {
+        match &parameter.contract {
+            ParameterContract::Fixed(fact) => {
+                let ty = known_declared_type(fact)?;
+                match &parameter.external_label {
+                    Some(label) => labeled.push(PackTypeElement::labeled(label.clone(), ty)),
+                    None => positionals.push(PackTypeElement::unlabeled(ty)),
+                }
+            }
+            ParameterContract::Rest { mode, contract } => {
+                let has_positionals = matches!(mode, RestMode::Positional | RestMode::Complete);
+                let has_labels = matches!(mode, RestMode::Labeled | RestMode::Complete);
+                let remainder = match contract {
+                    RestValueContract::Unconstrained => AnonymousTupleRemainder::Unconstrained,
+                    RestValueContract::Element(fact) => AnonymousTupleRemainder::Typed(known_declared_type(fact)?),
+                    RestValueContract::Lane(ty) => {
+                        if store.is_abstract_whole_pack_operand(*ty) && parameters.len() == 1 && *mode == RestMode::Complete {
+                            return Some(*ty);
+                        }
+                        if has_positionals {
+                            positional_lanes.push(store.project_positionals(*ty).ok()?);
+                        }
+                        if has_labels {
+                            labeled_lanes.push(store.project_labeled(*ty).ok()?);
+                        }
+                        continue;
+                    }
+                    RestValueContract::Invalid(_) => return None,
+                };
+                if has_positionals {
+                    positional_remainder = remainder;
+                }
+                if has_labels {
+                    labeled_remainder = remainder;
+                }
+            }
+        }
+    }
+    if positional_lanes.is_empty() && labeled_lanes.is_empty() {
+        positionals.extend(labeled);
+        return store.open_pack(positionals.into_boxed_slice(), positional_remainder, labeled_remainder).ok();
+    }
+
+    // Symbolic pack lanes retain their identities via the same concatenation
+    // used for ordinary Pack type formation. Open anonymous remainders have
+    // no equivalent symbolic lane representation.
+    if positional_remainder != AnonymousTupleRemainder::None || labeled_remainder != AnonymousTupleRemainder::None {
+        return None;
+    }
+    let fixed_positionals = store.type_pack(positionals.into_iter().map(|element| element.ty).collect()).ok()?;
+    let fixed_labeled = store
+        .labeled_type_pack(labeled.into_iter().map(|element| LabeledTypePackElement { label: element.label.expect("labeled lane"), element: element.ty }).collect())
+        .ok()?;
+    positional_lanes.insert(0, fixed_positionals);
+    labeled_lanes.insert(0, fixed_labeled);
+    let positionals = store.type_pack_concat(&positional_lanes).ok()?;
+    let labeled = store.labeled_type_pack_concat(&labeled_lanes).ok()?;
+    store.pack_from_packs(positionals, labeled).ok()
 }
 
 /// Outcome of target-view applicability for one protocol phase.
@@ -367,6 +494,8 @@ pub fn owner_description(id: &AttributeArgumentId) -> String {
         AttributeOwnerId::Declaration(declaration) => format!("`{}`", declaration.name),
         AttributeOwnerId::Callable(callable) => format!("`{}`", callable.selector.encode()),
         AttributeOwnerId::Field(field) => format!("field `{}`", field.name),
+        AttributeOwnerId::StoredProperty(getter) => format!("stored property `{}`", getter.selector.encode()),
+        AttributeOwnerId::DataComponent(component) => format!("component {} of `{}`", component.index, component.owner.name),
     }
 }
 

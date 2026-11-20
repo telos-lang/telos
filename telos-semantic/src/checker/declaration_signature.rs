@@ -38,6 +38,11 @@ pub(crate) enum StoredPropertyError {
     BackingFieldMustBeMutable(SourceRange),
 }
 
+pub(crate) fn stored_property_getter_id(owner: &DeclarationId, property: &telos_ast::ast::StoredPropertyDef) -> CallableId {
+    let selector = Selector::getter(&property.name).expect("a parsed property name is a valid getter selector");
+    CallableId::new(CallableOwnerId::Declaration(owner.clone()), selector, super::declaration::syntax_side(property.side))
+}
+
 pub(crate) fn stored_property_products(
     ctx: &mut CheckingContext<'_>,
     owner: &DeclarationId,
@@ -66,14 +71,13 @@ pub(crate) fn stored_property_products(
         return Err(StoredPropertyError::BackingFieldMustBeMutable(range));
     }
     let backing_field = field.field.clone();
-    let getter_selector = Selector::getter(&property.name).expect("a parsed property name is a valid getter selector");
-    let getter = CallableId::new(CallableOwnerId::Declaration(owner.clone()), getter_selector.clone(), side);
+    let getter = stored_property_getter_id(owner, property);
     let source = crate::diagnostic::SemanticSourceSpan::new(ctx.current_module.clone(), property.range);
     let getter_signature = CallableSemanticSignature {
         callable: getter.clone(),
         owner: owner.clone(),
         side,
-        selector: getter_selector,
+        selector: getter.selector.clone(),
         generics: None,
         parameters: Box::new([]),
         declared_return: field.declared_type.clone(),

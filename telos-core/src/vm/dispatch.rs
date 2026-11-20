@@ -5457,13 +5457,16 @@ impl VM {
                     let range = self.heap.alloc_range(lower, upper, upper_inclusive);
                     self.stack.push(Value::obj(range));
                 }
-                Bytecode::BuildArray(count) => {
+                Bytecode::BuildArray(count) | Bytecode::BuildFrozenArray(count) => {
                     let mut elements = Vec::with_capacity(count as usize);
                     for _ in 0..count {
                         elements.push(self.pop()?);
                     }
                     elements.reverse();
-                    let array = self.heap.alloc_array(elements);
+                    let array = match opcode {
+                        Bytecode::BuildFrozenArray(_) => self.heap.alloc(Object::Array(crate::heap::ArrayObject::from_vec_frozen(elements))),
+                        _ => self.heap.alloc_array(elements),
+                    };
                     self.stack.push(Value::obj(array));
                 }
                 Bytecode::CopyVector => {

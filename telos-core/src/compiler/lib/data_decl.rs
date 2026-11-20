@@ -74,6 +74,8 @@ impl<'vm> Compiler<'vm> {
             })
             .ok_or(CompilerError::MissingDataLoweringSemantics(data_def.range))?;
 
+        self.checked_attribute_plan(&spec.owner, data_def.range)?;
+
         let spec_idx = self
             .functions
             .last_mut()
@@ -89,6 +91,18 @@ impl<'vm> Compiler<'vm> {
         // remains on the stack. The helper uses target-owned semantic
         // provenance and does not alter data layout or representation.
         self.install_accepted_inherent_impl_members(&spec.owner)?;
+
+        let mut attributes = data_def.attributes.iter()
+            .filter(|attribute| !super::class_decl::COMPILER_ONLY_ATTRS.contains(&attribute.name.as_str()))
+            .peekable();
+        if attributes.peek().is_some() {
+            for attribute in attributes {
+                self.emit(Bytecode::Dup, attribute.range);
+                self.emit_attribute_attach(attribute)?;
+            }
+            self.emit(Bytecode::Dup, data_def.range);
+            self.emit_freeze_attributes(data_def.range)?;
+        }
 
         // 4. Finalize data class
         self.emit(Bytecode::FinalizeData(spec_idx), data_def.range);

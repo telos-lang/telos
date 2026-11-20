@@ -1101,6 +1101,7 @@ impl CanonicalUniverseSemanticBaseline {
                 &classes,
                 &base_hierarchy,
                 &base_dispatch,
+                &Default::default(),
             )
         };
 

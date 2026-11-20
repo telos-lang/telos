@@ -11227,6 +11227,9 @@ impl SemanticWorkspaceSession {
             let Some(attribute_type) = product.analysis.exits.normal_returns.last().and_then(|result| result.publication_knowledge().ty()) else {
                 continue;
             };
+            let Some(attribute_declaration) = self.store.nominal_origin_declaration(attribute_type).cloned() else {
+                continue;
+            };
             let heads = crate::attribute_staging::discover_protocol_heads(&conformance_index, &self.store, attribute_type);
             if heads.is_empty() {
                 continue;
@@ -11245,43 +11248,53 @@ impl SemanticWorkspaceSession {
                 continue;
             };
             let mut diagnostics = Vec::new();
-            // Target shape and host from canonical declaration products.
-            let store = Arc::make_mut(&mut self.store);
-            let (host_declaration, shape) = match &id.owner {
-                crate::attribute_analysis::AttributeOwnerId::Declaration(declaration) => (
-                    declaration.clone(),
-                    Some(crate::attribute_staging::TargetShape::Nominal {
-                        is_data: data_semantics.get(declaration).is_some(),
-                    }),
+            // Target shape and storage identity from canonical declaration products.
+            use crate::attribute_analysis::{AttributeOwnerId as Owner, AttributeStorageId as Storage};
+            use crate::attribute_staging::{TargetShape, TargetViewKind, known_declared_type};
+            let Some(host_declaration) = id.owner.declaration() else { continue };
+            let (shape, storage) = match &id.owner {
+                Owner::Declaration(declaration) => (Some(TargetShape::Nominal {
+                    is_data: data_semantics.get(declaration).is_some(),
+                }), None),
+                Owner::Callable(callable) => (callable_signatures.get(callable).and_then(|signature| {
+                    Some(TargetShape::Callable {
+                        kind: signature.selector.kind,
+                        parameters: signature.parameters.clone(),
+                        result: known_declared_type(&signature.declared_return)?,
+                    })
+                }), None),
+                Owner::Field(field) => (
+                    field_signatures.get(field)
+                        .and_then(|signature| known_declared_type(&signature.declared_type))
+                        .map(|logical| TargetShape::Storage { logical, refinement: None }),
+                    Some(Storage::Field(field.clone())),
                 ),
-                crate::attribute_analysis::AttributeOwnerId::Callable(callable) => {
-                    let shape = callable_signatures.get(callable).and_then(|signature| {
-                        let result = crate::attribute_staging::known_declared_type(&signature.declared_return)?;
-                        let mut parameters = Vec::new();
-                        for parameter in &signature.parameters {
-                            if parameter.rest != telos_ast::ast::RestMode::None {
-                                return None;
-                            }
-                            parameters.push((parameter.external_label.clone().map(Into::into), crate::attribute_staging::known_declared_type(&parameter.declared_type)?));
-                        }
-                        Some(crate::attribute_staging::TargetShape::Callable {
-                            kind: signature.selector.kind,
-                            parameters,
-                            result,
+                Owner::StoredProperty(getter) => {
+                    let property = dispatch.surface(host_declaration)
+                        .zip(getter.selector.name())
+                        .and_then(|(surface, name)| surface.get_stored_property(getter.side, name))
+                        .filter(|property| &property.getter == getter);
+                    let shape = property.and_then(|property| {
+                        let signature = callable_signatures.get(&property.getter)?;
+                        Some(TargetShape::Storage {
+                            logical: known_declared_type(&signature.declared_return)?,
+                            refinement: property.setter.as_ref().map(|_| TargetViewKind::MutableProperty),
                         })
                     });
-                    (callable.declaration_owner().clone(), shape)
+                    (shape, property.map(|property| Storage::Field(property.backing_field.clone())))
                 }
-                crate::attribute_analysis::AttributeOwnerId::Field(field) => (
-                    field.owner.clone(),
-                    field_signatures
-                        .get(field)
-                        .and_then(|signature| crate::attribute_staging::known_declared_type(&signature.declared_type))
-                        .map(|logical| crate::attribute_staging::TargetShape::Storage { logical }),
+                Owner::DataComponent(component) => (
+                    data_semantics.get(host_declaration)
+                        .and_then(|data| data.components.get(component.index as usize))
+                        .filter(|component_info| &component_info.id == component)
+                        .and_then(|component_info| known_declared_type(&component_info.declared_type))
+                        .map(|logical| TargetShape::Storage { logical, refinement: Some(TargetViewKind::DataComponent) }),
+                    Some(Storage::DataComponent(component.clone())),
                 ),
-                crate::attribute_analysis::AttributeOwnerId::Module(_) => continue,
+                Owner::Module(_) => unreachable!("module sites have no nominal host"),
             };
-            let host = store.nominal_type(host_declaration);
+            let store = Arc::make_mut(&mut self.store);
+            let host = store.nominal_type(host_declaration.clone());
             let views = shape.map(|shape| crate::attribute_staging::target_views(store, host, &shape)).unwrap_or_default();
             let mut protocols = Vec::new();
             for protocol in heads.iter().copied() {
@@ -11392,9 +11405,16 @@ impl SemanticWorkspaceSession {
                 id.clone(),
                 Arc::new(crate::attribute_staging::PrivilegedAttributeApplication {
                     id: id.clone(),
+                    application_id: crate::attribute_analysis::AttributeApplicationId {
+                        owner: id.owner.clone(),
+                        declaration: attribute_declaration,
+                        name: id.attribute_name.clone(),
+                        occurrence: id.occurrence,
+                    },
                     range,
                     attribute_type,
                     host,
+                    storage,
                     protocol_heads: heads,
                     protocols: protocols.into(),
                     configuration,
@@ -11403,6 +11423,9 @@ impl SemanticWorkspaceSession {
                 }),
             );
         }
+
+        let source_classes = crate::class_instantiation::collect_source_classes(retained_sources.iter().map(|(module, unit)| (module, &*unit.program)));
+        let pending_attribute_providers = crate::attribute_staging::provider_preflight(&source_classes, &privileged_attributes);
 
         // Privileged hook execution (attribute_context.rs). Each hook is one
         // static application of the protocol witness under its own fresh
@@ -11620,10 +11643,13 @@ impl SemanticWorkspaceSession {
         let trait_dispatch_index = crate::trait_dispatch::TraitDispatchIndex::build(&conformance_index, &trait_surfaces);
         #[cfg(test)]
         self.apply_test_candidate_type_parameter();
-        let class_instantiation = {
-            let source_classes = crate::class_instantiation::collect_source_classes(retained_sources.iter().map(|(module, unit)| (module, &*unit.program)));
-            crate::class_instantiation::build_class_instantiation_table(&self.base_class_instantiation, &source_classes, &hierarchy, &dispatch)
-        };
+        let class_instantiation = crate::class_instantiation::build_class_instantiation_table(
+            &self.base_class_instantiation,
+            &source_classes,
+            &hierarchy,
+            &dispatch,
+            &pending_attribute_providers,
+        );
         let mut snapshot_obj = SemanticSnapshot::new_with_callable_analyses(
             self.workspace,
             self.db.revision(),
@@ -11725,6 +11751,7 @@ impl SemanticWorkspaceSession {
             snapshot_obj.generated_runtime_requirements = Arc::from(generated_runtime_requirements);
         }
         snapshot_obj.attribute_analyses = Arc::new(attribute_analyses);
+        snapshot_obj.pending_attribute_providers = Arc::new(pending_attribute_providers);
         snapshot_obj.privileged_attributes = Arc::new(privileged_attributes);
         let snapshot = Arc::new(snapshot_obj);
 
@@ -14363,12 +14390,7 @@ fn query_key_module_for_worklist(key: &QueryKey) -> Option<&ModuleId> {
         QueryKey::StaticConstant(constant) => Some(&constant.0.module),
         QueryKey::ModuleStaticBindingCatalog(module) | QueryKey::ModuleStaticBindings(module) => Some(module),
         QueryKey::CheckedStaticBody(body) => Some(&body.0.module),
-        QueryKey::AttributeArgument(argument) => Some(match &argument.owner {
-            crate::attribute_analysis::AttributeOwnerId::Module(module) => module,
-            crate::attribute_analysis::AttributeOwnerId::Declaration(declaration) => &declaration.module,
-            crate::attribute_analysis::AttributeOwnerId::Callable(callable) => callable.module(),
-            crate::attribute_analysis::AttributeOwnerId::Field(field) => &field.owner.module,
-        }),
+        QueryKey::AttributeArgument(argument) => Some(argument.module()),
         QueryKey::TypeMemberDeclaration(member) => Some(&member.owner.module),
         QueryKey::AssociatedStaticDomainDeclaration(domain) => Some(&domain.owner.module),
         QueryKey::StaticDomainCaseCatalog(domain) => Some(match domain {

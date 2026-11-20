@@ -146,6 +146,9 @@ pub struct ClassLayout {
     pub name: Symbol,
     pub field_slots: IndexMap<Symbol, u16>,
     pub field_count: u16,
+    /// Physical slots reserved by applications on this class. Inherited
+    /// reservations keep their offsets in the declaring class's layout.
+    pub hidden_attribute_slots: std::collections::BTreeMap<(telos_semantic::attribute_analysis::AttributeApplicationId, Box<str>), u16>,
     pub static_field_slots: IndexMap<Symbol, u16>,
     pub static_field_count: u16,
     /// Names of this class's own immutable fields, split by dispatch side for

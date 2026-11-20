@@ -198,13 +198,14 @@ pub(crate) fn collect_source_classes<'a>(
 /// Classes are derived superclass-first so inherited requirements are always
 /// available. A class whose superclass has no product (unresolved or
 /// unavailable authority) inherits nothing; it is already diagnosed elsewhere.
-/// Whether a member is a requirement is purely syntactic, so a member without
-/// a published signature is still counted.
+/// A declaration-only member remains a requirement unless semantic provider
+/// preflight deferred its body to attribute elaboration.
 pub(crate) fn build_class_instantiation_table(
     base: &ClassInstantiationTable,
     classes: &BTreeMap<DeclarationId, &telos_ast::ast::ClassDef>,
     hierarchy: &crate::types::relation::MapTypeHierarchy,
     dispatch: &crate::dispatch::SurfaceDispatchResolver,
+    pending: &crate::attribute_staging::PendingAttributeProviders,
 ) -> ClassInstantiationTable {
     let mut table = base.clone();
     let mut done: BTreeSet<DeclarationId> = BTreeSet::new();
@@ -231,7 +232,7 @@ pub(crate) fn build_class_instantiation_table(
                 .filter_map(|member| {
                     let callable = crate::checker::declaration_signature::callable_id_for_member_in(&current, &class_def.members, member)?;
                     Some(ClassMemberFact {
-                        is_requirement: class_member_is_requirement(member),
+                        is_requirement: class_member_is_requirement(member) && !pending.contains_key(&callable),
                         route_domain: route_domain_of(dispatch, &current, &callable),
                         callable,
                     })
@@ -359,7 +360,7 @@ mod artifact_round_trip_tests {
         classes.retain(|declaration, _| &*declaration.name == "Half");
         assert_eq!(classes.len(), 1);
 
-        let seeded = build_class_instantiation_table(&base, &classes, &snapshot.hierarchy, &snapshot.dispatch);
+        let seeded = build_class_instantiation_table(&base, &classes, &snapshot.hierarchy, &snapshot.dispatch, &snapshot.pending_attribute_providers);
         let half = DeclarationId::new(module.clone(), "Half".into());
         assert_eq!(seeded.get(&half), snapshot.class_instantiation.get(&half), "seeded subclass agrees with full analysis");
         assert_eq!(seeded.get(&half).expect("Half row").unresolved.len(), 1, "perimeter stays required");

@@ -2775,6 +2775,13 @@ impl ProgramCompiler {
             {
                 runtime_data_root_specs.push((id.clone(), ty, super::semantic_lowering::static_data_construction_runtime_root_key(ordinal)));
             }
+            for (ordinal, ty) in super::semantic_lowering::attribute_data_construction_type_roots(id, &analyzed.semantic)
+                .map_err(|error| ProgramCompileError::Io(format!("attribute Data type-root projection error in {id}: {error}")))?
+                .into_iter()
+                .enumerate()
+            {
+                runtime_data_root_specs.push((id.clone(), ty, format!("attribute-data-construction-{ordinal}")));
+            }
             for (ordinal, ty) in super::semantic_lowering::route_expected_type_roots(id, &analyzed.semantic)
                 .into_iter()
                 .enumerate()

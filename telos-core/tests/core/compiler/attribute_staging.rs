@@ -85,6 +85,42 @@ fn privileged_getter_layout_reduces_static_configuration_and_selects_getter_view
 }
 
 #[test]
+fn privileged_attribute_reduces_labeled_configuration() {
+    use telos_semantic::static_value::StaticInt;
+
+    let analyzed = analyze(
+        r#"
+data Retry(every: Int, maximum: Int)
+impl Attribute for Retry {}
+impl RegistrationDerive<NullaryMethodTarget<Client, Unit>> for Retry {
+  register(_ target: NullaryMethodTarget<Client, Unit>, _ context: RegistrationContext<NullaryMethodTarget<Client, Unit>>) -> Unit {}
+}
+const fn s(_ seconds: Int) -> Int { seconds }
+class Client {
+  @Retry(every: 13s, maximum: 5)
+  fetch() -> Unit {}
+}
+"#,
+    );
+
+    assert_entry_clean(&analyzed);
+    let application = only(&analyzed);
+    assert!(application.is_admitted());
+    let values = analyzed.semantic.static_values();
+    let configuration = application.configuration.expect("closed static value");
+    let StaticValueData::Data(data) = values.get(configuration).expect("configuration value") else {
+        panic!("configuration must be a canonical Data value");
+    };
+    let data = values.get_data(*data).expect("data payload");
+    let components = data
+        .components
+        .iter()
+        .map(|(_, value)| values.get(*value).expect("component value"))
+        .collect::<Vec<_>>();
+    assert_eq!(components, [&StaticValueData::Int(StaticInt::Small(13)), &StaticValueData::Int(StaticInt::Small(5))]);
+}
+
+#[test]
 fn generic_callable_view_applies_to_every_callable_shape() {
     let analyzed = analyze(
         "data Trace()\nimpl Attribute for Trace {}\nimpl<R, A, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for Trace {\n  deriveImplementation(_ target: CallableTarget<R, A, Out>, _ context: ImplementationContext<R, CallableTarget<R, A, Out>>) -> Unit { }\n}\nclass Box {\n  @Trace\n  run() -> Int = 1\n  @Trace\n  step(_ by: Int) -> Int = by\n  @Trace\n  size -> Int = 2\n}\n",
@@ -96,6 +132,190 @@ fn generic_callable_view_applies_to_every_callable_shape() {
         let phase = application.protocol(PrivilegedProtocol::Implementation).expect("implementation phase");
         assert_eq!(phase.view.kind, TargetViewKind::Callable, "only the general view is implemented");
     }
+}
+
+#[test]
+fn rest_callable_view_preserves_fixed_and_open_pack_lanes() {
+    use telos_semantic::types::store::{AnonymousTupleRemainder, StaticArgument, TypeData};
+
+    let analyzed = analyze(
+        r#"
+data Trace()
+impl Attribute for Trace {}
+impl<R, A, Out> ImplementationDerive<R, CallableTarget<R, A, Out>> for Trace {
+  deriveImplementation(_ target: CallableTarget<R, A, Out>, _ context: ImplementationContext<R, CallableTarget<R, A, Out>>) -> Unit {}
+}
+class Counter {
+  @Trace
+  count(_ first: Int, *tail: Int, limit: Int, **extras: String) -> Int = first
+}
+"#,
+    );
+    assert_entry_clean(&analyzed);
+    let application = only(&analyzed);
+    assert!(application.is_admitted());
+    let view = application
+        .protocol(PrivilegedProtocol::Implementation)
+        .expect("callable implementation view")
+        .view;
+    assert_eq!(view.kind, TargetViewKind::Callable);
+    let store = analyzed.semantic.store();
+    let TypeData::Applied { arguments, .. } = store.get(view.ty) else {
+        panic!("CallableTarget must carry its arguments");
+    };
+    let [_, StaticArgument::Term(pack), _] = arguments.as_ref() else {
+        panic!("CallableTarget must carry its complete argument Pack type");
+    };
+    let TypeData::Pack(pack) = store.get(*pack) else {
+        panic!("expected an open Pack");
+    };
+    let fixed = pack.elements.iter().map(|element| element.label.as_deref()).collect::<Vec<_>>();
+    assert_eq!(fixed, [None, Some("limit")]);
+    let AnonymousTupleRemainder::Typed(positional) = pack.positional_remainder else {
+        panic!("expected a typed positional remainder");
+    };
+    let AnonymousTupleRemainder::Typed(labeled) = pack.labeled_remainder else {
+        panic!("expected a typed labeled remainder");
+    };
+    assert_eq!(store.nominal_origin_declaration(positional).unwrap().name.as_ref(), "Int");
+    assert_eq!(store.nominal_origin_declaration(labeled).unwrap().name.as_ref(), "String");
+}
+
+#[test]
+fn data_declaration_and_components_receive_canonical_layout_views() {
+    use telos_semantic::attribute_analysis::AttributeOwnerId;
+
+    let analyzed = analyze(
+        r#"
+from universe.attribute import DataComponentTarget, DataTarget
+data Schema()
+impl Attribute for Schema {}
+impl<D> LayoutDerive<D, DataTarget<D>> for Schema {
+  deriveLayout(_ target: DataTarget<D>, _ context: LayoutContext<D, DataTarget<D>>) -> Unit {}
+}
+data Column()
+impl Attribute for Column {}
+impl<D, T> LayoutDerive<D, DataComponentTarget<D, T>> for Column {
+  deriveLayout(_ target: DataComponentTarget<D, T>, _ context: LayoutContext<D, DataComponentTarget<D, T>>) -> Unit {}
+}
+@Schema
+data Packet(
+  @Column
+  count: Int,
+  @Column
+  name: String,
+)
+"#,
+    );
+    assert_entry_clean(&analyzed);
+    let applications = applications(&analyzed);
+    assert_eq!(applications.len(), 3);
+    let mut component_indices = Vec::new();
+    for application in applications {
+        assert!(application.is_admitted());
+        let view = application.protocol(PrivilegedProtocol::Layout).expect("layout view").view;
+        match &application.id.owner {
+            AttributeOwnerId::Declaration(owner) => {
+                assert_eq!(owner.name.as_ref(), "Packet");
+                assert_eq!(view.kind, TargetViewKind::Data);
+            }
+            AttributeOwnerId::DataComponent(component) => {
+                assert_eq!(component.owner.name.as_ref(), "Packet");
+                assert_eq!(view.kind, TargetViewKind::DataComponent);
+                component_indices.push(component.index);
+            }
+            other => panic!("unexpected data attribute owner: {other:?}"),
+        }
+    }
+    component_indices.sort_unstable();
+    assert_eq!(component_indices, [0, 1]);
+}
+
+#[test]
+fn stored_property_attribute_targets_the_canonical_property() {
+    use telos_semantic::attribute_analysis::AttributeOwnerId;
+
+    let analyzed = analyze(
+        r#"
+from universe.attribute import MutablePropertyTarget
+data Track()
+impl Attribute for Track {}
+impl LayoutDerive<Counter, StorageTarget<Counter, Int>> for Track {
+  deriveLayout(_ target: StorageTarget<Counter, Int>, _ context: LayoutContext<Counter, StorageTarget<Counter, Int>>) -> Unit {}
+}
+impl LayoutDerive<Counter, MutablePropertyTarget<Counter, Int>> for Track {
+  deriveLayout(_ target: MutablePropertyTarget<Counter, Int>, _ context: LayoutContext<Counter, MutablePropertyTarget<Counter, Int>>) -> Unit {}
+}
+class Counter {
+  @Track
+  mut count: Int = 0
+}
+"#,
+    );
+    assert_entry_clean(&analyzed);
+    let application = only(&analyzed);
+    assert!(application.is_admitted());
+    let view = application.protocol(PrivilegedProtocol::Layout).expect("property layout view").view;
+    assert_eq!(view.kind, TargetViewKind::MutableProperty);
+    let AttributeOwnerId::StoredProperty(getter) = &application.id.owner else {
+        panic!("stored property attribute must retain its source property identity");
+    };
+    assert_eq!(getter.declaration_owner().name.as_ref(), "Counter");
+    assert_eq!(getter.selector.encode(), "count");
+}
+
+#[test]
+fn pending_provider_defers_concrete_getters_and_preserves_abstract_requirements() {
+    use telos_core::compiler::attribute_elaboration::{ElaborationFailure, elaborate_module};
+    use telos_semantic::identity::DeclarationId;
+
+    let analyzed = analyze(
+        r#"
+data Config()
+impl Attribute for Config {}
+impl<R> ImplementationDerive<R, GetterTarget<R, Int>> for Config {
+  deriveImplementation(_ target: GetterTarget<R, Int>, _ context: ImplementationContext<R, GetterTarget<R, Int>>) -> Unit {}
+}
+class Settings {
+  @Config
+  port -> Int
+}
+abstract base class AbstractSettings {
+  @Config
+  port -> Int
+}
+class DerivedSettings is AbstractSettings {}
+"#,
+    );
+    assert_entry_clean(&analyzed);
+    let snapshot = &analyzed.semantic;
+    let settings = DeclarationId::new(analyzed.entry.clone(), "Settings".into());
+    let abstract_settings = DeclarationId::new(analyzed.entry.clone(), "AbstractSettings".into());
+    let derived_settings = DeclarationId::new(analyzed.entry.clone(), "DerivedSettings".into());
+    let instantiation = &snapshot.class_instantiation;
+    assert!(!instantiation.get(&settings).unwrap().is_effectively_abstract());
+    let base = instantiation.get(&abstract_settings).unwrap();
+    assert!(base.declared_abstract);
+    let derived = instantiation.get(&derived_settings).unwrap();
+    assert!(!derived.declared_abstract);
+    assert!(derived.is_effectively_abstract());
+    assert_eq!(derived.unresolved, base.unresolved);
+    assert_eq!(derived.unresolved.len(), 1);
+
+    let pending = &snapshot.pending_attribute_providers;
+    assert_eq!(pending.len(), 1);
+    let (getter, providers) = pending.first_key_value().expect("one pending getter");
+    assert_eq!(getter.declaration_owner(), &settings);
+    assert_eq!(getter.selector.encode(), "port");
+    assert_eq!(providers.len(), 1);
+    assert_eq!(providers[0].attribute_name.as_ref(), "Config");
+
+    let elaborated = elaborate_module(snapshot, &analyzed.entry);
+    let Some(ElaborationFailure::Conflicts(conflicts)) = elaborated.failures.get(&settings) else {
+        panic!("a pending getter must get a provider during elaboration");
+    };
+    let codes = conflicts.iter().map(|conflict| conflict.code()).collect::<Vec<_>>();
+    assert_eq!(codes, ["attribute.pending-provider-unsatisfied"]);
 }
 
 #[test]

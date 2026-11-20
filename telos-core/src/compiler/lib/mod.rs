@@ -9,6 +9,7 @@
 //! [ADR-0010](../../../docs/adr/accepted/0010-tagged-value-enum.md)).
 
 mod associated;
+mod attribute_value;
 mod class_decl;
 mod data_decl;
 mod enum_decl;

@@ -70,6 +70,9 @@ pub fn check_test_site(site: &AttributeArgumentSite) -> Vec<SemanticDiagnostic> 
             let what = match kind {
                 AttributedMemberKind::Class => "a class",
                 AttributedMemberKind::Field => "a field",
+                AttributedMemberKind::Data => "a data declaration",
+                AttributedMemberKind::DataComponent => "a data component",
+                AttributedMemberKind::StoredProperty => "a stored property",
                 _ => "an initializer, getter, setter or subscript",
             };
             diagnostics.push(error(

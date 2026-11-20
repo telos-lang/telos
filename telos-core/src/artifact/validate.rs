@@ -2797,7 +2797,7 @@ fn instruction_stack_transfer(
             Ok(linear(values, 1))
         }
         I::BuildRange { has_lower, has_upper, .. } => Ok(linear(usize::from(has_lower) + usize::from(has_upper), 1)),
-        I::BuildList { operand0: count } | I::BuildArray { operand0: count } | I::BuildVector { operand0: count } => Ok(linear(usize::from(count), 1)),
+        I::BuildList { operand0: count } | I::BuildArray { operand0: count } | I::BuildFrozenArray { operand0: count } | I::BuildVector { operand0: count } => Ok(linear(usize::from(count), 1)),
         I::BeginListLiteral {}
         | I::BeginSetLiteral {}
         | I::BeginMapLiteral {}

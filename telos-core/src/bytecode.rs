@@ -146,6 +146,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "TypeTestSurface",
     "TypeTestReified",
     "RetainRuntimeType",
+    "BuildFrozenArray",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -595,6 +596,9 @@ pub enum Bytecode {
     InvokeCompilerInternal(u8, u16),
     /// Builds an Array from the top `n` stack items.
     BuildArray(u16),
+
+    /// Builds an immutable Array from checked static elements.
+    BuildFrozenArray(u16),
     /// Builds immutable Vector storage from exactly `n` operands.
     BuildVector(u16),
     /// Copies native immutable storage under a checked extent identity proof.
@@ -933,7 +937,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 142;
+    pub const VARIANTS: usize = 143;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1086,6 +1090,7 @@ impl Bytecode {
             Bytecode::TypeTestSurface { .. } => 139,
             Bytecode::TypeTestReified { .. } => 140,
             Bytecode::RetainRuntimeType(..) => 141,
+            Bytecode::BuildFrozenArray(..) => 142,
         }
     }
 

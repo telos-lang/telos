@@ -74,7 +74,7 @@ mod bodyless_member_tests {
 /// `Attribute` subclass instance (retained via `__attach` like any other),
 /// even though its own expansion is also a compiler-side no-op (see
 /// `compiler::attributes::OnExpander`).
-const COMPILER_ONLY_ATTRS: &[&str] = &[
+pub(super) const COMPILER_ONLY_ATTRS: &[&str] = &[
     "requires",
     "ensures",
     "invariant",
@@ -898,44 +898,16 @@ impl<'vm> Compiler<'vm> {
             for (i, f) in own_instance_fields.iter().enumerate() {
                 field_slots.insert(*f, (sc_field_count as usize + i) as u16);
             }
-            // ATTR-LAYOUT-HIDDEN: attribute-owned hidden slots follow the
-            // source fields in their own index space. They have no field name,
-            // selector or source identity, so no accessor can reach them;
-            // subclasses inherit them through the prefix layout.
-            let hidden_slot_count = self
-                .lowering()
-                .and_then(|lowering| {
-                    lowering
-                        .attribute_plans
-                        .plans
-                        .get(&telos_semantic::identity::DeclarationId::new(lowering.module.clone(), class_def.name.clone().into()))
-                        .map(|plan| plan.hidden_slots().len())
-                })
-                .unwrap_or(0);
-            if let Some(lowering) = self.lowering() {
-                let owner = telos_semantic::identity::DeclarationId::new(lowering.module.clone(), class_def.name.clone().into());
-                if let Some(crate::compiler::attribute_elaboration::ElaborationFailure::Conflicts(conflicts)) = lowering.attribute_plans.failures.get(&owner) {
-                    if let Some(conflict) = conflicts.first() {
-                        return Err(CompilerError::AttributePlanConflict {
-                            code: conflict.code(),
-                            message: conflict.to_string(),
-                            range: conflict.range().unwrap_or(class_def.range),
-                        });
-                    }
-                }
-                // Executable chains are not lowered into method bodies yet;
-                // fail closed rather than install the undecorated body.
-                if let Some(plan) = lowering.attribute_plans.plans.get(&owner) {
-                    if plan.chains().next().is_some() {
-                        return Err(CompilerError::AttributeChainLoweringUnimplemented(class_def.range));
-                    }
-                }
+            // Only the layout knows the inherited prefix and the physical
+            // length of this class's own fields.
+            let plan = self.checked_attribute_plan(&target_decl, class_def.range)?;
+            let own_field_count = u16::try_from(own_instance_fields.len()).map_err(|_| CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
+            let mut field_count = sc_field_count.checked_add(own_field_count).ok_or(CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
+            let mut hidden_attribute_slots = std::collections::BTreeMap::new();
+            for slot in plan.into_iter().flat_map(|plan| plan.hidden_slots()) {
+                hidden_attribute_slots.insert((slot.application.id.clone(), slot.key.clone()), field_count);
+                field_count = field_count.checked_add(1).ok_or(CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
             }
-            let hidden_slot_count = u16::try_from(hidden_slot_count).map_err(|_| CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
-            let field_count = sc_field_count
-                .checked_add(own_instance_fields.len() as u16)
-                .and_then(|count| count.checked_add(hidden_slot_count))
-                .ok_or(CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
             for name in &immutable_instance_field_names {
                 if let Some(slot) = field_slots.get(name) {
                     immutable_instance_slots.insert(*slot);
@@ -994,6 +966,7 @@ impl<'vm> Compiler<'vm> {
             crate::vm::ClassLayout {
                 name: name_sym,
                 field_slots,
+                hidden_attribute_slots,
                 field_count,
                 static_field_slots,
                 static_field_count,
@@ -1533,6 +1506,47 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
+    /// Checks the declaration transaction before emitting any installation.
+    pub(crate) fn checked_attribute_plan(
+        &self,
+        owner: &telos_semantic::identity::DeclarationId,
+        range: SourceRange,
+    ) -> Result<Option<&crate::compiler::attribute_plan::FrozenAttributePlan>, CompilerError> {
+        use crate::compiler::attribute_elaboration::ElaborationFailure;
+        let Some(lowering) = self.lowering() else { return Ok(None) };
+        let plans = &lowering.attribute_plans;
+        if let Some(failure) = plans.failures.get(owner) {
+            match failure {
+                ElaborationFailure::Conflicts(conflicts) => {
+                    if let Some(conflict) = conflicts.first() {
+                        return Err(CompilerError::AttributePlanConflict {
+                            code: conflict.code(),
+                            message: conflict.to_string(),
+                            range: conflict.range().unwrap_or(range),
+                        });
+                    }
+                }
+                ElaborationFailure::Staging(_) | ElaborationFailure::Rejected(_) => {
+                    return Err(CompilerError::AttributePlanConflict {
+                        code: "attribute.elaboration-failed",
+                        message: failure.to_string(),
+                        range,
+                    });
+                }
+            }
+        }
+        let plan = plans.plans.get(owner).map(std::sync::Arc::as_ref);
+        if let Some(plan) = plan {
+            if plan.has_representations() {
+                return Err(CompilerError::AttributeRepresentationLoweringUnimplemented(range));
+            }
+            if plan.chains().next().is_some() {
+                return Err(CompilerError::AttributeChainLoweringUnimplemented(range));
+            }
+        }
+        Ok(plan)
+    }
+
     pub(crate) fn emit_member_attribute_attaches(&mut self, attrs: &[Attribute], method_obj_idx: u16, range: SourceRange) -> Result<(), CompilerError> {
         let mut any = false;
         for attr in attrs {
@@ -1550,23 +1564,22 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
-    /// Compiles `AttrName(args…)` (`@Name(args)` desugars to a normal,
-    /// fully positional constructor send — attribute arg lists are
-    /// positional-only, `parser.rs`'s `parse_attribute_arg_list`, filed to
-    /// `docs/forge/DEFERRED.md`) and immediately sends `__attach(_)` with it
-    /// as the sole argument, against whatever receiver is already on top of
-    /// the stack (a class or method object the caller pushed). Leaves the
-    /// stack exactly as found: the `__attach` call's `None` result is
-    /// popped.
+    /// Materializes an accepted static configuration or constructs a passive
+    /// attribute, then attaches its value to the class or method object
+    /// already on the stack. Pops the attachment call's result.
     ///
     /// # Errors
     ///
     /// Propagates any error compiling the constructor call (e.g. an unknown
     /// global, a malformed argument expression).
-    fn emit_attribute_attach(&mut self, attr: &Attribute) -> Result<(), CompilerError> {
+    pub(crate) fn emit_attribute_attach(&mut self, attr: &Attribute) -> Result<(), CompilerError> {
         let range = attr.range;
-        let ctor_call = telos_semantic::attribute_analysis::runtime_attribute_construction(attr);
-        self.compile_expr(ctor_call)?;
+        let configuration = self.lowering().and_then(|lowering| lowering.attribute_configurations.get(&range)).cloned();
+        if let Some(configuration) = configuration {
+            self.emit_attribute_configuration(&configuration, range)?;
+        } else {
+            self.compile_expr(telos_semantic::attribute_analysis::runtime_attribute_construction(attr))?;
+        }
 
         let attach_selector = make_signature("attachAttribute", SignatureKind::Method(1));
         let attach_sym = self.vm.interner.intern(&attach_selector);
@@ -1580,7 +1593,7 @@ impl<'vm> Compiler<'vm> {
     /// top of the stack, then pops its `None` result — see
     /// [`Self::emit_attribute_attach`] for the receiver-already-pushed
     /// convention.
-    fn emit_freeze_attributes(&mut self, range: SourceRange) -> Result<(), CompilerError> {
+    pub(crate) fn emit_freeze_attributes(&mut self, range: SourceRange) -> Result<(), CompilerError> {
         let freeze_selector = make_signature("freezeAttributes", SignatureKind::Method(0));
         let freeze_sym = self.vm.interner.intern(&freeze_selector);
         let freeze_idx = self.add_constant(Value::symbol(freeze_sym), range)?;

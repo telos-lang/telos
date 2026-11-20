@@ -2,10 +2,10 @@
 //! arguments.
 
 use crate::checker::CallableAnalysis;
-use crate::identity::{CallableId, DeclarationId, FieldId, ModuleId};
+use crate::identity::{CallableId, DataComponentId, DeclarationId, FieldId, ModuleId};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use telos_ast::ast::{AttrKind, Attribute, ClassMember, Expr, MethodCallExpr, PackItem, Program, Statement};
+use telos_ast::ast::{AttrKind, Attribute, ClassMember, Expr, MethodCallExpr, Program, Statement};
 
 /// Canonical source owner of an attribute site.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -14,6 +14,47 @@ pub enum AttributeOwnerId {
     Declaration(DeclarationId),
     Callable(CallableId),
     Field(FieldId),
+    StoredProperty(CallableId),
+    DataComponent(DataComponentId),
+}
+
+impl AttributeOwnerId {
+    /// The nominal declaration containing this site, when there is one.
+    pub fn declaration(&self) -> Option<&DeclarationId> {
+        match self {
+            Self::Module(_) => None,
+            Self::Declaration(declaration) => Some(declaration),
+            Self::Callable(callable) | Self::StoredProperty(callable) => callable.try_declaration_owner(),
+            Self::Field(field) => Some(&field.owner),
+            Self::DataComponent(component) => Some(&component.owner),
+        }
+    }
+}
+
+/// The semantic identity of existing logical storage.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum AttributeStorageId {
+    Field(FieldId),
+    DataComponent(DataComponentId),
+}
+
+impl std::fmt::Display for AttributeStorageId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Field(field) => write!(f, "{}", field.name),
+            Self::DataComponent(component) => write!(f, "{} component {}", component.owner.name, component.index),
+        }
+    }
+}
+
+/// Stable identity of an attribute application, independent of source spans
+/// and of the current ordering of applications on the host.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct AttributeApplicationId {
+    pub owner: AttributeOwnerId,
+    pub declaration: DeclarationId,
+    pub name: Box<str>,
+    pub occurrence: u32,
 }
 
 /// Context in which the compiler evaluates an attribute argument.
@@ -88,14 +129,7 @@ pub fn runtime_attribute_construction(attribute: &Attribute) -> Expr {
         },
         method: "call".into(),
         method_range: None,
-        args: attribute
-            .args
-            .iter()
-            .map(|expression| PackItem::Positional {
-                expr: expression.clone(),
-                range: expression.range(),
-            })
-            .collect(),
+        args: attribute.arguments.clone(),
         type_arguments: Vec::new(),
         invocation_authority: Default::default(),
         range,
@@ -111,8 +145,9 @@ impl AttributeArgumentId {
         match &self.owner {
             AttributeOwnerId::Module(module) => module,
             AttributeOwnerId::Declaration(declaration) => &declaration.module,
-            AttributeOwnerId::Callable(callable) => callable.module(),
+            AttributeOwnerId::Callable(callable) | AttributeOwnerId::StoredProperty(callable) => callable.module(),
             AttributeOwnerId::Field(field) => &field.owner.module,
+            AttributeOwnerId::DataComponent(component) => &component.owner.module,
         }
     }
 }
@@ -182,6 +217,12 @@ pub struct AttributeArgumentAnalysis {
 pub enum AttributedMemberKind {
     /// The attribute is written on the class itself.
     Class,
+    /// A data product.
+    Data,
+    /// A declared data component.
+    DataComponent,
+    /// A stored property.
+    StoredProperty,
     /// A field declaration.
     Field,
     /// An ordinary method.
@@ -210,9 +251,9 @@ pub struct AttributedMember {
 }
 
 impl AttributedMember {
-    fn class(name: &str) -> Self {
+    fn non_callable(kind: AttributedMemberKind, name: &str) -> Self {
         Self {
-            kind: AttributedMemberKind::Class,
+            kind,
             name: name.to_string(),
             is_class_side: false,
             parameter_count: 0,
@@ -222,14 +263,6 @@ impl AttributedMember {
     }
 
     fn of_member(member: &ClassMember) -> Option<Self> {
-        let blank = |kind, name: &str| Self {
-            kind,
-            name: name.to_string(),
-            is_class_side: false,
-            parameter_count: 0,
-            generic_parameter_count: 0,
-            returns_unit: true,
-        };
         match member {
             ClassMember::Method(method) => {
                 let returns_unit = match method.return_annotation.as_ref().map(|annotation| &annotation.expr) {
@@ -246,9 +279,10 @@ impl AttributedMember {
                     returns_unit,
                 })
             }
-            ClassMember::Field(field) => Some(blank(AttributedMemberKind::Field, &field.name)),
-            ClassMember::Initializer(_) | ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Index(_) => Some(blank(AttributedMemberKind::OtherCallable, "")),
-            ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => None,
+            ClassMember::Field(field) => Some(Self::non_callable(AttributedMemberKind::Field, &field.name)),
+            ClassMember::Initializer(_) | ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Index(_) => Some(Self::non_callable(AttributedMemberKind::OtherCallable, "")),
+            ClassMember::StoredProperty(property) => Some(Self::non_callable(AttributedMemberKind::StoredProperty, &property.name)),
+            ClassMember::Delegation(_) | ClassMember::TypeMember(_) => None,
         }
     }
 }
@@ -267,7 +301,7 @@ pub struct AttributeArgumentSite {
     pub member: Option<AttributedMember>,
 }
 
-/// Enumerates class and class-member attribute arguments with canonical owners.
+/// Enumerates class, data product, and member attribute arguments with canonical owners.
 /// Other declaration forms remain on the conservative phase-evidence path
 /// until their execution context is explicitly modeled here.
 pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &Program) -> Vec<AttributeArgumentSite> {
@@ -315,6 +349,35 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
     };
 
     for statement in &program.statements {
+        if let Statement::Data(data) = statement
+            && let Some(components) = data.components()
+        {
+            let declaration = DeclarationId::new(module.clone(), data.name.clone().into());
+            for attribute in &data.attributes {
+                append(
+                    AttributeOwnerId::Declaration(declaration.clone()),
+                    attribute,
+                    AttributeAnalysisContext::ModuleInitialization,
+                    None,
+                    Some(AttributedMember::non_callable(AttributedMemberKind::Data, &data.name)),
+                );
+            }
+            // The canonical data schema numbers explicit components independently
+            // of pack expansions (which have no declared component identity).
+            for (index, component) in components.into_iter().enumerate() {
+                let id = DataComponentId::new(declaration.clone(), index as u32);
+                for attribute in &component.attributes {
+                    append(
+                        AttributeOwnerId::DataComponent(id.clone()),
+                        attribute,
+                        AttributeAnalysisContext::ModuleInitialization,
+                        None,
+                        Some(AttributedMember::non_callable(AttributedMemberKind::DataComponent, &component.local_name)),
+                    );
+                }
+            }
+            continue;
+        }
         let Statement::Class(class) = statement else { continue };
         let declaration = DeclarationId::new(module.clone(), class.name.clone().into());
         for attribute in &class.attributes {
@@ -329,7 +392,7 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                 attribute,
                 AttributeAnalysisContext::ModuleInitialization,
                 None,
-                Some(AttributedMember::class(&class.name)),
+                Some(AttributedMember::non_callable(AttributedMemberKind::Class, &class.name)),
             );
         }
         for member in &class.members {
@@ -348,7 +411,11 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                     };
                     (AttributeOwnerId::Callable(callable.clone()), Some(callable))
                 }
-                ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => continue,
+                ClassMember::StoredProperty(property) => (
+                    AttributeOwnerId::StoredProperty(crate::checker::declaration_signature::stored_property_getter_id(&declaration, property)),
+                    None,
+                ),
+                ClassMember::Delegation(_) | ClassMember::TypeMember(_) => continue,
             };
             let shape = AttributedMember::of_member(member);
             for attribute in member.attributes() {

@@ -170,7 +170,6 @@ impl ArtifactProjectionScope {
 
 /// The single module that owns `key`'s product, or `None` for derived global queries.
 pub fn query_owner_module(key: &QueryKey) -> Option<&ModuleId> {
-    use crate::attribute_analysis::AttributeOwnerId;
     use QueryKey as Q;
     Some(match key {
         Q::ParsedModule(module)
@@ -224,12 +223,7 @@ pub fn query_owner_module(key: &QueryKey) -> Option<&ModuleId> {
         Q::AssociatedStaticDomainDeclaration(domain) => &domain.owner.module,
         Q::StaticConstant(constant) => &constant.0.module,
         Q::ResolvedImport(site) => &site.importer,
-        Q::AttributeArgument(argument) => match &argument.owner {
-            AttributeOwnerId::Module(module) => module,
-            AttributeOwnerId::Declaration(declaration) => &declaration.module,
-            AttributeOwnerId::Callable(callable) => callable.module(),
-            AttributeOwnerId::Field(field) => &field.owner.module,
-        },
+        Q::AttributeArgument(argument) => argument.module(),
         Q::TraitDispatchBucket(_) | Q::GenericConformance(_) => return None,
     })
 }

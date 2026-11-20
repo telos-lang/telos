@@ -167,6 +167,7 @@ impl CompilerError {
             ),
             DeclarationBodyRequiresImplementation(_, span) => ("class.declaration_requires_implementation", User, Some(*span), no_spans),
             AttributeHiddenLayoutOverflow(span) => ("attribute.hidden-layout-overflow", User, Some(*span), no_spans),
+            AttributeRepresentationLoweringUnimplemented(span) => ("attribute.representation-lowering-unimplemented", Internal, Some(*span), no_spans),
             AttributeChainLoweringUnimplemented(span) => ("attribute.chain-lowering-unimplemented", Internal, Some(*span), no_spans),
             AttributePlanConflict { code, range, .. } => (*code, User, Some(*range), no_spans),
             ForeignBindingUnimplemented(_, span) => ("foreign.binding_unimplemented", Unsupported, Some(*span), no_spans),

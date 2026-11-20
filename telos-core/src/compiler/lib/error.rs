@@ -333,6 +333,8 @@ pub enum CompilerError {
     /// closed instead of installing the undecorated body.
     #[error("attribute.chain-lowering-unimplemented: executable attribute chains are not lowered yet")]
     AttributeChainLoweringUnimplemented(SourceRange),
+    #[error("attribute physical representation lowering is not implemented")]
+    AttributeRepresentationLoweringUnimplemented(SourceRange),
 
     /// Attribute-owned hidden slots overflow the instance layout.
     #[error("attribute.hidden-layout-overflow: attribute-owned hidden slots overflow the instance layout")]

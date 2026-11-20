@@ -119,10 +119,10 @@ impl VM {
         }
     }
 
-    fn materialize_descriptor(
+    pub(crate) fn materialize_descriptor(
         &mut self,
         descriptor: &MaterializationDescriptor,
-        owner: &telos_semantic::static_constant::StaticConstantId,
+        owner: &dyn std::fmt::Display,
     ) -> PhResult<Value> {
         let value = match descriptor {
             MaterializationDescriptor::Unit => Value::unit(),

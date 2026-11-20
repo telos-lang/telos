@@ -14,7 +14,7 @@
 //!   of that declaration runs.
 //! - ATTR-ATOMIC-PUBLICATION: one hook rejection or one plan conflict aborts
 //!   the declaration; nothing of it publishes.
-//! - Within a phase, applications run in canonical (owner, occurrence) order,
+//! - Within a phase, applications replay in source order,
 //!   which is also the composition order of the frozen plan.
 //!
 //! Hook *execution* is abstracted by [`HookExecutor`] so the driver and its
@@ -41,7 +41,7 @@ pub const PHASE_ORDER: [PrivilegedProtocol; 5] = [
 /// A hook rejected its declaration (`AttributeContext.reject`) or could not
 /// be executed statically.
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-#[error("attribute `@{}` rejected its declaration: {message}", .application.name)]
+#[error("attribute `@{}` rejected its declaration: {message}", .application.id.name)]
 pub struct HookRejection {
     /// Rejecting application.
     pub application: ApplicationRef,
@@ -79,12 +79,7 @@ pub enum ElaborationFailure {
 
 /// The nominal host declaration of one application.
 pub fn host_declaration(id: &AttributeArgumentId) -> Option<DeclarationId> {
-    match &id.owner {
-        AttributeOwnerId::Declaration(declaration) => Some(declaration.clone()),
-        AttributeOwnerId::Callable(callable) => callable.try_declaration_owner().cloned(),
-        AttributeOwnerId::Field(field) => Some(field.owner.clone()),
-        AttributeOwnerId::Module(_) => None,
-    }
+    telos_semantic::attribute_staging::host_declaration(id)
 }
 
 /// Groups privileged applications by host declaration in canonical order.
@@ -96,6 +91,9 @@ pub fn applications_by_host(
         if let Some(host) = host_declaration(id) {
             grouped.entry(host).or_default().push(application.clone());
         }
+    }
+    for applications in grouped.values_mut() {
+        applications.sort_by_key(|application| application.range);
     }
     grouped
 }
@@ -115,7 +113,7 @@ pub fn elaborate_declaration(
         .enumerate()
         .map(|(ordinal, application)| ApplicationRef {
             ordinal: ordinal as u32,
-            name: application.id.attribute_name.clone(),
+            id: application.application_id.clone(),
             range: application.range,
         })
         .collect::<Vec<_>>();
@@ -176,7 +174,7 @@ pub fn bind_staged_effect(
             logical: *logical,
         },
         Staged::Represent { representation } => {
-            let AttributeOwnerId::Field(storage) = &application.id.owner else {
+            let Some(storage) = &application.storage else {
                 return Err(staged_target_rejection(reference, "represent"));
             };
             AttributeEffect::Represent {
@@ -245,73 +243,6 @@ impl HookExecutor for StagedHookExecutor {
     }
 }
 
-/// Elaborates every attributed declaration of one semantic snapshot.
-///
-/// `pending` is the provider-preflight product: the declaration-only
-/// callables of each host whose missing-body check was deferred to a directly
-/// attached implementation provider.
-pub fn elaborate_snapshot(
-    snapshot: &telos_semantic::SemanticSnapshot,
-    pending: &BTreeMap<DeclarationId, std::collections::BTreeSet<telos_semantic::identity::CallableId>>,
-) -> BTreeMap<DeclarationId, Result<FrozenAttributePlan, ElaborationFailure>> {
-    let mut executor = StagedHookExecutor;
-    applications_by_host(&snapshot.privileged_attributes)
-        .into_iter()
-        .map(|(host, applications)| {
-            let surface = Arc::new(DeclaredSurface::from_snapshot(snapshot, &host, pending.get(&host).cloned().unwrap_or_default()));
-            let plan = elaborate_declaration(surface, &applications, &mut executor);
-            (host, plan)
-        })
-        .collect()
-}
-
-/// Provider preflight (verification.md §5).
-///
-/// A concrete declaration-only callable (a Telos member with no body) is
-/// *pending* when an admitted application attached directly to it selected
-/// the `ImplementationDerive` phase. Its ordinary missing-body check is then
-/// deferred to the declaration transaction, which requires exactly one
-/// `provide` (`attribute.pending-provider-unsatisfied` /
-/// `attribute.pending-provider-ambiguous`). A provider never creates a
-/// callable: only callables already declared in source can be pending.
-pub fn provider_preflight(
-    program: &telos_ast::ast::Program,
-    module: &telos_semantic::identity::ModuleId,
-    applications: &BTreeMap<AttributeArgumentId, Arc<PrivilegedAttributeApplication>>,
-) -> BTreeMap<DeclarationId, std::collections::BTreeSet<telos_semantic::identity::CallableId>> {
-    use telos_ast::ast::{ClassMember, MemberBody, Statement};
-    use telos_common::modifier::ImplementationKind;
-    use telos_common::selector::SelectorKind;
-    let mut bodyless = std::collections::BTreeSet::new();
-    for statement in &program.statements {
-        let Statement::Class(class) = statement else { continue };
-        for member in &class.members {
-            match member {
-                ClassMember::Method(method) if matches!(method.body, MemberBody::Declaration) && method.implementation == ImplementationKind::Telos => {
-                    bodyless.insert((class.name.as_str(), method.name.as_str(), SelectorKind::Method));
-                }
-                ClassMember::Getter(getter) if matches!(getter.body, MemberBody::Declaration) && getter.implementation == ImplementationKind::Telos => {
-                    bodyless.insert((class.name.as_str(), getter.name.as_str(), SelectorKind::Getter));
-                }
-                _ => {}
-            }
-        }
-    }
-    let mut pending: BTreeMap<DeclarationId, std::collections::BTreeSet<telos_semantic::identity::CallableId>> = BTreeMap::new();
-    for (id, application) in applications {
-        if id.module() != module || !application.is_admitted() || application.protocol(PrivilegedProtocol::Implementation).is_none() {
-            continue;
-        }
-        let AttributeOwnerId::Callable(callable) = &id.owner else { continue };
-        let Some(owner) = callable.try_declaration_owner() else { continue };
-        let Some(name) = callable.selector.name() else { continue };
-        if bodyless.contains(&(owner.name.as_ref(), name, callable.selector.kind)) {
-            pending.entry(owner.clone()).or_default().insert(callable.clone());
-        }
-    }
-    pending
-}
-
 /// Elaborated attribute plans of the declarations owned by one module.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModuleAttributePlans {
@@ -331,11 +262,10 @@ impl ModuleAttributePlans {
     }
 }
 
-/// Runs provider preflight and declaration elaboration for one module.
+/// Elaborates one module using canonical semantic provider preflight.
 pub fn elaborate_module(
     snapshot: &telos_semantic::SemanticSnapshot,
     module: &telos_semantic::identity::ModuleId,
-    program: Option<&telos_ast::ast::Program>,
 ) -> ModuleAttributePlans {
     let module_applications = snapshot
         .privileged_attributes
@@ -346,7 +276,12 @@ pub fn elaborate_module(
     if module_applications.is_empty() {
         return ModuleAttributePlans::default();
     }
-    let pending = program.map(|program| provider_preflight(program, module, &module_applications)).unwrap_or_default();
+    let mut pending = BTreeMap::<_, std::collections::BTreeSet<_>>::new();
+    for callable in snapshot.pending_attribute_providers.keys().filter(|callable| callable.module() == module) {
+        if let Some(owner) = callable.try_declaration_owner() {
+            pending.entry(owner.clone()).or_default().insert(callable.clone());
+        }
+    }
     let mut executor = StagedHookExecutor;
     let mut result = ModuleAttributePlans {
         pending,
