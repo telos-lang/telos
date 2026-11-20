@@ -1,6 +1,6 @@
 # Attribute specification verification report
 
-Status: **verification companion for the candidate attribute specification**, revised 2026-11-19.
+Status: **verification companion for the candidate attribute specification**, revised 2026-11-20.
 
 Audit baseline: branch `next` with the first attribute-spec commit
 `2b8d20679c3b23a9ff823d404c10c757145b4297`, plus the current parser,
@@ -39,7 +39,7 @@ Current outer attribute syntax is:
 
 ```telos
 @signal
-@retry(3)
+@retry(every: 13s, maximum: 5)
 @rpc(httpMethod.Get, "/users")
 ```
 
@@ -50,7 +50,7 @@ outer list, so current-syntax examples keep `@name(...)` contiguous.
 Therefore:
 
 ```telos
-@retry(3)                    // current
+@retry(every: 13s, maximum: 5)                    // current
 @config("DATABASE_URL")      // current
 
 @retry(maximum: 3)           // not current outer-attribute grammar
@@ -458,7 +458,7 @@ A privileged protocol conformance never substitutes for the required
 | Concern | Revised treatment |
 |---|---|
 | no-result | `Unit` |
-| duration | `Duration.seconds(30)` |
+| duration | `30s` |
 | outer attribute args | positional and contiguous |
 | rich config | nested ordinary labeled value/call expression |
 | typed recoverable failure | `Result<T,E>` when desired |
@@ -516,7 +516,7 @@ These are the actual language/compiler implementation delta.
 | privileged protocols modeled as `Attribute` supertraits | made orthogonal to `Attribute` attachment evidence to avoid implied-parent/coherence ambiguity |
 | one global source-order wrapper chain across layout/implementation/dynamic phases | corrected to fixed tier precedence; source order is outer-to-inner only within the implementation or dynamic tier |
 | data component treated as mutable property | distinct `DataComponentTarget` |
-| `30.seconds` | replaced by `Duration.seconds(30)` |
+| `30.seconds` | replaced by `30s` |
 
 ## 17. Remaining design decisions before promotion
 
@@ -573,3 +573,34 @@ The central safety property is unchanged:
 > metadata and framework registration behind declarations already formed by the
 > compiler; they cannot dynamically manufacture the declarations or nominal
 > conformance evidence on which static typing depends.
+
+
+## 12. 2026-11-20 consolidation and cross-spec alignment
+
+The accidental singular `docs/spec/next/attribute/` subtree has been merged
+into this single `attributes/` subtree.
+
+The consolidation resolves these cross-spec mismatches:
+
+1. **Numeric suffixes.** Non-`i/j/k` numeric suffixes are binding-backed
+   ordinary-call sugar. Attribute examples use values such as `13s` and
+   `5m`, with the same lexical resolution, aliasing, shadowing, call
+   checking, and static-call requirements as `s(13)` and `m(5)`.
+2. **Callable reflection.** The proposal no longer assumes a canonical
+   `method.attributes<A>()` primitive. The accepted
+   `MethodDescriptor.attributes: PositionalPack<Any>` field remains the
+   canonical callable metadata surface.
+3. **Structural reflection.** Attribute metadata is excluded from
+   `SurfaceDescriptor`, `RouteDescriptor`, `CallableSignature`,
+   `ProductShape`, and `Variant` identity. Descriptive declaration/component
+   metadata carries attribute values and effect provenance.
+4. **Authority.** Attribute reflection is observational and cannot acquire
+   `DynamicMethod`, selected-arm evidence, target/context capabilities, or
+   hidden receiver state.
+5. **Static evaluation.** Privileged configuration uses the ordinary static
+   evaluator and cross-package `const` contract. Compiler-issued attribute
+   context operations are staged effects, not ordinary `const native` calls.
+
+See [reflection.md](reflection.md),
+[construction-and-constants.md](construction-and-constants.md), and
+[staging-and-const.md](staging-and-const.md).

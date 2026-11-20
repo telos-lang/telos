@@ -1,6 +1,6 @@
 # Attribute syntax and migration contract
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
 
 This document distinguishes **syntax that already exists on `next`** from
 **semantic machinery proposed by this attribute design**. Code examples in the
@@ -12,34 +12,33 @@ The current parser accepts the following forms.
 
 ### Attribute attachment
 
+The current parser accepts `@name` and a positional-only
+`@name(expr,...)` path. The candidate syntax is now amended to converge that
+path with ordinary Telos calls:
+
 ```telos
 @name
-@name(expr)
-@name(expr1, expr2)
+@name(arguments...)
 ```
 
-The expressions between the outer attribute parentheses are positional. The
-attribute parser does not parse labels in this list. The current
-`parse_attribute_arg_list` also does not consume newline tokens between outer
-attribute arguments or before the closing parenthesis, so this proposal keeps
-the outer `@name(...)` application syntactically contiguous.
-
-Therefore:
+The outer argument list uses the ordinary call-argument Pack grammar,
+including labels and normal line breaking:
 
 ```telos
-@retry(3)                           // current syntax
-@config("DATABASE_URL")             // current syntax
+@retry(every: 13s, maximum: 5)
 
-@retry(maximum: 3)                  // invalid current syntax
-@config(key: "DATABASE_URL")        // invalid current syntax
+@cache(
+  capacity: 128,
+  expiresAfter: 5m,
+)
 ```
 
-An attribute argument is an ordinary expression, so one positional argument may
-itself contain an ordinary labeled call:
+Nullary `@signal` denotes `signal()`.
 
-```telos
-@route(routeOptions(verb: httpVerb.Get, path: "/users/:id"))
-```
+This is a deliberate parser migration from the current positional-only
+`parse_attribute_arg_list` behavior. It removes an attribute-specific
+mini-grammar rather than adding a metaprogramming syntax. See
+[construction-and-constants.md](construction-and-constants.md).
 
 ### Declaration identifiers
 
@@ -48,7 +47,7 @@ identifiers. Capitalization is not a semantic discriminator. Lowercase
 attribute nominal types are therefore syntactically valid:
 
 ```telos
-data retry(_ maximum: Int)
+data retry(every: Duration, maximum: Int)
 data signal()
 
 impl Attribute for retry {}
@@ -100,16 +99,34 @@ This proposal follows that syntax in all protocol APIs.
 The current ordinary no-result value/type is `Unit`, written at the value
 level as `()`. This proposal does not use a separate `Void` type.
 
-### Duration examples
+### Binding-backed numeric suffix examples
 
-Examples use the existing class-side construction API:
+The lexer/parser support binding-backed numeric suffix tokens for
+non-`i/j/k` suffixes. The semantic rule is ordinary call sugar:
 
-```telos
-Duration.seconds(30)
-Duration.milliseconds(100)
+```text
+13s   ≡ s(13)
+5m    ≡ m(5)
+250ms ≡ ms(250)
 ```
 
-They do not assume numeric extension getters such as `30.seconds`.
+The suffix identifier uses ordinary lexical/module resolution. Aliases and
+shadowing therefore have the same meaning as the equivalent ordinary call;
+there is no global suffix registry. Whitespace breaks the suffix form.
+
+The native `i`/`j`/`k` algebraic suffixes remain a distinct language
+path and are not rewritten as ordinary binding-backed calls.
+
+Attribute arguments may contain these expressions exactly as any other
+ordinary expression:
+
+```telos
+@retry(every: 13s, maximum: 5)
+@cache(expiresAfter: 5m)
+```
+
+When a privileged attribute requires static reduction, the desugared suffix
+call must satisfy the ordinary static-call contract.
 
 ### Derivation header order
 
@@ -348,7 +365,7 @@ must not impersonate a reserved compiler attribute.
 ## 6. New compiler APIs, current declaration syntax
 
 Types such as `LayoutContext`, `CallableTarget`,
-`ImplementationInvocation`, and `DynamicPlan` do not exist as current
+`ImplementationInvocation`, and `DynamicContext` do not exist as current
 Universe APIs. They are **new intrinsic capabilities proposed here**.
 
 Their declarations intentionally use existing Telos declaration syntax:
@@ -379,13 +396,13 @@ Adoption requires at least these compiler changes:
 
 | Area | Required change |
 |---|---|
-| parser/AST | retain component attributes symmetrically on tuple/record data components |
-| semantic attribute resolution | resolve user attribute names to static `Attribute` values |
+| parser/AST | reuse ordinary call-argument Pack parsing for outer attribute applications, including labels/line breaking; retain component attributes symmetrically on tuple/record data components |
+| semantic attribute resolution | resolve/type-check ordinary `Attribute` constructions; require closed static values only for privileged/static consumers |
 | static evaluator | execute privileged protocol requirements deterministically with scoped context capabilities |
 | declaration signatures | expose canonical typed target handles after structural formation |
 | layout | support hidden class slots and storage-representation requests |
 | callable compilation | defer missing-body rejection for a proven pending provider and install validated provided/transformed bodies |
-| dispatch | bind declaration-owned dynamic plans into accepted typed interception without an untyped path |
+| dispatch | bind frozen declaration-owned mediation into accepted typed interception without an untyped path |
 | reflection | expose frozen attribute/provenance metadata, never mutable builders |
 | artifacts/incrementality | fingerprint static attribute values, selected evidence and normalized plans |
 | tooling | completion/hover/documentation should display the source declaration, provider/transform provenance and applied attribute values |
@@ -394,7 +411,7 @@ Adoption requires at least these compiler changes:
 
 A source code block presented as user-facing Telos must satisfy these rules:
 
-1. outer attribute arguments are positional and the outer argument list is not line-broken;
+1. outer attribute arguments use the ordinary Telos call-argument Pack grammar, including labels and normal line breaking;
 2. no `Void` spelling;
 3. no invented enum keyword;
 4. no direct associated-Pack equality used merely to characterize getter/setter/nullary callable shape;

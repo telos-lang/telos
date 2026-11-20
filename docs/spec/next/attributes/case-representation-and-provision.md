@@ -1,6 +1,6 @@
 # Case study: representation attributes and implementation provision
 
-Status: **worked case for the candidate attribute specification**, revised 2026-11-19.
+Status: **worked case for the candidate attribute specification**, revised 2026-11-20.
 
 This case covers physical representation changes and implementations supplied to
 explicit declaration-only members.
@@ -27,9 +27,9 @@ impl<R, T>
   deriveLayout(
     _ target: GetterTarget<R, T>,
     _ context: LayoutContext<R, GetterTarget<R, T>>,
-  ) -> LayoutPlan<GetterTarget<R, T>> {
+  ) -> Unit {
     context.reserve<LazyState<T>>(#state)
-    context.finish
+
   }
 }
 
@@ -60,7 +60,7 @@ impl<R, T>
   deriveImplementation(
     _ target: GetterTarget<R, T>,
     _ context: ImplementationContext<R, GetterTarget<R, T>>,
-  ) -> ImplementationPlan<GetterTarget<R, T>> {
+  ) -> Unit {
     context.transformGetter(
       target,
       using: lazyRead<R, T>(
@@ -68,7 +68,6 @@ impl<R, T>
       ),
     )
 
-    context.finish
   }
 }
 ```
@@ -128,7 +127,7 @@ impl<R, T>
   deriveLayout(
     _ target: MutablePropertyTarget<R, Option<T>>,
     _ context: LayoutContext<R, MutablePropertyTarget<R, Option<T>>>,
-  ) -> LayoutPlan<MutablePropertyTarget<R, Option<T>>> {
+  ) -> Unit {
     match target.storage {
       Option::Some(storage) => {
         context.represent(
@@ -141,7 +140,6 @@ impl<R, T>
       }
     }
 
-    context.finish
   }
 }
 ```
@@ -210,7 +208,7 @@ impl<R, T>
   deriveLayout(
     _ target: MutablePropertyTarget<R, T>,
     _ context: LayoutContext<R, MutablePropertyTarget<R, T>>,
-  ) -> LayoutPlan<MutablePropertyTarget<R, T>> {
+  ) -> Unit {
     match target.storage {
       Option::Some(storage) => {
         context.represent(
@@ -223,7 +221,6 @@ impl<R, T>
       }
     }
 
-    context.finish
   }
 }
 ```
@@ -276,7 +273,7 @@ impl<R>
   deriveLayout(
     _ target: MutablePropertyTarget<R, Int>,
     _ context: LayoutContext<R, MutablePropertyTarget<R, Int>>,
-  ) -> LayoutPlan<MutablePropertyTarget<R, Int>> {
+  ) -> Unit {
     if self.width < 1 or self.width > 64 {
       context.reject("bits width must be between 1 and 64")
     }
@@ -293,7 +290,6 @@ impl<R>
       }
     }
 
-    context.finish
   }
 }
 ```
@@ -319,7 +315,7 @@ impl<D>
   deriveLayout(
     _ target: DataComponentTarget<D, Int>,
     _ context: LayoutContext<D, DataComponentTarget<D, Int>>,
-  ) -> LayoutPlan<DataComponentTarget<D, Int>> {
+  ) -> Unit {
     if self.width < 1 or self.width > 64 {
       context.reject("bits width must be between 1 and 64")
     }
@@ -328,7 +324,7 @@ impl<D>
       target.storage,
       using: bitRepresentation(self.width),
     )
-    context.finish
+
   }
 }
 ```
@@ -386,12 +382,12 @@ impl<R>
   deriveImplementation(
     _ target: PendingGetterTarget<R, String>,
     _ context: ImplementationContext<R, PendingGetterTarget<R, String>>,
-  ) -> ImplementationPlan<PendingGetterTarget<R, String>> {
+  ) -> Unit {
     context.provideGetter(
       target,
       using: configStringBody<R>(self.key),
     )
-    context.finish
+
   }
 }
 ```
@@ -470,12 +466,12 @@ impl<R, A: CompletePack<Type>, Out>
   deriveImplementation(
     _ target: PendingCallableTarget<R, A, Out>,
     _ context: ImplementationContext<R, PendingCallableTarget<R, A, Out>>,
-  ) -> ImplementationPlan<PendingCallableTarget<R, A, Out>> {
+  ) -> Unit {
     context.provide(
       target,
       using: rpcBody<R, A, Out>(self.method, self.path),
     )
-    context.finish
+
   }
 }
 ```

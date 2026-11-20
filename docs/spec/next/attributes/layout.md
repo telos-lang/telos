@@ -1,6 +1,6 @@
 # Layout and implementation attributes
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
 
 Semantic ownership: hidden physical state, storage representation, existing-body
 transformation and pending-body provision.
@@ -29,7 +29,7 @@ trait LayoutDerive<R, Target> {
   deriveLayout(
     _ target: Target,
     _ context: LayoutContext<R, Target>,
-  ) -> LayoutPlan<Target>
+  ) -> Unit
 }
 ```
 
@@ -120,7 +120,7 @@ trait ImplementationDerive<R, Target> {
   deriveImplementation(
     _ target: Target,
     _ context: ImplementationContext<R, Target>,
-  ) -> ImplementationPlan<Target>
+  ) -> Unit
 }
 ```
 
@@ -240,12 +240,12 @@ impl<R>
   deriveImplementation(
     _ target: MutablePropertyTarget<R, String>,
     _ context: ImplementationContext<R, MutablePropertyTarget<R, String>>,
-  ) -> ImplementationPlan<MutablePropertyTarget<R, String>> {
+  ) -> Unit {
     context.transformSetter(
       target.setter,
       using: trimSetter<R>(),
     )
-    context.finish
+
   }
 }
 ```

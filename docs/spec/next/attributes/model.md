@@ -1,6 +1,6 @@
 # Attribute semantic model
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
 
 Semantic ownership: attribute values, target formation, applicability, privilege
 separation, and the boundary between static declaration formation and dynamic
@@ -28,11 +28,11 @@ When an application selects a privileged declaration protocol, its
 publication-affecting configuration must be statically reducible. Thus:
 
 ```telos
-@retry(3)
+@retry(every: 13s, maximum: 5)
 fetch(_ request: Request) -> Response { ... }
 ```
 
-must statically form the `retry(3)` configuration before the compiler invokes
+must statically form the `retry(every: 13s, maximum: 5)` configuration before the compiler invokes
 `DynamicBehavior`.
 
 Likewise, passive metadata consumed by a compile-time derivation must be
@@ -70,7 +70,7 @@ impl<R, A: CompletePack<Type>, Out>
   bind(
     _ target: CallableTarget<R, A, Out>,
     _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
-  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
+  ) -> Unit {
     context.intercept(self)
   }
 }
@@ -293,22 +293,22 @@ This is a placement completion, not a new attribute-definition mechanism.
 
 ## 12. Reflection
 
-Frozen reflection may expose:
+Reflection is specified in [reflection.md](reflection.md) and composes with the
+accepted reflection and dispatch owners under `docs/spec/lang`.
 
-- applied attribute values and source order;
-- canonical declaration target/provenance;
-- implementation provider/transform provenance;
-- dynamic mediation provenance;
-- hidden-slot descriptors without offsets/values;
-- registration descriptors.
+The canonical rules are:
 
-It must not expose:
-
-- mutable elaboration contexts/builders;
-- raw physical offsets;
-- hidden target receiver identity;
-- continuation captures;
-- post-publication attach/remove/rebind operations.
+- method attribute values are observed through the existing
+  `MethodDescriptor.attributes` metadata field;
+- `SurfaceDescriptor`, `RouteDescriptor`, and `CallableSignature` are not
+  widened with attribute metadata;
+- nominal declaration attributes are descriptive metadata keyed to
+  `TypeConstructor`, not fields of type identity;
+- component attributes are descriptive component metadata and do not alter
+  Product/Sum structural shape;
+- hidden layout and runtime mediation may expose frozen provenance, never raw
+  offsets, continuations, mutable contexts, or live policy state;
+- reflected metadata grants no invocation or compiler-elaboration authority.
 
 ## 13. Diagnostics
 

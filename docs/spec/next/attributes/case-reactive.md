@@ -1,6 +1,6 @@
 # Case study: a typed reactive attribute library
 
-Status: **worked case for the candidate attribute specification**, revised 2026-11-19.
+Status: **worked case for the candidate attribute specification**, revised 2026-11-20.
 
 This case demonstrates dynamic dependency tracking behind a fully static
 declaration surface.
@@ -81,9 +81,9 @@ impl<R, T>
   deriveLayout(
     _ target: MutablePropertyTarget<R, T>,
     _ context: LayoutContext<R, MutablePropertyTarget<R, T>>,
-  ) -> LayoutPlan<MutablePropertyTarget<R, T>> {
+  ) -> Unit {
     context.reserve<SignalState>(#state)
-    context.finish
+
   }
 }
 ```
@@ -146,7 +146,7 @@ impl<R, T>
   deriveImplementation(
     _ target: MutablePropertyTarget<R, T>,
     _ context: ImplementationContext<R, MutablePropertyTarget<R, T>>,
-  ) -> ImplementationPlan<MutablePropertyTarget<R, T>> {
+  ) -> Unit {
     let state = context.layout<SignalState>(#state)
 
     context.transformGetter(
@@ -159,7 +159,6 @@ impl<R, T>
       using: signalWrite<R>(state),
     )
 
-    context.finish
   }
 }
 ```
@@ -183,9 +182,9 @@ impl<R, T>
   deriveLayout(
     _ target: GetterTarget<R, T>,
     _ context: LayoutContext<R, GetterTarget<R, T>>,
-  ) -> LayoutPlan<GetterTarget<R, T>> {
+  ) -> Unit {
     context.reserve<ComputedState<T>>(#state)
-    context.finish
+
   }
 }
 
@@ -216,7 +215,7 @@ impl<R, T>
   deriveImplementation(
     _ target: GetterTarget<R, T>,
     _ context: ImplementationContext<R, GetterTarget<R, T>>,
-  ) -> ImplementationPlan<GetterTarget<R, T>> {
+  ) -> Unit {
     context.transformGetter(
       target,
       using: computedRead<R, T>(
@@ -224,7 +223,6 @@ impl<R, T>
       ),
     )
 
-    context.finish
   }
 }
 ```
@@ -249,9 +247,9 @@ impl<R>
   deriveLayout(
     _ target: NullaryMethodTarget<R, Unit>,
     _ context: LayoutContext<R, NullaryMethodTarget<R, Unit>>,
-  ) -> LayoutPlan<NullaryMethodTarget<R, Unit>> {
+  ) -> Unit {
     context.reserve<EffectState>(#state)
-    context.finish
+
   }
 }
 ```
@@ -289,7 +287,7 @@ impl<R>
   bind(
     _ target: NullaryMethodTarget<R, Unit>,
     _ context: DynamicContext<R, NullaryMethodTarget<R, Unit>>,
-  ) -> DynamicPlan<R, NullaryMethodTarget<R, Unit>> {
+  ) -> Unit {
     context.intercept(
       effectIntercept<R>(context.layout<EffectState>(#state))
     )
