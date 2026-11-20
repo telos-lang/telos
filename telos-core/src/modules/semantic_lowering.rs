@@ -949,12 +949,15 @@ pub type RuntimeTraitEnvironmentKey = (
 );
 pub type RuntimeTraitEnvironmentBindings = BTreeMap<RuntimeTraitEnvironmentKey, Box<[(telos_type_meta::StableTypeParameterRef, RuntimeTypeRecipe)]>>;
 
-/// Abstract requirement call inside a trait default. The active runtime
-/// conformance environment supplies the selected target for this slot.
+/// Abstract requirement call inside a trait default or assumed conformance dispatch.
+/// The active runtime conformance environment supplies the selected target for
+/// `requirement_slot`, and `call_environment_recipe` supplies any method-level
+/// generic type and conformance bindings for the requirement itself.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TraitRequirementInvocationSpec {
     pub requirement: telos_semantic::traits::TraitRequirementId,
     pub requirement_slot: u16,
+    pub call_environment_recipe: Option<Arc<RuntimeCallEnvironmentRecipe>>,
 }
 
 /// Trait requirement invocation through an existential receiver (`any Tr`).
@@ -2683,12 +2686,15 @@ pub(crate) fn project_module_lowering_with_source(
                         return Err(ProjectionError::MissingTraitRequirementSlot(requirement.clone()));
                     };
                     let requirement_slot = (generic_evidence.len() as u16) + raw_slot;
+                    let call_site = CallEnvironmentSite::for_expression(expression);
+                    let call_environment_recipe = runtime_call_environment_recipes.get(&call_site).cloned();
                     let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::TraitRequirementInvoke);
                     trait_requirement_invocations.insert(
                         site,
                         TraitRequirementInvocationSpec {
                             requirement: requirement.clone(),
                             requirement_slot,
+                            call_environment_recipe,
                         },
                     );
                 }
@@ -2696,12 +2702,15 @@ pub(crate) fn project_module_lowering_with_source(
                     let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(selection.conformance.clone(), selection.requirement.clone());
                     let requirement_slot = caller_evidence_slot_for(&generic_evidence, callable_id, &slot_key, snapshot)
                         .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()))?;
+                    let call_site = CallEnvironmentSite::for_expression(expression);
+                    let call_environment_recipe = runtime_call_environment_recipes.get(&call_site).cloned();
                     let site = LoweringSite::new(source_id.clone(), expression.range, LoweringSiteKind::TraitRequirementInvoke);
                     trait_requirement_invocations.insert(
                         site,
                         TraitRequirementInvocationSpec {
                             requirement: selection.requirement.clone(),
                             requirement_slot,
+                            call_environment_recipe,
                         },
                     );
                 }
@@ -2844,7 +2853,7 @@ pub(crate) fn project_module_lowering_with_source(
             }
             if let Some(callable) = expression.callable.as_ref()
                 && telos_semantic::artifact::projection::is_module_behavior_callable(callable)
-                && expression.status.is_ready()
+                && module_function_call_is_statically_bound(&expression.status)
             {
                 let arity = u8::try_from(callable.selector.slots.len()).map_err(|_| ProjectionError::ArityOverflow(callable.selector.slots.len()))?;
                 let spec = ResolvedInvocationSpec {
@@ -4586,6 +4595,7 @@ fn project_for_iteration_requirement(
             Ok(ForIterationRequirementSpec::Requirement(TraitRequirementInvocationSpec {
                 requirement: requirement.clone(),
                 requirement_slot,
+                call_environment_recipe: None,
             }))
         }
         telos_semantic::checker::ForIterationRequirementResolution::Evidence {
@@ -4602,6 +4612,7 @@ fn project_for_iteration_requirement(
                 Ok(ForIterationRequirementSpec::Requirement(TraitRequirementInvocationSpec {
                     requirement: requirement.clone(),
                     requirement_slot,
+                    call_environment_recipe: None,
                 }))
             }
             telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(exact) => {
@@ -6949,6 +6960,7 @@ fn project_contextual_realization(
                     ForIterationRequirementSpec::Requirement(TraitRequirementInvocationSpec {
                         requirement: selection.requirement.clone(),
                         requirement_slot,
+                        call_environment_recipe: None,
                     }),
                 ))
             }
@@ -8500,4 +8512,15 @@ mod tests {
             "expected MissingDataMetadata failure, got {err:?}"
         );
     }
+}
+
+/// Whether a module-function call site has a statically selected callable.
+///
+/// A module function is bound by name at compile time, so unknown or dynamic
+/// argument typing (which blocks the call's result type) must not demote the
+/// call to a bare global lookup, which fails at runtime.
+fn module_function_call_is_statically_bound(status: &telos_semantic::checker::analysis::AnalysisStatus) -> bool {
+    use telos_semantic::checker::analysis::AnalysisStatus;
+    use telos_semantic::types::outcome::BlockReason;
+    matches!(status, AnalysisStatus::Ready | AnalysisStatus::DynamicBoundary(_) | AnalysisStatus::Blocked(BlockReason::UnknownType(_)))
 }

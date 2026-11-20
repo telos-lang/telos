@@ -1112,6 +1112,24 @@ fn inherent_impl_domain_for_callable<'a>(
         .map(|member| member.domain.as_ref())
 }
 
+/// Builds ONLY the method-level generic evidence layout for a trait requirement
+/// invoked through an assumed or abstract requirement dispatch site. The witness
+/// owner/impl environment is already carried by the requirement slot.
+pub(crate) fn callable_method_generic_evidence(
+    snapshot: &telos_semantic::SemanticSnapshot,
+    callable: &telos_semantic::identity::CallableId,
+) -> Result<telos_semantic::generic_evidence::GenericEvidenceEnvironment, ProgramCompileError> {
+    let Some(generics) = snapshot.callable_signatures.get(callable).and_then(|signature| signature.generics.as_ref()) else {
+        return Ok(telos_semantic::generic_evidence::GenericEvidenceEnvironment::empty());
+    };
+    telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
+        &generics.constraints,
+        generics.owner.clone(),
+        &snapshot.trait_surfaces,
+    )
+    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))
+}
+
 /// Builds the canonical runtime evidence layout for one callable's lexical context.
 ///
 /// This is shared by callable body lowering, call-site recipe construction, and
@@ -3282,7 +3300,19 @@ impl ProgramCompiler {
                     .map(|specialization| &specialization.callable)
                     .or_else(|| capability.map(|capability| &capability.selection.callable))
                     .expect("a specialization or conditional capability was checked above");
-                let callee_evidence = callable_generic_evidence(&analyzed.semantic, callee)?;
+                let is_trait_requirement_call = capability.is_none()
+                    && matches!(
+                        expression.trait_dispatch.as_ref(),
+                        Some(
+                            telos_semantic::trait_dispatch::TraitDispatchSite::Assumed(_)
+                                | telos_semantic::trait_dispatch::TraitDispatchSite::AbstractRequirement { .. }
+                        )
+                    );
+                let callee_evidence = if is_trait_requirement_call {
+                    callable_method_generic_evidence(&analyzed.semantic, callee)?
+                } else {
+                    callable_generic_evidence(&analyzed.semantic, callee)?
+                };
                 if let Some(capability) = capability {
                     let provenance = capability.applicability.conformance_provenance.as_deref().ok_or_else(|| {
                         ProgramCompileError::GenericEvidenceLayout(format!(
@@ -3575,10 +3605,24 @@ impl ProgramCompiler {
                                                 let source_conformance_key =
                                                     telos_semantic::generic_evidence::GenericConformanceKey::new(subject.clone(), trait_ref.clone());
                                                 let actual_key = nested_conformance.key();
-                                                if actual_key.trait_ref != *trait_ref {
+                                                let expected_trait_ref = telos_semantic::traits::TraitRef::new(
+                                                    trait_ref.declaration.clone(),
+                                                    trait_ref
+                                                        .arguments
+                                                        .iter()
+                                                        .map(|&arg| {
+                                                            evidence.impl_bindings.try_apply(&mut materialization_store, arg).map_err(|error| {
+                                                                ProgramCompileError::GenericEvidenceLayout(format!(
+                                                                    "derived nested trait instantiation failed: {error:?}"
+                                                                ))
+                                                            })
+                                                        })
+                                                        .collect::<Result<Vec<_>, _>>()?,
+                                                );
+                                                if actual_key.trait_ref != expected_trait_ref {
                                                     return Err(ProgramCompileError::GenericEvidenceLayout(format!(
                                                         "derived nested proof trait {:?} does not match expected constraint trait {:?}",
-                                                        actual_key.trait_ref, trait_ref
+                                                        actual_key.trait_ref, expected_trait_ref
                                                     )));
                                                 }
                                                 match nested_conformance {
@@ -4329,7 +4373,7 @@ fn bind_receiver_owner_parameters_from_bindings<'k>(
     use std::collections::HashMap;
     fn matches(
         store: &telos_semantic::types::store::TypeStore,
-        owner: &telos_semantic::identity::DeclarationId,
+        owner: &TypeParameterOwner,
         instantiation: &telos_semantic::types::instantiation::GenericInstantiation,
         pattern: telos_semantic::types::id::TypeId,
         concrete: telos_semantic::types::id::TypeId,
@@ -4340,8 +4384,7 @@ fn bind_receiver_owner_parameters_from_bindings<'k>(
         }
         match (store.get(pattern), store.get(concrete)) {
             (TypeData::Parameter(parameter), _)
-                if matches!(&store.type_parameter(*parameter).owner, TypeParameterOwner::Declaration(declaration) if declaration == owner)
-                    && instantiation.argument(*parameter).is_none() =>
+                if &store.type_parameter(*parameter).owner == owner && instantiation.argument(*parameter).is_none() =>
             {
                 *found.entry(*parameter).or_insert(concrete) == concrete
             }
@@ -4368,7 +4411,11 @@ fn bind_receiver_owner_parameters_from_bindings<'k>(
             _ => false,
         }
     }
-    let owner = callee.declaration_owner().clone();
+    let owner = match &callee.owner {
+        telos_semantic::identity::CallableOwnerId::Declaration(decl) => TypeParameterOwner::Declaration(decl.clone()),
+        telos_semantic::identity::CallableOwnerId::Variant(var) => TypeParameterOwner::Declaration(var.owner.clone()),
+        telos_semantic::identity::CallableOwnerId::Conformance(impl_id) => TypeParameterOwner::Impl(impl_id.clone()),
+    };
     let mut recovered: HashMap<telos_semantic::types::id::TypeParameterId, telos_semantic::types::id::TypeId> = HashMap::new();
     for slot_key in slot_keys {
         let conformance = &slot_key.conformance;

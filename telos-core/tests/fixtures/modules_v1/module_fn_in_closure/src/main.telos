@@ -1,0 +1,6 @@
+import .defs as D
+
+let local = D.Runner()
+local.add { 4 }
+System.print(D.stored.run())
+System.print(local.run())

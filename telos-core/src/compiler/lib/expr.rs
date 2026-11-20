@@ -1194,6 +1194,36 @@ impl<'vm> Compiler<'vm> {
                         _ => {}
                     }
                 }
+                if let Some(method_range) = method_call.method_range {
+                    let receiver_range = SourceRange {
+                        start: method_call.range.start,
+                        end: method_range.end,
+                    };
+                    if self.lowering().is_some_and(|l| {
+                        matches!(
+                            l.type_form_values.get(&receiver_range),
+                            Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ClassObject { .. })
+                        )
+                    }) {
+                        let receiver = Expr::GetProperty(Box::new(telos_ast::ast::GetPropertyExpr {
+                            object: method_call.object,
+                            property: method_call.method,
+                            property_range: Some(method_range),
+                            interpolation_site: None,
+                            range: receiver_range,
+                        }));
+                        let factory_call = telos_ast::ast::MethodCallExpr {
+                            object: receiver,
+                            method: "call".to_string(),
+                            method_range: None,
+                            args: method_call.args,
+                            type_arguments: method_call.type_arguments,
+                            invocation_authority: method_call.invocation_authority,
+                            range: method_call.range,
+                        };
+                        return self.compile_expr_want(Expr::MethodCall(Box::new(factory_call)), want_value);
+                    }
+                }
                 if matches!(method_call.method.as_str(), "call" | "new")
                     && let Expr::Var { value, .. } = &method_call.object
                     && self.compile_canonical_variant_constructor(value, &method_call.args, method_call.range)?
