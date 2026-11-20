@@ -5,6 +5,10 @@ from weave.testing import Accounts, Circle, Ledger, SavingsAccounts, Shape, Squa
 from weave import Weave
 from .support import Lcg, Tag, Test
 
+/// Open protocols: a closed literal would also demand that the value has no further entries.
+protocol HasArea { area -> Int; ... }
+protocol HasTitle { title -> String; ... }
+
 let suite = Suite("weave-compat")
 
 suite.case("a subclass surface covers its superclass surface") || {
@@ -88,10 +92,10 @@ suite.case("nominal subtyping implies surface compatibility") || {
 suite.case("conformance explains and agrees with the is operator") || {
   let circle = Circle(radius: 3)
   let text = Text("hi")
-  Test.expect(Conformance.agreesWithIs<protocol { area -> Int }>(circle), "circle satisfies area")
-  Test.expect(Conformance.agreesWithIs<protocol { area -> Int }>(text), "text does not, and both ways agree")
-  Test.expect(Conformance.agreesWithIs<protocol { name -> String }>(text), "text has no name either")
-  let report = Conformance.explain<protocol { area -> Int }>(text)
+  Test.expect(Conformance.agreesWithIs<HasArea>(circle), "circle satisfies area")
+  Test.expect(Conformance.agreesWithIs<HasArea>(text), "text does not, and both ways agree")
+  Test.expect(Conformance.agreesWithIs<HasTitle>(text), "text has no title either")
+  let report = Conformance.explain<HasArea>(text)
   Test.expect(not report.isCompatible, "explain reports the gap")
   Test.expectContains(report.render, "missing area", "and names it")
 }

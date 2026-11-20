@@ -122,12 +122,13 @@ suite.case("generic type arguments are fixed and reified at the call site") || {
 suite.case("the selected arm may be narrower than the caller's contract") || {
   let tracer = Tracer(ManualClock(0))
   let target: Accounts = SavingsAccounts(rate: 10)
-  let svc = Weave.of(target).with(Tracing(tracer)).build
+  // `S` is `Accounts::Surface`, so the site and the source arm are both selected in it.
+  let svc = Weave.of<Accounts>(target).with(Tracing(tracer)).build
   svc.open("a", balance: 200)
   Test.expectEqual(svc.interest("a"), 20, "subclass arm ran")
   let record = tracer.records.at(1)
   Test.expectEqual(TypeText.render(record.expected), "Number", "caller expects Number (MSG-CALLER-TYPED)")
-  Test.expectEqual(TypeText.render(record.actual), "Int", "selected arm returns Int (INT-SITE-ARM)")
+  Test.expectEqual(TypeText.render(record.actual), "Number", "the source arm is selected in S, so Arm::Result is Number (INT-SITE-ARM)")
 }
 
 suite.case("a handler can veto one selector and pass the rest") || {

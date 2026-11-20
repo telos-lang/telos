@@ -218,9 +218,10 @@ fn prototype_send_site_rejects_unknown_kind_tag() {
     prototype.send_sites = vec![proven_site(1)];
     let mut bytes = prototype.encode().unwrap();
     // The last send-site row is (u32 instruction, u8 tag) for a proven site.
-    // Schema 11 and 12 append two empty u32-counted row families after it
-    // (proxy-creation sites, resolved call environments).
-    let tag = bytes.len() - 1 - 4 - 4;
+    // Schemas 11 through 13 append three empty u32-counted row families after
+    // it (proxy-creation sites, resolved call environments, variant
+    // constructions).
+    let tag = bytes.len() - 1 - 4 - 4 - 4;
     assert_eq!(bytes[tag], 0);
     bytes[tag] = 2;
     assert!(matches!(
