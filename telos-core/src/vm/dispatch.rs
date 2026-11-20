@@ -2640,6 +2640,21 @@ impl VM {
             .last()
             .map(|frame| frame.type_environment)
             .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        self.materialize_type_bindings_against(bindings, parent_id)
+    }
+
+    /// Materializes compiler-projected type bindings against an explicit
+    /// already-established caller environment.
+    ///
+    /// Attribute mediation reaches this before the target method frame exists,
+    /// so consulting `frames.last()` there would bind generic witness recipes
+    /// against the wrapper's lexical environment instead of the selected
+    /// declaration call.
+    pub(crate) fn materialize_type_bindings_against(
+        &mut self,
+        bindings: &[(telos_type_meta::StableTypeParameterRef, crate::typing::RuntimeTypeRecipe)],
+        parent_id: crate::typing::RuntimeTypeEnvironmentId,
+    ) -> Result<crate::typing::RuntimeTypeEnvironmentId, RuntimeError> {
         let parent = self
             .runtime_type_environments
             .get(parent_id)
@@ -2728,6 +2743,28 @@ impl VM {
         caller_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
         capture: &super::send::DispatchWorldCapture,
     ) -> PhResult<Option<crate::typing::RuntimeConformanceSlot>> {
+        let caller_type_env_id = self
+            .frames
+            .last()
+            .map(|frame| frame.type_environment)
+            .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        self.materialize_single_conformance_slot_against_in_world(
+            slot_recipe,
+            caller_type_env_id,
+            caller_conformance_env_id,
+            capture,
+        )
+    }
+
+    /// Explicit-parent form used when compiler-selected evidence is activated
+    /// before the selected caller's frame has been pushed.
+    pub(crate) fn materialize_single_conformance_slot_against_in_world(
+        &mut self,
+        slot_recipe: &crate::typing::RuntimeConformanceSlotRecipe,
+        caller_type_env_id: crate::typing::RuntimeTypeEnvironmentId,
+        caller_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<Option<crate::typing::RuntimeConformanceSlot>> {
         use crate::typing::{RuntimeConformanceEnvironment, RuntimeConformanceEnvironmentId, RuntimeConformanceSlot, RuntimeConformanceSlotRecipe};
 
         let (callable, selector, type_bindings, nested_slots) = match slot_recipe {
@@ -2750,7 +2787,7 @@ impl VM {
         let type_environment = if type_bindings.is_empty() {
             crate::typing::RuntimeTypeEnvironmentId::EMPTY
         } else {
-            self.materialize_type_bindings(type_bindings)?
+            self.materialize_type_bindings_against(type_bindings, caller_type_env_id)?
         };
         let conformance_environment = if nested_slots.is_empty() {
             RuntimeConformanceEnvironmentId::EMPTY
@@ -2760,7 +2797,12 @@ impl VM {
             for (slot, recipe) in nested_slots.iter() {
                 // Each checked prerequisite is expressed in the original
                 // caller's bindings, with its own independent witness layout.
-                slots[*slot as usize] = self.materialize_single_conformance_slot_in_world(recipe, caller_conformance_env_id, capture)?;
+                slots[*slot as usize] = self.materialize_single_conformance_slot_against_in_world(
+                    recipe,
+                    caller_type_env_id,
+                    caller_conformance_env_id,
+                    capture,
+                )?;
             }
             self.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(slots))
         };
