@@ -20,7 +20,7 @@ suite.case("typed perform, erased sends and direct sends agree") || {
   let typed = Accounts()
   let erased = Accounts()
   Test.expectEqual(direct.deposit("a", amount: 5), 5, "direct")
-  Test.expectEqual(typed.perform(#deposit(_, amount), "a", amount: 5), 5, "perform<C> is typed as the static send")
+  Test.expectEqual(typed.send(#deposit(_, amount), "a", amount: 5), 5, "send<C> is typed as the static send")
   match Send.erased<Pack<String, amount: Int>, Int>(erased, Selector.parse("deposit(_,amount)").unwrap, "a", amount: 5) {
     Result::Ok(value) => Test.expectEqual(value, 5, "Message#send(to:)")
     Result::Error(error) => Test.expect(false, error.message)
