@@ -6,7 +6,7 @@ from universe.selector import Selector
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave import Histogram, Lru, Memoize, Mirror, TimingRecord, Weave
-from weave.testing import Accounts, Pure
+from weave.fixtures import Accounts, Pure
 from .support import Lcg, Tag, Test
 
 /// Position lookup for the reference model.

@@ -13,7 +13,7 @@ from universe.reflect.type_descriptor import TypeDescriptor
 from universe.time.clock import SystemClock
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
 from weave import Bench, Histogram, Inspector, Memoize, Mirror, Timing, Tracer, Tracing, Weave
-from weave.testing import Accounts, Circle, Pure
+from weave.fixtures import Accounts, Circle, Pure
 
 /// The cheapest possible handler: it delivers and returns.
 data Tag(_ label: String)

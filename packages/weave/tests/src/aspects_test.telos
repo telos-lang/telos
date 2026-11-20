@@ -22,7 +22,7 @@ from weave import (
   Timing,
   Weave,
 )
-from weave.testing import Accounts, Counter, Flaky, Pure
+from weave.fixtures import Accounts, Counter, Flaky, Pure
 from .support import Args, Test
 
 let suite = Suite("weave-aspects")

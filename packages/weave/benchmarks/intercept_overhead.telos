@@ -26,7 +26,7 @@ from weave import (
   Tracing,
   Weave,
 )
-from weave.testing import Pure
+from weave.fixtures import Pure
 
 /// The cheapest possible handler: it delivers and returns.
 data Noop()

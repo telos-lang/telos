@@ -3,6 +3,9 @@ name = "weave"
 namespace = "weave"
 version = "0.1.0"
 
+[dependencies]
+testkit = { path = "../testkit" }
+
 [lib]
 
 [tests]
@@ -39,6 +42,3 @@ entry = "weave_benches.reflection_cost"
 [[bench]]
 name = "memory_churn"
 entry = "weave_benches.memory_churn"
-
-[dev-dependencies]
-testkit = { path = "../testkit" }

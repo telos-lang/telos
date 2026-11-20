@@ -42,7 +42,8 @@ weave
 │               contracts, rewrite, transform, gate, weaver
 ├── mirror      type_text, mirror, method_index, surface_compat, conformance, snapshot
 ├── dispatch    multimethod, registry, delegation, reflective
-├── testing     fixtures, doubles, tape
+├── testing     doubles, tape, expect (depends on testkit)
+├── fixtures    domain (sample services for tests, benchmarks, examples)
 └── bench       bench
 ```
 

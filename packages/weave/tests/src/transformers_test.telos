@@ -2,7 +2,7 @@ from testkit import Suite
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave import Attempted, Catching, Deferred, Maybe, Measured, Postponing, Quieting, Timed, Weave
-from weave.testing import Accounts, Counter
+from weave.fixtures import Accounts, Counter
 from .support import Test
 
 let suite = Suite("weave-transformers")

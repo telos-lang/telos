@@ -4,7 +4,7 @@ from universe.proxy import Capability
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from weave import Grant, Mirror, Send, Weave
-from weave.testing import Accounts
+from weave.fixtures import Accounts
 from .support import Tag, Test
 
 let suite = Suite("weave-capability")

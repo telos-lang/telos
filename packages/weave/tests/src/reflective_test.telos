@@ -4,7 +4,7 @@ from universe.pack import Pack
 from universe.selector import Selector
 from weave import MethodIndex, Send, TypeText
 from weave.support import Packs
-from weave.testing import Accounts, SavingsAccounts
+from weave.fixtures import Accounts, SavingsAccounts
 from .support import Lcg, Test
 
 class Erased {

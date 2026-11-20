@@ -2,7 +2,7 @@ from universe.collection import MutMap
 from testkit import Suite
 from universe.time.testing import ManualClock
 from weave import Memoize, Multimethod, Recording, Replay, Tape, Weave
-from weave.testing import Accounts, Circle, Pure, Shape, Square, Text
+from weave.fixtures import Accounts, Circle, Pure, Shape, Square, Text
 from .support import Lcg, Tag, Test
 
 /// Runs one random operation against `accounts` and returns a text outcome.

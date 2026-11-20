@@ -3,7 +3,7 @@ from universe.selector import Selector
 from weave import (
   Broadcast, Composite, Failover, Handles, Multimethod, Registry, Viewer,
 )
-from weave.testing import Accounts, Circle, Flaky, Shape, Square, Text
+from weave.fixtures import Accounts, Circle, Flaky, Shape, Square, Text
 from .support import Lists, Test
 
 /// A command and two specializations, to exercise most-specific selection.

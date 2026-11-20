@@ -1,6 +1,6 @@
 from testkit import Suite
 from weave import Inspector, Snapshot, SnapshotDiff
-from weave.testing import Circle, Square
+from weave.fixtures import Circle, Square
 from .support import Test
 
 /// A node of a ring: `peer` points at the next node and the last points back at the first.
