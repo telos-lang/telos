@@ -29,6 +29,7 @@ pub mod supervise;
 pub mod system;
 pub mod target;
 pub mod test_identity;
+pub mod test_plan;
 pub mod toolchain;
 pub mod tx;
 pub mod workspace;

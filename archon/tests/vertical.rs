@@ -652,3 +652,42 @@ fn the_test_catalog_lists_tests_without_running_any_body() {
     assert!(filtered.contains("::Checks::alpha") && !filtered.contains("::Checks::beta"), "{filtered}");
 }
 
+#[test]
+fn a_plan_from_the_catalog_keeps_deselected_tests_from_starting() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let manifest = calc_with_tests(scratch.path(), "");
+    let entry = scratch.path().join("calc/tests/main.telos");
+    std::fs::write(
+        &entry,
+        "from testkit import Harness, TestCatalog, test\n\nclass Checks {\n  @test\n  alpha() -> Unit { System.print(\"ALPHA-RAN\") }\n  @test\n  beta() -> Unit { System.print(\"BETA-RAN\") }\n}\n\nlet harness = Harness()\nharness.register(TestCatalog.discover(Checks).suite)\nharness.run\n",
+    )
+    .unwrap();
+    let (_, listing) = archon_output(&manifest, &toolchain, &["--catalog"]);
+    let beta = listing
+        .lines()
+        .find(|line| line.contains("::Checks::beta"))
+        .and_then(|line| line.rsplit("  ").next())
+        .expect("beta is in the catalog")
+        .to_owned();
+
+    // Selecting by compiler-issued id: no name filter reaches the runtime, so only
+    // the plan keeps `alpha` from starting.
+    let (code, text) = archon_output(&manifest, &toolchain, &["--id", &beta]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("plan: 1 of 2 catalog tests selected"), "{text}");
+    assert!(text.contains("BETA-RAN"), "the selected test ran: {text}");
+    assert!(!text.contains("ALPHA-RAN"), "a deselected test must not start: {text}");
+
+    // A name filter plans the same way.
+    let (code, text) = archon_output(&manifest, &toolchain, &["::alpha"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("ALPHA-RAN") && !text.contains("BETA-RAN"), "{text}");
+
+    // An id that is not in this build's catalog is rejected before anything runs.
+    let (code, text) = archon_output(&manifest, &toolchain, &["--id", &"0".repeat(32)]);
+    assert_ne!(code, Some(0), "{text}");
+    assert!(text.contains("not in this artifact's catalog"), "{text}");
+    assert!(!text.contains("ALPHA-RAN") && !text.contains("BETA-RAN"), "{text}");
+}
+

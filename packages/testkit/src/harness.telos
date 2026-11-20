@@ -74,6 +74,15 @@ class Harness {
     }
   }
 
+  /// Catalog entries Archon's plan left out (`ARCHON_TEST_DESELECT`), in the same
+  /// newline-delimited form as `hostExclude`. These cases never start.
+  hostDeselect -> String {
+    match System.hostVariable("ARCHON_TEST_DESELECT") {
+      Option::Some(value) => value
+      Option::None => ""
+    }
+  }
+
   /// Whether the delimited `exclude` list names the case at `index`.
   excludes(_ exclude: String, _ suite: Suite, _ index: Int) -> Bool {
     exclude.size > 0 and exclude.contains("\n\(suite.name)::\(suite.nameAt(index))\n")
@@ -161,7 +170,7 @@ class Harness {
     // Structured events when the host provides a channel; otherwise the legacy
     // `##archon-test` sentinel remains the transport.
     let structured = hostChannel and self.deliver(started)
-    let exclude = if hostChannel { self.hostExclude } else { "" }
+    let exclude = if hostChannel { "\(self.hostExclude)\(self.hostDeselect)" } else { "" }
     let mut suiteIndex = 0
     let mut ordinal = 0
     while suiteIndex < _suites.size {

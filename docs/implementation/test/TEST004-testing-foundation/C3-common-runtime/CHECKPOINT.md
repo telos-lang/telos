@@ -66,6 +66,16 @@ the program (vertical `the_test_catalog_lists_tests_without_running_any_body`).
 Not done: runtime verification of entry ids, plans (T3), spans/tags/policy,
 generated execution adapters.
 
+## T3 pre-run plans prototype (2026-11-20)
+
+`archon test` now plans from the artifact's `TEST_CATALOG` before launch:
+`--filter`/positional filters and the new `--id <TestId>` select catalog tests,
+stale plans are rejected against the artifact about to run, and deselected tests
+reach testkit as `ARCHON_TEST_DESELECT` so they never start. Verified by vertical
+`a_plan_from_the_catalog_keeps_deselected_tests_from_starting` and
+`archon::test_plan` unit tests. See `migration.md` §5 for the gaps (name-based
+runtime matching, no runtime id verification, no tag/kind/shard selectors).
+
 ## Interim library registration and assertions (2026-11-20)
 
 Library-only, no compiler change; the compiler-assisted T1/T2 path in

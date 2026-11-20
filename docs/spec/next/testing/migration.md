@@ -89,6 +89,20 @@ Acceptance:
 - filtered-out tests do not execute;
 - expensive properties can be excluded without paying their generation cost.
 
+**Status (prototype).** Archon plans before it starts the runtime
+(`archon/src/test_plan.rs`): it reads the artifact's `TEST_CATALOG`, selects
+entries by name filter or by `--id <TestId>` (ids as printed by
+`archon test --catalog`), re-reads the artifact at launch and rejects the plan
+if any entry id no longer resolves (stale plan), and sends the deselected
+entries to the runtime as `ARCHON_TEST_DESELECT`; testkit skips them before an
+instance, setup or generated data exists. Gaps: the runtime receives
+`Class::method` names, not entry ids, and matches them to `suite::case`, which
+holds only for default-named suites (`TestCatalog.suite`); the runtime does not
+verify ids itself; hand-registered cases are outside the catalog and keep the
+runtime name filter; only the name and explicit id selectors exist (no tags,
+kinds, previous-failure, changed-dependency or shard selection); `--id` errors on
+any target without a catalog.
+
 ## 6. T4 — generalized attribute registration
 
 Migrate the prototype onto accepted `RegistrationDerive` once available.

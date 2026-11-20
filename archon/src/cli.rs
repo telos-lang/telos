@@ -615,6 +615,9 @@ pub struct TestArgs {
     /// List the compiler-issued test catalog of each built test target without loading or running the program.
     #[arg(long, conflicts_with_all = ["no_run", "list"])]
     pub catalog: bool,
+    /// Run only the catalog test with this id (as printed by `--catalog`); repeatable.
+    #[arg(long = "id", value_name = "TEST_ID", conflicts_with_all = ["list", "catalog"])]
+    pub ids: Vec<String>,
 }
 
 /// Options shared by every command.
@@ -4244,6 +4247,7 @@ struct WorkspaceTestRequest<'a> {
     seed: Option<i64>,
     list: bool,
     catalog: bool,
+    ids: &'a [String],
     timeout: Option<std::time::Duration>,
 }
 
@@ -4315,7 +4319,15 @@ impl TestRunSummary {
                 continue;
             }
             println!("running test target `{name}`");
-            if let Some(filter) = request.filter.filter(|filter| !name.contains(*filter)) {
+            // Plan before run: catalog tests are selected here, so a deselected
+            // test never starts and `--id` selects by compiler-issued identity.
+            if let Some(plan) = plan_catalog_tests(&name, &artifact, request, toolchain)? {
+                if !plan.deselected.is_empty() {
+                    println!("  plan: {} of {} catalog tests selected", plan.selected.len(), plan.selected.len() + plan.deselected.len());
+                }
+                host_variables.extend(plan.variables());
+            }
+            if let Some(filter) = request.filter.filter(|filter| request.ids.is_empty() && !name.contains(*filter)) {
                 // Runtime pre-filter: `testkit` selects cases before executing them.
                 // Reports qualify names as `<target>::<suite>::<case>`; the runtime
                 // only sees `<suite>::<case>`, so drop a leading target qualifier.
@@ -4394,6 +4406,35 @@ impl TestRunSummary {
     }
 }
 
+/// Makes the pre-run plan for one built target from its `TEST_CATALOG` section.
+///
+/// `None` when the target has no catalog and no explicit ids were requested;
+/// the runtime then behaves exactly as before.
+fn plan_catalog_tests(
+    target: &str,
+    artifact: &Path,
+    request: &WorkspaceTestRequest<'_>,
+    toolchain: &Toolchain,
+) -> Result<Option<crate::test_plan::TestPlan>, ArchonError> {
+    let bytes = std::fs::read(artifact).map_err(|error| ArchonError::Run(format!("{}: {error}", artifact.display())))?;
+    let catalog = telos_compiler_artifact::test_catalog::TestCatalogSectionV1::read_from_artifact(&bytes, &toolchain.limits)
+        .map_err(|error| ArchonError::Run(format!("test catalog of `{target}`: {error}")))?;
+    match catalog {
+        Some(catalog) => {
+            let plan = crate::test_plan::TestPlan::build(&catalog, target, request.filter, request.ids).map_err(|error| ArchonError::Run(error.to_string()))?;
+            // Re-read the artifact at the moment of launch: a plan only runs against the build it was made for.
+            let launch = std::fs::read(artifact).map_err(|error| ArchonError::Run(format!("{}: {error}", artifact.display())))?;
+            let current = telos_compiler_artifact::test_catalog::TestCatalogSectionV1::read_from_artifact(&launch, &toolchain.limits)
+                .map_err(|error| ArchonError::Run(format!("test catalog of `{target}`: {error}")))?
+                .ok_or_else(|| ArchonError::Run(crate::test_plan::PlanError::Stale(target.to_string()).to_string()))?;
+            plan.verify_against(&current).map_err(|error| ArchonError::Run(error.to_string()))?;
+            Ok(Some(plan))
+        }
+        None if request.ids.is_empty() => Ok(None),
+        None => Err(ArchonError::Run(crate::test_plan::PlanError::NoCatalog(target.to_string()).to_string())),
+    }
+}
+
 /// Prints the compiler-issued test catalog of one built target.
 ///
 /// Reads the artifact's `TEST_CATALOG` section only: no program is loaded and no
@@ -4423,6 +4464,7 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
         seed: args.seed,
         list: args.list,
         catalog: args.catalog,
+        ids: &args.ids,
         timeout: (args.timeout > 0).then(|| std::time::Duration::from_secs(args.timeout)),
     };
     let mut summary = TestRunSummary::default();

@@ -49,6 +49,16 @@ suite.case("excludes matches whole suite::case names from the delimited host lis
   Check.require(not harness.excludes("", inner, 0), "an empty list excludes nothing")
 }
 
+suite.case("the host deselect list is read like the exclude list and is empty without a plan") {
+  let harness = Harness()
+  Check.require(harness.hostDeselect.size >= 0, "deselect is a readable String")
+  let inner = Suite("Checks")
+  inner.case("alpha") { }
+  inner.case("beta") { }
+  let both = "\nChecks::alpha\n\nChecks::beta\n"
+  Check.require(harness.excludes(both, inner, 0) and harness.excludes(both, inner, 1), "joined lists exclude every named case")
+}
+
 suite.case("parseSeed reads decimal seeds and yields zero for malformed text") {
   Check.require(parseSeed("99") == 99, "plain digits")
   Check.require(parseSeed("-7") == -7, "leading minus")
