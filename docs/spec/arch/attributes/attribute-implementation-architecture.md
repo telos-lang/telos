@@ -41,7 +41,7 @@ closed end to end.
 | Area | Established in the live checkout | Remaining boundary |
 |---|---|---|
 | Syntax and identity | Attribute arguments, source owners, application IDs, and derivation syntax exist. | Verify component identity survives every artifact path. |
-| Staging | Privileged hook evidence and typed effects are published through semantic lowering. | Align protocol target API with the source-facing Universe contract. |
+| Staging | Privileged hook evidence and typed effects are published through semantic lowering. Pending callable/getter target views now use canonical kinded type forms, and context effects require exact `CallableId` identity. | Source-level provider fixture is still blocked by unsupported static configuration reduction; verify component identity through artifacts. |
 | Plan composition | Declaration transactions freeze slots, representations, chains, providers, and registrations with conflict checks. | Complete runtime consumers before lifting compiler barriers. |
 | Hidden layout | Class compilation reserves private physical slots; VM helpers validate owner/application and read/write slots. | Connect authorized source APIs to invocation frames and close artifact persistence. |
 | Executable chains | Lowered chains attach as pending metadata to exact method objects; VM can atomically materialize and cache chain values. | Dispatch entry, witness activation, repeatable continuation, roots, and error propagation are still required. The live class compiler does not yet emit a method object for a bodyless declaration; the chain branch is implementing a source-owned pending method kind that preserves its canonical identity and fails closed without a validated provider chain. |
@@ -86,33 +86,33 @@ Source anchors: `telos-semantic/src/attribute_staging.rs`,
 - Runtime publication remains atomic, and artifact-loaded behavior must agree
   with cold source compilation before the feature is considered complete.
 
-## Contract reconciliation in progress
+## Contract reconciliation and remaining gaps
 
-The feature specs under `docs/spec/next/attributes/` describe the intended
-runtime contracts, but the live `packages/universe/src/attribute.telos` is not
-yet aligned in several places:
+The API prerequisite is integrated on `feat-attributes` at `02294784e` from
+`codex/attributes-api`. It adds explicit pending target types, native
+implementation/provider frames, a primitive `LayoutSlot`, `StorageCell`, and
+`initialize/read/write` storage witnesses. The semantic target-form bug is
+fixed by applying canonical `DeclarationTypeTable::form` declarations instead
+of interning generic targets as ordinary type constructors. The focused
+provider target/context test passed.
 
-- callable providers use ordinary callable targets instead of explicit
-  `PendingCallableTarget` / `PendingGetterTarget` authority;
-- `LayoutSlot` is source data carrying a key, while the developer API describes
-  a VM-owned slot capability with receiver operations;
-- `StorageRepresentation<T>` uses `encode/decode`, while `layout.md` describes
-  `initialize/read/write` over `StorageCell<Physical>`;
+The remaining API/runtime contract gaps are:
+
 - the feature API uses `intrinsic trait` target markers such as
   `StatefulLayoutTarget<R>` and `StorageLayoutTarget<R,T>`, but this branch has
   no `intrinsic trait` implementation;
-- a native `LayoutSlot` cannot be recreated as ordinary source data, and no
-  per-application capability recipe currently projects a staged reservation
-  into an executable implementation transformer;
+- implementation-tier `LayoutSlot.reserve/layout` staging fails closed until
+  an application-owned runtime capability recipe exists; the native slot
+  methods are not yet connected to the VM's hidden-slot operations;
 - `DeclarationInvocation` is a source data value carrying resume/redirect
   closures, while `dynamic.md` defines an opaque VM primitive preserving the
   accepted call evidence and hidden continuation cursor.
 
-These are architecture-level differences. The canonical feature contract is
-the VM-owned capability and storage model described by the feature specs; code
-must adapt to that contract without widening authority or introducing a second
-runtime source of truth. The API reconciliation is underway before dependent
-runtime work proceeds.
+The implementation/provider frame API now uses VM-owned primitives. The
+canonical dynamic contract remains the VM-owned `DeclarationInvocation`
+capability described by the feature specs; its source closure model is retained
+until dynamic runtime behavior is implemented. Do not widen authority or add a
+second runtime source of truth to close these gaps.
 
 Layout marker proof remains a specific unresolved part of that reconciliation.
 The live transaction already rejects hidden mutable state on data hosts, and
@@ -124,11 +124,11 @@ gap rather than weakening authority.
 
 ## Active implementation slices
 
-1. **Target and Universe contract reconciliation — in progress** on
-   `codex/attributes-api`. Align pending target views, source capability types,
-   and native frame identities with the feature specification. Keep runtime
-   invocation execution out of this slice; compiler-derived layout-marker
-   evidence remains a recorded follow-up.
+1. **Target and Universe contract reconciliation — integrated prerequisite**
+   from `codex/attributes-api` at `02294784e`. Pending views and native frame
+   declarations are present; compiler-derived layout-marker evidence, slot
+   capability materialization, and static configuration evaluation remain
+   open.
 2. **Implementation-chain activation — in progress** on
    `codex/attributes-chain`. Connect the exact installed method to one VM-owned
    continuation kernel for implementation mediators/providers. Keep the
