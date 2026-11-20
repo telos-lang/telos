@@ -5,7 +5,7 @@ Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20
 ## 1. Current baseline
 
 Current `archon test` supports test-target selection, positional/`--filter`
-case filtering, `--no-run`, forwarded test arguments, workspace/package
+case filtering (runtime cases are excluded before execution through the `ARCHON_TEST_FILTER` host variable; the source lane filters before compilation), `--no-run`, `--seed <i64>` (`ARCHON_TEST_SEED`), `--list` (`ARCHON_TEST_LIST`; run identity travels as `ARCHON_TEST_RUN`), workspace/package
 selection, and job control.
 
 Current case filtering is applied when aggregating records after the cases have

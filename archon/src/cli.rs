@@ -603,6 +603,12 @@ pub struct TestArgs {
     /// Build the test targets without running them.
     #[arg(long)]
     pub no_run: bool,
+    /// Root seed handed to runtime test targets as `ARCHON_TEST_SEED`.
+    #[arg(long, value_name = "SEED")]
+    pub seed: Option<i64>,
+    /// List runtime test cases (`<suite>::<case>`, one per line) without running them.
+    #[arg(long, conflicts_with = "no_run")]
+    pub list: bool,
 }
 
 /// Options shared by every command.
@@ -3940,12 +3946,19 @@ fn open_browser(url: &str) -> Result<(), ArchonError> {
 }
 
 /// Loads `artifact` into a fresh VM (optionally routing its output) and runs it.
-fn run_program(toolchain: &Toolchain, artifact: &std::path::Path, dependencies: &[PathBuf], output: Option<Box<dyn RuntimeOutput>>) -> Result<(), ArchonError> {
+fn run_program(
+    toolchain: &Toolchain,
+    artifact: &std::path::Path,
+    dependencies: &[PathBuf],
+    output: Option<Box<dyn RuntimeOutput>>,
+    host_variables: std::collections::BTreeMap<String, String>,
+) -> Result<(), ArchonError> {
     let loaded = load_package_telosc(artifact, &toolchain.universe, dependencies, &toolchain.limits).map_err(|error| ArchonError::Run(error.to_string()))?;
     let mut vm = toolchain.universe.new_vm().map_err(|error| ArchonError::Run(format!("{error:?}")))?;
     if let Some(output) = output {
         vm.set_output(output);
     }
+    vm.set_host_variables(host_variables);
     loaded.install_into(&mut vm).map_err(|error| ArchonError::Run(format!("{error:?}")))
 }
 
@@ -3985,7 +3998,7 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
             let name = &manifest.package.name;
             match (action, &outcome.artifact) {
                 (BuildAction::Check, _) => println!("checked {name} {}: no errors", manifest.package.version),
-                (BuildAction::Run, Some(artifact)) => run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None)?,
+                (BuildAction::Run, Some(artifact)) => run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default())?,
                 (_, Some(artifact)) => println!("built {name} {} -> {}", manifest.package.version, artifact.display()),
                 (_, None) => {}
             }
@@ -4088,7 +4101,7 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 let name = &member.manifest.package.name;
                 match (action, &outcome.artifact) {
                     (BuildAction::Check, _) => println!("checked {name} {}: no errors", member.manifest.package.version),
-                    (BuildAction::Run, Some(artifact)) => run_program(&toolchain, artifact, &outcome.dependency_artifacts, None)?,
+                    (BuildAction::Run, Some(artifact)) => run_program(&toolchain, artifact, &outcome.dependency_artifacts, None, Default::default())?,
                     (_, Some(artifact)) => println!("built {name} {} -> {}", member.manifest.package.version, artifact.display()),
                     (_, None) => {}
                 }
@@ -4103,6 +4116,8 @@ struct WorkspaceTestRequest<'a> {
     target: Option<&'a str>,
     filter: Option<&'a str>,
     no_run: bool,
+    seed: Option<i64>,
+    list: bool,
 }
 
 impl WorkspaceTestRequest<'_> {
@@ -4149,10 +4164,36 @@ impl TestRunSummary {
                 println!("built test `{name}` -> {}", artifact.display());
                 continue;
             }
+            let mut host_variables = std::collections::BTreeMap::new();
+            host_variables.insert("ARCHON_TEST_RUN".to_string(), format!("archon:{name}"));
+            if let Some(seed) = request.seed {
+                host_variables.insert("ARCHON_TEST_SEED".to_string(), seed.to_string());
+            }
+            if request.list {
+                // List mode: the runtime prints one `<suite>::<case>` per line and
+                // executes no case bodies; nothing is aggregated or counted.
+                host_variables.insert("ARCHON_TEST_LIST".to_string(), "1".to_string());
+                if let Some(filter) = request.filter.filter(|filter| !name.contains(*filter)) {
+                    let runtime_filter = filter.strip_prefix(&format!("{name}::")).unwrap_or(filter);
+                    host_variables.insert("ARCHON_TEST_FILTER".to_string(), runtime_filter.to_string());
+                }
+                if let Err(error) = run_program(toolchain, &artifact, &outcome.dependency_artifacts, None, host_variables) {
+                    self.crashed += 1;
+                    println!("  CRASH listing test target `{name}`: {error}");
+                }
+                continue;
+            }
             println!("running test target `{name}`");
             let sink = HarnessSink::new(std::io::stdout());
             let handle = sink.handle();
-            let run = run_program(toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)));
+            if let Some(filter) = request.filter.filter(|filter| !name.contains(*filter)) {
+                // Runtime pre-filter: `testkit` selects cases before executing them.
+                // Reports qualify names as `<target>::<suite>::<case>`; the runtime
+                // only sees `<suite>::<case>`, so drop a leading target qualifier.
+                let runtime_filter = filter.strip_prefix(&format!("{name}::")).unwrap_or(filter);
+                host_variables.insert("ARCHON_TEST_FILTER".to_string(), runtime_filter.to_string());
+            }
+            let run = run_program(toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)), host_variables);
             let records = handle.records();
             let report = TargetReport::aggregate(&name, &records, request.filter);
             for (case, message) in &report.failed {
@@ -4166,7 +4207,7 @@ impl TestRunSummary {
                     self.crashed += 1;
                     println!("  CRASH test target `{name}` stopped before reporting every case: {error}");
                 }
-                Ok(()) if records.is_empty() => {
+                Ok(()) if records.is_empty() && request.filter.is_none() => {
                     self.crashed += 1;
                     println!("  CRASH test target `{name}` reported no cases; does its entry call `Harness.run`?");
                 }
@@ -4184,12 +4225,12 @@ impl TestRunSummary {
         }
 
         let package_name = manifest.package.name.spelling();
-        let (passed, failed) = if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
+        let (passed, failed) = if !request.list && matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
             crate::source_test::run_source_lane(package_name, package_root, toolchain, request.filter, request.no_run)
         } else {
             (0, 0)
         };
-        if !request.no_run && !has_runtime && passed == 0 && failed == 0 {
+        if !request.no_run && !request.list && !has_runtime && passed == 0 && failed == 0 {
             println!("no test targets in {package_name}");
         }
         self.passed += passed;
@@ -4218,6 +4259,8 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
         target: args.common.test.as_deref(),
         filter: args.filter.as_deref().or(args.filter_flag.as_deref()),
         no_run: args.no_run,
+        seed: args.seed,
+        list: args.list,
     };
     let mut summary = TestRunSummary::default();
 
@@ -4341,7 +4384,7 @@ fn bench(common: &Common) -> Result<(), ArchonError> {
             target,
         })?;
         if let Some(artifact) = &outcome.artifact {
-            run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None)?;
+            run_program(&session.toolchain, artifact, &outcome.dependency_artifacts, None, Default::default())?;
         }
     }
     Ok(())
