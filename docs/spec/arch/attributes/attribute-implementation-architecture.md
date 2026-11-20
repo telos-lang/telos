@@ -1,7 +1,6 @@
 # Attribute implementation architecture
 
-Status: **active implementation architecture**, reconciled against
-`feat-attributes` at `280ac7a66989b8ef3ecebe4c275033a5e6ad1720` on
+Initial source baseline: `280ac7a66989b8ef3ecebe4c275033a5e6ad1720` on
 2026-11-20.
 
 The completion audit in
@@ -44,9 +43,9 @@ closed end to end.
 | Staging | Privileged hook evidence and typed effects are published through semantic lowering. Pending callable/getter target views now use canonical kinded type forms, and context effects require exact `CallableId` identity. | Source-level provider fixture is still blocked by unsupported static configuration reduction; verify component identity through artifacts. |
 | Plan composition | Declaration transactions freeze slots, representations, chains, providers, and registrations with conflict checks. | Complete runtime consumers before lifting compiler barriers. |
 | Hidden layout | Class compilation reserves private physical slots; VM helpers validate owner/application and read/write slots. | Connect authorized source APIs to invocation frames and close artifact persistence. |
-| Executable chains | Lowered chains attach as pending metadata to exact method objects; VM can atomically materialize and cache chain values. | Dispatch entry, witness activation, repeatable continuation, roots, and error propagation are still required. The live class compiler does not yet emit a method object for a bodyless declaration; the chain branch is implementing a source-owned pending method kind that preserves its canonical identity and fails closed without a validated provider chain. |
+| Executable chains | Frozen implementation chains enter from the exact selected method. VM-owned invocation objects retain witnesses, arguments, receiver, and call environments; `proceed` resumes the next implementation stage and survives forced GC. A source-owned pending method kind preserves bodyless declaration identity. | The class compiler still rejects every chain. Source activation is unverified because the privileged attribute constructors in the probe are unsupported by static configuration evaluation. Runtime activation also rejects rest-lane calls and class-side receivers pending their ABI/evidence contracts. |
 | Physical representation | Representation effects and lowering specs are projected. | Storage construction/read/write/decomposition paths are not lowered; compilation rejects representation plans. |
-| Dynamic mediation | Dynamic effects and chain descriptors are planned. | VM-owned `DeclarationInvocation`, accepted call evidence, forwarding, cursor, and receiver-local state are not implemented. |
+| Dynamic mediation | Dynamic effects and chain descriptors are planned. A VM-owned `DeclarationInvocation` primitive and its Universe identity are being added in the main worktree. | Native handlers, accepted call evidence at runtime, forwarding, cursor activation, and receiver-local state are not implemented. |
 | Registrations | Registration plans are published atomically at module initialization. | Public typed catalog consumption and artifact persistence remain open. |
 | Reflection/artifacts | Ordinary attributes and partial semantic products have existing infrastructure. | Provenance projection and attribute semantic/runtime artifact closure remain incomplete. |
 
@@ -104,9 +103,9 @@ The remaining API/runtime contract gaps are:
 - implementation-tier `LayoutSlot.reserve/layout` staging fails closed until
   an application-owned runtime capability recipe exists; the native slot
   methods are not yet connected to the VM's hidden-slot operations;
-- `DeclarationInvocation` is a source data value carrying resume/redirect
-  closures, while `dynamic.md` defines an opaque VM primitive preserving the
-  accepted call evidence and hidden continuation cursor.
+- `DeclarationInvocation` is being changed from a source closure product to a
+  VM-owned primitive with a canonical Universe key; its runtime handlers and
+  accepted call/cursor payload still need implementation.
 
 The implementation/provider frame API now uses VM-owned primitives. The
 canonical dynamic contract remains the VM-owned `DeclarationInvocation`
@@ -124,44 +123,61 @@ gap rather than weakening authority.
 
 ## Active implementation slices
 
-1. **Target and Universe contract reconciliation — integrated prerequisite**
-   from `codex/attributes-api` at `02294784e`. Pending views and native frame
-   declarations are present; compiler-derived layout-marker evidence, slot
+1. Target and Universe contract reconciliation is integrated in merge
+   `02294784e` from `codex/attributes-api`. Pending views and native frame
+   declarations are present. Compiler-derived layout-marker evidence, slot
    capability materialization, and static configuration evaluation remain
    open.
-2. **Implementation-chain activation — in progress** on
-   `codex/attributes-chain`. Connect the exact installed method to one VM-owned
-   continuation kernel for implementation mediators/providers. Keep the
-   compiler guard for unsupported dynamic chains and representations. The
-   pending method state must preserve the source callable's identity,
-   visibility, contract, and route evidence; only the frozen provider chain
-   supplies its body.
-3. **Dynamic declaration mediation** — the next user-managed implementation in
-   the main `feat-attributes` worktree, after the Universe invocation API and
-   implementation-chain kernel are integrated. It must preserve the selected
-   call's typed evidence and use an opaque VM-owned next-mediator cursor. The
-   acceptance scope is repeatable `proceed`, fresh-send `forward`, dynamic
-   hidden-slot access, rooting, and VM error/control propagation. The task
-   requirements are recorded below.
-4. **Next gates** — physical storage, artifacts, reflection, registrations,
-   incremental invalidation, and reference attributes, in the dependency order
-   recorded by the completion audit.
+2. The implementation-chain kernel is integrated in merge `4d75f248c` from
+   `codex/attributes-chain`. The VM continuation kernel and pending method
+   state are present, with a focused VM test. Keep the global compiler chain
+   guard until a valid source-level implementation attribute reaches and passes
+   activation. The current probe cleared target and Universe diagnostics but
+   stopped at unsupported static configuration expressions.
+3. Dynamic declaration mediation is in progress under user management in the
+   main `feat-attributes` worktree. Its dependencies, the Universe API and
+   implementation-chain kernel, are merged. The working diff declares the
+   native primitive and Universe key. Preserve the selected call's typed
+   evidence and use an opaque VM-owned next-mediator cursor. Acceptance covers
+   repeatable `proceed`, fresh-send `forward`, dynamic hidden-slot access,
+   rooting, and VM error/control propagation. The task requirements are below.
+4. The next gates are physical storage, artifacts, reflection, registrations,
+   incremental invalidation, and reference attributes, in the order recorded by
+   the completion audit.
+
+## Focused evidence on the integrated branch
+
+- The pending getter target/context semantic test selected one test and passed.
+- The VM continuation discriminator selected one test and passed. It forced
+  GC while an invocation escaped, then repeated the same inner getter witness
+  and reached its provider twice.
+- `cargo check -p telos-core --test core` passed. The chain branch reported 47
+  library warnings and two test warnings.
+- A source-level probe built a fresh canonical Universe and cleared target and
+  Universe diagnostics. It stopped before hook execution because the static
+  evaluator rejected the labeled attribute constructors as
+  `attribute.non-static-configuration`. This does not prove source activation.
+
+The focused VM test proves the fixed-cursor kernel, witness activation, provider
+fallback, and rooting for the exercised getter case. Replacement arguments,
+generic method environments, rest lanes, class-side receivers, dynamic chains,
+physical representation, and artifact reload remain unverified or guarded.
 
 ## User-managed dynamic mediation task
 
-**State:** queued for the main `feat-attributes` tree, dependent on integration
-of slices 1 and 2 above. The user owns direct implementation and will provide
-progress updates; the coordinator tracks the live diff and this architecture
-record.
+This slice is in progress in the main `feat-attributes` tree after integration
+of `02294784e` and `4d75f248c`. The user owns direct implementation and will
+provide progress updates. The working diff declares the native invocation
+primitive and Universe key. The coordinator tracks the live diff and this
+architecture record.
 
-**Owned behavior:** after ordinary typed route selection, activate the frozen
-dynamic chain attached to the exact selected method. Dynamic mediators surround
-the implementation chain and retain source order within their tier. Each
-activation receives an opaque VM-owned `DeclarationInvocation<R,S,Site,Arm>`
-with accepted call evidence, arguments, hidden receiver, and its fixed
-next-mediator cursor.
+After ordinary typed route selection, activate the frozen dynamic chain
+attached to the exact selected method. Dynamic mediators surround the
+implementation chain and retain source order within their tier. Each activation
+receives an opaque VM-owned `DeclarationInvocation<R,S,Site,Arm>` with accepted
+call evidence, arguments, hidden receiver, and its fixed next-mediator cursor.
 
-**Required operations and invariants:**
+### Required operations and invariants
 
 - `proceed()` and `proceed(with:)` repeatably resume from the activation's same
   next cursor, without route selection or re-entry into an outer mediator;
@@ -173,13 +189,15 @@ next-mediator cursor.
   liveness remain intact across mediation;
 - the hidden receiver and physical offsets remain inaccessible to source.
 
-**Acceptance:** a pure Telos dynamic attribute can repeat `proceed()` and
-forward while preserving the already-selected typed call. The dynamic compiler
-guard stays until entry, continuation, forwarding, hidden state, rooting, and
-error propagation are jointly operational. Verification begins with focused
+### Acceptance
+
+A pure Telos dynamic attribute can repeat `proceed()` and forward while
+preserving the already-selected typed call. The dynamic compiler guard stays
+until entry, continuation, forwarding, hidden state, rooting, and error
+propagation are jointly operational. Start verification with focused
 `cargo check -p telos-core` iteration and the smallest runtime discriminator
-covering repeated `proceed`; broad suites are deferred unless integration
-evidence requires them.
+covering repeated `proceed`; defer broad suites unless integration evidence
+requires them.
 
 Changes to ownership, identity, accepted dispatch evidence, cursor semantics,
 or logical-versus-physical storage semantics require an architecture update
