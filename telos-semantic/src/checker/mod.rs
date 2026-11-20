@@ -74,6 +74,7 @@ pub use call::CallCheckResult;
 pub use causal::{CausalInvalidity, SuppressionCause};
 pub use context::{CheckingContext, EvaluationPhase};
 pub use declaration::{check_class, check_class_bodies, register_class_surface};
+pub use declaration_signature::callable_ids_for_members;
 pub use enum_behavior::{EnumBehaviorProduct, build_enum_behavior};
 pub use expected::{ExpectationOrigin, ExpectedType};
 pub use expression::{analyze_expression, check_expr, check_typed_expr, synthesize_expr, synthesize_typed_expr};

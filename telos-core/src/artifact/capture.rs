@@ -32,6 +32,7 @@ struct MethodCaptureSnapshot {
     contracts: Option<Vec<(crate::interner::Symbol, Value)>>,
     attributes: Vec<Value>,
     attributes_frozen: bool,
+    attribute_chain: bool,
 }
 
 enum ConstantObjectSnapshot {
@@ -902,6 +903,7 @@ impl ExecutableImageCapture {
                 contracts: value.contracts.clone(),
                 attributes: value.attributes.clone(),
                 attributes_frozen: value.attributes_frozen,
+                attribute_chain: value.attribute_chain.is_some(),
             }),
             other => ConstantObjectSnapshot::Unsupported(object_kind(other)),
         };
@@ -1075,6 +1077,9 @@ impl ExecutableImageCapture {
 
         if let Some(recipe) = foreign_canonical_detached_method_recipe(vm, object, self.local_projects.as_ref())? {
             return Ok(recipe);
+        }
+        if method.attribute_chain {
+            return Err(self.unsupported(module, owner, index, "attribute executable chain"));
         }
 
         let body = match method.kind {

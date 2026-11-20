@@ -416,6 +416,10 @@ impl<'vm> Compiler<'vm> {
         let range = class_def.range;
         let name_sym = self.vm.interner.intern(&class_def.name);
         let target_decl = telos_modules::DeclarationId::new(self.vm.heap.module(self.module).id.clone(), class_def.name.clone().into_boxed_str());
+        // Use the same canonical source-callable identity constructor as
+        // semantic attribute staging. This preserves typed-route source
+        // ordinals and avoids reconstructing CallableId from selector text.
+        let attribute_callable_by_member = telos_semantic::checker::callable_ids_for_members(&target_decl, &class_def.members);
         let name_idx = self.add_constant(Value::symbol(name_sym), range)?;
         let storage_fields = storage_fields_for_class(&class_def, stored_property_products.as_deref().unwrap_or_default())?;
 
@@ -1096,6 +1100,7 @@ impl<'vm> Compiler<'vm> {
                         let method = self.vm.heap.method_mut(method_obj);
                         method.visibility = member_visibility(method_def.visibility);
                     }
+                    self.attach_attribute_chain_plan(method_obj, attribute_callable_by_member.get(member_index).and_then(Option::as_ref));
 
                     if !strip_metadata {
                         let contracts = self.build_contracts_metadata(&method_def.attributes)?;
@@ -1142,6 +1147,7 @@ impl<'vm> Compiler<'vm> {
                         MethodKind::Closure(closure),
                     ));
                     self.vm.heap.method_mut(method_obj).visibility = member_visibility(getter_def.visibility);
+                    self.attach_attribute_chain_plan(method_obj, attribute_callable_by_member.get(member_index).and_then(Option::as_ref));
 
                     if !strip_metadata {
                         let contracts = self.build_contracts_metadata(&getter_def.attributes)?;
@@ -1194,6 +1200,7 @@ impl<'vm> Compiler<'vm> {
                         MethodKind::Closure(closure),
                     ));
                     self.vm.heap.method_mut(method_obj).visibility = member_visibility(setter_def.visibility);
+                    self.attach_attribute_chain_plan(method_obj, attribute_callable_by_member.get(member_index).and_then(Option::as_ref));
 
                     if !strip_metadata {
                         let contracts = self.build_contracts_metadata(&setter_def.attributes)?;
@@ -1368,6 +1375,7 @@ impl<'vm> Compiler<'vm> {
                     let signature = Signature::new(selector_sym, sig_kind, positional_arity);
                     let method_obj = self.alloc_source_method(MethodObject::new_single(signature, MethodKind::Closure(closure)));
                     self.vm.heap.method_mut(method_obj).visibility = member_visibility(index_def.visibility);
+                    self.attach_attribute_chain_plan(method_obj, attribute_callable_by_member.get(member_index).and_then(Option::as_ref));
 
                     if !strip_metadata {
                         let contracts = self.build_contracts_metadata(&index_def.attributes)?;
@@ -1472,6 +1480,24 @@ impl<'vm> Compiler<'vm> {
     ///
     /// Propagates any error compiling a retained attribute's constructor
     /// arguments.
+    /// Attaches the already-projected frozen attribute chain to the exact
+    /// source method object. No runtime value is materialized here.
+    fn attach_attribute_chain_plan(
+        &mut self,
+        method: crate::heap::ObjRef,
+        callable: Option<&telos_semantic::identity::CallableId>,
+    ) {
+        let Some(callable) = callable else { return };
+        let plan = self
+            .lowering()
+            .and_then(|lowering| lowering.attribute_chains.get(callable))
+            .cloned()
+            .map(std::sync::Arc::new);
+        if let Some(plan) = plan {
+            self.vm.heap.method_mut(method).attribute_chain = Some(plan);
+        }
+    }
+
     /// Marks the method constant on top of the stack as a certified typed
     /// route arm and schedules its predicate attachment.
     fn emit_route_arm_marker(

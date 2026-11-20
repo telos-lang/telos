@@ -437,7 +437,7 @@ pub(crate) fn callable_id_for_member_in(owner: &DeclarationId, members: &[ClassM
 }
 
 /// Source-callable identities of every member, in member order.
-pub(crate) fn callable_ids_for_members(owner: &DeclarationId, members: &[ClassMember]) -> Vec<Option<CallableId>> {
+pub fn callable_ids_for_members(owner: &DeclarationId, members: &[ClassMember]) -> Vec<Option<CallableId>> {
     let mut seen = std::collections::HashMap::<CallableId, u32>::new();
     members
         .iter()

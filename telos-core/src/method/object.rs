@@ -656,6 +656,13 @@ pub struct MethodObject {
     ///
     /// Present iff kind is MethodKind::ProxyStub.
     pub proxy_stub: Option<std::sync::Arc<ProxyStubRuntimeSpec>>,
+    /// Frozen compiler-owned attribute chain attached to this exact source
+    /// callable. The plan is descriptor-only until runtime activation
+    /// materializes mediator/provider values.
+    ///
+    /// Typed route arms retain distinct MethodObjects and therefore distinct
+    /// plans even when they share one selector entry.
+    pub attribute_chain: Option<std::sync::Arc<crate::modules::semantic_lowering::AttributeExecutableChainLoweringSpec>>,
 }
 
 impl MethodObject {
@@ -673,6 +680,7 @@ impl MethodObject {
             attributes_frozen: false,
             route: None,
             proxy_stub: None,
+            attribute_chain: None,
         }
     }
 
