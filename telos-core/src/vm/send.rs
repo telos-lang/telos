@@ -526,6 +526,7 @@ impl VM {
             MethodKind::ModuleProjection(_) => Err(RuntimeError::Internal("module projection reached legacy activation".into()).into()),
             MethodKind::RouteHead => Err(RuntimeError::Internal("typed route head reached legacy activation".into()).into()),
             MethodKind::ProxyStub => Err(RuntimeError::Internal("proxy stub reached legacy activation".into()).into()),
+            MethodKind::AttributeProvided => Err(RuntimeError::Internal("attribute-provided method reached legacy activation".into()).into()),
             MethodKind::Closure(closure_id) => {
                 let context = callee.to_context(&self.heap);
                 let receiver_idx = self.stack.len() - arity - 1;
@@ -1009,16 +1010,15 @@ impl VM {
         if matches!(send_site, Some(crate::chunk::ExecutableSendSite::Checked { .. })) {
             self.check_checked_entry_arguments(method, selector, receiver_idx, arity, type_environment)?;
         }
+        if self.heap.method(method).attribute_chain.is_some() {
+            return self.enter_method_attribute_chain(
+                method, receiver_idx, selector, source_range, type_environment, conformance_environment, checked_return,
+            );
+        }
         match self.heap.method(method).kind {
-            MethodKind::Closure(closure_id) => {
-                let context = callee.to_context(&self.heap);
-                let mut frame = self.new_call_frame(closure_id, context, 0, receiver_idx, Some(source_range));
-                frame.type_environment = type_environment;
-                frame.conformance_environment = conformance_environment;
-                frame.checked_return = checked_return;
-                self.push_frame(frame)?;
-                Ok(())
-            }
+            MethodKind::Closure(closure_id) => self.activate_method_closure(
+                *callee, closure_id, receiver_idx, source_range, type_environment, conformance_environment, checked_return,
+            ),
             MethodKind::Primitive(PrimitiveFn::Shape(native_fn)) => {
                 let layout = match layout {
                     Some(layout) => layout,
@@ -1120,6 +1120,7 @@ impl VM {
             MethodKind::Primitive(PrimitiveFn::Legacy(_)) => unreachable!("legacy primitive returned above"),
             MethodKind::RouteHead => unreachable!("route head resolved to an exact arm above"),
             MethodKind::ProxyStub => self.activate_proxy_stub(method, receiver_idx, arity, selector, send_site, checked_return, type_environment),
+            MethodKind::AttributeProvided => Err(RuntimeError::Internal("attribute-provided method has no executable chain".into()).into()),
             MethodKind::ModuleProjection(projection) => match projection {
                 crate::method::ModuleProjection::BindingGet(binding) => {
                     if arity != 0 {
@@ -1206,6 +1207,25 @@ impl VM {
                 }
             },
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn activate_method_closure(
+        &mut self,
+        receiver: Value,
+        closure: ObjRef,
+        receiver_index: usize,
+        source_range: SourceRange,
+        type_environment: crate::typing::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        checked_return: Option<crate::frame::CheckedReturnBoundary>,
+    ) -> VmDriveResult<()> {
+        let context = receiver.to_context(&self.heap);
+        let mut frame = self.new_call_frame(closure, context, 0, receiver_index, Some(source_range));
+        frame.type_environment = type_environment;
+        frame.conformance_environment = conformance_environment;
+        frame.checked_return = checked_return;
+        Ok(self.push_frame(frame)?)
     }
 
     /// Native provenance belongs to failures produced by a primitive body.

@@ -64,6 +64,7 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
                         MethodKind::ModuleProjection(_) => format!("<projection {}>", sel),
                         MethodKind::RouteHead => format!("<route {}>", sel),
                         MethodKind::ProxyStub => format!("<proxy-stub {}>", sel),
+                        MethodKind::AttributeProvided => format!("<attribute-provided {}>", sel),
                     }
                 }
                 _ => format!("{:?}", constant),

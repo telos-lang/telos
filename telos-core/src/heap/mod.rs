@@ -682,6 +682,7 @@ impl Heap {
             Some(Object::Typing(_)) => "Typing",
             Some(Object::RouteReflection(_)) => "RouteReflection",
             Some(Object::Interception(_)) => "Interception",
+            Some(Object::AttributeInvocation(_)) => "AttributeInvocation",
             Some(Object::AdtCase(_)) => "AdtCase",
             Some(Object::AssociatedFamily(_)) => "AssociatedFamily",
             Some(Object::Data(_)) => "Data",

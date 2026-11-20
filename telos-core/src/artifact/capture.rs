@@ -430,6 +430,7 @@ impl ExecutableImageCapture {
                     crate::method::MethodKind::Primitive(_)
                     | crate::method::MethodKind::ModuleProjection(_)
                     | crate::method::MethodKind::RouteHead
+                    | crate::method::MethodKind::AttributeProvided
                     | crate::method::MethodKind::ProxyStub => None,
                 },
                 _ => None,
@@ -1122,6 +1123,9 @@ impl ExecutableImageCapture {
             MethodKind::ProxyStub => {
                 return Err(self.unsupported(module, owner, index, "runtime proxy stub"));
             }
+            MethodKind::AttributeProvided => {
+                return Err(self.unsupported(module, owner, index, "attribute-provided source method"));
+            }
         };
         let is_non_module_behavior =
             |class: &crate::heap::ClassId| !vm.module_registry.iter().any(|(_, r)| vm.heap.module(r.object).behavior_class == Some(*class));
@@ -1666,6 +1670,7 @@ fn object_kind(object: &Object) -> &'static str {
         Object::Typing(_) => "typing object",
         Object::RouteReflection(_) => "route reflection object",
         Object::Interception(_) => "interception capability",
+        Object::AttributeInvocation(_) => "attribute invocation",
         Object::AdtCase(_) => "ADT case",
         Object::Data(_) => "data instance",
         Object::AssociatedFamily(_) => "associated family",

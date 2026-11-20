@@ -120,7 +120,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                         push(receiver);
                     }
                 },
-                MethodKind::RouteHead | MethodKind::ProxyStub => {}
+                MethodKind::RouteHead | MethodKind::ProxyStub | MethodKind::AttributeProvided => {}
             }
             match method.route.as_deref() {
                 Some(crate::method::MethodRoute::Head { arms }) => {
@@ -485,6 +485,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 super::TypingPayload::RuntimeDescriptor { .. } => {}
             }
         }
+        Object::AttributeInvocation(object) => object.trace_handles(push),
         Object::Interception(object) => {
             push(object.class);
             let call = match &object.payload {

@@ -1067,8 +1067,14 @@ impl<'vm> Compiler<'vm> {
 
                     let param_names: Vec<String> = method_def.params.iter().map(|p| p.name.clone()).collect();
                     self.is_static_context = method_def.side == telos_ast::ast::MemberSideSyntax::Class;
-                    let body_stmts = match super::member_body_statements(method_def.body) {
-                        Some(stmts) => stmts,
+                    let attribute_target = attribute_callable_by_member[member_index].as_ref();
+                    let kind = match super::member_body_statements(method_def.body) {
+                        Some(stmts) => MethodKind::Closure(self.compile_block(
+                            stmts, selector_sym, ClosureParameters::fixed(param_names), true, false, None,
+                        )?),
+                        None if method_def.implementation == ImplementationKind::Telos && self.has_attribute_provider(attribute_target) => {
+                            MethodKind::AttributeProvided
+                        }
                         None => {
                             if skips_bodyless_member(method_def.implementation, self.compiling_privileged_universe()) {
                                 continue;
@@ -1079,8 +1085,6 @@ impl<'vm> Compiler<'vm> {
                             return Err(CompilerError::DeclarationBodyRequiresImplementation(method_def.name, method_def.range));
                         }
                     };
-                    let closure_result = self.compile_block(body_stmts, selector_sym, ClosureParameters::fixed(param_names), true, false, None);
-                    let closure = closure_result?;
 
                     tracing::debug!("[Compiler] Compiling method: {} (static: {})", selector, method_def.side == telos_ast::ast::MemberSideSyntax::Class);
 
@@ -1095,7 +1099,7 @@ impl<'vm> Compiler<'vm> {
                             )
                         }
                     };
-                    let method_obj = self.alloc_source_method(MethodObject::new_single(signature, MethodKind::Closure(closure)));
+                    let method_obj = self.alloc_source_method(MethodObject::new_single(signature, kind));
                     {
                         let method = self.vm.heap.method_mut(method_obj);
                         method.visibility = member_visibility(method_def.visibility);
@@ -1125,8 +1129,14 @@ impl<'vm> Compiler<'vm> {
                     let selector_sym = self.vm.interner.intern(&selector);
 
                     self.is_static_context = getter_def.side == telos_ast::ast::MemberSideSyntax::Class;
-                    let body_stmts = match super::member_body_statements(getter_def.body) {
-                        Some(stmts) => stmts,
+                    let attribute_target = attribute_callable_by_member[member_index].as_ref();
+                    let kind = match super::member_body_statements(getter_def.body) {
+                        Some(stmts) => MethodKind::Closure(self.compile_block(
+                            stmts, selector_sym, ClosureParameters::default(), true, false, None,
+                        )?),
+                        None if getter_def.implementation == ImplementationKind::Telos && self.has_attribute_provider(attribute_target) => {
+                            MethodKind::AttributeProvided
+                        }
                         None => {
                             if skips_bodyless_member(getter_def.implementation, self.compiling_privileged_universe()) {
                                 continue;
@@ -1137,15 +1147,10 @@ impl<'vm> Compiler<'vm> {
                             return Err(CompilerError::DeclarationBodyRequiresImplementation(getter_def.name, getter_def.range));
                         }
                     };
-                    let closure = self.compile_block(body_stmts, selector_sym, ClosureParameters::default(), true, false, None)?;
 
                     tracing::debug!("[Compiler] Compiling getter: {} (static: {})", selector, getter_def.side == telos_ast::ast::MemberSideSyntax::Class);
 
-                    let method_obj = self.alloc_source_method(MethodObject::new_single_positional(
-                        selector_sym,
-                        SignatureKind::Getter,
-                        MethodKind::Closure(closure),
-                    ));
+                    let method_obj = self.alloc_source_method(MethodObject::new_single_positional(selector_sym, SignatureKind::Getter, kind));
                     self.vm.heap.method_mut(method_obj).visibility = member_visibility(getter_def.visibility);
                     self.attach_attribute_chain_plan(method_obj, attribute_callable_by_member.get(member_index).and_then(Option::as_ref));
 
@@ -1476,6 +1481,13 @@ impl<'vm> Compiler<'vm> {
     /// receiver. Freezes the method's own store afterward, same rationale as
     /// the class-level freeze.
     ///
+    fn has_attribute_provider(&self, callable: Option<&telos_semantic::identity::CallableId>) -> bool {
+        use crate::modules::semantic_lowering::AttributeChainBodyLoweringSpec;
+        callable
+            .and_then(|callable| self.lowering()?.attribute_chains.get(callable))
+            .is_some_and(|chain| matches!(chain.body, AttributeChainBodyLoweringSpec::Provided { .. }))
+    }
+
     /// Attaches the already-projected frozen attribute chain to the exact
     /// source method object. No runtime value is materialized here.
     fn attach_attribute_chain_plan(
@@ -1562,6 +1574,7 @@ impl<'vm> Compiler<'vm> {
             if plan.has_representations() {
                 return Err(CompilerError::AttributeRepresentationLoweringUnimplemented(range));
             }
+            // Source publication remains closed until a chain runs through the checked source pipeline.
             if plan.chains().next().is_some() {
                 return Err(CompilerError::AttributeChainLoweringUnimplemented(range));
             }
