@@ -1,3 +1,10 @@
+from .context import TestContext
+
+data CaseBody {
+  Legacy(_ body: () -> Unit),
+  Contextual(_ body: (TestContext) -> Unit),
+}
+
 /// A named group of explicitly registered test cases.
 ///
 /// Registration only records the case; nothing runs until a `Harness` that
@@ -5,14 +12,14 @@
 class Suite {
   _name: String
   mut _names: List<String>
-  mut _bodies: List<() -> Unit>
+  mut _bodies: List<CaseBody>
   mut _skips: List<String>
 
   /// Creates an empty suite.
   init Self(_ name: String) {
     _name = name
     _names = List<String>()
-    _bodies = List<() -> Unit>()
+    _bodies = List<CaseBody>()
     _skips = List<String>()
   }
 
@@ -25,22 +32,42 @@ class Suite {
   /// Registers a case; its body fails by raising an error.
   case(_ name: String, _ body: () -> Unit) -> Unit {
     _names.append(name)
-    _bodies.append(body)
+    _bodies.append(CaseBody::Legacy(body))
+    _skips.append("")
+  }
+
+  /// Registers a case that receives its explicit execution context.
+  caseWithContext(_ name: String, _ body: (TestContext) -> Unit) -> Unit {
+    _names.append(name)
+    _bodies.append(CaseBody::Contextual(body))
     _skips.append("")
   }
 
   /// Registers a case that is reported as skipped and never run.
   skip(_ name: String, reason: String) -> Unit {
     _names.append(name)
-    _bodies.append(|| { })
+    _bodies.append(CaseBody::Legacy(|| { }))
     _skips.append(reason)
   }
 
   /// The name of the case at `index`.
   nameAt(_ index: Int) -> String = _names[index]
 
-  /// The body of the case at `index`.
-  bodyAt(_ index: Int) -> () -> Unit = _bodies[index]
+  /// The zero-argument body of a legacy case at `index`.
+  bodyAt(_ index: Int) -> () -> Unit {
+    match _bodies[index] {
+      CaseBody::Legacy(body) => body
+      CaseBody::Contextual(_) => throw Error("context-aware test case requires an explicit TestContext")
+    }
+  }
+
+  /// Invokes either case form with the harness's explicit context.
+  invokeCaseAt(_ index: Int, context: TestContext) -> Unit {
+    match _bodies[index] {
+      CaseBody::Legacy(body) => body.call()
+      CaseBody::Contextual(body) => body.call(context)
+    }
+  }
 
   /// The skip reason of the case at `index`, empty when it runs.
   skipReasonAt(_ index: Int) -> String = _skips[index]

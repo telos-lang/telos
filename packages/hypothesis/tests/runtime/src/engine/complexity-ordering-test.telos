@@ -1,40 +1,46 @@
+from testkit import Suite
 from hypothesis.choices.choice import Choice
 import hypothesis.choices.example as Examples
 import hypothesis.engine.complexity as Complexities
 import hypothesis_tests.support.test as Testing
 
-let mut oneChoice = List<Choice>()
-oneChoice.append(Choice::Integer(50, 0, 100, 0))
-let mut twoMinimalChoices = List<Choice>()
-twoMinimalChoices.append(Choice::Integer(0, 0, 100, 0))
-twoMinimalChoices.append(Choice::Integer(0, 0, 100, 0))
+let suite = Suite("engine.complexity_ordering")
 
-let smallerTape = Complexities.ExampleComplexity.of(
-  example: Examples.Example(choices: oneChoice)
-)
-let largerTape = Complexities.ExampleComplexity.of(
-  example: Examples.Example(choices: twoMinimalChoices)
-)
-Testing.Test.expect(
-  smallerTape.lessThan(other: largerTape),
-  "choice count must precede magnitude in complexity ordering"
-)
+suite.case("choice count precedes primitive magnitude") {
+  let mut oneChoice = List<Choice>()
+  oneChoice.append(Choice::Integer(50, 0, 100, 0))
+  let mut twoMinimalChoices = List<Choice>()
+  twoMinimalChoices.append(Choice::Integer(0, 0, 100, 0))
+  twoMinimalChoices.append(Choice::Integer(0, 0, 100, 0))
 
-let mut shortValues = List<Choice>()
-shortValues.append(Choice::Integer(0, 0, 100, 0))
-shortValues.append(Choice::Integer(5, 0, 100, 0))
-let mut longValues = List<Choice>()
-longValues.append(Choice::Integer(0, 0, 100, 0))
-longValues.append(Choice::Integer(20, 0, 100, 0))
+  let smallerTape = Complexities.ExampleComplexity.of(
+    example: Examples.Example(choices: oneChoice)
+  )
+  let largerTape = Complexities.ExampleComplexity.of(
+    example: Examples.Example(choices: twoMinimalChoices)
+  )
+  Testing.Test.expect(
+    smallerTape.lessThan(other: largerTape),
+    "choice count must precede magnitude in complexity ordering"
+  )
 
-let shorterComplexity = Complexities.ExampleComplexity.of(
-  example: Examples.Example(choices: shortValues)
-)
-let longerComplexity = Complexities.ExampleComplexity.of(
-  example: Examples.Example(choices: longValues)
-)
-Testing.Test.expect(
-  shorterComplexity.lessThan(other: longerComplexity),
-  "magnitude must break ties in choice count"
-)
-Testing.Test.pass("engine.complexity_ordering")
+  let mut shortValues = List<Choice>()
+  shortValues.append(Choice::Integer(0, 0, 100, 0))
+  shortValues.append(Choice::Integer(5, 0, 100, 0))
+  let mut longValues = List<Choice>()
+  longValues.append(Choice::Integer(0, 0, 100, 0))
+  longValues.append(Choice::Integer(20, 0, 100, 0))
+
+  let shorterComplexity = Complexities.ExampleComplexity.of(
+    example: Examples.Example(choices: shortValues)
+  )
+  let longerComplexity = Complexities.ExampleComplexity.of(
+    example: Examples.Example(choices: longValues)
+  )
+  Testing.Test.expect(
+    shorterComplexity.lessThan(other: longerComplexity),
+    "magnitude must break ties in choice count"
+  )
+}
+
+export suite

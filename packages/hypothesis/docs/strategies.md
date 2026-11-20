@@ -1,29 +1,24 @@
 # Current strategies
 
-The active kernel has a small static strategy interface. `Strategy<T>` produces
-one value of `T` from a generic `DrawData<P>` context, where `P` conforms to
-`ChoiceProvider`. The concrete strategy and provider types remain known through
-property search; traits are not stored as runtime values.
+`Strategy<T>.draw<P>(drawData: DrawData<P>)` requires `P |= ChoiceProvider`.
+Each strategy requests typed decisions through that context. The same strategy
+consumes fresh, scripted, and replay providers.
 
-## Implemented strategies
+- `IntStrategy`, `BoolStrategy`, `IndexStrategy`, `BytesStrategy`, and
+  `TextStrategy` generate primitive values.
+- `MapStrategy` transforms a result. `FlatMapStrategy` chooses the next strategy
+  from a preceding result. `FilterStrategy` discards an inadmissible draw.
+- `OptionalStrategy`, `Product2Strategy`, `Product3Strategy`, and
+  `ListStrategy` record topology for their parts.
+- `OneOfStrategy` draws an integer from zero through the sum of positive
+  weights minus one. Cumulative weight intervals choose the branch, and its
+  region records the semantic branch index. Replay rejects decisions outside
+  the current domain.
+- `RecursiveStrategy(base:, expand:, maxDepth:)` scopes the depth limit to
+  each expansion. It calls `expand` with the remaining depth and charges one
+  unit of the draw's shared size budget. The base supplies the value when depth
+  is exhausted, the base branch is selected, or the shared budget is exhausted.
 
-- `IntStrategy(min, max, shrinkTowards)` requests one inclusive integer choice.
-- `BoolStrategy(shrinkTowards)` requests one Boolean choice.
-
-Both strategies use the same `DrawData` API for generation and replay. Their
-provider supplies typed `ChoiceRequest` values, which the buffer snapshots into
-the resulting `Example` tape.
-
-The provider layer also models `Index` and `Bytes` requests and has scripted,
-replay, and seeded-random providers. Those choice kinds are not yet exposed by
-a built-in strategy.
-
-## Not implemented yet
-
-The active package does not yet provide a `Gen` facade, strategy combinators,
-filter/assume rejection, collection strategies, recursive strategies,
-automatic derivation, or reflection-driven discovery. These features are
-tracked as future work and are not part of the current API.
-
-The old 0.1.0 strategy protocol and its combinator documentation are preserved
-under `../archive/legacy-0.1.0/docs/strategies.md` as historical reference.
+The compiler and runtime still have open issues when nested conditional
+strategy conformances need their own runtime evidence or construct a native
+nested `List`. See the [verification record](../../../docs/spec/next/testing/verification.md).

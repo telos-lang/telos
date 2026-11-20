@@ -1,2 +1,3 @@
 expose .combinators_test
 expose .integer_replay_test
+expose .nested_strategy_test

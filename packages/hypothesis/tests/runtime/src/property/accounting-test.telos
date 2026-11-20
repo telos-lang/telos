@@ -8,10 +8,13 @@ from hypothesis.core.phase import Phase
 from hypothesis.core.result import PropertyResult
 from hypothesis.core.settings import Settings
 from hypothesis.core.statistics import Statistics
+from hypothesis.property.property import Property
 from hypothesis.property.search import SearchEngine
 from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.primitives import IntStrategy
-from testkit import Suite
+from hypothesis.integration.outcome import OutcomeAdapter
+from testkit import ErrorType, FailureOrigin, Suite, TestId, TestLane, TestOutcome
+from universe.diagnostic.argument import ArgumentError, IndexError
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 import hypothesis_tests.support.test as Testing
@@ -179,12 +182,12 @@ suite.case("B-G7/G8: explicit examples do not touch counters; edge examples coun
   let engine = SearchEngine<Int, IntStrategy>(specification: Scripted.spec())
   let settings = Settings.with(maxExamples: 5, maxDiscards: 10, maxShrinkEvaluations: 10, maxAcceptedShrinks: 5)
   let explicit: List<Example> = [Scripted.exampleWith(1), Scripted.exampleWith(1)]
-  let edges: List<ReplayChoiceProvider> = [ReplayChoiceProvider(example: Scripted.exampleWith(1))]
+  let edges: List<Example> = [Scripted.exampleWith(1)]
   let res = engine.runPhases(
     settings: settings,
     factory: Scripted.factoryFrom(List<Int>()),
     explicitExamples: explicit,
-    edgeProviders: edges,
+    edgeExamples: edges,
     deadline: Option::None,
   )
   match res {
@@ -200,7 +203,7 @@ suite.case("B-G7/G8: explicit examples do not touch counters; edge examples coun
     settings: settings,
     factory: Scripted.factoryFrom(List<Int>()),
     explicitExamples: List<Example>(),
-    edgeProviders: [ReplayChoiceProvider(example: Scripted.exampleWith(2))],
+    edgeExamples: [Scripted.exampleWith(2)],
     deadline: Option::None,
   )
   match edgeFail {
@@ -251,7 +254,7 @@ suite.case("deadline-health-not-pass: expired deadline yields GaveUp(DeadlineExh
     settings: Settings.defaults,
     factory: Scripted.factoryFrom(List<Int>()),
     explicitExamples: List<Example>(),
-    edgeProviders: List<ReplayChoiceProvider>(),
+    edgeExamples: List<Example>(),
     deadline: Option::Some(deadline),
   )
   match res {
@@ -262,6 +265,91 @@ suite.case("deadline-health-not-pass: expired deadline yields GaveUp(DeadlineExh
       _ => Testing.Test.expect(false, "expected DeadlineExhausted")
     }
     _ => Testing.Test.expect(false, "expected GaveUp on expired deadline")
+  }
+}
+
+suite.case("failing explicit example keeps its value, tape, and ordinal") {
+  let spec = PropertySpec<Int, IntStrategy>(
+    strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+    property: |value: Int| { value < 10 },
+    identity: #explicitExample,
+  )
+  let engine = SearchEngine<Int, IntStrategy>(specification: spec)
+  let explicit = Scripted.exampleWith(100)
+  let result = engine.runPhases(
+    settings: Settings.defaults,
+    factory: Scripted.factoryFrom(List<Int>()),
+    explicitExamples: [Scripted.exampleWith(7), explicit],
+    edgeExamples: List<Example>(),
+    deadline: Option::None,
+  )
+  match result {
+    PropertyResult::Falsified(value, failure, example, stats) => {
+      Testing.Test.expect(value == 100, "explicit value must stay at 100")
+      Testing.Test.expect(example === explicit, "explicit choice tape must be retained")
+      Testing.Test.expect(failure.exampleIndex == 1, "explicit example ordinal")
+      Testing.Test.expect(failure.origin.property == #explicitExample, "explicit property origin")
+      match failure.phase {
+        Phase::Explicit => ()
+        _ => throw Error("expected explicit provenance")
+      }
+      Scripted.assertStats(stats, attempted: 0, valid: 0, discarded: 0, label: "explicit")
+      Testing.Test.expect(stats.shrinkEvaluations == 0 and stats.acceptedShrinks == 0, "explicit example must not shrink")
+    }
+    _ => throw Error("expected explicit falsification")
+  }
+}
+
+suite.case("shrinking cannot change IndexError into ArgumentError") {
+  let spec = PropertySpec<Int, IntStrategy>(
+    strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+    property: |value: Int| {
+      if value < 10 { throw ArgumentError("small") }
+      throw IndexError("large")
+    },
+    identity: #raisedExample,
+  )
+  let engine = SearchEngine<Int, IntStrategy>(specification: spec)
+  let result = engine.run(settings: Settings.defaults, factory: Scripted.factoryFrom([100]))
+  match result {
+    PropertyResult::Falsified(value, _, _, stats) => {
+      Testing.Test.expect(value == 10 and stats.acceptedShrinks > 0, "expected smallest IndexError reproducer")
+      let testId = TestId(lane: TestLane::Runtime, namespace: "hypothesis", path: ["raisedExample"])
+      match OutcomeAdapter.toTestOutcome(result, testId: testId, counterexample: "10") {
+        TestOutcome::Failed(failure) => {
+          let expected = FailureOrigin::Raised(testId, ErrorType(qualifiedName: "IndexError"), Option::None)
+          Testing.Test.expect(failure.origin.sameOrigin(expected), "adapter must preserve raised error type")
+        }
+        _ => throw Error("expected failed test outcome")
+      }
+    }
+    _ => throw Error("expected raised falsification")
+  }
+}
+
+suite.case("ordinary check finds edge failures before requesting fresh examples") {
+  let spec = PropertySpec<Int, IntStrategy>(
+    strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+    property: |value: Int| { value != 0 },
+    identity: #defaultEdge,
+  )
+  let mut freshCalls = 0
+  let factory = ChoiceProviderFactory<ReplayChoiceProvider>(create: |_: Int| {
+    freshCalls += 1
+    ReplayChoiceProvider(example: Scripted.exampleWith(100))
+  })
+  let result = Property.check(specification: spec, settings: Settings.defaults, providers: factory)
+  match result {
+    PropertyResult::Falsified(value, failure, example, stats) => {
+      Testing.Test.expect(value == 0 and example.size == 1, "expected the retained edge example")
+      Testing.Test.expect(failure.exampleIndex == 0 and freshCalls == 0, "edge failure must precede fresh draws")
+      match failure.phase {
+        Phase::Edge => ()
+        _ => throw Error("expected edge provenance")
+      }
+      Scripted.assertStats(stats, attempted: 1, valid: 1, discarded: 0, label: "edge")
+    }
+    _ => throw Error("expected the zero edge to falsify the property")
   }
 }
 

@@ -1,10 +1,12 @@
-from testkit import Harness
+from testkit import Harness, TestRunIdentity
 import testkit_tests.origin.assertion_equality_test as AssertionEqualityTest
 import testkit_tests.origin.raised_equality_test as RaisedEqualityTest
 import testkit_tests.origin.timeout_crash_test as TimeoutCrashTest
 import testkit_tests.outcome.terminal_algebra_test as TerminalAlgebraTest
 import testkit_tests.legacy.harness_compat_test as HarnessCompatTest
 import testkit_tests.legacy.structured_before_render_test as StructuredBeforeRenderTest
+import testkit_tests.events.event_lifecycle_test as EventLifecycleTest
+import testkit_tests.context.explicit_context_test as ExplicitContextTest
 
 let harness = Harness()
 harness.register(AssertionEqualityTest.suite)
@@ -13,4 +15,6 @@ harness.register(TimeoutCrashTest.suite)
 harness.register(TerminalAlgebraTest.suite)
 harness.register(HarnessCompatTest.suite)
 harness.register(StructuredBeforeRenderTest.suite)
-harness.run
+harness.register(EventLifecycleTest.suite)
+harness.register(ExplicitContextTest.suite)
+let _ = harness.runWithIdentity(TestRunIdentity(key: "testkit-host-run"), seedRoot: 12345, laneOrdinal: 7)

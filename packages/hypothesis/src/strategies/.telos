@@ -5,3 +5,36 @@ expose .collections
 expose .filter
 expose .flatmap
 expose .recursive
+
+export Strategy from .strategy
+
+export (
+  IntStrategy,
+  BoolStrategy,
+  IndexStrategy,
+  BytesStrategy,
+  TextStrategy,
+  JustStrategy,
+  SampledFromStrategy,
+) from .primitives
+
+export (
+  MapStrategy,
+  OptionalStrategy,
+  Product2,
+  Product2Strategy,
+  Product3,
+  Product3Strategy,
+  WeightedBranch,
+  OneOfStrategy,
+) from .combinators
+
+export (
+  ListStrategy,
+  SetStrategy,
+  DictionaryStrategy,
+) from .collections
+
+export FilterStrategy from .filter
+export FlatMapStrategy from .flatmap
+export RecursiveStrategy from .recursive

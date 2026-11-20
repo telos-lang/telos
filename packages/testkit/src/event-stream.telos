@@ -1,0 +1,94 @@
+from .event import TestEvent
+from .identity import TestInstanceIdentity, TestRunIdentity
+
+/// Validates one run's interleaved event stream before publishing each event.
+class TestEventStream {
+  _run: TestRunIdentity
+  _instances: List<TestInstanceIdentity>
+  _terminal: List<Bool>
+  _events: List<TestEvent>
+  mut _started: Bool
+  mut _finished: Bool
+  mut _active: Int
+
+  init Self(run: TestRunIdentity) {
+    _run = run
+    _instances = List<TestInstanceIdentity>()
+    _terminal = List<Bool>()
+    _events = List<TestEvent>()
+    _started = false
+    _finished = false
+    _active = 0
+  }
+
+  private instanceIndex(_ instance: TestInstanceIdentity) -> Int {
+    let mut index = 0
+    while index < _instances.size {
+      if _instances[index].sameIdentity(instance) { return index }
+      index += 1
+    }
+    -1
+  }
+
+  /// Rejects invalid transitions without appending or changing lifecycle state.
+  emit(_ event: TestEvent) -> Unit {
+    if _finished { throw Error("test run has already finished") }
+    if not _run.sameIdentity(event.run) { throw Error("event belongs to a different test run") }
+
+    match event {
+      TestEvent::RunStarted(_) => {
+        if _started { throw Error("test run has already started") }
+        _started = true
+      }
+      TestEvent::RunFinished(_) => {
+        if not _started { throw Error("test run has not started") }
+        if _active != 0 { throw Error("test run still has active instances") }
+        _finished = true
+      }
+      TestEvent::TestStarted(started) => {
+        if not _started { throw Error("test run has not started") }
+        if started.instance.ordinal < 0 { throw Error("test instance ordinal must not be negative") }
+        if self.instanceIndex(started.instance) >= 0 { throw Error("test instance has already started") }
+        _instances.append(started.instance)
+        _terminal.append(false)
+        _active += 1
+      }
+      _ => {
+        if not _started { throw Error("test run has not started") }
+        match event.instance {
+          Option::None => throw Error("test event has no instance identity")
+          Option::Some(instance) => {
+            let index = self.instanceIndex(instance)
+            if index < 0 { throw Error("test instance has not started") }
+            if _terminal[index] { throw Error("test instance has already finished") }
+            match event.outcome {
+              Option::None => ()
+              Option::Some(outcome) => {
+                if not instance.test.sameId(outcome.test) { throw Error("terminal outcome belongs to a different test") }
+                _terminal[index] = true
+                _active -= 1
+              }
+            }
+          }
+        }
+      }
+    }
+    _events.append(event)
+  }
+
+  /// Returns a copy so callers cannot append events outside validation.
+  events -> List<TestEvent> {
+    let snapshot = List<TestEvent>()
+    let mut index = 0
+    while index < _events.size {
+      snapshot.append(_events[index])
+      index += 1
+    }
+    snapshot
+  }
+
+  isFinished -> Bool = _finished
+  activeInstances -> Int = _active
+}
+
+export TestEventStream

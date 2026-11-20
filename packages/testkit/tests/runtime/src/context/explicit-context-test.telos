@@ -1,0 +1,106 @@
+from testkit import (
+  Harness,
+  Suite,
+  TestContext,
+  TestEvent,
+  TestId,
+  TestInstanceIdentity,
+  TestLane,
+  TestOutcome,
+  TestRunIdentity,
+)
+from testkit_tests.support.check import Check
+
+class Contexts {
+  Self.rejects(_ action: () -> Unit) -> Unit {
+    let mut rejected = false
+    try { action.call() } catch error { rejected = true }
+    Check.require(rejected, "expected invalid context input to be rejected")
+  }
+
+  Self.forCase(_ suite: String, _ name: String, ordinal: Int) -> TestContext {
+    TestContext(
+      instance: TestInstanceIdentity(
+        run: TestRunIdentity(key: "explicit-case-run"),
+        test: TestId(lane: TestLane::Runtime, namespace: "", path: [suite, name]),
+        ordinal: ordinal,
+      ),
+      seedRoot: 8765,
+      laneOrdinal: 2,
+    )
+  }
+}
+
+let suite = Suite("context.explicit")
+let repeated = List<TestContext>()
+
+suite.caseWithContext("host input reaches the context-aware body", |context: TestContext| {
+  Check.require(context.run.sameIdentity(TestRunIdentity(key: "testkit-host-run")), "context must receive the supplied run identity")
+  Check.require(context.seedRoot == 12345, "context must receive the supplied root seed")
+  Check.require(context.laneOrdinal == 7, "context must receive the supplied stable lane ordinal")
+  let expected = TestId(lane: TestLane::Runtime, namespace: "", path: ["context.explicit", "host input reaches the context-aware body"])
+  Check.require(context.test.sameId(expected), "context must identify the executing test")
+  Check.require(context.instance.test.sameId(context.test), "context test must come from its instance")
+  Check.require(context.instance.run.sameIdentity(context.run), "context run must come from its instance")
+})
+
+suite.case("explicit case evaluation validates ownership and preserves legacy and skip behavior") {
+  let inner = Suite("inner-context")
+  let mut seen = 0
+  let expected = Contexts.forCase("inner-context", "value", ordinal: 4)
+  inner.caseWithContext("value", |context: TestContext| {
+    Check.require(context.instance.sameIdentity(expected.instance), "evaluator must pass the supplied instance")
+    Check.require(context.seedRoot == 8765 and context.laneOrdinal == 2, "evaluator must pass the supplied seed and lane")
+    seen += 1
+  })
+  inner.case("legacy") { seen += 10 }
+  inner.skip("skipped", reason: "pending")
+  let harness = Harness()
+  Contexts.rejects(|| { let _ = harness.evaluateCase(inner, 0, context: Contexts.forCase("inner-context", "wrong", ordinal: 4)) })
+  Check.require(seen == 0, "wrong context must be rejected before body execution")
+  match harness.evaluateCase(inner, 0, context: expected) {
+    TestOutcome::Passed(_) => ()
+    _ => Check.require(false, "context-aware case must pass")
+  }
+  match harness.evaluateCase(inner, 1) {
+    TestOutcome::Passed(_) => ()
+    _ => Check.require(false, "legacy evaluation must still pass")
+  }
+  match harness.evaluateCase(inner, 2, context: Contexts.forCase("inner-context", "skipped", ordinal: 6)) {
+    TestOutcome::Skipped(skipped) => Check.require(not (skipped.reason != "pending"), "skip reason must remain unchanged")
+    _ => Check.require(false, "skipped case must remain skipped")
+  }
+  Contexts.rejects(|| { let _ = inner.bodyAt(0) })
+  Check.require(seen == 11, "each executable body must run exactly once")
+}
+
+suite.caseWithContext("repeated case retains separate instance identity", |context: TestContext| {
+  repeated.append(context)
+  Check.require(repeated.size == 1, "first repeated instance must execute first")
+})
+
+suite.caseWithContext("repeated case retains separate instance identity", |context: TestContext| {
+  Check.require(repeated.size == 1, "second instance requires the first instance's recorded context")
+  let first = repeated[0]
+  Check.require(first.test.sameId(context.test), "repeated case must retain its test identity")
+  Check.require(not first.instance.sameIdentity(context.instance), "repeated execution must have a distinct instance")
+  Check.require(first.instance.ordinal < context.instance.ordinal, "instance ordinals must advance")
+  Check.require(first.run.sameIdentity(context.run), "repeated instances must share the supplied run")
+  Check.require(first.seedRoot == context.seedRoot and first.laneOrdinal == context.laneOrdinal, "repeated instances must share the intended root seed and lane")
+})
+
+suite.case("invalid context ordinals are rejected and compatibility overloads remain usable") {
+  let valid = Contexts.forCase("inner-context", "value", ordinal: 0)
+  Contexts.rejects(|| { let _ = TestContext(instance: valid.instance, seedRoot: 1, laneOrdinal: -1) })
+  Contexts.rejects(|| {
+    let _ = TestContext(instance: TestInstanceIdentity(run: valid.run, test: valid.test, ordinal: -1), seedRoot: 1, laneOrdinal: 0)
+  })
+  let empty = Harness()
+  Contexts.rejects(|| { let _ = empty.runWithIdentity(valid.run, seedRoot: 1, laneOrdinal: -1) })
+  let events = empty.runWithIdentity(valid.run)
+  Check.require(events.size == 2, "compatibility overload must emit run start and finish")
+  Check.require(events[0].run.sameIdentity(valid.run) and events[1].run.sameIdentity(valid.run), "compatibility overload must retain supplied run identity")
+  empty.run
+}
+
+export suite

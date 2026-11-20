@@ -1,32 +1,10 @@
+from universe.random import Xoshiro256PlusPlus
+from testkit import TestContext, TestId, TestLane
+from ..core.phase import Phase
 import .choice as Choices
 import .request as Requests
 import .example as Examples
 from .choice import Choice
-
-/// A deterministic generator used when the host does not provide one.
-class SeededRandom {
-  mut _state: Int
-
-  init Self(seed: Int) {
-    let normalizedSeed = seed % 2147483646
-    _state = if normalizedSeed < 0 {
-      normalizedSeed + 2147483646
-    } else {
-      normalizedSeed
-    } + 1
-  }
-
-  /// Returns a pseudo-random integer from the inclusive range.
-  nextIntIn(min: Int, max: Int) -> Int {
-    if min > max {
-      throw Error("invalid random integer range")
-    }
-
-    _state = (_state * 48271) % 2147483647
-
-    min + (_state % (max - min + 1))
-  }
-}
 
 /// Supplies one choice for each primitive request made by a strategy.
 trait ChoiceProvider {
@@ -38,6 +16,9 @@ trait ChoiceProvider {
 
   /// Remaining tape entries, or `None` for an unbounded provider.
   remainingChoices -> Option<Int>
+
+  /// Replay providers can validate the completed structural trace against their tape.
+  matchesTopology(example: Examples.Example) -> Bool { true }
 }
 
 /// Creates fresh, statically typed providers for generated examples.
@@ -56,11 +37,11 @@ class ChoiceProviderFactory<P> {
 
 /// Generates choices from a seeded Telos random source.
 class SystemRandomChoiceProvider {
-  _random: SeededRandom
+  _random: Xoshiro256PlusPlus
   mut _consumedChoices: Int = 0
 
   init Self(seed: Int) {
-    _random = SeededRandom(seed: seed)
+    _random = Xoshiro256PlusPlus.seed(seed & 18446744073709551615)
   }
 
   consumedChoiceCount -> Int = _consumedChoices
@@ -70,7 +51,7 @@ class SystemRandomChoiceProvider {
   }
 
   randomIntIn(min: Int, max: Int) -> Int {
-    _random.nextIntIn(min: min, max: max)
+    _random.nextInt(from: min, below: max + 1)
   }
 }
 
@@ -174,6 +155,10 @@ class ReplayChoiceProvider {
 
   exampleSize -> Int = _example.size
 
+  internal expectedTopology(example: Examples.Example) -> Bool {
+    _example.matchesTopology(example: example)
+  }
+
   nextChoice -> Choices.Choice {
     let choice = _example.at(index: _cursor)
     _cursor += 1
@@ -196,25 +181,116 @@ impl ChoiceProvider for ReplayChoiceProvider {
   remainingChoices -> Option<Int> {
     Some(exampleSize - consumedChoiceCount)
   }
+
+  matchesTopology(example: Examples.Example) -> Bool {
+    self.expectedTopology(example: example)
+  }
 }
 
-/// Produces a deterministic random stream per example from one seed.
-class SystemRandomChoiceProviderFactory {
-  _seed: Int
-
-  init Self(seed: Int) {
-    _seed = seed
+/// Stable, versioned mapping from an execution identity to a xoshiro seed.
+///
+/// Version 1 uses FNV-1a over length-prefixed UTF-8 fields. This mapping is
+/// separate from the host's hash implementation and from choice-tape replay.
+class GenerationSeed {
+  private Self.byte(_ state: Int, _ value: Int) -> Int {
+    ((state ^ value) * 1099511628211) & 18446744073709551615
   }
 
+  private Self.field(_ state: Int, _ value: String) -> Int {
+    let bytes = value.utf8
+    let mut hash = state
+    let mut length = bytes.size
+    let mut i = 0
+    while i < 8 {
+      hash = GenerationSeed.byte(hash, length & 255)
+      length = length >> 8
+      i += 1
+    }
+    i = 0
+    while i < bytes.size {
+      match bytes.at(i) {
+        Option::Some(value) => { hash = GenerationSeed.byte(hash, value) }
+        Option::None => throw Error("invalid string byte index")
+      }
+      i += 1
+    }
+    hash
+  }
+
+  private Self.phaseName(_ phase: Phase) -> String {
+    match phase {
+      Phase::Explicit => "explicit"
+      Phase::Reuse => "reuse"
+      Phase::Edge => "edge"
+      Phase::Generate => "generate"
+      Phase::Shrink => "shrink"
+      Phase::Verify => "verify"
+    }
+  }
+
+  /// Derives a seed from the full semantic stream key.
+  Self.derive(seedRoot: Int, test: TestId, phase: Phase, exampleOrdinal: Int, laneOrdinal: Int) -> Int {
+    if exampleOrdinal < 0 or laneOrdinal < 0 {
+      throw Error("generation ordinals must not be negative")
+    }
+    let mut hash = 14695981039346656037
+    hash = GenerationSeed.field(hash, "hypothesis-xoshiro256pp-fnv1a64-v1")
+    hash = GenerationSeed.field(hash, String(seedRoot))
+    let lane = match test.lane {
+      TestLane::Runtime => "runtime"
+      TestLane::Source => "source"
+    }
+    hash = GenerationSeed.field(hash, lane)
+    hash = GenerationSeed.field(hash, test.namespace)
+    let path = test.path
+    hash = GenerationSeed.field(hash, String(path.size))
+    let mut i = 0
+    while i < path.size {
+      hash = GenerationSeed.field(hash, path[i])
+      i += 1
+    }
+    hash = GenerationSeed.field(hash, GenerationSeed.phaseName(phase))
+    hash = GenerationSeed.field(hash, String(exampleOrdinal))
+    GenerationSeed.field(hash, String(laneOrdinal))
+  }
+}
+
+/// Produces a deterministic random stream for each fresh example in a test.
+class SystemRandomChoiceProviderFactory {
+  _test: TestId
+  _seedRoot: Int
+  _laneOrdinal: Int
+
+  init Self(context: TestContext) {
+    let test = context.instance.test
+    let sourcePath = test.path
+    let path = List<String>()
+    let mut index = 0
+    while index < sourcePath.size {
+      path.append(sourcePath[index])
+      index += 1
+    }
+    _test = TestId(lane: test.lane, namespace: test.namespace, path: path)
+    _seedRoot = context.seedRoot
+    _laneOrdinal = context.laneOrdinal
+  }
 }
 
 impl SystemRandomChoiceProviderFactory {
   providerFactory -> ChoiceProviderFactory<SystemRandomChoiceProvider> {
-    // Each example gets a repeatable stream independent of earlier consumption.
-    let seed = _seed
+    let test = _test
+    let seedRoot = _seedRoot
+    let laneOrdinal = _laneOrdinal
     ChoiceProviderFactory<SystemRandomChoiceProvider>(
       create: |exampleIndex| {
-        SystemRandomChoiceProvider(seed: seed + exampleIndex)
+        let seed = GenerationSeed.derive(
+          seedRoot: seedRoot,
+          test: test,
+          phase: Phase::Generate,
+          exampleOrdinal: exampleIndex,
+          laneOrdinal: laneOrdinal,
+        )
+        SystemRandomChoiceProvider(seed: seed)
       }
     )
   }
@@ -335,6 +411,7 @@ export (
   ScriptedChoiceProvider,
   ScriptedChoiceProviderFactory,
   ReplayChoiceProvider,
+  GenerationSeed,
   SystemRandomChoiceProvider,
   SystemRandomChoiceProviderFactory
 )

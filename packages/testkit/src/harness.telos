@@ -1,6 +1,9 @@
 from .assertion import AssertionRaised
+from .context import TestContext
 from .failure import AssertionFailure, FailureDetail, TestFailure
-from .identity import TestId, TestLane
+from .event import RunStarted, RunFinished, TestStarted, TestEvent
+from .event_stream import TestEventStream
+from .identity import TestId, TestLane, TestRunIdentity, TestInstanceIdentity
 from .legacy import LegacyRenderer
 from .origin import FailureOrigin
 from .outcome import PassedTest, SkippedTest, TestOutcome
@@ -27,29 +30,71 @@ class Harness {
 
   /// Runs every registered case once, in order, and reports each.
   run -> Unit {
+    let _ = self.runWithIdentity(TestRunIdentity(key: "legacy-harness"))
+  }
+
+  /// Runs with host-supplied invocation identity and returns the typed events.
+  runWithIdentity(_ run: TestRunIdentity) -> List<TestEvent> {
+    self.runWithIdentity(run, seedRoot: 0, laneOrdinal: 0)
+  }
+
+  /// Passes host-owned seed and lane inputs explicitly to context-aware cases.
+  runWithIdentity(_ run: TestRunIdentity, seedRoot: Int, laneOrdinal: Int) -> List<TestEvent> {
+    if laneOrdinal < 0 { throw Error("test lane ordinal must not be negative") }
+    let stream = TestEventStream(run: run)
+    stream.emit(TestEvent::RunStarted(RunStarted(run: run)))
     let mut suiteIndex = 0
+    let mut ordinal = 0
     while suiteIndex < _suites.size {
       let suite = _suites[suiteIndex]
       let mut caseIndex = 0
       while caseIndex < suite.size {
-        self.runCase(suite, caseIndex)
+        let test = self.caseIdentity(suite, caseIndex)
+        let instance = TestInstanceIdentity(run: run, test: test, ordinal: ordinal)
+        let context = TestContext(instance: instance, seedRoot: seedRoot, laneOrdinal: laneOrdinal)
+        stream.emit(TestEvent::TestStarted(TestStarted(instance: instance)))
+        let outcome = self.evaluateCase(suite, caseIndex, context: context)
+        let event = TestEvent.terminal(instance: instance, outcome: outcome)
+        stream.emit(event)
+        match LegacyRenderer.renderEvent(event) {
+          Option::Some(record) => System.print(record)
+          Option::None => ()
+        }
+        ordinal += 1
         caseIndex = caseIndex + 1
       }
       suiteIndex = suiteIndex + 1
     }
+    stream.emit(TestEvent::RunFinished(RunFinished(run: run)))
+    stream.events
+  }
+
+  private caseIdentity(_ suite: Suite, _ index: Int) -> TestId {
+    TestId(lane: TestLane::Runtime, namespace: "", path: [suite.name, suite.nameAt(index)])
   }
 
   /// Evaluates a single case into a structured `TestOutcome` before rendering.
   evaluateCase(_ suite: Suite, _ index: Int) -> TestOutcome {
-    let name = suite.nameAt(index)
-    let testId = TestId(lane: TestLane::Runtime, namespace: "", path: [suite.name, name])
+    self.evaluateCaseBody(suite, index, || { suite.bodyAt(index).call() })
+  }
+
+  /// Evaluates a case with the same explicit identity used by its events.
+  evaluateCase(_ suite: Suite, _ index: Int, context: TestContext) -> TestOutcome {
+    if not context.test.sameId(self.caseIdentity(suite, index)) {
+      throw Error("test context belongs to a different test case")
+    }
+    self.evaluateCaseBody(suite, index, || { suite.invokeCaseAt(index, context: context) })
+  }
+
+  private evaluateCaseBody(_ suite: Suite, _ index: Int, _ body: () -> Unit) -> TestOutcome {
+    let testId = self.caseIdentity(suite, index)
     let skipReason = suite.skipReasonAt(index)
     if skipReason != "" {
       return TestOutcome::Skipped(SkippedTest(test: testId, reason: skipReason))
     }
     let mut outcome: TestOutcome = TestOutcome::Passed(PassedTest(test: testId))
     try {
-      suite.bodyAt(index).call()
+      body.call()
     } catch error {
       outcome = self.classifyError(testId, error)
     }
@@ -79,11 +124,6 @@ class Harness {
       detail: FailureDetail::Raised(errorType, error.message),
       message: Option::Some(error.message),
     ))
-  }
-
-  private runCase(_ suite: Suite, _ index: Int) -> Unit {
-    let outcome = self.evaluateCase(suite, index)
-    System.print(LegacyRenderer.render(outcome))
   }
 }
 

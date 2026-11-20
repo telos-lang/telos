@@ -1,0 +1,24 @@
+from .identity import TestId, TestInstanceIdentity, TestRunIdentity
+
+/// Explicit execution context supplied by the harness to a context-aware case.
+class TestContext {
+  _instance: TestInstanceIdentity
+  _seedRoot: Int
+  _laneOrdinal: Int
+
+  init Self(instance: TestInstanceIdentity, seedRoot: Int, laneOrdinal: Int) {
+    if instance.ordinal < 0 { throw Error("test instance ordinal must not be negative") }
+    if laneOrdinal < 0 { throw Error("test lane ordinal must not be negative") }
+    _instance = instance
+    _seedRoot = seedRoot
+    _laneOrdinal = laneOrdinal
+  }
+
+  instance -> TestInstanceIdentity = _instance
+  test -> TestId = _instance.test
+  run -> TestRunIdentity = _instance.run
+  seedRoot -> Int = _seedRoot
+  laneOrdinal -> Int = _laneOrdinal
+}
+
+export TestContext

@@ -1,6 +1,6 @@
 from .failure import FailureDetail, PropertyFailureDetail, TestFailure
+from .event import TestEvent
 from .identity import TestId
-from .origin import FailureOrigin
 from .outcome import TestOutcome
 
 /// Renders `TestOutcome` values into the legacy `##archon-test` sentinel format.
@@ -14,12 +14,14 @@ class LegacyRenderer {
   }
 
   Self.failureTestId(_ failure: TestFailure) -> TestId {
-    match failure.origin {
-      FailureOrigin::Assertion(test, _) => test
-      FailureOrigin::Raised(test, _, _) => test
-      FailureOrigin::TimedOut(test, _) => test
-      FailureOrigin::Crashed(test, _) => test
-      FailureOrigin::Explicit(test, _) => test
+    failure.origin.test
+  }
+
+  /// Only terminal events have a legacy sentinel representation.
+  Self.renderEvent(_ event: TestEvent) -> Option<String> {
+    match event.outcome {
+      Option::Some(outcome) => Option::Some(LegacyRenderer.render(outcome))
+      Option::None => Option::None
     }
   }
 

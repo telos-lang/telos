@@ -1,10 +1,8 @@
-import ..choices.data as ChoiceData
-import ..choices.provider as Providers
+from ..choices.data import DrawData
+from ..choices.provider import ChoiceProvider
 
 /// Produces a value of `T` by requesting typed choices from a draw context.
-trait Strategy<T> {
-  draw<P>(drawData: ChoiceData.DrawData<P>) -> T
-      where P |= Providers.ChoiceProvider
+export trait Strategy<T> {
+  draw<P>(drawData: DrawData<P>) -> T
+      where P |= ChoiceProvider
 }
-
-export Strategy

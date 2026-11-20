@@ -1,0 +1,79 @@
+from testkit import Suite, TestContext, TestId, TestInstanceIdentity, TestLane, TestRunIdentity
+from hypothesis.choices.provider import GenerationSeed, SystemRandomChoiceProviderFactory
+from hypothesis.core.phase import Phase
+from hypothesis.core.result import PropertyResult
+from hypothesis.core.settings import Settings
+from hypothesis.property.property import Property
+from hypothesis.property.specification import PropertySpec
+from hypothesis.strategies.primitives import IntStrategy
+import hypothesis_tests.support.test as Testing
+
+let suite = Suite("engine.keyed_stream")
+
+suite.case("seed keys are framed, stable and sensitive to every field") {
+  let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case"])
+  let seed = GenerationSeed.derive(seedRoot: 123, test: test, phase: Phase::Generate, exampleOrdinal: 4, laneOrdinal: 2)
+  Testing.Test.expect(seed == 7545189756635301136, "version 1 stream key must retain its golden seed")
+  Testing.Test.expect(seed == GenerationSeed.derive(seedRoot: 123, test: test, phase: Phase::Generate, exampleOrdinal: 4, laneOrdinal: 2), "the same key must derive the same seed")
+  Testing.Test.expect(seed != GenerationSeed.derive(seedRoot: 124, test: test, phase: Phase::Generate, exampleOrdinal: 4, laneOrdinal: 2), "run seed must affect the stream")
+  Testing.Test.expect(seed != GenerationSeed.derive(seedRoot: 123, test: test, phase: Phase::Edge, exampleOrdinal: 4, laneOrdinal: 2), "phase must affect the stream")
+  Testing.Test.expect(seed != GenerationSeed.derive(seedRoot: 123, test: test, phase: Phase::Generate, exampleOrdinal: 5, laneOrdinal: 2), "example ordinal must affect the stream")
+  Testing.Test.expect(seed != GenerationSeed.derive(seedRoot: 123, test: test, phase: Phase::Generate, exampleOrdinal: 4, laneOrdinal: 3), "lane ordinal must affect the stream")
+  let source = TestId(lane: TestLane::Source, namespace: "pkg", path: ["suite", "case"])
+  let otherNamespace = TestId(lane: TestLane::Runtime, namespace: "pkg2", path: ["suite", "case"])
+  let otherPath = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["suite", "case2"])
+  Testing.Test.expect(seed != GenerationSeed.derive(seedRoot: 123, test: source, phase: Phase::Generate, exampleOrdinal: 4, laneOrdinal: 2), "test lane must affect the stream")
+  Testing.Test.expect(seed != GenerationSeed.derive(seedRoot: 123, test: otherNamespace, phase: Phase::Generate, exampleOrdinal: 4, laneOrdinal: 2), "namespace must affect the stream")
+  Testing.Test.expect(seed != GenerationSeed.derive(seedRoot: 123, test: otherPath, phase: Phase::Generate, exampleOrdinal: 4, laneOrdinal: 2), "test path must affect the stream")
+  let unicode = TestId(lane: TestLane::Runtime, namespace: "π", path: ["α", "雪"])
+  Testing.Test.expect(GenerationSeed.derive(seedRoot: -7, test: unicode, phase: Phase::Generate, exampleOrdinal: 0, laneOrdinal: 0) == 5519793515377376904, "negative seeds and UTF-8 keys must have a stable encoding")
+  let splitA = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["ab", "c"])
+  let splitB = TestId(lane: TestLane::Runtime, namespace: "pkg", path: ["a", "bc"])
+  Testing.Test.expect(
+    GenerationSeed.derive(seedRoot: 0, test: splitA, phase: Phase::Generate, exampleOrdinal: 0, laneOrdinal: 0) !=
+      GenerationSeed.derive(seedRoot: 0, test: splitB, phase: Phase::Generate, exampleOrdinal: 0, laneOrdinal: 0),
+    "path component boundaries must be preserved",
+  )
+}
+
+suite.caseWithContext("fresh streams are independent of request order", |context: TestContext| {
+  let factory = SystemRandomChoiceProviderFactory(context: context).providerFactory
+  let first = factory.create(exampleIndex: 4)
+  let expected = first.randomIntIn(min: 0, max: 1000000)
+  let intervening = factory.create(exampleIndex: 1)
+  let _ = intervening.randomIntIn(min: 0, max: 1000000)
+  let repeated = factory.create(exampleIndex: 4)
+  Testing.Test.expect(expected == repeated.randomIntIn(min: 0, max: 1000000), "another example must not perturb a stream")
+
+  let seen = List<Int>()
+  let spec = PropertySpec<Int, IntStrategy>(
+    strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+    property: |value: Int| {
+      seen.append(value)
+      true
+    },
+    identity: #contextStream,
+  )
+  let settings = Settings.with(maxExamples: 6, maxDiscards: 0, maxShrinkEvaluations: 0, maxAcceptedShrinks: 0)
+  match Property.checkInContext(specification: spec, settings: settings, context: context) {
+    PropertyResult::Passed(statistics) => Testing.Test.expect(statistics.validExamples == 6, "context-based check must reach fresh generation")
+    _ => throw Error("context-based property must pass")
+  }
+  let initial = factory.create(exampleIndex: 0)
+  Testing.Test.expect(seen.size == 6 and seen[5] == initial.randomIntIn(min: 0, max: 100), "fresh generation must use the context-derived stream")
+})
+
+suite.case("factory snapshots the supplied test identity") {
+  let path = ["suite", "case"]
+  let test = TestId(lane: TestLane::Runtime, namespace: "pkg", path: path)
+  let instance = TestInstanceIdentity(run: TestRunIdentity(key: "run"), test: test, ordinal: 0)
+  let context = TestContext(instance: instance, seedRoot: 7, laneOrdinal: 0)
+  let factory = SystemRandomChoiceProviderFactory(context: context).providerFactory
+  let first = factory.create(exampleIndex: 0)
+  let expected = first.randomIntIn(min: 0, max: 1000000)
+  path[1] = "changed"
+  let repeated = factory.create(exampleIndex: 0)
+  Testing.Test.expect(expected == repeated.randomIntIn(min: 0, max: 1000000), "mutating the caller's path must not change the factory's identity")
+}
+
+export suite

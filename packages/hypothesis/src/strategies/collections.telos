@@ -1,25 +1,28 @@
-import .strategy as StrategyModule
-import ..choices.data as ChoiceData
-import ..choices.provider as Providers
+from universe.collection import Map, Set
+from universe.traits import Hash
+from .strategy import Strategy
+from ..choices.data import DrawData
+from ..choices.provider import ChoiceProvider
 from ..choices.region import RegionKind
+from ..core.assume import FilterDiscard
 
 /// Generates `List<T>` with size in `[minSize, maxSize]` and per-element regions.
-data ListStrategy<T, S>(
+export data ListStrategy<T, S>(
   element: S,
   minSize: Int,
   maxSize: Int,
 )
 
-impl<T, S> StrategyModule.Strategy<List<T>> for ListStrategy<T, S>
-    where S |= StrategyModule.Strategy<T>
+impl<T, S> Strategy<List<T>> for ListStrategy<T, S>
+    where S |= Strategy<T>
 {
-  draw<P>(drawData: ChoiceData.DrawData<P>) -> List<T>
-      where P |= Providers.ChoiceProvider
+  draw<P>(drawData: DrawData<P>) -> List<T>
+      where P |= ChoiceProvider
   {
     if minSize < 0 or maxSize < minSize {
       throw Error("invalid ListStrategy size bounds")
     }
-    let colToken = drawData.enterRegion(RegionKind::Collection)
+    let colToken = drawData.enterControlledRegion(RegionKind::Collection)
     let size = drawData.drawInt(min: minSize, max: maxSize, shrinkTowards: minSize)
     let mut result = List<T>()
     let mut i = 0
@@ -34,4 +37,85 @@ impl<T, S> StrategyModule.Strategy<List<T>> for ListStrategy<T, S>
   }
 }
 
-export ListStrategy
+/// Generates `Set<T>` from `drawn` elements where `drawn` is in `[minSize, maxSize]`.
+/// Duplicate elements collapse, so the result may hold fewer than `drawn` members.
+/// A result below `minSize` distinct members signals `FilterDiscard` (no hidden retry).
+export data SetStrategy<T, S>(
+  element: S,
+  minSize: Int,
+  maxSize: Int,
+)
+
+impl<T, S> Strategy<Set<T>> for SetStrategy<T, S>
+    where T |= Hash, S |= Strategy<T>
+{
+  draw<P>(drawData: DrawData<P>) -> Set<T>
+      where P |= ChoiceProvider
+  {
+    if minSize < 0 or maxSize < minSize {
+      throw Error("invalid SetStrategy size bounds")
+    }
+    let colToken = drawData.enterControlledRegion(RegionKind::Collection)
+    let drawn = drawData.drawInt(min: minSize, max: maxSize, shrinkTowards: minSize)
+    let mut result = Set<T>()
+    let mut i = 0
+    while i < drawn {
+      let elemToken = drawData.enterRegion(RegionKind::Element(i))
+      let value = element.draw(drawData: drawData)
+      drawData.exitRegion(elemToken)
+      result = result.adding(value)
+      i += 1
+    }
+    drawData.exitRegion(colToken)
+    if result.size < minSize {
+      throw FilterDiscard("SetStrategy drew fewer distinct elements than minSize")
+    }
+    result
+  }
+}
+
+/// Generates `Map<K, V>` from `drawn` key/value entries where `drawn` is in
+/// `[minSize, maxSize]`. Each entry opens an element region holding a key then a
+/// value component. A repeated key keeps the last drawn value, so the result may
+/// hold fewer than `drawn` entries; fewer than `minSize` entries signals `FilterDiscard`.
+export data DictionaryStrategy<K, V, SK, SV>(
+  keys: SK,
+  values: SV,
+  minSize: Int,
+  maxSize: Int,
+)
+
+impl<K, V, SK, SV> Strategy<Map<K, V>> for DictionaryStrategy<K, V, SK, SV>
+    where K |= Hash, SK |= Strategy<K>, SV |= Strategy<V>
+{
+  draw<P>(drawData: DrawData<P>) -> Map<K, V>
+      where P |= ChoiceProvider
+  {
+    if minSize < 0 or maxSize < minSize {
+      throw Error("invalid DictionaryStrategy size bounds")
+    }
+    let colToken = drawData.enterControlledRegion(RegionKind::Collection)
+    let drawn = drawData.drawInt(min: minSize, max: maxSize, shrinkTowards: minSize)
+    let mut result = Map<K, V>()
+    let mut i = 0
+    while i < drawn {
+      let elemToken = drawData.enterRegion(RegionKind::Element(i))
+      let prodToken = drawData.enterRegion(RegionKind::Product)
+      let keyToken = drawData.enterRegion(RegionKind::Component(0))
+      let key = keys.draw(drawData: drawData)
+      drawData.exitRegion(keyToken)
+      let valueToken = drawData.enterRegion(RegionKind::Component(1))
+      let value = values.draw(drawData: drawData)
+      drawData.exitRegion(valueToken)
+      drawData.exitRegion(prodToken)
+      drawData.exitRegion(elemToken)
+      result = result.setting(value, for: key)
+      i += 1
+    }
+    drawData.exitRegion(colToken)
+    if result.size < minSize {
+      throw FilterDiscard("DictionaryStrategy drew fewer distinct keys than minSize")
+    }
+    result
+  }
+}

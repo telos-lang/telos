@@ -24,6 +24,17 @@ fn sameOptionalSite(_ left: Option<SourceIdentity>, _ right: Option<SourceIdenti
 }
 
 impl FailureOrigin {
+  /// The test that owns this failure.
+  test -> TestId {
+    match self {
+      FailureOrigin::Assertion(test, _) => test
+      FailureOrigin::Raised(test, _, _) => test
+      FailureOrigin::TimedOut(test, _) => test
+      FailureOrigin::Crashed(test, _) => test
+      FailureOrigin::Explicit(test, _) => test
+    }
+  }
+
   /// Structural equality over semantic identity fields only.
   sameOrigin(_ other: FailureOrigin) -> Bool {
     match self {

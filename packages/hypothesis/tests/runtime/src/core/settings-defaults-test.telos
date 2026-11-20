@@ -1,30 +1,36 @@
+from testkit import Suite
 import hypothesis.core.settings as SettingsModule
 import hypothesis_tests.support.test as Testing
 
-let settings = SettingsModule.Settings.defaults
+let suite = Suite("core.settings_defaults")
 
-Testing.Test.expect(
-  settings.maxExamples == 100,
-  "Settings.defaults.maxExamples must be 100"
-)
-Testing.Test.expect(
-  settings.maxDiscards == 1000,
-  "Settings.defaults.maxDiscards must be 1000"
-)
-Testing.Test.expect(
-  settings.maxAttempts == 1100,
-  "Settings.defaults.maxAttempts must be 1100"
-)
-Testing.Test.expect(
-  settings.maxShrinkEvaluations == 5000,
-  "Settings.defaults.maxShrinkEvaluations must be 5000"
-)
-Testing.Test.expect(
-  settings.maxAcceptedShrinks == 500,
-  "Settings.defaults.maxAcceptedShrinks must be 500"
-)
-Testing.Test.expect(
-  settings.maxShrinkSteps == 500,
-  "Settings.defaults.maxShrinkSteps must be 500"
-)
-Testing.Test.pass("core.settings_defaults")
+suite.case("defaults and compatibility counters are stable") {
+  let settings = SettingsModule.Settings.defaults
+
+  Testing.Test.expect(
+    settings.maxExamples == 100,
+    "Settings.defaults.maxExamples must be 100"
+  )
+  Testing.Test.expect(
+    settings.maxDiscards == 1000,
+    "Settings.defaults.maxDiscards must be 1000"
+  )
+  Testing.Test.expect(
+    settings.maxAttempts == 1100,
+    "Settings.defaults.maxAttempts must be 1100"
+  )
+  Testing.Test.expect(
+    settings.maxShrinkEvaluations == 5000,
+    "Settings.defaults.maxShrinkEvaluations must be 5000"
+  )
+  Testing.Test.expect(
+    settings.maxAcceptedShrinks == 500,
+    "Settings.defaults.maxAcceptedShrinks must be 500"
+  )
+  Testing.Test.expect(
+    settings.maxShrinkSteps == 500,
+    "Settings.defaults.maxShrinkSteps must be 500"
+  )
+}
+
+export suite

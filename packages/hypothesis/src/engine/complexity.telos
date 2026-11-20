@@ -1,11 +1,17 @@
 import ..choices.example as Examples
 import ..choices.choice as Choices
+from ..choices.region import RegionKind
 
 /// The lexicographic size of an example tape.
-data ExampleComplexity(choiceCount: Int, magnitude: Int)
+data ExampleComplexity(
+  regionCount: Int,
+  choiceCount: Int,
+  structuralCost: Int,
+  magnitude: Int,
+)
 
 impl ExampleComplexity {
-  /// Measures choice count first, then distance from each shrink target.
+  /// Measures topology and tape size before comparing individual choices.
   Self.of(example: Examples.Example) -> ExampleComplexity {
     let mut magnitude = 0
     let choices = example.choices
@@ -50,13 +56,32 @@ impl ExampleComplexity {
       index += 1
     }
 
-    ExampleComplexity(choiceCount: example.size, magnitude: magnitude)
+    let mut structuralCost = 0
+    let mut regionIndex = 0
+    while regionIndex < example.regionCount {
+      match example.regionAt(index: regionIndex).kind {
+        RegionKind::Element(_) => { structuralCost += 1 }
+        RegionKind::Variant(branch) => {
+          if branch > 0 { structuralCost += branch }
+        }
+        _ => ()
+      }
+      regionIndex += 1
+    }
+
+    ExampleComplexity(
+      regionCount: example.regionCount,
+      choiceCount: example.size,
+      structuralCost: structuralCost,
+      magnitude: magnitude,
+    )
   }
 
-  /// Orders examples by choice count and then by total shrink distance.
   lessThan(other: ExampleComplexity) -> Bool {
-    choiceCount < other.choiceCount or
-      (choiceCount == other.choiceCount and magnitude < other.magnitude)
+    if regionCount != other.regionCount { return regionCount < other.regionCount }
+    if choiceCount != other.choiceCount { return choiceCount < other.choiceCount }
+    if structuralCost != other.structuralCost { return structuralCost < other.structuralCost }
+    magnitude < other.magnitude
   }
 }
 

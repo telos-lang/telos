@@ -1,21 +1,22 @@
-import .strategy as StrategyModule
-import ..choices.data as ChoiceData
-import ..choices.provider as Providers
+from .strategy import Strategy
+from ..choices.data import DrawData
+from ..choices.provider import ChoiceProvider
 
 /// Bounded recursive strategy using `DrawData`'s shared `SizeBudget`.
-data RecursiveStrategy<T, SBase, SStep>(
+export data RecursiveStrategy<T, SBase, SStep>(
   base: SBase,
-  step: (SBase) -> SStep,
+  expand: (Int) -> SStep,
   maxDepth: Int,
 )
 
-impl<T, SBase, SStep> StrategyModule.Strategy<T> for RecursiveStrategy<T, SBase, SStep>
-    where SBase |= StrategyModule.Strategy<T>, SStep |= StrategyModule.Strategy<T>
+impl<T, SBase, SStep> Strategy<T> for RecursiveStrategy<T, SBase, SStep>
+    where SBase |= Strategy<T>, SStep |= Strategy<T>
 {
-  draw<P>(drawData: ChoiceData.DrawData<P>) -> T
-      where P |= Providers.ChoiceProvider
+  draw<P>(drawData: DrawData<P>) -> T
+      where P |= ChoiceProvider
   {
-    if maxDepth <= 0 {
+    let depth = drawData.recursionDepth(maxDepth: maxDepth)
+    if depth <= 0 {
       return base.draw(drawData: drawData)
     }
     let useStep = drawData.drawIndex(size: 2, shrinkTowards: 0)
@@ -25,8 +26,9 @@ impl<T, SBase, SStep> StrategyModule.Strategy<T> for RecursiveStrategy<T, SBase,
     if not drawData.tryConsumeSizeBudget() {
       return base.draw(drawData: drawData)
     }
-    step.call(base).draw(drawData: drawData)
+    let nextDepth = depth - 1
+    drawData.withRecursionDepth(depth: nextDepth, draw: || {
+      expand.call(nextDepth).draw(drawData: drawData)
+    })
   }
 }
-
-export RecursiveStrategy

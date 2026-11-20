@@ -1,6 +1,6 @@
-import .strategy as StrategyModule
-import ..choices.data as ChoiceData
-import ..choices.provider as Providers
+from .strategy import Strategy
+from ..choices.data import DrawData
+from ..choices.provider import ChoiceProvider
 
 /// Generates integers from an inclusive range.
 data IntStrategy(min: Int, max: Int, shrinkTowards: Int)
@@ -17,46 +17,52 @@ data BytesStrategy(minSize: Int, maxSize: Int, shrinkTowards: Bytes)
 /// Generates strings of length in `[minLength, maxLength]` from `alphabet`.
 data TextStrategy(alphabet: List<String>, minLength: Int, maxLength: Int)
 
-impl StrategyModule.Strategy<Int> for IntStrategy {
+/// Always produces `value`; records no choices.
+data JustStrategy<T>(value: T)
+
+/// Chooses one element of `values` by index; shrinks toward the first element.
+data SampledFromStrategy<T>(values: List<T>)
+
+impl Strategy<Int> for IntStrategy {
   /// Draws an integer from the configured inclusive range.
-  draw<P>(drawData: ChoiceData.DrawData<P>) -> Int
-      where P |= Providers.ChoiceProvider
+  draw<P>(drawData: DrawData<P>) -> Int
+      where P |= ChoiceProvider
   {
     drawData.drawInt(min: min, max: max, shrinkTowards: shrinkTowards)
   }
 }
 
-impl StrategyModule.Strategy<Bool> for BoolStrategy {
+impl Strategy<Bool> for BoolStrategy {
   /// Draws a boolean with the configured shrink target.
-  draw<P>(drawData: ChoiceData.DrawData<P>) -> Bool
-      where P |= Providers.ChoiceProvider
+  draw<P>(drawData: DrawData<P>) -> Bool
+      where P |= ChoiceProvider
   {
     drawData.drawBool(shrinkTowards: shrinkTowards)
   }
 }
 
-impl StrategyModule.Strategy<Int> for IndexStrategy {
+impl Strategy<Int> for IndexStrategy {
   /// Draws an index in `[0, size)`.
-  draw<P>(drawData: ChoiceData.DrawData<P>) -> Int
-      where P |= Providers.ChoiceProvider
+  draw<P>(drawData: DrawData<P>) -> Int
+      where P |= ChoiceProvider
   {
     drawData.drawIndex(size: size, shrinkTowards: shrinkTowards)
   }
 }
 
-impl StrategyModule.Strategy<Bytes> for BytesStrategy {
+impl Strategy<Bytes> for BytesStrategy {
   /// Draws a byte sequence within `[minSize, maxSize]`.
-  draw<P>(drawData: ChoiceData.DrawData<P>) -> Bytes
-      where P |= Providers.ChoiceProvider
+  draw<P>(drawData: DrawData<P>) -> Bytes
+      where P |= ChoiceProvider
   {
     drawData.drawBytes(minSize: minSize, maxSize: maxSize, shrinkTowards: shrinkTowards)
   }
 }
 
-impl StrategyModule.Strategy<String> for TextStrategy {
+impl Strategy<String> for TextStrategy {
   /// Draws a length then per-character indices into `alphabet`.
-  draw<P>(drawData: ChoiceData.DrawData<P>) -> String
-      where P |= Providers.ChoiceProvider
+  draw<P>(drawData: DrawData<P>) -> String
+      where P |= ChoiceProvider
   {
     if minLength < 0 or maxLength < minLength {
       throw Error("invalid TextStrategy length bounds")
@@ -76,4 +82,34 @@ impl StrategyModule.Strategy<String> for TextStrategy {
   }
 }
 
-export (IntStrategy, BoolStrategy, IndexStrategy, BytesStrategy, TextStrategy)
+impl<T> Strategy<T> for JustStrategy<T> {
+  /// Returns the configured value without drawing a choice.
+  draw<P>(drawData: DrawData<P>) -> T
+      where P |= ChoiceProvider
+  {
+    value
+  }
+}
+
+impl<T> Strategy<T> for SampledFromStrategy<T> {
+  /// Draws an index into `values`.
+  draw<P>(drawData: DrawData<P>) -> T
+      where P |= ChoiceProvider
+  {
+    if values.size == 0 {
+      throw Error("SampledFromStrategy requires at least one value")
+    }
+    let index = drawData.drawIndex(size: values.size, shrinkTowards: 0)
+    values[index]
+  }
+}
+
+export (
+  IntStrategy,
+  BoolStrategy,
+  IndexStrategy,
+  BytesStrategy,
+  TextStrategy,
+  JustStrategy,
+  SampledFromStrategy,
+)

@@ -1,3 +1,5 @@
+from .span import Span
+
 /// Structural kind for a draw-time region recorded on `DrawData`.
 data RegionKind {
   Product,
@@ -10,14 +12,20 @@ data RegionKind {
   Payload,
 }
 
-/// Recorded choice-tape span `[startChoice, endChoice)` for a structural region.
+/// One node in the preorder topology of a choice tape.
 data Region(
   kind: RegionKind,
-  startChoice: Int,
-  endChoice: Int,
+  span: Span,
+  controlChoice: Option<Int>,
 )
 
-/// Opaque handle returned by `DrawData.enterRegion` and passed to `exitRegion`.
-data RegionToken(index: Int)
+/// Identifies one opening in one draw, including openings with identical spans.
+class RegionToken {
+  _index: Int
+
+  init Self(index: Int) { _index = index }
+
+  internal index -> Int = _index
+}
 
 export (RegionKind, Region, RegionToken)

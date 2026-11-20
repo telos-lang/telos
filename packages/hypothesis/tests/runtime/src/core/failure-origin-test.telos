@@ -1,41 +1,38 @@
+from testkit import Suite
 from hypothesis.core.failure import Failure, PropertyFailureOrigin
 from hypothesis.core.phase import Phase
 import hypothesis_tests.support.test as Testing
 
-let first = Failure(
-  exampleIndex: 3,
-  phase: Phase::Generate,
-  origin: PropertyFailureOrigin.of(
-    kind: #propertyReturnedFalse,
-    property: #integerProperty
-  ),
-  message: "value is too large"
-)
-let sameOrigin = Failure(
-  exampleIndex: 9,
-  phase: Phase::Shrink,
-  origin: PropertyFailureOrigin.of(
-    kind: #propertyReturnedFalse,
-    property: #integerProperty
-  ),
-  message: "value is too large"
-)
-let differentOrigin = Failure(
-  exampleIndex: 3,
-  phase: Phase::Generate,
-  origin: PropertyFailureOrigin.of(
-    kind: #propertyReturnedFalse,
-    property: #stringProperty
-  ),
-  message: "value is too large"
-)
+let suite = Suite("core.failure_origin")
 
-Testing.Test.expect(
-  first.sameOrigin(other: sameOrigin),
-  "matching origins must remain stable across phases"
-)
-Testing.Test.expect(
-  not first.sameOrigin(other: differentOrigin),
-  "different origins must not compare equal"
-)
-Testing.Test.pass("core.failure_origin")
+suite.case("origin equality ignores attempt and phase") {
+  let first = Failure(
+    exampleIndex: 3,
+    phase: Phase::Generate,
+    origin: PropertyFailureOrigin::ReturnedFalse(#integerProperty),
+    message: "value is too large"
+  )
+  let sameOrigin = Failure(
+    exampleIndex: 9,
+    phase: Phase::Shrink,
+    origin: PropertyFailureOrigin::ReturnedFalse(#integerProperty),
+    message: "value is too large"
+  )
+  let differentOrigin = Failure(
+    exampleIndex: 3,
+    phase: Phase::Generate,
+    origin: PropertyFailureOrigin::ReturnedFalse(#stringProperty),
+    message: "value is too large"
+  )
+
+  Testing.Test.expect(
+    first.sameOrigin(other: sameOrigin),
+    "matching origins must remain stable across phases"
+  )
+  Testing.Test.expect(
+    not first.sameOrigin(other: differentOrigin),
+    "different origins must not compare equal"
+  )
+}
+
+export suite

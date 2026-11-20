@@ -11,18 +11,23 @@ from ..property.specification import PropertySpec
 from ..property.evaluator import Evaluator
 from ..strategies.strategy import Strategy
 from .complexity import ExampleComplexity
-from .shrink_pass import IntegerShrinkPass
+from .shrink_pass import IntegerShrinkPass, ShrinkEdit, StructuralShrinkPass
 
 /// Reduces a falsifying example while preserving its failure origin.
 class Shrinker<T, S>
     where S |= Strategy<T>
 {
-  _pass: IntegerShrinkPass
+  _passes: List<(Example, Int) -> List<ShrinkEdit>>
   _specification: PropertySpec<T, S>
 
-  init Self(specification: PropertySpec<T, S>, pass: IntegerShrinkPass) {
+  init Self(specification: PropertySpec<T, S>) {
     _specification = specification
-    _pass = pass
+    let structural = StructuralShrinkPass()
+    let integers = IntegerShrinkPass()
+    _passes = [
+      |example: Example, limit: Int| { structural.edits(example: example, limit: limit) },
+      |example: Example, limit: Int| { integers.edits(example: example, limit: limit) },
+    ]
   }
 
   /// Searches smaller choice tapes and confirms the final failure twice.
@@ -48,19 +53,17 @@ class Shrinker<T, S>
       let currentComplexity = ExampleComplexity.of(
         example: currentExample
       )
-      let proposals = self.candidates(example: currentExample)
-      let mut proposalIndex = 0
-
-      while proposalIndex < proposals.size and not changed and accepted < maxAcceptedShrinks and evaluations < maxShrinkEvaluations {
-        let proposal = proposals[proposalIndex]
-
-        if ExampleComplexity.of(example: proposal).lessThan(
-          other: currentComplexity
-        ) {
+      let mut passIndex = 0
+      while passIndex < _passes.size and not changed and evaluations < maxShrinkEvaluations {
+        let edits = _passes[passIndex].call(currentExample, maxShrinkEvaluations - evaluations)
+        let mut proposalIndex = 0
+        while proposalIndex < edits.size and not changed {
+          let proposal = edits[proposalIndex].apply(example: currentExample)
           let drawData = DrawData<ReplayChoiceProvider>(
             provider: ReplayChoiceProvider(example: proposal),
             buffer: ChoiceBuffer()
           )
+          evaluations += 1
 
           match evaluator.evaluate(
             specification: _specification,
@@ -68,34 +71,26 @@ class Shrinker<T, S>
             exampleIndex: initialFailure.exampleIndex,
             phase: Phase::Shrink
           ) {
-            ExampleStatus::Falsified(
-              value,
-              failure,
-              replayedExample
-            ) => {
-              evaluations += 1
-
-              if failure.sameOrigin(other: currentFailure) {
+            ExampleStatus::Falsified(value, failure, replayedExample) => {
+              if failure.sameOrigin(other: currentFailure) and
+                ExampleComplexity.of(example: replayedExample).lessThan(other: currentComplexity) {
                 currentValue = value
-                currentFailure = failure
+                currentFailure = Failure(
+                  exampleIndex: initialFailure.exampleIndex,
+                  phase: initialFailure.phase,
+                  origin: failure.origin,
+                  message: failure.message,
+                )
                 currentExample = replayedExample
                 accepted += 1
                 changed = true
               }
             }
-            ExampleStatus::Passed(_, _) => {
-              evaluations += 1
-            }
-            ExampleStatus::Discarded(_) => {
-              evaluations += 1
-            }
-            ExampleStatus::Errored(_) => {
-              evaluations += 1
-            }
+            _ => ()
           }
+          proposalIndex += 1
         }
-
-        proposalIndex += 1
+        passIndex += 1
       }
     }
 
@@ -139,7 +134,7 @@ class Shrinker<T, S>
               failureB.sameOrigin(other: currentFailure) {
               PropertyResult<T>::Falsified(
                 currentValue,
-                failureA,
+                currentFailure,
                 currentExample,
                 statistics
               )
@@ -163,28 +158,6 @@ class Shrinker<T, S>
 
       _ => PropertyResult<T>::Flaky(currentValue, currentExample, statistics)
     }
-  }
-
-  /// Builds one-choice-at-a-time candidate tapes for the configured pass.
-  candidates(example: Example) -> List<Example> {
-    let mut output = List<Example>()
-    let mut index = 0
-
-    while index < example.size {
-      let choices = _pass.candidates(choice: example.at(index: index))
-      let mut candidateIndex = 0
-
-      while candidateIndex < choices.size {
-        output.append(
-          example.replace(index: index, choice: choices[candidateIndex])
-        )
-        candidateIndex += 1
-      }
-
-      index += 1
-    }
-
-    output
   }
 }
 

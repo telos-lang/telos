@@ -51,7 +51,7 @@ suite.case("maps Passed, Falsified, Flaky, GaveUp, and Errored per frozen table"
   let failure = Failure(
     exampleIndex: 3,
     phase: Phase::Generate,
-    origin: PropertyFailureOrigin(kind: #assertionFailed, property: #myProp, site: Option::Some(site)),
+    origin: PropertyFailureOrigin::Assertion(#myProp, site),
     message: "boom",
   )
   let falsifiedOut = OutcomeAdapter.toTestOutcome(

@@ -19,24 +19,70 @@ impl TestLane {
   }
 }
 
-/// Interim structural identity for a test case or source fixture.
-data TestId(
-  lane: TestLane,
-  namespace: String,
-  path: List<String>,
-)
+/// Interim immutable structural identity for a test case or source fixture.
+class TestId {
+  _lane: TestLane
+  _namespace: String
+  _path: List<String>
 
-impl TestId {
+  init Self(lane: TestLane, namespace: String, path: List<String>) {
+    _lane = lane
+    _namespace = namespace
+    _path = List<String>()
+    let mut index = 0
+    while index < path.size {
+      _path.append(path[index])
+      index += 1
+    }
+  }
+
+  lane -> TestLane = _lane
+  namespace -> String = _namespace
+
+  /// Returns a copy so callers cannot change the identity's components.
+  path -> List<String> {
+    let copy = List<String>()
+    let mut index = 0
+    while index < _path.size {
+      copy.append(_path[index])
+      index += 1
+    }
+    copy
+  }
+
   sameId(_ other: TestId) -> Bool {
-    if not lane.sameLane(other.lane) { return false }
-    if namespace != other.namespace { return false }
-    if path.size != other.path.size { return false }
+    if not _lane.sameLane(other.lane) { return false }
+    if _namespace != other.namespace { return false }
+    let otherPath = other.path
+    if _path.size != otherPath.size { return false }
     let mut i = 0
-    while i < path.size {
-      if path[i] != other.path[i] { return false }
+    while i < _path.size {
+      if _path[i] != otherPath[i] { return false }
       i = i + 1
     }
     true
+  }
+}
+
+/// Opaque identity supplied by the owner of one test-run invocation.
+data TestRunIdentity(key: String)
+
+impl TestRunIdentity {
+  sameIdentity(_ other: TestRunIdentity) -> Bool {
+    not (key != other.key)
+  }
+}
+
+/// One execution of a test within a run. The ordinal distinguishes repeats.
+data TestInstanceIdentity(
+  run: TestRunIdentity,
+  test: TestId,
+  ordinal: Int,
+)
+
+impl TestInstanceIdentity {
+  sameIdentity(_ other: TestInstanceIdentity) -> Bool {
+    run.sameIdentity(other.run) and test.sameId(other.test) and ordinal == other.ordinal
   }
 }
 
@@ -53,4 +99,4 @@ impl SourceIdentity {
   }
 }
 
-export TestLane, TestId, SourceIdentity
+export TestLane, TestId, TestRunIdentity, TestInstanceIdentity, SourceIdentity

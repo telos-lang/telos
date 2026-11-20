@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run Hypothesis .telos runtime tests in isolated Telos processes."""
+"""Inspect blocked compiler/runtime probes. Run the active suite with archon test."""
 from __future__ import annotations
 
 import argparse
@@ -12,7 +12,7 @@ from pathlib import Path
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_ROOT = PACKAGE_ROOT / "tests" / "runtime"
-SOURCE_ROOT = RUNTIME_ROOT / "src"
+PROBE_ROOT = RUNTIME_ROOT / "src" / "blocked"
 DEFAULT_TIMEOUT_SECONDS = 60
 
 
@@ -66,10 +66,7 @@ def find_executable(requested: str | None) -> Path:
 
 
 def test_name(path: Path) -> str:
-    relative = path.relative_to(SOURCE_ROOT).with_suffix("")
-    parts = list(relative.parts)
-    if parts[0] == "blocked":
-        parts = parts[1:]
+    parts = list(path.relative_to(PROBE_ROOT).with_suffix("").parts)
     filename = parts[-1]
     if not filename.endswith("-test"):
         raise ValueError(f"runtime test filename must end in -test.telos: {path}")
@@ -100,7 +97,7 @@ def blocked_probe_tokens(path: Path) -> list[str]:
 
 def collect_tests(inputs: list[Path]) -> list[Path]:
     if not inputs:
-        return sorted(SOURCE_ROOT.rglob("*-test.telos"))
+        return sorted(PROBE_ROOT.rglob("*-test.telos"))
 
     collected: set[Path] = set()
     for item in inputs:
@@ -108,8 +105,8 @@ def collect_tests(inputs: list[Path]) -> list[Path]:
         path = next((candidate.resolve() for candidate in candidates if candidate.exists()), None)
         if path is None:
             raise ValueError(f"test path does not exist: {item}")
-        if not path.is_relative_to(SOURCE_ROOT.resolve()):
-            raise ValueError(f"test path must be inside {SOURCE_ROOT}: {item}")
+        if not path.is_relative_to(PROBE_ROOT.resolve()):
+            raise ValueError(f"probe path must be inside {PROBE_ROOT}: {item}")
         if path.is_dir():
             collected.update(path.rglob("*-test.telos"))
         elif path.is_file() and path.name.endswith("-test.telos"):
@@ -133,40 +130,6 @@ def report_output(label: str, output: str) -> None:
         print(f"  {label}:", flush=True)
         for line in output.rstrip().splitlines():
             print(f"    {line}", flush=True)
-
-
-def run_one(executable: Path, fixture: Path, timeout: int) -> bool:
-    name = test_name(fixture)
-    marker = f"PASS {name}"
-    try:
-        completed = subprocess.run(
-            [str(executable), "dev", "run", str(fixture)],
-            cwd=RUNTIME_ROOT,
-            check=False,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-        )
-    except subprocess.TimeoutExpired as error:
-        print(f"FAIL {name}: timed out after {timeout}s", flush=True)
-        report_output("stdout", captured_text(error.stdout))
-        report_output("stderr", captured_text(error.stderr))
-        return False
-    except OSError as error:
-        print(f"FAIL {name}: could not start Telos: {error}", flush=True)
-        return False
-
-    if completed.returncode == 0 and marker in completed.stdout.splitlines():
-        print(f"PASS {name}", flush=True)
-        return True
-
-    reason = f"exit code {completed.returncode}"
-    if marker not in completed.stdout.splitlines():
-        reason += f", missing marker {marker!r}"
-    print(f"FAIL {name}: {reason}", flush=True)
-    report_output("stdout", completed.stdout)
-    report_output("stderr", completed.stderr)
-    return False
 
 
 def probe_blocked(executable: Path, fixture: Path, timeout: int) -> str:
@@ -242,7 +205,7 @@ def main() -> int:
         "tests",
         nargs="*",
         type=Path,
-        help="optional runtime test files or directories; defaults to the full runtime corpus",
+        help="optional probe paths; defaults to tests/runtime/src/blocked",
     )
     args = parser.parse_args()
 
@@ -255,54 +218,38 @@ def main() -> int:
         parser.error(str(error))
 
     if not fixtures:
-        print(f"No runtime tests found under {SOURCE_ROOT}", file=sys.stderr)
+        print(f"No blocked probes found under {PROBE_ROOT}", file=sys.stderr)
         return 2
 
-    needs_executable = args.probe_blocked or any(
-        fixture.relative_to(SOURCE_ROOT).parts[0] != "blocked"
-        for fixture in fixtures
-    )
     try:
-        executable = find_executable(args.telos) if needs_executable else None
+        executable = find_executable(args.telos) if args.probe_blocked else None
     except ValueError as error:
         parser.error(str(error))
 
-    passed = 0
     failed = 0
     blocked = 0
     still_blocked = 0
     unexpectedly_unblocked = 0
     changed_blockers = 0
     for fixture in fixtures:
-        if fixture.relative_to(SOURCE_ROOT).parts[0] == "blocked":
-            if args.probe_blocked:
-                assert executable is not None
-                probe = probe_blocked(executable, fixture, args.timeout)
-                if probe == "still_blocked":
-                    still_blocked += 1
-                elif probe == "unblocked":
-                    unexpectedly_unblocked += 1
-                else:
-                    changed_blockers += 1
-            else:
-                reason = blocked_reason(fixture)
-                if reason:
-                    print(f"BLOCKED {test_name(fixture)}: {reason}", flush=True)
-                    blocked += 1
-                else:
-                    print(
-                        f"FAIL {test_name(fixture)}: blocked fixture is missing its // BLOCKED: reason",
-                        flush=True,
-                    )
-                    failed += 1
+        name = test_name(fixture)
+        reason = blocked_reason(fixture)
+        if reason is None:
+            print(f"FAIL {name}: probe is missing its // BLOCKED: reason", flush=True)
+            failed += 1
+        elif executable is None:
+            print(f"BLOCKED {name}: {reason}", flush=True)
+            blocked += 1
         else:
-            assert executable is not None
-            if run_one(executable, fixture, args.timeout):
-                passed += 1
+            probe = probe_blocked(executable, fixture, args.timeout)
+            if probe == "still_blocked":
+                still_blocked += 1
+            elif probe == "unblocked":
+                unexpectedly_unblocked += 1
             else:
-                failed += 1
+                changed_blockers += 1
 
-    summary = f"\n{passed} passed, {failed} failed, {blocked} blocked"
+    summary = f"\n{failed} failed, {blocked} blocked"
     if args.probe_blocked:
         summary += (
             f", {still_blocked} still blocked, "

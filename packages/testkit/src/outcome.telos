@@ -28,4 +28,28 @@ data TestOutcome {
   Cancelled(_ cancelled: CancelledTest),
 }
 
+impl TestOutcome {
+  /// The test that owns this terminal result.
+  test -> TestId {
+    match self {
+      TestOutcome::Passed(passed) => passed.test
+      TestOutcome::Failed(failure) => failure.origin.test
+      TestOutcome::Skipped(skipped) => skipped.test
+      TestOutcome::TimedOut(timedOut) => {
+        if not timedOut.test.sameId(timedOut.origin.test) {
+          throw Error("timeout origin belongs to a different test")
+        }
+        timedOut.test
+      }
+      TestOutcome::Crashed(crashed) => {
+        if not crashed.test.sameId(crashed.origin.test) {
+          throw Error("crash origin belongs to a different test")
+        }
+        crashed.test
+      }
+      TestOutcome::Cancelled(cancelled) => cancelled.test
+    }
+  }
+}
+
 export PassedTest, SkippedTest, TimedOutTest, CrashedTest, CancelledTest, TestOutcome

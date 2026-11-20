@@ -1,5 +1,6 @@
 import .choice as Choices
 import .example as Examples
+from .region import Region
 
 /// Mutable choice storage owned by one generation or replay attempt.
 class ChoiceBuffer {
@@ -16,6 +17,10 @@ class ChoiceBuffer {
   /// Freezes the current choices into an independent example snapshot.
   snapshot -> Examples.Example {
     Examples.Example(choices: _choices)
+  }
+
+  internal snapshotWithRegions(_ regions: List<Region>) -> Examples.Example {
+    Examples.Example.recorded(choices: _choices, regions: regions)
   }
 }
 

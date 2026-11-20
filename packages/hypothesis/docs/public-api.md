@@ -1,76 +1,41 @@
 # Current API
 
-This inventory describes the active source under `src/`. The package currently
-exports modules from `src/.telos`; it does not provide the historical
-monolithic `hypothesis` root facade.
+## Choices and strategies
 
-## Choices
+`choices.choice` and `choices.request` define the primitive choice and request
+sums. `ChoiceProviderFactory<P>` produces a concrete `P` for each fresh
+example. The package provides scripted, replay, and seeded random providers.
+The random provider uses Universe's xoshiro256++ generator and bounded integer
+sampler. This changes streams from the earlier 31-bit generator. Replay still
+consumes recorded decisions.
 
-`choices.choice` exports `Choice`. `choices.request` exports `ChoiceRequest`.
-`choices.example` exports `Example`, and `choices.buffer` exports
-`ChoiceBuffer`. `choices.provider` exports:
+`DrawData<P>` records choices and structural regions. The strategy uses
+`enterRegion` for an ordinary region and `enterControlledRegion` when the next
+choice controls its shape. Close regions in reverse opening order. A draw with
+unclosed or invalid regions fails when frozen.
 
-- `ChoiceProvider`, the generic `ChoiceProviderFactory<P>` class, and
-  provider-specific factory builders;
-- `ScriptedChoiceProvider` and `ScriptedChoiceProviderFactory`;
-- `ReplayChoiceProvider`;
-- `SystemRandomChoiceProvider` and `SystemRandomChoiceProviderFactory`.
+`Example(choices:)` constructs a tape from supplied choices. `DrawData.example`
+freezes choices and topology. Both `choices` and `regions` accessors return
+copies. See [Strategies](strategies.md) for the typed strategy interface.
 
-`ChoiceProviderFactory<P>` carries the concrete provider type through the
-pipeline and stores a typed creator function. `ScriptedChoiceProviderFactory`
-and `SystemRandomChoiceProviderFactory` expose a `providerFactory` property
-that creates independent providers for each example. The system-random factory
-derives a repeatable per-example seed from its configured seed.
+## Property execution
 
-`choices.data` exports `DrawData<P>`, constrained by `P |= ChoiceProvider`.
-Strategies consume this typed context through a generic method and do not store
-an existential provider value.
+`PropertySpec<T, S>` pairs a concrete strategy, a typed predicate, and a
+property identity symbol. `Property.check` uses standard edge generation
+before starting the caller's fresh provider factory. Each edge attempt counts
+against the same search budgets as a fresh attempt.
 
-`choices.span` exports `Span` as scaffolding. The active strategy, example, and
-shrinking paths do not create or consume spans.
+`SearchEngine.run` runs fresh examples only. `SearchEngine.runPhases` accepts
+explicit and edge `Example` tapes independently of the fresh provider type.
+Explicit examples preserve their original tape and ordinal and do not consume
+the generation or shrink budgets.
 
-## Strategies and property execution
+`Settings` controls valid examples, discards, attempts, shrink evaluations,
+and accepted shrinks. `Statistics` records those counts separately from
+verification replays.
 
-`strategies.strategy` exports `Strategy<T>`. Its `draw<P>` method accepts
-`DrawData<P>` for any `P` conforming to `ChoiceProvider`.
-`strategies.primitives` exports `IntStrategy` and `BoolStrategy`.
-
-`property.specification` exports `PropertySpec<T, S>`, which stores the
-concrete strategy `S`, a `(T) -> Bool` predicate, and an identity `Symbol`.
-`property.property` exports `Property`; `Property.check` accepts a
-`PropertySpec<T, S>`, `Settings`, and a `ChoiceProviderFactory<P>` whose
-concrete provider `P` conforms to `ChoiceProvider`.
-
-`core.settings` exports `Settings(maxExamples, maxShrinkSteps)`. The shrink
-limit counts accepted improvements. Seed selection belongs to the injected
-provider factory. `core.result` exports `PropertyResult<T>` with `Passed`,
-`Falsified`, `Flaky`, `GaveUp`, and `Errored` outcomes.
-
-## Outcomes and counters
-
-`Falsified` carries the minimized value, failure identity, and replay tape.
-`Passed` carries only statistics. `Errored` represents provider or strategy
-execution failures; a property predicate that throws is recorded as a
-property failure with a distinct origin kind.
-
-`core.statistics` exports `Statistics` with stable, separate counters:
-
-- `generatedExamples` — examples evaluated during the search;
-- `shrinkEvaluations` — candidate replay attempts;
-- `acceptedShrinks` — improvements accepted by the shrinker;
-- `discards` — evaluations classified as discarded;
-- `verificationReplays` — final replay checks.
-
-The current evaluator does not yet create `Discarded` outcomes, so that status
-and counter are reserved for a later assumption/rejection API.
-
-## Other active modules
-
-`core.phase` and `core.failure` expose phase and failure identity data.
-`core.status` exposes `ExampleStatus<T>`. `engine.complexity`,
-`engine.shrink_pass`, and `engine.shrinker` expose the current primitive
-complexity and shrinking machinery.
-
-Historical 0.1.0 exports and release aliases are recorded in
-[`../archive/legacy-0.1.0/docs/public-api.md`](../archive/legacy-0.1.0/docs/public-api.md)
-when available; they are not part of this API.
+`PropertyResult<T>` has `Passed`, `Falsified`, `Flaky`, `GaveUp`, and
+`Errored` cases. A provider or strategy error surfaces as `Errored`. A raised
+predicate error is a falsification with a typed failure origin. A rejected
+assumption or filter counts as a discard. `OutcomeAdapter` maps property
+results to `testkit.TestOutcome`.

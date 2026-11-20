@@ -9,6 +9,17 @@ data Statistics(
 )
 
 impl Statistics {
+  Self.empty -> Statistics {
+    Statistics(
+      attemptedExamples: 0,
+      validExamples: 0,
+      discardedExamples: 0,
+      shrinkEvaluations: 0,
+      acceptedShrinks: 0,
+      verificationReplays: 0,
+    )
+  }
+
   /// Compatibility accessor for pre-P0 callers.
   generatedExamples -> Int = attemptedExamples
 

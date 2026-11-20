@@ -3,8 +3,10 @@ import .buffer as Buffers
 import .request as Requests
 import .choice as Choices
 import .example as Examples
+import .region as Regions
 from .region import Region, RegionKind, RegionToken
 from .request import ChoiceRequest
+from .span import Span
 from .choice import Choice
 
 /// Strategy-facing choice access and the mutable buffer for one example.
@@ -13,8 +15,12 @@ class DrawData<P>
 {
   mut _provider: P
   mut _buffer: Buffers.ChoiceBuffer
-  mut _regions: List<Region> = List<Region>()
+  _regions: List<Region> = List<Region>()
+  _openRegions: List<RegionToken> = List<RegionToken>()
+  mut _invalidRegions: Bool = false
+  mut _drawStarted: Bool = false
   mut _sizeBudget: Int = 64
+  mut _recursionLimit: Option<Int> = Option<Int>::None
 
   init Self(provider: P, buffer: Buffers.ChoiceBuffer) {
     _provider = provider
@@ -23,38 +29,81 @@ class DrawData<P>
 
   /// Opens a structural region starting at the current choice index.
   enterRegion(_ kind: RegionKind) -> RegionToken {
-    let index = _regions.size
-    _regions.append(Region(
-      kind: kind,
-      startChoice: _buffer.size,
-      endChoice: _buffer.size,
-    ))
-    RegionToken(index: index)
+    self.openRegion(kind: kind, controlChoice: Option::None)
   }
 
-  /// Closes the region identified by `token` at the current choice index.
+  /// Opens a region whose next choice controls its structural shape.
+  enterControlledRegion(_ kind: RegionKind) -> RegionToken {
+    self.openRegion(kind: kind, controlChoice: Option::Some(_buffer.size))
+  }
+
+  private openRegion(kind: RegionKind, controlChoice: Option<Int>) -> RegionToken {
+    let start = _buffer.size
+    if _openRegions.size > 0 {
+      let parent = _regions[_openRegions[_openRegions.size - 1].index]
+      match parent.controlChoice {
+        Option::Some(control) => {
+          if start <= control {
+            _invalidRegions = true
+            throw Error("a controlled region must draw its control choice before opening a child")
+          }
+        }
+        Option::None => ()
+      }
+    }
+    let token = Regions.RegionToken(index: _regions.size)
+    _regions.append(Region(
+      kind: kind,
+      span: Span(start: start, end: start, depth: _openRegions.size),
+      controlChoice: controlChoice,
+    ))
+    _openRegions.append(token)
+    token
+  }
+
+  /// Closes the most recent opening at the current choice index.
   exitRegion(_ token: RegionToken) -> Unit {
+    if _openRegions.size == 0 or not (_openRegions[_openRegions.size - 1] === token) {
+      _invalidRegions = true
+      throw Error("structural regions must close in reverse opening order in the same draw")
+    }
+
     let existing = _regions[token.index]
+    let end = _buffer.size
+    match existing.controlChoice {
+      Option::Some(control) => {
+        if control >= end {
+          _invalidRegions = true
+          throw Error("controlled region did not draw its control choice")
+        }
+      }
+      Option::None => ()
+    }
+    let _ = _openRegions.popLast
     _regions[token.index] = Region(
       kind: existing.kind,
-      startChoice: existing.startChoice,
-      endChoice: _buffer.size,
+      span: Span(start: existing.span.start, end: end, depth: existing.span.depth),
+      controlChoice: existing.controlChoice,
     )
   }
 
-  /// Recorded structural regions for this draw.
-  regions -> List<Region> = _regions
+  /// Returns the closed structural topology as an isolated snapshot.
+  regions -> List<Region> = self.example.regions
 
   /// Remaining shared recursion budget for this draw.
   remainingSizeBudget -> Int = _sizeBudget
 
-  /// Configures the initial shared recursion budget (only when not yet consumed).
+  /// Configures the shared size budget before the first choice or budget use.
   setSizeBudget(_ budget: Int) -> Unit {
+    if _drawStarted {
+      throw Error("size budget must be configured before drawing")
+    }
     _sizeBudget = budget
   }
 
   /// Attempts to consume one unit of the shared recursion budget.
   tryConsumeSizeBudget() -> Bool {
+    _drawStarted = true
     if _sizeBudget <= 0 {
       return false
     }
@@ -62,8 +111,30 @@ class DrawData<P>
     true
   }
 
+  internal recursionDepth(maxDepth: Int) -> Int {
+    match _recursionLimit {
+      Option::Some(limit) => if limit < maxDepth { limit } else { maxDepth }
+      Option::None => maxDepth
+    }
+  }
+
+  /// Scope the local depth bound to one branch. The size budget is still shared.
+  internal withRecursionDepth<T>(depth: Int, draw: () -> T) -> T {
+    let previous = _recursionLimit
+    _recursionLimit = Option::Some(depth)
+    try {
+      let value = draw.call()
+      _recursionLimit = previous
+      return value
+    } catch error {
+      _recursionLimit = previous
+      throw error
+    }
+  }
+
   /// Requests and records one normalized primitive choice.
   draw(request: Requests.ChoiceRequest) -> Choices.Choice {
+    _drawStarted = true
     let choice = _provider.choose(request: request)
     _buffer.append(choice)
     choice
@@ -122,8 +193,17 @@ class DrawData<P>
     }
   }
 
-  /// Returns an immutable snapshot of the choices consumed so far.
-  example -> Examples.Example = _buffer.snapshot
+  /// Freezes the draw and validates any topology carried by its replay tape.
+  example -> Examples.Example {
+    if _invalidRegions or _openRegions.size != 0 {
+      throw Error("draw did not complete its structural regions")
+    }
+    let snapshot = _buffer.snapshotWithRegions(_regions)
+    if not _provider.matchesTopology(example: snapshot) {
+      throw Error("replay produced a different structural topology")
+    }
+    snapshot
+  }
 }
 
 export DrawData

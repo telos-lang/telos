@@ -1,14 +1,40 @@
 from testkit import Harness
+import hypothesis_tests.choices.buffer_snapshot_test as BufferSnapshotTest
+import hypothesis_tests.choices.choice_copy_test as ChoiceCopyTest
+import hypothesis_tests.choices.choice_variants_test as ChoiceVariantsTest
+import hypothesis_tests.choices.example_snapshot_test as ExampleSnapshotTest
+import hypothesis_tests.core.failure_origin_test as FailureOriginTest
+import hypothesis_tests.core.settings_defaults_test as SettingsDefaultsTest
+import hypothesis_tests.core.status_match_test as StatusMatchTest
+import hypothesis_tests.engine.complexity_ordering_test as ComplexityOrderingTest
+import hypothesis_tests.engine.deterministic_property_search_test as DeterministicPropertySearchTest
+import hypothesis_tests.engine.integer_shrink_pass_test as IntegerShrinkPassTest
+import hypothesis_tests.engine.keyed_stream_test as KeyedStreamTest
+import hypothesis_tests.engine.structural_shrinking_test as StructuralShrinkingTest
 import hypothesis_tests.integration.outcome_mapping_test as OutcomeMappingTest
 import hypothesis_tests.integration.certification_test as CertificationTest
 import hypothesis_tests.property.accounting_test as AccountingTest
 import hypothesis_tests.strategies.combinators_test as CombinatorsTest
 import hypothesis_tests.strategies.integer_replay_test as IntegerReplayTest
+import hypothesis_tests.strategies.nested_strategy_test as NestedStrategyTest
 
 let harness = Harness()
+harness.register(BufferSnapshotTest.suite)
+harness.register(ChoiceCopyTest.suite)
+harness.register(ChoiceVariantsTest.suite)
+harness.register(ExampleSnapshotTest.suite)
+harness.register(FailureOriginTest.suite)
+harness.register(SettingsDefaultsTest.suite)
+harness.register(StatusMatchTest.suite)
+harness.register(ComplexityOrderingTest.suite)
+harness.register(DeterministicPropertySearchTest.suite)
+harness.register(IntegerShrinkPassTest.suite)
+harness.register(KeyedStreamTest.suite)
 harness.register(OutcomeMappingTest.suite)
 harness.register(CertificationTest.suite)
 harness.register(AccountingTest.suite)
 harness.register(CombinatorsTest.suite)
 harness.register(IntegerReplayTest.suite)
+harness.register(NestedStrategyTest.suite)
+harness.register(StructuralShrinkingTest.suite)
 harness.run

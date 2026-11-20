@@ -1,5 +1,7 @@
+from universe.behavior import Behavior
 import .specification as Specifications
 import ..choices.data as ChoiceData
+from ..choices.example import Example
 from ..core.assume import Discard
 from ..core.failure import Failure, PropertyFailureOrigin
 from ..core.phase import Phase
@@ -9,7 +11,7 @@ from ..strategies.strategy import Strategy
 from testkit import AssertionRaised, SourceIdentity
 
 data DrawOutcome<T> {
-  Value(_ value: T)
+  Value(_ value: T, _ example: Example)
   Discarded(_ reason: String)
   Errored(_ reason: String)
 }
@@ -17,7 +19,7 @@ data DrawOutcome<T> {
 data PredicateOutcome {
   Returned(_ passed: Bool)
   Discarded(_ reason: String)
-  Raised(_ errorType: String, _ reason: String)
+  Raised(_ errorClass: Behavior, _ reason: String)
   AssertionRaised(_ site: SourceIdentity, _ reason: String)
 }
 
@@ -36,7 +38,7 @@ class Evaluator<T, S> {
     if error is AssertionRaised {
       return PredicateOutcome::AssertionRaised(error.site, error.message)
     }
-    PredicateOutcome::Raised(error.class.name, error.message)
+    PredicateOutcome::Raised(error.class, error.message)
   }
 
   /// Evaluates a single generated value and records the consumed example.
@@ -51,41 +53,39 @@ class Evaluator<T, S> {
     let mut drawOutcome: DrawOutcome<T> =
       DrawOutcome<T>::Errored("strategy evaluation did not complete")
     try {
-      drawOutcome = DrawOutcome<T>::Value(
-        specification.strategy.draw(drawData: drawData)
-      )
+      let value = specification.strategy.draw(drawData: drawData)
+      let example = drawData.example
+
+      if drawData.consumedChoices != example.size {
+        return ExampleStatus<T>::Errored("provider consumption does not match the captured example")
+      }
+      if not drawData.fullyConsumed {
+        return ExampleStatus<T>::Errored("provider tape contains unconsumed choices")
+      }
+      drawOutcome = DrawOutcome<T>::Value(value, example)
     } catch error {
       drawOutcome = self.classifyDrawError(error)
     }
 
-    let value = match drawOutcome {
-      DrawOutcome::Value(value) => value
-      DrawOutcome::Discarded(reason) => {
-        return ExampleStatus::Discarded(reason)
-      }
-      DrawOutcome::Errored(reason) => {
-        return ExampleStatus::Errored(reason)
-      }
+    match drawOutcome {
+      DrawOutcome::Value(value, example) =>
+        self.evaluatePredicate(specification: specification, value: value, example: example, exampleIndex: exampleIndex, phase: phase)
+      DrawOutcome::Discarded(reason) => ExampleStatus::Discarded(reason)
+      DrawOutcome::Errored(reason) => ExampleStatus::Errored(reason)
     }
-    let example = drawData.example
+  }
 
-    // Generation and replay must agree on the number of consumed choices.
-    if drawData.consumedChoices != example.size {
-      return ExampleStatus::Errored(
-        "provider consumption does not match the captured example"
-      )
-    }
-    if not drawData.fullyConsumed {
-      return ExampleStatus::Errored(
-        "provider tape contains unconsumed choices"
-      )
-    }
-
-    let mut predicateOutcome: PredicateOutcome =
-      PredicateOutcome::Raised("Error", "property evaluation did not complete")
+  private evaluatePredicate(
+    specification: Specifications.PropertySpec<T, S>,
+    value: T,
+    example: Example,
+    exampleIndex: Int,
+    phase: Phase,
+  ) -> ExampleStatus<T> {
+    let mut predicateOutcome: PredicateOutcome = PredicateOutcome::Returned(false)
     try {
       predicateOutcome = PredicateOutcome::Returned(
-        specification.property(value)
+        specification.property.call(value)
       )
     } catch error {
       predicateOutcome = self.classifyPredicateError(error)
@@ -99,10 +99,7 @@ class Evaluator<T, S> {
           let failure = Failure(
             exampleIndex: exampleIndex,
             phase: phase,
-            origin: PropertyFailureOrigin.of(
-              kind: #propertyReturnedFalse,
-              property: specification.identity
-            ),
+            origin: PropertyFailureOrigin::ReturnedFalse(specification.identity),
             message: "property returned false"
           )
 
@@ -118,26 +115,19 @@ class Evaluator<T, S> {
         let failure = Failure(
           exampleIndex: exampleIndex,
           phase: phase,
-          origin: PropertyFailureOrigin(
-            kind: #assertionFailed,
-            property: specification.identity,
-            site: Option::Some(site)
-          ),
+          origin: PropertyFailureOrigin::Assertion(specification.identity, site),
           message: reason
         )
 
         ExampleStatus::Falsified(value, failure, example)
       }
 
-      PredicateOutcome::Raised(errorType, reason) => {
+      PredicateOutcome::Raised(errorClass, reason) => {
         let failure = Failure(
           exampleIndex: exampleIndex,
           phase: phase,
-          origin: PropertyFailureOrigin.of(
-            kind: #propertyRaised,
-            property: specification.identity
-          ),
-          message: "property raised (" + errorType + "): " + reason
+          origin: PropertyFailureOrigin::Raised(specification.identity, errorClass, Option::None),
+          message: "property raised (" + errorClass.name + "): " + reason
         )
 
         ExampleStatus::Falsified(value, failure, example)

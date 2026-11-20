@@ -1,13 +1,44 @@
 import .choice as Choices
+from .region import Region
+from .span import Span
 
 /// A replayable, immutable snapshot of the choices consumed by one example.
 class Example {
   _choices: List<Choices.Choice>
+  _regions: List<Region>
+  _hasStructure: Bool
 
   init Self(choices: List<Choices.Choice>) {
     // Keep a private deep copy so mutating the source list or byte values
     // cannot change a previously recorded example.
     _choices = ExampleCopies.choices(values: choices)
+    _regions = List<Region>()
+    _hasStructure = false
+  }
+
+  internal init Self.recorded(choices: List<Choices.Choice>, regions: List<Region>) {
+    _choices = ExampleCopies.choices(values: choices)
+    _regions = ExampleCopies.regions(regions)
+    _hasStructure = true
+  }
+
+  /// Number of structural nodes, including those with zero primitive choices.
+  regionCount -> Int = _regions.size
+
+  /// Returns a copy of the topology recorded during the draw, in preorder.
+  regions -> List<Region> = ExampleCopies.regions(_regions)
+
+  internal regionAt(index: Int) -> Region = _regions[index]
+
+  internal matchesTopology(example: Example) -> Bool {
+    if not _hasStructure { return true }
+    if _regions.size != example.regionCount { return false }
+    let mut index = 0
+    while index < _regions.size {
+      if not (_regions[index] === example.regionAt(index: index)) { return false }
+      index += 1
+    }
+    true
   }
 
   /// Number of primitive choices in this example.
@@ -26,11 +57,39 @@ class Example {
     let mut next = ExampleCopies.choices(values: _choices)
     next[index] = choice.copy
 
+    if _hasStructure {
+      return Example.recorded(choices: next, regions: _regions)
+    }
+    Example(choices: next)
+  }
+
+  internal replaceDeleting(index: Int, choice: Choices.Choice, span: Span) -> Example {
+    let next = List<Choices.Choice>()
+    let mut cursor = 0
+    while cursor < _choices.size {
+      if cursor == index {
+        next.append(choice)
+      } else if cursor < span.start or cursor >= span.end {
+        next.append(_choices[cursor])
+      }
+      cursor += 1
+    }
+    // A structural edit is a proposal. Replay records the new topology.
     Example(choices: next)
   }
 }
 
 class ExampleCopies {
+  Self.regions(_ values: List<Region>) -> List<Region> {
+    let copy = List<Region>()
+    let mut index = 0
+    while index < values.size {
+      copy.append(values[index])
+      index += 1
+    }
+    copy
+  }
+
   Self.choices(values: List<Choices.Choice>) -> List<Choices.Choice> {
     let mut copied = List<Choices.Choice>()
     let mut index = 0

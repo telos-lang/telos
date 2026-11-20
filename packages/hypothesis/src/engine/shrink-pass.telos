@@ -1,8 +1,117 @@
 import ..choices.choice as Choices
 from ..choices.choice import Choice
+from ..choices.example import Example
+from ..choices.region import Region, RegionKind
+from ..choices.span import Span
+
+/// A candidate tape edit, materialized only when the engine evaluates it.
+data ShrinkEdit(
+  index: Int,
+  choice: Choice,
+  removed: Option<Span>,
+)
+
+impl ShrinkEdit {
+  apply(example: Example) -> Example {
+    match removed {
+      Option::Some(span) => example.replaceDeleting(index: index, choice: choice, span: span)
+      Option::None => example.replace(index: index, choice: choice)
+    }
+  }
+}
+
+/// Removes one optional payload or one collection element at a time.
+class StructuralShrinkPass {
+  edits(example: Example, limit: Int) -> List<ShrinkEdit> {
+    let output = List<ShrinkEdit>()
+    let parents = List<Region>()
+    let mut index = 0
+    while index < example.regionCount and output.size < limit {
+      let region = example.regionAt(index: index)
+      while parents.size > region.span.depth {
+        let _ = parents.popLast
+      }
+      if parents.size > 0 {
+        match self.deletion(example: example, parent: parents[parents.size - 1], child: region) {
+          Option::Some(edit) => output.append(edit)
+          Option::None => ()
+        }
+      }
+      parents.append(region)
+      index += 1
+    }
+    output
+  }
+
+  private deletion(example: Example, parent: Region, child: Region) -> Option<ShrinkEdit> {
+    match parent.controlChoice {
+      Option::None => Option::None
+      Option::Some(index) => {
+        let before = example.at(index: index)
+        let removed = Option::Some(child.span)
+        match child.kind {
+          RegionKind::Payload => {
+            match before {
+              Choice::Index(value, size, target) => {
+                if parent.kind === RegionKind::Optional and value == 1 and size == 2 {
+                  return Option::Some(ShrinkEdit(index: index, choice: Choice::Index(0, 2, target), removed: removed))
+                }
+              }
+              _ => ()
+            }
+          }
+          RegionKind::Element(_) => {
+            match before {
+              Choice::Integer(size, min, max, target) => {
+                if parent.kind === RegionKind::Collection and size > min {
+                  return Option::Some(ShrinkEdit(index: index, choice: Choice::Integer(size - 1, min, max, target), removed: removed))
+                }
+              }
+              _ => ()
+            }
+          }
+          _ => ()
+        }
+        Option::None
+      }
+    }
+  }
+}
 
 /// Simplifies integer-like choices toward their targets in deterministic order.
 class IntegerShrinkPass {
+  edits(example: Example, limit: Int) -> List<ShrinkEdit> {
+    let controls = List<Int>()
+    let mut regionIndex = 0
+    while regionIndex < example.regionCount {
+      match example.regionAt(index: regionIndex).controlChoice {
+        Option::Some(control) => controls.append(control)
+        Option::None => ()
+      }
+      regionIndex += 1
+    }
+
+    let output = List<ShrinkEdit>()
+    let mut index = 0
+    let mut controlIndex = 0
+    while index < example.size and output.size < limit {
+      if controlIndex < controls.size and controls[controlIndex] == index {
+        // A control change can shift payload choices. Only the structural
+        // pass may rewrite it together with the affected region.
+        controlIndex += 1
+      } else {
+        let choices = self.candidates(choice: example.at(index: index))
+        let mut candidateIndex = 0
+        while candidateIndex < choices.size and output.size < limit {
+          output.append(ShrinkEdit(index: index, choice: choices[candidateIndex], removed: Option::None))
+          candidateIndex += 1
+        }
+      }
+      index += 1
+    }
+    output
+  }
+
   integerCandidates(value: Int, min: Int, max: Int, target: Int) -> List<Int> {
     let mut result = List<Int>()
     self.appendCandidate(
@@ -126,4 +235,4 @@ class IntegerShrinkPass {
   }
 }
 
-export IntegerShrinkPass
+export (IntegerShrinkPass, StructuralShrinkPass, ShrinkEdit)

@@ -1,1 +1,5 @@
 expose .complexity_ordering_test
+expose .deterministic_property_search_test
+expose .integer_shrink_pass_test
+expose .keyed_stream_test
+expose .structural_shrinking_test

@@ -1,0 +1,105 @@
+from .failure import TestFailure
+from .identity import TestInstanceIdentity, TestRunIdentity
+from .outcome import PassedTest, SkippedTest, TimedOutTest, CrashedTest, CancelledTest, TestOutcome
+from .phase import TestPhase
+
+data RunStarted(run: TestRunIdentity)
+data RunFinished(run: TestRunIdentity)
+data TestStarted(instance: TestInstanceIdentity)
+data TestPassed(instance: TestInstanceIdentity, result: PassedTest)
+data TestFailed(instance: TestInstanceIdentity, result: TestFailure)
+data TestSkipped(instance: TestInstanceIdentity, result: SkippedTest)
+data TestTimedOut(instance: TestInstanceIdentity, result: TimedOutTest)
+data TestCrashed(instance: TestInstanceIdentity, result: CrashedTest)
+data TestCancelled(instance: TestInstanceIdentity, result: CancelledTest)
+
+data TestOutputChannel {
+  Stdout,
+  Stderr,
+}
+
+/// Output intentionally attributed to one executing test.
+data TestOutput(instance: TestInstanceIdentity, channel: TestOutputChannel, text: String)
+
+/// Descriptive metadata and a storage handle for one test attachment.
+data TestAttachment(instance: TestInstanceIdentity, name: String, mediaType: String, handle: String)
+
+/// Structured phase progress independent of the event transport.
+data TestProgress(instance: TestInstanceIdentity, phase: TestPhase, completed: Int, total: Option<Int>, message: String)
+
+/// Semantic test events, before rendering or serialization.
+data TestEvent {
+  RunStarted(_ event: RunStarted),
+  TestStarted(_ event: TestStarted),
+  TestPassed(_ event: TestPassed),
+  TestFailed(_ event: TestFailed),
+  TestSkipped(_ event: TestSkipped),
+  TestTimedOut(_ event: TestTimedOut),
+  TestCrashed(_ event: TestCrashed),
+  TestCancelled(_ event: TestCancelled),
+  TestOutput(_ event: TestOutput),
+  Attachment(_ event: TestAttachment),
+  Progress(_ event: TestProgress),
+  RunFinished(_ event: RunFinished),
+}
+
+impl TestEvent {
+  /// Builds the terminal event while preserving the complete common outcome.
+  Self.terminal(instance: TestInstanceIdentity, outcome: TestOutcome) -> TestEvent {
+    if not instance.test.sameId(outcome.test) {
+      throw Error("terminal outcome belongs to a different test")
+    }
+    match outcome {
+      TestOutcome::Passed(result) => TestEvent::TestPassed(TestPassed(instance: instance, result: result))
+      TestOutcome::Failed(result) => TestEvent::TestFailed(TestFailed(instance: instance, result: result))
+      TestOutcome::Skipped(result) => TestEvent::TestSkipped(TestSkipped(instance: instance, result: result))
+      TestOutcome::TimedOut(result) => TestEvent::TestTimedOut(TestTimedOut(instance: instance, result: result))
+      TestOutcome::Crashed(result) => TestEvent::TestCrashed(TestCrashed(instance: instance, result: result))
+      TestOutcome::Cancelled(result) => TestEvent::TestCancelled(TestCancelled(instance: instance, result: result))
+    }
+  }
+
+  /// Run-level events have no test instance.
+  instance -> Option<TestInstanceIdentity> {
+    match self {
+      TestEvent::RunStarted(_) => Option::None
+      TestEvent::RunFinished(_) => Option::None
+      TestEvent::TestStarted(event) => Option::Some(event.instance)
+      TestEvent::TestPassed(event) => Option::Some(event.instance)
+      TestEvent::TestFailed(event) => Option::Some(event.instance)
+      TestEvent::TestSkipped(event) => Option::Some(event.instance)
+      TestEvent::TestTimedOut(event) => Option::Some(event.instance)
+      TestEvent::TestCrashed(event) => Option::Some(event.instance)
+      TestEvent::TestCancelled(event) => Option::Some(event.instance)
+      TestEvent::TestOutput(event) => Option::Some(event.instance)
+      TestEvent::Attachment(event) => Option::Some(event.instance)
+      TestEvent::Progress(event) => Option::Some(event.instance)
+    }
+  }
+
+  run -> TestRunIdentity {
+    match self {
+      TestEvent::RunStarted(event) => event.run
+      TestEvent::RunFinished(event) => event.run
+      _ => match self.instance {
+        Option::Some(instance) => instance.run
+        Option::None => throw Error("test event has no run identity")
+      }
+    }
+  }
+
+  /// Only terminal events carry a common test outcome.
+  outcome -> Option<TestOutcome> {
+    match self {
+      TestEvent::TestPassed(event) => Option::Some(TestOutcome::Passed(event.result))
+      TestEvent::TestFailed(event) => Option::Some(TestOutcome::Failed(event.result))
+      TestEvent::TestSkipped(event) => Option::Some(TestOutcome::Skipped(event.result))
+      TestEvent::TestTimedOut(event) => Option::Some(TestOutcome::TimedOut(event.result))
+      TestEvent::TestCrashed(event) => Option::Some(TestOutcome::Crashed(event.result))
+      TestEvent::TestCancelled(event) => Option::Some(TestOutcome::Cancelled(event.result))
+      _ => Option::None
+    }
+  }
+}
+
+export RunStarted, RunFinished, TestStarted, TestPassed, TestFailed, TestSkipped, TestTimedOut, TestCrashed, TestCancelled, TestOutputChannel, TestOutput, TestAttachment, TestProgress, TestEvent

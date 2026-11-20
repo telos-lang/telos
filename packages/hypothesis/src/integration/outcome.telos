@@ -34,10 +34,7 @@ class OutcomeAdapter {
       PropertyResult::Passed(_) => TestOutcome::Passed(PassedTest(test: testId))
 
       PropertyResult::Falsified(_, failure, _, stats) => {
-        let origin = match failure.origin.site {
-          Option::Some(site) => FailureOrigin::Assertion(testId, site)
-          Option::None => FailureOrigin::Explicit(testId, failure.origin.kind)
-        }
+        let origin = failure.origin.testOrigin(test: testId)
         let detail = PropertyFailureDetail::PropertyFalsified(
           counterexample: counterexample,
           originKind: failure.origin.kind,

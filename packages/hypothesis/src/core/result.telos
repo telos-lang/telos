@@ -10,7 +10,7 @@ data PropertyResult<T> {
     _ statistics: StatisticsModule.Statistics
   )
 
-  /// A stable failure was reproduced and reduced to this example.
+  /// A failing explicit example or a verified failure from generated search.
   Falsified(
     _ value: T,
     _ failure: Failures.Failure,

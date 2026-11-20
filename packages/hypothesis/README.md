@@ -1,64 +1,38 @@
 # Hypothesis for Telos
 
-This package is being rebuilt around a small, statically typed property-testing
-kernel. The active implementation is under `src/`; executable consumer tests
-are under `tests/runtime/` and run through `scripts/run_runtime_tests.py`.
+Hypothesis checks typed properties through the Telos test infrastructure.
+Strategies draw values from concrete `ChoiceProvider` implementations.
+Failing generated examples retain an immutable record of their choices and
+structural regions for replay and shrinking.
 
-## Current kernel
+## Run the package tests
 
-The active source currently provides:
-
-- typed integer, Boolean, index, and byte choices;
-- copied choice tapes with scripted and replay providers;
-- a seeded provider factory;
-- integer and Boolean strategies;
-- bounded property search and deterministic tape replay;
-- integer and index shrinking, followed by two verification replays;
-- separate generated-example, shrink-evaluation, accepted-shrink, discard, and
-  verification counters.
-
-Provider, provider-factory, strategy, and property-specification types remain
-concrete through the generic pipeline. A property specification carries an
-identity symbol used to keep shrinking on the same property failure. The
-`Settings` value owns only search limits; seeded randomness is configured by
-`SystemRandomChoiceProviderFactory` and injected through its typed
-`providerFactory` into `Property.check`.
-
-The package does not yet produce discarded examples. `Discarded` is reserved
-for a future assumption/rejection API. `Span` is present as data scaffolding,
-but no strategy, example, or shrink pass currently uses it. Composite
-strategies, automatic derivation, reporting, persistence, and stateful testing
-are also future work.
-
-## Source layout
-
-- `src/` — active implementation and package exports.
-- `tests/runtime/` — current executable fixtures.
-- `scripts/run_runtime_tests.py` — current runtime test runner, with
-  `--probe-blocked` for fixtures awaiting a fresh compiler/runtime check.
-- `archive/legacy-0.1.0/` — prior monolithic implementation, docs, examples,
-  tests, release verifiers, and historical checksum data.
-
-The current API inventory and kernel behavior are documented in
-[`docs/public-api.md`](docs/public-api.md),
-[`docs/strategies.md`](docs/strategies.md), and
-[`docs/shrinking.md`](docs/shrinking.md). The archived 0.1.0 surface is not the
-active package API. Current verification status is in
-[`LANG007.C4.P4.R1-hypothesis-runtime-test-results.md`](../../docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/LANG007.C4.P4.R1/hypothesis/LANG007.C4.P4.R1-hypothesis-runtime-test-results.md);
-the generic-conformance blocker is documented in
-[`LANG007.C4.P4.R1-hypothesis-incident-report.md`](../../docs/implementation/LANG007/LANG007.C4/LANG007.C4.P4/LANG007.C4.P4.R1/hypothesis/LANG007.C4.P4.R1-hypothesis-incident-report.md).
-
-## Runtime fixtures
-
-Build Telos once, then run the active runtime fixtures from the repository
-root:
+From the repository root, using the repository toolchain:
 
 ```sh
-RUSTFLAGS='' RUSTC_WRAPPER='' cargo build -p telos-cli --bin telos
-python3 packages/hypothesis/scripts/run_runtime_tests.py \
-  --telos target/debug/telos
+ARCHON_TOOLCHAIN=. target/debug/archon test --manifest-path packages/hypothesis/Archon.toml
 ```
 
-Fixtures marked `BLOCKED` are reported without execution by default. Pass
-`--probe-blocked` to run them and compare current output with their recorded
-blocker signatures. `--strict` makes unresolved blocked fixtures fail the run.
+[The runtime entry](tests/runtime/src/main.telos) lists every active fixture
+suite. The probe script lists known compiler and runtime blockers under
+`tests/runtime/src/blocked/`. Use `--probe-blocked` to exercise those probes
+with the development runner.
+
+## Kernel
+
+`Property.check` tries deterministic edge examples before taking fresh
+examples from the supplied factory. The lower-level `SearchEngine` can run
+fresh-only searches or accept explicit and edge tapes. A failing explicit
+example retains its value, tape, ordinal, and failure origin.
+
+The shrinker first tries optional-payload and list-element deletion, then
+primitive simplification. It replays each edited tape through the strategy
+and accepts it when the failure origin matches and the resulting example has
+lower complexity. The final example undergoes two verification replays.
+
+- [Current API](docs/public-api.md)
+- [Strategies](docs/strategies.md)
+- [Shrinking](docs/shrinking.md)
+- [Testing verification record](../../docs/spec/next/testing/verification.md)
+
+Prior releases and their verifiers are kept in `archive/legacy-0.1.0/`.

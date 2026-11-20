@@ -1,37 +1,29 @@
 # Current shrinking
 
-Shrinking edits the immutable `Example` choice tape and replays the complete
-strategy and property. A candidate is considered only when its
-`ExampleComplexity` is strictly smaller than the current tape.
+A recorded `Example` holds the primitive choices and a preorder list of
+structural regions. Each region carries a half-open span, nesting depth,
+kind, and an optional controlling choice. Replaying an unedited recording
+requires the same topology and full choice consumption.
 
-## Primitive pass
+The passes run in this order:
 
-`IntegerShrinkPass` handles integer and index choices. It proposes, in stable
-order:
+1. Structural deletion rewrites the presence or size choice and removes one
+   complete optional payload or list element. Replay records the new spans.
+2. Primitive simplification proposes integer and index values toward their
+   target and flips Boolean choices toward their target. Structural control
+   choices belong to the first pass.
 
-1. the configured target;
-2. in-domain offsets from the target up to 16 in both directions;
-3. repeated halving probes from the current value toward the target.
+A successful shrink must reproduce the same failure and reduce the
+lexicographic key: region count, choice count, structural cost, then primitive
+distance from the shrink targets. Structural cost counts list elements and
+selected variant indices. After an accepted shrink, passes start again at
+structural deletion.
 
-Candidates that do not move closer, leave the requested domain, or duplicate
-an earlier candidate are omitted. Boolean choices move directly to their
-configured target. Byte choices are not shrunk yet.
+The engine separately limits candidate evaluations and accepted shrinks. It
+verifies the final tape twice and keeps the original generation phase and
+ordinal in the failure. Failing explicit examples bypass shrinking.
 
-After the first same-origin failure is accepted, the shrinker restarts the pass
-from the new tape. It stops when no candidate is accepted or when
-`Settings.maxShrinkSteps` accepted improvements have been made. Each candidate
-evaluation is counted separately from accepted improvements. The final tape is
-replayed twice in `Verify` phase before returning `Falsified`.
-
-## Failure identity and replay
-
-A failure origin contains both a category and the identity symbol from its
-`PropertySpec`. Predicate `false` and a predicate exception have distinct
-categories. Shrinking accepts only a falsification with the same category and
-property identity. Replay providers report unconsumed tape entries, so a
-candidate that leaves choices unused cannot silently pass verification.
-
-Structural spans, deletion of collection elements, byte simplification, and
-recursive-branch collapse are not implemented. Their former design is kept in
-the archived 0.1.0 material at
-`../archive/legacy-0.1.0/docs/shrinking.md`.
+The same-failure check compares property identity and failure category.
+Assertion failures also compare their source sites. Raised failures compare
+runtime error class identity and a source site when supplied. Ordinary
+catchable Telos errors currently expose class and message to this evaluator.

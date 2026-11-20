@@ -1,9 +1,8 @@
 from hypothesis.choices.buffer import ChoiceBuffer
 from hypothesis.choices.choice import Choice
 from hypothesis.choices.data import DrawData
-from hypothesis.choices.edge import EdgeChoiceProvider, EdgeProviderFactory
 from hypothesis.choices.example import Example
-from hypothesis.choices.provider import ReplayChoiceProvider
+from hypothesis.choices.provider import ChoiceProvider, ReplayChoiceProvider, SystemRandomChoiceProvider
 from hypothesis.choices.region import RegionKind
 from hypothesis.core.assume import FilterDiscard
 from hypothesis.strategies.collections import ListStrategy
@@ -18,6 +17,7 @@ from hypothesis.strategies.filter import FilterStrategy
 from hypothesis.strategies.flatmap import FlatMapStrategy
 from hypothesis.strategies.primitives import IndexStrategy, IntStrategy, TextStrategy
 from hypothesis.strategies.recursive import RecursiveStrategy
+from hypothesis.strategies.strategy import Strategy
 from testkit import Suite
 import hypothesis_tests.support.test as Testing
 
@@ -163,7 +163,7 @@ suite.case("C-G6..G11: Region hooks record structural boundaries") {
   ])
   let sumDd = DrawData<ReplayChoiceProvider>(
     provider: ReplayChoiceProvider(example: Example(choices: [
-      Choice::Index(1, 2, 0),
+      Choice::Integer(1, 0, 2, 0),
       Choice::Integer(15, 10, 20, 10),
     ])),
     buffer: ChoiceBuffer(),
@@ -171,28 +171,120 @@ suite.case("C-G6..G11: Region hooks record structural boundaries") {
   Testing.Test.expect(oneOf.draw(drawData: sumDd) == 15 and sumDd.regions.size == 2, "C-G6/G11: Sum + Variant region")
 }
 
-// C-G12/G13: RecursiveStrategy respects shared SizeBudget
-suite.case("C-G12/G13: RecursiveStrategy respects shared SizeBudget") {
-  let rec = RecursiveStrategy<Int, IntStrategy, IntStrategy>(
-    base: IntStrategy(min: 0, max: 5, shrinkTowards: 0),
-    step: |b: IntStrategy| { IntStrategy(min: 10, max: 20, shrinkTowards: 10) },
-    maxDepth: 2,
-  )
-  let dd = DrawData<EdgeChoiceProvider>(
-    provider: EdgeProviderFactory.standard()[0],
+data FixedInt(_ value: Int)
+
+impl Strategy<Int> for FixedInt {
+  draw<P>(drawData: DrawData<P>) -> Int where P |= ChoiceProvider { value }
+}
+
+fn replay(_ choices: List<Choice>) -> DrawData<ReplayChoiceProvider> {
+  DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: choices)),
     buffer: ChoiceBuffer(),
   )
-  dd.setSizeBudget(0)
-  // With budget 0, even if index == 1, falls back to base
-  let ddForceStep = DrawData<ReplayChoiceProvider>(
-    provider: ReplayChoiceProvider(example: Example(choices: [
-      Choice::Index(1, 2, 0),
-      Choice::Integer(3, 0, 5, 0),
-    ])),
+}
+
+suite.case("weighted branch maps the complete domain and records the variant") {
+  let oneOf = OneOfStrategy<Int, FixedInt>(branches: [
+    WeightedBranch<Int, FixedInt>(weight: 1, strategy: FixedInt(0)),
+    WeightedBranch<Int, FixedInt>(weight: 3, strategy: FixedInt(1)),
+    WeightedBranch<Int, FixedInt>(weight: 2, strategy: FixedInt(2)),
+  ])
+  let expected = [0, 1, 1, 1, 2, 2]
+  let mut choice = 0
+  while choice < expected.size {
+    let draws = replay([Choice::Integer(choice, 0, 5, 0)])
+    Testing.Test.expect(oneOf.draw(drawData: draws) == expected[choice], "weighted branch mapping")
+    match draws.regions[1].kind {
+      RegionKind::Variant(index) => Testing.Test.expect(index == expected[choice], "semantic variant index")
+      _ => throw Error("expected variant region")
+    }
+    let verify = DrawData<ReplayChoiceProvider>(
+      provider: ReplayChoiceProvider(example: draws.example),
+      buffer: ChoiceBuffer(),
+    )
+    Testing.Test.expect(oneOf.draw(drawData: verify) == expected[choice] and verify.fullyConsumed, "weighted replay")
+    choice += 1
+  }
+}
+
+suite.case("seeded weighted draws can reach branches beyond a 31-bit offset") {
+  let oneOf = OneOfStrategy<Int, FixedInt>(branches: [
+    WeightedBranch<Int, FixedInt>(weight: 2147483647, strategy: FixedInt(0)),
+    WeightedBranch<Int, FixedInt>(weight: 18446744073709551616, strategy: FixedInt(1)),
+  ])
+  let draws = DrawData<SystemRandomChoiceProvider>(
+    provider: SystemRandomChoiceProvider(seed: 17),
     buffer: ChoiceBuffer(),
   )
-  ddForceStep.setSizeBudget(0)
-  Testing.Test.expect(rec.draw(drawData: ddForceStep) == 3, "C-G12: exhausted SizeBudget must select base")
+  Testing.Test.expect(oneOf.draw(drawData: draws) == 1, "wide weighted domains must reach the later branch")
+}
+
+fn rejectedWeight(_ weight: Int) -> Bool {
+  let oneOf = OneOfStrategy<Int, FixedInt>(branches: [
+    WeightedBranch<Int, FixedInt>(weight: weight, strategy: FixedInt(0)),
+  ])
+  let draws = replay([Choice::Integer(5, 0, 5, 0)])
+  try {
+    let _ = oneOf.draw(drawData: draws)
+  } catch error {
+    if weight <= 0 { return draws.consumedChoices == 0 }
+    return error.message == "integer choice is outside the requested bounds"
+  }
+  false
+}
+
+suite.case("weighted branch rejects invalid weights and incompatible replay") {
+  Testing.Test.expect(rejectedWeight(0), "zero weight must be rejected before drawing")
+  Testing.Test.expect(rejectedWeight(-1), "negative weight must be rejected before drawing")
+  Testing.Test.expect(rejectedWeight(5), "decision 5 must be rejected when domain shrinks to 0..4")
+}
+
+fn checkRecursive(_ depth: Int, _ budget: Int, _ decisions: List<Choice>, _ expected: Int, _ remaining: Int) -> Unit {
+  let rec = RecursiveStrategy<Int, FixedInt, RecursiveStrategy<Int, FixedInt, FixedInt>>(
+    base: FixedInt(0),
+    expand: |next: Int| {
+      RecursiveStrategy<Int, FixedInt, FixedInt>(
+        base: FixedInt(1),
+        expand: |inner: Int| { FixedInt(next + inner + 2) },
+        maxDepth: 10,
+      )
+    },
+    maxDepth: depth,
+  )
+
+  let first = replay(decisions)
+  first.setSizeBudget(budget)
+  Testing.Test.expect(rec.draw(drawData: first) == expected and first.fullyConsumed, "bounded recursive draw")
+  Testing.Test.expect(first.remainingSizeBudget == remaining, "shared size accounting")
+
+  let second = replay(first.example.choices)
+  second.setSizeBudget(budget)
+  Testing.Test.expect(rec.draw(drawData: second) == expected and second.fullyConsumed, "bounded recursive replay")
+  Testing.Test.expect(second.remainingSizeBudget == remaining, "replayed size accounting")
+}
+
+suite.case("recursive expansion is bounded by local depth and shared size") {
+  let expand = Choice::Index(1, 2, 0)
+  let base = Choice::Index(0, 2, 0)
+  checkRecursive(0, 64, List<Choice>(), 0, 64)
+  checkRecursive(1, 64, [expand], 1, 63)
+  checkRecursive(2, 64, [expand, expand], 3, 62)
+  checkRecursive(3, 64, [expand, expand], 5, 62)
+  checkRecursive(2, 64, [expand, base], 1, 63)
+  checkRecursive(2, 1, [expand, expand], 1, 0)
+  checkRecursive(2, 0, [expand], 0, 0)
+
+  let exhausted = replay(List<Choice>())
+  exhausted.setSizeBudget(1)
+  Testing.Test.expect(exhausted.tryConsumeSizeBudget(), "initial budget can be consumed")
+  try {
+    exhausted.setSizeBudget(1)
+  } catch error {
+    Testing.Test.expect(exhausted.remainingSizeBudget == 0, "drawing cannot refill the shared budget")
+    return ()
+  }
+  throw Error("drawing must reject size budget reconfiguration")
 }
 
 export suite

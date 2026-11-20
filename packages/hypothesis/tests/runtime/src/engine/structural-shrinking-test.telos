@@ -1,0 +1,206 @@
+from hypothesis.choices.buffer import ChoiceBuffer
+from hypothesis.choices.choice import Choice
+from hypothesis.choices.data import DrawData
+from hypothesis.choices.example import Example
+from hypothesis.choices.provider import ChoiceProviderFactory, ReplayChoiceProvider
+from hypothesis.choices.region import RegionKind
+from hypothesis.core.result import PropertyResult
+from hypothesis.core.settings import Settings
+from hypothesis.engine.complexity import ExampleComplexity
+from hypothesis.engine.shrink_pass import StructuralShrinkPass
+from hypothesis.property.search import SearchEngine
+from hypothesis.property.specification import PropertySpec
+from hypothesis.strategies.collections import ListStrategy
+from hypothesis.strategies.combinators import OptionalStrategy, Product2Strategy
+from hypothesis.strategies.primitives import IntStrategy
+from testkit import Suite
+import hypothesis_tests.support.test as Testing
+
+fn replay(_ example: Example) -> DrawData<ReplayChoiceProvider> {
+  DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: example),
+    buffer: ChoiceBuffer(),
+  )
+}
+
+fn factory(_ example: Example) -> ChoiceProviderFactory<ReplayChoiceProvider> {
+  ChoiceProviderFactory<ReplayChoiceProvider>(create: |_: Int| { ReplayChoiceProvider(example: example) })
+}
+
+let suite = Suite("engine.structural_shrinking")
+
+suite.case("snapshots preorder structure and rejects incompatible replay") {
+  let tape = Example(choices: [
+    Choice::Index(1, 2, 0),
+    Choice::Integer(7, 0, 10, 0),
+  ])
+  let strategy = OptionalStrategy<Int, IntStrategy>(inner: IntStrategy(min: 0, max: 10, shrinkTowards: 0))
+  let original = replay(tape)
+  let _ = strategy.draw(drawData: original)
+  let frozen = original.example
+  let regions = frozen.regions
+  Testing.Test.expect(regions.size == 2, "recorded parent and payload")
+  let parent = regions[0]
+  let payload = regions[1]
+  Testing.Test.expect(
+    parent.span.depth == 0 and parent.span.start == 0 and parent.span.end == 2 and parent.controlChoice === Option<Int>::Some(0),
+    "optional span must include the presence choice and payload",
+  )
+  Testing.Test.expect(payload.span.depth == 1 and payload.span.start == 1 and payload.span.end == 2, "nested payload span")
+  regions.clear
+  Testing.Test.expect(frozen.regionCount == 2, "mutating a returned list cannot change a recording")
+
+  let same = replay(frozen)
+  let _ = strategy.draw(drawData: same)
+  Testing.Test.expect(same.example.regionCount == 2 and same.fullyConsumed, "matching topology is compatible")
+
+  let changed = replay(frozen)
+  let root = changed.enterControlledRegion(RegionKind::Sum)
+  let _ = changed.drawIndex(size: 2, shrinkTowards: 0)
+  let variant = changed.enterRegion(RegionKind::Variant(1))
+  let _ = changed.drawInt(min: 0, max: 10, shrinkTowards: 0)
+  changed.exitRegion(variant)
+  changed.exitRegion(root)
+  try {
+    let _ = changed.example
+  } catch error {
+    Testing.Test.expect(error.message == "replay produced a different structural topology", "topology-specific replay error")
+    return ()
+  }
+  throw Error("replay must reject a different topology with the same tape")
+}
+
+suite.case("only the current draw can close its most recent region") {
+  let empty = Example(choices: List<Choice>())
+  let first = replay(empty)
+  let parent = first.enterRegion(RegionKind::Product)
+  let child = first.enterRegion(RegionKind::Component(0))
+  let mut rejected = false
+  try {
+    first.exitRegion(parent)
+  } catch error {
+    rejected = true
+  }
+  Testing.Test.expect(rejected, "out-of-order close must fail")
+  first.exitRegion(child)
+  first.exitRegion(parent)
+
+  let mut snapshotRejected = false
+  try {
+    let _ = first.example
+  } catch error {
+    snapshotRejected = true
+  }
+  Testing.Test.expect(snapshotRejected, "catching a topology error cannot certify the draw")
+
+  let second = replay(empty)
+  let _ = second.enterRegion(RegionKind::Product)
+  try {
+    second.exitRegion(parent)
+  } catch error {
+    return ()
+  }
+  throw Error("identical span in another draw cannot authorize the close")
+}
+
+suite.case("optional shrink deletes its presence payload") {
+  let int = IntStrategy(min: 0, max: 100, shrinkTowards: 0)
+  let optional = OptionalStrategy<Int, IntStrategy>(inner: int)
+  let tape = Example(choices: [
+    Choice::Index(1, 2, 0),
+    Choice::Integer(99, 0, 100, 0),
+  ])
+  let spec = PropertySpec<Option<Int>, OptionalStrategy<Int, IntStrategy>>(
+    strategy: optional,
+    property: |_: Option<Int>| { false },
+    identity: #optionalPayload,
+  )
+  let before = replay(tape)
+  let _ = optional.draw(drawData: before)
+  let result = SearchEngine(specification: spec).run(settings: Settings.defaults, factory: factory(tape))
+  match result {
+    PropertyResult::Falsified(value, _, example, stats) => {
+      match value {
+        Option::None => ()
+        Option::Some(_) => throw Error("payload-free optional reproduces the failure")
+      }
+      Testing.Test.expect(example.size == 1 and example.regionCount == 1, "only presence choice and optional region remain")
+      Testing.Test.expect(stats.acceptedShrinks == 1, "exactly one structural shrink")
+      Testing.Test.expect(
+        ExampleComplexity.of(example: example).lessThan(other: ExampleComplexity.of(example: before.example)),
+        "structural shrink must strictly lower complexity",
+      )
+    }
+    _ => throw Error("expected a structurally minimized optional")
+  }
+}
+
+suite.case("list search reduces to the smallest failing list") {
+  let list = ListStrategy<Int, IntStrategy>(
+    element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    minSize: 0,
+    maxSize: 3,
+  )
+  let tape = Example(choices: [
+    Choice::Integer(2, 0, 3, 0),
+    Choice::Integer(0, 0, 10, 0),
+    Choice::Integer(9, 0, 10, 0),
+  ])
+  let spec = PropertySpec<List<Int>, ListStrategy<Int, IntStrategy>>(
+    strategy: list,
+    property: |value: List<Int>| {
+      let mut index = 0
+      while index < value.size {
+        if value[index] >= 7 { return false }
+        index += 1
+      }
+      true
+    },
+    identity: #listFailure,
+  )
+  let result = SearchEngine(specification: spec).run(settings: Settings.defaults, factory: factory(tape))
+  match result {
+    PropertyResult::Falsified(value, _, example, stats) => {
+      Testing.Test.expect(value.size == 1 and value[0] == 7, "deletion and primitive shrinking compose")
+      Testing.Test.expect(example.size == 2 and example.regionCount == 2, "replay rebuilt the list topology")
+      Testing.Test.expect(stats.acceptedShrinks == 2 and stats.verificationReplays == 2, "stable structural and primitive reductions")
+    }
+    _ => throw Error("expected a structurally minimized list")
+  }
+}
+
+suite.case("nested payload deletion remaps sideways and enclosing spans") {
+  let number = IntStrategy(min: 0, max: 10, shrinkTowards: 0)
+  let pair = Product2Strategy<Option<Int>, Int, OptionalStrategy<Int, IntStrategy>, IntStrategy>(
+    first: OptionalStrategy<Int, IntStrategy>(inner: number),
+    second: number,
+  )
+  let raw = Example(choices: [
+    Choice::Index(1, 2, 0),
+    Choice::Integer(3, 0, 10, 0),
+    Choice::Integer(7, 0, 10, 0),
+  ])
+  let original = replay(raw)
+  let _ = pair.draw(drawData: original)
+  let recording = original.example
+  let edits = StructuralShrinkPass().edits(example: recording, limit: 1)
+  Testing.Test.expect(edits.size == 1, "the nested optional offers a payload deletion")
+  let shortened = replay(edits[0].apply(example: recording))
+  let result = pair.draw(drawData: shortened)
+  let example = shortened.example
+  Testing.Test.expect(shortened.fullyConsumed and result.second == 7, "nested edit keeps the sibling's decision")
+  let regions = example.regions
+  Testing.Test.expect(example.size == 2 and regions.size == 4, "shorter tape and regenerated topology")
+  Testing.Test.expect(regions[0].span.end == 2, "enclosing product spans the new tape")
+  let sibling = regions[3]
+  match sibling.kind {
+    RegionKind::Component(index) => Testing.Test.expect(index == 1, "the following component retains its index")
+    _ => throw Error("expected the second component")
+  }
+  Testing.Test.expect(
+    sibling.span.start == 1 and sibling.span.end == 2 and sibling.span.depth == 1,
+    "the following component moves left while remaining a product child",
+  )
+}
+
+export suite

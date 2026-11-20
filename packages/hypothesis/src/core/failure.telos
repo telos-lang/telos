@@ -1,5 +1,6 @@
+from universe.behavior import Behavior
 import .phase as Phases
-from testkit import SourceIdentity
+from testkit import ErrorType, FailureOrigin, SourceIdentity, TestId
 
 fn sameOptionalSite(_ left: Option<SourceIdentity>, _ right: Option<SourceIdentity>) -> Bool {
   match left {
@@ -15,20 +16,55 @@ fn sameOptionalSite(_ left: Option<SourceIdentity>, _ right: Option<SourceIdenti
 }
 
 /// Identifies a property failure independently of its message or example.
-data PropertyFailureOrigin(
-  kind: Symbol,
-  property: Symbol,
-  site: Option<SourceIdentity>,
-)
+data PropertyFailureOrigin {
+  ReturnedFalse(_ property: Symbol),
+  Assertion(_ property: Symbol, _ site: SourceIdentity),
+  Raised(_ property: Symbol, _ errorClass: Behavior, _ site: Option<SourceIdentity>),
+}
 
 impl PropertyFailureOrigin {
-  Self.of(kind: Symbol, property: Symbol) -> PropertyFailureOrigin {
-    PropertyFailureOrigin(kind: kind, property: property, site: Option::None)
+  kind -> Symbol {
+    match self {
+      PropertyFailureOrigin::ReturnedFalse(_) => #propertyReturnedFalse
+      PropertyFailureOrigin::Assertion(_, _) => #assertionFailed
+      PropertyFailureOrigin::Raised(_, _, _) => #propertyRaised
+    }
   }
 
-  /// Compares the failure category, property identity, and optional assertion site.
+  property -> Symbol {
+    match self {
+      PropertyFailureOrigin::ReturnedFalse(name) => name
+      PropertyFailureOrigin::Assertion(name, _) => name
+      PropertyFailureOrigin::Raised(name, _, _) => name
+    }
+  }
+
   sameOrigin(other: PropertyFailureOrigin) -> Bool {
-    kind == other.kind and property == other.property and sameOptionalSite(site, other.site)
+    match self {
+      PropertyFailureOrigin::ReturnedFalse(left) => match other {
+        PropertyFailureOrigin::ReturnedFalse(right) => left == right
+        _ => false
+      }
+      PropertyFailureOrigin::Assertion(left, leftSite) => match other {
+        PropertyFailureOrigin::Assertion(right, rightSite) =>
+          left == right and leftSite.sameIdentity(rightSite)
+        _ => false
+      }
+      PropertyFailureOrigin::Raised(left, leftClass, leftSite) => match other {
+        PropertyFailureOrigin::Raised(right, rightClass, rightSite) =>
+          left == right and leftClass === rightClass and sameOptionalSite(leftSite, rightSite)
+        _ => false
+      }
+    }
+  }
+
+  testOrigin(test: TestId) -> FailureOrigin {
+    match self {
+      PropertyFailureOrigin::ReturnedFalse(_) => FailureOrigin::Explicit(test, #propertyReturnedFalse)
+      PropertyFailureOrigin::Assertion(_, site) => FailureOrigin::Assertion(test, site)
+      PropertyFailureOrigin::Raised(_, errorClass, site) =>
+        FailureOrigin::Raised(test, ErrorType(qualifiedName: errorClass.name), site)
+    }
   }
 }
 
