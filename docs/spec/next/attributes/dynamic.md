@@ -12,7 +12,7 @@ dynamically at runtime.
 
 ```text
 declaration formation:
-  @retry(3)
+  @retry(every: 13s, maximum: 5)
     → resolve retry value
     → validate declaration target
     → bind declaration interceptor
@@ -141,8 +141,8 @@ impl<R, A: CompletePack<Type>, Out>
 The target retains nominal declaration identity plus the declared argument Pack
 and result. It is not a runtime `ArmOf<S>`.
 
-The compiler invokes `bind` before publication. The returned plan is
-immutable.
+The compiler invokes `bind` before publication. The mediation effects recorded
+in the scoped declaration transaction are validated and frozen before publication.
 
 ## 5. Exact declaration binding
 
@@ -281,7 +281,7 @@ Accepted Invocation already permits repeatable proceed.
 |---|---:|
 | `@logged` | one |
 | `@timed` | one |
-| `@retry(3)` | one or more |
+| `@retry(every: 13s, maximum: 5)` | one or more |
 | feature gate | zero or one |
 | memoization | zero or one |
 | circuit breaker | zero or one |

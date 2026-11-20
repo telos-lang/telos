@@ -6,10 +6,10 @@ This document defines the complete proposed attribute-author API. The source
 spelling uses current Telos declaration syntax. The capability types/protocols
 themselves are new compiler intrinsics unless identified as existing.
 
-The 2026-11-20 staging amendment removes public `*Plan` result values and
-`context.finish`: privileged hooks record effects directly into the scoped
-compiler transaction and return `Unit`. See
-[../attribute/developer-api-amendments.md](../attribute/developer-api-amendments.md).
+Privileged hooks record effects directly into a scoped compiler transaction
+and return `Unit`; there are no public `*Plan` result values or
+`context.finish`. The staging semantics are defined by
+[staging-and-const.md](staging-and-const.md).
 
 ## 1. Existing marker
 

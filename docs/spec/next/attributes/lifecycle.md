@@ -95,10 +95,10 @@ This keeps body provision closed over source-declared APIs.
 ## 4. Static attribute construction
 
 Outer attribute applications use the ordinary Telos call-argument Pack grammar
-as amended by [../attribute/construction-and-constants.md](../attribute/construction-and-constants.md):
+as amended by [construction-and-constants.md](construction-and-constants.md):
 
 ```telos
-@retry(every: s(3), maximum: 5)
+@retry(every: 13s, maximum: 5)
 fetch(_ request: Request) -> Response { ... }
 
 @featureGate(key: "new-ranking")
@@ -164,7 +164,7 @@ For two dynamic attributes:
 
 ```telos
 @timed
-@retry(3)
+@retry(every: 13s, maximum: 5)
 fetch(_ request: Request) -> Response { ... }
 ```
 

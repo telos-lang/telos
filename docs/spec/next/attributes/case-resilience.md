@@ -13,8 +13,8 @@ want typed failure values may expose `Result<T,E>`.
 ```telos
 class remoteStore {
   @timed
-  @retry(3)
-  @circuitBreaker(5, Duration.seconds(30))
+  @retry(every: 13s, maximum: 5)
+  @circuitBreaker(failures: 5, resetAfter: 30s)
   fetch(_ id: Id) -> Item {
     transport.fetch(id)
   }
@@ -86,12 +86,13 @@ Repeatable accepted `Proceed` is the core primitive.
 ```telos
 native primitive class RetryRuntime is Object {
   native Self.run<R>(
-    _ maximum: Int,
-    _ operation: () -> R,
+    every: Duration,
+    maximum: Int,
+    operation: () -> R,
   ) -> R
 }
 
-data retry(_ maximum: Int)
+data retry(every: Duration, maximum: Int)
 impl Attribute for retry {}
 
 impl<R> DeclarationIntercept<R> for retry {
@@ -102,8 +103,9 @@ impl<R> DeclarationIntercept<R> for retry {
           Arm |= Intercepted<S>
   {
     RetryRuntime.run(
-      self.maximum,
-      || { invocation.underlying.proceed() },
+      every: self.every,
+      maximum: self.maximum,
+      operation: || { invocation.underlying.proceed() },
     )
   }
 }
@@ -116,6 +118,10 @@ impl<R, A: CompletePack<Type>, Out>
     _ target: CallableTarget<R, A, Out>,
     _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
   ) -> Unit {
+    if self.every <= 0s {
+      context.reject("retry interval must be positive")
+    }
+
     if self.maximum < 1 {
       context.reject("retry maximum must be positive")
     }
@@ -153,7 +159,6 @@ impl<R, A: CompletePack<Type>, Out>
     _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
   ) -> Unit {
     context.reserve<Lock>(#lock)
-
   }
 }
 
@@ -204,8 +209,8 @@ native primitive class BreakerState is Object {
 }
 
 data circuitBreaker(
-  _ failures: Int,
-  _ resetAfter: Duration,
+  failures: Int,
+  resetAfter: Duration,
 )
 impl Attribute for circuitBreaker {}
 
@@ -223,7 +228,6 @@ impl<R, A: CompletePack<Type>, Out>
     }
 
     context.reserve<BreakerState>(#state)
-
   }
 }
 
@@ -312,8 +316,8 @@ No new effect type is introduced.
 
 ```telos
 @timed
-@retry(3)
-@circuitBreaker(5, Duration.seconds(30))
+@retry(every: 13s, maximum: 5)
+@circuitBreaker(failures: 5, resetAfter: 30s)
 fetch(_ id: Id) -> Item { ... }
 ```
 

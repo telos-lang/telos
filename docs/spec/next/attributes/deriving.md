@@ -1,6 +1,6 @@
 # Attributes and trait derivation
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
 
 Semantic ownership: coordination between attribute layout/implementation
 products and independently authorized nominal derivation such as
