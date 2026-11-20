@@ -335,18 +335,27 @@ trait DeclarationIntercept<R> {
 }
 ```
 
-`DeclarationInvocation.underlying` is the accepted
-`Invocation<S,Site,Arm>`. Thus declaration mediation:
+`DeclarationInvocation<R,S,Site,Arm>` retains the accepted call evidence
+(`Site`, selected `Arm`, selector, fixed route generics, Arm-typed arguments)
+but intentionally owns a different continuation from proxy
+`Invocation<S,Site,Arm>`.
+
+Declaration mediation therefore:
 
 - retains real caller surface S;
 - retains actual Site/selected Arm evidence;
-- reuses accepted proceed/forward semantics;
+- performs route selection once before the mediation chain;
+- gives each mediator a repeatable hidden next-cursor;
+- makes `proceed()` resume at the next mediator/effective implementation;
+- keeps `forward(to:)` as the explicit fresh ordinary-send operation;
 - does not create a second route kernel;
 - does not build an untyped Message.
 
-The wrapper exists only to add proof that this invocation belongs to the
-nominal declaration host and to authorize access to that attribute
-application's hidden layout state.
+This prevents a retrying interceptor from recursively rediscovering itself and
+makes the specified outer-to-inner wrapper order executable rather than merely
+descriptive. The wrapper also proves that the activation belongs to the nominal
+declaration host and authorizes access to that attribute application's hidden
+layout state.
 
 ## 10. Receiver-state correction
 
@@ -510,6 +519,7 @@ These are the actual language/compiler implementation delta.
 | attribute target = `ArmOf<S>` | corrected to nominal declaration target |
 | physical layout indexed by surface S | corrected to nominal host R |
 | direct declaration use of proxy `Intercept<S>` | replaced by surface-polymorphic `DeclarationIntercept<R>` |
+| declaration `underlying.proceed()` reused proxy fresh-target semantics | replaced by repeatable declaration `proceed()` with a frozen next-mediator cursor; explicit `forward` remains the fresh-send operation |
 | pre-bound receiver state | replaced by VM-validated runtime `DeclarationInvocation` host proof |
 | getter/setter recognized by Pack equality | replaced by specialized declaration target types |
 | target-view applicability left implicit | unique most-specific view required; incomparable matches are an error |

@@ -20,9 +20,10 @@ declaration formation:
 
 runtime:
   call through some legal surface S
-    → route selection
-    → declaration interceptor
-    → zero-or-more accepted proceed calls
+    → ordinary route selection chooses Site/Arm once
+    → declaration mediator cursor starts at the outermost installed mediator
+    → zero-or-more declaration proceed calls advance from the caller's next-cursor
+    → effective implementation
     → runtime state/service decisions
 ```
 
@@ -74,16 +75,37 @@ each runtime call.
 the runtime caller surface and never rewrites one caller surface into a frozen
 installation surface.
 
-## 3. Reuse of accepted Invocation
+## 3. Accepted call evidence, declaration-specific continuation
 
-`DeclarationInvocation` is an opaque host-proof wrapper:
+`DeclarationInvocation` is an opaque host-proof capability:
 
 ```telos
 native primitive class DeclarationInvocation<R, S, Site, Arm> is Object
   where Site |= CallSite<S>,
         Arm |= Intercepted<S>
 {
-  native underlying -> Invocation<S, Site, Arm>
+  native arguments -> Arm::Arguments
+
+  const selector -> Site::Sel { Site::Sel }
+
+  const typeArguments
+    -> PositionalPack<TypeDescriptor>
+  { reifyTypes(Site::Generics) }
+
+  native proceed() -> Arm::Result
+
+  native proceed(
+    with arguments: Arm::Arguments
+  ) -> Arm::Result
+
+  native forward(
+    to target: S
+  ) -> Arm::Result
+
+  native forward(
+    to target: S,
+    with arguments: Arm::Arguments
+  ) -> Arm::Result
 
   native layoutGet<T>(_ slot: DynamicLayoutSlot<R, T>) -> T
 
@@ -99,18 +121,22 @@ native primitive class DeclarationInvocation<R, S, Site, Arm> is Object
 }
 ```
 
-`underlying` is the accepted typed Invocation and therefore retains:
+The capability retains accepted typed-dispatch facts: caller Site, actual
+selected Arm, exact selector and fixed route generics, Arm-typed arguments, and
+explicit forwarding authority.
 
-- the caller Site;
-- actual selected Arm;
-- exact selector/fixed route generics;
-- Arm-typed arguments;
-- repeatable live proceed;
-- explicit forwarding rules;
-- opaque target/continuation authority.
+Its continuation is intentionally different from proxy
+`Invocation.proceed()`. A declaration activation carries a hidden
+**next-mediator cursor**. If mediator `M[i]` receives the invocation,
+`proceed()` resumes at `M[i+1]`; after the last mediator it enters the
+effective implementation transform/body chain. Every call to the same
+invocation's `proceed()` starts from that same next-cursor, so retry remains
+repeatable without re-entering `M[i]` or any outer mediator.
 
-The wrapper adds only proof that this mediation event belongs to an attribute
-installed on nominal host R plus access to slots owned by that application.
+`proceed(with:)` uses replacement arguments checked against
+`Arm::Arguments` and resumes the same next-cursor. It does not rerun route
+selection. By contrast, `forward(to:)` is an explicit fresh ordinary send and
+therefore follows accepted forwarding and route-selection rules.
 
 There is no second route kernel and no untyped Message delivery path.
 
@@ -273,9 +299,9 @@ Libraries requiring statically explicit failure types should declare
 
 This proposal does not fabricate an effect system.
 
-## 11. Proceed multiplicity
+## 11. Proceed multiplicity and cursor stability
 
-Accepted Invocation already permits repeatable proceed.
+Declaration `proceed` is repeatable, but its repetition is cursor-stable: each call resumes from the same next mediator/effective implementation. It is not proxy-style target reselection.
 
 | Attribute | Typical proceed count |
 |---|---:|
@@ -316,7 +342,7 @@ Undecorated sends need no attribute-specific untyped Message or heap allocation.
 
 For decorated sends an implementation may:
 
-- virtualize nonescaping `DeclarationInvocation` and underlying Invocation;
+- virtualize nonescaping `DeclarationInvocation` capabilities and their mediator cursor;
 - keep argument Packs as call-frame views;
 - compile declaration-slot access to a known host-layout projection;
 - canonicalize stateless attribute values;
@@ -332,7 +358,9 @@ publication.
 | ATTR-DYNAMIC-PREBIND | runtime behavior is bound before publication |
 | ATTR-DYNAMIC-DECL-TARGET | installation references an existing nominal declaration target |
 | ATTR-DYNAMIC-SURFACE-POLYMORPHIC | runtime handler receives the actual caller surface S |
-| ATTR-DYNAMIC-INVOCATION-REUSE | declaration mediation retains accepted Invocation Site/Arm/proceed semantics |
+| ATTR-DYNAMIC-CALL-EVIDENCE | declaration mediation retains accepted Site/Arm/selector/fixed-G evidence without inheriting proxy proceed semantics |
+| ATTR-DYNAMIC-CURSOR | declaration proceed resumes from the same next-mediator cursor and never re-enters the current or outer mediator |
+| ATTR-DYNAMIC-FORWARD-FRESH | explicit forward is the operation that performs a fresh ordinary send |
 | ATTR-DYNAMIC-NO-SURFACE | binding never widens or rewrites structural surfaces |
 | ATTR-DYNAMIC-NO-ERASURE | ordinary typed calls are not erased for mediation |
 | ATTR-DYNAMIC-RESULT | handler returns selected `Arm::Result` |

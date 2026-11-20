@@ -238,9 +238,11 @@ semantics are not dispatch route-set semantics.
 
 ### Dynamic behavior
 
-Declaration interceptors stack in source order within the dynamic tier. They
-remain polymorphic over the runtime caller surface `S`; source order does not
-freeze a surface.
+Declaration interceptors stack in source order within the dynamic tier. Each
+activation receives a hidden next-cursor, so its repeatable `proceed()` enters
+the next inner mediator (or the effective implementation after the last one)
+without rediscovering the current or outer mediators. They remain polymorphic
+over the runtime caller surface `S`; source order does not freeze a surface.
 
 ## 8. Layout before runtime state access
 
@@ -359,7 +361,13 @@ This preserves:
 - actual caller Site evidence;
 - actual selected Arm evidence;
 - fixed route generic arguments;
-- accepted proceed/forward semantics.
+- declaration-specific repeatable next-cursor semantics;
+- accepted fresh-send semantics for explicit forwarding.
+
+Route/Arm selection occurs before declaration mediation. A declaration
+`proceed()` does not repeat route selection; it advances from the mediator's
+frozen next-cursor into the remaining declaration chain and then the effective
+implementation.
 
 ## 14. No first-use topology
 
