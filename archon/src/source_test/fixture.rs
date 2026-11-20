@@ -1,4 +1,5 @@
 use super::marker::{MarkerPosition, parse_marked_source};
+use crate::test_identity::TestIdentity;
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -94,23 +95,24 @@ pub struct SourceTestId {
 }
 
 impl SourceTestId {
+    /// Lane-neutral identity this fixture normalizes into.
+    pub fn identity(&self) -> TestIdentity {
+        TestIdentity::source(&self.package, self.path.clone())
+    }
+
     /// Canonical filterable name: `<package>::source::<group>/<name>`.
     pub fn filter_name(&self) -> String {
-        format!("{}::source::{}", self.package, self.path.join("/"))
+        self.identity().filter_name()
     }
 
     /// Legacy suite name: `source:<group>` (or `source` if ungrouped).
     pub fn suite_name(&self) -> String {
-        if self.path.len() > 1 {
-            format!("source:{}", self.path[..self.path.len() - 1].join("/"))
-        } else {
-            "source".to_string()
-        }
+        self.identity().suite_name()
     }
 
     /// Legacy case name: `<name>`.
     pub fn case_name(&self) -> String {
-        self.path.last().cloned().unwrap_or_default()
+        self.identity().case_name()
     }
 }
 

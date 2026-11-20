@@ -4225,12 +4225,20 @@ impl TestRunSummary {
         }
 
         let package_name = manifest.package.name.spelling();
-        let (passed, failed) = if !request.list && matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
+        if request.list {
+            if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
+                for identity in crate::source_test::plan_source_fixtures(package_name, package_root, request.filter) {
+                    println!("{}", identity.filter_name());
+                }
+            }
+            return Ok(());
+        }
+        let (passed, failed) = if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
             crate::source_test::run_source_lane(package_name, package_root, toolchain, request.filter, request.no_run)
         } else {
             (0, 0)
         };
-        if !request.no_run && !request.list && !has_runtime && passed == 0 && failed == 0 {
+        if !request.no_run && !has_runtime && passed == 0 && failed == 0 {
             println!("no test targets in {package_name}");
         }
         self.passed += passed;

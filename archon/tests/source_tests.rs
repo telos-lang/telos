@@ -129,3 +129,16 @@ fn dg9_source_test_never_parses_stderr() {
         }
     }
 }
+
+#[test]
+fn source_fixtures_plan_into_shared_identities_without_compiling() {
+    use archon::source_test::plan_source_fixtures;
+    use archon::test_identity::TestLane;
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/source_fixtures");
+    let all = plan_source_fixtures("source_fixtures", &root, None);
+    assert_eq!(all.len(), 5);
+    assert!(all.iter().all(|id| id.lane == TestLane::Source && id.namespace == "source_fixtures"));
+    let narrowed = plan_source_fixtures("source_fixtures", &root, Some("dogfood/return-mismatch"));
+    assert_eq!(narrowed.len(), 1);
+    assert_eq!(narrowed[0].filter_name(), "source_fixtures::source::dogfood/return-mismatch");
+}

@@ -1,6 +1,7 @@
 use super::fixture::SourceTestId;
 use super::matcher::Mismatch;
 use crate::harness::{CaseRecord, CaseStatus};
+use crate::test_identity::TestIdentity;
 
 /// Rust mirror of `packages/testkit/src/outcome.telos::TestOutcome` (D5).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -59,6 +60,11 @@ pub struct SourceFixtureResult {
 }
 
 impl SourceFixtureResult {
+    /// Lane-neutral identity of the fixture this result belongs to.
+    pub fn identity(&self) -> TestIdentity {
+        self.test_id.identity()
+    }
+
     pub fn to_case_record(&self) -> CaseRecord {
         let status = match &self.outcome {
             SourceOutcome::Passed => CaseStatus::Pass,

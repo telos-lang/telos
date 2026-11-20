@@ -9,6 +9,7 @@ use crate::toolchain::Toolchain;
 use fixture::{DiscoveredFixture, discover_fixtures};
 use matcher::{Mismatch, match_fixture};
 use materialize::materialize_fixture;
+use crate::test_identity::TestIdentity;
 use outcome::{SourceFixtureResult, SourceOutcome};
 use std::path::Path;
 
@@ -19,14 +20,22 @@ pub fn run_source_fixtures(package_name: &str, package_root: &Path, toolchain: &
     run_discovered_fixtures(&discovered, toolchain, filter)
 }
 
+/// Plans the source lane: identities of the fixtures `filter` selects, in run order,
+/// without compiling or running anything.
+pub fn plan_source_fixtures(package_name: &str, package_root: &Path, filter: Option<&str>) -> Vec<TestIdentity> {
+    discover_fixtures(package_name, package_root)
+        .iter()
+        .map(|fix| fix.test_id.identity())
+        .filter(|identity| identity.selected_by(filter))
+        .collect()
+}
+
 /// Executes a pre-discovered list of source fixtures.
 pub fn run_discovered_fixtures(discovered: &[DiscoveredFixture], toolchain: &Toolchain, filter: Option<&str>) -> Vec<SourceFixtureResult> {
     let mut results = Vec::new();
     for fix in discovered {
-        if let Some(pat) = filter {
-            if !fix.test_id.filter_name().contains(pat) {
-                continue;
-            }
+        if !fix.test_id.identity().selected_by(filter) {
+            continue;
         }
         let outcome = match &fix.validated {
             Err(reason) => SourceOutcome::Failed(vec![Mismatch::FixtureInvalid(reason.clone())]),
@@ -75,8 +84,7 @@ pub fn run_source_lane(package_name: &str, package_root: &Path, toolchain: &Tool
             }
             crate::harness::CaseStatus::Fail(msg) => {
                 failed += 1;
-                println!("  FAIL {}::{}::{}: {msg}", package_name, record.suite, record.case);
-            }
+                println!("  FAIL {}::{}::{}: {msg}", package_name, record.suite, record.case);            }
             crate::harness::CaseStatus::Skip(_) => {}
         }
     }

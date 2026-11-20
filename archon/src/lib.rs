@@ -27,6 +27,7 @@ pub mod scheduler;
 pub mod source_test;
 pub mod system;
 pub mod target;
+pub mod test_identity;
 pub mod toolchain;
 pub mod tx;
 pub mod workspace;

@@ -89,6 +89,13 @@ amendment, +1 binding, 310 -> 311; `telos-native-surface` regenerated and
   without starting any case. Seed parsing is hand-rolled (`parseSeed`) because
   `Int.parse` currently fails at runtime: "detached module function
   `rawParse(_,_)` in `universe:int` is unavailable" (pre-existing, not fixed).
+- Source-lane identity: `archon/src/test_identity.rs` defines `TestLane` and
+  `TestIdentity` (Rust mirror of `identity.telos::TestId`). `SourceTestId`
+  normalizes into it (`identity()`); source filtering, `plan_source_fixtures`
+  and `archon test --list --lane source|all` use it, so planning and filtering
+  share one name scheme (`<package>::source::<group>/<name>`). Execution stays
+  separate. `SourceOutcome` still maps through `TestOutcomeKind`; a typed
+  `TestEvent` mirror for the source lane is not built.
 - Still open: structured event transport (events still reach Archon as
   `##archon-test` sentinels) and a per-lane ordinal from the host.
 
