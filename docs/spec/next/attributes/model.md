@@ -1,6 +1,6 @@
 # Attribute semantic model
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
 
 Semantic ownership: attribute values, target formation, applicability, privilege
 separation, and the boundary between static declaration formation and dynamic
@@ -70,7 +70,7 @@ impl<R, A: CompletePack<Type>, Out>
   bind(
     _ target: CallableTarget<R, A, Out>,
     _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
-  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
+  ) -> Unit {
     context.intercept(self)
   }
 }

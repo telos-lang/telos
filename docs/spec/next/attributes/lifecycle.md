@@ -1,6 +1,6 @@
 # Attribute lifecycle, composition, and freezing
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
 
 Semantic ownership: declaration-formation order, pending-provider admission,
 transactional plan composition, attribute stacking, generic elaboration,
@@ -94,17 +94,30 @@ This keeps body provision closed over source-declared APIs.
 
 ## 4. Static attribute construction
 
-Current outer attribute arguments are positional and syntactically contiguous:
+Outer attribute applications use the ordinary Telos call-argument Pack grammar
+as amended by [../attribute/construction-and-constants.md](../attribute/construction-and-constants.md):
 
 ```telos
-@retry(3)
+@retry(every: s(3), maximum: 5)
 fetch(_ request: Request) -> Response { ... }
 
-@featureGate("new-ranking")
+@featureGate(key: "new-ranking")
 rank(_ query: Query) -> Results { ... }
 ```
 
-Every attribute value/configuration that changes a publication product is statically reduced before a privileged hook runs. Metadata that is only retained for ordinary runtime reflection need not be compile-time materialized. Runtime services may be consulted by the runtime behavior installed by a frozen dynamic plan.
+Every application selected by a privileged publication consumer must first
+reduce to one closed static value under the ordinary static-evaluation rules.
+Passive metadata with no privileged/static consumer may retain the existing
+runtime-materialization lane.
+
+Failure to reduce privileged configuration is
+`attribute.non-static-configuration`; it never falls back to passive
+attachment.
+
+Privileged protocol hooks themselves are compiler-staged ordinary methods, not
+source-level `const` requirements. Their bodies use the normal static
+expression subset plus exact compiler-issued context effects. Runtime services
+may be consulted only by the runtime behavior installed by the frozen plan.
 
 ## 5. Transactional planning
 
@@ -246,9 +259,9 @@ impl<R, A: CompletePack<Type>, Out>
   deriveLayout(
     _ target: CallableTarget<R, A, Out>,
     _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
-  ) -> LayoutPlan<CallableTarget<R, A, Out>> {
+  ) -> Unit {
     context.reserve<Lock>(#lock)
-    context.finish
+
   }
 }
 
@@ -259,7 +272,7 @@ impl<R, A: CompletePack<Type>, Out>
   bind(
     _ target: CallableTarget<R, A, Out>,
     _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
-  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
+  ) -> Unit {
     context.intercept(
       synchronizedIntercept<R>(context.layout<Lock>(#lock))
     )

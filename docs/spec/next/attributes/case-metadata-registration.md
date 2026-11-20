@@ -1,6 +1,6 @@
 # Case study: metadata and typed framework registration
 
-Status: **worked case for the candidate attribute specification**, revised 2026-11-19.
+Status: **worked case for the candidate attribute specification**, revised 2026-11-20.
 
 Many annotation-heavy frameworks need typed metadata and discovery, not
 physical layout or call interception.
@@ -106,7 +106,7 @@ impl<R, A: CompletePack<Type>, Out>
   register(
     _ target: CallableTarget<R, A, Out>,
     _ context: RegistrationContext<CallableTarget<R, A, Out>>,
-  ) -> RegistrationPlan<CallableTarget<R, A, Out>> {
+  ) -> Unit {
     context.publish(
       httpRouteKey(self.options.verb, self.options.path),
       target,
@@ -116,7 +116,6 @@ impl<R, A: CompletePack<Type>, Out>
       ),
     )
 
-    context.finish
   }
 }
 ```
@@ -155,13 +154,13 @@ impl<R, A: CompletePack<Type>, Out>
   register(
     _ target: CallableTarget<R, A, Out>,
     _ context: RegistrationContext<CallableTarget<R, A, Out>>,
-  ) -> RegistrationPlan<CallableTarget<R, A, Out>> {
+  ) -> Unit {
     context.publish(
       commandKey(self.name),
       target,
       metadata: commandMetadata(self.summary),
     )
-    context.finish
+
   }
 }
 ```
@@ -200,13 +199,13 @@ impl<R>
   register(
     _ target: NullaryMethodTarget<R, Unit>,
     _ context: RegistrationContext<NullaryMethodTarget<R, Unit>>,
-  ) -> RegistrationPlan<NullaryMethodTarget<R, Unit>> {
+  ) -> Unit {
     context.publish(
       testKey(target.owner, target.selector),
       target,
       metadata: testMetadata(self.timeout),
     )
-    context.finish
+
   }
 }
 ```
@@ -243,13 +242,13 @@ impl<R, E>
   register(
     _ target: UnaryMethodTarget<R, E, Unit>,
     _ context: RegistrationContext<UnaryMethodTarget<R, E, Unit>>,
-  ) -> RegistrationPlan<UnaryMethodTarget<R, E, Unit>> {
+  ) -> Unit {
     context.publish(
       handlerKey(target.argumentType),
       target,
       metadata: handlerMetadata(),
     )
-    context.finish
+
   }
 }
 ```

@@ -1,6 +1,6 @@
 # Case study: resilience, synchronization, tracing, and transactions
 
-Status: **worked case for the candidate attribute specification**, revised 2026-11-19.
+Status: **worked case for the candidate attribute specification**, revised 2026-11-20.
 
 This case demonstrates runtime-heavy policies whose topology is frozen before
 publication while their decisions remain dynamic.
@@ -70,7 +70,7 @@ impl<R, A: CompletePack<Type>, Out>
   bind(
     _ target: CallableTarget<R, A, Out>,
     _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
-  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
+  ) -> Unit {
     context.intercept(self)
   }
 }
@@ -115,7 +115,7 @@ impl<R, A: CompletePack<Type>, Out>
   bind(
     _ target: CallableTarget<R, A, Out>,
     _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
-  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
+  ) -> Unit {
     if self.maximum < 1 {
       context.reject("retry maximum must be positive")
     }
@@ -151,9 +151,9 @@ impl<R, A: CompletePack<Type>, Out>
   deriveLayout(
     _ target: CallableTarget<R, A, Out>,
     _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
-  ) -> LayoutPlan<CallableTarget<R, A, Out>> {
+  ) -> Unit {
     context.reserve<Lock>(#lock)
-    context.finish
+
   }
 }
 
@@ -184,7 +184,7 @@ impl<R, A: CompletePack<Type>, Out>
   bind(
     _ target: CallableTarget<R, A, Out>,
     _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
-  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
+  ) -> Unit {
     context.intercept(
       synchronizedIntercept<R>(context.layout<Lock>(#lock))
     )
@@ -217,13 +217,13 @@ impl<R, A: CompletePack<Type>, Out>
   deriveLayout(
     _ target: CallableTarget<R, A, Out>,
     _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
-  ) -> LayoutPlan<CallableTarget<R, A, Out>> {
+  ) -> Unit {
     if self.failures < 1 {
       context.reject("circuitBreaker failures must be positive")
     }
 
     context.reserve<BreakerState>(#state)
-    context.finish
+
   }
 }
 
@@ -256,7 +256,7 @@ impl<R, A: CompletePack<Type>, Out>
   bind(
     _ target: CallableTarget<R, A, Out>,
     _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
-  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
+  ) -> Unit {
     context.intercept(
       breakerIntercept<R>(
         self.failures,
@@ -299,7 +299,7 @@ impl<R, A: CompletePack<Type>, Out>
   bind(
     _ target: CallableTarget<R, A, Out>,
     _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
-  ) -> DynamicPlan<R, CallableTarget<R, A, Out>> {
+  ) -> Unit {
     context.intercept(self)
   }
 }

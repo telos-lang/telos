@@ -1,10 +1,15 @@
 # Attribute developer API
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
 
 This document defines the complete proposed attribute-author API. The source
 spelling uses current Telos declaration syntax. The capability types/protocols
 themselves are new compiler intrinsics unless identified as existing.
+
+The 2026-11-20 staging amendment removes public `*Plan` result values and
+`context.finish`: privileged hooks record effects directly into the scoped
+compiler transaction and return `Unit`. See
+[../attribute/developer-api-amendments.md](../attribute/developer-api-amendments.md).
 
 ## 1. Existing marker
 
@@ -216,8 +221,6 @@ The logical source type remains `T`. `Physical` is representation only.
 ## 7. Layout derivation
 
 ```telos
-intrinsic data LayoutPlan<Target> internal()
-
 native primitive class LayoutContext<R, Target> is AttributeContext {
   native reserve<T>(_ key: Symbol) -> LayoutSlot<R, T>
     where Target |= StatefulLayoutTarget<R>
@@ -229,14 +232,13 @@ native primitive class LayoutContext<R, Target> is AttributeContext {
     where Target |= StorageLayoutTarget<R, T>,
           Rep |= StorageRepresentation<T>
 
-  native finish -> LayoutPlan<Target>
 }
 
 trait LayoutDerive<R, Target> {
   deriveLayout(
     _ target: Target,
     _ context: LayoutContext<R, Target>,
-  ) -> LayoutPlan<Target>
+  ) -> Unit
 }
 ```
 
@@ -337,8 +339,6 @@ There is no `proceed` because the source declaration had no previous body.
 ## 10. Implementation derivation
 
 ```telos
-intrinsic data ImplementationPlan<Target> internal()
-
 native primitive class ImplementationContext<R, Target> is AttributeContext {
   /// Retrieve a slot reserved by this same attribute application.
   native layout<T>(_ key: Symbol) -> LayoutSlot<R, T>
@@ -373,14 +373,13 @@ native primitive class ImplementationContext<R, Target> is AttributeContext {
   ) -> Unit
     where B |= GetterImplementationBody<R, T>
 
-  native finish -> ImplementationPlan<Target>
 }
 
 trait ImplementationDerive<R, Target> {
   deriveImplementation(
     _ target: Target,
     _ context: ImplementationContext<R, Target>,
-  ) -> ImplementationPlan<Target>
+  ) -> Unit
 }
 ```
 
@@ -440,12 +439,10 @@ dispatch specification.
 ## 12. Dynamic behavior installation
 
 ```telos
-intrinsic data DynamicPlan<R, Target> internal()
-
 native primitive class DynamicContext<R, Target> is AttributeContext {
   native layout<T>(_ key: Symbol) -> DynamicLayoutSlot<R, T>
 
-  native intercept<I>(_ interceptor: I) -> DynamicPlan<R, Target>
+  native intercept<I>(_ interceptor: I) -> Unit
     where I |= DeclarationIntercept<R>
 }
 
@@ -453,7 +450,7 @@ trait DynamicBehavior<R, Target> {
   bind(
     _ target: Target,
     _ context: DynamicContext<R, Target>,
-  ) -> DynamicPlan<R, Target>
+  ) -> Unit
 }
 ```
 
@@ -464,12 +461,10 @@ target).
 Class-wide mediation is explicit:
 
 ```telos
-intrinsic data DynamicClassPlan<R> internal()
-
 native primitive class DynamicClassContext<R> is AttributeContext {
   native layout<T>(_ key: Symbol) -> DynamicLayoutSlot<R, T>
 
-  native interceptAll<I>(_ interceptor: I) -> DynamicClassPlan<R>
+  native interceptAll<I>(_ interceptor: I) -> Unit
     where I |= DeclarationIntercept<R>
 }
 
@@ -477,7 +472,7 @@ trait DynamicClassBehavior<R> {
   bindClass(
     _ target: ClassTarget<R>,
     _ context: DynamicClassContext<R>,
-  ) -> DynamicClassPlan<R>
+  ) -> Unit
 }
 ```
 
@@ -501,8 +496,6 @@ intrinsic data Registration<K, Target, M> internal(
 )
   where Target |= RegistrationTarget
 
-intrinsic data RegistrationPlan<Target> internal()
-
 native primitive class RegistrationContext<Target> is AttributeContext {
   native publish<K, T, M>(
     _ key: K,
@@ -511,14 +504,13 @@ native primitive class RegistrationContext<Target> is AttributeContext {
   ) -> Unit
     where T |= RegistrationTarget
 
-  native finish -> RegistrationPlan<Target>
 }
 
 trait RegistrationDerive<Target> {
   register(
     _ target: Target,
     _ context: RegistrationContext<Target>,
-  ) -> RegistrationPlan<Target>
+  ) -> Unit
 }
 ```
 

@@ -1,6 +1,6 @@
 # Dynamic attributes and typed runtime behavior
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-19.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
 
 Semantic ownership: pre-publication binding of runtime declaration mediation to
 existing nominal declarations while preserving accepted typed dispatch.
@@ -123,7 +123,7 @@ trait DynamicBehavior<R, Target> {
   bind(
     _ target: Target,
     _ context: DynamicContext<R, Target>,
-  ) -> DynamicPlan<R, Target>
+  ) -> Unit
 }
 ```
 
@@ -174,7 +174,7 @@ trait DynamicClassBehavior<R> {
   bindClass(
     _ target: ClassTarget<R>,
     _ context: DynamicClassContext<R>,
-  ) -> DynamicClassPlan<R>
+  ) -> Unit
 }
 ```
 

@@ -12,34 +12,33 @@ The current parser accepts the following forms.
 
 ### Attribute attachment
 
+The current parser accepts `@name` and a positional-only
+`@name(expr,...)` path. The candidate syntax is now amended to converge that
+path with ordinary Telos calls:
+
 ```telos
 @name
-@name(expr)
-@name(expr1, expr2)
+@name(arguments...)
 ```
 
-The expressions between the outer attribute parentheses are positional. The
-attribute parser does not parse labels in this list. The current
-`parse_attribute_arg_list` also does not consume newline tokens between outer
-attribute arguments or before the closing parenthesis, so this proposal keeps
-the outer `@name(...)` application syntactically contiguous.
-
-Therefore:
+The outer argument list uses the ordinary call-argument Pack grammar,
+including labels and normal line breaking:
 
 ```telos
-@retry(3)                           // current syntax
-@config("DATABASE_URL")             // current syntax
+@retry(every: s(3), maximum: 5)
 
-@retry(maximum: 3)                  // invalid current syntax
-@config(key: "DATABASE_URL")        // invalid current syntax
+@cache(
+  capacity: 128,
+  expiresAfter: Duration.minutes(5),
+)
 ```
 
-An attribute argument is an ordinary expression, so one positional argument may
-itself contain an ordinary labeled call:
+Nullary `@signal` denotes `signal()`.
 
-```telos
-@route(routeOptions(verb: httpVerb.Get, path: "/users/:id"))
-```
+This is a deliberate parser migration from the current positional-only
+`parse_attribute_arg_list` behavior. It removes an attribute-specific
+mini-grammar rather than adding a metaprogramming syntax. See
+[../attribute/construction-and-constants.md](../attribute/construction-and-constants.md).
 
 ### Declaration identifiers
 
@@ -379,7 +378,7 @@ Adoption requires at least these compiler changes:
 
 | Area | Required change |
 |---|---|
-| parser/AST | retain component attributes symmetrically on tuple/record data components |
+| parser/AST | reuse ordinary call-argument Pack parsing for outer attribute applications, including labels/line breaking; retain component attributes symmetrically on tuple/record data components |
 | semantic attribute resolution | resolve user attribute names to static `Attribute` values |
 | static evaluator | execute privileged protocol requirements deterministically with scoped context capabilities |
 | declaration signatures | expose canonical typed target handles after structural formation |
@@ -394,7 +393,7 @@ Adoption requires at least these compiler changes:
 
 A source code block presented as user-facing Telos must satisfy these rules:
 
-1. outer attribute arguments are positional and the outer argument list is not line-broken;
+1. outer attribute arguments use the ordinary Telos call-argument Pack grammar, including labels and normal line breaking;
 2. no `Void` spelling;
 3. no invented enum keyword;
 4. no direct associated-Pack equality used merely to characterize getter/setter/nullary callable shape;

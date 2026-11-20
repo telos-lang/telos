@@ -11,6 +11,14 @@ The revision in this subtree has been checked against the current `next`
 parser, Universe source surface, trait/conformance syntax, argument/Pack model,
 and the accepted typed-dispatch/interception specifications.
 
+**2026-11-20 staging amendment.** The focused specification at
+[../attribute/](../attribute/) is normative where it conflicts with this
+earlier candidate text. In particular it supersedes the positional-only outer
+attribute argument rule, defines privileged static-value requirements against
+the ordinary static evaluator, and clarifies that compiler-issued attribute
+context operations are staged elaboration effects rather than ordinary
+`const native` calls.
+
 ## Design goal
 
 Attributes should provide the ergonomics normally associated with dynamic
@@ -40,44 +48,27 @@ or another separately specified derivation may create its own authorized
 semantic products. That authority belongs to the derivation, not to an
 attribute.
 
-## Current source syntax retained
+## Attribute call syntax
 
-The proposal uses the current `@name(...)` syntax. Current Telos parses:
+The current parser still has a positional-only attribute argument path, but the
+candidate rule is amended by [../attribute/construction-and-constants.md](../attribute/construction-and-constants.md):
+`@name(arguments...)` uses the ordinary Telos call-argument Pack grammar.
+
+The intended forms include:
 
 ```telos
 @signal
-@retry(3)
-@route(httpVerb.Get, "/users/:id")
+@retry(every: s(3), maximum: 5)
+@route(method: httpVerb.Get, path: "/users/:id")
 ```
 
-Current attribute argument lists are positional expression lists. This is
-important: spellings such as `@retry(maximum: 3)` are **not current syntax**.
-Rich **privileged** configuration can be passed as one statically reducible ordinary expression:
+Labels and normal line breaking are therefore part of the candidate syntax.
+This is a small parser convergence requirement: attribute construction should
+reuse ordinary call arguments instead of maintaining a weaker mini-grammar.
 
-```telos
-data retryOptions(
-  maximum: Int,
-  backoff: Backoff,
-)
-
-data retry(_ options: retryOptions)
-impl Attribute for retry {}
-
-@retry(retryOptions(maximum: 3, backoff: Backoff.exponential))
-```
-
-The labels in `retryOptions(...)` belong to an ordinary call expression,
-which already supports labeled arguments. The outer attribute argument remains
-one positional expression.
-
-One placement completion is required for data products: component-level
+One placement completion is still required for data products: component-level
 attributes must be retained symmetrically for tuple-shaped and record-shaped
-data. Current parsing is incomplete there; [syntax-and-migration.md](syntax-and-migration.md)
-states that gap explicitly.
-
-Lowercase nominal identifiers are accepted by the current declaration parser,
-so source-facing attribute types may be named `signal`, `retry`,
-`computed`, and so on. This proposal deliberately uses that convention.
+data. See [syntax-and-migration.md](syntax-and-migration.md).
 
 ## Existing foundation reused
 
@@ -156,7 +147,7 @@ redundant implied parent conformances for multi-capability attributes.
 | ID | Rule |
 |---|---|
 | ATTR-TYPED-VALUE | every applied user attribute is type-checked as a value whose type conforms to `Attribute` |
-| ATTR-ARGS-POSITIONAL | `@name(...)` uses the current positional-only attribute argument grammar |
+| ATTR-ARGS-CALL-PACK | `@name(...)` uses the ordinary Telos call-argument Pack grammar, including labels and normal line breaking |
 | ATTR-STATIC-CONFIG | privileged/publication-affecting attribute values, and metadata consumed by static derivation, are statically reduced |
 | ATTR-NO-ARBITRARY-MEMBERS | attributes cannot create selectors, route arms, methods, properties, components, associated types or trait conformances |
 | ATTR-EXISTING-TARGET | implementation/dynamic/registration products refer to canonical existing nominal declaration targets |
