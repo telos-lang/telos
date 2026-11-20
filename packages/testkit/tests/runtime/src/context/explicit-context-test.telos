@@ -35,9 +35,10 @@ let suite = Suite("context.explicit")
 let repeated = List<TestContext>()
 
 suite.caseWithContext("host input reaches the context-aware body", |context: TestContext| {
-  Check.require(context.run.sameIdentity(TestRunIdentity(key: "testkit-host-run")), "context must receive the supplied run identity")
-  Check.require(context.seedRoot == 12345, "context must receive the supplied root seed")
-  Check.require(context.laneOrdinal == 7, "context must receive the supplied stable lane ordinal")
+  let host = Harness()
+  Check.require(context.run.sameIdentity(TestRunIdentity(key: host.hostRunKey)), "context must receive the host-supplied run identity")
+  Check.require(context.seedRoot == host.hostSeed, "context must receive the host-supplied root seed")
+  Check.require(context.laneOrdinal == 0, "host runs use lane ordinal zero")
   let expected = TestId(lane: TestLane::Runtime, namespace: "", path: ["context.explicit", "host input reaches the context-aware body"])
   Check.require(context.test.sameId(expected), "context must identify the executing test")
   Check.require(context.instance.test.sameId(context.test), "context test must come from its instance")

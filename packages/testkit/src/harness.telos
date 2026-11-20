@@ -40,6 +40,88 @@ class Harness {
 
   /// Passes host-owned seed and lane inputs explicitly to context-aware cases.
   runWithIdentity(_ run: TestRunIdentity, seedRoot: Int, laneOrdinal: Int) -> List<TestEvent> {
+    self.runWithIdentity(run, seedRoot: seedRoot, laneOrdinal: laneOrdinal, filter: self.hostFilter)
+  }
+
+  /// The case filter the host (Archon) provided through `ARCHON_TEST_FILTER`,
+  /// or the empty string (select everything) when none was provided.
+  hostFilter -> String {
+    match System.hostVariable("ARCHON_TEST_FILTER") {
+      Option::Some(value) => value
+      Option::None => ""
+    }
+  }
+
+  /// The run identity key from `ARCHON_TEST_RUN`, or `"testkit-host-run"` when the
+  /// host provided none.
+  hostRunKey -> String {
+    match System.hostVariable("ARCHON_TEST_RUN") {
+      Option::Some(value) => value
+      Option::None => "testkit-host-run"
+    }
+  }
+
+  /// The root seed from `ARCHON_TEST_SEED`; `0` when absent or not an integer.
+  hostSeed -> Int {
+    match System.hostVariable("ARCHON_TEST_SEED") {
+      Option::Some(text) => parseSeed(text)
+      Option::None => 0
+    }
+  }
+
+  /// Whether the host asked to list cases instead of running them
+  /// (`ARCHON_TEST_LIST` set to anything but the empty string).
+  hostList -> Bool {
+    match System.hostVariable("ARCHON_TEST_LIST") {
+      Option::Some(value) => value.size > 0
+      Option::None => false
+    }
+  }
+
+  /// Names (`suite::case`) of every registered case `filter` selects, in run order.
+  /// Starts nothing and evaluates no case body.
+  listCases(filter: String) -> List<String> {
+    let names = List<String>()
+    let mut suiteIndex = 0
+    while suiteIndex < _suites.size {
+      let suite = _suites[suiteIndex]
+      let mut caseIndex = 0
+      while caseIndex < suite.size {
+        if self.selects(suite, caseIndex, filter: filter) {
+          names.append("\(suite.name)::\(suite.nameAt(caseIndex))")
+        }
+        caseIndex = caseIndex + 1
+      }
+      suiteIndex = suiteIndex + 1
+    }
+    names
+  }
+
+  /// Runs, or lists, according to the host channel: identity from `ARCHON_TEST_RUN`,
+  /// root seed from `ARCHON_TEST_SEED`, selection from `ARCHON_TEST_FILTER`, and
+  /// `ARCHON_TEST_LIST` switches to printing one `suite::case` per line without
+  /// running anything (the returned events are then empty).
+  runFromHost -> List<TestEvent> {
+    if self.hostList {
+      let names = self.listCases(filter: self.hostFilter)
+      let mut index = 0
+      while index < names.size {
+        System.print(names[index])
+        index = index + 1
+      }
+      return List<TestEvent>()
+    }
+    self.runWithIdentity(makeRunId(self.hostRunKey), seedRoot: self.hostSeed, laneOrdinal: 0, filter: self.hostFilter)
+  }
+
+  /// Runs only cases whose `suite::case` name contains `filter` (empty selects all).
+  ///
+  /// Selection happens before execution: an excluded case is never started, never
+  /// evaluated, and emits no events, so its body cannot run, hang or crash. Instance
+  /// ordinals count selected cases only. This is the runtime half of
+  /// `TEST-FILTER-BEFORE-RUN`; Archon hands the filter over as `ARCHON_TEST_FILTER`
+  /// (see `hostFilter` and `runFromHost`).
+  runWithIdentity(_ run: TestRunIdentity, seedRoot: Int, laneOrdinal: Int, filter: String) -> List<TestEvent> {
     if laneOrdinal < 0 { throw Error("test lane ordinal must not be negative") }
     let stream = TestEventStream(run: run)
     stream.emit(TestEvent::RunStarted(RunStarted(run: run)))
@@ -49,24 +131,31 @@ class Harness {
       let suite = _suites[suiteIndex]
       let mut caseIndex = 0
       while caseIndex < suite.size {
-        let test = self.caseIdentity(suite, caseIndex)
-        let instance = TestInstanceIdentity(run: run, test: test, ordinal: ordinal)
-        let context = TestContext(instance: instance, seedRoot: seedRoot, laneOrdinal: laneOrdinal)
-        stream.emit(TestEvent::TestStarted(TestStarted(instance: instance)))
-        let outcome = self.evaluateCase(suite, caseIndex, context: context)
-        let event = TestEvent.terminal(instance: instance, outcome: outcome)
-        stream.emit(event)
-        match LegacyRenderer.renderEvent(event) {
-          Option::Some(record) => System.print(record)
-          Option::None => ()
+        if self.selects(suite, caseIndex, filter: filter) {
+          let test = self.caseIdentity(suite, caseIndex)
+          let instance = TestInstanceIdentity(run: run, test: test, ordinal: ordinal)
+          let context = TestContext(instance: instance, seedRoot: seedRoot, laneOrdinal: laneOrdinal)
+          stream.emit(TestEvent::TestStarted(TestStarted(instance: instance)))
+          let outcome = self.evaluateCase(suite, caseIndex, context: context)
+          let event = TestEvent.terminal(instance: instance, outcome: outcome)
+          stream.emit(event)
+          match LegacyRenderer.renderEvent(event) {
+            Option::Some(record) => System.print(record)
+            Option::None => ()
+          }
+          ordinal += 1
         }
-        ordinal += 1
         caseIndex = caseIndex + 1
       }
       suiteIndex = suiteIndex + 1
     }
     stream.emit(TestEvent::RunFinished(RunFinished(run: run)))
     stream.events
+  }
+
+  /// Whether `filter` selects the case at `index`; the empty filter selects every case.
+  selects(_ suite: Suite, _ index: Int, filter: String) -> Bool {
+    filter.size == 0 or "\(suite.name)::\(suite.nameAt(index))".contains(filter)
   }
 
   private caseIdentity(_ suite: Suite, _ index: Int) -> TestId {
@@ -127,7 +216,37 @@ class Harness {
   }
 }
 
-export Harness
+export Harness, parseSeed(_)
+
+/// Parses a decimal seed (optional leading `-`); anything malformed yields `0`.
+/// Hand-rolled because `Int.parse` currently fails at runtime with
+/// "detached module function `rawParse(_,_)` in `universe:int` is unavailable".
+fn parseSeed(_ text: String) -> Int {
+  let mut value = 0
+  let mut negative = false
+  let mut index = 0
+  while index < text.size {
+    match text.codePointAt(index) {
+      Option::Some(code) => {
+        if code == 45 and index == 0 {
+          negative = true
+        } else if code >= 48 and code <= 57 {
+          value = value * 10 + (code - 48)
+        } else {
+          return 0
+        }
+      }
+      Option::None => return 0
+    }
+    index = index + 1
+  }
+  if negative { 0 - value } else { value }
+}
+
+/// Builds a run identity outside the Harness class body (see `makeCaseId`).
+fn makeRunId(_ key: String) -> TestRunIdentity {
+  TestRunIdentity(key: key)
+}
 
 /// Builds a runtime case identity outside the Harness class body. A bare
 /// `TestId(...)` call inside a class body dispatches as a message to `self`,

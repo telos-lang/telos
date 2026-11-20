@@ -1,0 +1,104 @@
+from testkit import FailureDetail, Harness, Suite, TestCatalog, TestOutcome, test
+from testkit_tests.support.check import Check
+
+let ran = List<String>()
+
+class Sample {
+  @test
+  passes() -> Unit { ran.append("passes") }
+
+  @test
+  fails() -> Unit { throw Error("sample failure") }
+
+  @test
+  takesArg(_ x: Int) -> Unit { ran.append("takesArg") }
+
+  @test
+  returnsInt() -> Int { ran.append("returnsInt")
+    1 }
+
+  helper() -> Unit { ran.append("helper") }
+}
+
+fn outcomeNamed(_ suite: Suite, _ name: String) -> TestOutcome {
+  let harness = Harness()
+  harness.register(suite)
+  let mut index = 0
+  while index < suite.size {
+    if not (suite.nameAt(index) != name) { return harness.evaluateCase(suite, index) }
+    index += 1
+  }
+  throw Error("no case " + name)
+}
+
+let suite = Suite("registration.class")
+
+suite.case("discovery lists only @test methods without running them") {
+  let catalog = TestCatalog.discover(Sample)
+  let names = List<String>()
+  for d in catalog.descriptors { names.append(d.methodName) }
+  Check.require(names.size == 4, "expected 4 @test methods, got " + names.size.toString)
+  Check.require(names.contains("passes") and names.contains("fails"), "names " + names.join(","))
+  Check.require(not names.contains("helper"), "helper is not a test")
+  Check.require(not (catalog.className != "Sample"), "class name " + catalog.className)
+  Check.require(ran.size == 0, "listing must not run bodies")
+}
+
+suite.case("descriptor ids and shape rejection") {
+  let catalog = TestCatalog.discover(Sample)
+  for d in catalog.descriptors {
+    if not (d.methodName != "passes") {
+      Check.require(d.isRunnable, "passes runnable")
+      Check.require(d.id.path.size == 2, "id path")
+    }
+    if not (d.methodName != "takesArg") { Check.require(not d.isRunnable, "takesArg rejected") }
+    if not (d.methodName != "returnsInt") { Check.require(not d.isRunnable, "returnsInt rejected") }
+  }
+}
+
+suite.case("passing and failing @test bodies classify through the harness") {
+  let built = TestCatalog.discover(Sample).suite
+  match outcomeNamed(built, "passes") {
+    TestOutcome::Passed(_) => ()
+    _ => throw Error("expected pass")
+  }
+  Check.require(ran.size == 1, "passes ran once")
+  match outcomeNamed(built, "fails") {
+    TestOutcome::Failed(f) => Check.require(not (f.message != Option<String>::Some("sample failure")), "failure message")
+    _ => throw Error("expected failure")
+  }
+}
+
+suite.case("wrong-shape method is rejected as a failing case without running") {
+  let _ = ran.removeAll(where: |_| { true })
+  let built = TestCatalog.discover(Sample).suite
+  match outcomeNamed(built, "takesArg") {
+    TestOutcome::Failed(f) => Check.require(f.message.isSome, "has reason")
+    _ => throw Error("expected rejection failure")
+  }
+  match outcomeNamed(built, "returnsInt") {
+    TestOutcome::Failed(_) => ()
+    _ => throw Error("expected rejection failure")
+  }
+  Check.require(ran.size == 0, "rejected bodies must not run")
+}
+
+suite.case("filter excludes class cases without running them") {
+  let _ = ran.removeAll(where: |_| { true })
+  let built = TestCatalog.discover(Sample).suite
+  let harness = Harness()
+  harness.register(built)
+  let mut index = 0
+  let mut selected = 0
+  while index < built.size {
+    if harness.selects(built, index, filter: "Sample::passes") {
+      let _ = harness.evaluateCase(built, index)
+      selected += 1
+    }
+    index += 1
+  }
+  Check.require(selected == 1, "one case selected")
+  Check.require(ran.size == 1, "only passes ran: " + ran.size.toString)
+}
+
+export suite

@@ -11,8 +11,10 @@ expose .origin
 expose .value
 expose .failure
 expose .assertion
+expose .assertions
 expose .outcome
 expose .legacy
+expose .registration
 
 from .suite import Suite
 from .harness import Harness
@@ -27,7 +29,9 @@ from .failure import AssertionRelation, AssertionFailure, PropertyFailureDetail,
 from .assertion import AssertionRaised
 from .outcome import PassedTest, SkippedTest, TimedOutTest, CrashedTest, CancelledTest, TestOutcome
 from .legacy import LegacyRenderer
+from .registration import test, TestDescriptor, TestCatalog
 
+export test, TestDescriptor, TestCatalog
 export Suite, Harness, TestLane, TestId, SourceIdentity, TestPhase, CrashKind, ErrorType, FailureOrigin, TestValue, AssertionRelation, AssertionFailure, PropertyFailureDetail, FailureDetail, TestFailure, AssertionRaised, PassedTest, SkippedTest, TimedOutTest, CrashedTest, CancelledTest, TestOutcome, LegacyRenderer
 export TestRunIdentity, TestInstanceIdentity, RunStarted, RunFinished, TestStarted, TestPassed, TestFailed, TestSkipped, TestTimedOut, TestCrashed, TestCancelled, TestOutputChannel, TestOutput, TestAttachment, TestProgress, TestEvent, TestEventStream
 export TestContext

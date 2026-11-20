@@ -24,8 +24,8 @@ later checkpoints.
 
 | Plan | Scope | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|---|
-| [TEST004.C3.P1](TEST004.C3.P1-common-test-events.md) | Run/instance identity, typed events, per-instance lifecycle, and legacy rendering | IN_PROGRESS | PARTIAL | UNVERIFIED | Review fixes in progress |
-| [TEST004.C3.P2](TEST004.C3.P2-test-context.md) | Pass host run identity and seed context through context-aware suite cases | IN_PROGRESS | NOT_STARTED | UNVERIFIED | Active |
+| [TEST004.C3.P1](TEST004.C3.P1-common-test-events.md) | Run/instance identity, typed events, per-instance lifecycle, and legacy rendering | IN_PROGRESS | SUBSTANTIAL | UNVERIFIED | Source implemented (`TestEvent`, `TestEventStream`, legacy adapter); current-head testkit count not yet recorded |
+| [TEST004.C3.P2](TEST004.C3.P2-test-context.md) | Pass host run identity and seed context through context-aware suite cases | IN_PROGRESS | SUBSTANTIAL | UNVERIFIED | Source implemented (`TestContext`, `Suite.caseWithContext`, `Harness.runWithIdentity(seedRoot:laneOrdinal:)`, keyed streams); Archon does not yet supply the context |
 
 ## Established invariants
 
@@ -45,3 +45,55 @@ in `packages/testkit`, preserving existing harness compatibility. P2 supplies
 the explicit test identity and seed input required by Hypothesis stream
 derivation. Runtime cancellation, output/attachment sinks, cleanup, and Archon
 transport remain later work.
+
+## Interim library registration and assertions (2026-11-20)
+
+Library-only, no compiler change; the compiler-assisted T1/T2 path in
+`docs/spec/next/testing/migration.md` supersedes discovery later.
+
+- `testkit.registration`: `data test()` attribute (class methods only; module
+  functions cannot carry attributes), `TestDescriptor`, `TestCatalog.discover`.
+  Discovery reads `Behavior.methods` and `attributes<test>()`, instantiates
+  nothing and runs no bodies. Cases build a fresh receiver and invoke through
+  `DynamicMethod.invoke`. Shape violations are descriptor rejections, not runs.
+  Limits: alphabetical order, directly declared methods only, `Dynamic`
+  parameter, TestId from class and method names (not compiler-issued).
+- `testkit.assertions`: `expect`, `expectEqual`, `fail` overloads with explicit
+  or sentinel `SourceIdentity`; automatic capture needs the compiler.
+- `Harness.runWithIdentity(..., filter:)` selects `suite::case` substrings
+  before execution. Archon has no channel to pass a filter into an artifact
+  (no env/args primitive), so `archon test` still filters after execution.
+
+Evidence: `archon test --manifest-path packages/testkit/Archon.toml` passed 40,
+0 failed on the real tree.
+
+## Host variable channel (2026-11-20)
+
+`System.hostVariable(_ name: String) -> Option<String>` is the one native
+primitive that lets Archon hand a test artifact host-owned inputs. The VM holds
+a read-only string map that the embedder fills before running (ADR-0019 floor
+amendment, +1 binding, 310 -> 311; `telos-native-surface` regenerated and
+`artifacts/universe.telosc` rebuilt).
+
+- Archon sets `ARCHON_TEST_FILTER` (a leading `<target>::` qualifier is
+  stripped; a filter that only matches the target name is not forwarded).
+- `Harness.hostFilter` reads it and the default `runWithIdentity` overload
+  applies it, so `archon test <filter>` now excludes cases before execution.
+  Evidence: `archon test ... "legacy.filter_selection"` reports 1 passed,
+  0 filtered out (excluded cases never ran or reported). A filtered run that
+  selects nothing is no longer a crash.
+- Archon also sets `ARCHON_TEST_RUN` (`archon:<target>`), `ARCHON_TEST_SEED`
+  (from `--seed <i64>`, absent otherwise) and `ARCHON_TEST_LIST` (from
+  `--list`). `Harness.runFromHost` builds the run identity and root seed from
+  them (lane ordinal 0) and, in list mode, prints one `suite::case` per line
+  without starting any case. Seed parsing is hand-rolled (`parseSeed`) because
+  `Int.parse` currently fails at runtime: "detached module function
+  `rawParse(_,_)` in `universe:int` is unavailable" (pre-existing, not fixed).
+- Still open: structured event transport (events still reach Archon as
+  `##archon-test` sentinels) and a per-lane ordinal from the host.
+
+Evidence: testkit 44 passed, hypothesis 75 passed, `archon --test workspace`
+8 passed. Known baseline failures not caused by this change:
+`floor_census_matches_installed_bindings` (unrelated drift in both directions),
+six other `--test core invariants` cases, and `archon` lib
+`lockfile::tests::v1_lockfile_roundtrips_deterministically`.

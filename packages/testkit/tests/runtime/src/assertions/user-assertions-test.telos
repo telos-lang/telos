@@ -1,0 +1,121 @@
+from testkit import AssertionRelation, FailureDetail, FailureOrigin, Harness, SourceIdentity, Suite, TestOutcome
+from testkit.assertions import expect(_), expect(_, site), expect(_, message, site), expectEqual(_, _), expectEqual(_, _, site), fail(_), fail(_, site)
+from testkit_tests.support.check import Check
+
+let suite = Suite("assertions.user")
+let site = SourceIdentity(package: "pkg", path: "tests/a.telos", site: "case:9")
+
+/// Runs `body` in a one-case harness suite and returns its classified outcome.
+fn outcomeOf(_ body: () -> Unit) -> TestOutcome {
+  let inner = Suite("inner")
+  inner.case("c", body)
+  let harness = Harness()
+  harness.register(inner)
+  harness.evaluateCase(inner, 0)
+}
+
+fn isPassed(_ outcome: TestOutcome) -> Bool {
+  match outcome {
+    TestOutcome::Passed(_) => true
+    _ => false
+  }
+}
+
+suite.case("passing expect and expectEqual raise nothing") {
+  Check.require(isPassed(outcomeOf(|| {
+    expect(true)
+    expect(1 == 1, site: site)
+    expectEqual(3, 3)
+    expectEqual("a", "a", site: site)
+    expectEqual(true, true)
+  })), "expected pass")
+}
+
+suite.case("failing expectEqual classifies as assertion failure") {
+  let outcome = outcomeOf(|| { expectEqual(1, 2, site: site) })
+  match outcome {
+    TestOutcome::Failed(failure) => {
+      match failure.detail {
+        FailureDetail::Assertion(a) => {
+          Check.require(not (a.relation.label != "=="), "relation")
+          Check.require(not (a.actual.rendered != "1"), "actual rendered: " + a.actual.rendered)
+          Check.require(not (a.expected.rendered != "2"), "expected rendered: " + a.expected.rendered)
+          match a.origin {
+            FailureOrigin::Assertion(_, s) => Check.require(s.sameIdentity(site), "site")
+            _ => throw Error("origin not assertion")
+          }
+        }
+        _ => throw Error("detail not assertion")
+      }
+    }
+    _ => throw Error("expected failed")
+  }
+}
+
+suite.case("failing string expectEqual renders operands") {
+  match outcomeOf(|| { expectEqual("a", "b") }) {
+    TestOutcome::Failed(failure) => match failure.detail {
+      FailureDetail::Assertion(a) => {
+        Check.require(not (a.actual.rendered != "a") and not (a.expected.rendered != "b"), "rendered")
+        Check.require(not (a.actual.typeName != "String"), "type " + a.actual.typeName)
+      }
+      _ => throw Error("detail not assertion")
+    }
+    _ => throw Error("expected failed")
+  }
+}
+
+suite.case("failing expect uses True relation and site") {
+  match outcomeOf(|| { expect(1 > 2, site: site) }) {
+    TestOutcome::Failed(failure) => match failure.detail {
+      FailureDetail::Assertion(a) => {
+        Check.require(not (a.relation.label != "true"), "relation")
+        match a.origin {
+          FailureOrigin::Assertion(_, s) => Check.require(s.sameIdentity(site), "site")
+          _ => throw Error("origin not assertion")
+        }
+      }
+      _ => throw Error("detail not assertion")
+    }
+    _ => throw Error("expected failed")
+  }
+}
+
+suite.case("failing expect with message carries message and site") {
+  match outcomeOf(|| { expect(1 > 2, message: "one is not greater", site: site) }) {
+    TestOutcome::Failed(failure) => {
+      Check.require(failure.message == Option::Some("one is not greater"), "message")
+      match failure.detail {
+        FailureDetail::Assertion(a) => match a.origin {
+          FailureOrigin::Assertion(_, s) => Check.require(s.sameIdentity(site), "site")
+          _ => throw Error("origin not assertion")
+        }
+        _ => throw Error("detail not assertion")
+      }
+    }
+    _ => throw Error("expected failed")
+  }
+}
+
+suite.case("fail carries its message") {
+  match outcomeOf(|| { fail("boom", site: site) }) {
+    TestOutcome::Failed(failure) => {
+      Check.require(failure.message == Option::Some("boom"), "message")
+      match failure.detail {
+        FailureDetail::Assertion(a) => Check.require(a.message == Option::Some("boom"), "detail message")
+        _ => throw Error("detail not assertion")
+      }
+    }
+    _ => throw Error("expected failed")
+  }
+}
+
+suite.case("operands are evaluated once") {
+  let counter = List<Int>()
+  let next = || { counter.append(1)
+    counter.size }
+  let _ = outcomeOf(|| { expectEqual(next(), 99) })
+  Check.require(counter.size == 1, "evaluated " + counter.size.toString)
+}
+
+export suite

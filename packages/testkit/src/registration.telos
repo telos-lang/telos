@@ -1,0 +1,199 @@
+from universe.attribute import Attribute
+from universe.message import Message
+from universe.pack import Pack, PositionalPackView
+from universe.reflect.routes import DynamicMethod
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector, SelectorKind
+from .identity import TestId, TestLane
+from .suite import Suite
+
+/// Marks a class method as a test: `@test` on a nullary method returning `Unit`.
+///
+/// Discovery is library reflection over `Behavior.methods`; module-level
+/// functions cannot carry attributes, so tests live in classes.
+data test()
+impl Attribute for test {}
+
+/// Observational description of one discovered `@test` method.
+///
+/// A descriptor carries no way to run the method. Execution goes only through
+/// a suite built by `TestCatalog.suite`.
+data TestDescriptor(
+  /// Identity matching the harness case identity of the suite built from the catalog.
+  id: TestId,
+  /// Name of the declaring class.
+  className: String,
+  /// Method name.
+  methodName: String,
+  /// Exact selector of the method.
+  selector: Selector,
+  /// Why the method is not a valid test shape, or `None` when it is runnable.
+  rejection: Option<String>,
+)
+
+impl TestDescriptor {
+  /// Whether the method has the required shape (nullary, returns `Unit`).
+  isRunnable -> Bool {
+    match rejection {
+      Option::Some(_) => false
+      Option::None => true
+    }
+  }
+}
+
+/// Internal pairing of a descriptor with its method handle; never exported.
+data DiscoveredTest(descriptor: TestDescriptor, method: DynamicMethod)
+
+fn collectMethods(_ pack: Pack<*: DynamicMethod>) -> List<DynamicMethod> {
+  let out = List<DynamicMethod>()
+  let mut view: PositionalPackView<Dynamic> = pack.positionalView
+  let mut done = false
+  while not done {
+    match view {
+      PositionalPackView::Empty => { done = true }
+      PositionalPackView::Entry(value, rest) => {
+        out.append(value)
+        view = rest.positionalView
+      }
+    }
+  }
+  out
+}
+
+fn rejectionOf(_ method: DynamicMethod, _ selector: Selector, _ name: String) -> Option<String> {
+  let kindOk = match selector.kind {
+    SelectorKind::Method => true
+    SelectorKind::Getter => true
+    _ => false
+  }
+  if not kindOk {
+    return Option<String>::Some("@test method " + name + " must be a method or getter")
+  }
+  if selector.arity != 0 {
+    return Option<String>::Some("@test method " + name + " must take no arguments")
+  }
+  if method.signature.result != TypeDescriptor.reflect<Unit>() {
+    return Option<String>::Some("@test method " + name + " must return Unit")
+  }
+  Option<String>::None
+}
+
+fn makeTestId(_ path: List<String>) -> TestId {
+  TestId(lane: TestLane::Runtime, namespace: "", path: path)
+}
+
+fn bareSymbolName(_ shown: String) -> String {
+  match shown.stripPrefix("#") {
+    Option::Some(rest) => "\(rest)"
+    Option::None => shown
+  }
+}
+
+fn describe(_ className: String, _ method: DynamicMethod) -> Option<DiscoveredTest> {
+  match method.selector {
+    Option::None => Option<DiscoveredTest>::None
+    Option::Some(selector) => {
+      let name = match selector.baseName {
+        Option::Some(base) => bareSymbolName("\(base)")
+        Option::None => selector.toString
+      }
+      let descriptor = TestDescriptor(
+        id: makeTestId([className, name]),
+        className: className,
+        methodName: name,
+        selector: selector,
+        rejection: rejectionOf(method, selector, name),
+      )
+      Option<DiscoveredTest>::Some(DiscoveredTest(descriptor: descriptor, method: method))
+    }
+  }
+}
+
+fn instantiate(_ behavior: Dynamic) -> Any {
+  match Selector.parse("call()") {
+    Result::Ok(selector) => {
+      match Message<Selector, Pack<>, Any>(for: selector, with: Pack()) {
+        Result::Ok(message) => message.send(to: behavior)
+        Result::Error(error) => throw error
+      }
+    }
+    Result::Error(error) => throw Error("cannot construct test class: " + error.message)
+  }
+}
+
+fn runDiscovered(_ behavior: Dynamic, _ entry: DiscoveredTest) -> Unit {
+  match entry.descriptor.rejection {
+    Option::Some(reason) => throw Error(reason)
+    Option::None => ()
+  }
+  let receiver = instantiate(behavior)
+  match Message<Selector, Pack<>, Unit>(for: entry.descriptor.selector, with: Pack()) {
+    Result::Ok(message) => { entry.method.invoke(message, on: receiver) }
+    Result::Error(error) => throw error
+  }
+}
+
+/// The `@test` methods declared directly on one class, found by reflection.
+///
+/// Discovery reads method metadata only: it instantiates nothing and runs no
+/// test body.
+class TestCatalog {
+  _behavior: Dynamic
+  _className: String
+  _entries: List<DiscoveredTest>
+
+  /// Lists the `@test` methods of `behavior` (a class value), in declaration order.
+  Self.discover(_ behavior: Dynamic) -> TestCatalog {
+    let className: String = behavior.name
+    let entries = List<DiscoveredTest>()
+    for method in collectMethods(behavior.methods.entries) {
+      if method.attributes<test>().size > 0 {
+        match describe(className, method) {
+          Option::Some(entry) => entries.append(entry)
+          Option::None => ()
+        }
+      }
+    }
+    TestCatalog(behavior, className, entries)
+  }
+
+  init Self(_ behavior: Dynamic, _ className: String, _ entries: List<DiscoveredTest>) {
+    _behavior = behavior
+    _className = className
+    _entries = entries
+  }
+
+  /// Name of the discovered class.
+  className -> String = _className
+
+  /// Number of discovered `@test` methods, rejected ones included.
+  size -> Int = _entries.size
+
+  /// Observational descriptors in declaration order.
+  descriptors -> List<TestDescriptor> {
+    let out = List<TestDescriptor>()
+    for entry in _entries { out.append(entry.descriptor) }
+    out
+  }
+
+  /// Builds a suite named after the class with one case per discovered method.
+  suite -> Suite = self.suite(named: _className)
+
+  /// Builds a suite with one case per discovered method.
+  ///
+  /// Each case instantiates the class afresh (zero-argument construction) only
+  /// when it runs, so harness filtering and skips happen before any
+  /// instantiation. A rejected (wrong-shape) method becomes a case that fails
+  /// with the rejection reason.
+  suite(named name: String) -> Suite {
+    let result = Suite(name)
+    let behavior = _behavior
+    for entry in _entries {
+      let captured = entry
+      result.case(entry.descriptor.methodName, || { runDiscovered(behavior, captured) })
+    }
+    result
+  }
+}
+
+export test, TestDescriptor, TestCatalog

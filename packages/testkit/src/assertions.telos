@@ -1,0 +1,56 @@
+from .assertion import AssertionRaised
+from .failure import AssertionRelation
+from .identity import SourceIdentity
+from .value import TestValue
+
+// Automatic source capture is future compiler work. Until then every
+// assertion has a form taking an explicit `SourceIdentity` and a form that
+// uses this sentinel site.
+fn unknownSite() -> SourceIdentity {
+  SourceIdentity(package: "", path: "", site: "unknown")
+}
+
+fn renderValue<T>(_ value: T) -> TestValue {
+  TestValue(rendered: value.toString, typeName: value.class.name)
+}
+
+/// Asserts that `condition` is true, raising `AssertionRaised` at `site` otherwise.
+export fn expect(_ condition: Bool, site: SourceIdentity) -> Unit {
+  if not condition {
+    throw AssertionRaised(site: site, relation: AssertionRelation::True, actual: TestValue(rendered: "false", typeName: "Bool"), expected: TestValue(rendered: "true", typeName: "Bool"), message: Option<String>::None)
+  }
+}
+
+/// Asserts that `condition` is true, using the sentinel unknown site.
+export fn expect(_ condition: Bool) -> Unit {
+  expect(condition, site: unknownSite())
+}
+
+/// Asserts that `condition` is true, with a custom failure message.
+export fn expect(_ condition: Bool, message: String, site: SourceIdentity) -> Unit {
+  if not condition {
+    throw AssertionRaised(site: site, relation: AssertionRelation::True, actual: TestValue(rendered: "false", typeName: "Bool"), expected: TestValue(rendered: "true", typeName: "Bool"), message: Option<String>::Some(message))
+  }
+}
+
+/// Asserts that `actual == expected`; each operand is evaluated exactly once.
+export fn expectEqual<T>(_ actual: T, _ expected: T, site: SourceIdentity) -> Unit {
+  if actual != expected {
+    throw AssertionRaised(site: site, relation: AssertionRelation::Equal, actual: renderValue(actual), expected: renderValue(expected), message: Option<String>::None)
+  }
+}
+
+/// Asserts that `actual == expected`, using the sentinel unknown site.
+export fn expectEqual<T>(_ actual: T, _ expected: T) -> Unit {
+  expectEqual(actual, expected, site: unknownSite())
+}
+
+/// Fails unconditionally with `message` at `site`.
+export fn fail(_ message: String, site: SourceIdentity) -> Unit {
+  throw AssertionRaised(site: site, relation: AssertionRelation::Custom("fail"), actual: TestValue(rendered: "", typeName: "Unit"), expected: TestValue(rendered: "", typeName: "Unit"), message: Option<String>::Some(message))
+}
+
+/// Fails unconditionally with `message`, using the sentinel unknown site.
+export fn fail(_ message: String) -> Unit {
+  fail(message, site: unknownSite())
+}

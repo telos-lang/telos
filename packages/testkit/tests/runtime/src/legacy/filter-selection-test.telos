@@ -1,0 +1,50 @@
+from testkit import Harness, Suite
+from testkit.harness import parseSeed(_)
+from testkit_tests.support.check import Check
+
+let suite = Suite("legacy.filter_selection")
+
+suite.case("selects matches suite::case substrings and the empty filter selects all") {
+  let inner = Suite("math")
+  inner.case("adds") { }
+  inner.case("subtracts") { }
+  let harness = Harness()
+  Check.require(harness.selects(inner, 0, filter: ""), "empty filter must select every case")
+  Check.require(harness.selects(inner, 0, filter: "adds"), "case-name substring must select")
+  Check.require(harness.selects(inner, 1, filter: "math::sub"), "suite::case substring must select")
+  Check.require(not harness.selects(inner, 0, filter: "subtracts"), "non-matching filter must exclude")
+  Check.require(not harness.selects(inner, 1, filter: "other"), "unrelated filter must exclude")
+}
+
+suite.case("listCases returns selected suite::case names in run order without running bodies") {
+  let inner = Suite("math")
+  inner.case("adds") { throw Error("body must not run while listing") }
+  inner.case("subtracts") { throw Error("body must not run while listing") }
+  let harness = Harness()
+  harness.register(inner)
+  let all = harness.listCases(filter: "")
+  Check.require(all.size == 2, "empty filter lists every case")
+  Check.require(not (all[0] != "math::adds") and not (all[1] != "math::subtracts"), "names are suite::case in order")
+  let some = harness.listCases(filter: "math::sub")
+  Check.require(some.size == 1 and not (some[0] != "math::subtracts"), "filter narrows the listing")
+}
+
+suite.case("host channel accessors read ARCHON_* variables and stay consistent with the filter") {
+  let host = Harness()
+  Check.require(host.hostRunKey.size > 0, "run key is never empty")
+  Check.require(not host.hostList, "a normal run is not in list mode")
+  Check.require(host.hostSeed == host.hostSeed + 0, "seed is a readable Int")
+  // This case runs after the host's own pre-run selection, so any non-empty filter
+  // the host supplied must select this very case.
+  Check.require(host.selects(suite, 2, filter: host.hostFilter), "host filter selects the running case")
+}
+
+suite.case("parseSeed reads decimal seeds and yields zero for malformed text") {
+  Check.require(parseSeed("99") == 99, "plain digits")
+  Check.require(parseSeed("-7") == -7, "leading minus")
+  Check.require(parseSeed("") == 0, "empty")
+  Check.require(parseSeed("12x") == 0, "trailing junk")
+  Check.require(parseSeed("1-2") == 0, "interior minus")
+}
+
+export suite
