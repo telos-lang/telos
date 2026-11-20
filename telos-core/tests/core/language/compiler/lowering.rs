@@ -422,3 +422,59 @@ let result = Runner().run {
         "module fn call with an unknown-typed argument must keep its ResolvedInvoke site"
     );
 }
+
+#[test]
+#[ignore = "RED: runtime reports no active conformance target for the method bound of a conditional generic impl"]
+fn generic_data_conditional_impl_dispatches_generic_trait_method() {
+    let source = r#"
+trait Source {
+  next() -> Int
+}
+trait Strategy<T> {
+  draw<P>(src: P) -> T where P |= Source
+}
+class Counter {
+  init Self() {}
+}
+impl Source for Counter {
+  next() -> Int { 20 }
+}
+data Leaf()
+impl Strategy<Int> for Leaf {
+  draw<P>(src: P) -> Int where P |= Source { src.next() }
+}
+data Mapped<A, B, S>(inner: S, transform: (A) -> B)
+impl<A, B, S> Strategy<B> for Mapped<A, B, S> where S |= Strategy<A> {
+  draw<P>(src: P) -> B where P |= Source {
+    let value = inner.draw(src: src)
+    transform.call(value)
+  }
+}
+let strat = Mapped<Int, Int, Leaf>(inner: Leaf(), transform: |x: Int| { x + 1 })
+let result = strat.draw(src: Counter())
+"#;
+    let (mut vm, _program, closure) = compile_inline(source).expect("should compile");
+    let module = vm.entry_module().expect("entry module materialized");
+    vm.run_in_module(module, closure).expect("conditional generic impl draw must dispatch");
+    let result = vm.get_or_intern("result");
+    let module_object = vm.heap.module(module);
+    let slot = module_object.slot_of(result).expect("result binding must exist");
+    assert_eq!(module_object.globals[slot], telos_core::value::Value::int(21));
+}
+
+#[test]
+fn trait_impl_with_impl_generic_trait_argument_dispatches_on_concrete_receiver() {
+    let source = r#"
+trait Tr<T> { go() -> T }
+data D<A>(x: A)
+impl<A> Tr<A> for D<A> { go() -> A { x } }
+let result = D<Int>(x: 7).go()
+"#;
+    let (mut vm, _program, closure) = compile_inline(source).expect("should compile");
+    let module = vm.entry_module().expect("entry module materialized");
+    vm.run_in_module(module, closure).expect("impl<A> Tr<A> for D<A> must dispatch on D<Int>");
+    let result = vm.get_or_intern("result");
+    let module_object = vm.heap.module(module);
+    let slot = module_object.slot_of(result).expect("result binding must exist");
+    assert_eq!(module_object.globals[slot], telos_core::value::Value::int(7));
+}
