@@ -47,6 +47,12 @@ Mark a failure **resolved** only with the fixing commit and a passing test. Mark
 | F-007 | telos-core tests rewrite the committed `artifacts/universe.telosc` | resolved (`352e7e8dd`, option A) | [issues/F-007-universe-artifact-rebuilt.md](issues/F-007-universe-artifact-rebuilt.md) |
 | F-008 | Dispatch tests write to bare `_val` fields the checker treats as immutable | investigating | [issues/F-008-stale-field-mutation-tests.md](issues/F-008-stale-field-mutation-tests.md) |
 | F-009 | Two AST parser snapshots lack the `"module"` expected token | open; likely pre-existing | [issues/F-009-ast-snapshot-module-token.md](issues/F-009-ast-snapshot-module-token.md) |
+| G-1 | 6 `telos-compiler-artifact` test failures (metadata, semantic-world rows) | open, unattributed | [2026-11-20-gate-partial-run.md](2026-11-20-gate-partial-run.md) |
+| G-2 | 82 `telos-semantic` failures seen before the run was stopped (F-003 set has grown or drifted) | open, unattributed | [2026-11-20-gate-partial-run.md](2026-11-20-gate-partial-run.md) |
+| G-3 | `archon` lockfile unit test, three doc-build tests (no `node_modules`), toolchain-selection vertical test | open, unattributed | [2026-11-20-gate-partial-run.md](2026-11-20-gate-partial-run.md) |
+| G-4 | `floor_census_matches_installed_bindings` drift | open, unattributed | [2026-11-20-gate-partial-run.md](2026-11-20-gate-partial-run.md) |
+| G-5 | `cargo doc -D warnings` fails for `archon` and `telos-core` | open | [2026-11-20-gate-partial-run.md](2026-11-20-gate-partial-run.md) |
+| G-6 | weave stress case times out in debug | open | [2026-11-20-gate-partial-run.md](2026-11-20-gate-partial-run.md) |
 
 ## Runs
 
