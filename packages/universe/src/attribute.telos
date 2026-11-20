@@ -1,4 +1,339 @@
-//! Marker contract for runtime declaration attributes.
+//! Marker contract and privileged declaration protocols for attributes.
+//!
+//! Privileged hooks run only inside the compiler's static evaluator. Every
+//! hook receives exactly one compiler-issued target handle and one
+//! compiler-issued context; neither can be constructed by source code (their
+//! constructors are `internal`). Context operations are *staged effects*: the
+//! static evaluator intercepts the exact context callables and appends one
+//! normalized effect to the declaration transaction. Their Telos bodies below
+//! exist only to give the operations an ordinary checked signature; they are
+//! never executed — outside a hook the static evaluator fails closed and no
+//! runtime value of a context type can exist.
+
+from universe.callable.dispatch import CallSite, Intercepted
 
 /// Marks a class or data type whose instances may be attached with `@Name`.
 export trait Attribute {}
+
+// Canonical declaration target views. Constructors are internal: source can
+// name these types in protocol conformances but cannot fabricate a target.
+// A hook observes exactly one target handle — the attributed declaration
+// itself — so a handle's identity is its hook invocation.
+
+/// The nominal class declaration `R` itself.
+export data ClassTarget<R> internal()
+
+/// The nominal data declaration `D` itself.
+export data DataTarget<D> internal()
+
+/// Any already-declared callable arm of `R` with argument Pack `A` and result
+/// `Out`. A declaration-only callable whose missing body was deferred by
+/// provider preflight is the same view; pendingness is a plan fact.
+export data CallableTarget<R, A, Out> internal()
+
+/// An existing zero-slot getter of `R` producing `T`.
+export data GetterTarget<R, T> internal()
+
+/// An existing zero-argument method of `R` producing `Out`.
+export data NullaryMethodTarget<R, Out> internal()
+
+/// An existing one-positional-argument method of `R`.
+export data UnaryMethodTarget<R, A, Out> internal()
+
+/// An existing setter of a `T`-valued mutable property of `R`.
+export data SetterTarget<R, T> internal()
+
+/// Physical backing of one existing logical stored property of `R`.
+export data StorageTarget<R, T> internal()
+
+// Hidden layout slots (ATTR-LAYOUT-HIDDEN). A slot is identified by its
+// reserving application and its application-local key; it has no selector,
+// source field identity or observable offset.
+
+/// Implementation-tier handle to one attribute-owned hidden slot of `R`.
+export data LayoutSlot<R, T> internal(_ key: Symbol)
+
+/// Opaque dynamic-tier handle to one attribute-owned hidden slot of `R`. It
+/// has no receiver operations by itself; only a declaration invocation can
+/// access it, relative to its hidden receiver.
+export data DynamicLayoutSlot<R, T> internal(_ key: Symbol)
+
+/// Pure physical representation of one logical stored property.
+///
+/// The compiler lowers every read of the property to
+/// `decode(load(physical))` and every write to `store(encode(value))`. The
+/// logical source type stays `T`; `Physical` is representation only.
+export trait StorageRepresentation<T> {
+  /// The physical stored type.
+  type Physical
+
+  /// Encodes a logical value into its physical form.
+  encode(_ logical: T) -> Self::Physical
+
+  /// Decodes a physical value back into its logical form.
+  decode(_ physical: Self::Physical) -> T
+}
+
+// Runtime invocation frames for implementation-tier wrappers. The compiler
+// constructs them when it lowers a frozen executable chain; `next` resumes
+// the inner wrapper or the effective body.
+
+/// Frame of one implementation transform around a general callable.
+export data ImplementationInvocation<R, A, Out> internal(
+  _ receiver: R,
+  _ arguments: A,
+  _ next: (R, A) -> Out,
+)
+
+impl<R, A, Out> ImplementationInvocation<R, A, Out> {
+  /// Resumes the inner implementation with the original arguments.
+  proceed() -> Out { next(receiver, arguments) }
+
+  /// Resumes the inner implementation with replacement arguments.
+  proceed(with replacement: A) -> Out { next(receiver, replacement) }
+}
+
+/// Frame of one implementation transform around a getter.
+export data GetterImplementationInvocation<R, T> internal(
+  _ receiver: R,
+  _ next: (R) -> T,
+)
+
+impl<R, T> GetterImplementationInvocation<R, T> {
+  /// Resumes the inner getter implementation.
+  proceed() -> T { next(receiver) }
+}
+
+/// Frame of one implementation transform around a setter.
+export data SetterImplementationInvocation<R, T> internal(
+  _ receiver: R,
+  _ value: T,
+  _ next: (R, T) -> Unit,
+)
+
+impl<R, T> SetterImplementationInvocation<R, T> {
+  /// Resumes the inner setter implementation with the original value.
+  proceed() -> Unit { next(receiver, value) }
+
+  /// Resumes the inner setter implementation with a replacement value.
+  proceed(with replacement: T) -> Unit { next(receiver, replacement) }
+}
+
+/// Frame of a provided body: the source declaration had no previous body, so
+/// there is no `proceed`.
+export data DerivedInvocation<R, A, Out> internal(
+  _ receiver: R,
+  _ arguments: A,
+)
+
+/// Frame of a provided getter body.
+export data DerivedGetterInvocation<R, T> internal(_ receiver: R)
+
+/// Transform of an existing callable body, preserving its exact contract.
+export trait ImplementationTransform<R, A, Out> {
+  /// Runs around the inner implementation.
+  invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out
+}
+
+/// Transform of an existing getter body.
+export trait GetterImplementationTransform<R, T> {
+  /// Runs around the inner getter.
+  invoke(_ invocation: GetterImplementationInvocation<R, T>) -> T
+}
+
+/// Transform of an existing setter body.
+export trait SetterImplementationTransform<R, T> {
+  /// Runs around the inner setter.
+  invoke(_ invocation: SetterImplementationInvocation<R, T>) -> Unit
+}
+
+/// Provided body of a pending declaration-only callable.
+export trait ImplementationBody<R, A, Out> {
+  /// The provided implementation.
+  invoke(_ invocation: DerivedInvocation<R, A, Out>) -> Out
+}
+
+/// Provided body of a pending declaration-only getter.
+export trait GetterImplementationBody<R, T> {
+  /// The provided getter implementation.
+  invoke(_ invocation: DerivedGetterInvocation<R, T>) -> T
+}
+
+// Declaration-owned runtime mediation (dynamic.md). Ordinary dispatch selects
+// `Site`/`Arm` once; mediation then advances one frozen cursor over the
+// selected declaration's mediator chain. `proceed` resumes that chain and is
+// repeatable from the same cursor; `forward(to:)` is a fresh ordinary send.
+
+/// Runtime frame of one declaration-mediation activation. Constructed only by
+/// the lowered mediator chain; it never reveals the hidden receiver.
+export data DeclarationInvocation<R, S, Site, Arm> internal(
+  _ arguments: Arm::Arguments,
+  _ resume: (Arm::Arguments) -> Arm::Result,
+  _ redirect: (S, Arm::Arguments) -> Arm::Result,
+)
+  where Site |= CallSite<S>,
+        Arm |= Intercepted<S>
+
+impl<R, S, Site, Arm> DeclarationInvocation<R, S, Site, Arm>
+  where Site |= CallSite<S>,
+        Arm |= Intercepted<S>
+{
+  /// Resumes at the next mediator, or at the effective implementation after
+  /// the last one, with the captured arguments.
+  proceed() -> Arm::Result { resume(arguments) }
+
+  /// Resumes the chain from the same cursor with replacement arguments.
+  proceed(with replacement: Arm::Arguments) -> Arm::Result { resume(replacement) }
+
+  /// Starts a fresh ordinary send to `target` with the captured arguments.
+  forward(to target: S) -> Arm::Result { redirect(target, arguments) }
+
+  /// Starts a fresh ordinary send to `target` with replacement arguments.
+  forward(to target: S, with replacement: Arm::Arguments) -> Arm::Result { redirect(target, replacement) }
+}
+
+/// Surface-polymorphic declaration interceptor. `S`/`Site`/`Arm` are supplied
+/// by each runtime call; implementations cannot assume one surface.
+export trait DeclarationIntercept<R> {
+  /// Runs around one mediated call.
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+}
+
+// Compiler-issued hook contexts. Every operation is a staged effect.
+
+/// Layout-phase context: hidden slots and physical storage only.
+export data LayoutContext<R, Target> internal()
+
+impl<R, Target> LayoutContext<R, Target> {
+  /// Reserves one hidden slot owned by this application under `key`.
+  reserve<T>(_ key: Symbol) -> LayoutSlot<R, T> { LayoutSlot<R, T>(key) }
+
+  /// Gives the attributed stored property a physical representation.
+  represent<T, Rep>(_ storage: StorageTarget<R, T>, using representation: Rep) -> Unit
+    where Rep |= StorageRepresentation<T>
+  { }
+
+  /// Aborts the declaration transaction with an attribute diagnostic.
+  reject(_ message: String) -> Never { throw Error(message) }
+}
+
+/// Implementation-phase context: transforms of existing bodies and provision
+/// of pending bodies.
+export data ImplementationContext<R, Target> internal()
+
+impl<R, Target> ImplementationContext<R, Target> {
+  /// Retrieves a slot reserved by this same application.
+  layout<T>(_ key: Symbol) -> LayoutSlot<R, T> { LayoutSlot<R, T>(key) }
+
+  /// Wraps an existing callable body.
+  transform<A, Out, X>(_ callable: CallableTarget<R, A, Out>, using transformer: X) -> Unit
+    where X |= ImplementationTransform<R, A, Out>
+  { }
+
+  /// Wraps an existing getter body.
+  transformGetter<T, X>(_ getter: GetterTarget<R, T>, using transformer: X) -> Unit
+    where X |= GetterImplementationTransform<R, T>
+  { }
+
+  /// Wraps an existing setter body.
+  transformSetter<T, X>(_ setter: SetterTarget<R, T>, using transformer: X) -> Unit
+    where X |= SetterImplementationTransform<R, T>
+  { }
+
+  /// Provides the body of a pending declaration-only callable.
+  provide<A, Out, B>(_ target: CallableTarget<R, A, Out>, using body: B) -> Unit
+    where B |= ImplementationBody<R, A, Out>
+  { }
+
+  /// Provides the body of a pending declaration-only getter.
+  provideGetter<T, B>(_ target: GetterTarget<R, T>, using body: B) -> Unit
+    where B |= GetterImplementationBody<R, T>
+  { }
+
+  /// Aborts the declaration transaction with an attribute diagnostic.
+  reject(_ message: String) -> Never { throw Error(message) }
+}
+
+/// Dynamic-phase context for one declaration target.
+export data DynamicContext<R, Target> internal()
+
+impl<R, Target> DynamicContext<R, Target> {
+  /// Opaque handle to a slot reserved by this same application.
+  layout<T>(_ key: Symbol) -> DynamicLayoutSlot<R, T> { DynamicLayoutSlot<R, T>(key) }
+
+  /// Installs a declaration interceptor around the target.
+  intercept<I>(_ interceptor: I) -> Unit
+    where I |= DeclarationIntercept<R>
+  { }
+
+  /// Aborts the declaration transaction with an attribute diagnostic.
+  reject(_ message: String) -> Never { throw Error(message) }
+}
+
+/// Dynamic-phase context for class-wide mediation.
+export data DynamicClassContext<R> internal()
+
+impl<R> DynamicClassContext<R> {
+  /// Opaque handle to a slot reserved by this same application.
+  layout<T>(_ key: Symbol) -> DynamicLayoutSlot<R, T> { DynamicLayoutSlot<R, T>(key) }
+
+  /// Installs a declaration interceptor around every admitted interceptable
+  /// declaration of the class.
+  interceptAll<I>(_ interceptor: I) -> Unit
+    where I |= DeclarationIntercept<R>
+  { }
+
+  /// Aborts the declaration transaction with an attribute diagnostic.
+  reject(_ message: String) -> Never { throw Error(message) }
+}
+
+/// Registration-phase context.
+export data RegistrationContext<Target> internal()
+
+impl<Target> RegistrationContext<Target> {
+  /// Publishes one typed registration of the attributed target.
+  publish<K, M>(_ key: K, _ target: Target, metadata: M) -> Unit { }
+
+  /// Aborts the declaration transaction with an attribute diagnostic.
+  reject(_ message: String) -> Never { throw Error(message) }
+}
+
+// Privileged declaration protocols. Each is orthogonal to `Attribute`: an
+// attribute type is attached through `Attribute` evidence and is additionally
+// privileged for every protocol below it conforms to. A privileged
+// application must reduce to a closed static value before any hook runs
+// (ATTR-STATIC-CONFIG). Only these exact protocol heads are discovered.
+
+/// Hidden/physical representation authority for one target view.
+export trait LayoutDerive<R, Target> {
+  /// Reserves hidden slots and physical representations.
+  deriveLayout(_ target: Target, _ context: LayoutContext<R, Target>) -> Unit
+}
+
+/// Existing-body transform and pending-body provision authority.
+export trait ImplementationDerive<R, Target> {
+  /// Transforms existing bodies or provides pending ones.
+  deriveImplementation(_ target: Target, _ context: ImplementationContext<R, Target>) -> Unit
+}
+
+/// Frozen declaration runtime mediation for one target view.
+export trait DynamicBehavior<R, Target> {
+  /// Installs declaration interceptors.
+  bind(_ target: Target, _ context: DynamicContext<R, Target>) -> Unit
+}
+
+/// Frozen class-wide declaration runtime mediation.
+export trait DynamicClassBehavior<R> {
+  /// Installs class-wide declaration interceptors.
+  bindClass(_ target: ClassTarget<R>, _ context: DynamicClassContext<R>) -> Unit
+}
+
+/// Typed framework registration of an existing declaration target.
+export trait RegistrationDerive<Target> {
+  /// Publishes registrations of the target.
+  register(_ target: Target, _ context: RegistrationContext<Target>) -> Unit
+}

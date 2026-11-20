@@ -1,0 +1,806 @@
+//! Declaration attribute transactions and frozen installation plans.
+//!
+//! Privileged attribute hooks never mutate a live class. Every compiler-issued
+//! context operation (`reserve`, `represent`, `transform`, `provide`,
+//! `intercept`, `publish`) appends one normalized [`AttributeEffect`] to the
+//! owning declaration's [`DeclarationTransaction`]. After every hook of every
+//! application on the declaration has run, [`DeclarationTransaction::commit`]
+//! validates the complete effect set and either returns one immutable
+//! [`FrozenAttributePlan`] or the full list of conflicts — never a partial
+//! plan (ATTR-ATOMIC-PUBLICATION).
+//!
+//! Invariants enforced here:
+//!
+//! - ATTR-NO-ARBITRARY-MEMBERS / ATTR-EXISTING-TARGET: every effect names a
+//!   target already present in the declaration's [`DeclaredSurface`]; an
+//!   unknown target is `attribute.surface-mutation`.
+//! - ATTR-CONTRACT-PRESERVED: effects carry no selector, Pack or result
+//!   contract; the chain wraps the existing callable identity only.
+//! - ATTR-LAYOUT-HIDDEN: hidden slots live in their own index space after the
+//!   source fields and carry no selector or source field identity.
+//! - ATTR-DATA-STATE-CLOSED: a `data` host admits no hidden mutable slots.
+//! - ATTR-FROZEN-INSTALLATION: the committed plan has no mutation API.
+//! - Tier order (verification.md "Executable tier ordering"): dynamic
+//!   mediation → implementation transforms → provided/source body; source order
+//!   is outer-to-inner only within one tier.
+//! - Conflict diagnostics follow verification.md §17.3.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use telos_common::range::SourceRange;
+pub use telos_semantic::attribute_context::WrapperFrame;
+use telos_semantic::identity::{CallableId, DeclarationId, FieldId};
+use telos_semantic::static_value::StaticValueRef;
+use telos_semantic::types::id::TypeId;
+
+/// One attribute application participating in a declaration transaction.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ApplicationRef {
+    /// Canonical position of the application on its declaration: owner order,
+    /// then occurrence order. This is the only ordering used for composition.
+    pub ordinal: u32,
+    /// Written attribute name, for diagnostics.
+    pub name: Box<str>,
+    /// Source span of the application.
+    pub range: SourceRange,
+}
+
+/// Whether the host declaration is a class or a value-semantic data product.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum HostKind {
+    /// A class: hidden receiver-local mutable state is permitted.
+    Class,
+    /// A data product: component-complete, allocation-identity-free.
+    Data,
+}
+
+/// The already-formed declaration surface an attribute may affect.
+#[derive(Clone, Debug)]
+pub struct DeclaredSurface {
+    /// The nominal host declaration.
+    pub owner: DeclarationId,
+    /// Class or data host.
+    pub kind: HostKind,
+    /// Number of source-declared stored fields; hidden slots follow them.
+    pub source_field_count: u32,
+    /// Existing stored properties that may receive a physical representation.
+    pub storage: BTreeSet<FieldId>,
+    /// Existing callables with an executable (source/native/derived) body.
+    pub executable: BTreeSet<CallableId>,
+    /// Existing declaration-only callables whose missing-body check was
+    /// deferred by provider preflight.
+    pub pending: BTreeSet<CallableId>,
+}
+
+impl DeclaredSurface {
+    /// Forms the declared surface of `owner` from canonical semantic products.
+    ///
+    /// `pending` is the provider-preflight result: declaration-only callables
+    /// whose missing-body check was deferred to a directly attached
+    /// implementation provider. Every other owned callable is executable.
+    pub fn from_snapshot(snapshot: &telos_semantic::SemanticSnapshot, owner: &DeclarationId, pending: BTreeSet<CallableId>) -> Self {
+        let callable_owner = telos_semantic::identity::CallableOwnerId::from(owner.clone());
+        let executable = snapshot
+            .callable_signatures()
+            .iter_owner(&callable_owner)
+            .map(|(callable, _)| callable.clone())
+            .filter(|callable| !pending.contains(callable))
+            .collect();
+        let storage = snapshot.field_signatures.iter_owner(owner).map(|(field, _)| field.clone()).collect::<BTreeSet<_>>();
+        Self {
+            owner: owner.clone(),
+            kind: if snapshot.data_semantics.get(owner).is_some() { HostKind::Data } else { HostKind::Class },
+            source_field_count: storage.len() as u32,
+            storage,
+            executable,
+            pending,
+        }
+    }
+}
+
+/// Executable tier of a wrapper.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum MediationTier {
+    /// Declaration runtime mediation (`DynamicContext.intercept`).
+    Dynamic,
+    /// Implementation transform (`ImplementationContext.transform*`).
+    Implementation,
+}
+
+/// Mediation target: one callable, or every interceptable callable of the class.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum InterceptTarget {
+    /// One existing callable.
+    Callable(CallableId),
+    /// `DynamicClassContext.interceptAll`.
+    ClassWide,
+}
+
+/// One normalized compiler-issued context effect.
+#[derive(Clone, Debug)]
+pub enum AttributeEffect {
+    /// `LayoutContext.reserve<T>(key)`.
+    Reserve {
+        /// Issuing application.
+        application: ApplicationRef,
+        /// Application-local slot key.
+        key: Box<str>,
+        /// Logical slot type.
+        logical: TypeId,
+    },
+    /// `LayoutContext.represent(storage, using:)`.
+    Represent {
+        /// Issuing application.
+        application: ApplicationRef,
+        /// Existing logical storage.
+        storage: FieldId,
+        /// Static representation value.
+        representation: StaticValueRef,
+    },
+    /// `ImplementationContext.layout<T>(key)` / `DynamicContext.layout<T>(key)`.
+    LayoutLookup {
+        /// Issuing application.
+        application: ApplicationRef,
+        /// Requested key; must be reserved by the same application.
+        key: Box<str>,
+        /// Requested logical type; must equal the reserved slot's type.
+        logical: TypeId,
+    },
+    /// `ImplementationContext.transform*`.
+    Transform {
+        /// Issuing application.
+        application: ApplicationRef,
+        /// Existing executable callable.
+        target: CallableId,
+        /// Wrapper frame shape.
+        frame: WrapperFrame,
+        /// Static transformer value.
+        transformer: StaticValueRef,
+    },
+    /// `ImplementationContext.provide*`.
+    Provide {
+        /// Issuing application.
+        application: ApplicationRef,
+        /// Pending declaration-only callable.
+        target: CallableId,
+        /// Provided-body frame shape.
+        frame: WrapperFrame,
+        /// Static body provider value.
+        body: StaticValueRef,
+    },
+    /// `DynamicContext.intercept` / `DynamicClassContext.interceptAll`.
+    Intercept {
+        /// Issuing application.
+        application: ApplicationRef,
+        /// Mediated declaration(s).
+        target: InterceptTarget,
+        /// Static interceptor value.
+        interceptor: StaticValueRef,
+    },
+    /// `RegistrationContext.publish`.
+    Publish {
+        /// Issuing application.
+        application: ApplicationRef,
+        /// Registered existing callable.
+        target: CallableId,
+        /// Static registration key.
+        key: StaticValueRef,
+        /// Static registration metadata.
+        metadata: StaticValueRef,
+    },
+}
+
+impl AttributeEffect {
+    /// The application that issued this effect.
+    pub fn application(&self) -> &ApplicationRef {
+        match self {
+            Self::Reserve { application, .. }
+            | Self::Represent { application, .. }
+            | Self::LayoutLookup { application, .. }
+            | Self::Transform { application, .. }
+            | Self::Provide { application, .. }
+            | Self::Intercept { application, .. }
+            | Self::Publish { application, .. } => application,
+        }
+    }
+}
+
+/// Validation failure of a declaration transaction.
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum PlanConflict {
+    /// An effect names a target outside the declared surface.
+    #[error("attribute `@{}` targets `{target}`, which is not an existing declaration of `{owner}`", .application.name)]
+    SurfaceMutation {
+        /// Offending application.
+        application: ApplicationRef,
+        /// Rendered target.
+        target: String,
+        /// Host declaration name.
+        owner: String,
+    },
+    /// Hidden mutable state on a data host, a doubly-represented storage target,
+    /// or a duplicate slot key.
+    #[error("attribute `@{}` {reason}", .application.name)]
+    StorageIllegal {
+        /// Later conflicting application (primary span).
+        application: ApplicationRef,
+        /// Earlier conflicting application, if any (secondary note).
+        first: Option<ApplicationRef>,
+        /// Explanation.
+        reason: String,
+    },
+    /// Two providers claim one pending body.
+    #[error("attribute `@{}` provides `{target}`, which `@{}` already provides", .application.name, .first.name)]
+    PendingProviderAmbiguous {
+        /// Later provider (primary span).
+        application: ApplicationRef,
+        /// Earlier provider (secondary note).
+        first: ApplicationRef,
+        /// Rendered pending callable.
+        target: String,
+    },
+    /// A pending declaration-only body is still unprovided after derivation.
+    #[error("declaration-only `{target}` has no body: no attribute provided one")]
+    PendingProviderUnsatisfied {
+        /// Rendered pending callable.
+        target: String,
+    },
+    /// Implementation-tier misuse: provide on a non-pending target, transform
+    /// on a pending target, or a slot lookup of a key not reserved by the
+    /// same application.
+    #[error("attribute `@{}` {reason}", .application.name)]
+    ImplementationConflict {
+        /// Offending application.
+        application: ApplicationRef,
+        /// Explanation.
+        reason: String,
+    },
+}
+
+impl PlanConflict {
+    /// Stable diagnostic code (attributes `model.md` §13).
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::SurfaceMutation { .. } => "attribute.surface-mutation",
+            Self::StorageIllegal { .. } => "attribute.storage-illegal",
+            Self::PendingProviderAmbiguous { .. } => "attribute.pending-provider-ambiguous",
+            Self::PendingProviderUnsatisfied { .. } => "attribute.pending-provider-unsatisfied",
+            Self::ImplementationConflict { .. } => "attribute.implementation-conflict",
+        }
+    }
+
+    /// Primary source span, when the conflict has one.
+    pub fn range(&self) -> Option<SourceRange> {
+        match self {
+            Self::SurfaceMutation { application, .. }
+            | Self::StorageIllegal { application, .. }
+            | Self::PendingProviderAmbiguous { application, .. }
+            | Self::ImplementationConflict { application, .. } => Some(application.range),
+            Self::PendingProviderUnsatisfied { .. } => None,
+        }
+    }
+}
+
+/// One attribute-owned hidden slot.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HiddenSlot {
+    /// Owning application.
+    pub application: ApplicationRef,
+    /// Application-local key.
+    pub key: Box<str>,
+    /// Logical slot type.
+    pub logical: TypeId,
+    /// Physical slot index, always `>= source_field_count`.
+    pub index: u32,
+}
+
+/// One wrapper in an executable chain.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Mediator {
+    /// Issuing application.
+    pub application: ApplicationRef,
+    /// Executable tier.
+    pub tier: MediationTier,
+    /// Frame shape the lowered wrapper constructs. Dynamic mediators always
+    /// use the declaration-invocation frame and record [`WrapperFrame::Callable`].
+    pub frame: WrapperFrame,
+    /// Static mediator (interceptor or transformer) value.
+    pub value: StaticValueRef,
+}
+
+/// Innermost body of an executable chain.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ChainBody {
+    /// The declaration's own source/native/derived body.
+    Declared,
+    /// A body supplied by `provide` for a pending declaration.
+    Provided {
+        /// Providing application.
+        application: ApplicationRef,
+        /// Provided-body frame shape.
+        frame: WrapperFrame,
+        /// Static body provider value.
+        body: StaticValueRef,
+    },
+}
+
+/// The frozen executable chain of one callable, outermost first.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExecutableChain {
+    /// Dynamic mediators then implementation transforms, outer-to-inner.
+    pub mediators: Box<[Mediator]>,
+    /// Innermost body.
+    pub body: ChainBody,
+}
+
+impl ExecutableChain {
+    /// Index of the first implementation-tier wrapper; dynamic mediators
+    /// occupy `..boundary`.
+    pub fn tier_boundary(&self) -> usize {
+        self.mediators.iter().position(|mediator| mediator.tier == MediationTier::Implementation).unwrap_or(self.mediators.len())
+    }
+}
+
+/// One published registration record.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RegistrationRecord {
+    /// Publishing application.
+    pub application: ApplicationRef,
+    /// Registered existing callable.
+    pub target: CallableId,
+    /// Static key.
+    pub key: StaticValueRef,
+    /// Static metadata.
+    pub metadata: StaticValueRef,
+}
+
+/// The immutable, validated attribute installation of one declaration.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FrozenAttributePlan {
+    owner: DeclarationId,
+    hidden_slots: Box<[HiddenSlot]>,
+    representations: BTreeMap<FieldId, (ApplicationRef, StaticValueRef)>,
+    chains: BTreeMap<CallableId, ExecutableChain>,
+    registrations: Box<[RegistrationRecord]>,
+}
+
+impl FrozenAttributePlan {
+    /// The host declaration.
+    pub fn owner(&self) -> &DeclarationId {
+        &self.owner
+    }
+
+    /// Hidden slots in physical order.
+    pub fn hidden_slots(&self) -> &[HiddenSlot] {
+        &self.hidden_slots
+    }
+
+    /// The slot reserved by `application` under `key`.
+    pub fn slot(&self, application: &ApplicationRef, key: &str) -> Option<&HiddenSlot> {
+        self.hidden_slots.iter().find(|slot| &slot.application == application && &*slot.key == key)
+    }
+
+    /// Physical representation of one storage target.
+    pub fn representation(&self, storage: &FieldId) -> Option<StaticValueRef> {
+        self.representations.get(storage).map(|(_, value)| *value)
+    }
+
+    /// The executable chain of one callable, when any wrapper or provider applies.
+    pub fn chain(&self, callable: &CallableId) -> Option<&ExecutableChain> {
+        self.chains.get(callable)
+    }
+
+    /// Every executable chain.
+    pub fn chains(&self) -> impl Iterator<Item = (&CallableId, &ExecutableChain)> {
+        self.chains.iter()
+    }
+
+    /// Published registrations in canonical order.
+    pub fn registrations(&self) -> &[RegistrationRecord] {
+        &self.registrations
+    }
+
+    /// Whether the plan installs nothing.
+    pub fn is_empty(&self) -> bool {
+        self.hidden_slots.is_empty() && self.representations.is_empty() && self.chains.is_empty() && self.registrations.is_empty()
+    }
+}
+
+/// Uncommitted effect log of one declaration.
+#[derive(Debug)]
+pub struct DeclarationTransaction {
+    surface: Arc<DeclaredSurface>,
+    effects: Vec<AttributeEffect>,
+}
+
+impl DeclarationTransaction {
+    /// Opens a transaction over one declared surface.
+    pub fn new(surface: Arc<DeclaredSurface>) -> Self {
+        Self { surface, effects: Vec::new() }
+    }
+
+    /// Appends one normalized effect. Validation is deferred to commit.
+    pub fn record(&mut self, effect: AttributeEffect) {
+        self.effects.push(effect);
+    }
+
+    /// Number of recorded effects.
+    pub fn len(&self) -> usize {
+        self.effects.len()
+    }
+
+    /// Whether no effect was recorded.
+    pub fn is_empty(&self) -> bool {
+        self.effects.is_empty()
+    }
+
+    /// Validates every effect together and freezes the plan, or returns every
+    /// conflict. Nothing is published on failure.
+    pub fn commit(mut self) -> Result<FrozenAttributePlan, Vec<PlanConflict>> {
+        let surface = self.surface.clone();
+        // Canonical composition order: application ordinal, then issue order.
+        self.effects.sort_by_key(|effect| effect.application().ordinal);
+        let mut conflicts = Vec::new();
+        let owner = surface.owner.name.to_string();
+        let mut slots: Vec<HiddenSlot> = Vec::new();
+        let mut representations: BTreeMap<FieldId, (ApplicationRef, StaticValueRef)> = BTreeMap::new();
+        let mut providers: BTreeMap<CallableId, (ApplicationRef, WrapperFrame, StaticValueRef)> = BTreeMap::new();
+        let mut dynamic: BTreeMap<CallableId, Vec<Mediator>> = BTreeMap::new();
+        let mut class_wide: Vec<Mediator> = Vec::new();
+        let mut transforms: BTreeMap<CallableId, Vec<Mediator>> = BTreeMap::new();
+        let mut registrations = Vec::new();
+        let mut lookups = Vec::new();
+
+        let surface_mutation = |application: &ApplicationRef, target: String| PlanConflict::SurfaceMutation {
+            application: application.clone(),
+            target,
+            owner: owner.clone(),
+        };
+        let callable_exists = |callable: &CallableId| surface.executable.contains(callable) || surface.pending.contains(callable);
+
+        for effect in self.effects {
+            match effect {
+                AttributeEffect::Reserve { application, key, logical } => {
+                    if surface.kind == HostKind::Data {
+                        conflicts.push(PlanConflict::StorageIllegal {
+                            application,
+                            first: None,
+                            reason: format!("cannot reserve hidden mutable state `{key}` on data `{owner}`: data state is component-complete"),
+                        });
+                        continue;
+                    }
+                    if let Some(first) = slots.iter().find(|slot| slot.application == application && slot.key == key) {
+                        conflicts.push(PlanConflict::ImplementationConflict {
+                            application,
+                            reason: format!("reserves slot key `{key}` twice (first reserved at {:?})", first.application.range),
+                        });
+                        continue;
+                    }
+                    let index = surface.source_field_count + slots.len() as u32;
+                    slots.push(HiddenSlot { application, key, logical, index });
+                }
+                AttributeEffect::Represent { application, storage, representation } => {
+                    if !surface.storage.contains(&storage) {
+                        conflicts.push(surface_mutation(&application, format!("storage `{}`", storage.name)));
+                        continue;
+                    }
+                    if let Some((first, _)) = representations.get(&storage) {
+                        conflicts.push(PlanConflict::StorageIllegal {
+                            first: Some(first.clone()),
+                            reason: format!("represents storage `{}`, which `@{}` already represents", storage.name, first.name),
+                            application,
+                        });
+                        continue;
+                    }
+                    representations.insert(storage, (application, representation));
+                }
+                AttributeEffect::LayoutLookup { application, key, logical } => lookups.push((application, key, logical)),
+                AttributeEffect::Transform { application, target, frame, transformer } => {
+                    if surface.pending.contains(&target) && !surface.executable.contains(&target) {
+                        // A pending body is transformable only once provided;
+                        // checked after providers are collected.
+                    } else if !surface.executable.contains(&target) {
+                        conflicts.push(surface_mutation(&application, format!("`{}`", target.selector.encode())));
+                        continue;
+                    }
+                    transforms.entry(target).or_default().push(Mediator {
+                        application,
+                        tier: MediationTier::Implementation,
+                        frame,
+                        value: transformer,
+                    });
+                }
+                AttributeEffect::Provide { application, target, frame, body } => {
+                    if !surface.pending.contains(&target) {
+                        if surface.executable.contains(&target) {
+                            conflicts.push(PlanConflict::ImplementationConflict {
+                                reason: format!("provides a body for `{}`, which already has one", target.selector.encode()),
+                                application,
+                            });
+                        } else {
+                            conflicts.push(surface_mutation(&application, format!("`{}`", target.selector.encode())));
+                        }
+                        continue;
+                    }
+                    if let Some((first, _, _)) = providers.get(&target) {
+                        conflicts.push(PlanConflict::PendingProviderAmbiguous {
+                            first: first.clone(),
+                            target: target.selector.encode(),
+                            application,
+                        });
+                        continue;
+                    }
+                    providers.insert(target, (application, frame, body));
+                }
+                AttributeEffect::Intercept { application, target, interceptor } => {
+                    let mediator = Mediator {
+                        application: application.clone(),
+                        tier: MediationTier::Dynamic,
+                        frame: WrapperFrame::Callable,
+                        value: interceptor,
+                    };
+                    match target {
+                        InterceptTarget::ClassWide => class_wide.push(mediator),
+                        InterceptTarget::Callable(callable) if callable_exists(&callable) => dynamic.entry(callable).or_default().push(mediator),
+                        InterceptTarget::Callable(callable) => conflicts.push(surface_mutation(&application, format!("`{}`", callable.selector.encode()))),
+                    }
+                }
+                AttributeEffect::Publish { application, target, key, metadata } => {
+                    if !callable_exists(&target) {
+                        conflicts.push(surface_mutation(&application, format!("`{}`", target.selector.encode())));
+                        continue;
+                    }
+                    registrations.push(RegistrationRecord { application, target, key, metadata });
+                }
+            }
+        }
+
+        for (application, key, logical) in lookups {
+            match slots.iter().find(|slot| slot.application == application && slot.key == key) {
+                None => conflicts.push(PlanConflict::ImplementationConflict {
+                    reason: format!("reads slot `{key}`, which this application did not reserve"),
+                    application,
+                }),
+                Some(slot) if slot.logical != logical => conflicts.push(PlanConflict::ImplementationConflict {
+                    reason: format!("reads slot `{key}` at a different type than it reserved"),
+                    application,
+                }),
+                Some(_) => {}
+            }
+        }
+        for pending in &surface.pending {
+            if !providers.contains_key(pending) {
+                conflicts.push(PlanConflict::PendingProviderUnsatisfied {
+                    target: pending.selector.encode(),
+                });
+            }
+        }
+        if !conflicts.is_empty() {
+            return Err(conflicts);
+        }
+
+        // Assemble chains: dynamic (class-wide and per-callable interleaved by
+        // application order) → implementation transforms → body.
+        let mut chains = BTreeMap::new();
+        let all = surface.executable.iter().chain(surface.pending.iter()).collect::<BTreeSet<_>>();
+        for callable in all {
+            let mut mediators = class_wide.clone();
+            mediators.extend(dynamic.remove(callable).unwrap_or_default());
+            mediators.sort_by_key(|mediator| mediator.application.ordinal);
+            let mut implementation = transforms.remove(callable).unwrap_or_default();
+            implementation.sort_by_key(|mediator| mediator.application.ordinal);
+            mediators.extend(implementation);
+            let body = match providers.remove(callable) {
+                Some((application, frame, body)) => ChainBody::Provided { application, frame, body },
+                None => ChainBody::Declared,
+            };
+            if mediators.is_empty() && body == ChainBody::Declared {
+                continue;
+            }
+            chains.insert(
+                callable.clone(),
+                ExecutableChain {
+                    mediators: mediators.into(),
+                    body,
+                },
+            );
+        }
+        Ok(FrozenAttributePlan {
+            owner: surface.owner.clone(),
+            hidden_slots: slots.into(),
+            representations,
+            chains,
+            registrations: registrations.into(),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use telos_common::selector::Selector;
+    use telos_semantic::identity::{DispatchSide, ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
+    use telos_semantic::static_value::StaticValueStore;
+
+    struct Fixture {
+        values: StaticValueStore,
+        owner: DeclarationId,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let module = ModuleId::resolved(
+                ResolvedProjectId::from_raw(9),
+                ModulePath::from_components(vec![ModuleComponent::from_identifier("plan").unwrap()]),
+            );
+            Self {
+                values: StaticValueStore::new(),
+                owner: DeclarationId::new(module, "Counter".into()),
+            }
+        }
+        fn value(&mut self, n: i64) -> StaticValueRef {
+            self.values.intern_int(n)
+        }
+        fn callable(&self, name: &str) -> CallableId {
+            CallableId::new(self.owner.clone(), Selector::getter(name).unwrap(), DispatchSide::Instance)
+        }
+        fn field(&self, name: &str) -> FieldId {
+            FieldId::new(self.owner.clone(), name, DispatchSide::Instance)
+        }
+        fn surface(&self, kind: HostKind, pending: &[&str]) -> Arc<DeclaredSurface> {
+            Arc::new(DeclaredSurface {
+                owner: self.owner.clone(),
+                kind,
+                source_field_count: 2,
+                storage: [self.field("_count")].into_iter().collect(),
+                executable: ["count", "reset"].into_iter().map(|name| self.callable(name)).collect(),
+                pending: pending.iter().map(|name| self.callable(name)).collect(),
+            })
+        }
+    }
+
+    fn app(ordinal: u32, name: &str) -> ApplicationRef {
+        ApplicationRef {
+            ordinal,
+            name: name.into(),
+            range: SourceRange::new(ordinal as usize * 10, ordinal as usize * 10 + 5),
+        }
+    }
+
+    fn codes(conflicts: &[PlanConflict]) -> Vec<&'static str> {
+        conflicts.iter().map(PlanConflict::code).collect()
+    }
+
+    #[test]
+    fn tiers_order_dynamic_before_implementation_regardless_of_source_order() {
+        let mut f = Fixture::new();
+        let (t, i, t2) = (f.value(1), f.value(2), f.value(3));
+        let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
+        // Source order: transform (0), intercept (1), transform (2).
+        tx.record(AttributeEffect::Transform { application: app(0, "memo"), target: f.callable("count"), frame: WrapperFrame::Callable, transformer: t });
+        tx.record(AttributeEffect::Intercept { application: app(1, "trace"), target: InterceptTarget::Callable(f.callable("count")), interceptor: i });
+        tx.record(AttributeEffect::Transform { application: app(2, "log"), target: f.callable("count"), frame: WrapperFrame::Callable, transformer: t2 });
+        let plan = tx.commit().expect("legal plan");
+        let chain = plan.chain(&f.callable("count")).expect("chain");
+        let order = chain.mediators.iter().map(|m| (m.tier, &*m.application.name)).collect::<Vec<_>>();
+        assert_eq!(
+            order,
+            vec![(MediationTier::Dynamic, "trace"), (MediationTier::Implementation, "memo"), (MediationTier::Implementation, "log")]
+        );
+        assert_eq!(chain.tier_boundary(), 1);
+        assert_eq!(chain.body, ChainBody::Declared);
+        assert!(plan.chain(&f.callable("reset")).is_none(), "untouched callables keep no chain");
+    }
+
+    #[test]
+    fn class_wide_mediation_reaches_every_declared_callable_in_application_order() {
+        let mut f = Fixture::new();
+        let (a, b) = (f.value(1), f.value(2));
+        let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
+        tx.record(AttributeEffect::Intercept { application: app(1, "audit"), target: InterceptTarget::ClassWide, interceptor: a });
+        tx.record(AttributeEffect::Intercept { application: app(0, "gate"), target: InterceptTarget::Callable(f.callable("reset")), interceptor: b });
+        let plan = tx.commit().unwrap();
+        assert_eq!(plan.chains().count(), 2);
+        let reset = plan.chain(&f.callable("reset")).unwrap();
+        assert_eq!(reset.mediators.iter().map(|m| &*m.application.name).collect::<Vec<_>>(), vec!["gate", "audit"]);
+    }
+
+    #[test]
+    fn hidden_slots_follow_source_fields_and_are_application_owned() {
+        let f = Fixture::new();
+        let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
+        tx.record(AttributeEffect::Reserve { application: app(0, "signal"), key: "value".into(), logical: TypeId(1) });
+        tx.record(AttributeEffect::Reserve { application: app(1, "lazy"), key: "value".into(), logical: TypeId(2) });
+        tx.record(AttributeEffect::LayoutLookup { application: app(1, "lazy"), key: "value".into(), logical: TypeId(2) });
+        let plan = tx.commit().unwrap();
+        assert_eq!(plan.hidden_slots().iter().map(|slot| slot.index).collect::<Vec<_>>(), vec![2, 3], "ATTR-LAYOUT-HIDDEN: after source fields");
+        assert_eq!(plan.slot(&app(1, "lazy"), "value").unwrap().logical, TypeId(2), "same key in different applications is distinct");
+    }
+
+    #[test]
+    fn data_hosts_reject_hidden_mutable_state() {
+        let f = Fixture::new();
+        let mut tx = DeclarationTransaction::new(f.surface(HostKind::Data, &[]));
+        tx.record(AttributeEffect::Reserve { application: app(0, "cache"), key: "memo".into(), logical: TypeId(1) });
+        assert_eq!(codes(&tx.commit().unwrap_err()), vec!["attribute.storage-illegal"]);
+    }
+
+    #[test]
+    fn slot_lookups_are_restricted_to_the_reserving_application() {
+        let f = Fixture::new();
+        let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
+        tx.record(AttributeEffect::Reserve { application: app(0, "signal"), key: "value".into(), logical: TypeId(1) });
+        tx.record(AttributeEffect::LayoutLookup { application: app(1, "spy"), key: "value".into(), logical: TypeId(2) });
+        tx.record(AttributeEffect::Reserve { application: app(0, "signal"), key: "value".into(), logical: TypeId(1) });
+        assert_eq!(codes(&tx.commit().unwrap_err()), vec!["attribute.implementation-conflict", "attribute.implementation-conflict"]);
+    }
+
+    #[test]
+    fn effects_cannot_create_members() {
+        let mut f = Fixture::new();
+        let v = f.value(1);
+        let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
+        tx.record(AttributeEffect::Transform { application: app(0, "x"), target: f.callable("invented"), frame: WrapperFrame::Callable, transformer: v });
+        tx.record(AttributeEffect::Intercept { application: app(0, "x"), target: InterceptTarget::Callable(f.callable("other")), interceptor: v });
+        tx.record(AttributeEffect::Publish { application: app(0, "x"), target: f.callable("ghost"), key: v, metadata: v });
+        tx.record(AttributeEffect::Represent { application: app(0, "x"), storage: f.field("_ghost"), representation: v });
+        assert_eq!(codes(&tx.commit().unwrap_err()), vec!["attribute.surface-mutation"; 4]);
+    }
+
+    #[test]
+    fn pending_bodies_need_exactly_one_provider() {
+        let mut f = Fixture::new();
+        let (a, b) = (f.value(1), f.value(2));
+        let tx = DeclarationTransaction::new(f.surface(HostKind::Class, &["config"]));
+        assert_eq!(codes(&tx.commit().unwrap_err()), vec!["attribute.pending-provider-unsatisfied"]);
+
+        let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &["config"]));
+        tx.record(AttributeEffect::Provide { application: app(0, "env"), target: f.callable("config"), frame: WrapperFrame::Callable, body: a });
+        tx.record(AttributeEffect::Provide { application: app(1, "rpc"), target: f.callable("config"), frame: WrapperFrame::Callable, body: b });
+        let conflicts = tx.commit().unwrap_err();
+        assert_eq!(codes(&conflicts), vec!["attribute.pending-provider-ambiguous"]);
+        let PlanConflict::PendingProviderAmbiguous { application, first, .. } = &conflicts[0] else { unreachable!() };
+        assert_eq!((&*application.name, &*first.name), ("rpc", "env"), "primary span at the later application");
+
+        let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &["config"]));
+        tx.record(AttributeEffect::Provide { application: app(0, "env"), target: f.callable("config"), frame: WrapperFrame::Callable, body: a });
+        tx.record(AttributeEffect::Transform { application: app(1, "memo"), target: f.callable("config"), frame: WrapperFrame::Callable, transformer: b });
+        let plan = tx.commit().unwrap();
+        let chain = plan.chain(&f.callable("config")).unwrap();
+        assert!(matches!(chain.body, ChainBody::Provided { .. }));
+        assert_eq!(chain.mediators.len(), 1, "a provided body is transformable");
+    }
+
+    #[test]
+    fn providing_an_existing_body_is_rejected() {
+        let mut f = Fixture::new();
+        let v = f.value(1);
+        let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
+        tx.record(AttributeEffect::Provide { application: app(0, "env"), target: f.callable("count"), frame: WrapperFrame::Callable, body: v });
+        assert_eq!(codes(&tx.commit().unwrap_err()), vec!["attribute.implementation-conflict"]);
+    }
+
+    #[test]
+    fn double_representation_is_rejected_and_commit_is_atomic() {
+        let mut f = Fixture::new();
+        let (a, b, c) = (f.value(1), f.value(2), f.value(3));
+        let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
+        tx.record(AttributeEffect::Represent { application: app(0, "lazy"), storage: f.field("_count"), representation: a });
+        tx.record(AttributeEffect::Transform { application: app(0, "lazy"), target: f.callable("count"), frame: WrapperFrame::Callable, transformer: c });
+        tx.record(AttributeEffect::Represent { application: app(1, "weakish"), storage: f.field("_count"), representation: b });
+        let conflicts = tx.commit().unwrap_err();
+        assert_eq!(codes(&conflicts), vec!["attribute.storage-illegal"], "one conflict aborts the whole plan; no partial plan exists");
+    }
+
+    #[test]
+    fn registrations_are_recorded_in_canonical_order() {
+        let mut f = Fixture::new();
+        let (k1, k2, m) = (f.value(1), f.value(2), f.value(0));
+        let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
+        tx.record(AttributeEffect::Publish { application: app(1, "route"), target: f.callable("reset"), key: k2, metadata: m });
+        tx.record(AttributeEffect::Publish { application: app(0, "route"), target: f.callable("count"), key: k1, metadata: m });
+        let plan = tx.commit().unwrap();
+        assert_eq!(plan.registrations().iter().map(|r| r.key).collect::<Vec<_>>(), vec![k1, k2]);
+        assert!(plan.chains().next().is_none(), "ATTR-API-REGISTRATION: registration does not alter dispatch");
+    }
+}

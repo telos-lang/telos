@@ -328,6 +328,28 @@ pub enum CompilerError {
         first_col: usize,
     },
 
+    /// The declaration's frozen attribute plan wraps or provides a body, and
+    /// executable-chain lowering is not implemented yet. Compilation fails
+    /// closed instead of installing the undecorated body.
+    #[error("attribute.chain-lowering-unimplemented: executable attribute chains are not lowered yet")]
+    AttributeChainLoweringUnimplemented(SourceRange),
+
+    /// Attribute-owned hidden slots overflow the instance layout.
+    #[error("attribute.hidden-layout-overflow: attribute-owned hidden slots overflow the instance layout")]
+    AttributeHiddenLayoutOverflow(SourceRange),
+
+    /// A declaration's privileged-attribute transaction aborted with plan
+    /// conflicts (verification.md §17.3); nothing of it was published.
+    #[error("{code}: {message}")]
+    AttributePlanConflict {
+        /// Stable conflict diagnostic code.
+        code: &'static str,
+        /// Conflict message.
+        message: String,
+        /// Primary span (the later conflicting application).
+        range: SourceRange,
+    },
+
     /// Declaration-only member without an executable body or native
     /// implementation kind.
     #[error("class.declaration_requires_implementation: member '{0}' has no body and is not `native`.")]

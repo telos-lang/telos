@@ -898,7 +898,44 @@ impl<'vm> Compiler<'vm> {
             for (i, f) in own_instance_fields.iter().enumerate() {
                 field_slots.insert(*f, (sc_field_count as usize + i) as u16);
             }
-            let field_count = sc_field_count + own_instance_fields.len() as u16;
+            // ATTR-LAYOUT-HIDDEN: attribute-owned hidden slots follow the
+            // source fields in their own index space. They have no field name,
+            // selector or source identity, so no accessor can reach them;
+            // subclasses inherit them through the prefix layout.
+            let hidden_slot_count = self
+                .lowering()
+                .and_then(|lowering| {
+                    lowering
+                        .attribute_plans
+                        .plans
+                        .get(&telos_semantic::identity::DeclarationId::new(lowering.module.clone(), class_def.name.clone().into()))
+                        .map(|plan| plan.hidden_slots().len())
+                })
+                .unwrap_or(0);
+            if let Some(lowering) = self.lowering() {
+                let owner = telos_semantic::identity::DeclarationId::new(lowering.module.clone(), class_def.name.clone().into());
+                if let Some(crate::compiler::attribute_elaboration::ElaborationFailure::Conflicts(conflicts)) = lowering.attribute_plans.failures.get(&owner) {
+                    if let Some(conflict) = conflicts.first() {
+                        return Err(CompilerError::AttributePlanConflict {
+                            code: conflict.code(),
+                            message: conflict.to_string(),
+                            range: conflict.range().unwrap_or(class_def.range),
+                        });
+                    }
+                }
+                // Executable chains are not lowered into method bodies yet;
+                // fail closed rather than install the undecorated body.
+                if let Some(plan) = lowering.attribute_plans.plans.get(&owner) {
+                    if plan.chains().next().is_some() {
+                        return Err(CompilerError::AttributeChainLoweringUnimplemented(class_def.range));
+                    }
+                }
+            }
+            let hidden_slot_count = u16::try_from(hidden_slot_count).map_err(|_| CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
+            let field_count = sc_field_count
+                .checked_add(own_instance_fields.len() as u16)
+                .and_then(|count| count.checked_add(hidden_slot_count))
+                .ok_or(CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
             for name in &immutable_instance_field_names {
                 if let Some(slot) = field_slots.get(name) {
                     immutable_instance_slots.insert(*slot);

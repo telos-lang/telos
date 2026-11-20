@@ -121,7 +121,7 @@ kernel or untyped Message path is introduced.
 | [deriving.md](deriving.md) | coordination with nominal trait derivation |
 | [case-reactive.md](case-reactive.md) | reactive `@signal`, `@computed`, `@effect` |
 | [case-resilience.md](case-resilience.md) | retry, timing, synchronization, breaker and transaction policies |
-| [case-representation-and-provision.md](case-representation-and-provision.md) | lazy/weak/atomic/bits and config/RPC body provision |
+| [case-representation-and-provision.md](case-representation-and-provision.md) | `@lazy` and config/RPC body provision |
 | [case-metadata-registration.md](case-metadata-registration.md) | ORM/serialization metadata and HTTP/CLI/test/event registration |
 
 ## Capability separation

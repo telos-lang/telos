@@ -58,6 +58,18 @@ pub enum StaticEvalError {
     MissingConformanceEvidence(crate::identity::CallableId),
     #[error("static call `{}` recurses with identical arguments", .0.selector.encode())]
     InfiniteRecursion(crate::identity::CallableId),
+    /// An attribute hook called `reject` on its compiler-issued context.
+    #[error("attribute hook rejected its declaration: {0}")]
+    AttributeRejected(Box<str>),
+    /// A compiler-issued attribute context operation was reached outside a
+    /// privileged hook evaluation, or with operands the hook never received.
+    #[error("attribute context operation `{}` is not valid here: {}", .callable.selector.encode(), .reason)]
+    AttributeContextMisuse {
+        /// The exact context callable.
+        callable: crate::identity::CallableId,
+        /// Why the staged effect was refused.
+        reason: Box<str>,
+    },
     #[error("static specialization environment error: {0}")]
     SpecializationEnvironment(#[from] crate::static_eval::application::StaticSpecializationEnvironmentError),
 }

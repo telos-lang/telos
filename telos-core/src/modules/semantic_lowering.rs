@@ -1106,6 +1106,10 @@ pub struct ModuleLoweringSemantics {
     pub constructor_initializations: Arc<telos_semantic::signature::ConstructorInitializationTable>,
     /// Canonical stored-property relationships grouped by their declaring class.
     pub stored_properties: BTreeMap<DeclarationId, Vec<telos_semantic::signature::StoredPropertyProduct>>,
+    /// Frozen privileged-attribute installation plans of this module's
+    /// declarations, with provider-preflight pending callables and aborted
+    /// declaration transactions.
+    pub attribute_plans: Arc<crate::compiler::attribute_elaboration::ModuleAttributePlans>,
     /// Semantic direct-parent initializer selections keyed by their exact
     /// explicit `super` call sites.
     pub constructor_super_initializers: BTreeMap<SourceRange, CallableId>,
@@ -1608,6 +1612,7 @@ impl ModuleLoweringSemantics {
             callable_signatures: Arc::new(telos_semantic::signature::CallableSignatureTable::default()),
             constructor_initializations: Arc::new(telos_semantic::signature::ConstructorInitializationTable::default()),
             stored_properties: BTreeMap::new(),
+            attribute_plans: Arc::default(),
             constructor_super_initializers: BTreeMap::new(),
             bindings: BTreeMap::new(),
             bottom_intrinsics: BTreeMap::new(),
@@ -2946,6 +2951,7 @@ pub(crate) fn project_module_lowering_with_source(
         callable_signatures: snapshot.callable_signatures.clone(),
         constructor_initializations: snapshot.constructor_initializations.clone(),
         stored_properties,
+        attribute_plans: Arc::new(crate::compiler::attribute_elaboration::elaborate_module(snapshot, module, source_program)),
         constructor_super_initializers,
         bindings,
         bottom_intrinsics,

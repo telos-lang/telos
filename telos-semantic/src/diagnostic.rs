@@ -185,6 +185,16 @@ pub enum DiagnosticCode {
     DataComponentImmutable,
     DataUsedAsSuperclass,
     AttributeConformanceRequired,
+    /// A privileged attribute application does not reduce to a closed static value.
+    AttributeNonStaticConfiguration,
+    /// A privileged protocol has no applicable target view on the declaration.
+    AttributeIllegalTarget,
+    /// Several incomparable target views are applicable in one privileged phase.
+    AttributeTargetAmbiguous,
+    /// A privileged hook rejected its declaration through `reject`.
+    AttributeHookRejected,
+    /// A privileged hook could not be executed by the static evaluator.
+    AttributeHookNonStatic,
     /// `@test` was written on something other than a nullary method returning `Unit`.
     TestingIllegalTestTarget,
     /// A declaration carries more than one `@test` registration.
@@ -389,6 +399,11 @@ impl DiagnosticCode {
             Self::DataComponentImmutable => "data.component_immutable",
             Self::DataUsedAsSuperclass => "data.used_as_superclass",
             Self::AttributeConformanceRequired => "attr.conformance_required",
+            Self::AttributeNonStaticConfiguration => "attribute.non-static-configuration",
+            Self::AttributeIllegalTarget => "attribute.illegal-target",
+            Self::AttributeTargetAmbiguous => "attribute.target-ambiguous",
+            Self::AttributeHookRejected => "attribute.hook-rejected",
+            Self::AttributeHookNonStatic => "attribute.hook-non-static",
             Self::TestingIllegalTestTarget => "testing.illegal_test_target",
             Self::TestingRegistrationKeyConflict => "testing.registration_key_conflict",
             Self::ClassNotBase => "class.not_base",
@@ -585,6 +600,11 @@ impl DiagnosticCode {
             "data.component_immutable" => Self::DataComponentImmutable,
             "data.used_as_superclass" => Self::DataUsedAsSuperclass,
             "attr.conformance_required" => Self::AttributeConformanceRequired,
+            "attribute.non-static-configuration" => Self::AttributeNonStaticConfiguration,
+            "attribute.illegal-target" => Self::AttributeIllegalTarget,
+            "attribute.target-ambiguous" => Self::AttributeTargetAmbiguous,
+            "attribute.hook-rejected" => Self::AttributeHookRejected,
+            "attribute.hook-non-static" => Self::AttributeHookNonStatic,
             "testing.illegal_test_target" => Self::TestingIllegalTestTarget,
             "testing.registration_key_conflict" => Self::TestingRegistrationKeyConflict,
             "class.not_base" => Self::ClassNotBase,

@@ -5460,7 +5460,12 @@ fn hash_static_eval_error(error: &crate::static_eval::StaticEvalError, hasher: &
                 S::UnsupportedCanonicalSubstitution => 8u8.hash(hasher),
             }
         }
-        E::StaticRaise { .. } | E::CallableBlocked(_) | E::MissingConformanceEvidence(_) | E::InfiniteRecursion(_) => {
+        E::StaticRaise { .. }
+        | E::CallableBlocked(_)
+        | E::MissingConformanceEvidence(_)
+        | E::InfiniteRecursion(_)
+        | E::AttributeRejected(_)
+        | E::AttributeContextMisuse { .. } => {
             20u8.hash(hasher);
             error.to_string().hash(hasher);
         }
