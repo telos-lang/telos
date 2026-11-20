@@ -1202,6 +1202,11 @@ fn floor_census_matches_installed_bindings() {
         (c.system_class, true, "reportUnhandledScheduledFailures"),
         (c.system_class, true, "wake(_,_)"),
         (c.system_class, true, "sleepRaw(_)"),
+        // testing host channel (TEST004 host-variable amendment, ADR-0019
+        // floor amendment +1, 310 -> 311): `System.hostVariable(_)` lets an
+        // embedding host (Archon) hand a test artifact its filter, seed and run
+        // identity. Guest code can only read; no environment or file access.
+        (c.system_class, true, "hostVariable(_)"),
     ];
 
     // Resolve each binding to its owning class (metaclass for statics).
@@ -1275,7 +1280,7 @@ fn floor_census_matches_installed_bindings() {
         310,
         "the explicit partial audit must enumerate 310 bindings after the P6 additions, the unratified amendment and the String byte surface"
     );
-    assert_eq!(live.len(), 310, "the audited live bindings must total 310");
+    assert_eq!(live.len(), 311, "the audited live bindings must total 311");
 }
 
 #[test]

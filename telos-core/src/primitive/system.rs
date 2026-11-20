@@ -93,6 +93,27 @@ pub fn system_sleep(vm: &mut VM, _receiver: &Value, args: &[Value]) -> crate::er
     Ok(future)
 }
 
+/// Signature: `System.class::hostVariable(_)` — reads a string variable the
+/// embedding host (for example Archon) provided to this VM, or `None`.
+#[telos_native_macros::primitive(
+    System,
+    "hostVariable(_)",
+    params = [String],
+    returns = "Option<String>",
+    types = "(String) -> Option<String>",
+    side = class
+)]
+pub fn system_host_variable(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let name = crate::primitive::expect_string(vm, &args[0])?;
+    match vm.host_variables.get(&name).cloned() {
+        Some(value) => {
+            let text = vm.alloc_string_value(value);
+            Ok(wrap_some(vm, text)?)
+        }
+        None => Ok(vm.none_value()),
+    }
+}
+
 /// Internal scheduler dequeue. The `Queued` reservation remains owned by the
 /// scheduler until the scheduler resume primitive consumes it.
 #[telos_native_macros::primitive(System, "nextScheduled", side = class, visibility = internal)]

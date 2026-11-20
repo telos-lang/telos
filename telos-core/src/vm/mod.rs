@@ -422,6 +422,9 @@ pub struct VM {
     pub(crate) timezone_adapter: crate::timezone::TimeZoneAdapter,
     /// Fixture/embedding-local destination for Telos-visible output.
     pub(crate) output: Box<dyn RuntimeOutput>,
+    /// Host-provided string variables readable through `System.hostVariable(_)`.
+    /// Embedders such as Archon set these before running; guest code can only read.
+    pub(crate) host_variables: std::collections::BTreeMap<String, String>,
     /// The kernel: handles to the bootstrapped core classes.
     pub universe: Universe,
     /// Monotonically-assigned generation counter for frame tokens.
@@ -1181,6 +1184,12 @@ impl VM {
     /// materialized from an artifact, which always starts on standard output.
     pub fn set_output(&mut self, output: Box<dyn RuntimeOutput>) -> Box<dyn RuntimeOutput> {
         std::mem::replace(&mut self.output, output)
+    }
+
+    /// Replaces the host-provided variables guest code can read with
+    /// `System.hostVariable(_)`.
+    pub fn set_host_variables(&mut self, variables: std::collections::BTreeMap<String, String>) {
+        self.host_variables = variables;
     }
 
     /// Writes Telos-visible output through this VM's sink.

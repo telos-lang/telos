@@ -86,6 +86,7 @@ impl VM {
                 start_time: Instant::now(),
                 timezone_adapter: crate::timezone::TimeZoneAdapter::new(),
                 output,
+                host_variables: std::collections::BTreeMap::new(),
                 module_registry: crate::modules::ModuleRegistry::new(),
                 typing_registry: crate::typing::RuntimeTypingRegistry::new(),
                 pending_metadata_pool: None,

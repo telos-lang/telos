@@ -14,6 +14,14 @@ export native class System is Object {
   /// @returns No instance; the call raises an argument error.
   native Self.call() -> Dynamic
 
+  /// Reads a string variable provided by the embedding host, such as Archon.
+  ///
+  /// Guest code cannot set variables; the host fixes them before execution.
+  ///
+  /// @param name Variable name.
+  /// @returns The value, or `None` when the host did not provide it.
+  native Self.hostVariable(_ name: String) -> Option<String>
+
   /// Enqueues a fiber for execution in the cooperative scheduler.
   ///
   /// @param fiber Target fiber to schedule.

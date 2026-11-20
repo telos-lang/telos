@@ -166,6 +166,8 @@ impl VM {
             prelude_bindings: _,
             prelude_variant_bindings: _,
             execution_control: _,
+            // Host-provided strings are plain Rust data — not GC roots.
+            host_variables: _,
             #[cfg(feature = "fiber-pool")]
                 fiber_pool: _,
         } = self;
