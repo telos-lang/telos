@@ -391,18 +391,49 @@ authority.
 Proxy `Intercept<S>` is indexed by one promised surface S. A declaration
 attribute is different: the same nominal method may be reached through many
 legal caller surfaces. Declaration mediation is therefore surface-polymorphic
-and gets its own narrow handler protocol while reusing the accepted
-`Invocation<S,Site,Arm>` capability.
+and gets its own narrow runtime capability.
+
+The capability reuses the accepted **call evidence** of
+`Invocation<S,Site,Arm>`, but not proxy continuation semantics. Proxy
+`Invocation.proceed()` is a fresh live target send that may reselect an arm.
+Declaration mediation has already selected the declaration/Arm and must instead
+advance through one frozen wrapper chain.
 
 ```telos
-/// Runtime wrapper around the accepted Invocation plus proof that this
-/// mediation event belongs to an attribute installed on nominal host R.
+/// Runtime capability for one declaration-mediation activation.
+///
+/// Site/Arm/selector/fixed-G facts come from accepted typed dispatch.
+/// The hidden continuation cursor is declaration-specific.
 native primitive class DeclarationInvocation<R, S, Site, Arm> is Object
   where Site |= CallSite<S>,
         Arm |= Intercepted<S>
 {
-  /// Accepted typed invocation/continuation semantics.
-  native underlying -> Invocation<S, Site, Arm>
+  native arguments -> Arm::Arguments
+
+  const selector -> Site::Sel { Site::Sel }
+
+  const typeArguments
+    -> PositionalPack<TypeDescriptor>
+  { reifyTypes(Site::Generics) }
+
+  /// Resume at the next declaration mediator, or at the effective
+  /// implementation after the last mediator. Repeatable: each call starts
+  /// from this invocation's same next-cursor.
+  native proceed() -> Arm::Result
+
+  native proceed(
+    with arguments: Arm::Arguments
+  ) -> Arm::Result
+
+  /// Explicit redirect remains a fresh ordinary send.
+  native forward(
+    to target: S
+  ) -> Arm::Result
+
+  native forward(
+    to target: S,
+    with arguments: Arm::Arguments
+  ) -> Arm::Result
 
   /// Receiver-relative access to an attribute-owned layout slot. These
   /// operations do not reveal the hidden target receiver.
@@ -432,9 +463,11 @@ trait DeclarationIntercept<R> {
 }
 ```
 
-This is not a second dispatch system. `DeclarationInvocation.underlying` is the
-accepted typed Invocation and `proceed`/forward semantics remain owned by the
-dispatch specification.
+This is not a second dispatch system. Ordinary dispatch selects `Site`/`Arm`
+once using the accepted route kernel. Declaration mediation then runs a frozen
+cursor over that selected declaration's mediator chain. `proceed()` advances
+that chain; `forward(to:)` is the separate operation that starts a fresh
+ordinary send.
 
 ## 12. Dynamic behavior installation
 
@@ -556,6 +589,6 @@ multiple privileged protocols.
 | ATTR-API-CAPABILITY-SPLIT | layout does not imply implementation/dynamic/registration authority |
 | ATTR-API-OWN-SLOT | later phases can address only slots belonging to the same attribute application |
 | ATTR-API-SURFACE-POLYMORPHIC | declaration runtime mediation is generic over caller surface S |
-| ATTR-API-INVOCATION-REUSE | DeclarationInvocation contains/reuses accepted typed Invocation semantics |
+| ATTR-API-CALL-EVIDENCE-REUSE | DeclarationInvocation reuses accepted Site/Arm/selector/fixed-G evidence while owning declaration-specific continuation semantics |
 | ATTR-API-RECEIVER-OPAQUE | dynamic mediation accesses host state without exposing hidden target receiver |
 | ATTR-API-REGISTRATION | registration names existing declaration targets and does not alter dispatch |

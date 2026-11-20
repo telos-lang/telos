@@ -62,8 +62,10 @@ mediator exists = true
 ```
 
 The runtime mediator may wait/schedule, observe failures, call `proceed()`
-repeatedly, consult clocks/services, and mutate its own hidden state. It may
-not add, remove, or reorder mediators or alter the declaration surface.
+repeatedly, consult clocks/services, and mutate its own hidden state. Repeated
+`proceed()` calls resume from that mediator's same frozen next-cursor; they do
+not rediscover outer mediators or rerun route selection. The mediator may not
+add, remove, or reorder mediators or alter the declaration surface.
 
 ## 5. Materialization
 

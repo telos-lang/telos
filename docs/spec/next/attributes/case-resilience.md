@@ -52,10 +52,10 @@ impl<R> DeclarationIntercept<R> for timed {
           Arm |= Intercepted<S>
   {
     let started = AttributeClock.nowTicks
-    let result = invocation.underlying.proceed()
+    let result = invocation.proceed()
 
     AttributeMetrics.observe(
-      invocation.underlying.selector,
+      invocation.selector,
       AttributeClock.nowTicks - started,
     )
 
@@ -81,7 +81,7 @@ handler receives the actual runtime `S, Site, Arm` each time.
 
 ## 3. Retry
 
-Repeatable accepted `Proceed` is the core primitive.
+Repeatable declaration `proceed` is the core primitive. Its cursor is stable: every retry resumes at the same next inner mediator/effective implementation rather than starting a fresh target send or re-entering the `retry` mediator.
 
 ```telos
 native primitive class RetryRuntime is Object {
@@ -105,7 +105,7 @@ impl<R> DeclarationIntercept<R> for retry {
     RetryRuntime.run(
       every: self.every,
       maximum: self.maximum,
-      operation: || { invocation.underlying.proceed() },
+      operation: || { invocation.proceed() },
     )
   }
 }
@@ -178,7 +178,7 @@ impl<R> DeclarationIntercept<R> for synchronizedIntercept<R> {
       || { Lock() },
     )
 
-    mutex.with(|| { invocation.underlying.proceed() })
+    mutex.with(|| { invocation.proceed() })
   }
 }
 
@@ -249,7 +249,7 @@ impl<R> DeclarationIntercept<R> for breakerIntercept<R> {
       || { BreakerState(self.failures, self.resetAfter) },
     )
 
-    state.run(|| { invocation.underlying.proceed() })
+    state.run(|| { invocation.proceed() })
   }
 }
 
@@ -292,7 +292,7 @@ impl<R> DeclarationIntercept<R> for transaction {
     where Site |= CallSite<S>,
           Arm |= Intercepted<S>
   {
-    TransactionRuntime.run(|| { invocation.underlying.proceed() })
+    TransactionRuntime.run(|| { invocation.proceed() })
   }
 }
 
@@ -334,7 +334,10 @@ timed(
 ```
 
 Moving `@timed` below `@retry` changes whether one whole retry sequence or
-each attempt is measured.
+each attempt is measured. With `@timed` outside `@retry`, retry's repeated
+`proceed()` calls begin below retry and therefore do not re-enter timed. With
+`@timed` inside `@retry`, each retry attempt enters timed from retry's
+next-cursor.
 
 ## 8. What remains fixed
 
