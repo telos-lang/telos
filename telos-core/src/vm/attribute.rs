@@ -147,7 +147,7 @@ impl VM {
     pub(crate) fn ensure_method_attribute_chain_ready(
         &mut self,
         method: crate::heap::ObjRef,
-    ) -> Result<Option<std::sync::Arc<crate::method::RuntimeAttributeChain>>, RuntimeError> {
+    ) -> crate::error::PhResult<Option<std::sync::Arc<crate::method::RuntimeAttributeChain>>> {
         use crate::method::{
             MethodAttributeChain, RuntimeAttributeChain, RuntimeAttributeChainBody, RuntimeAttributeMediator,
         };
@@ -160,7 +160,7 @@ impl VM {
         };
 
         let root_depth = self.temp_root_depth();
-        let staged = (|| -> Result<RuntimeAttributeChain, RuntimeError> {
+        let staged = (|| -> crate::error::PhResult<RuntimeAttributeChain> {
             let mut mediators = Vec::new();
             mediators.try_reserve_exact(pending.mediators.len()).map_err(|_| RuntimeError::ResourceLimit)?;
             for mediator in pending.mediators.iter() {
