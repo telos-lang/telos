@@ -271,23 +271,28 @@ fn pending_provider_defers_concrete_getters_and_preserves_abstract_requirements(
 
     let analyzed = analyze(
         r#"
+from universe.attribute import PendingCallableTarget, PendingGetterTarget
 data Config()
 impl Attribute for Config {}
-impl<R> ImplementationDerive<R, GetterTarget<R, Int>> for Config {
-  deriveImplementation(_ target: GetterTarget<R, Int>, _ context: ImplementationContext<R, GetterTarget<R, Int>>) -> Unit {}
+impl<R, A, Out> ImplementationDerive<R, PendingCallableTarget<R, A, Out>> for Config {
+  deriveImplementation(_ target: PendingCallableTarget<R, A, Out>, _ context: ImplementationContext<R, PendingCallableTarget<R, A, Out>>) -> Unit {}
+}
+impl<R> ImplementationDerive<R, PendingGetterTarget<R, Int>> for Config {
+  deriveImplementation(_ target: PendingGetterTarget<R, Int>, _ context: ImplementationContext<R, PendingGetterTarget<R, Int>>) -> Unit {}
 }
 class Settings {
   @Config
   port -> Int
 }
 abstract base class AbstractSettings {
-  @Config
   port -> Int
 }
 class DerivedSettings is AbstractSettings {}
 "#,
     );
     assert_entry_clean(&analyzed);
+    let application = only(&analyzed);
+    assert_eq!(application.protocol(PrivilegedProtocol::Implementation).unwrap().view.kind, TargetViewKind::PendingGetter);
     let snapshot = &analyzed.semantic;
     let settings = DeclarationId::new(analyzed.entry.clone(), "Settings".into());
     let abstract_settings = DeclarationId::new(analyzed.entry.clone(), "AbstractSettings".into());

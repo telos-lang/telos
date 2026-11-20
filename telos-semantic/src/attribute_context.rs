@@ -19,8 +19,9 @@
 //! elaboration replays them into its declaration transaction, which owns all
 //! cross-application validation (conflicts, pending providers, layout keys).
 
-use crate::attribute_staging::{PrivilegedProtocol, TargetView};
-use crate::identity::{CallableId, DataComponentId, DataConstructorId, DeclarationId, DispatchEntryId, DispatchSide};
+use crate::attribute_staging::{PrivilegedProtocol, TargetView, TargetViewKind};
+use crate::declarations::DeclarationTypeTable;
+use crate::identity::{CallableId, DataComponentId, DataConstructorId, DeclarationId, DispatchSide};
 use crate::static_value::{StaticValueData, StaticValueRef, StaticValueStore};
 use crate::types::id::{TypeId, TypeParameterId};
 use crate::types::store::TypeStore;
@@ -111,8 +112,8 @@ const ROWS: &[(&str, &str, AttributeContextOperation)] = {
     ]
 };
 
-fn registry() -> &'static BTreeMap<DispatchEntryId, (PrivilegedProtocol, AttributeContextOperation)> {
-    static REGISTRY: OnceLock<BTreeMap<DispatchEntryId, (PrivilegedProtocol, AttributeContextOperation)>> = OnceLock::new();
+fn registry() -> &'static BTreeMap<CallableId, (PrivilegedProtocol, AttributeContextOperation)> {
+    static REGISTRY: OnceLock<BTreeMap<CallableId, (PrivilegedProtocol, AttributeContextOperation)>> = OnceLock::new();
     REGISTRY.get_or_init(|| {
         let mut registry = BTreeMap::new();
         for (owner, selector, operation) in ROWS {
@@ -121,17 +122,17 @@ fn registry() -> &'static BTreeMap<DispatchEntryId, (PrivilegedProtocol, Attribu
                 .find(|protocol| context_type_name(*protocol) == *owner)
                 .expect("every context row names a phase context");
             let selector = Selector::try_decode_exact(selector).expect("canonical context selector");
-            registry.insert(DispatchEntryId::new(attribute_declaration(owner), selector, DispatchSide::Instance), (protocol, *operation));
+            registry.insert(CallableId::new(attribute_declaration(owner), selector, DispatchSide::Instance), (protocol, *operation));
         }
         registry
     })
 }
 
 /// The staged context operation of an exact canonical callable, with the
-/// phase whose context declares it. Identity is by Universe declaration,
-/// selector and side — never by name text in user modules.
+/// phase whose context declares it. Only the registered Universe callable
+/// authorizes the effect.
 pub fn context_operation(callable: &CallableId) -> Option<(PrivilegedProtocol, AttributeContextOperation)> {
-    registry().get(&callable.entry()).copied()
+    registry().get(callable).copied()
 }
 
 /// Wrapper frame shape of an implementation-tier effect.
@@ -293,13 +294,14 @@ pub struct HookRecorder {
     protocol: PrivilegedProtocol,
     context: StaticValueRef,
     target: StaticValueRef,
+    target_kind: TargetViewKind,
     effects: Vec<StagedHookEffect>,
 }
 
 impl HookRecorder {
     /// A recorder for one `protocol` hook with the issued handles.
-    pub fn new(protocol: PrivilegedProtocol, context: StaticValueRef, target: StaticValueRef) -> Self {
-        Self { protocol, context, target, effects: Vec::new() }
+    pub fn new(protocol: PrivilegedProtocol, context: StaticValueRef, target: StaticValueRef, target_kind: TargetViewKind) -> Self {
+        Self { protocol, context, target, target_kind, effects: Vec::new() }
     }
 
     /// The recorded effects in issue order.
@@ -321,7 +323,9 @@ fn slot_logical(types: &TypeStore, ty: Option<TypeId>) -> Option<TypeId> {
     arguments.get(1).copied()
 }
 
-fn intern_slot(values: &mut StaticValueStore, types: &TypeStore, ty: Option<TypeId>, key: StaticValueRef) -> Option<StaticValueRef> {
+// Dynamic mediation retains its existing staged data reference until its
+// capability API is introduced with runtime invocation support.
+fn intern_dynamic_slot(values: &mut StaticValueStore, types: &TypeStore, ty: Option<TypeId>, key: StaticValueRef) -> Option<StaticValueRef> {
     let ty = ty?;
     let owner = types.nominal_origin_declaration(ty)?.clone();
     values
@@ -350,24 +354,32 @@ impl AttributeEffectHost for HookRecorder {
                 };
                 return Err(ContextCallFailure::Rejected(text));
             }
-            Op::Reserve | Op::ImplementationLayout | Op::DynamicLayout => {
+            Op::Reserve | Op::ImplementationLayout => {
+                // The source-native capability requires a validated
+                // application-owned recipe before it can cross staging.
+                return Err(misuse("implementation layout slot capabilities are unavailable"));
+            }
+            Op::DynamicLayout => {
                 let key_value = argument(0)?;
                 let key = symbol_text(values, key_value).ok_or_else(|| misuse("slot key is not a static Symbol"))?;
                 let logical = slot_logical(types, call.result_type).ok_or_else(|| misuse("slot type is not closed"))?;
-                let slot = intern_slot(values, types, call.result_type, key_value).ok_or_else(|| misuse("slot handle could not be formed"))?;
-                self.effects.push(if call.operation == Op::Reserve {
-                    StagedHookEffect::Reserve { key, logical }
-                } else {
-                    StagedHookEffect::LayoutLookup { key, logical }
-                });
+                let slot = intern_dynamic_slot(values, types, call.result_type, key_value)
+                    .ok_or_else(|| misuse("slot handle could not be formed"))?;
+                self.effects.push(StagedHookEffect::LayoutLookup { key, logical });
                 return Ok(slot);
             }
             Op::Represent => {
                 target_is_issued(argument(0)?)?;
-                StagedHookEffect::Represent {
+                let result_type = call.result_type.ok_or_else(|| misuse("physical storage result type is not closed"))?;
+                if types.nominal_origin_declaration(result_type) != Some(&attribute_declaration("PhysicalStorage")) {
+                    return Err(misuse("invalid physical storage result type"));
+                }
+                let result = intern_handle(values, types, result_type).ok_or_else(|| misuse("physical storage handle could not be formed"))?;
+                self.effects.push(StagedHookEffect::Represent {
                     representation: argument(1)?,
                     evidence: call.evidence.clone(),
-                }
+                });
+                return Ok(result);
             }
             Op::Transform | Op::TransformGetter | Op::TransformSetter => {
                 target_is_issued(argument(0)?)?;
@@ -384,7 +396,11 @@ impl AttributeEffectHost for HookRecorder {
             }
             Op::Provide | Op::ProvideGetter => {
                 target_is_issued(argument(0)?)?;
-                let frame = if call.operation == Op::Provide { WrapperFrame::Callable } else { WrapperFrame::Getter };
+                let frame = match (call.operation, self.target_kind) {
+                    (Op::Provide, TargetViewKind::PendingCallable) => WrapperFrame::Callable,
+                    (Op::ProvideGetter, TargetViewKind::PendingGetter) => WrapperFrame::Getter,
+                    _ => return Err(misuse("provider operation requires the matching pending declaration target")),
+                };
                 StagedHookEffect::Provide {
                     frame,
                     body: argument(1)?,
@@ -430,15 +446,20 @@ pub fn hook_callable(protocol: PrivilegedProtocol, evidence: &crate::impls::Conf
 }
 
 /// Applied context type of `protocol` for host `R` and the selected view.
-pub fn context_type(types: &mut TypeStore, protocol: PrivilegedProtocol, host: TypeId, view: &TargetView) -> Option<TypeId> {
-    let origin = types.nominal_type(attribute_declaration(context_type_name(protocol)));
+pub fn context_type(
+    types: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    protocol: PrivilegedProtocol,
+    host: TypeId,
+    view: &TargetView,
+) -> Option<TypeId> {
+    let origin = declarations.form(&attribute_declaration(context_type_name(protocol)))?;
     let arguments: Vec<TypeId> = match protocol {
         PrivilegedProtocol::Layout | PrivilegedProtocol::Implementation | PrivilegedProtocol::Dynamic => vec![host, view.ty],
         PrivilegedProtocol::DynamicClass => vec![host],
         PrivilegedProtocol::Registration => vec![view.ty],
     };
-    let arguments = arguments.into_iter().map(crate::types::store::StaticArgument::Term).collect::<Vec<_>>();
-    types.apply_static_form(origin, &arguments).ok()
+    types.apply_type_form(origin, &arguments).ok()
 }
 
 #[cfg(test)]
@@ -448,6 +469,13 @@ mod tests {
     #[test]
     fn every_row_is_registered_once() {
         assert_eq!(registry().len(), ROWS.len());
+    }
+
+    #[test]
+    fn context_operation_requires_the_exact_callable() {
+        let (callable, expected) = registry().first_key_value().unwrap();
+        assert_eq!(context_operation(callable), Some(*expected));
+        assert_eq!(context_operation(&callable.with_local(crate::identity::CallableLocalId(1))), None);
     }
 
     #[test]
