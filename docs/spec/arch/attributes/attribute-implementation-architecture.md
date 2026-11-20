@@ -96,6 +96,9 @@ yet aligned in several places:
   a VM-owned slot capability with receiver operations;
 - `StorageRepresentation<T>` uses `encode/decode`, while `layout.md` describes
   `initialize/read/write` over `StorageCell<Physical>`;
+- the feature API uses `intrinsic trait` target markers such as
+  `StatefulLayoutTarget<R>` and `StorageLayoutTarget<R,T>`, but this branch has
+  no `intrinsic trait` implementation;
 - `DeclarationInvocation` is a source data value carrying resume/redirect
   closures, while `dynamic.md` defines an opaque VM primitive preserving the
   accepted call evidence and hidden continuation cursor.
@@ -105,6 +108,14 @@ the VM-owned capability and storage model described by the feature specs; code
 must adapt to that contract without widening authority or introducing a second
 runtime source of truth. The API reconciliation is underway before dependent
 runtime work proceeds.
+
+Layout marker proof remains a specific unresolved part of that reconciliation.
+The live transaction already rejects hidden mutable state on data hosts, and
+internal target/context values prevent untrusted code from fabricating a
+staging request. Do not replace the missing compiler-derived marker evidence
+with ordinary user-implementable traits. Until a compiler-owned proof mechanism
+is available, preserve plan-time rejection and record the typed-applicability
+gap rather than weakening authority.
 
 ## Active implementation slices
 
