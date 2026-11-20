@@ -89,15 +89,19 @@ Runtime mediation reuses the accepted dispatch ontology:
 - `CallSite<S>`
 - `ArmOf<S>`
 - `Intercepted<S>`
-- `Invocation<S, Site, Arm>`
-- live/repeatable `Proceed`
+- exact selector and fixed route-generic evidence from the accepted
+  `Invocation<S, Site, Arm>` model
 
-Proxy `Intercept<S>` remains the precedent for handler typing. Declaration
-attributes use the surface-polymorphic `DeclarationIntercept<R>` wrapper
-specified here because one nominal declaration may be called through several
-valid surfaces S. Its runtime frame contains the accepted
-`Invocation<S,Site,Arm>`; no second dispatch kernel or untyped Message path is
-introduced.
+Proxy `Intercept<S>` remains the precedent for handler typing, but declaration
+mediation deliberately does **not** reuse proxy `Proceed` semantics.
+Declaration attributes use the surface-polymorphic `DeclarationIntercept<R>`
+wrapper because one nominal declaration may be called through several valid
+surfaces S. The VM selects the ordinary route/Arm once, then creates a
+`DeclarationInvocation<R,S,Site,Arm>` carrying that accepted call evidence
+plus a repeatable cursor into the declaration's frozen mediation chain.
+`proceed()` resumes at the next mediator or effective implementation;
+`forward(to:)` remains the explicit fresh-send operation. No second dispatch
+kernel or untyped Message path is introduced.
 
 ## Documents
 
