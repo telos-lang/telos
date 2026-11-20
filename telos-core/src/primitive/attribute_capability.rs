@@ -10,68 +10,78 @@ fn unavailable() -> RuntimeError {
 }
 
 #[telos_native_macros::primitive(ImplementationInvocation, "receiver")]
-pub fn implementation_receiver(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unavailable().into())
+pub fn implementation_receiver(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.attribute_invocation_receiver(*receiver)
 }
 
 #[telos_native_macros::primitive(GetterImplementationInvocation, "receiver")]
-pub fn getter_receiver(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unavailable().into())
+pub fn getter_receiver(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.attribute_invocation_receiver(*receiver)
 }
 
 #[telos_native_macros::primitive(SetterImplementationInvocation, "receiver")]
-pub fn setter_receiver(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unavailable().into())
+pub fn setter_receiver(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.attribute_invocation_receiver(*receiver)
 }
 
 #[telos_native_macros::primitive(DerivedInvocation, "receiver")]
-pub fn derived_receiver(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unavailable().into())
+pub fn derived_receiver(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.attribute_invocation_receiver(*receiver)
 }
 
 #[telos_native_macros::primitive(DerivedGetterInvocation, "receiver")]
-pub fn derived_getter_receiver(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unavailable().into())
+pub fn derived_getter_receiver(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.attribute_invocation_receiver(*receiver)
 }
 
 #[telos_native_macros::primitive(ImplementationInvocation, "arguments")]
-pub fn implementation_arguments(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unavailable().into())
+pub fn implementation_arguments(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.attribute_invocation_arguments(*receiver)
 }
 
 #[telos_native_macros::primitive(DerivedInvocation, "arguments")]
-pub fn derived_arguments(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unavailable().into())
+pub fn derived_arguments(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.attribute_invocation_arguments(*receiver)
 }
 
 #[telos_native_macros::primitive(SetterImplementationInvocation, "value")]
-pub fn attribute_invocation_value(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unavailable().into())
+pub fn attribute_invocation_value(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.attribute_invocation_arguments(*receiver)
 }
 
 #[telos_native_macros::primitive(ImplementationInvocation, "proceed()", abi = shape)]
-pub fn implementation_proceed(_vm: &mut VM, _receiver: Value, _args: ArgumentView) -> VmDriveResult<CallOutcome> {
-    Err(unavailable().into())
+pub fn implementation_proceed(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    vm.resume_attribute_implementation(args.receiver_index(), receiver, None)
 }
 
 #[telos_native_macros::primitive(GetterImplementationInvocation, "proceed()", abi = shape)]
-pub fn getter_proceed(_vm: &mut VM, _receiver: Value, _args: ArgumentView) -> VmDriveResult<CallOutcome> {
-    Err(unavailable().into())
+pub fn getter_proceed(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    vm.resume_attribute_implementation(args.receiver_index(), receiver, None)
 }
 
 #[telos_native_macros::primitive(SetterImplementationInvocation, "proceed()", abi = shape)]
-pub fn setter_proceed(_vm: &mut VM, _receiver: Value, _args: ArgumentView) -> VmDriveResult<CallOutcome> {
-    Err(unavailable().into())
+pub fn setter_proceed(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    vm.resume_attribute_implementation(args.receiver_index(), receiver, None)
 }
 
 #[telos_native_macros::primitive(ImplementationInvocation, "proceed(with)", abi = shape)]
-pub fn implementation_proceed_with(_vm: &mut VM, _receiver: Value, _args: ArgumentView) -> VmDriveResult<CallOutcome> {
-    Err(unavailable().into())
+pub fn implementation_proceed_with(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    let replacement = args.labeled_value(vm, 0).ok_or(RuntimeError::Arity {
+        signature: "attribute invocation.proceed(with)",
+        expected: 1,
+        found: args.physical_arity(),
+    })?;
+    vm.resume_attribute_implementation(args.receiver_index(), receiver, Some(replacement))
 }
 
 #[telos_native_macros::primitive(SetterImplementationInvocation, "proceed(with)", abi = shape)]
-pub fn setter_proceed_with(_vm: &mut VM, _receiver: Value, _args: ArgumentView) -> VmDriveResult<CallOutcome> {
-    Err(unavailable().into())
+pub fn setter_proceed_with(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    let replacement = args.labeled_value(vm, 0).ok_or(RuntimeError::Arity {
+        signature: "attribute invocation.proceed(with)",
+        expected: 1,
+        found: args.physical_arity(),
+    })?;
+    vm.resume_attribute_implementation(args.receiver_index(), receiver, Some(replacement))
 }
 
 #[telos_native_macros::primitive(LayoutSlot, "get(_)")]

@@ -296,6 +296,7 @@ impl Value {
                 Object::Typing(_) => "<typing>".to_string(),
                 Object::RouteReflection(_) => "<route reflection>".to_string(),
                 Object::Interception(_) => "<interception capability>".to_string(),
+                Object::AttributeInvocation(_) => "<attribute invocation>".to_string(),
                 Object::AdtCase(_) => "<case>".to_string(),
                 Object::AssociatedFamily(_) => "<associated family>".to_string(),
                 Object::Data(data) => {

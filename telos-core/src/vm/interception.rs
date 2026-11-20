@@ -1202,7 +1202,7 @@ impl VM {
             None => call.target,
         };
         let arguments = match replacement {
-            Some(pack) => self.interception_pack_arguments(call.selector, pack)?,
+            Some(pack) => self.selector_pack_arguments(call.selector, pack)?,
             None => call.arguments.to_vec(),
         };
         if arguments.len() != call.argument_types.len() {
@@ -1497,7 +1497,7 @@ impl VM {
         }
     }
 
-    fn interception_pack_arguments(&mut self, selector: Symbol, pack: Value) -> Result<Vec<Value>, RuntimeError> {
+    pub(super) fn selector_pack_arguments(&mut self, selector: Symbol, pack: Value) -> Result<Vec<Value>, RuntimeError> {
         let view = self.pack_view_value(pack).ok_or(RuntimeError::Type {
             expected: "Pack",
             found: pack.type_name(),
@@ -1555,11 +1555,11 @@ mod tests {
         let mut vm = VM::new_kernel();
         let setter = selector(&mut vm, "count", &[], SignatureKind::Setter);
         let replacement = pack(&mut vm, vec![Value::int(7)], &[]);
-        assert_eq!(vm.interception_pack_arguments(setter, replacement).expect("setter Pack"), vec![Value::int(7)]);
+        assert_eq!(vm.selector_pack_arguments(setter, replacement).expect("setter Pack"), vec![Value::int(7)]);
         let empty = Value::empty_pack();
-        assert!(vm.interception_pack_arguments(setter, empty).is_err());
+        assert!(vm.selector_pack_arguments(setter, empty).is_err());
         let labeled = pack(&mut vm, vec![Value::int(7)], &[("extra", Value::int(1))]);
-        assert!(vm.interception_pack_arguments(setter, labeled).is_err());
+        assert!(vm.selector_pack_arguments(setter, labeled).is_err());
     }
 
     /// Labels bind by selector slot, independent of Pack entry order.
@@ -1569,13 +1569,13 @@ mod tests {
         let render = selector(&mut vm, "render", &[None, Some("debug")], SignatureKind::Method(2));
         let replacement = pack(&mut vm, vec![Value::int(1)], &[("debug", Value::bool(false))]);
         assert_eq!(
-            vm.interception_pack_arguments(render, replacement).expect("labeled Pack"),
+            vm.selector_pack_arguments(render, replacement).expect("labeled Pack"),
             vec![Value::int(1), Value::bool(false)],
         );
         let missing = pack(&mut vm, vec![Value::int(1)], &[("verbose", Value::bool(false))]);
-        assert!(vm.interception_pack_arguments(render, missing).is_err());
+        assert!(vm.selector_pack_arguments(render, missing).is_err());
         let positional = pack(&mut vm, vec![Value::int(1), Value::bool(false)], &[]);
-        assert!(vm.interception_pack_arguments(render, positional).is_err());
+        assert!(vm.selector_pack_arguments(render, positional).is_err());
     }
 
     /// A subscript setter keeps its assigned value as the final physical lane.
@@ -1585,11 +1585,11 @@ mod tests {
         let put = selector(&mut vm, "", &[None], SignatureKind::SubscriptSet(1));
         let replacement = pack(&mut vm, vec![Value::int(3), Value::int(9)], &[]);
         assert_eq!(
-            vm.interception_pack_arguments(put, replacement).expect("subscript Pack"),
+            vm.selector_pack_arguments(put, replacement).expect("subscript Pack"),
             vec![Value::int(3), Value::int(9)],
         );
         let short = pack(&mut vm, vec![Value::int(3)], &[]);
-        assert!(vm.interception_pack_arguments(put, short).is_err());
+        assert!(vm.selector_pack_arguments(put, short).is_err());
     }
 
     /// Non-capability receivers never expose interception state.

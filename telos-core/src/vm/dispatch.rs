@@ -2640,6 +2640,14 @@ impl VM {
             .last()
             .map(|frame| frame.type_environment)
             .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        self.materialize_type_bindings_against(bindings, parent_id)
+    }
+
+    fn materialize_type_bindings_against(
+        &mut self,
+        bindings: &[(telos_type_meta::StableTypeParameterRef, crate::typing::RuntimeTypeRecipe)],
+        parent_id: crate::typing::RuntimeTypeEnvironmentId,
+    ) -> Result<crate::typing::RuntimeTypeEnvironmentId, RuntimeError> {
         let parent = self
             .runtime_type_environments
             .get(parent_id)
@@ -2728,6 +2736,23 @@ impl VM {
         caller_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
         capture: &super::send::DispatchWorldCapture,
     ) -> PhResult<Option<crate::typing::RuntimeConformanceSlot>> {
+        let caller_type_environment = self
+            .frames
+            .last()
+            .map(|frame| frame.type_environment)
+            .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        self.materialize_single_conformance_slot_against(slot_recipe, caller_type_environment, caller_conformance_env_id, capture)
+    }
+
+    /// Reifies a checked witness recipe in the environment of its semantic
+    /// caller, which may differ from the frame currently atop the VM stack.
+    pub(super) fn materialize_single_conformance_slot_against(
+        &mut self,
+        slot_recipe: &crate::typing::RuntimeConformanceSlotRecipe,
+        caller_type_environment: crate::typing::RuntimeTypeEnvironmentId,
+        caller_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<Option<crate::typing::RuntimeConformanceSlot>> {
         use crate::typing::{RuntimeConformanceEnvironment, RuntimeConformanceEnvironmentId, RuntimeConformanceSlot, RuntimeConformanceSlotRecipe};
 
         let (callable, selector, type_bindings, nested_slots) = match slot_recipe {
@@ -2750,7 +2775,7 @@ impl VM {
         let type_environment = if type_bindings.is_empty() {
             crate::typing::RuntimeTypeEnvironmentId::EMPTY
         } else {
-            self.materialize_type_bindings(type_bindings)?
+            self.materialize_type_bindings_against(type_bindings, caller_type_environment)?
         };
         let conformance_environment = if nested_slots.is_empty() {
             RuntimeConformanceEnvironmentId::EMPTY
@@ -2760,7 +2785,12 @@ impl VM {
             for (slot, recipe) in nested_slots.iter() {
                 // Each checked prerequisite is expressed in the original
                 // caller's bindings, with its own independent witness layout.
-                slots[*slot as usize] = self.materialize_single_conformance_slot_in_world(recipe, caller_conformance_env_id, capture)?;
+                slots[*slot as usize] = self.materialize_single_conformance_slot_against(
+                    recipe,
+                    caller_type_environment,
+                    caller_conformance_env_id,
+                    capture,
+                )?;
             }
             self.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(slots))
         };
@@ -3426,6 +3456,7 @@ impl VM {
                                     self.heap.class_mut(new_class).is_abstract = true;
                                 }
                                 self.mark_interception_capability_class(closure_module, &name, new_class);
+                                self.mark_attribute_capability_class(closure_module, &name, new_class);
                                 self.stack.push(Value::obj(new_class));
                             } else {
                                 return Err(RuntimeError::InvalidSuperClass(format!("{superclass}")).into());
@@ -3684,6 +3715,7 @@ impl VM {
                                     crate::method::MethodKind::Primitive(_)
                                     | crate::method::MethodKind::ModuleProjection(_)
                                     | crate::method::MethodKind::RouteHead
+                                    | crate::method::MethodKind::AttributeProvided
                                     | crate::method::MethodKind::ProxyStub => None,
                                 }
                             };
@@ -3702,6 +3734,7 @@ impl VM {
                                     crate::method::MethodKind::Primitive(_)
                                     | crate::method::MethodKind::ModuleProjection(_)
                                     | crate::method::MethodKind::RouteHead
+                                    | crate::method::MethodKind::AttributeProvided
                                     | crate::method::MethodKind::ProxyStub => None,
                                 }
                             };

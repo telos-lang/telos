@@ -223,6 +223,8 @@ pub enum Object {
     RouteReflection(Box<super::route_reflection::RouteReflectionObject>),
     /// Opaque typed invocation or escaped continuation with GC-owned captures.
     Interception(Box<super::interception::InterceptionObject>),
+    /// A VM-issued frame for one frozen implementation-stage activation.
+    AttributeInvocation(Box<crate::vm::attribute::AttributeInvocationObject>),
     /// ADT case object with immutable payload values.
     AdtCase(Box<super::adt::AdtCaseObject>),
     /// Materialized positive-arity data instance.

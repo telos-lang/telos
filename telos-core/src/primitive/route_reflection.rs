@@ -729,7 +729,7 @@ fn implementation_kind_value(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
         crate::method::MethodKind::ProxyStub => {
             return Ok(construct_variant(vm, &routes_declaration("ImplementationKind"), "ProxyStub", Vec::new())?);
         }
-        crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::Closure(_) => {}
+        crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::Closure(_) | crate::method::MethodKind::AttributeProvided => {}
     }
     let implementation = vm.typing_registry.method_implementations.get(method);
     let metadata_intrinsic = reflected_method_is_intrinsic(vm, method).unwrap_or(false);

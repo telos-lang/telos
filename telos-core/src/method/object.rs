@@ -493,6 +493,8 @@ pub enum ProxyStubDelivery {
 pub enum MethodKind {
     /// Telos code compiled to bytecode, by [`ClosureObject`](crate::heap::ClosureObject) handle.
     Closure(ObjRef),
+    /// Source declaration whose executable base is its frozen attribute provider.
+    AttributeProvided,
     /// A native Rust function for a core-library method.
     Primitive(PrimitiveFn),
     /// Generated runtime module-route projection.
