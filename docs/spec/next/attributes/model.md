@@ -212,7 +212,8 @@ pending body obligation.
 
 `DynamicBehavior` and `DynamicClassBehavior` pre-bind runtime mediation to
 existing declarations. Runtime delivery is surface-polymorphic and reuses the
-accepted typed `Invocation<S,Site,Arm>` capability.
+accepted `Site`/selected-`Arm`/selector/fixed-generic call evidence, while using
+a declaration-specific continuation cursor rather than proxy `Proceed`.
 
 ### Registration
 
@@ -242,11 +243,16 @@ trait DeclarationIntercept<R> {
 ```
 
 The runtime provides the actual caller surface and selected-arm evidence.
-`DeclarationInvocation.underlying` is the accepted
-`Invocation<S,Site,Arm>`; no second route kernel is introduced.
+`DeclarationInvocation` preserves the accepted call facts for
+`Invocation<S,Site,Arm>`—Site, selected Arm, selector, fixed route generics and
+Arm-typed arguments—but owns a distinct declaration-mediation continuation.
+Its repeatable `proceed()` resumes from the next cursor in the frozen mediator
+chain and ultimately enters the already-selected effective implementation. It
+does not perform proxy-style target reselection.
 
 A declaration interceptor therefore cannot assume one fixed surface merely
-because it was installed on one nominal member.
+because it was installed on one nominal member, and repeated `proceed()` cannot
+recursively rediscover the same current or outer mediator.
 
 ## 9. Logical versus physical state
 
