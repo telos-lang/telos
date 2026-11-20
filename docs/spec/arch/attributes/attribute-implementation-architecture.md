@@ -1,0 +1,123 @@
+# Attribute implementation architecture
+
+Status: **active implementation architecture**, reconciled against
+`feat-attributes` at `280ac7a66989b8ef3ecebe4c275033a5e6ad1720` on
+2026-11-20.
+
+The completion audit in
+[`telos-attributes-completion-requirements.md`](telos-attributes-completion-requirements.md)
+defines the implementation scope and acceptance gates. This file records the
+architecture established by the live checkout and the work now in progress.
+The audit names a later commit (`006a4b96...`) that is not in this checkout's
+object database, so its detailed implementation map is treated as guidance and
+must be checked against live source before applying.
+
+## System shape
+
+Attribute execution is compiler-staged declaration formation. Source syntax
+and ordinary type checking produce stable owner/application identities. The
+semantic layer selects privileged protocol targets and records compiler-issued
+hook operations as typed effects. The compiler composes those effects into a
+declaration transaction, validates conflicts and provider obligations, freezes
+the plan, and projects runtime values and witness evidence. Runtime installation
+must consume the frozen plan without reopening declaration topology.
+
+```text
+source attributes
+  → canonical application and target identities
+  → privileged target selection and static hook effects
+  → validated frozen declaration plan
+  → projected runtime values and checked witnesses
+  → atomic method/layout/registration publication
+  → VM-owned execution and reflection
+  → artifact capture/reload and incremental reuse
+```
+
+The latter runtime, reflection, artifact, and incremental stages are not yet
+closed end to end.
+
+## Live implementation state
+
+| Area | Established in the live checkout | Remaining boundary |
+|---|---|---|
+| Syntax and identity | Attribute arguments, source owners, application IDs, and derivation syntax exist. | Verify component identity survives every artifact path. |
+| Staging | Privileged hook evidence and typed effects are published through semantic lowering. | Align protocol target API with the source-facing Universe contract. |
+| Plan composition | Declaration transactions freeze slots, representations, chains, providers, and registrations with conflict checks. | Complete runtime consumers before lifting compiler barriers. |
+| Hidden layout | Class compilation reserves private physical slots; VM helpers validate owner/application and read/write slots. | Connect authorized source APIs to invocation frames and close artifact persistence. |
+| Executable chains | Lowered chains attach as pending metadata to exact method objects; VM can atomically materialize and cache chain values. | Dispatch entry, witness activation, provider execution, repeatable continuation, roots, and error propagation are still required. |
+| Physical representation | Representation effects and lowering specs are projected. | Storage construction/read/write/decomposition paths are not lowered; compilation rejects representation plans. |
+| Dynamic mediation | Dynamic effects and chain descriptors are planned. | VM-owned `DeclarationInvocation`, accepted call evidence, forwarding, cursor, and receiver-local state are not implemented. |
+| Registrations | Registration plans are published atomically at module initialization. | Public typed catalog consumption and artifact persistence remain open. |
+| Reflection/artifacts | Ordinary attributes and partial semantic products have existing infrastructure. | Provenance projection and attribute semantic/runtime artifact closure remain incomplete. |
+
+Source anchors: `telos-semantic/src/attribute_staging.rs`,
+`telos-core/src/compiler/attribute_plan.rs`,
+`telos-core/src/compiler/attribute_elaboration.rs`,
+`telos-core/src/compiler/lib/class_decl.rs`,
+`telos-core/src/vm/attribute.rs`,
+`telos-core/src/method/object.rs`, and
+`telos-core/src/artifact/capture.rs`.
+
+## Fixed architecture and safety rails
+
+- Stable `AttributeApplicationId` and canonical declaration/callable/storage
+  identities remain the authority. Source spans, selector strings, and
+  reflective values do not replace them.
+- Privileged hooks run in the restricted static evaluator. Context operations
+  append staged effects to a declaration transaction; they do not mutate live
+  classes or methods.
+- Publication plans are immutable after validation. Runtime installation
+  preserves the declared nominal topology and callable contracts.
+- Hidden slots remain compiler-owned, absent from ordinary fields and
+  behavioral surfaces, keyed by exact application identity plus local key, and
+  traced by the normal heap layout.
+- Implementation and dynamic continuation are declaration-owned frozen-chain
+  execution. `proceed` starts at the activation's fixed next cursor and is
+  repeatable; forwarding is a fresh ordinary send. It must not re-enter an
+  outer mediator or redo the accepted dispatch.
+- Physical representation preserves logical types and logical component
+  identity. Equality, hashing, reflection, and construction observe logical
+  values.
+- Plan rejection for executable chains and representations remains in place
+  until their complete runtime path is operational. Removing a guard alone is
+  not implementation.
+- Runtime publication remains atomic, and artifact-loaded behavior must agree
+  with cold source compilation before the feature is considered complete.
+
+## Contract reconciliation in progress
+
+The feature specs under `docs/spec/next/attributes/` describe the intended
+runtime contracts, but the live `packages/universe/src/attribute.telos` is not
+yet aligned in several places:
+
+- callable providers use ordinary callable targets instead of explicit
+  `PendingCallableTarget` / `PendingGetterTarget` authority;
+- `LayoutSlot` is source data carrying a key, while the developer API describes
+  a VM-owned slot capability with receiver operations;
+- `StorageRepresentation<T>` uses `encode/decode`, while `layout.md` describes
+  `initialize/read/write` over `StorageCell<Physical>`;
+- `DeclarationInvocation` is a source data value carrying resume/redirect
+  closures, while `dynamic.md` defines an opaque VM primitive preserving the
+  accepted call evidence and hidden continuation cursor.
+
+These are architecture-level differences. The canonical feature contract is
+the VM-owned capability and storage model described by the feature specs; code
+must adapt to that contract without widening authority or introducing a second
+runtime source of truth. The API reconciliation is underway before dependent
+runtime work proceeds.
+
+## Active implementation slices
+
+1. **Target and Universe contract reconciliation** — align source types and
+   semantic target authority with the feature specification. Keep runtime
+   invocation execution out of this slice.
+2. **Implementation-chain activation** — connect the exact installed method to
+   one VM-owned continuation kernel for implementation mediators/providers;
+   keep the compiler guard for unsupported dynamic chains and representations.
+3. **Next gates** — dynamic declaration mediation, physical storage, artifacts,
+   reflection, registrations, incremental invalidation, and reference
+   attributes, in the dependency order recorded by the completion audit.
+
+Changes to ownership, identity, accepted dispatch evidence, cursor semantics,
+or logical-versus-physical storage semantics require an architecture update
+before crossing their current boundary.
