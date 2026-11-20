@@ -424,7 +424,6 @@ let result = Runner().run {
 }
 
 #[test]
-#[ignore = "RED: runtime reports no active conformance target for the method bound of a conditional generic impl"]
 fn generic_data_conditional_impl_dispatches_generic_trait_method() {
     let source = r#"
 trait Source {

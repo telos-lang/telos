@@ -1119,7 +1119,22 @@ pub(crate) fn callable_method_generic_evidence(
     snapshot: &telos_semantic::SemanticSnapshot,
     callable: &telos_semantic::identity::CallableId,
 ) -> Result<telos_semantic::generic_evidence::GenericEvidenceEnvironment, ProgramCompileError> {
-    let Some(generics) = snapshot.callable_signatures.get(callable).and_then(|signature| signature.generics.as_ref()) else {
+    // An abstract trait requirement keeps its method generics (and bounds such
+    // as `P |= Source`) on the trait surface member, not in the ordinary
+    // callable signature table.
+    let surface_generics = || {
+        snapshot
+            .trait_surfaces
+            .get(callable.declaration_owner())
+            .and_then(|surface| surface.iter().map(|(_, member)| member).find(|member| &member.callable == callable))
+            .and_then(|member| member.signature.generics.as_ref())
+    };
+    let Some(generics) = snapshot
+        .callable_signatures
+        .get(callable)
+        .and_then(|signature| signature.generics.as_ref())
+        .or_else(surface_generics)
+    else {
         return Ok(telos_semantic::generic_evidence::GenericEvidenceEnvironment::empty());
     };
     telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
