@@ -114,9 +114,50 @@ runtime work proceeds.
 2. **Implementation-chain activation** — connect the exact installed method to
    one VM-owned continuation kernel for implementation mediators/providers;
    keep the compiler guard for unsupported dynamic chains and representations.
-3. **Next gates** — dynamic declaration mediation, physical storage, artifacts,
-   reflection, registrations, incremental invalidation, and reference
-   attributes, in the dependency order recorded by the completion audit.
+3. **Dynamic declaration mediation** — the next user-managed implementation in
+   the main `feat-attributes` worktree, after the Universe invocation API and
+   implementation-chain kernel are integrated. It must preserve the selected
+   call's typed evidence and use an opaque VM-owned next-mediator cursor. The
+   acceptance scope is repeatable `proceed`, fresh-send `forward`, dynamic
+   hidden-slot access, rooting, and VM error/control propagation. The task
+   requirements are recorded below.
+4. **Next gates** — physical storage, artifacts, reflection, registrations,
+   incremental invalidation, and reference attributes, in the dependency order
+   recorded by the completion audit.
+
+## User-managed dynamic mediation task
+
+**State:** queued for the main `feat-attributes` tree, dependent on integration
+of slices 1 and 2 above. The user owns direct implementation and will provide
+progress updates; the coordinator tracks the live diff and this architecture
+record.
+
+**Owned behavior:** after ordinary typed route selection, activate the frozen
+dynamic chain attached to the exact selected method. Dynamic mediators surround
+the implementation chain and retain source order within their tier. Each
+activation receives an opaque VM-owned `DeclarationInvocation<R,S,Site,Arm>`
+with accepted call evidence, arguments, hidden receiver, and its fixed
+next-mediator cursor.
+
+**Required operations and invariants:**
+
+- `proceed()` and `proceed(with:)` repeatably resume from the activation's same
+  next cursor, without route selection or re-entry into an outer mediator;
+- `forward(to:)` and its replacement-argument form perform a fresh ordinary
+  send through the specified runtime surface;
+- dynamic hidden-slot operations resolve through the hidden receiver and exact
+  application/key identity, with ownership validation and rooted temporaries;
+- generic/conformance environments, VM error propagation, control flow, and GC
+  liveness remain intact across mediation;
+- the hidden receiver and physical offsets remain inaccessible to source.
+
+**Acceptance:** a pure Telos dynamic attribute can repeat `proceed()` and
+forward while preserving the already-selected typed call. The dynamic compiler
+guard stays until entry, continuation, forwarding, hidden state, rooting, and
+error propagation are jointly operational. Verification begins with focused
+`cargo check -p telos-core` iteration and the smallest runtime discriminator
+covering repeated `proceed`; broad suites are deferred unless integration
+evidence requires them.
 
 Changes to ownership, identity, accepted dispatch evidence, cursor semantics,
 or logical-versus-physical storage semantics require an architecture update
