@@ -11213,6 +11213,8 @@ impl SemanticWorkspaceSession {
         // Privileged attribute staging (attribute_staging.rs): protocol head
         // discovery, target-view applicability and static configuration
         // reduction. Passive applications produce no product.
+        let source_classes = crate::class_instantiation::collect_source_classes(retained_sources.iter().map(|(module, unit)| (module, &*unit.program)));
+        let provider_eligible_callables = crate::attribute_staging::provider_eligible_callables(&source_classes);
         let mut privileged_attributes = BTreeMap::new();
         // Module scopes of reduced privileged configurations; each hook runs in
         // its application's scope.
@@ -11261,6 +11263,7 @@ impl SemanticWorkspaceSession {
                         kind: signature.selector.kind,
                         parameters: signature.parameters.clone(),
                         result: known_declared_type(&signature.declared_return)?,
+                        provider_eligible: provider_eligible_callables.contains(callable),
                     })
                 }), None),
                 Owner::Field(field) => (
@@ -11295,7 +11298,7 @@ impl SemanticWorkspaceSession {
             };
             let store = Arc::make_mut(&mut self.store);
             let host = store.nominal_type(host_declaration.clone());
-            let views = shape.map(|shape| crate::attribute_staging::target_views(store, host, &shape)).unwrap_or_default();
+            let views = shape.map(|shape| crate::attribute_staging::target_views(store, &declarations, host, &shape)).unwrap_or_default();
             let mut protocols = Vec::new();
             for protocol in heads.iter().copied() {
                 let mut prove = |trait_ref: &crate::traits::TraitRef| {
@@ -11424,8 +11427,7 @@ impl SemanticWorkspaceSession {
             );
         }
 
-        let source_classes = crate::class_instantiation::collect_source_classes(retained_sources.iter().map(|(module, unit)| (module, &*unit.program)));
-        let pending_attribute_providers = crate::attribute_staging::provider_preflight(&source_classes, &privileged_attributes);
+        let pending_attribute_providers = crate::attribute_staging::provider_preflight(&privileged_attributes);
 
         // Privileged hook execution (attribute_context.rs). Each hook is one
         // static application of the protocol witness under its own fresh
@@ -11456,7 +11458,7 @@ impl SemanticWorkspaceSession {
                         break 'hook HookOutcome::Failed("the protocol witness is not a Telos-bodied callable".into());
                     };
                     let store = Arc::make_mut(&mut self.store);
-                    let Some(context_type) = crate::attribute_context::context_type(store, selected.protocol, application.host, &selected.view) else {
+                    let Some(context_type) = crate::attribute_context::context_type(store, &declarations, selected.protocol, application.host, &selected.view) else {
                         break 'hook HookOutcome::Failed("the hook context type could not be formed".into());
                     };
                     let values = Arc::make_mut(&mut self.static_values);
@@ -11465,7 +11467,7 @@ impl SemanticWorkspaceSession {
                     let (Some(target), Some(context)) = (target, context) else {
                         break 'hook HookOutcome::Failed("the compiler-issued hook handles could not be formed".into());
                     };
-                    let mut recorder = crate::attribute_context::HookRecorder::new(selected.protocol, context, target);
+                    let mut recorder = crate::attribute_context::HookRecorder::new(selected.protocol, context, target, selected.view.kind);
                     let call = crate::static_eval::StaticRootCall {
                         callable,
                         receiver: configuration,

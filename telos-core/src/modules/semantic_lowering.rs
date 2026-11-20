@@ -1130,8 +1130,9 @@ pub struct AttributeRepresentationLoweringSpec {
     pub storage: telos_semantic::attribute_analysis::AttributeStorageId,
     pub representation: Arc<StaticConstantRuntimeDescriptor>,
     pub evidence: telos_semantic::attribute_context::StagedCallEvidence,
-    pub encode_witness: AttributeProtocolWitnessLoweringSpec,
-    pub decode_witness: AttributeProtocolWitnessLoweringSpec,
+    pub initialize_witness: AttributeProtocolWitnessLoweringSpec,
+    pub read_witness: AttributeProtocolWitnessLoweringSpec,
+    pub write_witness: AttributeProtocolWitnessLoweringSpec,
 }
 
 /// One executable wrapper in a frozen attribute chain.
@@ -3336,32 +3337,26 @@ pub(crate) fn project_module_lowering_with_source(
     let mut attribute_registrations = Vec::new();
     for plan in attribute_plans.plans.values() {
         for (storage, application, representation, evidence) in plan.representations() {
-            let encode_witness = project_attribute_protocol_witness(
-                evidence,
-                "StorageRepresentation",
-                "encode(_)",
-                None,
-                snapshot,
-                projects,
-                runtime_data_type_roots,
-            )?;
-            let decode_witness = project_attribute_protocol_witness(
-                evidence,
-                "StorageRepresentation",
-                "decode(_)",
-                None,
-                snapshot,
-                projects,
-                runtime_data_type_roots,
-            )?;
+            let storage_witness = |selector| {
+                project_attribute_protocol_witness(
+                    evidence,
+                    "StorageRepresentation",
+                    selector,
+                    None,
+                    snapshot,
+                    projects,
+                    runtime_data_type_roots,
+                )
+            };
             let spec = AttributeRepresentationLoweringSpec {
                 application: application.id.clone(),
                 range: application.range,
                 storage: storage.clone(),
                 representation: attribute_runtime_value(&attribute_values, representation, "attribute storage representation")?,
                 evidence: evidence.clone(),
-                encode_witness,
-                decode_witness,
+                initialize_witness: storage_witness("initialize(_)")?,
+                read_witness: storage_witness("read(_)")?,
+                write_witness: storage_witness("write(_,_)")?,
             };
             if attribute_representations.insert(storage.clone(), spec).is_some() {
                 return Err(ProjectionError::StaticDataProjection(format!(
