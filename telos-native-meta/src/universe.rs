@@ -151,6 +151,13 @@ pub enum UniverseKey {
     Proxy,
     /// Source-owned capability attenuator `Capability` carrying native members.
     Capability,
+    ImplementationInvocation,
+    GetterImplementationInvocation,
+    SetterImplementationInvocation,
+    DerivedInvocation,
+    DerivedGetterInvocation,
+    LayoutSlot,
+    StorageCell,
 }
 
 /// Canonical relations for classes whose existence is owned by the runtime.
@@ -572,6 +579,13 @@ impl UniverseKey {
             Self::Proceed => &["callable", "function"],
             Self::Proxy => &["proxy"],
             Self::Capability => &["proxy"],
+            Self::ImplementationInvocation
+            | Self::GetterImplementationInvocation
+            | Self::SetterImplementationInvocation
+            | Self::DerivedInvocation
+            | Self::DerivedGetterInvocation
+            | Self::LayoutSlot
+            | Self::StorageCell => &["attribute"],
         }
     }
 
@@ -682,6 +696,13 @@ impl UniverseKey {
             Self::Proceed => "Proceed",
             Self::Proxy => "Proxy",
             Self::Capability => "Capability",
+            Self::ImplementationInvocation => "ImplementationInvocation",
+            Self::GetterImplementationInvocation => "GetterImplementationInvocation",
+            Self::SetterImplementationInvocation => "SetterImplementationInvocation",
+            Self::DerivedInvocation => "DerivedInvocation",
+            Self::DerivedGetterInvocation => "DerivedGetterInvocation",
+            Self::LayoutSlot => "LayoutSlot",
+            Self::StorageCell => "StorageCell",
         }
     }
 
@@ -792,6 +813,13 @@ impl UniverseKey {
             "Proceed" => Some(Self::Proceed),
             "Proxy" => Some(Self::Proxy),
             "Capability" => Some(Self::Capability),
+            "ImplementationInvocation" => Some(Self::ImplementationInvocation),
+            "GetterImplementationInvocation" => Some(Self::GetterImplementationInvocation),
+            "SetterImplementationInvocation" => Some(Self::SetterImplementationInvocation),
+            "DerivedInvocation" => Some(Self::DerivedInvocation),
+            "DerivedGetterInvocation" => Some(Self::DerivedGetterInvocation),
+            "LayoutSlot" => Some(Self::LayoutSlot),
+            "StorageCell" => Some(Self::StorageCell),
             _ => None,
         }
     }

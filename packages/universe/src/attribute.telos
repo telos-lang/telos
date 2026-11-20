@@ -26,9 +26,8 @@ export data ClassTarget<R> internal()
 /// The nominal data declaration `D` itself.
 export data DataTarget<D> internal()
 
-/// Any already-declared callable arm of `R` with argument Pack `A` and result
-/// `Out`. A declaration-only callable whose missing body was deferred by
-/// provider preflight is the same view; pendingness is a plan fact.
+/// An already-declared callable arm of `R` with argument Pack `A` and result
+/// `Out`.
 export data CallableTarget<R, A, Out> internal()
 
 /// An existing zero-slot getter of `R` producing `T`.
@@ -42,6 +41,12 @@ export data UnaryMethodTarget<R, A, Out> internal()
 
 /// An existing setter of a `T`-valued mutable property of `R`.
 export data SetterTarget<R, T> internal()
+
+/// The callable declaration whose body can be supplied through provider preflight.
+export data PendingCallableTarget<R, A, Out> internal()
+
+/// The getter declaration whose body can be supplied through provider preflight.
+export data PendingGetterTarget<R, T> internal()
 
 /// Physical backing of one existing logical stored property of `R`.
 export data StorageTarget<R, T> internal()
@@ -57,83 +62,68 @@ export data DataComponentTarget<D, T> internal()
 // source field identity or observable offset.
 
 /// Implementation-tier handle to one attribute-owned hidden slot of `R`.
-export data LayoutSlot<R, T> internal(_ key: Symbol)
+export primitive class LayoutSlot<R, T> is Object {
+  native get(_ receiver: R) -> T
+  native set(_ receiver: R, _ value: T) -> Unit
+  native getOrInit(_ receiver: R, _ initializer: () -> T) -> T
+}
 
 /// Opaque dynamic-tier handle to one attribute-owned hidden slot of `R`. It
 /// has no receiver operations by itself; only a declaration invocation can
 /// access it, relative to its hidden receiver.
 export data DynamicLayoutSlot<R, T> internal(_ key: Symbol)
 
-/// Pure physical representation of one logical stored property.
-///
-/// The compiler lowers every read of the property to
-/// `decode(load(physical))` and every write to `store(encode(value))`. The
-/// logical source type stays `T`; `Physical` is representation only.
-export trait StorageRepresentation<T> {
-  /// The physical stored type.
-  type Physical
-
-  /// Encodes a logical value into its physical form.
-  encode(_ logical: T) -> Self::Physical
-
-  /// Decodes a physical value back into its logical form.
-  decode(_ physical: Self::Physical) -> T
+/// VM-owned access to the physical backing of one logical storage location.
+export primitive class StorageCell<P> is Object {
+  native load -> P
+  native store(_ value: P) -> Unit
 }
 
-// Runtime invocation frames for implementation-tier wrappers. The compiler
-// constructs them when it lowers a frozen executable chain; `next` resumes
-// the inner wrapper or the effective body.
+/// Physical representation of existing storage whose source type stays T.
+export trait StorageRepresentation<T> {
+  type Physical
+
+  initialize(_ logical: T) -> Self::Physical
+  read(_ cell: StorageCell<Self::Physical>) -> T
+  write(_ cell: StorageCell<Self::Physical>, _ value: T) -> Unit
+}
+
+/// Compiler-issued result of selecting the backing for one storage target.
+export data PhysicalStorage<R, T, Rep> internal()
+  where Rep |= StorageRepresentation<T>
 
 /// Frame of one implementation transform around a general callable.
-export data ImplementationInvocation<R, A, Out> internal(
-  _ receiver: R,
-  _ arguments: A,
-  _ next: (R, A) -> Out,
-)
-
-impl<R, A, Out> ImplementationInvocation<R, A, Out> {
-  /// Resumes the inner implementation with the original arguments.
-  proceed() -> Out { next(receiver, arguments) }
-
-  /// Resumes the inner implementation with replacement arguments.
-  proceed(with replacement: A) -> Out { next(receiver, replacement) }
+export primitive class ImplementationInvocation<R, A, Out> is Object {
+  native receiver -> R
+  native arguments -> A
+  native proceed() -> Out
+  native proceed(with arguments: A) -> Out
 }
 
 /// Frame of one implementation transform around a getter.
-export data GetterImplementationInvocation<R, T> internal(
-  _ receiver: R,
-  _ next: (R) -> T,
-)
-
-impl<R, T> GetterImplementationInvocation<R, T> {
-  /// Resumes the inner getter implementation.
-  proceed() -> T { next(receiver) }
+export primitive class GetterImplementationInvocation<R, T> is Object {
+  native receiver -> R
+  native proceed() -> T
 }
 
 /// Frame of one implementation transform around a setter.
-export data SetterImplementationInvocation<R, T> internal(
-  _ receiver: R,
-  _ value: T,
-  _ next: (R, T) -> Unit,
-)
-
-impl<R, T> SetterImplementationInvocation<R, T> {
-  /// Resumes the inner setter implementation with the original value.
-  proceed() -> Unit { next(receiver, value) }
-
-  /// Resumes the inner setter implementation with a replacement value.
-  proceed(with replacement: T) -> Unit { next(receiver, replacement) }
+export primitive class SetterImplementationInvocation<R, T> is Object {
+  native receiver -> R
+  native value -> T
+  native proceed() -> Unit
+  native proceed(with value: T) -> Unit
 }
 
-/// Frame of a provided body: the source declaration had no previous body, so
-/// there is no `proceed`.
-export data DerivedInvocation<R, A, Out> internal(
-  _ receiver: R,
-  _ arguments: A,
-)
+/// Frame of a provided body.
+export primitive class DerivedInvocation<R, A, Out> is Object {
+  native receiver -> R
+  native arguments -> A
+}
 
 /// Frame of a provided getter body.
-export data DerivedGetterInvocation<R, T> internal(_ receiver: R)
+export primitive class DerivedGetterInvocation<R, T> is Object {
+  native receiver -> R
+}
 
 /// Transform of an existing callable body, preserving its exact contract.
 export trait ImplementationTransform<R, A, Out> {
@@ -216,12 +206,16 @@ export data LayoutContext<R, Target> internal()
 
 impl<R, Target> LayoutContext<R, Target> {
   /// Reserves one hidden slot owned by this application under `key`.
-  reserve<T>(_ key: Symbol) -> LayoutSlot<R, T> { LayoutSlot<R, T>(key) }
+  reserve<T>(_ key: Symbol) -> LayoutSlot<R, T> {
+    throw Error("LayoutContext.reserve requires a compiler-issued context")
+  }
 
   /// Gives the attributed stored property a physical representation.
-  represent<T, Rep>(_ storage: StorageTarget<R, T>, using representation: Rep) -> Unit
+  represent<T, Rep>(_ storage: StorageTarget<R, T>, using representation: Rep) -> PhysicalStorage<R, T, Rep>
     where Rep |= StorageRepresentation<T>
-  { }
+  {
+    throw Error("LayoutContext.represent requires a compiler-issued context")
+  }
 
   /// Aborts the declaration transaction with an attribute diagnostic.
   reject(_ message: String) -> Never { throw Error(message) }
@@ -233,7 +227,9 @@ export data ImplementationContext<R, Target> internal()
 
 impl<R, Target> ImplementationContext<R, Target> {
   /// Retrieves a slot reserved by this same application.
-  layout<T>(_ key: Symbol) -> LayoutSlot<R, T> { LayoutSlot<R, T>(key) }
+  layout<T>(_ key: Symbol) -> LayoutSlot<R, T> {
+    throw Error("ImplementationContext.layout requires a compiler-issued context")
+  }
 
   /// Wraps an existing callable body.
   transform<A, Out, X>(_ callable: CallableTarget<R, A, Out>, using transformer: X) -> Unit
@@ -251,12 +247,12 @@ impl<R, Target> ImplementationContext<R, Target> {
   { }
 
   /// Provides the body of a pending declaration-only callable.
-  provide<A, Out, B>(_ target: CallableTarget<R, A, Out>, using body: B) -> Unit
+  provide<A, Out, B>(_ target: PendingCallableTarget<R, A, Out>, using body: B) -> Unit
     where B |= ImplementationBody<R, A, Out>
   { }
 
   /// Provides the body of a pending declaration-only getter.
-  provideGetter<T, B>(_ target: GetterTarget<R, T>, using body: B) -> Unit
+  provideGetter<T, B>(_ target: PendingGetterTarget<R, T>, using body: B) -> Unit
     where B |= GetterImplementationBody<R, T>
   { }
 

@@ -800,6 +800,15 @@ impl CoreClasses {
             UniverseKey::Proceed => panic!("source-owned Universe class Proceed has no primordial class slot"),
             UniverseKey::Proxy => panic!("source-owned Universe class Proxy has no primordial class slot"),
             UniverseKey::Capability => panic!("source-owned Universe class Capability has no primordial class slot"),
+            UniverseKey::ImplementationInvocation
+            | UniverseKey::GetterImplementationInvocation
+            | UniverseKey::SetterImplementationInvocation
+            | UniverseKey::DerivedInvocation
+            | UniverseKey::DerivedGetterInvocation
+            | UniverseKey::LayoutSlot
+            | UniverseKey::StorageCell => {
+                panic!("source-owned Universe class {} has no primordial class slot", key.name())
+            }
             UniverseKey::Uri => panic!("source-owned Universe data Uri has no primordial class slot"),
         }
     }
