@@ -43,20 +43,20 @@ Current outer attribute syntax is:
 @rpc(httpMethod.Get, "/users")
 ```
 
-The outer argument list is a positional expression list. It does not parse
-labels. The current parser also does not consume newline tokens inside the
-outer list, so current-syntax examples keep `@name(...)` contiguous.
-
-Therefore:
+The outer argument list is the ordinary call-argument Pack
+(ATTR-ARGS-CALL-PACK): positional and labeled items, ordinary line breaking
+and a trailing comma:
 
 ```telos
-@retry(every: 13s, maximum: 5)                    // current
-@config("DATABASE_URL")      // current
-
-@retry(maximum: 3)           // not current outer-attribute grammar
+@retry(every: 13s, maximum: 5)
+@config("DATABASE_URL")
+@cache(
+  capacity: 128,
+  expiresAfter: 5m,
+)
 ```
 
-Rich labeled configuration remains possible inside one ordinary expression:
+Rich configuration may equally be one ordinary labeled construction:
 
 ```telos
 @route(routeOptions(verb: httpVerb.Get, path: "/users/:id"))
@@ -137,8 +137,8 @@ data key (
 ) deriving (Eq, Hash)
 ```
 
-Header position `data X deriving Eq (...)` is retired by the trailing-clause
-decision. Bare multi-item `deriving Eq, Hash` is not a spelling.
+`deriving` has no header position; the trailing clause is the only grammar.
+Bare multi-item `deriving Eq, Hash` is not a spelling.
 
 ## 3. Current derivation implementation versus candidate semantics
 
@@ -470,12 +470,12 @@ A privileged protocol conformance never substitutes for the required
 |---|---|
 | no-result | `Unit` |
 | duration | `30s` |
-| outer attribute args | positional and contiguous |
+| outer attribute args | ordinary call-argument Pack (labels, line breaking) |
 | rich config | nested ordinary labeled value/call expression |
 | typed recoverable failure | `Result<T,E>` when desired |
 | closed sum | `data X { A B }` |
 | multi derivation grammar | `deriving (Eq, Hash)` |
-| data component attrs | explicit proposed parser/AST completion |
+| data component attrs | symmetric tuple/record component prefix (parser/AST landed) |
 | concrete body provider | source declaration + provider preflight |
 | physical state owner | nominal host R |
 | runtime dispatch surface | per-call S |
@@ -509,7 +509,7 @@ These are the actual language/compiler implementation delta.
 | First-draft assumption | Resolution |
 |---|---|
 | all user attributes assumed compile-time materialized | corrected: only privileged/static-consumed applications require static materialization; passive runtime metadata remains allowed |
-| labeled outer attribute args | removed; current grammar is positional |
+| labeled outer attribute args | kept: outer arguments are the ordinary call-argument Pack (ATTR-ARGS-CALL-PACK) |
 | multiline outer attribute list | removed from current-syntax examples |
 | `Void` | replaced by `Unit` |
 | typed `raises E` | removed; no current source clause |
@@ -528,7 +528,7 @@ These are the actual language/compiler implementation delta.
 | privileged protocols modeled as `Attribute` supertraits | made orthogonal to `Attribute` attachment evidence to avoid implied-parent/coherence ambiguity |
 | one global source-order wrapper chain across layout/implementation/dynamic phases | corrected to fixed tier precedence; source order is outer-to-inner only within the implementation or dynamic tier |
 | data component treated as mutable property | distinct `DataComponentTarget` |
-| `30.seconds` | replaced by `30s` |
+| `30.seconds` | not a spelling; durations use the binding-backed suffix `30s ≡ s(30)` |
 
 ## 17. Remaining design decisions before promotion
 
@@ -543,11 +543,15 @@ These are the actual language/compiler implementation delta.
 5. whether aggregate layout (for example several `@bits` components sharing
    one physical word) gets its own narrow protocol;
 6. detailed conflict/provenance diagnostics for multiple legal transforms;
-7. reserved/compiler attribute-name policy during migration from legacy
-   built-in expanders;
-8. exact AST/semantic-product representation of data-component attributes;
-9. accepted-owner amendment/implementation plan for explicit Eq/Hash source
-   derivation requests.
+7. reserved/compiler attribute-name policy relative to the built-in
+   expanders;
+8. exact semantic-product representation of data-component attributes (the
+   AST representation is `DataComponentSyntax::attributes`);
+9. a declaration-site diagnostic when a closed component (for example
+   `Float`) leaves a requested `Eq`/`Hash` derivation unsatisfiable (today the
+   conformance simply never holds and use sites report the unmet bound), and
+   derived `Hash` for sum declarations. The accepted-owner amendment for
+   explicit Eq/Hash requests has landed (DERIVE-EXPLICIT).
 
 ### Executable tier ordering
 

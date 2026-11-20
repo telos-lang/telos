@@ -1,0 +1,7 @@
+from universe.traits import Eq
+
+fn needsEq<T |= Eq>(_ value: T) -> Bool = value == value
+
+data key(id: Int) deriving Hash
+
+System.print(needsEq(key(id: 1)))

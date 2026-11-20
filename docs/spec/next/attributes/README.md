@@ -107,7 +107,7 @@ kernel or untyped Message path is introduced.
 
 | Document | Focus |
 |---|---|
-| [syntax-and-migration.md](syntax-and-migration.md) | verified syntax, attribute-call convergence, component placement and migration boundaries |
+| [syntax-and-migration.md](syntax-and-migration.md) | verified syntax, attribute-call Pack arguments, component placement and trailing `deriving` |
 | [construction-and-constants.md](construction-and-constants.md) | ordinary construction, constants, and `13s`/`5m` numeric suffix values |
 | [staging-and-const.md](staging-and-const.md) | static configuration versus compiler-staged hooks and runtime behavior |
 | [verification.md](verification.md) | repository audit evidence, corrections made, implementation gaps |
@@ -168,6 +168,10 @@ redundant implied parent conformances for multi-capability attributes.
 | ATTR-LAYOUT-HIDDEN | hidden layout state is not ordinary source-visible semantic state |
 | ATTR-DATA-STATE-CLOSED | data layout preserves component-complete allocation-identity-free semantics |
 | ATTR-DERIVING-AUTHORITY | nominal derived conformance belongs only to an independently authorized derivation |
+| ATTR-DERIVING-TRAILING | `deriving` is only a trailing clause after the declaration body; there is no header position |
+| ATTR-DERIVATION-SET | a `deriving (...)` clause is an unordered duplicate-free request set |
+| ATTR-DERIVING-EXPLICIT | Eq and Hash conformances are derived only on explicit request; Hash never implies Eq |
+| ATTR-COMPONENT-SYMMETRY | tuple and record data components accept and retain the same `attribute*` prefix |
 | ATTR-FROZEN-INSTALLATION | layout, implementation, registration and mediation topology are immutable after publication |
 | ATTR-RUNTIME-STATE | installed runtime behavior may maintain ordinary mutable state where its target permits it |
 | ATTR-ATOMIC-PUBLICATION | all declaration attribute effects commit atomically or none publish |

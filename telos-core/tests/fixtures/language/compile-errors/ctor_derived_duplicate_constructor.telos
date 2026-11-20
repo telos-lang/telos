@@ -1,4 +1,4 @@
-class Foo deriving Init {
+class Foo {
   mut _value
   init Self(value) { _value = value }
-}
+} deriving Init

@@ -1,6 +1,5 @@
 ---
 source: telos-ast/tests/parser.rs
-assertion_line: 623
 expression: "parse(\"class Point {}\\n\")"
 ---
 Program {
@@ -31,6 +30,8 @@ Program {
                 is_primitive: false,
                 is_abstract: false,
                 abstract_range: None,
+                is_base: false,
+                base_range: None,
                 is_sealed: false,
                 sealed_range: None,
                 range: CopyRange {

@@ -28,12 +28,13 @@ the compiler may derive Eq/Hash evidence for data and identity-bearing classes,
 but it does not make this candidate's explicit source opt-in the owner of that
 decision.
 
-The current bounded declaration implementation still only wires the source
-`deriving Init` class path end-to-end; explicit Eq/Hash source requests are
-therefore part of this candidate's implementation delta even though the
-accepted trait owner already defines the lawful Eq/Hash evidence conditions.
+The accepted owner now states the explicit opt-in (DERIVE-EXPLICIT in
+`docs/spec/lang/traits/derivation.md`). The parser elaborates each accepted
+request into one ordinary conformance (`telos-ast/src/derivation.rs`) before
+any semantic phase, so checking, coherence and compilation see one evidence
+source.
 
-This candidate closes the source-policy ambiguity as follows:
+The policy:
 
 - Eq derivation is requested explicitly with `deriving Eq` or as one member of
   a parenthesized derivation list;

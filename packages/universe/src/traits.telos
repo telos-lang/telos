@@ -169,4 +169,7 @@ impl<T> Collect for List<T> {
 }
 
 
+/// `Int` equality is an exact equivalence relation (EQ-LAW). `Float` is
+/// deliberately absent: NaN makes its `==` non-reflexive.
+impl Eq for Int {}
 impl Hash for Int {}

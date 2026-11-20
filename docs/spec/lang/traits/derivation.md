@@ -3,16 +3,45 @@
 Status: **authoritative for Telos NEXT**, accepted 2026-11-16.
 
 Semantic ownership: the supported compiler-derived `Eq`/`Hash` relationship
-for data and identity-based classes. More ambitious recursive proof machinery is
+for data and identity-based classes, requested explicitly with a trailing
+`deriving` clause. More ambitious recursive proof machinery is
 tracked separately in [Migration status](migration-status.md).
+
+## Explicit opt-in
+
+Derived `Eq`/`Hash` conformance exists only when the declaration requests it:
+
+```telos
+data point(x: Int, y: Int) deriving (Eq, Hash)
+class session { ... } deriving Eq
+```
+
+Declaration shape alone never implies `Eq` or `Hash`. `deriving Hash` never
+requests `Eq` (HASH-NO-EQ-SUPER); `deriving (Eq, Hash)` and
+`deriving (Hash, Eq)` are the same unordered request set. There is no
+per-component customization (`@ignoreEq`, `@hashByIdentity`, ...); a type
+that needs a different relation writes its conformance explicitly.
+
+**DERIVE-EXPLICIT.** The compiler derives `Eq`/`Hash` only for an explicit
+`deriving` request, and attributes never originate either conformance.
 
 ## Data
 
 A `data` declaration uses its logical components for structural equality.
 
-When all component types provide the required equality/hash evidence and the
-declaration does not replace the relevant operation incompatibly, the compiler
-may derive the corresponding `Eq`/`Hash` conformance.
+A request elaborates to one conformance of the declaration, conditional on
+every logical component type (in every case, for a sum) providing the
+requested evidence for the exact applied type. A generic declaration
+therefore conforms only at applications whose components conform
+(`box<Int>`, not `box<Float>`); a closed component without evidence leaves the
+requested conformance unsatisfied. Components contributed by expansion and
+generic packs are not derivation inputs and reject the request.
+
+Derived `Eq` reuses the structural data `==` route (EQ-LAW). Derived `Hash`
+supplies a `hash` witness folding the component hashes in declaration order,
+so it reads exactly the components `==` compares (HASH-AGREE). Derived `Hash`
+is currently provided for product data; sum declarations write `Hash`
+explicitly.
 
 The accepted data model uses one shared internal structural-hash primitive; a
 derived `Hash` surface is guarded by the applied type's component evidence.
@@ -27,8 +56,11 @@ evidence.
 
 ## Identity-bearing classes
 
-A class whose effective equality is the root identity equality may use its
-identity-hash mechanism as lawful `Eq`/`Hash` evidence. A class that replaces
+A class that requests `deriving Eq` or `deriving Hash` and whose effective
+equality is the root identity equality conforms through the root identity
+`==` and identity-hash witnesses. A class that declares its own `==` (or, for
+`Hash`, its own `hash`) cannot request the derivation: identity evidence does
+not apply to it. A class that replaces
 equality must provide a compatible hash witness if it wants `Hash`
 conformance.
 

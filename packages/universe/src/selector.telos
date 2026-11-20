@@ -5,7 +5,7 @@
 //! and filtering over selector families.
 
 from universe.pack import PositionalPack
-from universe.traits import Hash
+from universe.traits import Eq, Hash
 
 /// Raised when selector text is not valid exact-selector syntax.
 export class SelectorSyntaxError is Error {}
@@ -125,4 +125,5 @@ impl SelectorPattern {
   native hash -> Int
 }
 
+impl Eq for Selector {}
 impl Hash for Selector {}

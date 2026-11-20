@@ -20,8 +20,8 @@ including labels and ordinary line breaking:
 )
 ```
 
-The candidate parser converges attribute arguments with the ordinary call
-argument parser rather than retaining a positional-only mini-grammar.
+The parser uses the ordinary call-argument parser for attribute arguments;
+there is no attribute-specific mini-grammar.
 
 Nullary `@signal` denotes ordinary nullary construction `signal()`.
 

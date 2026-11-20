@@ -1,3 +1,4 @@
+mod attribute_syntax;
 mod const_declarations;
 mod data_syntax;
 mod enum_syntax;

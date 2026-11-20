@@ -2,11 +2,11 @@
 // spec: classes.md; selectors.md
 // status: PENDING
 
-class Point deriving Init {
+class Point {
   mut _x
   mut _y
   @get mut _label
-}
+} deriving Init
 
 let p = Point(x: 3, y: 4, label: "origin")
 System.print(p.label)

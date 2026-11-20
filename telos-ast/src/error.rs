@@ -284,6 +284,52 @@ pub enum SyntaxErrorKind {
     #[error("type tests do not chain: `is` yields a `Bool`; parenthesize or combine tests with `and`/`or`")]
     ChainedTypeTest,
 
+    /// A derivation requested more than once in one `deriving` clause
+    /// (ATTR-DERIVATION-SET: the clause is an unordered duplicate-free set).
+    #[error("attr.deriving.duplicate: `{name}` is requested more than once in this `deriving` clause")]
+    DuplicateDerivation {
+        /// The duplicated derivation path as written.
+        name: String,
+    },
+
+    /// An unparenthesized multi-derivation list such as `deriving Eq, Hash`.
+    #[error("attr.deriving.unparenthesized-list: two or more derivations use the parenthesized form `deriving (A, B)`")]
+    UnparenthesizedDerivationList,
+
+    /// More than one `deriving` clause on one declaration.
+    #[error("attr.deriving.repeated-clause: a declaration has at most one `deriving` clause; merge the requests into one `deriving (...)` list")]
+    RepeatedDerivingClause,
+
+    /// A `deriving` entry naming no compiler derivation (only `Init`, `Enum`,
+    /// `Eq` and `Hash` are derivable).
+    #[error("attr.deriving.unknown: `{name}` is not a compiler derivation; derivable names are `Init`, `Enum`, `Eq` and `Hash`")]
+    UnknownDerivation {
+        /// The requested derivation's leaf name.
+        name: String,
+    },
+
+    /// A known derivation requested on a declaration it cannot apply to.
+    #[error("attr.deriving.inapplicable: cannot derive `{name}` here: {reason}")]
+    DerivationInapplicable {
+        /// The requested derivation's leaf name.
+        name: String,
+        /// Why the request is rejected.
+        reason: String,
+    },
+
+    /// An attribute prefix written before a data-product expansion
+    /// (`@bits(3) *Base`); attributes attach only to declared components.
+    #[error("attr.component.expansion-target: attributes attach to declared data components, not to `*`/`**`/`***` expansions")]
+    AttributeOnExpansion,
+
+    /// A labeled or expanded argument passed to a compiler-builtin attribute
+    /// whose contract is positional-only.
+    #[error("attr.builtin.positional-only: `@{name}` accepts positional arguments only")]
+    BuiltinAttributePositionalOnly {
+        /// The builtin attribute name.
+        name: String,
+    },
+
     /// A syntax error with no more specific classification.
     #[error("Unknown error")]
     Unknown,
@@ -333,6 +379,13 @@ impl SyntaxErrorKind {
             Self::RetiredTypeData { .. } => "data.retired-type-data",
             Self::LegacyStrictTypeTest => "type-test.legacy-is-bang",
             Self::ChainedTypeTest => "type-test.chained",
+            Self::DuplicateDerivation { .. } => "attr.deriving.duplicate",
+            Self::UnparenthesizedDerivationList => "attr.deriving.unparenthesized-list",
+            Self::RepeatedDerivingClause => "attr.deriving.repeated-clause",
+            Self::AttributeOnExpansion => "attr.component.expansion-target",
+            Self::UnknownDerivation { .. } => "attr.deriving.unknown",
+            Self::DerivationInapplicable { .. } => "attr.deriving.inapplicable",
+            Self::BuiltinAttributePositionalOnly { .. } => "attr.builtin.positional-only",
             Self::Unknown => "syntax.unknown",
             Self::Message(_) => "syntax.message",
         }

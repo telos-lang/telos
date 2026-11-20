@@ -15,6 +15,7 @@
 //! recovery, returning every recovered diagnostic).
 
 pub mod ast;
+pub mod derivation;
 pub mod error;
 mod expr_ref;
 pub mod lexer;

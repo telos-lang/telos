@@ -1,6 +1,5 @@
 ---
 source: telos-ast/tests/parser.rs
-assertion_line: 405
 expression: "parse(\"System.print(1); System.print(2)\")"
 ---
 Program {
@@ -46,6 +45,7 @@ Program {
                             },
                         },
                     ],
+                    type_arguments: [],
                     invocation_authority: Ordinary,
                     range: CopyRange {
                         start: 0,
@@ -91,6 +91,7 @@ Program {
                             },
                         },
                     ],
+                    type_arguments: [],
                     invocation_authority: Ordinary,
                     range: CopyRange {
                         start: 17,

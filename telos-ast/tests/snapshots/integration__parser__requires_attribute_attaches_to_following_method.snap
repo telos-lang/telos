@@ -1,6 +1,5 @@
 ---
 source: telos-ast/tests/parser.rs
-assertion_line: 988
 expression: "parse(\"class Point {\\n  @requires(x > 0)\\n  set(x: Int) -> Unit {\\n    self.x = x\\n  }\\n}\\n\")"
 ---
 Program {
@@ -189,6 +188,44 @@ Program {
                                             },
                                         ),
                                     ],
+                                    arguments: [
+                                        Positional {
+                                            expr: Binary(
+                                                BinaryExpr {
+                                                    op: GreaterThan,
+                                                    op_range: Some(
+                                                        CopyRange {
+                                                            start: 28,
+                                                            end: 29,
+                                                        },
+                                                    ),
+                                                    left: Var {
+                                                        value: "x",
+                                                        range: CopyRange {
+                                                            start: 26,
+                                                            end: 27,
+                                                        },
+                                                    },
+                                                    right: Int {
+                                                        digits: "0",
+                                                        radix: 10,
+                                                        range: CopyRange {
+                                                            start: 30,
+                                                            end: 31,
+                                                        },
+                                                    },
+                                                    range: CopyRange {
+                                                        start: 26,
+                                                        end: 31,
+                                                    },
+                                                },
+                                            ),
+                                            range: CopyRange {
+                                                start: 26,
+                                                end: 31,
+                                            },
+                                        },
+                                    ],
                                     range: CopyRange {
                                         start: 16,
                                         end: 32,
@@ -213,6 +250,8 @@ Program {
                 is_primitive: false,
                 is_abstract: false,
                 abstract_range: None,
+                is_base: false,
+                base_range: None,
                 is_sealed: false,
                 sealed_range: None,
                 range: CopyRange {

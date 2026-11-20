@@ -4,11 +4,11 @@
 // U-ANNOT-LAYOUT step 3: deriving Init creates a primary initializer from
 // declared fields only, with no superclass chaining.
 
-class Point deriving Init {
+class Point {
   mut _x
   mut _y
 
   sum -> Int = _x + _y
-}
+} deriving Init
 
 System.print(Point(x: 3, y: 4).sum)
