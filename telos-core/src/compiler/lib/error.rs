@@ -335,10 +335,6 @@ pub enum CompilerError {
     AttributeChainLoweringUnimplemented(SourceRange),
     #[error("attribute physical representation lowering is not implemented")]
     AttributeRepresentationLoweringUnimplemented(SourceRange),
-    /// Registration records have been typed, staged, committed, and projected,
-    /// but no runtime/framework publication sink consumes them yet.
-    #[error("attribute.registration-lowering-unimplemented: typed registration records have no runtime publication sink yet")]
-    AttributeRegistrationLoweringUnimplemented(SourceRange),
 
     /// Attribute-owned hidden slots overflow the instance layout.
     #[error("attribute.hidden-layout-overflow: attribute-owned hidden slots overflow the instance layout")]

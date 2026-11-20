@@ -1,6 +1,6 @@
 //! DAG Module Initializer with fail-fast startup and sticky failure propagation.
 
-use crate::error::{ModuleInitializationError, PhError, RuntimeError, VmDriveError, VmDriveResult};
+use crate::error::{ModuleInitializationError, PhError, PhResult, RuntimeError, VmDriveError, VmDriveResult};
 use crate::modules::compile::CompiledProgram;
 use crate::modules::registry::{ModuleFailure, ModuleFailureRef, ModuleState};
 use crate::vm::VM;
@@ -111,9 +111,67 @@ impl VM {
             }
         }
 
-        // Transition -> Initialized
+        if let Err(err) = self.publish_module_attribute_registrations(id) {
+            self.report_runtime_error(&err);
+            let failure = Arc::new(ModuleFailure::Initializer { cause: Arc::new(err) });
+            let rec = self.module_registry.get_mut(id).unwrap();
+            rec.state = ModuleState::Failed;
+            rec.failure = Some(Arc::clone(&failure));
+            return Err(self.build_initialization_error(id, failure).into());
+        }
+
+        // Transition -> Initialized only after registration publication has
+        // committed. A failed publication leaves no partial catalog entries.
         self.module_registry.get_mut(id).unwrap().state = ModuleState::Initialized;
         Ok(())
+    }
+
+    fn publish_module_attribute_registrations(&mut self, id: &ModuleId) -> PhResult<()> {
+        let module = self
+            .module_registry
+            .get(id)
+            .map(|record| record.object)
+            .ok_or_else(|| RuntimeError::Internal(format!("module {id} not found while publishing attribute registrations")))?;
+        let specs = self
+            .heap
+            .module(module)
+            .lowering
+            .as_ref()
+            .map(|lowering| lowering.attribute_registrations.to_vec())
+            .unwrap_or_default();
+        if specs.is_empty() {
+            return Ok(());
+        }
+
+        let root_depth = self.temp_root_depth();
+        let staged = (|| -> PhResult<Vec<crate::heap::RuntimeAttributeRegistration>> {
+            let mut registrations = Vec::new();
+            registrations.try_reserve_exact(specs.len()).map_err(|_| RuntimeError::ResourceLimit)?;
+            for spec in specs {
+                let owner = format!("attribute registration @{} for {}", spec.application.name, spec.target.selector.encode());
+                let key = self.materialize_runtime_descriptor(&spec.key, &owner)?;
+                let metadata = self.materialize_runtime_descriptor(&spec.metadata, &owner)?;
+                registrations.push(crate::heap::RuntimeAttributeRegistration {
+                    application: spec.application,
+                    target: spec.target,
+                    key,
+                    metadata,
+                });
+            }
+            Ok(registrations)
+        })();
+
+        match staged {
+            Ok(registrations) => {
+                self.heap.module_mut(module).attribute_registrations = registrations;
+                self.truncate_temp_roots(root_depth);
+                Ok(())
+            }
+            Err(error) => {
+                self.truncate_temp_roots(root_depth);
+                Err(error)
+            }
+        }
     }
 
     fn build_initialization_error(&self, id: &ModuleId, failure: ModuleFailureRef) -> PhError {

@@ -1543,9 +1543,6 @@ impl<'vm> Compiler<'vm> {
             if plan.chains().next().is_some() {
                 return Err(CompilerError::AttributeChainLoweringUnimplemented(range));
             }
-            if plan.has_registrations() {
-                return Err(CompilerError::AttributeRegistrationLoweringUnimplemented(range));
-            }
         }
         Ok(plan)
     }
