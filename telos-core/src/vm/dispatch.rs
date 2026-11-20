@@ -2144,18 +2144,29 @@ impl VM {
         };
         let selector = self.interner.intern(&spec.requirement.selector.encode());
         let layout = self.invocation_layout_for_selector(selector, arity as usize)?;
-        let type_environment = if slot_entry.type_environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
-            slot_entry.type_environment
+        let (type_environment, method_conf_env) = if let Some(recipe) = spec.call_environment_recipe.as_deref() {
+            self.compose_trait_requirement_environments_in_world(
+                &slot_entry,
+                binding.head(),
+                recipe,
+                conformance_environment,
+                &dispatch_world,
+            )?
         } else {
-            self.frames
-                .last()
-                .map(|frame| frame.type_environment)
-                .unwrap_or(crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY)
-        };
-        let method_conf_env = if slot_entry.conformance_environment != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
-            slot_entry.conformance_environment
-        } else {
-            conformance_environment
+            let type_environment = if slot_entry.type_environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
+                slot_entry.type_environment
+            } else {
+                self.frames
+                    .last()
+                    .map(|frame| frame.type_environment)
+                    .unwrap_or(crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY)
+            };
+            let method_conf_env = if slot_entry.conformance_environment != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
+                slot_entry.conformance_environment
+            } else {
+                conformance_environment
+            };
+            (type_environment, method_conf_env)
         };
         self.call_world_binding_with_selector_as_and_environments(
             &receiver,
@@ -2168,6 +2179,135 @@ impl VM {
             type_environment,
             method_conf_env,
         )
+    }
+
+    fn compose_trait_requirement_environments_in_world(
+        &mut self,
+        slot_entry: &crate::typing::RuntimeConformanceSlot,
+        witness: crate::heap::ObjRef,
+        recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
+        caller_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<(crate::typing::RuntimeTypeEnvironmentId, crate::typing::RuntimeConformanceEnvironmentId)> {
+        let method = match self.heap.method(witness).kind {
+            crate::method::MethodKind::ModuleProjection(crate::method::ModuleProjection::ForwardMethod { target_method, .. }) => target_method,
+            _ => witness,
+        };
+        self.ensure_method_semantics(method)?;
+        let selected_selector = self.resolve_symbol(self.heap.method(method).signature.selector);
+        let selected_is_rest = self.heap.method(method).signature.rest.is_some();
+        if !selected_is_rest && selected_selector != recipe.callable.selector.as_ref() {
+            return Err(RuntimeError::Internal(format!(
+                "trait requirement call selected `{selected_selector}` for `{}`",
+                recipe.callable.selector
+            ))
+            .into());
+        }
+        let Some(call_ref) = self.typing_registry.method_semantics.get(method) else {
+            return Err(RuntimeError::Internal(format!(
+                "trait requirement call: selected witness `{selected_selector}` has no canonical runtime callable metadata for {:?}",
+                recipe.callable
+            ))
+            .into());
+        };
+        let (actual_callable, witness_parameters) = {
+            let pool = self
+                .typing_registry
+                .get_pool(call_ref.pool)
+                .ok_or_else(|| RuntimeError::Internal("trait requirement call metadata pool is unavailable".into()))?;
+            let actual = pool
+                .bundle
+                .callables
+                .get(call_ref.record.0 as usize)
+                .ok_or_else(|| RuntimeError::Internal("trait requirement call metadata record is unavailable".into()))?;
+            let parameters = actual
+                .generic_signature
+                .and_then(|sig_id| pool.bundle.generic_signatures.get(sig_id.0 as usize))
+                .map(|sig| sig.parameters.clone())
+                .unwrap_or_default();
+            (actual.callable.clone(), parameters)
+        };
+
+        let caller_type_env_id = self
+            .frames
+            .last()
+            .map(|frame| frame.type_environment)
+            .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        let caller_type_env = self
+            .runtime_type_environments
+            .get(caller_type_env_id)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal(format!("missing caller runtime type environment {}", caller_type_env_id.0)))?;
+
+        let mut merged_type_env = self
+            .runtime_type_environments
+            .get(slot_entry.type_environment)
+            .cloned()
+            .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
+        for (parameter, type_recipe) in recipe.bindings.iter().cloned() {
+            let target_parameter = match &parameter.owner {
+                telos_type_meta::generic::StableTypeParameterOwnerRef::Callable(_) => witness_parameters
+                    .get(parameter.index as usize)
+                    .cloned()
+                    .ok_or_else(|| {
+                        RuntimeError::Internal(format!(
+                            "trait requirement witness {:?} lacks method generic parameter at index {}",
+                            actual_callable, parameter.index
+                        ))
+                    })?,
+                _ => parameter,
+            };
+            let ty = crate::typing::instantiate_type_recipe(type_recipe, &caller_type_env, &mut self.runtime_typing_context, &self.typing_registry)
+                .ok_or_else(|| {
+                    RuntimeError::Internal("trait requirement call-entry type recipe could not be instantiated against caller environment".into())
+                })?;
+            merged_type_env = merged_type_env.with_binding_checked(target_parameter.clone(), ty).ok_or_else(|| {
+                RuntimeError::Internal(format!(
+                    "trait requirement method type binding for {target_parameter:?} disagrees with witness environment"
+                ))
+            })?;
+        }
+        let type_environment = self.runtime_type_environments.intern(merged_type_env);
+
+        let mut method_slots = Vec::with_capacity(recipe.conformance_slots.len());
+        for slot_recipe in recipe.conformance_slots.iter() {
+            method_slots.push(self.materialize_single_conformance_slot_in_world(slot_recipe, caller_conformance_env_id, capture)?);
+        }
+
+        let mut combined_slots = if slot_entry.conformance_environment != crate::typing::RuntimeConformanceEnvironmentId::EMPTY {
+            self.runtime_conformance_environments
+                .get(slot_entry.conformance_environment)
+                .ok_or_else(|| RuntimeError::Internal("trait requirement witness conformance environment is unavailable".into()))?
+                .slots
+                .to_vec()
+        } else {
+            Vec::new()
+        };
+
+        if actual_callable == recipe.callable {
+            // TraitDefault witnesses lay out [owner_slots..., Self_slot, method_slots..., requirement_slots...]
+            // with `None` slots reserved ahead of the trailing requirement slots.
+            if !method_slots.is_empty() {
+                let last_none = combined_slots
+                    .iter()
+                    .rposition(|slot| slot.is_none())
+                    .ok_or_else(|| RuntimeError::Internal("trait-default witness environment has no open slots for method generics".into()))?;
+                let start = last_none
+                    .checked_add(1)
+                    .and_then(|end| end.checked_sub(method_slots.len()))
+                    .ok_or_else(|| RuntimeError::Internal("trait-default witness environment has insufficient open slots for method generics".into()))?;
+                for (offset, slot) in method_slots.into_iter().enumerate() {
+                    combined_slots[start + offset] = slot;
+                }
+            }
+        } else {
+            combined_slots.extend(method_slots);
+        }
+
+        let method_conf_env = self
+            .runtime_conformance_environments
+            .intern(crate::typing::RuntimeConformanceEnvironment::new(combined_slots));
+        Ok((type_environment, method_conf_env))
     }
 
     fn invoke_at(
@@ -2654,7 +2794,7 @@ impl VM {
                 let type_env_id = self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(bindings));
 
                 let nested_conformance_env_id = if nested_slots.is_empty() {
-                    caller_conformance_env_id
+                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY
                 } else {
                     let mut nested_conformance_slots = vec![None; nested_slots.iter().map(|(slot, _)| *slot as usize + 1).max().unwrap_or(0)];
                     for (slot, nested_slot_recipe) in nested_slots.iter() {
