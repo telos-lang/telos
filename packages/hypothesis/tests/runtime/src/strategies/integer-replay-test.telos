@@ -1,0 +1,32 @@
+from hypothesis.choices.provider import ScriptedChoiceProvider
+from hypothesis.choices.buffer import ChoiceBuffer
+from hypothesis.choices.data import DrawData
+from hypothesis.strategies.primitives import IntStrategy
+from hypothesis.choices.choice import Choice
+from testkit import Suite
+import hypothesis_tests.support.test as Testing
+
+let suite = Suite("strategies.integer_replay")
+
+suite.case("scripted integer strategy replays its choice") {
+  let mut script = List<Choice>()
+  script.append(Choice::Integer(7, 0, 100, 0))
+
+  let provider = ScriptedChoiceProvider(script: script)
+  let drawData = DrawData<ScriptedChoiceProvider>(
+    provider: provider,
+    buffer: ChoiceBuffer()
+  )
+  let strategy = IntStrategy(
+    min: 0,
+    max: 100,
+    shrinkTowards: 0
+  )
+  let value = strategy.draw(drawData: drawData)
+  Testing.Test.expect(
+    value == 7 and drawData.consumedChoices == 1,
+    "scripted integer strategy did not replay its choice"
+  )
+}
+
+export suite

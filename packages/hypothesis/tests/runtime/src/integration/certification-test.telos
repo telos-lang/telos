@@ -158,7 +158,7 @@ suite.case("P0-X4: flatMap replay with changed outer decision rejects incompatib
   let mut rejected = false
   try {
     let _ = fm.draw(drawData: dd)
-  } catch _ {
+  } catch error {
     rejected = true
   }
   Testing.Test.expect(rejected, "P0-X4: incompatible flatMap replay must fail explicitly")

@@ -178,8 +178,8 @@ suite.case("B-G6: stricter maxAttempts triggers AttemptsExhausted") {
 suite.case("B-G7/G8: explicit examples do not touch counters; edge examples count as valid") {
   let engine = SearchEngine<Int, IntStrategy>(specification: Scripted.spec())
   let settings = Settings.with(maxExamples: 5, maxDiscards: 10, maxShrinkEvaluations: 10, maxAcceptedShrinks: 5)
-  let explicit = [Scripted.exampleWith(1), Scripted.exampleWith(1)]
-  let edges = [ReplayChoiceProvider(example: Scripted.exampleWith(1))]
+  let explicit: List<Example> = [Scripted.exampleWith(1), Scripted.exampleWith(1)]
+  let edges: List<ReplayChoiceProvider> = [ReplayChoiceProvider(example: Scripted.exampleWith(1))]
   let res = engine.runPhases(
     settings: settings,
     factory: Scripted.factoryFrom(List<Int>()),

@@ -21,6 +21,10 @@ from hypothesis.strategies.recursive import RecursiveStrategy
 from testkit import Suite
 import hypothesis_tests.support.test as Testing
 
+fn isFilterDiscard(_ error: Error) -> Bool {
+  error is FilterDiscard
+}
+
 let suite = Suite("strategies.combinators")
 
 // C-G1: IndexStrategy & TextStrategy
@@ -88,7 +92,7 @@ suite.case("C-G3/G4: FlatMapStrategy compatible and incompatible replay") {
   let mut rejected = false
   try {
     let _ = fm.draw(drawData: badDd)
-  } catch _ {
+  } catch error {
     rejected = true
   }
   Testing.Test.expect(rejected, "C-G4: incompatible inner index must be rejected, not clamped")
@@ -108,7 +112,7 @@ suite.case("C-G5: FilterStrategy signals FilterDiscard on rejection") {
   try {
     let _ = filt.draw(drawData: dd)
   } catch error {
-    if error is FilterDiscard { gotFilterDiscard = true }
+    if isFilterDiscard(error) { gotFilterDiscard = true }
   }
   Testing.Test.expect(gotFilterDiscard, "C-G5: expected FilterDiscard")
 }

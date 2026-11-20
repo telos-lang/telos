@@ -3,10 +3,12 @@ import hypothesis_tests.integration.outcome_mapping_test as OutcomeMappingTest
 import hypothesis_tests.integration.certification_test as CertificationTest
 import hypothesis_tests.property.accounting_test as AccountingTest
 import hypothesis_tests.strategies.combinators_test as CombinatorsTest
+import hypothesis_tests.strategies.integer_replay_test as IntegerReplayTest
 
 let harness = Harness()
 harness.register(OutcomeMappingTest.suite)
 harness.register(CertificationTest.suite)
 harness.register(AccountingTest.suite)
 harness.register(CombinatorsTest.suite)
+harness.register(IntegerReplayTest.suite)
 harness.run
