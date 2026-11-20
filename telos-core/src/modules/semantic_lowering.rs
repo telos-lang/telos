@@ -5991,12 +5991,61 @@ fn attached_static_attribute_configurations<'a>(
         .filter_map(|application| Some((application.range, application.configuration?)))
 }
 
-/// Runtime Data roots referenced by accepted privileged attribute
-/// configurations and normalized hook-effect payloads.
+fn collect_attribute_conformance_type_roots(
+    evidence: &telos_semantic::generic_evidence::GenericConformanceEvidence,
+    seen: &mut BTreeSet<TypeId>,
+    roots: &mut Vec<TypeId>,
+) {
+    use telos_semantic::generic_evidence::{GenericConformanceEvidence, NestedGenericEvidence};
+
+    let mut push = |ty| {
+        if seen.insert(ty) {
+            roots.push(ty);
+        }
+    };
+    match evidence {
+        GenericConformanceEvidence::Exact(exact) => {
+            for &ty in exact.impl_environment.bindings.values() {
+                push(ty);
+            }
+        }
+        GenericConformanceEvidence::Derived(derived) => {
+            for &ty in derived.impl_bindings.bindings().values() {
+                push(ty);
+            }
+            for nested in derived.nested.iter() {
+                if let NestedGenericEvidence::Conformance(proof) = nested {
+                    collect_attribute_conformance_type_roots(proof, seen, roots);
+                }
+            }
+        }
+        GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => {}
+    }
+}
+
+fn collect_attribute_call_evidence_type_roots(
+    evidence: &telos_semantic::attribute_context::StagedCallEvidence,
+    seen: &mut BTreeSet<TypeId>,
+    roots: &mut Vec<TypeId>,
+) {
+    for &(_, ty) in evidence.type_bindings.iter() {
+        if seen.insert(ty) {
+            roots.push(ty);
+        }
+    }
+    for (_, proof) in evidence.conformances.iter() {
+        collect_attribute_conformance_type_roots(proof, seen, roots);
+    }
+}
+
+/// Runtime type roots referenced by accepted privileged attribute
+/// configurations, normalized effect payloads, and their checked protocol
+/// witness evidence.
 ///
-/// Collecting effect values here is required before implementation/dynamic
-/// lowering materializes transformer, provider, interceptor, representation,
-/// registration-key, or registration-metadata values.
+/// The historical function name is retained because these roots share the
+/// existing Data-construction runtime-root namespace and TypeId-indexed map.
+/// The census now also contains the impl/generic bindings required to
+/// materialize preselected attribute protocol witnesses.
 pub(crate) fn attribute_data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Result<Vec<TypeId>, ProjectionError> {
     let values = snapshot.static_values();
     let mut seen_values = BTreeSet::new();
@@ -6004,6 +6053,30 @@ pub(crate) fn attribute_data_construction_type_roots(module: &ModuleId, snapshot
     let mut roots = Vec::new();
     for value in privileged_attribute_static_values(module, snapshot) {
         collect_static_data_construction_roots(value, values, &mut seen_values, &mut seen, &mut roots)?;
+    }
+
+    use telos_semantic::attribute_context::{HookOutcome, StagedHookEffect as Effect};
+    for application in snapshot
+        .privileged_attributes
+        .values()
+        .filter(|application| application.id.module() == module && application.is_admitted())
+    {
+        for hook in application.hooks.iter() {
+            let HookOutcome::Completed(effects) = &hook.outcome else {
+                continue;
+            };
+            for effect in effects.iter() {
+                let evidence = match effect {
+                    Effect::Represent { evidence, .. }
+                    | Effect::Transform { evidence, .. }
+                    | Effect::Provide { evidence, .. }
+                    | Effect::Intercept { evidence, .. }
+                    | Effect::Publish { evidence, .. } => evidence,
+                    Effect::Reserve { .. } | Effect::LayoutLookup { .. } => continue,
+                };
+                collect_attribute_call_evidence_type_roots(evidence, &mut seen, &mut roots);
+            }
+        }
     }
     Ok(roots)
 }

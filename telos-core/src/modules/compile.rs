@@ -282,6 +282,30 @@ impl CallProofProjection<'_> {
     }
 }
 
+/// Projects one already-checked conformance requirement into the same runtime
+/// slot recipe used by ordinary generic calls.
+///
+/// Attribute installation calls this only after static hook execution retained
+/// the exact proof. This performs no trait discovery and no name-based witness
+/// lookup.
+pub(super) fn project_checked_conformance_slot(
+    snapshot: &telos_semantic::SemanticSnapshot,
+    caller: &CallableId,
+    caller_evidence: &GenericEvidenceEnvironment,
+    evidence: &GenericConformanceEvidence,
+    key: &GenericEvidenceSlotKey,
+    type_binding: &dyn Fn(TypeParameterId, TypeId) -> Option<CallProofTypeBinding>,
+) -> Result<RuntimeConformanceSlotRecipe, ProgramCompileError> {
+    let mut store = (*snapshot.store).clone();
+    CallProofProjection {
+        snapshot,
+        caller,
+        caller_evidence,
+        type_binding,
+    }
+    .selected_slot(&mut store, evidence, key, Vec::new(), false)
+}
+
 fn is_universe_conformance_source(path: &[&str]) -> bool {
     matches!(
         path.first().copied(),
