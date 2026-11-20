@@ -24,8 +24,9 @@
 //! the semantic snapshot and consumed by compiler declaration elaboration.
 
 use crate::attribute_analysis::{AttributeArgumentId, AttributeOwnerId};
+use crate::declarations::DeclarationTypeTable;
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
-use crate::identity::DeclarationId;
+use crate::identity::{CallableId, DeclarationId, DispatchSide};
 use crate::impls::{ConformanceEvidence, ConformanceIndex};
 use crate::types::id::TypeId;
 use crate::types::store::TypeStore;
@@ -78,6 +79,9 @@ impl PrivilegedProtocol {
 
     /// Builds this protocol's exact trait arguments for host `R` and one target view.
     fn trait_arguments(self, host: TypeId, view: &TargetView) -> Option<Box<[TypeId]>> {
+        if view.kind.is_pending() && self != Self::Implementation {
+            return None;
+        }
         match self {
             Self::Layout | Self::Implementation | Self::Dynamic => Some([host, view.ty].into()),
             Self::Registration => Some([view.ty].into()),
@@ -103,6 +107,10 @@ pub enum TargetViewKind {
     UnaryMethod,
     /// `SetterTarget<R, T>`.
     Setter,
+    /// `PendingCallableTarget<R, A, Out>`: declaration awaiting a provider.
+    PendingCallable,
+    /// `PendingGetterTarget<R, T>`: getter awaiting a provider.
+    PendingGetter,
     /// `StorageTarget<R, T>`: physical backing of one logical stored property.
     Storage,
     MutableProperty,
@@ -120,10 +128,17 @@ impl TargetViewKind {
             Self::NullaryMethod => "NullaryMethodTarget",
             Self::UnaryMethod => "UnaryMethodTarget",
             Self::Setter => "SetterTarget",
+            Self::PendingCallable => "PendingCallableTarget",
+            Self::PendingGetter => "PendingGetterTarget",
             Self::Storage => "StorageTarget",
             Self::MutableProperty => "MutablePropertyTarget",
             Self::DataComponent => "DataComponentTarget",
         }
+    }
+
+    /// Whether this view can witness provider preflight.
+    pub const fn is_pending(self) -> bool {
+        matches!(self, Self::PendingCallable | Self::PendingGetter)
     }
 
     /// Canonical target type declaration.
@@ -138,6 +153,8 @@ impl TargetViewKind {
         matches!(
             (self, other),
             (Self::Getter | Self::NullaryMethod | Self::UnaryMethod | Self::Setter, Self::Callable)
+                | (Self::PendingCallable, Self::Callable)
+                | (Self::PendingGetter, Self::PendingCallable | Self::Getter | Self::Callable)
                 | (Self::MutableProperty | Self::DataComponent, Self::Storage)
         )
     }
@@ -160,7 +177,7 @@ pub enum TargetShape {
         /// Whether the declaration is a `data` product.
         is_data: bool,
     },
-    /// An executable callable with its checked contract.
+    /// A callable declaration with its checked contract.
     Callable {
         /// Selector kind of the declaration.
         kind: SelectorKind,
@@ -168,6 +185,8 @@ pub enum TargetShape {
         parameters: Box<[crate::signature::CallableParameterSemantic]>,
         /// Declared result type.
         result: TypeId,
+        /// Whether this bodyless declaration is eligible for provider preflight.
+        provider_eligible: bool,
     },
     /// A stored property with its logical type.
     Storage {
@@ -261,39 +280,45 @@ impl PrivilegedAttributeApplication {
 /// with the exact directly attached applications that claimed provider eligibility.
 pub type PendingAttributeProviders = std::collections::BTreeMap<crate::identity::CallableId, Vec<AttributeArgumentId>>;
 
-pub(crate) fn provider_preflight(
+/// Identifies declarations that may expose a pending view to preflight.
+/// The provider frame publishes the nominal instance receiver, so class-side
+/// callables require a separate receiver contract before they can be pending.
+pub(crate) fn provider_eligible_callables(
     classes: &std::collections::BTreeMap<DeclarationId, &telos_ast::ast::ClassDef>,
-    applications: &std::collections::BTreeMap<AttributeArgumentId, Arc<PrivilegedAttributeApplication>>,
-) -> PendingAttributeProviders {
-    use crate::checker::declaration_signature::callable_id_for_member_in;
+) -> BTreeSet<CallableId> {
+    use crate::checker::declaration_signature::callable_ids_for_members;
     use crate::class_instantiation::class_member_is_requirement;
     use telos_ast::ast::ClassMember;
 
-    let mut candidates = PendingAttributeProviders::new();
-    for (id, application) in applications {
-        let AttributeOwnerId::Callable(callable) = &id.owner else { continue };
-        if application.is_admitted() && application.protocol(PrivilegedProtocol::Implementation).is_some() {
-            candidates.entry(callable.clone()).or_default().push(id.clone());
-        }
-    }
-    if candidates.is_empty() {
-        return candidates;
-    }
-
-    let mut pending = PendingAttributeProviders::new();
+    let mut eligible = BTreeSet::new();
     for (owner, class) in classes {
-        if class.is_abstract {
+        if class.is_abstract || class.implementation != telos_ast::ast::ImplementationKind::Telos {
             continue;
         }
-        for member in &class.members {
-            if !matches!(member, ClassMember::Method(_) | ClassMember::Getter(_)) || !class_member_is_requirement(member) {
-                continue;
-            }
-            if let Some(callable) = callable_id_for_member_in(owner, &class.members, member)
-                && let Some(providers) = candidates.remove(&callable)
+        let identities = callable_ids_for_members(owner, &class.members);
+        for (member, id) in class.members.iter().zip(identities) {
+            if matches!(member, ClassMember::Method(_) | ClassMember::Getter(_))
+                && class_member_is_requirement(member)
+                && let Some(id) = id
+                && id.side == DispatchSide::Instance
             {
-                pending.insert(callable, providers);
+                eligible.insert(id);
             }
+        }
+    }
+    eligible
+}
+
+pub(crate) fn provider_preflight(
+    applications: &std::collections::BTreeMap<AttributeArgumentId, Arc<PrivilegedAttributeApplication>>,
+) -> PendingAttributeProviders {
+    let mut pending = PendingAttributeProviders::new();
+    for (id, application) in applications {
+        let AttributeOwnerId::Callable(callable) = &id.owner else { continue };
+        if application.is_admitted()
+            && application.protocol(PrivilegedProtocol::Implementation).is_some_and(|selected| selected.view.kind.is_pending())
+        {
+            pending.entry(callable.clone()).or_default().push(id.clone());
         }
     }
     pending
@@ -319,46 +344,51 @@ pub fn discover_protocol_heads(index: &ConformanceIndex, store: &TypeStore, attr
 }
 
 /// Applies one Universe target type constructor to its arguments.
-fn apply_view(store: &mut TypeStore, kind: TargetViewKind, arguments: &[TypeId]) -> Option<TargetView> {
-    let origin = store.nominal_type(kind.declaration());
-    let arguments = arguments.iter().map(|ty| crate::types::store::StaticArgument::Term(*ty)).collect::<Vec<_>>();
-    let ty = store.apply_static_form(origin, &arguments).ok()?;
+fn apply_view(store: &mut TypeStore, declarations: &DeclarationTypeTable, kind: TargetViewKind, arguments: &[TypeId]) -> Option<TargetView> {
+    let origin = declarations.form(&kind.declaration())?;
+    let ty = store.apply_type_form(origin, arguments).ok()?;
     Some(TargetView { kind, ty })
 }
 
 /// Forms every canonical target view of one declaration, most specific first.
-pub fn target_views(store: &mut TypeStore, host: TypeId, shape: &TargetShape) -> Vec<TargetView> {
+pub fn target_views(store: &mut TypeStore, declarations: &DeclarationTypeTable, host: TypeId, shape: &TargetShape) -> Vec<TargetView> {
     let mut views = Vec::new();
     match shape {
         TargetShape::Nominal { is_data } => {
             let kind = if *is_data { TargetViewKind::Data } else { TargetViewKind::Class };
-            views.extend(apply_view(store, kind, &[host]));
+            views.extend(apply_view(store, declarations, kind, &[host]));
         }
         TargetShape::Storage { logical, refinement } => {
             if let Some(kind) = refinement {
-                views.extend(apply_view(store, *kind, &[host, *logical]));
+                views.extend(apply_view(store, declarations, *kind, &[host, *logical]));
             }
-            views.extend(apply_view(store, TargetViewKind::Storage, &[host, *logical]));
+            views.extend(apply_view(store, declarations, TargetViewKind::Storage, &[host, *logical]));
         }
-        TargetShape::Callable { kind, parameters, result } => {
+        TargetShape::Callable { kind, parameters, result, provider_eligible } => {
             let specialized = match (kind, parameters.as_ref()) {
-                (SelectorKind::Getter, []) => apply_view(store, TargetViewKind::Getter, &[host, *result]),
-                (SelectorKind::Method, []) => apply_view(store, TargetViewKind::NullaryMethod, &[host, *result]),
+                (SelectorKind::Getter, []) => apply_view(store, declarations, TargetViewKind::Getter, &[host, *result]),
+                (SelectorKind::Method, []) => apply_view(store, declarations, TargetViewKind::NullaryMethod, &[host, *result]),
                 (kind @ (SelectorKind::Setter | SelectorKind::Method), [parameter])
                     if parameter.rest == telos_ast::ast::RestMode::None && parameter.external_label.is_none() =>
                 {
                     let argument = known_declared_type(&parameter.declared_type);
                     match (kind, argument) {
-                        (SelectorKind::Setter, Some(argument)) => apply_view(store, TargetViewKind::Setter, &[host, argument]),
-                        (_, Some(argument)) => apply_view(store, TargetViewKind::UnaryMethod, &[host, argument, *result]),
+                        (SelectorKind::Setter, Some(argument)) => apply_view(store, declarations, TargetViewKind::Setter, &[host, argument]),
+                        (_, Some(argument)) => apply_view(store, declarations, TargetViewKind::UnaryMethod, &[host, argument, *result]),
                         (_, None) => None,
                     }
                 }
                 _ => None,
             };
+            if *provider_eligible && *kind == SelectorKind::Getter && parameters.is_empty() {
+                views.extend(apply_view(store, declarations, TargetViewKind::PendingGetter, &[host, *result]));
+            }
             views.extend(specialized);
             if let Some(pack) = declared_argument_pack(store, parameters) {
-                views.extend(apply_view(store, TargetViewKind::Callable, &[host, pack, *result]));
+                if *provider_eligible {
+                    views.extend(apply_view(store, declarations, TargetViewKind::PendingCallable, &[host, pack, *result]));
+                }
+                views.extend(apply_view(store, declarations, TargetViewKind::Callable, &[host, pack, *result]));
             }
         }
     }
@@ -583,7 +613,33 @@ mod tests {
     }
 
     #[test]
-    fn only_specialized_callable_views_refine_the_general_view() {
+    fn provider_eligible_getter_uses_kinded_universe_target_and_context_forms() {
+        let mut store = TypeStore::new();
+        let declarations = crate::declarations::bootstrap_universe_declarations(&mut store, &crate::core_surface::universe_declaration);
+        let host = store.nominal_type(DeclarationId::new(crate::core_surface::universe_module(&["fixture"]), "Settings".into()));
+        let result = store.unit();
+        let pending = TargetShape::Callable {
+            kind: SelectorKind::Getter,
+            parameters: Box::new([]),
+            result,
+            provider_eligible: true,
+        };
+
+        let views = target_views(&mut store, &declarations, host, &pending);
+        let getter = views.iter().find(|view| view.kind == TargetViewKind::PendingGetter).unwrap();
+        let (declaration, arguments) = store.applied_nominal_parts(getter.ty).unwrap();
+        assert_eq!(declaration, TargetViewKind::PendingGetter.declaration());
+        assert_eq!(arguments, [host, result]);
+        assert!(views.iter().any(|view| view.kind == TargetViewKind::PendingCallable));
+
+        let context = crate::attribute_context::context_type(&mut store, &declarations, PrivilegedProtocol::Implementation, host, getter).unwrap();
+        let (declaration, arguments) = store.applied_nominal_parts(context).unwrap();
+        assert_eq!(declaration, crate::attribute_context::attribute_declaration("ImplementationContext"));
+        assert_eq!(arguments, [host, getter.ty]);
+    }
+
+    #[test]
+    fn callable_shape_and_pending_authority_refine_the_general_view() {
         use TargetViewKind::*;
         for specialized in [Getter, NullaryMethod, UnaryMethod, Setter] {
             assert!(specialized.refines(Callable));
@@ -593,5 +649,10 @@ mod tests {
             assert!(!kind.refines(kind), "refinement is strict");
         }
         assert!(!Getter.refines(Setter));
+        assert!(PendingGetter.refines(PendingCallable));
+        assert!(PendingGetter.refines(Getter));
+        assert!(PendingGetter.refines(Callable));
+        assert!(PendingCallable.refines(Callable));
+        assert!(!Callable.refines(PendingCallable));
     }
 }
