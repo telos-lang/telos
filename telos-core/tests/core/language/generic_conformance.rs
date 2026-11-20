@@ -272,8 +272,8 @@ class PairFormatter {
   }
 }
 
-const l = LeftItem()
-const r = RightItem()
+let l = LeftItem()
+let r = RightItem()
 let res = PairFormatter.format_both(l, r)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("same trait on distinct parameters execution");

@@ -2605,7 +2605,17 @@ impl VM {
             .get_pool(call_ref.pool)
             .and_then(|pool| pool.bundle.callables.get(call_ref.record.0 as usize))
             .ok_or_else(|| RuntimeError::Internal("specialized call metadata reference is unavailable".into()))?;
-        if actual.callable != recipe.callable {
+        // Invoking a callable value (`&receiver.member()` captured, then
+        // `value()`) selects the builtin `Function.call()` trampoline, while the
+        // recipe names the captured member it forwards to. The captured entry
+        // re-validates its own recipe when it is activated.
+        let is_function_call_trampoline = actual.callable.selector.as_ref() == "call()"
+            && actual.callable.owner.enclosing_declaration().is_some_and(|declaration| {
+                matches!(declaration.module.project, telos_type_meta::identity::StableProjectRef::Builtin { .. })
+                    && declaration.module.path.iter().map(|segment| segment.as_ref()).eq(["callable", "function"])
+                    && declaration.path.iter().map(|segment| segment.as_ref()).eq(["Function"])
+            });
+        if actual.callable != recipe.callable && !is_function_call_trampoline {
             return Err(RuntimeError::Internal(format!(
                 "specialized call canonical callable identity mismatch: metadata {:?} vs recipe {:?}",
                 actual.callable, recipe.callable
