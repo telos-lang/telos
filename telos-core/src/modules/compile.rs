@@ -84,7 +84,7 @@ fn add_call_conformance_roots(
     });
 }
 
-type CallProofTypeBinding = (telos_type_meta::StableTypeParameterRef, RuntimeTypeRecipe);
+pub(super) type CallProofTypeBinding = (telos_type_meta::StableTypeParameterRef, RuntimeTypeRecipe);
 
 struct CallProofProjection<'a> {
     snapshot: &'a telos_semantic::SemanticSnapshot,

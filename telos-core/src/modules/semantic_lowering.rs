@@ -1334,6 +1334,13 @@ fn project_attribute_protocol_witness(
         GenericEvidenceEnvironment::empty()
     };
     let type_bindings = attribute_protocol_type_bindings(proof, snapshot, projects, runtime_type_roots)?;
+    if target_caller.is_none()
+        && type_bindings.values().any(|(_, recipe)| matches!(recipe, RuntimeTypeRecipe::Template(_)))
+    {
+        return Err(ProjectionError::GenericEvidenceLayout(format!(
+            "closed storage attribute protocol witness {trait_name} requires an ambient runtime type environment"
+        )));
+    }
     let key = GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
     let recipe = super::compile::project_checked_conformance_slot(
         snapshot,
@@ -1464,8 +1471,7 @@ pub struct ModuleLoweringSemantics {
     /// into runtime construction recipes.
     pub attribute_chains: BTreeMap<CallableId, AttributeExecutableChainLoweringSpec>,
     /// Committed registration products with key/metadata payloads already
-    /// projected for runtime materialization. The compiler currently fails
-    /// closed before runtime publication until the registry sink is installed.
+    /// projected for atomic publication after successful module initialization.
     pub attribute_registrations: Box<[AttributeRegistrationLoweringSpec]>,
     /// Semantic direct-parent initializer selections keyed by their exact
     /// explicit `super` call sites.
