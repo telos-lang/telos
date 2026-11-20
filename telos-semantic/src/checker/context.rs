@@ -485,7 +485,9 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         selector: &telos_common::selector::Selector,
     ) -> ModuleRouteResolution<crate::module_functions::ModuleBehaviorRoute> {
         let route = self.inner.resolve_internal_module_route(module, selector);
-        if is_query_owned_module(module) {
+        // Modules without a source behavior surface (imported artifact worlds)
+        // are immutable external authority, not query-owned.
+        if is_query_owned_module(module) && !matches!(route, ModuleRouteResolution::Unavailable) {
             record_query_dependency(&self.dependencies, SemanticDependency::ModuleBehaviorRoute(module.clone(), selector.clone()));
         }
         route
@@ -5818,7 +5820,9 @@ impl<'a> CheckingContext<'a> {
                 // added; removed arms also invalidate through the found
                 // rows. An absent source callable has no signature product
                 // and must not be demanded as one.
-                if is_query_owned_module(probe.module()) {
+                if is_query_owned_module(probe.module())
+                    && !matches!(self.resolve_internal_module_route(probe.module(), &probe.selector), ModuleRouteResolution::Unavailable)
+                {
                     self.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(probe.module().clone(), probe.selector.clone()));
                 }
                 break;
