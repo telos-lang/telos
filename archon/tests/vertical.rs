@@ -575,3 +575,47 @@ fn a_hanging_case_times_out_and_the_remaining_cases_still_run() {
     // The timeout is per case and opt-out: with the hang excluded nothing times out.
     assert_eq!(archon_test(&manifest, &toolchain, &["::after", "--timeout", "1"]), 0);
 }
+
+fn archon_output(manifest: &Path, toolchain: &Path, extra: &[&str]) -> (Option<i32>, String) {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_archon"))
+        .args(["test", "--manifest-path", path(manifest), "--toolchain", path(toolchain)])
+        .args(extra)
+        .output()
+        .expect("run archon");
+    let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    (output.status.code(), text)
+}
+
+#[test]
+fn a_wrong_shape_test_method_is_rejected_at_compile_time() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let manifest = calc_with_tests(scratch.path(), "");
+    let entry = scratch.path().join("calc/tests/main.telos");
+    let with = |methods: &str| {
+        std::fs::write(
+            &entry,
+            format!("from testkit import Harness, TestCatalog, test\n\nclass Checks {{\n{methods}\n}}\n\nlet harness = Harness()\nharness.register(TestCatalog.discover(Checks).suite)\nharness.run\n"),
+        )
+        .unwrap();
+    };
+
+    // Negative control: well-formed tests compile and run.
+    // An empty `{ }` body yields `None`, which a `Unit` result check rejects at run time
+    // (separate quirk), so the control body ends in a statement.
+    with("  @test\n  passes() -> Unit { let _ = 0 }\n");
+    let (code, text) = archon_output(&manifest, &toolchain, &[]);
+    assert_eq!(code, Some(0), "a nullary Unit method is a valid test: {text}");
+
+    for (methods, expected) in [
+        ("  @test\n  needsInput(_ value: Int) -> Unit { }\n", "must take no parameters"),
+        ("  @test\n  wrongResult() -> Int { 1 }\n", "must return `Unit`"),
+        ("  @test\n  Self.classSide() -> Unit { }\n", "is class-side"),
+        ("  @test\n  @test\n  twice() -> Unit { }\n", "already registered as a test"),
+    ] {
+        with(methods);
+        let (code, text) = archon_output(&manifest, &toolchain, &["--no-run"]);
+        assert!(matches!(code, Some(status) if status != 0), "{methods:?} must not compile: {text}");
+        assert!(text.contains(expected), "{methods:?} should report `{expected}`: {text}");
+    }
+}

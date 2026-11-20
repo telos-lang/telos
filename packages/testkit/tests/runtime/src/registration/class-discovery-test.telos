@@ -10,13 +10,6 @@ class Sample {
   @test
   fails() -> Unit { throw Error("sample failure") }
 
-  @test
-  takesArg(_ x: Int) -> Unit { ran.append("takesArg") }
-
-  @test
-  returnsInt() -> Int { ran.append("returnsInt")
-    1 }
-
   helper() -> Unit { ran.append("helper") }
 }
 
@@ -37,22 +30,24 @@ suite.case("discovery lists only @test methods without running them") {
   let catalog = TestCatalog.discover(Sample)
   let names = List<String>()
   for d in catalog.descriptors { names.append(d.methodName) }
-  Check.require(names.size == 4, "expected 4 @test methods, got " + names.size.toString)
+  Check.require(names.size == 2, "expected 2 @test methods, got " + names.size.toString)
   Check.require(names.contains("passes") and names.contains("fails"), "names " + names.join(","))
   Check.require(not names.contains("helper"), "helper is not a test")
   Check.require(not (catalog.className != "Sample"), "class name " + catalog.className)
   Check.require(ran.size == 0, "listing must not run bodies")
 }
 
-suite.case("descriptor ids and shape rejection") {
+// Wrong-shape `@test` methods (parameters, non-Unit result, class-side, duplicates)
+// no longer compile: the compiler rejects them (`testing.illegal_test_target`),
+// covered by archon's `a_wrong_shape_test_method_is_rejected_at_compile_time`.
+// `TestDescriptor.rejection` remains a defensive runtime check.
+suite.case("descriptor ids are runnable and well formed") {
   let catalog = TestCatalog.discover(Sample)
   for d in catalog.descriptors {
     if not (d.methodName != "passes") {
       Check.require(d.isRunnable, "passes runnable")
       Check.require(d.id.path.size == 2, "id path")
     }
-    if not (d.methodName != "takesArg") { Check.require(not d.isRunnable, "takesArg rejected") }
-    if not (d.methodName != "returnsInt") { Check.require(not d.isRunnable, "returnsInt rejected") }
   }
 }
 
@@ -67,20 +62,6 @@ suite.case("passing and failing @test bodies classify through the harness") {
     TestOutcome::Failed(f) => Check.require(not (f.message != Option<String>::Some("sample failure")), "failure message")
     _ => throw Error("expected failure")
   }
-}
-
-suite.case("wrong-shape method is rejected as a failing case without running") {
-  let _ = ran.removeAll(where: |_| { true })
-  let built = TestCatalog.discover(Sample).suite
-  match outcomeNamed(built, "takesArg") {
-    TestOutcome::Failed(f) => Check.require(f.message.isSome, "has reason")
-    _ => throw Error("expected rejection failure")
-  }
-  match outcomeNamed(built, "returnsInt") {
-    TestOutcome::Failed(_) => ()
-    _ => throw Error("expected rejection failure")
-  }
-  Check.require(ran.size == 0, "rejected bodies must not run")
 }
 
 suite.case("filter excludes class cases without running them") {

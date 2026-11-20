@@ -13,6 +13,7 @@ pub mod api_surface;
 pub mod artifact;
 pub mod associated;
 pub mod attribute_analysis;
+pub mod testing_attribute;
 pub mod bottom_intrinsic;
 pub mod bilateral;
 pub mod caller_contract;

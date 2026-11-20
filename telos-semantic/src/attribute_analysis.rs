@@ -177,6 +177,82 @@ pub struct AttributeArgumentAnalysis {
     pub analysis: Arc<CallableAnalysis>,
 }
 
+/// Kind of declaration an attribute is written on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AttributedMemberKind {
+    /// The attribute is written on the class itself.
+    Class,
+    /// A field declaration.
+    Field,
+    /// An ordinary method.
+    Method,
+    /// An initializer, getter, setter, or subscript.
+    OtherCallable,
+}
+
+/// Source-level shape of the declaration carrying an attribute, captured so
+/// attribute-specific static checks (such as testkit's `@test`) need no second
+/// walk over the syntax tree.
+#[derive(Clone, Debug)]
+pub struct AttributedMember {
+    /// Which kind of declaration carries the attribute.
+    pub kind: AttributedMemberKind,
+    /// Declared name; the class name for [`AttributedMemberKind::Class`].
+    pub name: String,
+    /// Whether a method is declared on the class side (`Self.name`).
+    pub is_class_side: bool,
+    /// Number of declared value parameters (methods only).
+    pub parameter_count: usize,
+    /// Number of declared generic parameters (methods only).
+    pub generic_parameter_count: usize,
+    /// Whether the declared result is `Unit`: no annotation, `()`, or `Unit`.
+    pub returns_unit: bool,
+}
+
+impl AttributedMember {
+    fn class(name: &str) -> Self {
+        Self {
+            kind: AttributedMemberKind::Class,
+            name: name.to_string(),
+            is_class_side: false,
+            parameter_count: 0,
+            generic_parameter_count: 0,
+            returns_unit: true,
+        }
+    }
+
+    fn of_member(member: &ClassMember) -> Option<Self> {
+        let blank = |kind, name: &str| Self {
+            kind,
+            name: name.to_string(),
+            is_class_side: false,
+            parameter_count: 0,
+            generic_parameter_count: 0,
+            returns_unit: true,
+        };
+        match member {
+            ClassMember::Method(method) => {
+                let returns_unit = match method.return_annotation.as_ref().map(|annotation| &annotation.expr) {
+                    None | Some(telos_ast::ast::TypeAnnotationExpr::Unit { .. }) => true,
+                    Some(telos_ast::ast::TypeAnnotationExpr::Reference(symbol)) => symbol.root == "Unit" && symbol.members.is_empty(),
+                    Some(_) => false,
+                };
+                Some(Self {
+                    kind: AttributedMemberKind::Method,
+                    name: method.name.clone(),
+                    is_class_side: method.side == telos_ast::ast::MemberSideSyntax::Class,
+                    parameter_count: method.params.len(),
+                    generic_parameter_count: method.generic_parameters.len(),
+                    returns_unit,
+                })
+            }
+            ClassMember::Field(field) => Some(blank(AttributedMemberKind::Field, &field.name)),
+            ClassMember::Initializer(_) | ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Index(_) => Some(blank(AttributedMemberKind::OtherCallable, "")),
+            ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => None,
+        }
+    }
+}
+
 /// One source argument whose execution context is currently modeled by the
 /// semantic attribute query.
 #[derive(Clone, Debug)]
@@ -186,6 +262,9 @@ pub struct AttributeArgumentSite {
     pub expression: Expr,
     /// Present for receiver-shaped method contract closures.
     pub callable_context: Option<CallableId>,
+    /// Shape of the declaration carrying the attribute; `None` for class
+    /// invariants, which are not attribute declarations in this sense.
+    pub member: Option<AttributedMember>,
 }
 
 /// Enumerates class and class-member attribute arguments with canonical owners.
@@ -196,7 +275,11 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
     let mut invariant_sites = Vec::new();
     let mut occurrences = BTreeMap::<(AttributeOwnerId, Box<str>, AttributeAnalysisContext), u32>::new();
 
-    let mut append = |owner: AttributeOwnerId, attribute: &Attribute, context: AttributeAnalysisContext, callable_context: Option<CallableId>| {
+    let mut append = |owner: AttributeOwnerId,
+                      attribute: &Attribute,
+                      context: AttributeAnalysisContext,
+                      callable_context: Option<CallableId>,
+                      member: Option<AttributedMember>| {
         let occurrence_key = (owner.clone(), attribute.name.clone().into_boxed_str(), context);
         let occurrence = occurrences.entry(occurrence_key).or_default();
         let runtime_construction = matches!(&attribute.kind, AttrKind::User(_)) && attribute.name != "__synthetic";
@@ -225,6 +308,7 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                 module: module.clone(),
                 expression,
                 callable_context: callable_context.clone(),
+                member: member.clone(),
             });
         }
         *occurrence = occurrence.saturating_add(1);
@@ -245,6 +329,7 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                 attribute,
                 AttributeAnalysisContext::ModuleInitialization,
                 None,
+                Some(AttributedMember::class(&class.name)),
             );
         }
         for member in &class.members {
@@ -265,6 +350,7 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                 }
                 ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => continue,
             };
+            let shape = AttributedMember::of_member(member);
             for attribute in member.attributes() {
                 let contract_context = match (callable.as_ref(), attribute.name.as_str()) {
                     (Some(_), "requires") => Some(AttributeAnalysisContext::RequiresContract),
@@ -273,9 +359,9 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                     _ => None,
                 };
                 if let Some(context) = contract_context {
-                    append(owner.clone(), attribute, context, callable.clone());
+                    append(owner.clone(), attribute, context, callable.clone(), shape.clone());
                 } else {
-                    append(owner.clone(), attribute, AttributeAnalysisContext::ModuleInitialization, None);
+                    append(owner.clone(), attribute, AttributeAnalysisContext::ModuleInitialization, None, shape.clone());
                 }
             }
         }
@@ -310,6 +396,7 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                     module: module.clone(),
                     expression: expression.clone(),
                     callable_context: Some(callable),
+                    member: None,
                 });
             }
         }

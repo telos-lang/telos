@@ -185,6 +185,10 @@ pub enum DiagnosticCode {
     DataComponentImmutable,
     DataUsedAsSuperclass,
     AttributeConformanceRequired,
+    /// `@test` was written on something other than a nullary method returning `Unit`.
+    TestingIllegalTestTarget,
+    /// A declaration carries more than one `@test` registration.
+    TestingRegistrationKeyConflict,
     /// A class is not explicitly eligible to be used as a superclass.
     ClassNotBase,
     /// A sealed base class is subclassed from a different module.
@@ -385,6 +389,8 @@ impl DiagnosticCode {
             Self::DataComponentImmutable => "data.component_immutable",
             Self::DataUsedAsSuperclass => "data.used_as_superclass",
             Self::AttributeConformanceRequired => "attr.conformance_required",
+            Self::TestingIllegalTestTarget => "testing.illegal_test_target",
+            Self::TestingRegistrationKeyConflict => "testing.registration_key_conflict",
             Self::ClassNotBase => "class.not_base",
             Self::SealedSuperclassOutsideModule => "class.sealed_superclass_outside_module",
             Self::ImplForeignTarget => "impl.target.foreign",
@@ -579,6 +585,8 @@ impl DiagnosticCode {
             "data.component_immutable" => Self::DataComponentImmutable,
             "data.used_as_superclass" => Self::DataUsedAsSuperclass,
             "attr.conformance_required" => Self::AttributeConformanceRequired,
+            "testing.illegal_test_target" => Self::TestingIllegalTestTarget,
+            "testing.registration_key_conflict" => Self::TestingRegistrationKeyConflict,
             "class.not_base" => Self::ClassNotBase,
             "class.sealed_superclass_outside_module" => Self::SealedSuperclassOutsideModule,
             "impl.target.foreign" => Self::ImplForeignTarget,

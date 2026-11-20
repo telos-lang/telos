@@ -11181,10 +11181,17 @@ impl SemanticWorkspaceSession {
                     };
                     match crate::db::query_attribute_argument(&mut self.db, site.id.clone(), query, site.id.context) {
                         QueryOutcome::Ready(product) => {
-                            diagnostics_map
-                                .entry(module_id.clone())
-                                .or_default()
-                                .extend(product.analysis.diagnostics.iter().cloned());
+                            let entry = diagnostics_map.entry(module_id.clone()).or_default();
+                            entry.extend(product.analysis.diagnostics.iter().cloned());
+                            if site.id.is_construction() {
+                                let constructed = product.analysis.exits.normal_returns.last().and_then(|result| result.publication_knowledge().ty());
+                                let is_test = constructed
+                                    .and_then(|ty| self.store.nominal_origin_declaration(ty))
+                                    .is_some_and(crate::testing_attribute::is_test_marker);
+                                if is_test {
+                                    entry.extend(crate::testing_attribute::check_test_site(&site));
+                                }
+                            }
                             attribute_analyses.insert(site.id, product);
                         }
                         QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
