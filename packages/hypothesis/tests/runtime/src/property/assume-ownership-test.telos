@@ -1,12 +1,18 @@
 from hypothesis.core.assume import Assume, FilterDiscard
 from hypothesis.core.health import HealthFailure
+from hypothesis.core.phase import Phase
 from hypothesis.core.result import PropertyResult
 from hypothesis.core.settings import Settings
+from hypothesis.core.status import ExampleStatus
+from hypothesis.choices.buffer import ChoiceBuffer
 from hypothesis.choices.choice import Choice
+from hypothesis.choices.data import DrawData
 from hypothesis.choices.example import Example
 from hypothesis.choices.provider import ChoiceProviderFactory, ReplayChoiceProvider
+from hypothesis.property.evaluator import Evaluator
 from hypothesis.property.search import SearchEngine
 from hypothesis.property.specification import PropertySpec
+from hypothesis.strategies.combinators import MapStrategy
 from hypothesis.strategies.primitives import IntStrategy
 from testkit import Suite
 import hypothesis_tests.support.test as Testing
@@ -23,16 +29,50 @@ class Owned {
   }
 
   Self.run(_ property: (Int) -> Bool) -> PropertyResult<Int> {
+    Owned.run(property, factory: Owned.factory())
+  }
+
+  Self.run(_ property: (Int) -> Bool, factory: ChoiceProviderFactory<ReplayChoiceProvider>) -> PropertyResult<Int> {
     let spec = PropertySpec<Int, IntStrategy>(
       strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
       property: property,
       identity: #ownedProp,
     )
-    SearchEngine<Int, IntStrategy>(specification: spec).run(settings: Owned.settings(), factory: Owned.factory())
+    SearchEngine<Int, IntStrategy>(specification: spec).run(settings: Owned.settings(), factory: factory)
   }
 }
 
 let suite = Suite("property.assumeOwnership")
+
+suite.case("swallowed assumption during strategy draw still discards") {
+  let strategy = MapStrategy<Int, Int, IntStrategy>(
+    inner: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+    transform: |value: Int| {
+      try { Assume.that(false, reason: "strategy rejected") } catch swallowed { () }
+      value
+    },
+  )
+  let mut called = false
+  let spec = PropertySpec<Int, MapStrategy<Int, Int, IntStrategy>>(
+    strategy: strategy,
+    property: |value: Int| { called = true; true },
+    identity: #ownedDraw,
+  )
+  let result = Evaluator<Int, MapStrategy<Int, Int, IntStrategy>>().evaluate(
+    specification: spec,
+    drawData: DrawData<ReplayChoiceProvider>(
+      provider: ReplayChoiceProvider(example: Example(choices: [Choice::Integer(0, 0, 100, 0)])),
+      buffer: ChoiceBuffer(),
+    ),
+    exampleIndex: 0,
+    phase: Phase::Generate,
+  )
+  match result {
+    ExampleStatus::Discarded(reason) => Testing.Test.expect(not (reason != "strategy rejected"), "discard must preserve the assumption reason")
+    _ => Testing.Test.expect(false, "expected a discarded draw")
+  }
+  Testing.Test.expect(not called, "a discarded draw must skip the property")
+}
 
 suite.case("swallowed Assume.that(false) still discards") {
   let result = Owned.run(|v: Int| {
@@ -43,6 +83,62 @@ suite.case("swallowed Assume.that(false) still discards") {
     PropertyResult::Passed(_) => Testing.Test.expect(false, "latch ignored: swallowed discard passed")
     PropertyResult::GaveUp(_, HealthFailure::TooManyDiscards(_, _), _) => ()
     _ => Testing.Test.expect(false, "expected TooManyDiscards health failure")
+  }
+}
+
+suite.case("a passing nested search preserves the outer rejection") {
+  let mut innerPassed = false
+  let result = Owned.run(|v: Int| {
+    try { Assume.that(false) } catch swallowed { () }
+    innerPassed = match Owned.run(|inner: Int| { true }) {
+      PropertyResult::Passed(_) => true
+      _ => false
+    }
+    true
+  })
+  Testing.Test.expect(innerPassed, "the nested search should pass")
+  match result {
+    PropertyResult::GaveUp(_, HealthFailure::TooManyDiscards(_, _), _) => ()
+    _ => Testing.Test.expect(false, "the outer rejection should survive the nested search")
+  }
+}
+
+suite.case("a nested rejection stays within the nested search") {
+  let mut innerDiscarded = false
+  let result = Owned.run(|v: Int| {
+    innerDiscarded = match Owned.run(|inner: Int| { Assume.that(false); true }) {
+      PropertyResult::GaveUp(_, HealthFailure::TooManyDiscards(_, _), _) => true
+      _ => false
+    }
+    true
+  })
+  Testing.Test.expect(innerDiscarded, "the nested search should use its own discard budget")
+  match result {
+    PropertyResult::Passed(_) => ()
+    _ => Testing.Test.expect(false, "the outer search should pass without inheriting the nested rejection")
+  }
+}
+
+suite.case("a nested provider fault restores the outer rejection") {
+  let factory = ChoiceProviderFactory<ReplayChoiceProvider>(create: |index: Int| {
+    ReplayChoiceProvider(example: Example(choices: [
+      Choice::Integer(0, 0, 100, 0),
+      Choice::Integer(0, 0, 100, 0),
+    ]))
+  })
+  let mut innerFaulted = false
+  let result = Owned.run(|v: Int| {
+    try { Assume.that(false) } catch swallowed { () }
+    innerFaulted = match Owned.run(|inner: Int| { true }, factory: factory) {
+      PropertyResult::Errored(reason, _) => not (reason != "provider tape contains unconsumed choices")
+      _ => false
+    }
+    true
+  })
+  Testing.Test.expect(innerFaulted, "the nested evaluation should retain its provider fault")
+  match result {
+    PropertyResult::GaveUp(_, HealthFailure::TooManyDiscards(_, _), _) => ()
+    _ => Testing.Test.expect(false, "the outer rejection should survive the nested fault")
   }
 }
 

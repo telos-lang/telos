@@ -5,7 +5,7 @@ checkpoint: TEST004.C2
 kind: checkpoint-record
 status: IN_PROGRESS
 completion: PARTIAL
-verification: VERIFIED_FOCUSED
+verification: FOCUSED_TESTED
 ---
 
 # TEST004.C2 — Structural generation and replay
@@ -30,14 +30,14 @@ leaves controlling choices to structural passes.
 
 | Plan | Scope | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|---|
-| [TEST004.C2.P1](TEST004.C2.P1-structural-replay-closure.md) | Deterministic stream identity, framework-owned discard, and nested-strategy compiler/runtime closure | IN_PROGRESS | PARTIAL | UNVERIFIED | Active |
+| [TEST004.C2.P1](TEST004.C2.P1-structural-replay-closure.md) | Deterministic stream identity, assumption discard, and nested-strategy closure | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Keyed streams, nested strategies, and caught discard handling passed the Hypothesis runtime target |
 
 ## Nested-strategy blockers
 
 Resolved at `deeda5143`. The former reproductions (`nested-strategy-evidence`
 and `nested-list-materialization`) are now active fixtures in
 `tests/runtime/src/strategies/nested-strategy-test.telos`, and the full
-runtime target passed 75 cases, 0 failed on 2026-11-20 (63 before the discard-ownership fixtures)
+runtime target passed 87 cases, 0 failed on 2026-11-20
 (`archon test --manifest-path packages/hypothesis/Archon.toml`). The
 `tests/runtime/src/blocked/` quarantine is empty.
 
@@ -63,12 +63,13 @@ runtime target passed 75 cases, 0 failed on 2026-11-20 (63 before the discard-ow
 
 - Nested conditional strategies: certified (see above).
 - Keyed fresh streams: implemented (`GenerationSeed`, `keyed_stream` fixtures).
-- Discard control: framework-owned via an evaluator latch. `Assume.that` sets
-  `Assume._rejected` before throwing; the evaluator arms the latch around each
-  property call and classifies the example as Discarded if it is set, even when
-  user code caught the `Discard`. Limits: process-global (single-threaded
-  evaluation assumed); armed around the property call only, not strategy draws.
-  Revisit when the language gains non-catchable control signals.
+- Discard control: `Evaluator.evaluate` saves and clears the process-wide
+  rejection latch, then restores the enclosing state with `ensure`. A caught
+  rejection during a strategy draw or predicate remains a discard. Nested
+  searches do not erase an outer rejection or leak an inner rejection into the
+  outer verdict. Concurrent or interleaved evaluations remain outside the
+  contract. The `Discard` error itself remains catchable; the evaluator owns the
+  final classification. See the [resolved T2 incident](TEST004.C2.P1.T2-assumption-control-incident.md).
 - Collection, text and bytes shrinking: `StructuralShrinkPass` also proposes
   deleting several adjacent elements of a `Collection` region at once (every
   excess element down to the minimum, then the last and first half), which lists,
@@ -84,9 +85,21 @@ runtime target passed 75 cases, 0 failed on 2026-11-20 (63 before the discard-ow
 - Resume the common runtime and compiler registration at their respective
   specification gates.
 
-## Active plan and next action
+## Current state and next action
 
-`TEST004.C2.P1` is active. The nested-strategy failures are closed and
-generation streams derive from semantic run/test/phase context; assumption
-rejection is the remaining item. Update the plan ledger and
-verification evidence only after focused acceptance runs complete.
+`TEST004.C2.P1` is complete. Its final Hypothesis runtime target passed 87
+cases in the live `next` workspace using a fresh target directory. Removing
+the invalid package-local `packages/weave/Archon.lock` cleared the workspace
+guard; the existing testkit build cache had a stale artifact digest. The
+focused command was:
+
+```sh
+./target/debug/archon test --toolchain . --manifest-path packages/hypothesis/Archon.toml --test runtime --target-dir /tmp/telos-test-target-fresh
+```
+
+This was a package-target run, not workspace certification.
+
+The checkpoint remains `IN_PROGRESS` for the open shrink repertoire above.
+The next bounded plan should address collection reordering, branch-payload
+redrawing, grouped byte/integer shrinking, and the declarative health failures
+that still lack a runtime signal.

@@ -3,9 +3,9 @@ id: TEST004.C2.P1
 program: TEST004
 checkpoint: TEST004.C2
 kind: implementation-plan
-status: IN_PROGRESS
-completion: PARTIAL
-verification: UNVERIFIED
+status: COMPLETE
+completion: IMPLEMENTED
+verification: FOCUSED_TESTED
 ---
 
 # TEST004.C2.P1 — Structural replay closure
