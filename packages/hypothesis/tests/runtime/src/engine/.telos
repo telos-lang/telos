@@ -1,3 +1,4 @@
+expose .collection_shrinking_test
 expose .complexity_ordering_test
 expose .deterministic_property_search_test
 expose .integer_shrink_pass_test

@@ -32,6 +32,7 @@ export class StructuralShrinkPass {
       while parents.size > region.span.depth {
         let _ = parents.popLast
       }
+      self.chunkEdits(example: example, regionIndex: index, region: region, output: output, limit: limit)
       if parents.size > 0 {
         self.variantEdits(example: example, parent: parents[parents.size - 1], child: region, output: output, limit: limit)
         match self.deletion(example: example, parent: parents[parents.size - 1], child: region) {
@@ -43,6 +44,66 @@ export class StructuralShrinkPass {
       index += 1
     }
     output
+  }
+
+  /// Proposes deleting several adjacent elements of a collection at once: every
+  /// excess element down to the minimum size, then the last and first half of the
+  /// excess. Lists, sets, maps and text all record `Collection`/`Element` regions,
+  /// so one pass serves them all. Single-element deletion still runs afterwards for
+  /// collections where a chunk is too coarse.
+  private chunkEdits(example: Example, regionIndex: Int, region: Region, output: List<ShrinkEdit>, limit: Int) -> () {
+    if not (region.kind === RegionKind::Collection) {
+      return ()
+    }
+    match region.controlChoice {
+      Option::None => ()
+      Option::Some(control) => {
+        match example.at(index: control) {
+          Choice::Integer(size, min, max, target) => {
+            let excess = size - min
+            if excess < 2 {
+              return ()
+            }
+            // Direct element children, in order. Spans are contiguous.
+            let elements = List<Region>()
+            let mut cursor = regionIndex + 1
+            while cursor < example.regionCount and example.regionAt(index: cursor).span.depth > region.span.depth {
+              let candidate = example.regionAt(index: cursor)
+              if candidate.span.depth == region.span.depth + 1 {
+                match candidate.kind {
+                  RegionKind::Element(_) => elements.append(candidate)
+                  _ => ()
+                }
+              }
+              cursor += 1
+            }
+            if elements.size != size {
+              return ()
+            }
+            let counts = List<Int>()
+            counts.append(excess)
+            if excess ~/ 2 >= 2 {
+              counts.append(excess ~/ 2)
+            }
+            let mut i = 0
+            while i < counts.size and output.size < limit {
+              let n = counts[i]
+              let shrunk = Choice::Integer(size - n, min, max, target)
+              // Last n elements.
+              let tail = Span(start: elements[size - n].span.start, end: elements[size - 1].span.end, depth: region.span.depth + 1)
+              output.append(ShrinkEdit(index: control, choice: shrunk, removed: Option::Some(tail)))
+              if n < size and output.size < limit {
+                // First n elements.
+                let head = Span(start: elements[0].span.start, end: elements[n - 1].span.end, depth: region.span.depth + 1)
+                output.append(ShrinkEdit(index: control, choice: shrunk, removed: Option::Some(head)))
+              }
+              i += 1
+            }
+          }
+          _ => ()
+        }
+      }
+    }
   }
 
   /// Proposes lower control offsets for a selected non-first variant. Branch
@@ -116,6 +177,118 @@ export class StructuralShrinkPass {
         Option::None
       }
     }
+  }
+}
+
+/// Shrinks byte-string choices: toward the target bytes, shorter, and with each
+/// byte lowered toward its target byte (zero past the target's length).
+export class BytesShrinkPass {
+  edits(example: Example, limit: Int) -> List<ShrinkEdit> {
+    let output = List<ShrinkEdit>()
+    let mut index = 0
+    while index < example.size and output.size < limit {
+      match example.at(index: index) {
+        Choice::Bytes(value, min, max, target) => {
+          let candidates = self.candidates(value: value, min: min, target: target, limit: limit - output.size)
+          let mut candidateIndex = 0
+          while candidateIndex < candidates.size and output.size < limit {
+            output.append(ShrinkEdit(index: index, choice: Choice::Bytes(candidates[candidateIndex], min, max, target), removed: Option::None))
+            candidateIndex += 1
+          }
+        }
+        _ => ()
+      }
+      index += 1
+    }
+    output
+  }
+
+  /// In-domain simplifications of `value`, most aggressive first.
+  candidates(value: Bytes, min: Int, target: Bytes, limit: Int) -> List<Bytes> {
+    let result = List<Bytes>()
+    if not BytePieces.same(value, target) and target.size >= min {
+      result.append(BytePieces.copy(target))
+    }
+    if value.size > min {
+      result.append(BytePieces.prefix(value, min))
+      if value.size ~/ 2 > min {
+        result.append(BytePieces.prefix(value, value.size ~/ 2))
+      }
+      // Drop one byte at a time near the front, where tests most often depend on length.
+      let mut drop = 0
+      while drop < value.size and drop < 16 and result.size < limit {
+        result.append(BytePieces.without(value, drop))
+        drop += 1
+      }
+    }
+    let mut position = 0
+    while position < value.size and position < 32 and result.size < limit {
+      let goal = BytePieces.targetAt(target, position)
+      let current = value.get(position, orElse: |_: Int| { 0 })
+      if current != goal {
+        result.append(BytePieces.with(value, position, goal))
+        let halfway = goal + ((current - goal) ~/ 2)
+        if halfway != goal and halfway != current {
+          result.append(BytePieces.with(value, position, halfway))
+        }
+        // One step closer finds exact thresholds that halving jumps over.
+        let step = if current > goal { current - 1 } else { current + 1 }
+        if step != goal and step != halfway {
+          result.append(BytePieces.with(value, position, step))
+        }
+      }
+      position += 1
+    }
+    result
+  }
+}
+
+/// Byte-string construction helpers; `Bytes` values are mutable, so each helper copies.
+class BytePieces {
+  Self.copy(_ value: Bytes) -> Bytes = BytePieces.prefix(value, value.size)
+
+  Self.prefix(_ value: Bytes, _ length: Int) -> Bytes {
+    let out = Bytes(length)
+    let mut i = 0
+    while i < length {
+      out[i] = value[i]
+      i += 1
+    }
+    out
+  }
+
+  Self.without(_ value: Bytes, _ drop: Int) -> Bytes {
+    let out = Bytes(value.size - 1)
+    let mut i = 0
+    let mut o = 0
+    while i < value.size {
+      if i != drop {
+        out[o] = value[i]
+        o += 1
+      }
+      i += 1
+    }
+    out
+  }
+
+  Self.with(_ value: Bytes, _ position: Int, _ byte: Int) -> Bytes {
+    let out = BytePieces.copy(value)
+    out[position] = byte
+    out
+  }
+
+  Self.targetAt(_ target: Bytes, _ position: Int) -> Int {
+    target.get(position, orElse: |_: Int| { 0 })
+  }
+
+  Self.same(_ a: Bytes, _ b: Bytes) -> Bool {
+    if a.size != b.size { return false }
+    let mut i = 0
+    while i < a.size {
+      if a[i] != b[i] { return false }
+      i += 1
+    }
+    true
   }
 }
 

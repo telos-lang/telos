@@ -1,6 +1,7 @@
 from .strategy import Strategy
 from ..choices.data import DrawData
 from ..choices.provider import ChoiceProvider
+from ..choices.region import RegionKind
 
 /// Generates integers from an inclusive range.
 data IntStrategy(min: Int, max: Int, shrinkTowards: Int)
@@ -70,14 +71,19 @@ impl Strategy<String> for TextStrategy {
     if alphabet.size == 0 and maxLength > 0 {
       throw Error("TextStrategy requires a non-empty alphabet when maxLength > 0")
     }
+    // A collection of per-character elements, so structural shrinking can delete characters.
+    let textToken = drawData.enterControlledRegion(RegionKind::Collection)
     let length = drawData.drawInt(min: minLength, max: maxLength, shrinkTowards: minLength)
     let mut output = ""
     let mut i = 0
     while i < length {
+      let charToken = drawData.enterRegion(RegionKind::Element(i))
       let charIndex = drawData.drawIndex(size: alphabet.size, shrinkTowards: 0)
+      drawData.exitRegion(charToken)
       output = output + alphabet[charIndex]
       i += 1
     }
+    drawData.exitRegion(textToken)
     output
   }
 }

@@ -1,0 +1,187 @@
+from hypothesis.choices.choice import Choice
+from hypothesis.choices.example import Example
+from hypothesis.choices.provider import ChoiceProviderFactory, ReplayChoiceProvider
+from hypothesis.core.result import PropertyResult
+from hypothesis.core.settings import Settings
+from hypothesis.engine.complexity import ExampleComplexity
+from hypothesis.engine.shrink_pass import BytesShrinkPass
+from hypothesis.property.search import SearchEngine
+from hypothesis.property.specification import PropertySpec
+from hypothesis.strategies.collections import DictionaryStrategy, ListStrategy, SetStrategy
+from hypothesis.strategies.primitives import BytesStrategy, IntStrategy, TextStrategy
+from testkit import Suite
+import hypothesis_tests.support.test as Testing
+
+fn factory(_ example: Example) -> ChoiceProviderFactory<ReplayChoiceProvider> {
+  ChoiceProviderFactory<ReplayChoiceProvider>(create: |_: Int| { ReplayChoiceProvider(example: example) })
+}
+
+fn bytesOf(_ values: List<Int>) -> Bytes {
+  let out = Bytes(values.size)
+  let mut i = 0
+  while i < values.size {
+    out[i] = values[i]
+    i += 1
+  }
+  out
+}
+
+fn byteAt(_ value: Bytes, _ index: Int) -> Int {
+  value.get(index, orElse: |_: Int| { 0 })
+}
+
+fn one(_ values: List<Int>) -> ExampleComplexity {
+  ExampleComplexity.of(example: Example(choices: [Choice::Bytes(bytesOf(values), 0, 8, Bytes(0))]))
+}
+
+let suite = Suite("engine.collection_shrinking")
+
+suite.case("bytes pass proposes the target, shorter strings and lowered bytes") {
+  let tape = Example(choices: [Choice::Bytes(bytesOf([9, 200, 3]), 0, 8, Bytes(0))])
+  let edits = BytesShrinkPass().edits(example: tape, limit: 100)
+  Testing.Test.expect(edits.size > 3, "several candidates")
+  match edits[0].choice {
+    Choice::Bytes(value, _, _, _) => Testing.Test.expect(value.size == 0, "target comes first")
+    _ => throw Error("expected a bytes candidate")
+  }
+  let capped = BytesShrinkPass().edits(example: tape, limit: 2)
+  Testing.Test.expect(capped.size == 2, "limit caps the proposals")
+  let atMin = Example(choices: [Choice::Bytes(bytesOf([4]), 1, 8, bytesOf([0]))])
+  let loweredOnly = BytesShrinkPass().edits(example: atMin, limit: 100)
+  let mut sawShorter = false
+  let mut index = 0
+  while index < loweredOnly.size {
+    match loweredOnly[index].choice {
+      Choice::Bytes(value, _, _, _) => { if value.size < 1 { sawShorter = true } }
+      _ => ()
+    }
+    index += 1
+  }
+  Testing.Test.expect(not sawShorter, "never proposes a string below the minimum size")
+}
+
+suite.case("bytes complexity orders by length, then by distance to the target bytes") {
+  Testing.Test.expect(one([0, 0]).lessThan(other: one([0, 0, 0])), "a shorter string is simpler even when all bytes are zero")
+  Testing.Test.expect(one([5, 0]).lessThan(other: one([9, 0])), "bytes closer to the target are simpler")
+  Testing.Test.expect(not one([9, 0]).lessThan(other: one([5, 0])), "ordering is strict")
+  Testing.Test.expect(not one([4]).lessThan(other: one([4])), "equal strings are not simpler")
+}
+
+suite.case("bytes search reduces to the shortest and smallest failing string") {
+  let spec = PropertySpec<Bytes, BytesStrategy>(
+    strategy: BytesStrategy(minSize: 0, maxSize: 8, shrinkTowards: Bytes(0)),
+    property: |value: Bytes| { not (value.size >= 2 and byteAt(value, 0) >= 5) },
+    identity: #bytesFailure,
+  )
+  let tape = Example(choices: [Choice::Bytes(bytesOf([9, 200, 3]), 0, 8, Bytes(0))])
+  match SearchEngine(specification: spec).run(settings: Settings.defaults, factory: factory(tape)) {
+    PropertyResult::Falsified(value, _, _, _) => {
+      Testing.Test.expect(value.size == 2, "length shrinks to the minimum that still fails")
+      Testing.Test.expect(byteAt(value, 0) == 5 and byteAt(value, 1) == 0, "bytes shrink to the failure boundary and zero")
+    }
+    _ => throw Error("expected minimized bytes")
+  }
+}
+
+suite.case("text search deletes characters and lowers the rest") {
+  let strategy = TextStrategy(alphabet: ["a", "b", "c"], minLength: 0, maxLength: 6)
+  let spec = PropertySpec<String, TextStrategy>(
+    strategy: strategy,
+    property: |value: String| { value.size < 3 },
+    identity: #textFailure,
+  )
+  let tape = Example(choices: [
+    Choice::Integer(5, 0, 6, 0),
+    Choice::Index(2, 3, 0),
+    Choice::Index(1, 3, 0),
+    Choice::Index(2, 3, 0),
+    Choice::Index(1, 3, 0),
+    Choice::Index(2, 3, 0),
+  ])
+  match SearchEngine(specification: spec).run(settings: Settings.defaults, factory: factory(tape)) {
+    PropertyResult::Falsified(value, _, example, _) => {
+      Testing.Test.expect(not (value != "aaa"), "shortest failing text over the first alphabet symbol")
+      Testing.Test.expect(example.size == 4 and example.regionCount == 4, "collection plus three element regions")
+    }
+    _ => throw Error("expected minimized text")
+  }
+}
+
+suite.case("set search drops members but keeps the survivors distinct") {
+  let spec = PropertySpec<Set<Int>, SetStrategy<Int, IntStrategy>>(
+    strategy: SetStrategy<Int, IntStrategy>(element: IntStrategy(min: 0, max: 10, shrinkTowards: 0), minSize: 0, maxSize: 4),
+    property: |value: Set<Int>| { value.size < 2 },
+    identity: #setFailure,
+  )
+  let tape = Example(choices: [
+    Choice::Integer(3, 0, 4, 0),
+    Choice::Integer(9, 0, 10, 0),
+    Choice::Integer(2, 0, 10, 0),
+    Choice::Integer(8, 0, 10, 0),
+  ])
+  match SearchEngine(specification: spec).run(settings: Settings.defaults, factory: factory(tape)) {
+    PropertyResult::Falsified(value, _, example, _) => {
+      Testing.Test.expect(value.size == 2, "two distinct members is the minimum failure")
+      Testing.Test.expect(value.contains(0) and value.contains(1), "members shrink to the smallest distinct values")
+      Testing.Test.expect(example.size == 3, "control plus two elements")
+    }
+    _ => throw Error("expected a minimized set")
+  }
+}
+
+suite.case("dictionary search keeps one smallest entry") {
+  let spec = PropertySpec<Map<Int, Int>, DictionaryStrategy<Int, Int, IntStrategy, IntStrategy>>(
+    strategy: DictionaryStrategy<Int, Int, IntStrategy, IntStrategy>(
+      keys: IntStrategy(min: 0, max: 9, shrinkTowards: 0),
+      values: IntStrategy(min: 0, max: 9, shrinkTowards: 0),
+      minSize: 0,
+      maxSize: 3,
+    ),
+    property: |value: Map<Int, Int>| { value.size < 1 },
+    identity: #dictionaryFailure,
+  )
+  let tape = Example(choices: [
+    Choice::Integer(2, 0, 3, 0),
+    Choice::Integer(3, 0, 9, 0),
+    Choice::Integer(2, 0, 9, 0),
+    Choice::Integer(4, 0, 9, 0),
+    Choice::Integer(8, 0, 9, 0),
+  ])
+  match SearchEngine(specification: spec).run(settings: Settings.defaults, factory: factory(tape)) {
+    PropertyResult::Falsified(value, _, example, _) => {
+      Testing.Test.expect(value.size == 1, "one entry is the minimum failure")
+      match value.get(0) {
+        Option::Some(stored) => Testing.Test.expect(stored == 0, "the surviving entry shrinks to key 0, value 0")
+        Option::None => throw Error("expected key 0 to survive")
+      }
+      Testing.Test.expect(example.size == 3, "control plus one key and one value")
+    }
+    _ => throw Error("expected a minimized dictionary")
+  }
+}
+
+suite.case("chunk deletion removes a large excess in few accepted steps") {
+  let spec = PropertySpec<List<Int>, ListStrategy<Int, IntStrategy>>(
+    strategy: ListStrategy<Int, IntStrategy>(element: IntStrategy(min: 0, max: 10, shrinkTowards: 0), minSize: 0, maxSize: 6),
+    property: |value: List<Int>| { value.size < 2 },
+    identity: #chunkFailure,
+  )
+  let tape = Example(choices: [
+    Choice::Integer(6, 0, 6, 0),
+    Choice::Integer(0, 0, 10, 0),
+    Choice::Integer(0, 0, 10, 0),
+    Choice::Integer(0, 0, 10, 0),
+    Choice::Integer(0, 0, 10, 0),
+    Choice::Integer(0, 0, 10, 0),
+    Choice::Integer(0, 0, 10, 0),
+  ])
+  match SearchEngine(specification: spec).run(settings: Settings.defaults, factory: factory(tape)) {
+    PropertyResult::Falsified(value, _, _, stats) => {
+      Testing.Test.expect(value.size == 2, "shrinks to the smallest failing list")
+      Testing.Test.expect(stats.acceptedShrinks == 2, "6 -> 3 by chunk, 3 -> 2 by single deletion")
+    }
+    _ => throw Error("expected a minimized list")
+  }
+}
+
+export suite

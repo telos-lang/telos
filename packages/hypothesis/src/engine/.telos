@@ -3,7 +3,7 @@ expose .shrink_pass
 expose .shrinker
 
 export (
-  ShrinkEdit, StructuralShrinkPass, IntegerShrinkPass
+  ShrinkEdit, StructuralShrinkPass, IntegerShrinkPass, BytesShrinkPass
 ) from .shrink_pass
 export ExampleComplexity from .complexity
 export Shrinker from .shrinker

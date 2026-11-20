@@ -11,7 +11,7 @@ from ..property.specification import PropertySpec
 from ..property.evaluator import Evaluator
 from ..strategies.strategy import Strategy
 from .complexity import ExampleComplexity
-from .shrink_pass import IntegerShrinkPass, ShrinkEdit, StructuralShrinkPass
+from .shrink_pass import BytesShrinkPass, IntegerShrinkPass, ShrinkEdit, StructuralShrinkPass
 
 /// Reduces a falsifying example while preserving its failure origin.
 export class Shrinker<T, S>
@@ -24,9 +24,11 @@ export class Shrinker<T, S>
     _specification = specification
     let structural = StructuralShrinkPass()
     let integers = IntegerShrinkPass()
+    let bytes = BytesShrinkPass()
     _passes = [
       |example: Example, limit: Int| { structural.edits(example: example, limit: limit) },
       |example: Example, limit: Int| { integers.edits(example: example, limit: limit) },
+      |example: Example, limit: Int| { bytes.edits(example: example, limit: limit) },
     ]
   }
 

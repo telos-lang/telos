@@ -64,6 +64,18 @@ runtime target passed 75 cases, 0 failed on 2026-11-20 (63 before the discard-ow
   user code caught the `Discard`. Limits: process-global (single-threaded
   evaluation assumed); armed around the property call only, not strategy draws.
   Revisit when the language gains non-catchable control signals.
+- Collection, text and bytes shrinking: `StructuralShrinkPass` also proposes
+  deleting several adjacent elements of a `Collection` region at once (every
+  excess element down to the minimum, then the last and first half), which lists,
+  sets, maps and now text share. `TextStrategy` records a `Collection` region with
+  one `Element` region per character, so characters are deletable. New
+  `BytesShrinkPass` shrinks a `Bytes` choice toward its target bytes, to shorter
+  strings (prefix, half, single-byte drops) and per byte toward its target byte
+  (target, halfway, one step). `ExampleComplexity` now ranks bytes by length
+  (structural cost) then by total distance to the target bytes, instead of length
+  only. Tests: `engine/collection-shrinking-test.telos` (7 cases; hypothesis 82
+  passed). Still open: reordering/sorting elements, redrawing payloads on branch
+  switches, and a pass that shrinks several byte or integer choices together.
 - Resume the common runtime and compiler registration at their respective
   specification gates.
 

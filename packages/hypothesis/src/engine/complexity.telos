@@ -14,6 +14,7 @@ impl ExampleComplexity {
   /// Measures topology and tape size before comparing individual choices.
   Self.of(example: Examples.Example) -> ExampleComplexity {
     let mut magnitude = 0
+    let mut bytesLength = 0
     let choices = example.choices
     let mut index = 0
 
@@ -48,15 +49,29 @@ impl ExampleComplexity {
         }
 
         Choices.Choice::Bytes(value, _, _, target) => {
-          // Byte contents are opaque for now, so compare their total lengths.
-          magnitude += value.size + target.size
+          // Shorter byte strings are simpler; among equal lengths, bytes closer
+          // to their target bytes (zero past the target's length) are simpler.
+          bytesLength += value.size
+          let mut bytesDistance = 0
+          let mut position = 0
+          while position < value.size {
+            let goal = target.get(position, orElse: |_: Int| { 0 })
+            let current = value.get(position, orElse: |_: Int| { 0 })
+            if current > goal {
+              bytesDistance = bytesDistance + (current - goal)
+            } else {
+              bytesDistance = bytesDistance + (goal - current)
+            }
+            position += 1
+          }
+          magnitude += bytesDistance
         }
       }
 
       index += 1
     }
 
-    let mut structuralCost = 0
+    let mut structuralCost = bytesLength
     let mut regionIndex = 0
     while regionIndex < example.regionCount {
       match example.regionAt(index: regionIndex).kind {
