@@ -1,0 +1,169 @@
+{
+  "name": "Telos NEXT testing specifications",
+  "revision": "2026-11-20",
+  "audited_repository": "telos-lang/telos",
+  "audited_branch": "next",
+  "audited_commit": "81cb1be47021d3bda9ced95a9b4d7fa596e92560",
+  "intended_repository_path": "docs/spec/next/testing/",
+  "root": "testing/",
+  "markdown_files": 28,
+  "normative_invariant_definitions": 8,
+  "validation": {
+    "required_layout": "passed",
+    "status_headers": "passed",
+    "non_empty_documents": "passed",
+    "balanced_code_fences": "passed",
+    "internal_links": "passed",
+    "unique_normative_ids": "passed",
+    "outer_attribute_argument_syntax": "passed",
+    "associated_type_syntax": "passed",
+    "runtime_pack_level": "passed",
+    "catalog_execution_authority_split": "passed",
+    "compile_fail_pre_artifact_split": "passed",
+    "hypothesis_accounting": "passed",
+    "explicit_example_semantics": "passed",
+    "readme_index_targets": "passed"
+  },
+  "files": [
+    {
+      "path": "testing/README.md",
+      "bytes": 7398,
+      "sha256": "0b53e329f7fea248902b16b1f508e1420f234b15bc0b7f71440f880db98d52b9"
+    },
+    {
+      "path": "testing/archon.md",
+      "bytes": 2596,
+      "sha256": "a0bf188c742cc78d31c418cab4413fe8e86dbf568270aad7e98930c9d0257ba2"
+    },
+    {
+      "path": "testing/assertions.md",
+      "bytes": 2355,
+      "sha256": "6d9054c902f69a252a422e708b21894192b304ea2a337cd005155dd249190698"
+    },
+    {
+      "path": "testing/catalog-and-planning.md",
+      "bytes": 3733,
+      "sha256": "977ab6f6c368a95f659b9148f5e139cbb77864be078d3e461483cebb5d5d9b65"
+    },
+    {
+      "path": "testing/compile-time-testing.md",
+      "bytes": 1816,
+      "sha256": "c045d5c5802cc5276a03cdb60077d58a7a4cbbfac1d9756e82ec6998fe3ee49f"
+    },
+    {
+      "path": "testing/developer-api.md",
+      "bytes": 3038,
+      "sha256": "1ac61ff47f86f4e954f2c4cf41cdee34fdbf122534731e0aa81f85c5ccb9579b"
+    },
+    {
+      "path": "testing/events.md",
+      "bytes": 2116,
+      "sha256": "451927000e8de96780bf0fe2f75603e59cf30226469900ecf41bf83ebc79938e"
+    },
+    {
+      "path": "testing/execution.md",
+      "bytes": 2179,
+      "sha256": "705c7fa8165adc778b78743b8581283eb808163976ba6c148cbcf30f2948e95e"
+    },
+    {
+      "path": "testing/hypothesis/README.md",
+      "bytes": 4014,
+      "sha256": "2dd9f9a3585191fee728b33d7f1a002d226e33a825fce2e0670cb8055cfaf33b"
+    },
+    {
+      "path": "testing/hypothesis/arbitrary.md",
+      "bytes": 2944,
+      "sha256": "22e8fd8128afb758a6ab5b0643f336f53e61d1ef304aa7a15ce4e799ae5b3d98"
+    },
+    {
+      "path": "testing/hypothesis/assumptions-and-budgets.md",
+      "bytes": 2906,
+      "sha256": "eb6e53f2a781291448bc82a03d0bef21977d3b501d8d251918aaccb69a619776"
+    },
+    {
+      "path": "testing/hypothesis/classification.md",
+      "bytes": 1390,
+      "sha256": "554c78e92aa4f3102893bfe2b4d21ad65f4b0ccd2cce069b5d0097d7bf25d8e4"
+    },
+    {
+      "path": "testing/hypothesis/developer-api.md",
+      "bytes": 3481,
+      "sha256": "6774ae6931762a451e7c87f9cf01f8fc1d5e058b363bfeee3ca659cdaa9e4f91"
+    },
+    {
+      "path": "testing/hypothesis/generation.md",
+      "bytes": 2108,
+      "sha256": "112e20a391707d88f722003bc6488738fffa435f708fa7c8a8c55515d300af7a"
+    },
+    {
+      "path": "testing/hypothesis/integration.md",
+      "bytes": 2373,
+      "sha256": "5e4286bd5a6b3578b15c2cebd57143639d804e5d75aac2a962477af60db3eb50"
+    },
+    {
+      "path": "testing/hypothesis/migration.md",
+      "bytes": 3054,
+      "sha256": "b363c9d17ec290cf276504af1f5713d4f80ba768de874836a785e82e2d3a5a84"
+    },
+    {
+      "path": "testing/hypothesis/model.md",
+      "bytes": 2318,
+      "sha256": "c909cfd0b8ab9f4a632c9966d868a5e89b6a55a35208fe9e1d662023c9a9df53"
+    },
+    {
+      "path": "testing/hypothesis/properties.md",
+      "bytes": 2811,
+      "sha256": "da31fdca92c3e27927f1b53a440d6cab852fb784ebbbbd3970cf75a1458e6505"
+    },
+    {
+      "path": "testing/hypothesis/replay-and-persistence.md",
+      "bytes": 2237,
+      "sha256": "6a17828227c1a8eff23ceb80995c8f73146c1326b8f72092b5afe37fccc4aaec"
+    },
+    {
+      "path": "testing/hypothesis/shrinking.md",
+      "bytes": 2952,
+      "sha256": "999a0152f34c946a9e634c145303984ca789db5319d4f32a0dafde240bd73534"
+    },
+    {
+      "path": "testing/hypothesis/stateful.md",
+      "bytes": 1842,
+      "sha256": "291bed1f98995935018ac68023009e3a20659006fe6693656f275902b2942521"
+    },
+    {
+      "path": "testing/hypothesis/strategies.md",
+      "bytes": 1955,
+      "sha256": "fab1b4858035dffe23564fd02f1f52f3d1de44eb6560d4e75a15b1bc6b867730"
+    },
+    {
+      "path": "testing/migration.md",
+      "bytes": 2427,
+      "sha256": "9008854664a1ff85d5b64caabebb81ab860ad466ecac7d2d2d9a21ceb036c5fa"
+    },
+    {
+      "path": "testing/model.md",
+      "bytes": 3465,
+      "sha256": "2cf6469bf2de6043c652f21fc89fad52a61c12c57c502b17aaf369c5a2fd9068"
+    },
+    {
+      "path": "testing/reflection.md",
+      "bytes": 1637,
+      "sha256": "8e051e576f405f1107878ab8733f3b7d6edbf4fee75d2ea8e97fecfea76c5dd8"
+    },
+    {
+      "path": "testing/registration.md",
+      "bytes": 3250,
+      "sha256": "796e89d6d3fa483e68e1ac241088385b91be97087727f3d8455734a450ccc4d1"
+    },
+    {
+      "path": "testing/test-doubles.md",
+      "bytes": 2017,
+      "sha256": "5f13084b0ea41dc2f20880fe4d63dd030452c3f4acd69593a5742ce8b6942b71"
+    },
+    {
+      "path": "testing/verification.md",
+      "bytes": 3952,
+      "sha256": "51acabb955cc2733bc79b97ecb3c1f1b224b350dfa6b3273b90bfd21cabe1604"
+    }
+  ]
+}

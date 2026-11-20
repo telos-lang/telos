@@ -79,6 +79,8 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         type_parameter_class_receivers: Vec::new(),
         type_tests: Vec::new(),
         exact_value_types: Vec::new(),
+        proxy_creation_specs: Vec::new(),
+        type_test_surfaces: Vec::new(),
         provenance: None,
     }
 }
@@ -115,6 +117,8 @@ fn image() -> ExecutableImageV1 {
             semantics: SemanticPoolId(0),
             spans: vec![SpanV1 { start: 0, end: 0 }],
             send_sites: Vec::new(),
+            proxy_creation_sites: Vec::new(),
+            resolved_call_environments: Vec::new(),
         }],
         constants: Vec::new(),
         semantic_pools: vec![empty_semantic_pool()],
@@ -211,8 +215,10 @@ fn prototype_send_site_rejects_unknown_kind_tag() {
     let mut prototype = two_send_prototype();
     prototype.send_sites = vec![proven_site(1)];
     let mut bytes = prototype.encode().unwrap();
-    // The last row is (u32 instruction, u8 tag) for a proven site.
-    let tag = bytes.len() - 1;
+    // The last send-site row is (u32 instruction, u8 tag) for a proven site.
+    // Schema 11 and 12 append two empty u32-counted row families after it
+    // (proxy-creation sites, resolved call environments).
+    let tag = bytes.len() - 1 - 4 - 4;
     assert_eq!(bytes[tag], 0);
     bytes[tag] = 2;
     assert!(matches!(

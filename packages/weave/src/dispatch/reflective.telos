@@ -19,11 +19,11 @@ from weave.support import Attempt
 /// They are benchmarked against each other in `benchmarks/dispatch_paths.telos`
 /// and asserted equivalent in `tests/src/reflective-test.telos`.
 class Send {
-  /// A typed reflective send, typed exactly as the static send of `C::Sel` (`perform<C>`).
+  /// A typed reflective send, typed exactly as the static send of `C::Sel` (`send<C>`).
   Self.typed<T, C>(_ receiver: T, _ selector: C::Sel, ***arguments: ***C::Arguments) -> C::Result
     where C |= Call<T>, C::Arguments <: Pack<***: Any>
   {
-    receiver.perform(selector, ***arguments)
+    receiver.send(selector, ***arguments)
   }
 
   /// An erased Dynamic send of `selector` with `arguments`, returning `R` or the raised error.

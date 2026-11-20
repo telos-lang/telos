@@ -1935,6 +1935,9 @@ impl<'a> CheckingContext<'a> {
         probe.current_class = self.current_class.clone();
         probe.current_side = self.current_side;
         probe.current_callable = self.current_callable.clone();
+        // A probe analyzes code of the same body, so it sees the same where-clause
+        // assumptions; without them a forwarded `I |= Trait` cannot be discharged.
+        probe.generic_evidence = self.generic_evidence.clone();
         probe.expected_return = self.expected_return.clone();
         probe.expected_kinded_return = self.expected_kinded_return;
         probe.stable_record_row_lacks = self.stable_record_row_lacks.clone();

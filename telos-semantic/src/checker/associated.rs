@@ -893,6 +893,27 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
             contains_type_parameter_with(store, projections, projection.subject)
                 || projection.trait_ref.arguments.iter().any(|&argument| contains_type_parameter_with(store, projections, argument))
         }
+        // `T::Surface` and other type-member projections carry their
+        // subject's parameters, as the scoped form above already treats them.
+        // Missing this marked `Weaver<T::Surface>` closed, so runtime lowering
+        // never instantiated `T` in the frame environment.
+        TypeData::TypeMemberProjection(projection) => {
+            use crate::types::type_member::{ProjectionSubject, TypeMemberArgument};
+            let subject = match projection.subject {
+                ProjectionSubject::Type(ty) => contains_type_parameter_with(store, projections, ty),
+                ProjectionSubject::RecordRow(row) => {
+                    static_argument_contains_any_type_parameter(store, projections, crate::types::store::StaticArgument::RecordRow(row))
+                }
+            };
+            subject
+                || projection.arguments.iter().any(|argument| match argument {
+                    TypeMemberArgument::Type(ty) => contains_type_parameter_with(store, projections, *ty),
+                    TypeMemberArgument::RecordRow(row) => {
+                        static_argument_contains_any_type_parameter(store, projections, crate::types::store::StaticArgument::RecordRow(*row))
+                    }
+                    TypeMemberArgument::Const(_) => false,
+                })
+        }
         _ => false,
     }
 }

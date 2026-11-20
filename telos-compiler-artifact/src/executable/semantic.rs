@@ -394,7 +394,342 @@ record!(PortableProxyCreationSpecV1 {
     argument_map_identity: bool,
 });
 
+// Portable structural-surface type-test specs (`SurfaceTestSpec`). The
+// records mirror the runtime spec directly; nesting goes through `Box` and
+// `Vec` and is bounded by the decoder's recursion limit.
+
+// Rest binding mode of one surface parameter.
+tagged!(PortableSurfaceRestModeV1 {
+    0 => None,
+    1 => Positional,
+    2 => Labeled,
+    3 => Complete,
+});
+
+// One parameter of a surface arm or structural callable type.
+record!(PortableSurfaceParamV1 {
+    label: Option<String>,
+    rest: PortableSurfaceRestModeV1,
+    ty: PortableSurfaceTermV1,
+});
+
+// One callable arm of a surface entry.
+record!(PortableSurfaceArmV1 {
+    is_final: bool,
+    routable: bool,
+    parameters: Vec<PortableSurfaceParamV1>,
+    return_type: PortableSurfaceTermV1,
+});
+
+// One exact-selector entry of a surface row.
+record!(PortableSurfaceEntryV1 {
+    selector: String,
+    optional: bool,
+    arms: Vec<PortableSurfaceArmV1>,
+});
+
+// One selector-pattern (rest) entry of a surface row.
+record!(PortableSurfaceRestEntryV1 {
+    pattern: SelectorPatternV1,
+    optional: bool,
+    arms: Vec<PortableSurfaceArmV1>,
+});
+
+// One structural surface row.
+record!(PortableSurfaceRowV1 {
+    is_recursive: bool,
+    entries: Vec<PortableSurfaceEntryV1>,
+    rest_entries: Vec<PortableSurfaceRestEntryV1>,
+    closed: bool,
+});
+
+// One tuple or pack element of a surface term.
+record!(PortableSurfaceTupleElementV1 {
+    label: Option<String>,
+    ty: PortableSurfaceTermV1,
+});
+
+// Positional or labeled remainder of a tuple or pack surface term.
+tagged!(PortableSurfaceTupleRemainderV1 {
+    0 => None,
+    1 => Unconstrained,
+    2 => Typed { ty: Box<PortableSurfaceTermV1> },
+});
+
+// One field of a record surface term.
+record!(PortableSurfaceRecordFieldV1 {
+    key: PortableFieldKeyV1,
+    ty: PortableSurfaceTermV1,
+    optional: bool,
+});
+
+// Tail of a record surface term.
+tagged!(PortableSurfaceRecordTailV1 {
+    0 => Closed,
+    1 => AnonymousUnconstrained { key_type: Box<PortableSurfaceTermV1> },
+    2 => AnonymousTyped { key_type: Box<PortableSurfaceTermV1>, value_type: Box<PortableSurfaceTermV1> },
+});
+
+// Record surface term.
+record!(PortableSurfaceRecordV1 {
+    fields: Vec<PortableSurfaceRecordFieldV1>,
+    tail: PortableSurfaceRecordTailV1,
+});
+
+// One labeled static value of a record or pack.
+record!(PortableSurfaceKeyedValueV1 {
+    key: PortableFieldKeyV1,
+    value: PortableSurfaceStaticValueV1,
+});
+
+// One indexed static value of a data or variant construction.
+record!(PortableSurfaceIndexedValueV1 {
+    index: u32,
+    value: PortableSurfaceStaticValueV1,
+});
+
+// One labeled static pack value.
+record!(PortableSurfaceLabeledValueV1 {
+    label: String,
+    value: PortableSurfaceStaticValueV1,
+});
+
+// Static value argument of an applied surface term.
+tagged!(PortableSurfaceStaticValueV1 {
+    0 => Unit,
+    1 => Bool { value: bool },
+    2 => Char { scalar: u32 },
+    3 => Int { decimal: String },
+    4 => FloatBits { bits: u64 },
+    5 => String { text: String },
+    6 => Symbol { text: String },
+    7 => Type { ty: Box<PortableSurfaceTermV1> },
+    8 => Tuple { elements: Vec<PortableSurfaceStaticValueV1> },
+    9 => Sequence { result_type: Box<PortableSurfaceTermV1>, elements: Vec<PortableSurfaceStaticValueV1> },
+    10 => Record { fields: Vec<PortableSurfaceKeyedValueV1> },
+    11 => Data {
+        declaration: StableDeclarationRef,
+        result_type: Box<PortableSurfaceTermV1>,
+        components: Vec<PortableSurfaceIndexedValueV1>
+    },
+    12 => Variant {
+        variant: StableVariantRef,
+        result_type: Box<PortableSurfaceTermV1>,
+        fields: Vec<PortableSurfaceIndexedValueV1>
+    },
+    13 => Pack { positionals: Vec<PortableSurfaceStaticValueV1>, labeled: Vec<PortableSurfaceLabeledValueV1> },
+});
+
+// Static argument of an applied surface term.
+tagged!(PortableSurfaceStaticArgumentV1 {
+    0 => Term { ty: PortableSurfaceTermV1 },
+    1 => RecordRow { record: PortableSurfaceRecordV1 },
+    2 => Value { value: PortableSurfaceStaticValueV1 },
+});
+
+// One term of a structural-surface type test.
+tagged!(PortableSurfaceTermV1 {
+    0 => Reified { recipe: PortableRuntimeTypeRecipeV1 },
+    1 => Surface { row: PortableSurfaceRowV1 },
+    2 => RecursiveSelf { depth: u32 },
+    3 => Applied { origin: Box<PortableSurfaceTermV1>, arguments: Vec<PortableSurfaceStaticArgumentV1> },
+    4 => ExactCase { declaration: StableDeclarationRef, selector: String, enum_type: Box<PortableSurfaceTermV1> },
+    5 => Union { members: Vec<PortableSurfaceTermV1> },
+    6 => Tuple {
+        elements: Vec<PortableSurfaceTupleElementV1>,
+        positional_remainder: PortableSurfaceTupleRemainderV1,
+        labeled_remainder: PortableSurfaceTupleRemainderV1
+    },
+    7 => Pack {
+        elements: Vec<PortableSurfaceTupleElementV1>,
+        positional_remainder: PortableSurfaceTupleRemainderV1,
+        labeled_remainder: PortableSurfaceTupleRemainderV1
+    },
+    8 => Record { record: PortableSurfaceRecordV1 },
+    9 => Callable { parameters: Vec<PortableSurfaceParamV1>, return_type: Box<PortableSurfaceTermV1> },
+});
+
+// Certified structural-surface type test, indexed by the
+// `TypeTestSurface` instruction operand of the owning prototype.
+record!(PortableSurfaceTestSpecV1 {
+    classes: Vec<StableDeclarationRef>,
+    reified: Vec<PortableRuntimeTypeRecipeV1>,
+    surfaces: Vec<PortableSurfaceRowV1>,
+    terms: Vec<PortableSurfaceTermV1>,
+    viewer: StableModuleRef,
+});
+
+impl PortableSurfaceTestSpecV1 {
+    /// Visits every runtime type recipe the spec carries, in a stable order.
+    pub fn for_each_runtime_type_recipe<E>(&self, f: &mut impl FnMut(&PortableRuntimeTypeRecipeV1) -> Result<(), E>) -> Result<(), E> {
+        let mut spec = self.clone();
+        spec.for_each_runtime_type_recipe_mut(&mut |recipe| f(recipe))
+    }
+
+    /// Visits every runtime type recipe the spec carries mutably, in a stable order.
+    pub fn for_each_runtime_type_recipe_mut<E>(&mut self, f: &mut impl FnMut(&mut PortableRuntimeTypeRecipeV1) -> Result<(), E>) -> Result<(), E> {
+        for recipe in &mut self.reified {
+            f(recipe)?;
+        }
+        for row in &mut self.surfaces {
+            visit_surface_row(row, f)?;
+        }
+        for term in &mut self.terms {
+            visit_surface_term(term, f)?;
+        }
+        Ok(())
+    }
+}
+
+fn visit_surface_row<E>(row: &mut PortableSurfaceRowV1, f: &mut impl FnMut(&mut PortableRuntimeTypeRecipeV1) -> Result<(), E>) -> Result<(), E> {
+    for entry in &mut row.entries {
+        for arm in &mut entry.arms {
+            visit_surface_arm(arm, f)?;
+        }
+    }
+    for entry in &mut row.rest_entries {
+        for arm in &mut entry.arms {
+            visit_surface_arm(arm, f)?;
+        }
+    }
+    Ok(())
+}
+
+fn visit_surface_arm<E>(arm: &mut PortableSurfaceArmV1, f: &mut impl FnMut(&mut PortableRuntimeTypeRecipeV1) -> Result<(), E>) -> Result<(), E> {
+    for parameter in &mut arm.parameters {
+        visit_surface_term(&mut parameter.ty, f)?;
+    }
+    visit_surface_term(&mut arm.return_type, f)
+}
+
+fn visit_surface_remainder<E>(
+    remainder: &mut PortableSurfaceTupleRemainderV1,
+    f: &mut impl FnMut(&mut PortableRuntimeTypeRecipeV1) -> Result<(), E>,
+) -> Result<(), E> {
+    match remainder {
+        PortableSurfaceTupleRemainderV1::Typed { ty } => visit_surface_term(ty, f),
+        PortableSurfaceTupleRemainderV1::None | PortableSurfaceTupleRemainderV1::Unconstrained => Ok(()),
+    }
+}
+
+fn visit_surface_record<E>(record: &mut PortableSurfaceRecordV1, f: &mut impl FnMut(&mut PortableRuntimeTypeRecipeV1) -> Result<(), E>) -> Result<(), E> {
+    for field in &mut record.fields {
+        visit_surface_term(&mut field.ty, f)?;
+    }
+    match &mut record.tail {
+        PortableSurfaceRecordTailV1::Closed => Ok(()),
+        PortableSurfaceRecordTailV1::AnonymousUnconstrained { key_type } => visit_surface_term(key_type, f),
+        PortableSurfaceRecordTailV1::AnonymousTyped { key_type, value_type } => {
+            visit_surface_term(key_type, f)?;
+            visit_surface_term(value_type, f)
+        }
+    }
+}
+
+fn visit_surface_value<E>(value: &mut PortableSurfaceStaticValueV1, f: &mut impl FnMut(&mut PortableRuntimeTypeRecipeV1) -> Result<(), E>) -> Result<(), E> {
+    match value {
+        PortableSurfaceStaticValueV1::Unit
+        | PortableSurfaceStaticValueV1::Bool { .. }
+        | PortableSurfaceStaticValueV1::Char { .. }
+        | PortableSurfaceStaticValueV1::Int { .. }
+        | PortableSurfaceStaticValueV1::FloatBits { .. }
+        | PortableSurfaceStaticValueV1::String { .. }
+        | PortableSurfaceStaticValueV1::Symbol { .. } => Ok(()),
+        PortableSurfaceStaticValueV1::Type { ty } => visit_surface_term(ty, f),
+        PortableSurfaceStaticValueV1::Tuple { elements } => elements.iter_mut().try_for_each(|element| visit_surface_value(element, f)),
+        PortableSurfaceStaticValueV1::Sequence { result_type, elements } => {
+            visit_surface_term(result_type, f)?;
+            elements.iter_mut().try_for_each(|element| visit_surface_value(element, f))
+        }
+        PortableSurfaceStaticValueV1::Record { fields } => fields.iter_mut().try_for_each(|field| visit_surface_value(&mut field.value, f)),
+        PortableSurfaceStaticValueV1::Data { result_type, components, .. } => {
+            visit_surface_term(result_type, f)?;
+            components.iter_mut().try_for_each(|component| visit_surface_value(&mut component.value, f))
+        }
+        PortableSurfaceStaticValueV1::Variant { result_type, fields, .. } => {
+            visit_surface_term(result_type, f)?;
+            fields.iter_mut().try_for_each(|field| visit_surface_value(&mut field.value, f))
+        }
+        PortableSurfaceStaticValueV1::Pack { positionals, labeled } => {
+            positionals.iter_mut().try_for_each(|element| visit_surface_value(element, f))?;
+            labeled.iter_mut().try_for_each(|entry| visit_surface_value(&mut entry.value, f))
+        }
+    }
+}
+
+fn visit_surface_term<E>(term: &mut PortableSurfaceTermV1, f: &mut impl FnMut(&mut PortableRuntimeTypeRecipeV1) -> Result<(), E>) -> Result<(), E> {
+    match term {
+        PortableSurfaceTermV1::Reified { recipe } => f(recipe),
+        PortableSurfaceTermV1::Surface { row } => visit_surface_row(row, f),
+        PortableSurfaceTermV1::RecursiveSelf { .. } => Ok(()),
+        PortableSurfaceTermV1::Applied { origin, arguments } => {
+            visit_surface_term(origin, f)?;
+            for argument in arguments {
+                match argument {
+                    PortableSurfaceStaticArgumentV1::Term { ty } => visit_surface_term(ty, f)?,
+                    PortableSurfaceStaticArgumentV1::RecordRow { record } => visit_surface_record(record, f)?,
+                    PortableSurfaceStaticArgumentV1::Value { value } => visit_surface_value(value, f)?,
+                }
+            }
+            Ok(())
+        }
+        PortableSurfaceTermV1::ExactCase { enum_type, .. } => visit_surface_term(enum_type, f),
+        PortableSurfaceTermV1::Union { members } => members.iter_mut().try_for_each(|member| visit_surface_term(member, f)),
+        PortableSurfaceTermV1::Tuple {
+            elements,
+            positional_remainder,
+            labeled_remainder,
+        }
+        | PortableSurfaceTermV1::Pack {
+            elements,
+            positional_remainder,
+            labeled_remainder,
+        } => {
+            for element in elements {
+                visit_surface_term(&mut element.ty, f)?;
+            }
+            visit_surface_remainder(positional_remainder, f)?;
+            visit_surface_remainder(labeled_remainder, f)
+        }
+        PortableSurfaceTermV1::Record { record } => visit_surface_record(record, f),
+        PortableSurfaceTermV1::Callable { parameters, return_type } => {
+            for parameter in parameters {
+                visit_surface_term(&mut parameter.ty, f)?;
+            }
+            visit_surface_term(return_type, f)
+        }
+    }
+}
+
 record!(PortableSemanticPoolV1 {
+    type_recipes: Vec<PortableTypeRecipeV1>,
+    kind_recipes: Vec<PortableKindRecipeV1>,
+    enum_specs: Vec<PortableEnumSpecV1>,
+    variant_targets: Vec<StableVariantRef>,
+    data_specs: Vec<PortableDataSpecV1>,
+    data_targets: Vec<StableDeclarationRef>,
+    data_constructions: Vec<PortableDataConstructionV1>,
+    anonymous_products: Vec<PortableAnonymousProductV1>,
+    call_environments: Vec<PortableCallEnvironmentV1>,
+    associated_targets: Vec<PortableInvocationTargetV1>,
+    family_descriptors: Vec<PortableFamilyDescriptorV1>,
+    conditional_families: Vec<PortableConditionalFamilyV1>,
+    family_operations: Vec<PortableFamilyOperationV1>,
+    family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
+    trait_invocations: Vec<PortableTraitInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    existential_requirement_invocations: Vec<PortableExistentialRequirementInvocationV1>,
+    existential_packs: Vec<PortableExistentialPackSpecV1>,
+    type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
+    type_tests: Vec<PortableReifiedTypeTestV1>,
+    exact_value_types: Vec<PortableRuntimeTypeRecipeV1>,
+    proxy_creation_specs: Vec<PortableProxyCreationSpecV1>,
+    type_test_surfaces: Vec<PortableSurfaceTestSpecV1>,
+    provenance: Option<SpanV1>,
+});
+
+// Preserve the semantic-pool wire layout used by executable schema 11.
+record!(PortableSemanticPoolPreSurfaceTestsV1 {
     type_recipes: Vec<PortableTypeRecipeV1>,
     kind_recipes: Vec<PortableKindRecipeV1>,
     enum_specs: Vec<PortableEnumSpecV1>,
@@ -419,6 +754,72 @@ record!(PortableSemanticPoolV1 {
     proxy_creation_specs: Vec<PortableProxyCreationSpecV1>,
     provenance: Option<SpanV1>,
 });
+
+impl From<PortableSemanticPoolPreSurfaceTestsV1> for PortableSemanticPoolV1 {
+    fn from(pool: PortableSemanticPoolPreSurfaceTestsV1) -> Self {
+        Self {
+            type_recipes: pool.type_recipes,
+            kind_recipes: pool.kind_recipes,
+            enum_specs: pool.enum_specs,
+            variant_targets: pool.variant_targets,
+            data_specs: pool.data_specs,
+            data_targets: pool.data_targets,
+            data_constructions: pool.data_constructions,
+            anonymous_products: pool.anonymous_products,
+            call_environments: pool.call_environments,
+            associated_targets: pool.associated_targets,
+            family_descriptors: pool.family_descriptors,
+            conditional_families: pool.conditional_families,
+            family_operations: pool.family_operations,
+            family_candidate_sets: pool.family_candidate_sets,
+            trait_invocations: pool.trait_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations,
+            existential_requirement_invocations: pool.existential_requirement_invocations,
+            existential_packs: pool.existential_packs,
+            type_parameter_class_receivers: pool.type_parameter_class_receivers,
+            type_tests: pool.type_tests,
+            exact_value_types: pool.exact_value_types,
+            proxy_creation_specs: pool.proxy_creation_specs,
+            type_test_surfaces: Vec::new(),
+            provenance: pool.provenance,
+        }
+    }
+}
+
+impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreSurfaceTestsV1 {
+    type Error = ArtifactError;
+
+    fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
+        if !pool.type_test_surfaces.is_empty() {
+            return Err(invalid("structural-surface type-test entries require executable schema 12"));
+        }
+        Ok(Self {
+            type_recipes: pool.type_recipes.clone(),
+            kind_recipes: pool.kind_recipes.clone(),
+            enum_specs: pool.enum_specs.clone(),
+            variant_targets: pool.variant_targets.clone(),
+            data_specs: pool.data_specs.clone(),
+            data_targets: pool.data_targets.clone(),
+            data_constructions: pool.data_constructions.clone(),
+            anonymous_products: pool.anonymous_products.clone(),
+            call_environments: pool.call_environments.clone(),
+            associated_targets: pool.associated_targets.clone(),
+            family_descriptors: pool.family_descriptors.clone(),
+            conditional_families: pool.conditional_families.clone(),
+            family_operations: pool.family_operations.clone(),
+            family_candidate_sets: pool.family_candidate_sets.clone(),
+            trait_invocations: pool.trait_invocations.clone(),
+            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            existential_requirement_invocations: pool.existential_requirement_invocations.clone(),
+            existential_packs: pool.existential_packs.clone(),
+            type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
+            type_tests: pool.type_tests.clone(),
+            exact_value_types: pool.exact_value_types.clone(),
+            proxy_creation_specs: pool.proxy_creation_specs.clone(),
+            provenance: pool.provenance.clone(),
+        })
+    }
+}
 
 // Preserve the semantic-pool wire layout used by executable schemas 9 and 10.
 record!(PortableSemanticPoolPreProxyCreationV1 {
@@ -471,6 +872,7 @@ impl From<PortableSemanticPoolPreProxyCreationV1> for PortableSemanticPoolV1 {
             type_tests: pool.type_tests,
             exact_value_types: pool.exact_value_types,
             proxy_creation_specs: Vec::new(),
+            type_test_surfaces: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -482,6 +884,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreProxyCreationV1
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
         if !pool.proxy_creation_specs.is_empty() {
             return Err(invalid("proxy-creation semantic-pool entries require executable schema 11"));
+        }
+        if !pool.type_test_surfaces.is_empty() {
+            return Err(invalid("structural-surface type-test entries require executable schema 12"));
         }
         Ok(Self {
             type_recipes: pool.type_recipes.clone(),
@@ -560,6 +965,7 @@ impl From<PortableSemanticPoolPreExactValueTypesV1> for PortableSemanticPoolV1 {
             type_tests: pool.type_tests,
             exact_value_types: Vec::new(),
             proxy_creation_specs: Vec::new(),
+            type_test_surfaces: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -574,6 +980,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExactValueTypes
         }
         if !pool.exact_value_types.is_empty() {
             return Err(invalid("exact value-type semantic-pool entries require executable schema 9"));
+        }
+        if !pool.type_test_surfaces.is_empty() {
+            return Err(invalid("structural-surface type-test entries require executable schema 12"));
         }
         Ok(Self {
             type_recipes: pool.type_recipes.clone(),
@@ -650,6 +1059,7 @@ impl From<PortableSemanticPoolPreReifiedV1> for PortableSemanticPoolV1 {
             type_tests: Vec::new(),
             exact_value_types: Vec::new(),
             proxy_creation_specs: Vec::new(),
+            type_test_surfaces: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -667,6 +1077,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreReifiedV1 {
         }
         if !pool.type_tests.is_empty() {
             return Err(invalid("reified type-test semantic-pool entries require executable schema 8"));
+        }
+        if !pool.type_test_surfaces.is_empty() {
+            return Err(invalid("structural-surface type-test entries require executable schema 12"));
         }
         Ok(Self {
             type_recipes: pool.type_recipes.clone(),
@@ -741,6 +1154,7 @@ impl From<PortableSemanticPoolPreExistentialV1> for PortableSemanticPoolV1 {
             type_tests: Vec::new(),
             exact_value_types: Vec::new(),
             proxy_creation_specs: Vec::new(),
+            type_test_surfaces: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -761,6 +1175,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExistentialV1 {
         }
         if !pool.existential_requirement_invocations.is_empty() || !pool.existential_packs.is_empty() {
             return Err(invalid("existential semantic-pool entries require executable schema 3"));
+        }
+        if !pool.type_test_surfaces.is_empty() {
+            return Err(invalid("structural-surface type-test entries require executable schema 12"));
         }
         Ok(Self {
             type_recipes: pool.type_recipes.clone(),

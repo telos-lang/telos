@@ -22,6 +22,7 @@ pub struct PrototypeRelocations {
     pub semantics: SemanticPoolId,
     pub send_sites: Vec<PortableSendSiteV2>,
     pub proxy_creation_sites: Vec<PortableProxyCreationSiteV1>,
+    pub resolved_call_environments: Vec<telos_compiler_artifact::executable::prototype::PortableResolvedCallEnvironmentSiteV1>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -85,8 +86,12 @@ pub fn project_callable_prototype(
         source_id: _,
         caches: _,
         gcaches: _,
+        // Not yet persisted: the specialization's exact type is an embedded
+        // metadata bundle with no portable form. Artifact-loaded variant
+        // loads fall back to the unspecialized enum.
         variant_constructions: _,
         variant_construction_caches: _,
+        // Projected through relocations as instruction-indexed rows.
         resolved_call_environments: _,
         // Projected through relocations into the prototype's semantic pool.
         send_sites: _,
@@ -94,6 +99,7 @@ pub fn project_callable_prototype(
         send_sites_recorded: _,
         // Projected through relocations alongside the prototype's semantic pool.
         proxy_creation_sites: _,
+        // Projected into the prototype's semantic pool in source order.
         type_test_surfaces: _,
         executable_semantics,
     } = chunk;
@@ -173,6 +179,7 @@ pub fn project_callable_prototype(
             .collect(),
         send_sites: relocations.send_sites,
         proxy_creation_sites: relocations.proxy_creation_sites,
+        resolved_call_environments: relocations.resolved_call_environments,
     };
     Ok(projected)
 }
@@ -355,6 +362,7 @@ mod tests {
                 semantics: SemanticPoolId(0),
                 send_sites: Vec::new(),
                 proxy_creation_sites: Vec::new(),
+                resolved_call_environments: Vec::new(),
             },
         )
         .unwrap_err();

@@ -1592,6 +1592,20 @@ impl InferenceSession {
             ProjectionSubject::Type(ty) => InferenceProjectionSubject::Type(Box::new(self.type_id_to_inference_with_rows(*ty, subst, row_subst, store))),
             ProjectionSubject::RecordRow(row) => InferenceProjectionSubject::RecordRow(self.record_row_to_inference(*row, subst, row_subst, store)),
         };
+        if result_kind == KindId::TYPE
+            && projection.arguments.is_empty()
+            && matches!(projection.selector, crate::types::type_member::TypeMemberSelector::Named(ref name) if name.as_ref() == "Surface")
+            && let InferenceProjectionSubject::Type(ref subject_term) = subject
+        {
+            let is_protocol = match subject_term.as_ref() {
+                InferenceTerm::Canonical(ty) => crate::types::projection::is_protocol_form(store, *ty),
+                InferenceTerm::TypeMemberProjection { selector, .. } => crate::types::projection::is_protocol_form_selector(selector),
+                _ => false,
+            };
+            if is_protocol {
+                return (**subject_term).clone();
+            }
+        }
         let arguments = projection
             .arguments
             .iter()

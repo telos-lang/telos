@@ -138,7 +138,12 @@ fn runtime_type_root_for_static_argument(
     use telos_semantic::types::{id::KindId, store::StaticArgument};
 
     let kind = validate_static_argument_kind(store, parameter, argument, callable)?;
-    if kind != KindId::TYPE {
+    // Proper types and type constructors (`F: Type -> Type`) are runtime
+    // type terms: a constructor binding lets a template such as `FR<R>`
+    // ground at run time by substituting the applied origin. Rows and
+    // static values have no runtime type-environment slot.
+    let is_type_term_kind = kind == KindId::TYPE || matches!(store.get_kind(kind), telos_semantic::types::kind::KindData::Arrow { .. });
+    if !is_type_term_kind {
         return Ok(None);
     }
     match argument {
@@ -848,8 +853,14 @@ pub(super) fn runtime_metadata_type_requirements(
                             .map(|ty| (module.clone(), range, ty)),
                     );
                     for conformance in specialization.conformances.iter() {
-                        if let telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } = &conformance.source {
-                            roots.extend(evidence.impl_bindings.bindings().values().copied().map(|ty| (module.clone(), range, ty)));
+                        match &conformance.source {
+                            telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } => {
+                                roots.extend(evidence.impl_bindings.bindings().values().copied().map(|ty| (module.clone(), range, ty)));
+                            }
+                            telos_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
+                                roots.extend(evidence.impl_environment.bindings.values().copied().map(|ty| (module.clone(), range, ty)));
+                            }
+                            _ => {}
                         }
                     }
                 }
@@ -2544,7 +2555,13 @@ impl ProgramCompiler {
                     let capability = expression.conditional_capability.as_ref();
                     let alternate_capability = expression.alternate_conditional_capability.as_ref();
                     let call_site = CallEnvironmentSite::for_expression(expression);
-                    if specialization.is_none() && capability.is_none() && alternate_capability.is_none() {
+                    // An evidenced trait dispatch needs its impl environment even when the
+                    // send carries no generic call specialization (a concrete receiver).
+                    let evidenced_trait_dispatch = matches!(
+                        expression.trait_dispatch.as_ref(),
+                        Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(_))
+                    );
+                    if specialization.is_none() && capability.is_none() && alternate_capability.is_none() && !evidenced_trait_dispatch {
                         continue;
                     }
                     if let Some(specialization) = specialization {
@@ -2576,8 +2593,19 @@ impl ProgramCompiler {
                             ));
                         }
                         for conformance in specialization.conformances.iter() {
-                            if let telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } = &conformance.source {
-                                for (&parameter, &ty) in evidence.impl_bindings.bindings().iter() {
+                            // A witness selected from a generic impl runs in that impl's
+                            // binder environment, for exact and derived evidence alike.
+                            let impl_bindings = match &conformance.source {
+                                telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } => {
+                                    evidence.impl_bindings.bindings().iter().map(|(&parameter, &ty)| (parameter, ty)).collect::<Vec<_>>()
+                                }
+                                telos_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
+                                    evidence.impl_environment.bindings.iter().map(|(&parameter, &ty)| (parameter, ty)).collect()
+                                }
+                                _ => Vec::new(),
+                            };
+                            {
+                                for (parameter, ty) in impl_bindings {
                                     runtime_call_root_specs.push((
                                         id.clone(),
                                         call_site,
@@ -3430,10 +3458,30 @@ impl ProgramCompiler {
                                     } else {
                                         Box::new([])
                                     };
-                                    slots[idx] = Some(crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                                        callable,
-                                        selector,
-                                        nested_slots,
+                                    // A witness from a generic impl needs the impl's binder
+                                    // environment; only the derived recipe carries one.
+                                    let mut type_bindings = Vec::new();
+                                    for &param in evidence.impl_environment.bindings.keys() {
+                                        if let Some((stable_param, recipe)) =
+                                            call_type_recipes.get(&(caller_callable.owner.module().clone(), call_site, callee.clone(), param))
+                                        {
+                                            type_bindings.push((stable_param.clone(), *recipe));
+                                        }
+                                    }
+                                    type_bindings.sort_by(|(left, _), (right, _)| left.cmp(right));
+                                    slots[idx] = Some(if type_bindings.is_empty() {
+                                        crate::typing::RuntimeConformanceSlotRecipe::Selection {
+                                            callable,
+                                            selector,
+                                            nested_slots,
+                                        }
+                                    } else {
+                                        crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional {
+                                            callable,
+                                            selector,
+                                            type_bindings: type_bindings.into_boxed_slice(),
+                                            nested_slots,
+                                        }
                                     });
                                 }
                             }
@@ -3472,7 +3520,7 @@ impl ProgramCompiler {
                                 let mut type_bindings = Vec::new();
                                 for &param in evidence.impl_bindings.bindings().keys() {
                                     if let Some((stable_param, recipe)) =
-                                        call_type_recipes.get(&(callable.owner.module().clone(), call_site, callee.clone(), param))
+                                        call_type_recipes.get(&(caller_callable.owner.module().clone(), call_site, callee.clone(), param))
                                     {
                                         type_bindings.push((stable_param.clone(), *recipe));
                                     }

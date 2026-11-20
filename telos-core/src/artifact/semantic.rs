@@ -5,7 +5,9 @@ use crate::modules::semantic_lowering::{DataConstructionLoweringSpec, Executable
 use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeConformanceSlotRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
 use std::sync::Arc;
 use telos_compiler_artifact::executable::constant::{SelectorPatternV1, StableClassRefV1};
-use telos_compiler_artifact::executable::prototype::{ConstantId, PortableProxyCreationSiteV1, PortableSendSiteKindV1, PortableSendSiteV2};
+use telos_compiler_artifact::executable::prototype::{
+    ConstantId, PortableProxyCreationSiteV1, PortableResolvedCallEnvironmentSiteV1, PortableSendSiteKindV1, PortableSendSiteV2,
+};
 use telos_compiler_artifact::executable::semantic::*;
 use telos_semantic::impls::RequirementSelectionTemplate;
 use telos_semantic::metadata::stable_identity::{to_stable_callable, to_stable_declaration, to_stable_impl, to_stable_module, to_stable_variant};
@@ -30,6 +32,15 @@ pub(crate) struct ProjectedSemanticPool {
     pub pool: PortableSemanticPoolV1,
     pub send_sites: Vec<PortableSendSiteV2>,
     pub proxy_creation_sites: Vec<PortableProxyCreationSiteV1>,
+    pub resolved_call_environments: Vec<PortableResolvedCallEnvironmentSiteV1>,
+}
+
+/// Chunk-level side tables projected alongside the semantic pool.
+pub(crate) struct ChunkSideTables<'a> {
+    pub send_sites: &'a std::collections::HashMap<usize, crate::chunk::ExecutableSendSite>,
+    pub proxy_creation_sites: &'a std::collections::HashMap<usize, Arc<crate::chunk::ExecutableProxyCreationSpec>>,
+    pub type_test_surfaces: &'a [Arc<crate::typing::membership::SurfaceTestSpec>],
+    pub resolved_call_environments: &'a std::collections::HashMap<usize, u16>,
 }
 
 pub(crate) fn project_semantic_pool(
@@ -37,9 +48,14 @@ pub(crate) fn project_semantic_pool(
     snapshot: &SemanticSnapshot,
     source: &ExecutableSemanticPool,
     constants: &[ConstantId],
-    send_sites: &std::collections::HashMap<usize, crate::chunk::ExecutableSendSite>,
-    proxy_creation_sites: &std::collections::HashMap<usize, Arc<crate::chunk::ExecutableProxyCreationSpec>>,
+    side_tables: ChunkSideTables<'_>,
 ) -> ProjectionResult<ProjectedSemanticPool> {
+    let ChunkSideTables {
+        send_sites,
+        proxy_creation_sites,
+        type_test_surfaces,
+        resolved_call_environments,
+    } = side_tables;
     // Keep this exhaustive so every emitter-pool field gets an explicit
     // portable, reconstructed, or runtime-only disposition.
     let ExecutableSemanticPool {
@@ -299,12 +315,44 @@ pub(crate) fn project_semantic_pool(
         portable_proxy_creation_sites.push(PortableProxyCreationSiteV1 { instruction, spec: spec_index });
     }
 
+    // `TypeTestSurface` operands index this table directly, so source order
+    // is preserved.
+    for spec in type_test_surfaces {
+        let portable = project.surface_test(spec)?;
+        project.output.type_test_surfaces.push(portable);
+    }
+
+    // Call-environment recipes keep their source-indexed prefix (see above),
+    // so the emitter's recipe index is the portable environment index.
+    let mut environment_rows = resolved_call_environments.iter().collect::<Vec<_>>();
+    environment_rows.sort_by_key(|(instruction, _)| **instruction);
+    let mut portable_resolved_call_environments = Vec::with_capacity(environment_rows.len());
+    for (&instruction, &environment) in environment_rows {
+        if usize::from(environment) >= source.call_environment_recipes.len() {
+            return fail(
+                "resolved_call_environments",
+                format!(
+                    "resolved call environment {environment} is out of bounds (pool has {})",
+                    source.call_environment_recipes.len()
+                ),
+            );
+        }
+        portable_resolved_call_environments.push(PortableResolvedCallEnvironmentSiteV1 {
+            instruction: u32::try_from(instruction).map_err(|_| SemanticProjectionError {
+                family: "resolved_call_environments",
+                reason: format!("resolved call-environment instruction {instruction} exceeds u32"),
+            })?,
+            environment: u32::from(environment),
+        });
+    }
+
     let mut output = project.output;
     canonicalize_type_recipe_ids(&mut output)?;
     Ok(ProjectedSemanticPool {
         pool: output,
         send_sites: portable_send_sites,
         proxy_creation_sites: portable_proxy_creation_sites,
+        resolved_call_environments: portable_resolved_call_environments,
     })
 }
 
@@ -791,6 +839,9 @@ fn canonicalize_type_recipe_ids(pool: &mut PortableSemanticPoolV1) -> Projection
         if let Some(transform) = &mut spec.transform {
             remap_runtime_type_recipe(transform, &remap)?;
         }
+    }
+    for spec in &mut pool.type_test_surfaces {
+        spec.for_each_runtime_type_recipe_mut(&mut |recipe| remap_runtime_type_recipe(recipe, &remap))?;
     }
     for environment in &mut pool.call_environments {
         for binding in &mut environment.bindings {
@@ -1666,6 +1717,7 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
         proxy_creation_specs: Vec::new(),
+        type_test_surfaces: Vec::new(),
         provenance: None,
     }
 }
@@ -1915,8 +1967,12 @@ mod type_recipe_canonicalization_tests {
             &snapshot,
             &source,
             &[],
-            &std::collections::HashMap::new(),
-            &std::collections::HashMap::new(),
+            ChunkSideTables {
+                send_sites: &std::collections::HashMap::new(),
+                proxy_creation_sites: &std::collections::HashMap::new(),
+                type_test_surfaces: &[],
+                resolved_call_environments: &std::collections::HashMap::new(),
+            },
         )
         .expect_err("a source-only type recipe cannot be persisted");
         assert_eq!(error.family, "type_recipes");
@@ -1964,8 +2020,12 @@ mod type_recipe_canonicalization_tests {
             &snapshot,
             &source,
             &[],
-            &std::collections::HashMap::new(),
-            &std::collections::HashMap::new(),
+            ChunkSideTables {
+                send_sites: &std::collections::HashMap::new(),
+                proxy_creation_sites: &std::collections::HashMap::new(),
+                type_test_surfaces: &[],
+                resolved_call_environments: &std::collections::HashMap::new(),
+            },
         )
         .unwrap();
         assert_eq!(projected.pool.call_environments.len(), 2);
@@ -2134,5 +2194,279 @@ mod type_recipe_canonicalization_tests {
         assert_eq!(first.kind_recipes, second.kind_recipes);
         assert_eq!(first.kind_recipes.len(), 3, "equivalent kind recipes are interned once");
         assert_eq!(first.type_recipes, second.type_recipes);
+    }
+}
+
+// Structural-surface type-test projection (`SurfaceTestSpec`).
+impl SemanticPoolProjector<'_> {
+    fn surface_test(&mut self, spec: &crate::typing::membership::SurfaceTestSpec) -> ProjectionResult<PortableSurfaceTestSpecV1> {
+        Ok(PortableSurfaceTestSpecV1 {
+            classes: spec.classes.to_vec(),
+            reified: spec
+                .reified
+                .iter()
+                .map(|recipe| self.runtime_type_recipe(*recipe))
+                .collect::<ProjectionResult<Vec<_>>>()?,
+            surfaces: spec.surfaces.iter().map(|row| self.surface_row(row)).collect::<ProjectionResult<Vec<_>>>()?,
+            terms: spec.terms.iter().map(|term| self.surface_term(term)).collect::<ProjectionResult<Vec<_>>>()?,
+            viewer: to_stable_module(&spec.viewer),
+        })
+    }
+
+    fn surface_row(&mut self, row: &crate::typing::membership::SurfaceRowSpec) -> ProjectionResult<PortableSurfaceRowV1> {
+        Ok(PortableSurfaceRowV1 {
+            is_recursive: row.is_recursive,
+            entries: row
+                .entries
+                .iter()
+                .map(|entry| {
+                    Ok(PortableSurfaceEntryV1 {
+                        selector: entry.selector.to_string(),
+                        optional: entry.optional,
+                        arms: self.surface_arms(&entry.arms)?,
+                    })
+                })
+                .collect::<ProjectionResult<Vec<_>>>()?,
+            rest_entries: row
+                .rest_entries
+                .iter()
+                .map(|entry| {
+                    Ok(PortableSurfaceRestEntryV1 {
+                        pattern: crate::artifact::project::project_selector_pattern(&entry.pattern),
+                        optional: entry.optional,
+                        arms: self.surface_arms(&entry.arms)?,
+                    })
+                })
+                .collect::<ProjectionResult<Vec<_>>>()?,
+            closed: row.closed,
+        })
+    }
+
+    fn surface_arms(&mut self, arms: &[crate::typing::membership::SurfaceArmSpec]) -> ProjectionResult<Vec<PortableSurfaceArmV1>> {
+        arms.iter()
+            .map(|arm| {
+                Ok(PortableSurfaceArmV1 {
+                    is_final: arm.is_final,
+                    routable: arm.routable,
+                    parameters: self.surface_params(&arm.parameters)?,
+                    return_type: self.surface_term(&arm.return_type)?,
+                })
+            })
+            .collect()
+    }
+
+    fn surface_params(&mut self, parameters: &[crate::typing::membership::SurfaceParamSpec]) -> ProjectionResult<Vec<PortableSurfaceParamV1>> {
+        use crate::typing::membership::SurfaceRestMode;
+        parameters
+            .iter()
+            .map(|parameter| {
+                Ok(PortableSurfaceParamV1 {
+                    label: parameter.label.as_ref().map(|label| label.to_string()),
+                    rest: match parameter.rest {
+                        SurfaceRestMode::None => PortableSurfaceRestModeV1::None,
+                        SurfaceRestMode::Positional => PortableSurfaceRestModeV1::Positional,
+                        SurfaceRestMode::Labeled => PortableSurfaceRestModeV1::Labeled,
+                        SurfaceRestMode::Complete => PortableSurfaceRestModeV1::Complete,
+                    },
+                    ty: self.surface_term(&parameter.ty)?,
+                })
+            })
+            .collect()
+    }
+
+    fn surface_elements(&mut self, elements: &[crate::typing::membership::SurfaceTupleElementSpec]) -> ProjectionResult<Vec<PortableSurfaceTupleElementV1>> {
+        elements
+            .iter()
+            .map(|element| {
+                Ok(PortableSurfaceTupleElementV1 {
+                    label: element.label.as_ref().map(|label| label.to_string()),
+                    ty: self.surface_term(&element.ty)?,
+                })
+            })
+            .collect()
+    }
+
+    fn surface_remainder(&mut self, remainder: &crate::typing::membership::SurfaceTupleRemainderSpec) -> ProjectionResult<PortableSurfaceTupleRemainderV1> {
+        use crate::typing::membership::SurfaceTupleRemainderSpec;
+        Ok(match remainder {
+            SurfaceTupleRemainderSpec::None => PortableSurfaceTupleRemainderV1::None,
+            SurfaceTupleRemainderSpec::Unconstrained => PortableSurfaceTupleRemainderV1::Unconstrained,
+            SurfaceTupleRemainderSpec::Typed(ty) => PortableSurfaceTupleRemainderV1::Typed {
+                ty: Box::new(self.surface_term(ty)?),
+            },
+        })
+    }
+
+    fn surface_record(&mut self, record: &crate::typing::membership::SurfaceRecordSpec) -> ProjectionResult<PortableSurfaceRecordV1> {
+        use crate::typing::membership::SurfaceRecordTailSpec;
+        Ok(PortableSurfaceRecordV1 {
+            fields: record
+                .fields
+                .iter()
+                .map(|field| {
+                    Ok(PortableSurfaceRecordFieldV1 {
+                        key: portable_field_key(&field.key),
+                        ty: self.surface_term(&field.ty)?,
+                        optional: field.optional,
+                    })
+                })
+                .collect::<ProjectionResult<Vec<_>>>()?,
+            tail: match &record.tail {
+                SurfaceRecordTailSpec::Closed => PortableSurfaceRecordTailV1::Closed,
+                SurfaceRecordTailSpec::AnonymousUnconstrained { key_type } => PortableSurfaceRecordTailV1::AnonymousUnconstrained {
+                    key_type: Box::new(self.surface_term(key_type)?),
+                },
+                SurfaceRecordTailSpec::AnonymousTyped { key_type, value_type } => PortableSurfaceRecordTailV1::AnonymousTyped {
+                    key_type: Box::new(self.surface_term(key_type)?),
+                    value_type: Box::new(self.surface_term(value_type)?),
+                },
+            },
+        })
+    }
+
+    fn surface_values(&mut self, values: &[crate::typing::membership::SurfaceStaticValueSpec]) -> ProjectionResult<Vec<PortableSurfaceStaticValueV1>> {
+        values.iter().map(|value| self.surface_value(value)).collect()
+    }
+
+    fn surface_indexed_values(
+        &mut self,
+        values: &[(u32, crate::typing::membership::SurfaceStaticValueSpec)],
+    ) -> ProjectionResult<Vec<PortableSurfaceIndexedValueV1>> {
+        values
+            .iter()
+            .map(|(index, value)| {
+                Ok(PortableSurfaceIndexedValueV1 {
+                    index: *index,
+                    value: self.surface_value(value)?,
+                })
+            })
+            .collect()
+    }
+
+    fn surface_value(&mut self, value: &crate::typing::membership::SurfaceStaticValueSpec) -> ProjectionResult<PortableSurfaceStaticValueV1> {
+        use crate::typing::membership::SurfaceStaticValueSpec as V;
+        Ok(match value {
+            V::Unit => PortableSurfaceStaticValueV1::Unit,
+            V::Bool(value) => PortableSurfaceStaticValueV1::Bool { value: *value },
+            V::Char(value) => PortableSurfaceStaticValueV1::Char { scalar: u32::from(*value) },
+            V::Int(value) => PortableSurfaceStaticValueV1::Int {
+                decimal: value.to_bigint().to_string(),
+            },
+            V::FloatBits(bits) => PortableSurfaceStaticValueV1::FloatBits { bits: *bits },
+            V::String(text) => PortableSurfaceStaticValueV1::String { text: text.to_string() },
+            V::Symbol(text) => PortableSurfaceStaticValueV1::Symbol { text: text.to_string() },
+            V::Type(ty) => PortableSurfaceStaticValueV1::Type {
+                ty: Box::new(self.surface_term(ty)?),
+            },
+            V::Tuple(elements) => PortableSurfaceStaticValueV1::Tuple {
+                elements: self.surface_values(elements)?,
+            },
+            V::Sequence { result_type, elements } => PortableSurfaceStaticValueV1::Sequence {
+                result_type: Box::new(self.surface_term(result_type)?),
+                elements: self.surface_values(elements)?,
+            },
+            V::Record(fields) => PortableSurfaceStaticValueV1::Record {
+                fields: fields
+                    .iter()
+                    .map(|(key, value)| {
+                        Ok(PortableSurfaceKeyedValueV1 {
+                            key: portable_field_key(key),
+                            value: self.surface_value(value)?,
+                        })
+                    })
+                    .collect::<ProjectionResult<Vec<_>>>()?,
+            },
+            V::Data {
+                declaration,
+                result_type,
+                components,
+            } => PortableSurfaceStaticValueV1::Data {
+                declaration: declaration.clone(),
+                result_type: Box::new(self.surface_term(result_type)?),
+                components: self.surface_indexed_values(components)?,
+            },
+            V::Variant { variant, result_type, fields } => PortableSurfaceStaticValueV1::Variant {
+                variant: variant.clone(),
+                result_type: Box::new(self.surface_term(result_type)?),
+                fields: self.surface_indexed_values(fields)?,
+            },
+            V::Pack { positionals, labeled } => PortableSurfaceStaticValueV1::Pack {
+                positionals: self.surface_values(positionals)?,
+                labeled: labeled
+                    .iter()
+                    .map(|(label, value)| {
+                        Ok(PortableSurfaceLabeledValueV1 {
+                            label: label.to_string(),
+                            value: self.surface_value(value)?,
+                        })
+                    })
+                    .collect::<ProjectionResult<Vec<_>>>()?,
+            },
+        })
+    }
+
+    fn surface_term(&mut self, term: &crate::typing::membership::SurfaceTypeTerm) -> ProjectionResult<PortableSurfaceTermV1> {
+        use crate::typing::membership::{SurfaceStaticArgument, SurfaceTypeTerm as T};
+        Ok(match term {
+            T::Reified(recipe) => PortableSurfaceTermV1::Reified {
+                recipe: self.runtime_type_recipe(*recipe)?,
+            },
+            T::Surface(row) => PortableSurfaceTermV1::Surface { row: self.surface_row(row)? },
+            T::RecursiveSelf(depth) => PortableSurfaceTermV1::RecursiveSelf { depth: *depth },
+            T::Applied { origin, arguments } => PortableSurfaceTermV1::Applied {
+                origin: Box::new(self.surface_term(origin)?),
+                arguments: arguments
+                    .iter()
+                    .map(|argument| {
+                        Ok(match argument {
+                            SurfaceStaticArgument::Term(ty) => PortableSurfaceStaticArgumentV1::Term { ty: self.surface_term(ty)? },
+                            SurfaceStaticArgument::RecordRow(record) => PortableSurfaceStaticArgumentV1::RecordRow {
+                                record: self.surface_record(record)?,
+                            },
+                            SurfaceStaticArgument::Value(value) => PortableSurfaceStaticArgumentV1::Value {
+                                value: self.surface_value(value)?,
+                            },
+                        })
+                    })
+                    .collect::<ProjectionResult<Vec<_>>>()?,
+            },
+            T::ExactCase {
+                declaration,
+                selector,
+                enum_type,
+            } => PortableSurfaceTermV1::ExactCase {
+                declaration: declaration.clone(),
+                selector: selector.to_string(),
+                enum_type: Box::new(self.surface_term(enum_type)?),
+            },
+            T::Union(members) => PortableSurfaceTermV1::Union {
+                members: members.iter().map(|member| self.surface_term(member)).collect::<ProjectionResult<Vec<_>>>()?,
+            },
+            T::Tuple {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            } => PortableSurfaceTermV1::Tuple {
+                elements: self.surface_elements(elements)?,
+                positional_remainder: self.surface_remainder(positional_remainder)?,
+                labeled_remainder: self.surface_remainder(labeled_remainder)?,
+            },
+            T::Pack {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            } => PortableSurfaceTermV1::Pack {
+                elements: self.surface_elements(elements)?,
+                positional_remainder: self.surface_remainder(positional_remainder)?,
+                labeled_remainder: self.surface_remainder(labeled_remainder)?,
+            },
+            T::Record(record) => PortableSurfaceTermV1::Record {
+                record: self.surface_record(record)?,
+            },
+            T::Callable { parameters, return_type } => PortableSurfaceTermV1::Callable {
+                parameters: self.surface_params(parameters)?,
+                return_type: Box::new(self.surface_term(return_type)?),
+            },
+        })
     }
 }

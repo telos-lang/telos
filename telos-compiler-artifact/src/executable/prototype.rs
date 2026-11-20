@@ -105,6 +105,15 @@ pub struct PortableProxyCreationSiteV1 {
     pub spec: u32,
 }
 
+/// One resolved associated-call environment row of a prototype.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortableResolvedCallEnvironmentSiteV1 {
+    /// Instruction index of the `InvokeResolvedAssociated` opcode.
+    pub instruction: u32,
+    /// Index into the prototype's `PortableSemanticPoolV1.call_environments`.
+    pub environment: u32,
+}
+
 const SEND_SITE_TAG_PROVEN: u8 = 0;
 const SEND_SITE_TAG_CHECKED: u8 = 1;
 
@@ -130,6 +139,9 @@ pub struct PortablePrototypeV1 {
     /// Proxy-creation evidence rows, strictly sorted by instruction. Present
     /// from executable schema 11.
     pub proxy_creation_sites: Vec<PortableProxyCreationSiteV1>,
+    /// Resolved associated-call environment rows, strictly sorted by
+    /// instruction. Present from executable schema 12.
+    pub resolved_call_environments: Vec<PortableResolvedCallEnvironmentSiteV1>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -142,6 +154,7 @@ pub struct ExecutablePrototypeLimitsV1 {
     pub max_spans: usize,
     pub max_send_sites: usize,
     pub max_proxy_creation_sites: usize,
+    pub max_resolved_call_environments: usize,
     pub max_frame_slots: u32,
     pub max_string_bytes: usize,
 }
@@ -156,6 +169,7 @@ impl Default for ExecutablePrototypeLimitsV1 {
             max_spans: 1_000_000,
             max_send_sites: 1_000_000,
             max_proxy_creation_sites: 1_000_000,
+            max_resolved_call_environments: 1_000_000,
             max_frame_slots: 65_536,
             max_string_bytes: 16 * 1024 * 1024,
         }
@@ -272,7 +286,7 @@ impl PortablePrototypeV1 {
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
-        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V11)
+        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V12)
     }
 
     /// Reports whether any proven send-site row requires executable schema 10.
@@ -292,6 +306,9 @@ impl PortablePrototypeV1 {
         }
         if schema < super::EXECUTABLE_SCHEMA_V11 && !self.proxy_creation_sites.is_empty() {
             return Err(invalid("proxy-creation site rows require executable schema 11"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V12 && !self.resolved_call_environments.is_empty() {
+            return Err(invalid("resolved call-environment rows require executable schema 12"));
         }
         if schema < super::EXECUTABLE_SCHEMA_V8
             && self
@@ -409,13 +426,20 @@ impl PortablePrototypeV1 {
                 out.write_u32(site.spec);
             }
         }
+        if schema >= super::EXECUTABLE_SCHEMA_V12 {
+            put_count(self.resolved_call_environments.len(), &mut out)?;
+            for site in &self.resolved_call_environments {
+                out.write_u32(site.instruction);
+                out.write_u32(site.environment);
+            }
+        }
         Ok(out.into_vec())
     }
 
     /// Decodes one standalone row transactionally. A containing image must
     /// still validate prototype/constant/source-map domains and capture edges.
     pub fn decode(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget) -> Result<Self, ArtifactError> {
-        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V11)
+        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V12)
     }
 
     pub(crate) fn decode_for_schema(
@@ -589,6 +613,18 @@ fn decode_inner(
     } else {
         Vec::new()
     };
+    let resolved_call_environments = if schema >= super::EXECUTABLE_SCHEMA_V12 {
+        let count = count(&mut input.reader, caps.max_resolved_call_environments, 8, "prototype resolved call environments")?;
+        let mut sites = input.allocations.vector(count)?;
+        for _ in 0..count {
+            let instruction = input.reader.read_u32()?;
+            let environment = input.reader.read_u32()?;
+            sites.push(PortableResolvedCallEnvironmentSiteV1 { instruction, environment });
+        }
+        sites
+    } else {
+        Vec::new()
+    };
     if input.reader.has_remaining() {
         return Err(CodecError::CorruptedData("trailing prototype bytes".into()).into());
     }
@@ -612,6 +648,7 @@ fn decode_inner(
         spans,
         send_sites,
         proxy_creation_sites,
+        resolved_call_environments,
     };
     validate_shape(&row, caps)?;
     Ok(row)
@@ -638,6 +675,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
         || row.spans.len() > caps.max_spans
         || row.send_sites.len() > caps.max_send_sites
         || row.proxy_creation_sites.len() > caps.max_proxy_creation_sites
+        || row.resolved_call_environments.len() > caps.max_resolved_call_environments
     {
         return Err(invalid("prototype count exceeds executable limit"));
     }
@@ -675,6 +713,17 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
     }
     if row.proxy_creation_sites.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
         return Err(invalid("prototype proxy-creation sites must be strictly sorted by instruction"));
+    }
+    if row.resolved_call_environments.iter().any(|site| {
+        !matches!(
+            row.code.get(site.instruction as usize),
+            Some(PortableInstructionV1::InvokeResolvedAssociated { .. })
+        )
+    }) {
+        return Err(invalid("prototype resolved call-environment row is not attached to an InvokeResolvedAssociated instruction"));
+    }
+    if row.resolved_call_environments.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
+        return Err(invalid("prototype resolved call-environment rows must be strictly sorted by instruction"));
     }
     if row.name.len() > caps.max_string_bytes
         || row
