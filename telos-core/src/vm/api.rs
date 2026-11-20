@@ -164,6 +164,15 @@ impl VM {
         let meta_sym = self.interner.intern(&metaclass_name);
 
         let class_key = super::ClassKey { module, name: name_sym };
+        let inherited_attribute_slots = superclass
+            .map(|parent| self.heap.class(parent).uninitialized_attribute_slots.as_ref())
+            .unwrap_or_default();
+        let own_attribute_slots = self
+            .field_layouts
+            .get(&class_key)
+            .into_iter()
+            .flat_map(|layout| layout.hidden_attribute_slots.values());
+        self.heap.class_mut(class).uninitialized_attribute_slots = inherited_attribute_slots.iter().chain(own_attribute_slots).copied().collect();
         if let Some(layout) = self.field_layouts.get(&class_key).cloned() {
             self.heap.class_mut(class).is_base = layout.is_base;
             self.heap.class_mut(metaclass).is_base = layout.is_base;
@@ -277,15 +286,18 @@ impl VM {
         Ok(Some(class))
     }
 
-    /// Allocates a source-class instance and seeds every immutable field slot
-    /// with the private sentinel until its canonical constructor initializes it.
+    /// Allocates a source-class instance with explicitly uninitialized immutable
+    /// fields and hidden attribute slots.
     pub(crate) fn allocate_class_instance(&mut self, class: ClassId) -> ObjRef {
         let class_object = self.heap.class(class);
         let field_count = class_object.field_count;
-        let immutable_slots = class_object.immutable_instance_slots.clone();
         let mut instance = crate::heap::InstanceObject::new(class, field_count);
-        for slot in immutable_slots {
-            if let Some(value) = instance.slots.get_mut(slot as usize) {
+        for &slot in class_object
+            .immutable_instance_slots
+            .iter()
+            .chain(class_object.uninitialized_attribute_slots.iter())
+        {
+            if let Some(value) = instance.slots.get_mut(usize::from(slot)) {
                 *value = Value::uninitialized_binding();
             }
         }

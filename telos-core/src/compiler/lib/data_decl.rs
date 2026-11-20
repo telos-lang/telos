@@ -74,7 +74,7 @@ impl<'vm> Compiler<'vm> {
             })
             .ok_or(CompilerError::MissingDataLoweringSemantics(data_def.range))?;
 
-        self.checked_attribute_plan(&spec.owner, data_def.range)?;
+        self.checked_attribute_plan(&spec.owner, data_def.range, false)?;
 
         let spec_idx = self
             .functions

@@ -1012,7 +1012,14 @@ impl VM {
         }
         if self.heap.method(method).attribute_chain.is_some() {
             return self.enter_method_attribute_chain(
-                method, receiver_idx, selector, source_range, type_environment, conformance_environment, checked_return,
+                method,
+                receiver_idx,
+                selector,
+                source_range,
+                type_environment,
+                conformance_environment,
+                send_site,
+                checked_return,
             );
         }
         match self.heap.method(method).kind {

@@ -562,9 +562,13 @@ impl VM {
     }
 
     /// `Pack` type of `lanes` laid out by `selector`'s physical slots.
-    fn selector_pack_type(&mut self, selector: Symbol, lanes: &[RuntimeTypeRef]) -> RuntimeTypeRef {
+    pub(super) fn selector_pack_type(&mut self, selector: Symbol, lanes: &[RuntimeTypeRef]) -> RuntimeTypeRef {
         let selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
-        let elements = selector
+        let assigned = matches!(
+            selector.kind,
+            telos_common::selector::SelectorKind::Setter | telos_common::selector::SelectorKind::SubscriptSet
+        );
+        let mut elements = selector
             .slots
             .iter()
             .zip(lanes.iter())
@@ -575,10 +579,18 @@ impl VM {
                 },
                 ty: *ty,
             })
-            .collect::<Box<[_]>>();
+            .collect::<Vec<_>>();
+        if assigned && elements.len() < lanes.len() {
+            if let Some(ty) = lanes.get(selector.slots.len()) {
+                elements.push(crate::typing::overlay::RuntimeTupleElement {
+                    label: None,
+                    ty: *ty,
+                });
+            }
+        }
         self.runtime_typing_context
             .overlay
-            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements))
+            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice()))
     }
 
     /// The caller's already-fixed route `G`, read from the callee environment
@@ -693,7 +705,7 @@ impl VM {
     }
 
     /// Interns a ground runtime `CallKey<S, Sel, G, A>`.
-    fn call_key_type(
+    pub(super) fn call_key_type(
         &mut self,
         surface: RuntimeTypeRef,
         selector: Symbol,

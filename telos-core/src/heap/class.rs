@@ -50,6 +50,8 @@ pub struct ClassObject {
     pub field_count: u16,
     /// Immutable instance slots flattened through the superclass chain.
     pub immutable_instance_slots: HashSet<u16>,
+    /// Hidden attribute offsets, including the inherited prefix, used to seed new instances.
+    pub(crate) uninitialized_attribute_slots: Box<[u16]>,
     /// Immutable class-side slots on this class object.
     pub immutable_static_slots: HashSet<u16>,
     /// Class-side stored fields (static fields), stored as a fixed-size slot vector (ADR-0017).
@@ -149,6 +151,7 @@ impl ClassObject {
             field_slots: IndexMap::new(),
             field_count: 0,
             immutable_instance_slots: HashSet::new(),
+            uninitialized_attribute_slots: Box::default(),
             immutable_static_slots: HashSet::new(),
             static_slots: Box::default(),
             base_names: HashMap::new(),

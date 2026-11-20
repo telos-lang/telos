@@ -107,24 +107,17 @@ impl VM {
         Ok(object)
     }
 
-    /// Reads the raw VM value of one hidden slot.
-    ///
-    /// Raw absence is deliberately not projected through ordinary field
-    /// semantics: hidden-state initialization policy belongs to the attribute
-    /// runtime frame, not to Object field reflection.
+    /// Reads a hidden slot, distinguishing an uninitialized slot from any stored value.
     pub(crate) fn read_hidden_attribute_slot(
         &self,
         receiver: Value,
         application: &AttributeApplicationId,
         key: &str,
-    ) -> Result<Value, RuntimeError> {
+    ) -> Result<Option<Value>, RuntimeError> {
         let resolved = self.resolve_hidden_attribute_slot(application, key)?;
         let object = self.validate_hidden_attribute_receiver(receiver, resolved)?;
-        Ok(self
-            .heap
-            .as_instance(object)
-            .and_then(|instance| instance.slots.get(usize::from(resolved.slot)).copied())
-            .ok_or_else(|| RuntimeError::Internal("validated attribute hidden slot became unavailable".into()))?)
+        let value = self.heap.instance(object).slots[usize::from(resolved.slot)];
+        Ok((!value.is_uninitialized_binding()).then_some(value))
     }
 
     /// Writes one raw VM value into an attribute-owned hidden slot.
@@ -237,10 +230,23 @@ impl VM {
 
 #[derive(Debug)]
 struct AttributeImplementationStage {
+    tier: crate::compiler::attribute_plan::MediationTier,
+    application: Option<AttributeApplicationId>,
     frame: WrapperFrame,
     value: Value,
     witness: RuntimeConformanceSlot,
     frame_type: RuntimeTypeRef,
+}
+
+#[derive(Debug)]
+struct AttributeDynamicCallEvidence {
+    surface: RuntimeTypeRef,
+    type_arguments: Box<[RuntimeTypeRef]>,
+    argument_types: Box<[Option<RuntimeTypeRef>]>,
+    result_type: RuntimeTypeRef,
+    arm_pack: RuntimeTypeRef,
+    site_key: RuntimeTypeRef,
+    arm_key: RuntimeTypeRef,
 }
 
 /// One selected declaration activation. Each invocation capability retains
@@ -253,16 +259,20 @@ struct AttributeImplementationCall {
     source_range: SourceRange,
     type_environment: RuntimeTypeEnvironmentId,
     conformance_environment: RuntimeConformanceEnvironmentId,
+    dynamic: Option<AttributeDynamicCallEvidence>,
     mediators: Box<[AttributeImplementationStage]>,
     provider: Option<AttributeImplementationStage>,
 }
 
-/// Heap-owned implementation or provider frame. The frame retains the exact
-/// arguments for this stage, including replacements passed by an outer stage.
+/// Heap-owned implementation, provider, or dynamic declaration invocation frame.
+/// The frame retains the exact arguments for this stage, including replacements
+/// passed by an outer stage.
 #[derive(Debug)]
 pub struct AttributeInvocationObject {
     pub(crate) class: ClassId,
     call: Arc<AttributeImplementationCall>,
+    tier: crate::compiler::attribute_plan::MediationTier,
+    application: Option<AttributeApplicationId>,
     arguments: Arc<[Value]>,
     exposed_arguments: Option<Value>,
     continuation: Option<(usize, WrapperFrame, Option<RuntimeTypeRef>)>,
@@ -300,6 +310,7 @@ impl VM {
             | UniverseKey::SetterImplementationInvocation
             | UniverseKey::DerivedInvocation
             | UniverseKey::DerivedGetterInvocation
+            | UniverseKey::DeclarationInvocation
             | UniverseKey::LayoutSlot
             | UniverseKey::StorageCell),
         ) = UniverseKey::from_name(name)
@@ -320,8 +331,11 @@ impl VM {
         source_range: SourceRange,
         type_environment: RuntimeTypeEnvironmentId,
         conformance_environment: RuntimeConformanceEnvironmentId,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
         checked_return: Option<CheckedReturnBoundary>,
     ) -> VmDriveResult<()> {
+        use crate::compiler::attribute_plan::MediationTier;
+
         let receiver = self.stack[receiver_index];
         let target = self.heap.method(method);
         if target.signature.rest.is_some() || !matches!(target.kind, MethodKind::Closure(_) | MethodKind::AttributeProvided) {
@@ -332,6 +346,11 @@ impl VM {
         }
 
         let provider_backed = matches!(target.kind, MethodKind::AttributeProvided);
+        let caller_environment = self
+            .frames
+            .last()
+            .map(|frame| frame.type_environment)
+            .unwrap_or(RuntimeTypeEnvironmentId::EMPTY);
         let capture = self.capture_dispatch_world_for_send_site(source_range);
         let chain = self
             .ensure_method_attribute_chain_ready(method)?
@@ -342,25 +361,76 @@ impl VM {
         if provider_backed != matches!(chain.body, RuntimeAttributeChainBody::Provided { .. }) {
             return Err(RuntimeError::Internal("attribute chain body disagrees with its selected source method".into()).into());
         }
+        let arguments: Arc<[Value]> = Arc::from(&self.stack[receiver_index + 1..]);
+        let has_dynamic = chain.mediators.iter().any(|mediator| mediator.tier == MediationTier::Dynamic);
+        let (type_environment, dynamic) = if has_dynamic {
+            let (effective_env, evidence) = self.capture_attribute_dynamic_call_evidence(
+                method,
+                receiver,
+                selector,
+                &arguments,
+                type_environment,
+                caller_environment,
+                send_site.as_ref(),
+                &capture,
+            )?;
+            (effective_env, Some(evidence))
+        } else {
+            (type_environment, None)
+        };
+        let mut seen_implementation = false;
         let mut mediators = Vec::with_capacity(chain.mediators.len());
         for mediator in &chain.mediators {
-            if mediator.tier != crate::compiler::attribute_plan::MediationTier::Implementation {
-                return Err(RuntimeError::Internal("dynamic declaration mediation is unavailable".into()).into());
+            match mediator.tier {
+                MediationTier::Dynamic => {
+                    if seen_implementation {
+                        return Err(RuntimeError::Internal("dynamic attribute mediator cannot appear inside implementation tier".into()).into());
+                    }
+                    let evidence = dynamic
+                        .as_ref()
+                        .ok_or_else(|| RuntimeError::Internal("dynamic attribute call evidence was not captured".into()))?;
+                    mediators.push(self.materialize_dynamic_attribute_stage(
+                        mediator.application.clone(),
+                        mediator.frame,
+                        mediator.value,
+                        &mediator.witness,
+                        evidence,
+                        type_environment,
+                        conformance_environment,
+                        &capture,
+                    )?);
+                }
+                MediationTier::Implementation => {
+                    seen_implementation = true;
+                    mediators.push(self.materialize_attribute_stage(
+                        Some(mediator.application.clone()),
+                        mediator.frame,
+                        mediator.value,
+                        &mediator.witness,
+                        type_environment,
+                        conformance_environment,
+                        &capture,
+                    )?);
+                }
             }
-            mediators.push(self.materialize_attribute_stage(
-                mediator.frame,
-                mediator.value,
-                &mediator.witness,
-                type_environment,
-                conformance_environment,
-                &capture,
-            )?);
         }
         let provider = match &chain.body {
             RuntimeAttributeChainBody::Declared => None,
-            RuntimeAttributeChainBody::Provided { frame, value, witness, .. } => {
-                Some(self.materialize_attribute_stage(*frame, *value, witness, type_environment, conformance_environment, &capture)?)
-            }
+            RuntimeAttributeChainBody::Provided {
+                application,
+                frame,
+                value,
+                witness,
+                ..
+            } => Some(self.materialize_attribute_stage(
+                Some(application.clone()),
+                *frame,
+                *value,
+                witness,
+                type_environment,
+                conformance_environment,
+                &capture,
+            )?),
         };
         let call = Arc::new(AttributeImplementationCall {
             method,
@@ -369,16 +439,294 @@ impl VM {
             source_range,
             type_environment,
             conformance_environment,
+            dynamic,
             mediators: mediators.into_boxed_slice(),
             provider,
         });
-        let arguments = Arc::from(&self.stack[receiver_index + 1..]);
         self.enter_attribute_implementation(receiver_index, call, arguments, 0, checked_return)?;
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn capture_attribute_dynamic_call_evidence(
+        &mut self,
+        method: ObjRef,
+        receiver: Value,
+        selector: Symbol,
+        arguments: &[Value],
+        type_environment: RuntimeTypeEnvironmentId,
+        caller_environment: RuntimeTypeEnvironmentId,
+        send_site: Option<&crate::chunk::ExecutableSendSite>,
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<(RuntimeTypeEnvironmentId, AttributeDynamicCallEvidence)> {
+        self.ensure_method_semantics(method)?;
+        let surface = crate::typing::reify::runtime_type_of_value(self, receiver);
+        let (effective_type_environment, type_arguments) =
+            if let Some(generics) = crate::primitive::route_reflection::fixed_route_generics_in_environment(self, &[method], type_environment) {
+                (type_environment, generics.into_boxed_slice())
+            } else {
+                let generics = crate::primitive::route_reflection::fix_route_generics(
+                    self,
+                    &[method],
+                    None,
+                    arguments,
+                    "attribute dynamic mediation",
+                )?;
+                if generics.is_empty() {
+                    (type_environment, generics)
+                } else {
+                    let parameters = crate::primitive::route_reflection::method_binder_parameters(self, method)
+                        .ok_or_else(|| RuntimeError::Internal("generic attributed method has no published binder parameters".into()))?;
+                    if parameters.len() != generics.len() {
+                        return Err(RuntimeError::Internal("generic attributed method binder arity disagrees with fixed generics".into()).into());
+                    }
+                    let mut env = self
+                        .runtime_type_environments
+                        .get(type_environment)
+                        .cloned()
+                        .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
+                    for (param, arg) in parameters.into_iter().zip(generics.iter().copied()) {
+                        env = env
+                            .with_binding_checked(param, arg)
+                            .ok_or_else(|| RuntimeError::Internal("generic attributed method environment conflicts with fixed generics".into()))?;
+                    }
+                    (self.runtime_type_environments.intern(env), generics)
+                }
+            };
+        let environment = self
+            .runtime_type_environments
+            .get(effective_type_environment)
+            .cloned()
+            .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
+        let mut argument_types = vec![None; arguments.len()];
+        for (slot, template) in crate::primitive::route_reflection::arm_templates(self, method) {
+            if slot >= arguments.len() {
+                continue;
+            }
+            argument_types[slot] = crate::typing::instantiate_type_recipe(
+                RuntimeTypeRecipe::Template(template),
+                &environment,
+                &mut self.runtime_typing_context,
+                &self.typing_registry,
+            );
+        }
+        let lanes = argument_types
+            .iter()
+            .zip(arguments.iter())
+            .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
+            .collect::<Box<[_]>>();
+        let arm_pack = self.selector_pack_type(selector, &lanes);
+        let result_type = crate::primitive::route_reflection::arm_result_template(self, method)
+            .and_then(|template| {
+                crate::typing::instantiate_type_recipe(
+                    RuntimeTypeRecipe::Template(template),
+                    &environment,
+                    &mut self.runtime_typing_context,
+                    &self.typing_registry,
+                )
+            })
+            .unwrap_or_else(|| {
+                self.runtime_typing_context
+                    .overlay
+                    .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Any".into()))
+            });
+        let arm_key = self.call_key_type(
+            surface,
+            selector,
+            &type_arguments,
+            crate::typing::overlay::RuntimeCallKeyPack::Caller(arm_pack),
+            result_type,
+            crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm,
+            None,
+        );
+        let site_key = match send_site {
+            Some(crate::chunk::ExecutableSendSite::Checked { caller_contract }) => {
+                let site_pack = self.checked_site_index_type(caller_contract, caller_contract.arguments, caller_environment)?;
+                let site_result = self.checked_site_index_type(caller_contract, caller_contract.result, caller_environment)?;
+                self.call_key_type(
+                    surface,
+                    selector,
+                    &type_arguments,
+                    crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack),
+                    site_result,
+                    crate::typing::overlay::RuntimeCallEvidenceKind::CheckedSite,
+                    None,
+                )
+            }
+            Some(crate::chunk::ExecutableSendSite::Unrecorded) => {
+                return Err(RuntimeError::Internal("attribute dynamic send site has no recorded boundary row".into()).into());
+            }
+            Some(crate::chunk::ExecutableSendSite::Proven) | None => {
+                let (site_pack, site_result) = self.attribute_proven_route_site(
+                    receiver,
+                    selector,
+                    method,
+                    &type_arguments,
+                    &lanes,
+                    arm_pack,
+                    result_type,
+                    capture,
+                )?;
+                self.call_key_type(
+                    surface,
+                    selector,
+                    &type_arguments,
+                    crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack),
+                    site_result,
+                    crate::typing::overlay::RuntimeCallEvidenceKind::ProvenCall,
+                    None,
+                )
+            }
+        };
+        Ok((
+            effective_type_environment,
+            AttributeDynamicCallEvidence {
+                surface,
+                type_arguments,
+                argument_types: argument_types.into_boxed_slice(),
+                result_type,
+                arm_pack,
+                site_key,
+                arm_key,
+            },
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn attribute_proven_route_site(
+        &mut self,
+        receiver: Value,
+        selector: Symbol,
+        selected_method: ObjRef,
+        generics: &[RuntimeTypeRef],
+        arm_lanes: &[RuntimeTypeRef],
+        arm_pack: RuntimeTypeRef,
+        arm_result: RuntimeTypeRef,
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<(RuntimeTypeRef, RuntimeTypeRef)> {
+        let Some(super::dispatch_world::WorldMethodBinding::Route { arms, .. }) =
+            capture.world().lookup_method(&self.heap, receiver.class(self), selector)
+        else {
+            return Ok((arm_pack, arm_result));
+        };
+        let candidates = arms.iter().copied().collect::<Option<Vec<_>>>().unwrap_or_else(|| vec![selected_method]);
+        if candidates.len() <= 1 {
+            return Ok((arm_pack, arm_result));
+        }
+        let arity = arm_lanes.len();
+        let mut lanes: Vec<Option<Vec<RuntimeTypeRef>>> = vec![Some(Vec::new()); arity];
+        let mut results: Option<Vec<RuntimeTypeRef>> = Some(Vec::new());
+        for &arm in &candidates {
+            let (arguments, result) = crate::primitive::route_reflection::instantiate_route_arm_contract(
+                self,
+                &candidates,
+                arm,
+                generics,
+                arity,
+                "attribute dynamic site",
+            )?;
+            for (lane, declared) in lanes.iter_mut().zip(arguments.iter()) {
+                match (lane.as_mut(), declared) {
+                    (Some(members), Some(declared)) => members.push(*declared),
+                    _ => *lane = None,
+                }
+            }
+            match (results.as_mut(), result) {
+                (Some(members), Some(result)) => members.push(result),
+                _ => results = None,
+            }
+        }
+        let join_types = |vm: &mut Self, mut members: Vec<RuntimeTypeRef>| -> RuntimeTypeRef {
+            let mut unique = Vec::with_capacity(members.len());
+            for member in members.drain(..) {
+                if !unique.contains(&member) {
+                    unique.push(member);
+                }
+            }
+            match unique.as_slice() {
+                [single] => *single,
+                _ => vm
+                    .runtime_typing_context
+                    .overlay
+                    .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Union(unique.into_boxed_slice())),
+            }
+        };
+        let joined_lanes = lanes
+            .into_iter()
+            .zip(arm_lanes.iter())
+            .map(|(members, fallback)| members.map_or(*fallback, |members| join_types(self, members)))
+            .collect::<Vec<_>>();
+        let site_pack = self.selector_pack_type(selector, &joined_lanes);
+        let site_result = match results {
+            Some(members) => join_types(self, members),
+            None => self
+                .runtime_typing_context
+                .overlay
+                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Any".into())),
+        };
+        Ok((site_pack, site_result))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn materialize_dynamic_attribute_stage(
+        &mut self,
+        application: AttributeApplicationId,
+        frame: WrapperFrame,
+        value: Value,
+        witness: &AttributeProtocolWitnessLoweringSpec,
+        dynamic: &AttributeDynamicCallEvidence,
+        type_environment: RuntimeTypeEnvironmentId,
+        conformance_environment: RuntimeConformanceEnvironmentId,
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<AttributeImplementationStage> {
+        let mut witness = self
+            .materialize_single_conformance_slot_against(&witness.recipe, type_environment, conformance_environment, capture)?
+            .ok_or_else(|| RuntimeError::Internal("attribute witness is missing from the target conformance environment".into()))?;
+        let method = witness.method;
+        if witness.route_arms.is_some() || !matches!(self.heap.method(method).kind, MethodKind::Closure(_)) {
+            return Err(RuntimeError::Internal("attribute protocol witness must name an exact source method".into()).into());
+        }
+        self.ensure_method_semantics(method)?;
+        let binder = crate::primitive::route_reflection::method_binder_parameters(self, method)
+            .ok_or_else(|| RuntimeError::Internal("dynamic attribute witness publishes no generic binder".into()))?;
+        let [s_param, site_param, arm_param] = binder.as_slice() else {
+            return Err(RuntimeError::Internal("dynamic attribute witness must bind S, Site, and Arm".into()).into());
+        };
+        let base_env = self
+            .runtime_type_environments
+            .get(witness.type_environment)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal("attribute witness type environment is unavailable".into()))?;
+        let extended_env = base_env
+            .with_binding_checked(s_param.clone(), dynamic.surface)
+            .and_then(|env| env.with_binding_checked(site_param.clone(), dynamic.site_key))
+            .and_then(|env| env.with_binding_checked(arm_param.clone(), dynamic.arm_key))
+            .ok_or_else(|| RuntimeError::Internal("dynamic attribute witness environment already binds S, Site, or Arm differently".into()))?;
+        let templates = crate::primitive::route_reflection::arm_templates(self, method);
+        let [(0, template)] = templates.as_slice() else {
+            return Err(RuntimeError::Internal("attribute witness has no published invocation parameter".into()).into());
+        };
+        let frame_type = crate::typing::instantiate_ground_type_recipe(
+            RuntimeTypeRecipe::Template(*template),
+            &extended_env,
+            &mut self.runtime_typing_context,
+            &self.typing_registry,
+        )
+        .ok_or_else(|| RuntimeError::Internal("dynamic attribute witness invocation parameter is not ground".into()))?;
+        witness.type_environment = self.runtime_type_environments.intern(extended_env);
+        Ok(AttributeImplementationStage {
+            tier: crate::compiler::attribute_plan::MediationTier::Dynamic,
+            application: Some(application),
+            frame,
+            value,
+            witness,
+            frame_type,
+        })
+    }
+
     fn materialize_attribute_stage(
         &mut self,
+        application: Option<AttributeApplicationId>,
         frame: WrapperFrame,
         value: Value,
         witness: &AttributeProtocolWitnessLoweringSpec,
@@ -410,6 +758,8 @@ impl VM {
         )
         .ok_or_else(|| RuntimeError::Internal("attribute witness invocation parameter is not ground".into()))?;
         Ok(AttributeImplementationStage {
+            tier: crate::compiler::attribute_plan::MediationTier::Implementation,
+            application,
             frame,
             value,
             witness,
@@ -449,35 +799,56 @@ impl VM {
                 }
             },
         };
-        let key = attribute_frame_key(stage.frame, provider)?;
+        let is_dynamic = stage.tier == crate::compiler::attribute_plan::MediationTier::Dynamic;
+        let key = if is_dynamic {
+            telos_native_meta::UniverseKey::DeclarationInvocation
+        } else {
+            attribute_frame_key(stage.frame, provider)?
+        };
         let class = self.attribute_frame_class(key)?;
         if crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, stage.frame_type) != Some(class) {
             return Err(RuntimeError::Internal("attribute witness frame has the wrong nominal type".into()).into());
         }
-        let exposed_arguments = match stage.frame {
-            WrapperFrame::Callable => Some(self.message_argument_pack(call.selector, &arguments)?),
-            WrapperFrame::Getter if arguments.is_empty() => None,
-            WrapperFrame::Setter if arguments.len() == 1 => Some(arguments[0]),
-            _ => return Err(RuntimeError::Internal("attribute accessor invocation has unexpected argument lanes".into()).into()),
-        };
-        let replacement_type = match stage.frame {
-            WrapperFrame::Getter => None,
-            WrapperFrame::Callable | WrapperFrame::Setter => {
-                let indices = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, stage.frame_type)
-                    .ok_or_else(|| RuntimeError::Internal("attribute witness frame has no applied type arguments".into()))?;
-                Some(
-                    *indices
-                        .get(1)
-                        .ok_or_else(|| RuntimeError::Internal("attribute witness frame has no argument type index".into()))?,
-                )
-            }
+        let (exposed_arguments, continuation_frame, replacement_type) = if is_dynamic {
+            let arm_pack = call
+                .dynamic
+                .as_ref()
+                .map(|dynamic| dynamic.arm_pack)
+                .ok_or_else(|| RuntimeError::Internal("dynamic attribute call has no arm pack evidence".into()))?;
+            (
+                Some(self.message_argument_pack(call.selector, &arguments)?),
+                WrapperFrame::Callable,
+                Some(arm_pack),
+            )
+        } else {
+            let exposed_arguments = match stage.frame {
+                WrapperFrame::Callable => Some(self.message_argument_pack(call.selector, &arguments)?),
+                WrapperFrame::Getter if arguments.is_empty() => None,
+                WrapperFrame::Setter if arguments.len() == 1 => Some(arguments[0]),
+                _ => return Err(RuntimeError::Internal("attribute accessor invocation has unexpected argument lanes".into()).into()),
+            };
+            let replacement_type = match stage.frame {
+                WrapperFrame::Getter => None,
+                WrapperFrame::Callable | WrapperFrame::Setter => {
+                    let indices = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, stage.frame_type)
+                        .ok_or_else(|| RuntimeError::Internal("attribute witness frame has no applied type arguments".into()))?;
+                    Some(
+                        *indices
+                            .get(1)
+                            .ok_or_else(|| RuntimeError::Internal("attribute witness frame has no argument type index".into()))?,
+                    )
+                }
+            };
+            (exposed_arguments, stage.frame, replacement_type)
         };
         let frame = Value::obj(self.heap.alloc(Object::AttributeInvocation(Box::new(AttributeInvocationObject {
             class,
             call: Arc::clone(&call),
+            tier: stage.tier,
+            application: stage.application.clone(),
             arguments,
             exposed_arguments,
-            continuation: (!provider).then_some((cursor + 1, stage.frame, replacement_type)),
+            continuation: (!provider).then_some((cursor + 1, continuation_frame, replacement_type)),
         }))));
         self.retain_value_runtime_type(frame, stage.frame_type);
         let MethodKind::Closure(closure) = self.heap.method(stage.witness.method).kind else {
@@ -520,8 +891,23 @@ impl VM {
         }
     }
 
+    fn dynamic_attribute_invocation(&self, value: Value) -> Result<&AttributeInvocationObject, RuntimeError> {
+        let invocation = self.attribute_invocation(value)?;
+        if invocation.tier != crate::compiler::attribute_plan::MediationTier::Dynamic {
+            return Err(RuntimeError::Type {
+                expected: "DeclarationInvocation",
+                found: value.type_name(),
+            });
+        }
+        Ok(invocation)
+    }
+
     pub(crate) fn attribute_invocation_receiver(&self, value: Value) -> PhResult<Value> {
-        Ok(self.attribute_invocation(value)?.call.receiver)
+        let invocation = self.attribute_invocation(value)?;
+        if invocation.tier == crate::compiler::attribute_plan::MediationTier::Dynamic {
+            return Err(RuntimeError::NotAllowed("DeclarationInvocation does not expose the hidden target receiver".into()).into());
+        }
+        Ok(invocation.call.receiver)
     }
 
     pub(crate) fn attribute_invocation_arguments(&self, value: Value) -> PhResult<Value> {
@@ -530,8 +916,39 @@ impl VM {
             .ok_or_else(|| RuntimeError::Internal("attribute invocation has no exposed argument value".into()).into())
     }
 
+    pub(crate) fn attribute_invocation_selector(&mut self, value: Value) -> PhResult<Value> {
+        let selector = self.dynamic_attribute_invocation(value)?.call.selector;
+        self.selector_value(selector).map_err(Into::into)
+    }
+
+    pub(crate) fn attribute_invocation_type_arguments(&mut self, value: Value) -> PhResult<Value> {
+        let invocation = self.dynamic_attribute_invocation(value)?;
+        let type_arguments = invocation
+            .call
+            .dynamic
+            .as_ref()
+            .ok_or_else(|| RuntimeError::Internal("dynamic attribute call has no type argument evidence".into()))?
+            .type_arguments
+            .clone();
+        let roots = self.stack.len();
+        self.stack.push(value);
+        let result = (|| -> PhResult<Value> {
+            let mut generics = Vec::with_capacity(type_arguments.len());
+            for &argument in &type_arguments {
+                let descriptor = crate::typing::descriptor_materialize::reify_runtime_type(self, argument)
+                    .map_err(|error| RuntimeError::Message(format!("attribute invocation type argument cannot be reified: {error:?}")))?;
+                self.stack.push(descriptor);
+                generics.push(descriptor);
+            }
+            crate::product::finish_pack_value(self, generics, Vec::new()).map_err(Into::into)
+        })();
+        self.truncate_native_roots(roots);
+        result
+    }
+
     pub(crate) fn resume_attribute_implementation(&mut self, receiver_index: usize, value: Value, replacement: Option<Value>) -> VmDriveResult<CallOutcome> {
         let invocation = self.attribute_invocation(value)?;
+        let is_dynamic = invocation.tier == crate::compiler::attribute_plan::MediationTier::Dynamic;
         let call = Arc::clone(&invocation.call);
         let (cursor, frame, replacement_type) = invocation
             .continuation
@@ -546,13 +963,268 @@ impl VM {
                     return Err(RuntimeError::Message("replacement does not satisfy the selected attribute invocation's argument type".into()).into());
                 }
                 match frame {
-                    WrapperFrame::Callable => Arc::from(self.selector_pack_arguments(call.selector, replacement)?),
+                    WrapperFrame::Callable => {
+                        let unpacked = self.selector_pack_arguments(call.selector, replacement)?;
+                        if is_dynamic && let Some(dynamic) = call.dynamic.as_ref() {
+                            if unpacked.len() != dynamic.argument_types.len() {
+                                return Err(RuntimeError::Message("replacement arguments have the wrong declaration invocation shape".into()).into());
+                            }
+                            for (&arg, expected_arg) in unpacked.iter().zip(dynamic.argument_types.iter()) {
+                                if let Some(expected_arg) = *expected_arg {
+                                    self.check_interception_value(arg, expected_arg)?;
+                                }
+                            }
+                        }
+                        Arc::from(unpacked)
+                    }
                     WrapperFrame::Setter => Arc::from([replacement]),
                     WrapperFrame::Getter => unreachable!("getter was rejected above"),
                 }
             }
         };
         self.enter_attribute_implementation(receiver_index, call, arguments, cursor, None)
+    }
+
+    pub(crate) fn forward_attribute_declaration(
+        &mut self,
+        receiver_index: usize,
+        value: Value,
+        target: Value,
+        replacement: Option<Value>,
+        authority: (Option<ClassId>, crate::method::RuntimeAccessOrigin),
+    ) -> VmDriveResult<CallOutcome> {
+        let invocation = self.dynamic_attribute_invocation(value)?;
+        let call = Arc::clone(&invocation.call);
+        let original_arguments = Arc::clone(&invocation.arguments);
+        let dynamic = call
+            .dynamic
+            .as_ref()
+            .ok_or_else(|| RuntimeError::Internal("dynamic attribute call has no accepted call evidence".into()))?;
+        let surface = dynamic.surface;
+        let arm_pack = dynamic.arm_pack;
+        let type_arguments = dynamic.type_arguments.to_vec();
+        let argument_types = dynamic.argument_types.clone();
+
+        self.check_interception_value(target, surface)?;
+        let arguments = match replacement {
+            None => original_arguments.to_vec(),
+            Some(pack) => {
+                let module = self.heap.method(call.method).origin.module.map(|module| self.heap.module(module).id.clone());
+                let membership = crate::typing::membership::reflected_value_membership_with_viewer(self, pack, arm_pack, module.as_ref());
+                if membership != crate::typing::membership::ReflectedMembership::Member {
+                    return Err(RuntimeError::Message("replacement does not satisfy the selected attribute invocation's argument type".into()).into());
+                }
+                let unpacked = self.selector_pack_arguments(call.selector, pack)?;
+                if unpacked.len() != argument_types.len() {
+                    return Err(RuntimeError::Message("replacement arguments have the wrong declaration invocation shape".into()).into());
+                }
+                for (&arg, expected_arg) in unpacked.iter().zip(argument_types.iter()) {
+                    if let Some(expected_arg) = *expected_arg {
+                        self.check_interception_value(arg, expected_arg)?;
+                    }
+                }
+                unpacked
+            }
+        };
+
+        self.stack.truncate(receiver_index);
+        self.stack.push(target);
+        self.stack.extend_from_slice(&arguments);
+        let resolved = self.resolve_interception_target(
+            target,
+            call.selector,
+            &arguments,
+            super::interception::GenericSupply::Fixed(type_arguments),
+            authority.0,
+            authority.1,
+            "DeclarationInvocation.forward",
+        )?;
+        let target_type_environment = if resolved.instantiated.environment == RuntimeTypeEnvironmentId::EMPTY {
+            call.type_environment
+        } else if call.type_environment == RuntimeTypeEnvironmentId::EMPTY {
+            resolved.instantiated.environment
+        } else {
+            let mut merged = self
+                .runtime_type_environments
+                .get(call.type_environment)
+                .cloned()
+                .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
+            if let Some(instantiated) = self.runtime_type_environments.get(resolved.instantiated.environment).cloned() {
+                for (param, ty) in instantiated.bindings.iter() {
+                    if let Some(next) = merged.with_binding_checked(param.clone(), *ty) {
+                        merged = next;
+                    }
+                }
+            }
+            self.runtime_type_environments.intern(merged)
+        };
+        let layout = self.invocation_layout_for_selector(call.selector, arguments.len())?;
+        let view = crate::method::ArgumentView::from_layout(receiver_index, layout, authority.0, authority.1);
+        self.activate_captured_method_as_with_environment(
+            target,
+            resolved.arm,
+            view,
+            call.source_range,
+            target_type_environment,
+            call.conformance_environment,
+        )
+    }
+
+    fn extract_dynamic_layout_slot_key(&mut self, slot: Value) -> Result<(Symbol, Option<RuntimeTypeRef>), RuntimeError> {
+        use telos_native_meta::UniverseKey;
+        let module_id = Self::canonical_universe_module_id(UniverseKey::DeclarationInvocation).map_err(|error| RuntimeError::Internal(error.to_string()))?;
+        let data = slot.as_obj().and_then(|id| self.heap.as_data(id)).ok_or(RuntimeError::Type {
+            expected: "DynamicLayoutSlot",
+            found: slot.type_name(),
+        })?;
+        let descriptor = self
+            .data_registry
+            .descriptor(data.descriptor)
+            .ok_or_else(|| RuntimeError::Internal("DynamicLayoutSlot data descriptor is unavailable".into()))?;
+        if descriptor.semantic_owner.module != module_id || descriptor.semantic_owner.name.as_ref() != "DynamicLayoutSlot" {
+            return Err(RuntimeError::Type {
+                expected: "DynamicLayoutSlot",
+                found: slot.type_name(),
+            });
+        }
+        let key_value = self.get_data_component(slot, 0)?;
+        let key_symbol = key_value.as_symbol().map_err(|_| RuntimeError::Type {
+            expected: "Symbol",
+            found: key_value.type_name(),
+        })?;
+        let expected_from_method = self.native_method_contexts.last().and_then(|ctx| {
+            let env = self.runtime_type_environments.get(ctx.type_environment)?;
+            let params = crate::primitive::route_reflection::method_binder_parameters(self, ctx.method)?;
+            let first = params.first()?;
+            env.get(first)
+        });
+        let expected_type = expected_from_method.or_else(|| {
+            let slot_type = crate::typing::reify::runtime_type_of_value(self, slot);
+            crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, slot_type)
+                .and_then(|args| args.get(1).copied())
+        });
+        Ok((key_symbol, expected_type))
+    }
+
+    pub(crate) fn attribute_invocation_layout_get(&mut self, value: Value, slot: Value) -> PhResult<Value> {
+        let invocation = self.dynamic_attribute_invocation(value)?;
+        let target_receiver = invocation.call.receiver;
+        let application = invocation
+            .application
+            .clone()
+            .ok_or_else(|| RuntimeError::Internal("DeclarationInvocation has no attribute application identity".into()))?;
+        let (key_symbol, expected_type) = self.extract_dynamic_layout_slot_key(slot)?;
+        let key_str = self.resolve_symbol(key_symbol).to_owned();
+        let stored = self
+            .read_hidden_attribute_slot(target_receiver, &application, &key_str)?
+            .ok_or_else(|| RuntimeError::Message(format!("attribute hidden slot :{key_str} is not initialized")))?;
+        if let Some(expected) = expected_type {
+            self.check_interception_value(stored, expected)?;
+        }
+        Ok(stored)
+    }
+
+    pub(crate) fn attribute_invocation_layout_set(&mut self, value: Value, slot: Value, new_value: Value) -> PhResult<Value> {
+        let invocation = self.dynamic_attribute_invocation(value)?;
+        let target_receiver = invocation.call.receiver;
+        let application = invocation
+            .application
+            .clone()
+            .ok_or_else(|| RuntimeError::Internal("DeclarationInvocation has no attribute application identity".into()))?;
+        let (key_symbol, expected_type) = self.extract_dynamic_layout_slot_key(slot)?;
+        let root_depth = self.temp_root_depth();
+        self.push_temp_root(value);
+        self.push_temp_root(slot);
+        self.push_temp_root(new_value);
+        let result = (|| -> PhResult<Value> {
+            if let Some(expected) = expected_type {
+                self.check_interception_value(new_value, expected)?;
+            }
+            let key_str = self.resolve_symbol(key_symbol).to_owned();
+            self.write_hidden_attribute_slot(target_receiver, &application, &key_str, new_value)?;
+            Ok(self.unit_value())
+        })();
+        self.truncate_temp_roots(root_depth);
+        result
+    }
+
+    pub(crate) fn attribute_invocation_layout_get_or_init(
+        &mut self,
+        receiver_index: usize,
+        value: Value,
+        slot: Value,
+        initializer: Value,
+    ) -> VmDriveResult<CallOutcome> {
+        let invocation = self.dynamic_attribute_invocation(value)?;
+        let target_receiver = invocation.call.receiver;
+        let application = invocation
+            .application
+            .clone()
+            .ok_or_else(|| RuntimeError::Internal("DeclarationInvocation has no attribute application identity".into()))?;
+        let (key_symbol, expected_type) = self.extract_dynamic_layout_slot_key(slot)?;
+        let key_str = self.resolve_symbol(key_symbol).to_owned();
+        if let Some(stored) = self.read_hidden_attribute_slot(target_receiver, &application, &key_str)? {
+            if let Some(expected) = expected_type {
+                self.check_interception_value(stored, expected)?;
+            }
+            return Ok(CallOutcome::Returned(stored));
+        }
+
+        let authority = self.current_native_caller_authority();
+        let floor = self.frames.len();
+        let owner = self.frames.last().and_then(|frame| frame.home_frame_token);
+        let source_range = SourceRange::default();
+        self.stack.truncate(receiver_index);
+        let id = self.control_stack.push(
+            owner,
+            receiver_index,
+            floor,
+            authority,
+            source_range,
+            super::control::ControlDestination::StackOperand { target_index: receiver_index },
+            super::control::ControlPhase::AttributeHiddenSlotInit {
+                receiver: target_receiver,
+                application: application.clone(),
+                key: key_symbol,
+                expected_type,
+            },
+        );
+        match self.enter_callable_activation(initializer, &[], source_range) {
+            Err(error) => {
+                self.discard_control(id);
+                Err(error)
+            }
+            Ok(CallOutcome::Returned(initialized)) => {
+                self.discard_control(id);
+                self.finish_attribute_hidden_slot_init(target_receiver, &application, key_symbol, expected_type, initialized)?;
+                Ok(CallOutcome::Returned(initialized))
+            }
+            Ok(CallOutcome::SwitchedFiber) => Ok(CallOutcome::SwitchedFiber),
+            Ok(CallOutcome::EnteredFrame | CallOutcome::EnteredControl) => Ok(CallOutcome::EnteredControl),
+        }
+    }
+
+    pub(super) fn finish_attribute_hidden_slot_init(
+        &mut self,
+        receiver: Value,
+        application: &AttributeApplicationId,
+        key: Symbol,
+        expected_type: Option<RuntimeTypeRef>,
+        initialized: Value,
+    ) -> PhResult<()> {
+        let root_depth = self.temp_root_depth();
+        self.push_temp_root(receiver);
+        self.push_temp_root(initialized);
+        let result = (|| -> PhResult<()> {
+            if let Some(expected) = expected_type {
+                self.check_interception_value(initialized, expected)?;
+            }
+            let key_str = self.resolve_symbol(key).to_owned();
+            self.write_hidden_attribute_slot(receiver, application, &key_str, initialized)?;
+            Ok(())
+        })();
+        self.truncate_temp_roots(root_depth);
+        result
     }
 }
 
@@ -580,6 +1252,93 @@ mod tests {
     use crate::typing::inspect::nominal_overlay;
     use std::rc::Rc;
     use telos_native_meta::UniverseKey;
+
+    #[test]
+    fn hidden_attribute_slot_initialization_preserves_nil_and_discards_abrupt_transfers() {
+        use crate::frame::FrameToken;
+        use crate::method::RuntimeAccessOrigin;
+        use crate::vm::ClassLayout;
+        use crate::vm::control::{ControlDestination, ControlPhase, ControlStepOutcome, Transfer};
+        use telos_semantic::attribute_analysis::AttributeOwnerId;
+        use telos_semantic::identity::DeclarationId;
+
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("slot_test", "slot_test");
+        let module_id = vm.heap.module(module).id.clone();
+        let host_name = vm.interner.intern("Host");
+        let child_name = vm.interner.intern("Child");
+        let field_name = vm.interner.intern("_ordinary");
+        let key = vm.interner.intern("state");
+        let application = AttributeApplicationId {
+            owner: AttributeOwnerId::Declaration(DeclarationId::new(module_id.clone(), "Host".into())),
+            declaration: DeclarationId::new(module_id, "WithState".into()),
+            name: "WithState".into(),
+            occurrence: 0,
+        };
+        let mut layout = ClassLayout {
+            name: host_name,
+            field_slots: [(field_name, 0)].into(),
+            field_count: 2,
+            hidden_attribute_slots: [((application.clone(), "state".into()), 1)].into(),
+            static_field_slots: Default::default(),
+            static_field_count: 0,
+            immutable_instance_fields: Default::default(),
+            immutable_static_fields: Default::default(),
+            immutable_instance_slots: Default::default(),
+            immutable_static_slots: Default::default(),
+            abstract_members: Default::default(),
+            is_base: true,
+            is_abstract: false,
+            declared_at: SourceRange::default(),
+        };
+        vm.field_layouts.insert(ClassKey { module, name: host_name }, layout.clone());
+        let host = vm.create_class(module, "Host", Some(vm.universe.classes.object_class));
+        layout.name = child_name;
+        layout.hidden_attribute_slots.clear();
+        layout.is_base = false;
+        vm.field_layouts.insert(ClassKey { module, name: child_name }, layout);
+        let child = vm.create_class(module, "Child", Some(host));
+        let object = vm.allocate_class_instance(child);
+        assert!(vm.heap.instance(object).slots[0].is_nil());
+        let receiver = Value::obj(object);
+        assert!(vm.read_hidden_attribute_slot(receiver, &application, "state").unwrap().is_none());
+
+        let begin_init = |vm: &mut VM| {
+            vm.control_stack.push(
+                None,
+                0,
+                0,
+                (None, RuntimeAccessOrigin::none()),
+                SourceRange::default(),
+                ControlDestination::StackOperand { target_index: 0 },
+                ControlPhase::AttributeHiddenSlotInit {
+                    receiver,
+                    application: application.clone(),
+                    key,
+                    expected_type: None,
+                },
+            );
+        };
+
+        begin_init(&mut vm);
+        let raised = RuntimeError::Message("slot initializer raised".into()).into();
+        assert!(matches!(vm.step_control_transfer(Transfer::Raise(raised)).unwrap(), ControlStepOutcome::Propagate(Transfer::Raise(_))));
+        assert!(vm.read_hidden_attribute_slot(receiver, &application, "state").unwrap().is_none());
+
+        begin_init(&mut vm);
+        let target = FrameToken::new(0, 1);
+        let non_local = Transfer::NonLocalReturn { target, value: Value::int(7) };
+        assert!(matches!(
+            vm.step_control_transfer(non_local).unwrap(),
+            ControlStepOutcome::Propagate(Transfer::NonLocalReturn { target: actual, value }) if actual == target && value.as_int() == Some(7)
+        ));
+        assert!(vm.read_hidden_attribute_slot(receiver, &application, "state").unwrap().is_none());
+
+        begin_init(&mut vm);
+        vm.force_gc();
+        assert!(matches!(vm.step_control_transfer(Transfer::Returned(Value::nil())).unwrap(), ControlStepOutcome::Completed(value) if value.is_nil()));
+        assert!(vm.read_hidden_attribute_slot(receiver, &application, "state").unwrap().is_some_and(Value::is_nil));
+    }
 
     fn witness(vm: &mut VM, module: ObjRef, frame_class: ClassId, constants: Vec<Value>, code: &[Bytecode]) -> AttributeImplementationStage {
         let selector = vm.interner.intern("invoke(_)");
@@ -613,6 +1372,8 @@ mod tests {
             MethodKind::Closure(closure),
         ))));
         AttributeImplementationStage {
+            tier: crate::compiler::attribute_plan::MediationTier::Implementation,
+            application: None,
             frame: WrapperFrame::Getter,
             value: Value::int(0),
             witness: RuntimeConformanceSlot::direct(method, RuntimeTypeEnvironmentId::EMPTY, RuntimeConformanceEnvironmentId::EMPTY),
@@ -670,6 +1431,7 @@ mod tests {
             source_range: SourceRange::new(0, 0),
             type_environment: RuntimeTypeEnvironmentId::EMPTY,
             conformance_environment: RuntimeConformanceEnvironmentId::EMPTY,
+            dynamic: None,
             mediators: Box::new([outer, inner]),
             provider: Some(provider),
         });
@@ -684,6 +1446,126 @@ mod tests {
             vm.call_method(&capability, proceed_method, 0, SourceRange::new(0, 0)).unwrap();
             assert_eq!(vm.frames.last().unwrap().closure, expected_inner);
             assert_eq!(vm.run_until(0).unwrap().as_int(), Some(42));
+        }
+    }
+
+    #[test]
+    fn escaped_declaration_invocation_repeats_next_dynamic_witness_and_crosses_tier_boundary() {
+        let mut vm = VM::new_kernel();
+        let dyn_key = UniverseKey::DeclarationInvocation;
+        let impl_key = UniverseKey::GetterImplementationInvocation;
+        let provider_key = UniverseKey::DerivedGetterInvocation;
+        let owner = VM::canonical_universe_module_id(dyn_key).unwrap();
+        let module = vm.create_module_with_id(owner, ModuleKind::Module, "attribute", "attribute");
+        let object_class = vm.universe.classes.object_class;
+        let dyn_class = vm.create_class(module, dyn_key.name(), Some(object_class));
+        let impl_class = vm.create_class(module, impl_key.name(), Some(object_class));
+        let provider_class = vm.create_class(module, provider_key.name(), Some(object_class));
+
+        let proceed = vm.interner.intern("proceed()");
+        let dyn_proceed = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single_positional(
+            proceed,
+            SignatureKind::Method(0),
+            MethodKind::Primitive(PrimitiveFn::Shape(crate::primitive::attribute_capability::declaration_proceed)),
+        ))));
+        vm.install_method_binding(dyn_class, proceed, dyn_proceed).unwrap();
+        let impl_proceed = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single_positional(
+            proceed,
+            SignatureKind::Method(0),
+            MethodKind::Primitive(PrimitiveFn::Shape(crate::primitive::attribute_capability::getter_proceed)),
+        ))));
+        vm.install_method_binding(impl_class, proceed, impl_proceed).unwrap();
+
+        let mut outer_dyn = witness(&mut vm, module, dyn_class, vec![], &[Bytecode::GetLocal(1), Bytecode::Return]);
+        outer_dyn.tier = crate::compiler::attribute_plan::MediationTier::Dynamic;
+
+        let mut inner_dyn = witness(
+            &mut vm,
+            module,
+            dyn_class,
+            vec![Value::symbol(proceed)],
+            &[Bytecode::GetLocal(1), Bytecode::Invoke(0, 0), Bytecode::Return],
+        );
+        inner_dyn.tier = crate::compiler::attribute_plan::MediationTier::Dynamic;
+        let expected_inner_dyn = match vm.heap.method(inner_dyn.witness.method).kind {
+            MethodKind::Closure(closure) => closure,
+            _ => unreachable!(),
+        };
+
+        let impl_stage = witness(
+            &mut vm,
+            module,
+            impl_class,
+            vec![Value::symbol(proceed)],
+            &[Bytecode::GetLocal(1), Bytecode::Invoke(0, 0), Bytecode::Return],
+        );
+        let provider = witness(
+            &mut vm,
+            module,
+            provider_class,
+            vec![Value::int(99)],
+            &[Bytecode::Constant(0), Bytecode::Return],
+        );
+
+        let selector = vm.interner.intern("count");
+        let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single_positional(
+            selector,
+            SignatureKind::Getter,
+            MethodKind::AttributeProvided,
+        ))));
+        let int_type = nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.int_class);
+        let arm_pack = vm.selector_pack_type(selector, &[]);
+        let arm_key = vm.call_key_type(
+            int_type,
+            selector,
+            &[],
+            crate::typing::overlay::RuntimeCallKeyPack::Caller(arm_pack),
+            int_type,
+            crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm,
+            None,
+        );
+        let site_key = vm.call_key_type(
+            int_type,
+            selector,
+            &[],
+            crate::typing::overlay::RuntimeCallKeyPack::Caller(arm_pack),
+            int_type,
+            crate::typing::overlay::RuntimeCallEvidenceKind::ProvenCall,
+            None,
+        );
+        let call = Arc::new(AttributeImplementationCall {
+            method,
+            receiver: Value::int(17),
+            selector,
+            source_range: SourceRange::new(0, 0),
+            type_environment: RuntimeTypeEnvironmentId::EMPTY,
+            conformance_environment: RuntimeConformanceEnvironmentId::EMPTY,
+            dynamic: Some(AttributeDynamicCallEvidence {
+                surface: int_type,
+                type_arguments: Box::new([]),
+                argument_types: Box::new([]),
+                result_type: int_type,
+                arm_pack,
+                site_key,
+                arm_key,
+            }),
+            mediators: Box::new([outer_dyn, inner_dyn, impl_stage]),
+            provider: Some(provider),
+        });
+        vm.enter_attribute_implementation(0, call, Arc::from([]), 0, None).unwrap();
+        let capability = vm.run_until(0).unwrap();
+        vm.push_temp_root(capability);
+        vm.force_gc();
+
+        assert!(
+            vm.attribute_invocation_receiver(capability).is_err(),
+            "DeclarationInvocation must never expose the hidden target receiver"
+        );
+        for _ in 0..2 {
+            vm.stack.push(capability);
+            vm.call_method(&capability, dyn_proceed, 0, SourceRange::new(0, 0)).unwrap();
+            assert_eq!(vm.frames.last().unwrap().closure, expected_inner_dyn);
+            assert_eq!(vm.run_until(0).unwrap().as_int(), Some(99));
         }
     }
 }

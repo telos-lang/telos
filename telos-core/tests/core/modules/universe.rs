@@ -106,6 +106,206 @@ export Engine
 }
 
 #[test]
+fn implementation_attributes_resume_the_same_next_wrapper_and_exact_body() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, GetterTarget, ImplementationContext, ImplementationDerive, GetterImplementationInvocation, GetterImplementationTransform
+
+data Repeat(_ times: Int)
+data Increment(_ by: Int)
+impl Attribute for Repeat {}
+impl Attribute for Increment {}
+
+impl GetterImplementationTransform<Counter, Int> for Repeat {
+  invoke(_ invocation: GetterImplementationInvocation<Counter, Int>) -> Int {
+    invocation.proceed() + invocation.proceed()
+  }
+}
+
+impl GetterImplementationTransform<Counter, Int> for Increment {
+  invoke(_ invocation: GetterImplementationInvocation<Counter, Int>) -> Int {
+    invocation.proceed() + by
+  }
+}
+
+impl ImplementationDerive<Counter, GetterTarget<Counter, Int>> for Repeat {
+  deriveImplementation(_ target: GetterTarget<Counter, Int>, _ context: ImplementationContext<Counter, GetterTarget<Counter, Int>>) -> Unit {
+    context.transformGetter(target, using: Repeat(2))
+  }
+}
+
+impl ImplementationDerive<Counter, GetterTarget<Counter, Int>> for Increment {
+  deriveImplementation(_ target: GetterTarget<Counter, Int>, _ context: ImplementationContext<Counter, GetterTarget<Counter, Int>>) -> Unit {
+    context.transformGetter(target, using: Increment(1))
+  }
+}
+
+class Counter {
+  init Self() {}
+  @Repeat(2)
+  @Increment(1)
+  count -> Int = 4
+}
+export let result = Counter().count
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("implementation-tier attributes compile");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("both retries enter the inner wrapper and declared getter");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let result = vm.interner.intern("result");
+    assert_eq!(vm.heap.module(object).get(result).unwrap().as_int(), Some(10));
+}
+
+#[test]
+fn dynamic_attribute_mediators_repeat_proceed_forward_and_mutate_hidden_slots() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext, DynamicLayoutSlot, GetterImplementationInvocation, GetterImplementationTransform, GetterTarget, ImplementationContext, ImplementationDerive, LayoutContext, LayoutDerive
+from universe.callable.dispatch import CallSite, Intercepted
+
+data DoubleCall()
+data CountCalls()
+data CountInterceptor(_ slot: DynamicLayoutSlot<Counter, Int>)
+data RedirectTo(_ fallback: Int)
+data AddBonus(_ bonus: Int)
+
+impl Attribute for DoubleCall {}
+impl Attribute for CountCalls {}
+impl Attribute for RedirectTo {}
+impl Attribute for AddBonus {}
+
+impl DeclarationIntercept<Counter> for DoubleCall {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Counter, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    invocation.proceed()
+    invocation.proceed()
+  }
+}
+
+impl DeclarationIntercept<Counter> for CountInterceptor {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Counter, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let current = invocation.layoutGetOrInit(slot, || { 0 })
+    invocation.layoutSet(slot, current + 1)
+    let verified = invocation.layoutGet(slot)
+    if verified != current + 1 {
+      throw Error("hidden slot read disagreed with write")
+    }
+    invocation.proceed()
+  }
+}
+
+impl DeclarationIntercept<Counter> for RedirectTo {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Counter, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let dynamicInvocation: Dynamic = invocation
+    dynamicInvocation.forward(to: ForwardTarget(fallback))
+  }
+}
+
+impl GetterImplementationTransform<Counter, Int> for AddBonus {
+  invoke(_ invocation: GetterImplementationInvocation<Counter, Int>) -> Int {
+    invocation.proceed() + bonus
+  }
+}
+
+impl<Target> DynamicBehavior<Counter, Target> for DoubleCall {
+  bind(_ target: Target, _ context: DynamicContext<Counter, Target>) -> Unit {
+    context.intercept(DoubleCall())
+  }
+}
+
+impl<Target> LayoutDerive<Counter, Target> for CountCalls {
+  deriveLayout(_ target: Target, _ context: LayoutContext<Counter, Target>) -> Unit {
+    let reservation = context.reserve<Int>(#calls)
+  }
+}
+
+impl<Target> DynamicBehavior<Counter, Target> for CountCalls {
+  bind(_ target: Target, _ context: DynamicContext<Counter, Target>) -> Unit {
+    let slot = context.layout<Int>(#calls)
+    context.intercept(CountInterceptor(slot))
+  }
+}
+
+impl<Target> DynamicBehavior<Counter, Target> for RedirectTo {
+  bind(_ target: Target, _ context: DynamicContext<Counter, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+
+impl ImplementationDerive<Counter, GetterTarget<Counter, Int>> for AddBonus {
+  deriveImplementation(_ target: GetterTarget<Counter, Int>, _ context: ImplementationContext<Counter, GetterTarget<Counter, Int>>) -> Unit {
+    context.transformGetter(target, using: AddBonus(10))
+  }
+}
+
+base class Counter {
+  mut _seed: Int
+  mut _bodyRuns: Int
+  init Self(_ seed: Int) {
+    _seed = seed
+    _bodyRuns = 0
+  }
+  seed -> Int = _seed
+  bodyRuns -> Int = _bodyRuns
+
+  @AddBonus(10)
+  @DoubleCall
+  @CountCalls
+  step -> Int {
+    _bodyRuns = _bodyRuns + 1
+    _seed + _bodyRuns
+  }
+
+  @RedirectTo(40)
+  redirected(_ delta: Int) -> Int = _seed + delta
+}
+
+class ForwardTarget is Counter {
+  init Self(_ seed: Int) { super(seed) }
+  redirected(_ delta: Int) -> Int = self.seed + delta
+}
+
+let counter = Counter(5)
+export let stepped = counter.step
+export let runs = counter.bodyRuns
+export let forwarded = counter.redirected(2)
+export let inherited = ForwardTarget(8).step
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("dynamic and implementation attributes compile together");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("dynamic mediators repeat proceed, access hidden state, and forward");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let stepped = vm.interner.intern("stepped");
+    let runs = vm.interner.intern("runs");
+    let forwarded = vm.interner.intern("forwarded");
+    let inherited = vm.interner.intern("inherited");
+    assert_eq!(vm.heap.module(object).get(stepped).unwrap().as_int(), Some(17));
+    assert_eq!(vm.heap.module(object).get(runs).unwrap().as_int(), Some(2));
+    assert_eq!(vm.heap.module(object).get(forwarded).unwrap().as_int(), Some(42));
+    assert_eq!(vm.heap.module(object).get(inherited).unwrap().as_int(), Some(20));
+}
+
+#[test]
 fn runtime_attributes_require_canonical_marker_conformance() {
     let project = minimal_compile_project();
     fs::write(

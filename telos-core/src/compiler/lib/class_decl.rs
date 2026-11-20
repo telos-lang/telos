@@ -904,7 +904,47 @@ impl<'vm> Compiler<'vm> {
             }
             // Only the layout knows the inherited prefix and the physical
             // length of this class's own fields.
-            let plan = self.checked_attribute_plan(&target_decl, class_def.range)?;
+            let plan = self.checked_attribute_plan(&target_decl, class_def.range, true)?;
+            if let Some(plan) = plan {
+                use crate::compiler::attribute_plan::ChainBody;
+                let supported: std::collections::HashMap<_, _> = class_def
+                    .members
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, member)| {
+                        let target = attribute_callable_by_member[index].as_ref()?;
+                        let (has_body, can_provide) = match member {
+                            ClassMember::Method(method)
+                                if method.side == telos_ast::ast::MemberSideSyntax::Instance
+                                    && !method.params.iter().any(|param| param.is_rest())
+                                    && !initializer_by_member.contains_key(&index)
+                                    && !factory_by_member.contains_key(&index) =>
+                            {
+                                (method.body.is_executable(), method.implementation == ImplementationKind::Telos)
+                            }
+                            ClassMember::Getter(getter) if getter.side == telos_ast::ast::MemberSideSyntax::Instance => {
+                                (getter.body.is_executable(), getter.implementation == ImplementationKind::Telos)
+                            }
+                            ClassMember::Setter(setter) if setter.side == telos_ast::ast::MemberSideSyntax::Instance => {
+                                (setter.body.is_executable(), false)
+                            }
+                            ClassMember::Index(accessor) if accessor.side == telos_ast::ast::MemberSideSyntax::Instance => {
+                                (accessor.body.is_executable(), false)
+                            }
+                            _ => return None,
+                        };
+                        Some((target, (has_body, can_provide)))
+                    })
+                    .collect();
+                if plan.chains().any(|(target, chain)| {
+                    !supported.get(target).is_some_and(|(has_body, can_provide)| match &chain.body {
+                        ChainBody::Declared => *has_body,
+                        ChainBody::Provided { .. } => !has_body && *can_provide,
+                    })
+                }) {
+                    return Err(CompilerError::AttributeChainLoweringUnimplemented(class_def.range));
+                }
+            }
             let own_field_count = u16::try_from(own_instance_fields.len()).map_err(|_| CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
             let mut field_count = sc_field_count.checked_add(own_field_count).ok_or(CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
             let mut hidden_attribute_slots = std::collections::BTreeMap::new();
@@ -1545,6 +1585,7 @@ impl<'vm> Compiler<'vm> {
         &self,
         owner: &telos_semantic::identity::DeclarationId,
         range: SourceRange,
+        supports_source_chains: bool,
     ) -> Result<Option<&crate::compiler::attribute_plan::FrozenAttributePlan>, CompilerError> {
         use crate::compiler::attribute_elaboration::ElaborationFailure;
         let Some(lowering) = self.lowering() else { return Ok(None) };
@@ -1574,8 +1615,7 @@ impl<'vm> Compiler<'vm> {
             if plan.has_representations() {
                 return Err(CompilerError::AttributeRepresentationLoweringUnimplemented(range));
             }
-            // Source publication remains closed until a chain runs through the checked source pipeline.
-            if plan.chains().next().is_some() {
+            if !supports_source_chains && plan.chains().next().is_some() {
                 return Err(CompilerError::AttributeChainLoweringUnimplemented(range));
             }
         }

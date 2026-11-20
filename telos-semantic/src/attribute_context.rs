@@ -354,18 +354,22 @@ impl AttributeEffectHost for HookRecorder {
                 };
                 return Err(ContextCallFailure::Rejected(text));
             }
-            Op::Reserve | Op::ImplementationLayout => {
+            Op::ImplementationLayout => {
                 // The source-native capability requires a validated
                 // application-owned recipe before it can cross staging.
                 return Err(misuse("implementation layout slot capabilities are unavailable"));
             }
-            Op::DynamicLayout => {
+            Op::Reserve | Op::DynamicLayout => {
                 let key_value = argument(0)?;
                 let key = symbol_text(values, key_value).ok_or_else(|| misuse("slot key is not a static Symbol"))?;
                 let logical = slot_logical(types, call.result_type).ok_or_else(|| misuse("slot type is not closed"))?;
                 let slot = intern_dynamic_slot(values, types, call.result_type, key_value)
                     .ok_or_else(|| misuse("slot handle could not be formed"))?;
-                self.effects.push(StagedHookEffect::LayoutLookup { key, logical });
+                self.effects.push(if call.operation == Op::Reserve {
+                    StagedHookEffect::Reserve { key, logical }
+                } else {
+                    StagedHookEffect::LayoutLookup { key, logical }
+                });
                 return Ok(slot);
             }
             Op::Represent => {
