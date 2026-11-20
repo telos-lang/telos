@@ -1,0 +1,140 @@
+//! Runtime access to compiler-reserved attribute layout slots.
+//!
+//! Hidden slots are not fields: they have no source selector or field identity.
+//! The compiler fixes their physical offset in ClassLayout, keyed by the exact
+//! attribute application plus its application-local key. Runtime consumers
+//! (implementation wrappers and declaration mediators) must carry the issuing
+//! AttributeApplicationId separately from the opaque LayoutSlot value, whose
+//! payload contains only the local key.
+//!
+//! These helpers intentionally expose no reflective offset API. They are the
+//! VM-private capability boundary that later attribute invocation frames use.
+
+use crate::error::RuntimeError;
+use crate::heap::{ClassId, is_strict_subclass};
+use crate::value::Value;
+use telos_semantic::attribute_analysis::AttributeApplicationId;
+
+use super::{ClassKey, VM};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ResolvedHiddenAttributeSlot {
+    pub(crate) declaring_class: ClassId,
+    pub(crate) slot: u16,
+}
+
+impl VM {
+    /// Resolves one compiler-reserved hidden slot without observing ordinary
+    /// field names or walking runtime attributes.
+    ///
+    /// Attribute slot ownership is the pair (application, key). The source
+    /// ClassLayout is the only physical-offset authority.
+    pub(crate) fn resolve_hidden_attribute_slot(
+        &self,
+        application: &AttributeApplicationId,
+        key: &str,
+    ) -> Result<ResolvedHiddenAttributeSlot, RuntimeError> {
+        let owner = application.owner.declaration().ok_or_else(|| {
+            RuntimeError::Internal("attribute hidden slot application has no nominal declaration owner".into())
+        })?;
+        let module = self
+            .module_registry
+            .get(&owner.module)
+            .map(|record| record.object)
+            .ok_or_else(|| RuntimeError::Internal(format!("attribute hidden slot owner module {} is not materialized", owner.module)))?;
+        let name = self
+            .interner
+            .find(owner.name.as_ref())
+            .ok_or_else(|| RuntimeError::Internal(format!("attribute hidden slot owner class {} has no interned name", owner.name)))?;
+        let class_key = ClassKey { module, name };
+        let declaring_class = self
+            .classes
+            .get(&class_key)
+            .copied()
+            .ok_or_else(|| RuntimeError::Internal(format!("attribute hidden slot owner class {} is not materialized", owner.name)))?;
+        let layout = self
+            .field_layouts
+            .get(&class_key)
+            .ok_or_else(|| RuntimeError::Internal(format!("attribute hidden slot owner class {} has no physical layout", owner.name)))?;
+        let slot = layout
+            .hidden_attribute_slots
+            .iter()
+            .find_map(|((candidate, candidate_key), slot)| {
+                (candidate == application && candidate_key.as_ref() == key).then_some(*slot)
+            })
+            .ok_or_else(|| {
+                RuntimeError::Internal(format!(
+                    "attribute application @{} has no reserved hidden slot {:?}",
+                    application.name, key
+                ))
+            })?;
+        Ok(ResolvedHiddenAttributeSlot { declaring_class, slot })
+    }
+
+    /// Validates that receiver is an instance of the slot's declaring class
+    /// (or a strict subclass whose inherited prefix preserves the offset).
+    fn validate_hidden_attribute_receiver(
+        &self,
+        receiver: Value,
+        resolved: ResolvedHiddenAttributeSlot,
+    ) -> Result<crate::heap::ObjRef, RuntimeError> {
+        let object = receiver
+            .as_obj()
+            .ok_or_else(|| RuntimeError::Internal("attribute hidden slot receiver is not an object instance".into()))?;
+        let instance = self
+            .heap
+            .as_instance(object)
+            .ok_or_else(|| RuntimeError::Internal("attribute hidden slot receiver is not an InstanceObject".into()))?;
+        if instance.class != resolved.declaring_class && !is_strict_subclass(&self.heap, instance.class, resolved.declaring_class) {
+            return Err(RuntimeError::Internal(
+                "attribute hidden slot receiver does not belong to the declaring class hierarchy".into(),
+            ));
+        }
+        if usize::from(resolved.slot) >= instance.slots.len() {
+            return Err(RuntimeError::Internal(
+                "attribute hidden slot offset is outside the receiver layout".into(),
+            ));
+        }
+        Ok(object)
+    }
+
+    /// Reads the raw VM value of one hidden slot.
+    ///
+    /// Raw absence is deliberately not projected through ordinary field
+    /// semantics: hidden-state initialization policy belongs to the attribute
+    /// runtime frame, not to Object field reflection.
+    pub(crate) fn read_hidden_attribute_slot(
+        &self,
+        receiver: Value,
+        application: &AttributeApplicationId,
+        key: &str,
+    ) -> Result<Value, RuntimeError> {
+        let resolved = self.resolve_hidden_attribute_slot(application, key)?;
+        let object = self.validate_hidden_attribute_receiver(receiver, resolved)?;
+        Ok(self
+            .heap
+            .as_instance(object)
+            .and_then(|instance| instance.slots.get(usize::from(resolved.slot)).copied())
+            .ok_or_else(|| RuntimeError::Internal("validated attribute hidden slot became unavailable".into()))?)
+    }
+
+    /// Writes one raw VM value into an attribute-owned hidden slot.
+    pub(crate) fn write_hidden_attribute_slot(
+        &mut self,
+        receiver: Value,
+        application: &AttributeApplicationId,
+        key: &str,
+        value: Value,
+    ) -> Result<(), RuntimeError> {
+        let resolved = self.resolve_hidden_attribute_slot(application, key)?;
+        let object = self.validate_hidden_attribute_receiver(receiver, resolved)?;
+        let slot = self
+            .heap
+            .instance_mut(object)
+            .slots
+            .get_mut(usize::from(resolved.slot))
+            .ok_or_else(|| RuntimeError::Internal("validated attribute hidden slot became unavailable".into()))?;
+        *slot = value;
+        Ok(())
+    }
+}

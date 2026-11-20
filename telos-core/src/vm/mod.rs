@@ -11,6 +11,7 @@
 pub mod adt;
 mod api;
 pub mod associated;
+pub(crate) mod attribute;
 mod bootstrap;
 pub mod control;
 pub mod data;
