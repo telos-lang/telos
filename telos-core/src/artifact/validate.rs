@@ -5008,6 +5008,16 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
             }
             validate_runtime_type_recipe(pool_index, "data construction", row, pool, &construction.type_recipe)?;
         }
+        for (row, construction) in pool.variant_constructions.iter().enumerate() {
+            if !context.has_p7_variant(&construction.variant) {
+                return Err(ExecutableValidationError::UnknownSemanticIdentity {
+                    pool: pool_index,
+                    family: "variant construction",
+                    row,
+                });
+            }
+            validate_runtime_type_recipe(pool_index, "variant construction", row, pool, &construction.type_recipe)?;
+        }
         for (row, product) in pool.anonymous_products.iter().enumerate() {
             validate_runtime_type_recipe(pool_index, "anonymous product", row, pool, &product.type_recipe)?;
         }
@@ -5026,7 +5036,12 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
         }
 
         for (row, environment) in pool.call_environments.iter().enumerate() {
-            require_p7_callable(context, pool_index, "call environment", row, &environment.callable)?;
+            // Method-level environments of generic trait requirements name the
+            // abstract requirement, which is a trait-surface identity rather
+            // than a callable record.
+            if !context.trait_requirements.contains(&environment.callable) {
+                require_p7_callable(context, pool_index, "call environment", row, &environment.callable)?;
+            }
             for binding in &environment.bindings {
                 validate_type_parameter_identity(context, pool_index, "call-environment binding", row, &binding.parameter)?;
             }
@@ -5652,6 +5667,7 @@ mod tests {
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
+            variant_constructions: Vec::new(),
             spans: vec![],
         };
         let root = PortablePrototypeV1 {
@@ -5674,6 +5690,7 @@ mod tests {
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
+            variant_constructions: Vec::new(),
             spans: vec![],
         };
         let child = PortablePrototypeV1 {
@@ -5699,6 +5716,7 @@ mod tests {
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
+            variant_constructions: Vec::new(),
             spans: vec![],
         };
         let mut image = empty_image();
@@ -5824,6 +5842,7 @@ mod tests {
             existential_packs: vec![],
             proxy_creation_specs: vec![],
             type_test_surfaces: Vec::new(),
+            variant_constructions: Vec::new(),
             provenance: None,
         }];
 
@@ -5875,6 +5894,7 @@ mod tests {
             existential_packs: vec![],
             proxy_creation_specs: vec![],
             type_test_surfaces: Vec::new(),
+            variant_constructions: Vec::new(),
             provenance: None,
         }];
 
@@ -6401,6 +6421,7 @@ mod tests {
                 send_sites: Vec::new(),
                 proxy_creation_sites: Vec::new(),
                 resolved_call_environments: Vec::new(),
+            variant_constructions: Vec::new(),
                 spans: vec![],
             };
             validate_prototype_control_flow(&image, &context, 0, &prototype).unwrap();
@@ -6451,6 +6472,7 @@ mod tests {
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
+            variant_constructions: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_operands(&image, &context, 0, &oob_pack_proto).unwrap_err();
@@ -6479,6 +6501,7 @@ mod tests {
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
+            variant_constructions: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_operands(&image, &context, 0, &oob_invoke_proto).unwrap_err();
@@ -6507,6 +6530,7 @@ mod tests {
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
+            variant_constructions: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_stack(&image, 0, &underflow_pack_proto, PrototypeActivationRoles::default()).unwrap_err();
@@ -6535,6 +6559,7 @@ mod tests {
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
+            variant_constructions: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_stack(&image, 0, &underflow_invoke_proto, PrototypeActivationRoles::default()).unwrap_err();
@@ -6644,6 +6669,7 @@ mod tests {
             existential_packs: vec![],
             proxy_creation_specs: vec![],
             type_test_surfaces: Vec::new(),
+            variant_constructions: Vec::new(),
             provenance: None,
         }
     }
@@ -6858,6 +6884,7 @@ mod tests {
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
+            variant_constructions: Vec::new(),
         }
     }
 

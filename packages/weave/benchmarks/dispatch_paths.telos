@@ -30,7 +30,7 @@ let calc = Calc()
 let dynamic: Dynamic = calc
 let direct = Bench.micro("1 direct send", body: || { calc.double(21) })
 
-Bench.micro("2 perform<C> (typed reflective send)", body: || { calc.perform(#double(_), 21) })
+Bench.micro("2 send<C> (typed reflective send)", body: || { calc.send(#double(_), 21) })
 Bench.micro("3 Dynamic send (entry and result checked)", body: || { dynamic.double(21) })
 
 let doubleSelector = Selector.parse("double(_)").unwrap

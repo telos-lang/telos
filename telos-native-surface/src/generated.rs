@@ -24620,12 +24620,12 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Starts a fresh live send to `target` under the selected arm contract.\n\n The explicit target uses the authority of the code that invoked\n `forward(to:)`, never the hidden target's creator authority. The legacy\n native ABI is retained for Universe-artifact compatibility; the VM records\n the gateway caller authority in the active native context before entry.",
+                " Starts a fresh live send to `target` under the selected arm contract.\n\n The explicit target uses the authority of the code that invoked\n `forward(to:)`, never the hidden target's creator authority. The send runs\n on a VM-owned `InterceptionProceed` control, not a nested host drive.",
             ),
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
-        abi: PrimitiveAbi::Value,
+        abi: PrimitiveAbi::Shape,
         return_shape: NativeReturnShape::Unknown,
     },
     NativeSurfaceRecord {
@@ -24694,7 +24694,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
-        abi: PrimitiveAbi::Value,
+        abi: PrimitiveAbi::Shape,
         return_shape: NativeReturnShape::Unknown,
     },
     NativeSurfaceRecord {
@@ -24796,7 +24796,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
-        abi: PrimitiveAbi::Value,
+        abi: PrimitiveAbi::Shape,
         return_shape: NativeReturnShape::Unknown,
     },
     NativeSurfaceRecord {
@@ -24853,7 +24853,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
-        abi: PrimitiveAbi::Value,
+        abi: PrimitiveAbi::Shape,
         return_shape: NativeReturnShape::Unknown,
     },
     NativeSurfaceRecord {
@@ -24961,7 +24961,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
-        abi: PrimitiveAbi::Value,
+        abi: PrimitiveAbi::Shape,
         return_shape: NativeReturnShape::Unknown,
     },
     NativeSurfaceRecord {

@@ -255,3 +255,93 @@ System.print(woven.deposit("a", amount: 3))
     );
     assert_eq!(output, "true\nfalse\n3\n");
 }
+
+#[test]
+fn variant_construction_specializations_survive_artifact() {
+    let (_, image, output) = run_from_artifact(
+        "variant_spec_pkg",
+        r#"
+from universe.reflect.type_descriptor import TypeDescriptor
+
+class Boxed {
+  Self.ok<R>(_ value: R) -> Result<R, Error> {
+    Result<R, Error>::Ok(value)
+  }
+}
+
+let opt: Any = Option::Some(1)
+let ok: Any = Result<Int, Error>::Ok(1)
+let err: Any = Result<Int, Error>::Error(Error("x"))
+let genOk: Any = Boxed.ok<Int>(42)
+
+System.print(opt is Option<Int>)
+System.print(opt is Option<String>)
+System.print(ok is Result<Int, Error>)
+System.print(ok is Result<String, Error>)
+System.print(err is Result<Int, Error>)
+System.print(genOk is Result<Int, Error>)
+System.print(TypeDescriptor(of: opt) == TypeDescriptor(of: Option::Some(2)))
+System.print(TypeDescriptor(of: opt) != TypeDescriptor(of: Option::Some("a")))
+System.print(TypeDescriptor(of: opt).isSubtype(of: TypeDescriptor.reflect<Option<Int>>(), viewedFrom: __module__))
+match TypeDescriptor(of: opt) {
+  TypeDescriptor::Variant(sum, sel) => {
+    System.print(sum == TypeDescriptor.reflect<Option<Int>>())
+    System.print("\(sel)")
+  }
+  _ => {
+    System.print("not-variant")
+  }
+}
+"#,
+    );
+    assert!(
+        image.semantic_pools.iter().any(|pool| !pool.variant_constructions.is_empty()),
+        "the artifact must persist variant-construction specializations"
+    );
+    assert_eq!(
+        image.compatibility.executable_schema,
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V13
+    );
+    assert_eq!(output, "true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nSome(_)\n");
+}
+
+#[test]
+fn rest_and_getter_surface_reflection_from_artifact() {
+    let (_, _, output) = run_from_artifact(
+        "rest_getter_refl_pkg",
+        r#"
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.reflect.routes import SurfaceEntry, RestSurfaceEntry
+from universe.selector import Selector
+
+base class Shape {
+  area -> Int
+  name -> String { "shape" }
+}
+class Circle is Shape {
+  _radius: Int
+  init Self(radius: Int) {
+    super()
+    _radius = radius
+  }
+  radius -> Int { _radius }
+  area -> Int { 3 * _radius * _radius }
+  name -> String { "circle" }
+}
+class Accounts {
+  init Self() {}
+  sum(*values: Int) -> Int { 0 }
+}
+
+let shapeSurface = TypeDescriptor.reflect<Shape>().surface(viewedFrom: __module__)
+let circleSurface = TypeDescriptor(of: Circle(radius: 2)).surface(viewedFrom: __module__)
+let accSurface = TypeDescriptor(of: Accounts()).surface(viewedFrom: __module__)
+System.print(shapeSurface.lookup(Selector.parse("name").unwrap).isSome)
+System.print(shapeSurface.lookup(Selector.parse("area").unwrap).isSome)
+System.print(circleSurface.lookup(Selector.parse("radius").unwrap).isSome)
+System.print(circleSurface.lookup(Selector.parse("area").unwrap).isSome)
+System.print(accSurface.resolve(Selector.parse("sum(_,_)").unwrap).isSome)
+"#,
+    );
+    assert_eq!(output, "true\ntrue\ntrue\ntrue\ntrue\n");
+}

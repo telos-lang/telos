@@ -219,6 +219,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
         pool: MetadataPoolId,
         rec: &CallableSemanticRecord,
         subst: &TypeSubstitution,
+        result_override: Option<RuntimeTypeRef>,
     ) -> Option<SurfaceRouteArm> {
         if rec.generic_signature.is_some() {
             return None;
@@ -240,11 +241,15 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                 rest,
             });
         }
-        let ret_slot = rec.declared_return_type.as_ref().unwrap_or(&rec.return_type);
-        let PublishedTypeSlot::Known { form, .. } = ret_slot else {
-            return None;
+        let return_type = if let Some(override_ret) = result_override {
+            adapter.ty(override_ret)?
+        } else {
+            let ret_slot = rec.declared_return_type.as_ref().unwrap_or(&rec.return_type);
+            let PublishedTypeSlot::Known { form, .. } = ret_slot else {
+                return None;
+            };
+            adapter.ty(RuntimeTypeRef::Base { pool, node: *form })?
         };
-        let return_type = adapter.ty(RuntimeTypeRef::Base { pool, node: *form })?;
         let return_type = subst.apply(&mut adapter.store, return_type);
         let signature = adapter.store.callable(CallableType {
             parameters: parameters.into_boxed_slice(),
@@ -362,7 +367,8 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
                             arm_ok = false;
                             break;
                         };
-                        let Some(arm) = self.lower_callable_record_arm(&mut adapter, pool, rec, &subst) else {
+                        let result_override = self.registry.method_semantics.result_override(arm_id);
+                        let Some(arm) = self.lower_callable_record_arm(&mut adapter, pool, rec, &subst, result_override) else {
                             arm_ok = false;
                             break;
                         };
@@ -699,6 +705,7 @@ pub(crate) fn method_callable_satisfies_target(
     receiver_class: ClassId,
     is_class_side: bool,
     declaring_class: Option<ClassId>,
+    result_override: Option<RuntimeTypeRef>,
     right_target: CallableTarget<'_>,
     viewer: Option<&ModuleId>,
 ) -> Option<bool> {
@@ -789,7 +796,7 @@ pub(crate) fn method_callable_satisfies_target(
         self_ty,
     );
     std::mem::swap(&mut arm_adapter.store, &mut adapter.store);
-    let arm_opt = hierarchy.lower_callable_record_arm(&mut arm_adapter, pool, &rec, &subst);
+    let arm_opt = hierarchy.lower_callable_record_arm(&mut arm_adapter, pool, &rec, &subst, result_override);
     std::mem::swap(&mut arm_adapter.store, &mut adapter.store);
     let arm = arm_opt?;
 

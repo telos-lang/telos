@@ -8,7 +8,7 @@ use crate::modules::semantic_lowering::{
     AnonymousProductConstructionKind, AnonymousProductConstructionLoweringSpec, DataComponentLoweringSpec, DataConstructionLoweringSpec,
     DataDeclarationLoweringSpec, EnumLoweringSpec, ExecutableFamilyCandidate, ExecutableFamilyCandidateSet, ExecutableFamilyDescriptor, ExecutableFamilyEntry,
     ExecutableFamilyTarget, ExecutableInvocationTarget, ExecutableRestMode, ExistentialEvidenceRecipe, ExistentialPackRecipe, ExistentialPackSpec,
-    ExistentialRequirementInvocationSpec, ExistentialViewRecipe, RuntimeDiscriminator, TraitRequirementInvocationSpec, VariantFieldLoweringSpec, VariantLoweringSpec,
+    ExistentialRequirementInvocationSpec, ExistentialViewRecipe, RuntimeDiscriminator, TraitRequirementInvocationSpec, VariantConstructionLoweringSpec, VariantFieldLoweringSpec, VariantLoweringSpec,
 };
 use crate::product::{ProductComponentSpec, ProductLayoutSpec, ProductSlotRepr};
 use crate::typing::{
@@ -34,9 +34,13 @@ fn internal(message: impl Into<String>) -> PhError {
     RuntimeError::Internal(message.into()).into()
 }
 
-/// Relocated semantic pool plus the chunk-level structural-surface type
-/// tests, in `TypeTestSurface` operand order.
-pub(crate) type MaterializedSemanticPool = (ExecutableSemanticPool, Vec<Arc<crate::typing::membership::SurfaceTestSpec>>);
+/// Relocated semantic pool plus chunk-level structural-surface type tests and
+/// variant-construction specializations.
+pub(crate) type MaterializedSemanticPool = (
+    ExecutableSemanticPool,
+    Vec<Arc<crate::typing::membership::SurfaceTestSpec>>,
+    Vec<Arc<VariantConstructionLoweringSpec>>,
+);
 
 pub(crate) fn materialize_semantic_pool(
     vm: &mut VM,
@@ -49,7 +53,21 @@ pub(crate) fn materialize_semantic_pool(
         .iter()
         .map(|spec| relocator.surface_test(spec).map(Arc::new))
         .collect::<PhResult<Vec<_>>>()?;
-    Ok((relocator.materialize()?, surfaces))
+    let variant_constructions = source
+        .variant_constructions
+        .iter()
+        .map(|row| {
+            let variant = from_stable_variant(&row.variant).map_err(internal)?;
+            let type_recipe = relocator.runtime_type_recipe(&row.type_recipe)?;
+            Ok(Arc::new(VariantConstructionLoweringSpec {
+                variant,
+                arity: row.arity,
+                exact_type: None,
+                type_recipe,
+            }))
+        })
+        .collect::<PhResult<Vec<_>>>()?;
+    Ok((relocator.materialize()?, surfaces, variant_constructions))
 }
 
 pub(super) fn materialize_runtime_type_recipe(

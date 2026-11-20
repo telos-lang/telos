@@ -4,7 +4,7 @@
 //! but is not yet declared in Universe; see `docs/DESIGN.md`, "What Universe must provide".
 
 from universe.proxy import Proxy
-from universe.callable import Intercept, TransformedSurface, TransformSend as Transformer
+from universe.callable.dispatch import Intercept, Protocol, TransformedSurface, TransformSend as Transformer
 from .transform import Same
 from universe.type.type import Type
 
@@ -45,7 +45,8 @@ class Weaver<P> {
   /// layers see the mapped surface, not the original. Pass `F` explicitly:
   /// `.transforming<Attempted>(Catching())`.
   transforming<F: Type -> Type, X>(_ transformer: X) -> Weaver<TransformedSurface<P::Surface, Same, F>>
-    where X |= Transformer<P::Surface, Same, F>
+    where X |= Transformer<P::Surface, Same, F>,
+          TransformedSurface<P::Surface, Same, F> |= Protocol
   {
     let mapped = Proxy.transforming<P::Surface, P, Same, F, X>(of: _value, via: transformer)
     Weaver(mapped, layers: _layers + 1)

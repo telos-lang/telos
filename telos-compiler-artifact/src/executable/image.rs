@@ -97,12 +97,12 @@ pub struct ExecutableImageV1 {
 }
 
 impl ExecutableImageV1 {
-    /// Reports whether any trait-requirement invocation carries a method-level
-    /// call environment requiring schema 13.
+    /// Reports whether variant-construction specialization rows or generic
+    /// trait-requirement call environments require schema 13.
     pub fn requires_executable_schema_v13(&self) -> bool {
-        self.semantic_pools
-            .iter()
-            .any(|pool| pool.trait_requirement_invocations.iter().any(|row| row.call_environment.is_some()))
+        self.semantic_pools.iter().any(|pool| {
+            !pool.variant_constructions.is_empty() || pool.trait_requirement_invocations.iter().any(|row| row.call_environment.is_some())
+        }) || self.prototypes.iter().any(|prototype| !prototype.variant_constructions.is_empty())
     }
 
     /// Reports whether structural-surface type tests or resolved
@@ -258,7 +258,7 @@ impl ExecutableImageV1 {
         } else if compatibility.executable_schema < EXECUTABLE_SCHEMA_V13 {
             let legacy = semantic_pools
                 .iter()
-                .map(PortableSemanticPoolPreTraitCallEnvV1::try_from)
+                .map(PortableSemanticPoolPreVariantConstructionsV1::try_from)
                 .collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
         } else {
@@ -364,7 +364,7 @@ impl ExecutableImageV1 {
             return Err(invalid("structural-surface type tests and resolved call environments require executable schema 12"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V13 && self.requires_executable_schema_v13() {
-            return Err(invalid("generic trait-requirement call environments require executable schema 13"));
+            return Err(invalid("variant-construction specializations and generic trait-requirement call environments require executable schema 13"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V8 && self.requires_executable_schema_v8() {
             return Err(invalid("reified type-test forms require schema 8 and portable bytecode ABI 6"));
@@ -539,6 +539,14 @@ impl ExecutableImageV1 {
                     return Err(invalid(format!(
                         "prototype row {index} resolved call-environment row references absent environment {}",
                         site.environment
+                    )));
+                }
+            }
+            for site in &prototype.variant_constructions {
+                if (site.construction as usize) >= semantic_pool.variant_constructions.len() {
+                    return Err(invalid(format!(
+                        "prototype row {index} variant-construction row references absent construction {}",
+                        site.construction
                     )));
                 }
             }
@@ -1016,7 +1024,7 @@ fn decode_inner(
             .map(Into::into)
             .collect()
     } else if schema < EXECUTABLE_SCHEMA_V13 {
-        read_vec_with_cap::<PortableSemanticPoolPreTraitCallEnvV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+        read_vec_with_cap::<PortableSemanticPoolPreVariantConstructionsV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
             .into_iter()
             .map(Into::into)
             .collect()
@@ -1576,6 +1584,9 @@ impl PortableSemanticPoolV1 {
         }
         for spec in &self.type_test_surfaces {
             spec.for_each_runtime_type_recipe(&mut |recipe| check_runtime_type_recipe(recipe, type_len))?;
+        }
+        for construction in &self.variant_constructions {
+            check_runtime_type_recipe(&construction.type_recipe, type_len)?;
         }
         for target in &self.associated_targets {
             check_invocation_target(target, construction_len)?;

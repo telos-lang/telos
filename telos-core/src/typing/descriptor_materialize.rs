@@ -131,6 +131,18 @@ pub fn reify_callable_return_type(vm: &mut VM, handle: RuntimeCallableSignatureR
 /// binder identity, assigned-value roles, exact rest lanes/contracts, the
 /// declared return contract, and declaration-owned `const` state.
 pub fn reify_callable_signature(vm: &mut VM, handle: RuntimeCallableSignatureRef) -> Outcome<Value> {
+    reify_callable_signature_with_result_override(vm, handle, None, false)
+}
+
+/// Reifies one callable signature, optionally replacing the return contract
+/// with a generated stub's transformed result type (XFORM-SHAPE-EXPOSED) and
+/// optionally clearing `is_const` for generated proxy stubs (PROXY-NOT-CONST).
+pub fn reify_callable_signature_with_result_override(
+    vm: &mut VM,
+    handle: RuntimeCallableSignatureRef,
+    result_override: Option<RuntimeTypeRef>,
+    force_non_const: bool,
+) -> Outcome<Value> {
     let callable = reject_specialization(handle)?;
     let loaded = vm.typing_registry.get_pool(callable.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
     let record = loaded
@@ -139,15 +151,29 @@ pub fn reify_callable_signature(vm: &mut VM, handle: RuntimeCallableSignatureRef
         .get(callable.record.0 as usize)
         .cloned()
         .ok_or(MaterializeError::MissingMetadata)?;
-    let plan = plan_callable_signature(&loaded.bundle, &record)?;
-    let rooted = vm.stack.len();
-    let result = Materializer {
-        vm,
-        bundle: &loaded.bundle,
-        constructors: HashMap::new(),
-        in_progress: HashSet::new(),
+    let mut plan = plan_callable_signature(&loaded.bundle, &record)?;
+    if force_non_const || result_override.is_some() {
+        // Generated proxy stubs are never const-eligible (PROXY-NOT-CONST).
+        plan.is_const = false;
     }
-    .reflected_callable_signature(&plan);
+    let rooted = vm.stack.len();
+    let result = (|| -> Outcome<Value> {
+        let override_value = match result_override {
+            Some(ret_ref) => {
+                let value = reify_runtime_type(vm, ret_ref)?;
+                vm.stack.push(value);
+                Some(value)
+            }
+            None => None,
+        };
+        Materializer {
+            vm,
+            bundle: &loaded.bundle,
+            constructors: HashMap::new(),
+            in_progress: HashSet::new(),
+        }
+        .reflected_callable_signature_with_result(&plan, override_value)
+    })();
     vm.stack.truncate(rooted);
     result
 }
@@ -1075,6 +1101,10 @@ impl Materializer<'_> {
     }
 
     fn reflected_callable_signature(&mut self, callable: &CallableSignaturePlan) -> Outcome<Value> {
+        self.reflected_callable_signature_with_result(callable, None)
+    }
+
+    fn reflected_callable_signature_with_result(&mut self, callable: &CallableSignaturePlan, result_override: Option<Value>) -> Outcome<Value> {
         let generics = callable
             .generics
             .iter()
@@ -1088,7 +1118,10 @@ impl Materializer<'_> {
             .map(|parameter| self.signature_parameter(parameter))
             .collect::<Outcome<Vec<_>>>()?;
         let parameters = self.pack(parameters)?;
-        let result = self.descriptor(&callable.result)?;
+        let result = match result_override {
+            Some(value) => value,
+            None => self.descriptor(&callable.result)?,
+        };
         self.data(
             "CallableSignature",
             vec![

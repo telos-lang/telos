@@ -102,6 +102,23 @@ pub enum ControlPhase {
     OrderingReverse { reverse_selector: Symbol },
     /// Candidate boundary; `decline_ip` is in the owning caller frame.
     BilateralProbe { decline_ip: usize },
+    /// Generated-proxy handler activation; owns the post-handler checks.
+    InterceptionHandler {
+        /// Captured call the handler was delivered.
+        call: std::sync::Arc<crate::heap::InterceptionCall>,
+        /// Result authority the handler's value is checked against.
+        expected: crate::typing::RuntimeTypeRef,
+    },
+    /// Fresh target send of `proceed`/`forward`; owns the continuation token
+    /// and the post-target checks and releases the token on every exit.
+    InterceptionProceed {
+        /// Captured call being resumed.
+        call: std::sync::Arc<crate::heap::InterceptionCall>,
+        /// Continuation token pushed for this activation.
+        token: crate::heap::ContinuationToken,
+        /// Trace correlation id of the proceed selection, when tracing.
+        proceed_id: Option<String>,
+    },
 }
 
 impl ControlPhase {
@@ -164,6 +181,16 @@ impl ControlPhase {
                 }
             }
             ControlPhase::OrderingReverse { .. } | ControlPhase::BilateralProbe { .. } => {}
+            ControlPhase::InterceptionHandler { call, .. } | ControlPhase::InterceptionProceed { call, .. } => {
+                if let Some(obj) = call.target.as_obj() {
+                    push(obj);
+                }
+                for argument in call.arguments.iter() {
+                    if let Some(obj) = argument.as_obj() {
+                        push(obj);
+                    }
+                }
+            }
         }
     }
 }
@@ -486,6 +513,7 @@ impl VM {
         {
             let fatal = self.fatal_authority(error.clone());
             self.control_stack.clear();
+            self.interception_state.clear_active_continuations();
             return Err(fatal);
         }
         while let Some(top) = self.control_stack.records.last() {
@@ -510,7 +538,7 @@ impl VM {
                 ControlPhase::OnBody { class, handler } => {
                     match transfer {
                         Transfer::Returned(val) => {
-                            return self.complete_control_activation(destination, checked_return, val).map_err(Into::into);
+                            return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
                         }
                         Transfer::Raise(err) => {
                             let (mut err, native_origin) = err.into_underlying();
@@ -650,7 +678,7 @@ impl VM {
                     // Handler outcome passes straight through (matching/handler errors are not caught by same region).
                     match transfer {
                         Transfer::Returned(val) => {
-                            return self.complete_control_activation(destination, checked_return, val).map_err(Into::into);
+                            return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
                         }
                         Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                             continue;
@@ -677,7 +705,7 @@ impl VM {
                             let saved = *saved_transfer.clone();
                             match saved {
                                 Transfer::Returned(v) => {
-                                    return self.complete_control_activation(destination, checked_return, v).map_err(Into::into);
+                                    return self.complete_control_activation(destination, checked_return, v, base_frames).map_err(Into::into);
                                 }
                                 Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                                     transfer = saved;
@@ -710,7 +738,7 @@ impl VM {
                         };
                         if !cond_bool {
                             let none_val = self.none_value();
-                            return self.complete_control_activation(destination, checked_return, none_val).map_err(Into::into);
+                            return self.complete_control_activation(destination, checked_return, none_val, base_frames).map_err(Into::into);
                         }
                         let cond_block = *condition;
                         let body_block = *body;
@@ -750,7 +778,7 @@ impl VM {
                             BoolBranchKind::IfTrue | BoolBranchKind::IfFalse | BoolBranchKind::IfTrueIfFalse => branch_val,
                             BoolBranchKind::IfTrueOption | BoolBranchKind::IfFalseOption => branch_val.wrap_some()?,
                         };
-                        return self.complete_control_activation(destination, checked_return, delivered).map_err(Into::into);
+                        return self.complete_control_activation(destination, checked_return, delivered, base_frames).map_err(Into::into);
                     }
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
@@ -758,7 +786,7 @@ impl VM {
                 },
                 ControlPhase::OptionBranch { .. } => match transfer {
                     Transfer::Returned(val) => {
-                        return self.complete_control_activation(destination, checked_return, val).map_err(Into::into);
+                        return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
                     }
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
@@ -766,15 +794,48 @@ impl VM {
                 },
                 ControlPhase::OrderingReverse { .. } => match transfer {
                     Transfer::Returned(val) => {
-                        return self.complete_control_activation(destination, checked_return, val).map_err(Into::into);
+                        return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
                     }
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
                     }
                 },
+                ControlPhase::InterceptionHandler { call, expected } => match transfer {
+                    Transfer::Returned(val) => {
+                        let (call, expected) = (std::sync::Arc::clone(call), *expected);
+                        match self.finish_interception_handler(&call, expected, val) {
+                            Ok(()) => return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into),
+                            Err(error) => {
+                                transfer = Transfer::Raise(error);
+                                continue;
+                            }
+                        }
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
+                },
+                ControlPhase::InterceptionProceed { call, token, proceed_id } => {
+                    // The activation ends on every exit, so its token leaves
+                    // the active stack whatever the transfer is.
+                    let (call, token, proceed_id) = (std::sync::Arc::clone(call), *token, proceed_id.clone());
+                    self.interception_state.release_continuation(token);
+                    match transfer {
+                        Transfer::Returned(val) => match self.finish_interception_proceed(&call, token, proceed_id, val) {
+                            Ok(()) => return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into),
+                            Err(error) => {
+                                transfer = Transfer::Raise(error);
+                                continue;
+                            }
+                        },
+                        Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                            continue;
+                        }
+                    }
+                }
                 ControlPhase::BilateralProbe { decline_ip } => match transfer {
                     Transfer::Returned(value) => {
-                        return self.complete_control_activation(destination, checked_return, value).map_err(Into::into);
+                        return self.complete_control_activation(destination, checked_return, value, base_frames).map_err(Into::into);
                     }
                     Transfer::OperatorDecline { target } if target == control.id => {
                         self.unwind_to(stack_base, callback_floor);
@@ -799,11 +860,20 @@ impl VM {
         destination: ControlDestination,
         checked_return: Option<crate::frame::CheckedReturnBoundary>,
         value: Value,
-    ) -> PhResult<ControlStepOutcome> {
+        base_frames: Option<usize>,
+    ) -> VmDriveResult<ControlStepOutcome> {
         let value = match checked_return {
             Some(boundary) => self.check_checked_return_boundary(boundary, value)?,
             None => value,
         };
+        // A same-floor outer control directly beneath (a stacked interception
+        // layer) consumes the value through its own phase, keeping the
+        // activation order LIFO without host recursion per layer.
+        if let ControlDestination::ControlActivation { id } = destination
+            && self.control_stack.top().is_some_and(|top| top.id == id)
+        {
+            return self.step_control_transfer_above(Transfer::Returned(value), base_frames);
+        }
         self.deliver_control_value(destination, value)?;
         Ok(ControlStepOutcome::Completed(value))
     }

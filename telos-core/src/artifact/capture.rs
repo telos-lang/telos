@@ -774,6 +774,7 @@ impl ExecutableImageCapture {
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
+            variant_constructions: Vec::new(),
         });
         self.prototype_by_closure.insert(closure_ref, prototype_id);
 
@@ -791,6 +792,7 @@ impl ExecutableImageCapture {
                 proxy_creation_sites: &callable.chunk.proxy_creation_sites,
                 type_test_surfaces: &callable.chunk.type_test_surfaces,
                 resolved_call_environments: &callable.chunk.resolved_call_environments,
+                variant_constructions: &callable.chunk.variant_constructions,
             },
         )
         .map_err(|error| ExecutableCaptureError::UnsupportedSemanticProduct {
@@ -807,6 +809,7 @@ impl ExecutableImageCapture {
             send_sites: projected_semantics.send_sites,
             proxy_creation_sites: projected_semantics.proxy_creation_sites,
             resolved_call_environments: projected_semantics.resolved_call_environments,
+            variant_constructions: projected_semantics.variant_constructions,
         };
         let mut projected = crate::artifact::project::project_callable_prototype(&callable, &vm.interner, owner, relocations)
             .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
@@ -1591,6 +1594,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         existential_packs: Vec::new(),
         proxy_creation_specs: Vec::new(),
         type_test_surfaces: Vec::new(),
+        variant_constructions: Vec::new(),
         provenance: None,
     }
 }

@@ -19,7 +19,7 @@ use crate::chunk::{ExecutableProxyCreationHandler, ExecutableProxyCreationSpec, 
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{ClassId, InstanceObject, ObjRef, Object};
 use crate::interner::Symbol;
-use crate::method::{MemberVisibility, MethodKind, MethodObject, ProxyStubDelivery, ProxyStubRuntimeSpec, RuntimeAccessOrigin};
+use crate::method::{ArgumentView, CallOutcome, MemberVisibility, MethodKind, MethodObject, ProxyStubDelivery, ProxyStubRuntimeSpec, RuntimeAccessOrigin};
 use crate::modules::semantic_lowering::InterceptionHandlerKind;
 use crate::typing::{RuntimeConformanceSlot, RuntimeTypeEnvironment, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
@@ -383,10 +383,21 @@ impl VM {
                 if shape.iter().any(|(seen, _)| *seen == selector) {
                     continue;
                 }
-                if only.is_some_and(|only| !only.contains(&selector)) {
-                    continue;
-                }
                 let selector_text = self.resolve_symbol(selector);
+                if let Some(only) = only {
+                    let is_rest = self.heap.method(method).signature.rest.is_some();
+                    let allowed = only.contains(&selector)
+                        || (is_rest && {
+                            let (base, _, _) = crate::method::decode_selector(selector_text);
+                            only.iter().any(|entry| {
+                                let text = self.resolve_symbol(*entry);
+                                text.contains('*') && crate::method::decode_selector(text).0 == base
+                            })
+                        });
+                    if !allowed {
+                        continue;
+                    }
+                }
                 if crate::modules::semantic_lowering::RESERVED_ROOT_SELECTORS.contains(&selector_text)
                     || crate::modules::semantic_lowering::is_initializer_body_selector(selector_text)
                 {
@@ -479,15 +490,32 @@ impl VM {
                 generated.native_repr = true;
             }
             for &(selector, target_method) in key.shape.iter() {
-                // A generated stub is a new implementation of the promised
-                // surface entry, but it retains that entry's published
-                // callable contract. Interception must construct the selected
-                // Arm key before activating the stub, and therefore cannot
-                // recover argument/result types from the eventual runtime
-                // value. Keeping the source callable metadata in the VM side
-                // table also makes proxy stacking closed under interception:
-                // a later proxy may treat this stub as its target entry.
+                // Ensure canonical callable metadata is bound on the target entry
+                // (including rest declarations and deferred-module classes) before
+                // synthesizing the stub's caller-facing contract.
+                let _ = self.ensure_method_semantics(target_method);
                 let source_callable = self.typing_registry.method_semantics.get(target_method);
+                let stub_result_override = match (key.mode, key.transform) {
+                    (ProxySynthesisMode::Transforming, Some(result_map)) => {
+                        crate::primitive::route_reflection::arm_result_template(self, target_method).map(|source_result| {
+                            let applied = self.runtime_typing_context.overlay.type_ref(
+                                crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
+                                    origin: result_map,
+                                    arguments: Box::new([crate::typing::overlay::RuntimeStaticArgument::Term(source_result)]),
+                                },
+                            );
+                            let empty_env = RuntimeTypeEnvironment::new(Vec::new());
+                            crate::typing::environment::instantiate_type_recipe(
+                                RuntimeTypeRecipe::Template(applied),
+                                &empty_env,
+                                &mut self.runtime_typing_context,
+                                &self.typing_registry,
+                            )
+                            .unwrap_or(applied)
+                        })
+                    }
+                    _ => self.typing_registry.method_semantics.result_override(target_method),
+                };
                 let signature = self.heap.method(target_method).signature.clone();
                 let mut stub = MethodObject::new(signature, MethodKind::ProxyStub, Some(class));
                 stub.visibility = MemberVisibility::Public;
@@ -501,6 +529,9 @@ impl VM {
                             "generated proxy stub {stub:?} has conflicting callable metadata {existing:?}; source entry requires {callable:?}"
                         ))
                     })?;
+                }
+                if let Some(result_override) = stub_result_override {
+                    self.typing_registry.method_semantics.insert_result_override(stub, result_override);
                 }
                 self.install_method_binding(class, selector, stub)?;
             }
@@ -604,26 +635,37 @@ impl VM {
         let result: PhResult<Value> = (|| {
             let nominal_surface =
                 surface.and_then(|surface| crate::typing::inspect::surface_origin_class(&self.runtime_typing_context, &self.typing_registry, surface));
-            let shape_class = match (only, nominal_surface) {
+            let generated_target_class = self.generated_proxy_source_surface(target).map(|_| target.class(self));
+            let shape_class = match (only, nominal_surface, generated_target_class) {
                 // A structural `S`: its certified selectors are looked up on
                 // the target, which the creating site proved satisfies `S`.
-                (Some(_), _) => target.class(self),
-                (None, Some(class)) => class,
-                (None, None) => {
+                (Some(_), _, _) => target.class(self),
+                (None, Some(class), _) => class,
+                // PROXY-STACK-MAPPED: a layer over an existing generated proxy
+                // (such as a transforming proxy whose static type is a symbolic
+                // `TransformedSurface`) sees only that inner proxy's exposed
+                // generated stub class.
+                (None, None, Some(proxy_class)) => proxy_class,
+                (None, None, None) => {
                     return Err(RuntimeError::Message(
                         "generated proxy creation has no static surface: neither certified creation evidence nor a reified nominal surface".into(),
                     )
                     .into());
                 }
             };
-            let surface = match (only, surface) {
+            let surface = match (only, nominal_surface, generated_target_class, surface) {
                 // A structural `S` has no runtime type form; the creating
                 // site proved `T <: S`, so the target's exact type stands in.
-                (Some(_), _) | (None, None) => crate::typing::reify::runtime_type_of_value(self, target),
-                (None, Some(surface)) => {
+                (Some(_), _, _, _) | (None, _, _, None) => crate::typing::reify::runtime_type_of_value(self, target),
+                (None, None, Some(proxy_class), Some(_)) => self
+                    .runtime_typing_context
+                    .overlay
+                    .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class: proxy_class }),
+                (None, Some(_), _, Some(surface)) => {
                     self.check_interception_value(target, surface)?;
                     surface
                 }
+                (None, None, None, Some(_)) => unreachable!("rejected when resolving shape_class"),
             };
             let target_class = shape_class;
             let (access_class, access_origin) = authority;
@@ -706,7 +748,10 @@ impl VM {
         };
         let target = slot(spec.target_slot)?;
         let arguments = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
-        let value = match &spec.delivery {
+        // Both deliveries replace the stub window in place and run on the VM
+        // control stack, never in a nested Rust drive (interception depth is
+        // bounded by VM memory, not the host stack).
+        match &spec.delivery {
             // PROXY-FINAL-MEDIATED: finality limits inheritance only; a final
             // target entry reaches the interceptor like any other.
             ProxyStubDelivery::Intercept {
@@ -720,7 +765,7 @@ impl VM {
                 // (XFORM-SITE-EXPOSED): a proven site is the exposed route's
                 // contract, a checked one keeps its caller contract.
                 let source_site = send_site;
-                self.deliver_interception(
+                self.begin_interception_delivery(
                     interceptor,
                     handler,
                     InterceptionRequest {
@@ -735,44 +780,61 @@ impl VM {
                         access_class: spec.access_class,
                         access_origin: spec.access_origin,
                     },
-                )?
+                    receiver_idx,
+                )
             }
-            ProxyStubDelivery::Forward => {
-                let value = self.forward_proxy_send(target, selector, &arguments, spec.access_class, spec.access_origin)?;
-                self.maybe_check_checked_return(checked_return, value)?
-            }
-        };
-        self.stack.truncate(receiver_idx);
-        self.stack.push(value);
-        Ok(())
+            ProxyStubDelivery::Forward => self.begin_proxy_forward(target, selector, arguments, receiver_idx, spec.access_class, spec.access_origin, checked_return),
+        }
     }
 
-    /// Performs the ordinary target send of a forwarding stub under the
-    /// creator's authority.
-    fn forward_proxy_send(
+    /// Starts the ordinary target send of a forwarding stub under the
+    /// creator's authority, replacing the stub window with the target send.
+    #[allow(clippy::too_many_arguments)]
+    fn begin_proxy_forward(
         &mut self,
         target: Value,
         selector: Symbol,
-        arguments: &[Value],
+        arguments: Vec<Value>,
+        receiver_idx: usize,
         access_class: Option<ClassId>,
         access_origin: RuntimeAccessOrigin,
-    ) -> VmDriveResult<Value> {
-        let roots = self.stack.len();
-        self.stack.push(target);
-        self.stack.extend_from_slice(arguments);
-        let result: VmDriveResult<Value> = (|| {
-            let resolved = self.resolve_interception_target(
-                target,
-                selector,
-                arguments,
-                GenericSupply::Infer,
-                access_class,
-                access_origin,
-                "proxy target send",
-            )?;
-            self.drive_interception_arm(target, &resolved, roots, selector, arguments.len(), access_class, access_origin)
-        })();
-        self.truncate_native_roots(roots);
-        result
+        checked_return: Option<crate::frame::CheckedReturnBoundary>,
+    ) -> VmDriveResult<()> {
+        self.stack[receiver_idx] = target;
+        let resolved = self.resolve_interception_target(target, selector, &arguments, GenericSupply::Infer, access_class, access_origin, "proxy target send")?;
+        let layout = self.invocation_layout_for_selector(selector, arguments.len())?;
+        let frames_before = self.frames.len();
+        let view = ArgumentView::from_layout(receiver_idx, layout, access_class, access_origin);
+        let outcome = self.activate_captured_method_as_with_environment(
+            target,
+            resolved.arm,
+            view,
+            telos_common::range::SourceRange::default(),
+            resolved.instantiated.environment,
+            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+        )?;
+        match outcome {
+            CallOutcome::EnteredFrame => {
+                if let Some(boundary) = checked_return
+                    && let Some(frame) = self.frames.get_mut(frames_before)
+                {
+                    frame.checked_return = Some(boundary);
+                }
+            }
+            CallOutcome::EnteredControl => {
+                if let Some(boundary) = checked_return
+                    && let Some(control) = self.control_stack.records.iter_mut().rev().find(|control| control.callback_floor == frames_before)
+                {
+                    control.checked_return = Some(boundary);
+                }
+            }
+            CallOutcome::SwitchedFiber => {}
+            CallOutcome::Returned(value) => {
+                let value = self.maybe_check_checked_return(checked_return, value)?;
+                self.stack.truncate(receiver_idx);
+                self.stack.push(value);
+            }
+        }
+        Ok(())
     }
 }

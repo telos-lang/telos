@@ -7,6 +7,7 @@ use std::sync::Arc;
 use telos_compiler_artifact::executable::constant::{SelectorPatternV1, StableClassRefV1};
 use telos_compiler_artifact::executable::prototype::{
     ConstantId, PortableProxyCreationSiteV1, PortableResolvedCallEnvironmentSiteV1, PortableSendSiteKindV1, PortableSendSiteV2,
+    PortableVariantConstructionSiteV1,
 };
 use telos_compiler_artifact::executable::semantic::*;
 use telos_semantic::impls::RequirementSelectionTemplate;
@@ -33,6 +34,7 @@ pub(crate) struct ProjectedSemanticPool {
     pub send_sites: Vec<PortableSendSiteV2>,
     pub proxy_creation_sites: Vec<PortableProxyCreationSiteV1>,
     pub resolved_call_environments: Vec<PortableResolvedCallEnvironmentSiteV1>,
+    pub variant_constructions: Vec<PortableVariantConstructionSiteV1>,
 }
 
 /// Chunk-level side tables projected alongside the semantic pool.
@@ -41,6 +43,7 @@ pub(crate) struct ChunkSideTables<'a> {
     pub proxy_creation_sites: &'a std::collections::HashMap<usize, Arc<crate::chunk::ExecutableProxyCreationSpec>>,
     pub type_test_surfaces: &'a [Arc<crate::typing::membership::SurfaceTestSpec>],
     pub resolved_call_environments: &'a std::collections::HashMap<usize, u16>,
+    pub variant_constructions: &'a std::collections::HashMap<usize, Arc<crate::modules::semantic_lowering::VariantConstructionLoweringSpec>>,
 }
 
 pub(crate) fn project_semantic_pool(
@@ -55,6 +58,7 @@ pub(crate) fn project_semantic_pool(
         proxy_creation_sites,
         type_test_surfaces,
         resolved_call_environments,
+        variant_constructions,
     } = side_tables;
     // Keep this exhaustive so every emitter-pool field gets an explicit
     // portable, reconstructed, or runtime-only disposition.
@@ -352,6 +356,41 @@ pub(crate) fn project_semantic_pool(
         });
     }
 
+    let mut variant_rows = variant_constructions.iter().collect::<Vec<_>>();
+    variant_rows.sort_by_key(|(instruction, _)| **instruction);
+    let mut portable_variant_constructions = Vec::with_capacity(variant_rows.len());
+    for (&instruction, spec) in variant_rows {
+        let instruction = u32::try_from(instruction).map_err(|_| SemanticProjectionError {
+            family: "variant_constructions",
+            reason: format!("variant-construction instruction {instruction} exceeds u32"),
+        })?;
+        // Skip source-only specs whose type recipe was not registered in the
+        // portable metadata pool (sentinel pool u32::MAX); otherwise project
+        // the exact variant specialization recipe.
+        let type_recipe = match spec.type_recipe {
+            RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool, .. })
+            | RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool, .. })
+                if pool.0 == u32::MAX =>
+            {
+                continue;
+            }
+            recipe => project.runtime_type_recipe(recipe)?,
+        };
+        let construction_index = u32::try_from(project.output.variant_constructions.len()).map_err(|_| SemanticProjectionError {
+            family: "variant_constructions",
+            reason: "variant-construction count exceeds u32".into(),
+        })?;
+        project.output.variant_constructions.push(PortableVariantConstructionV1 {
+            variant: to_stable_variant(&spec.variant),
+            arity: spec.arity,
+            type_recipe,
+        });
+        portable_variant_constructions.push(PortableVariantConstructionSiteV1 {
+            instruction,
+            construction: construction_index,
+        });
+    }
+
     let mut output = project.output;
     canonicalize_type_recipe_ids(&mut output)?;
     Ok(ProjectedSemanticPool {
@@ -359,6 +398,7 @@ pub(crate) fn project_semantic_pool(
         send_sites: portable_send_sites,
         proxy_creation_sites: portable_proxy_creation_sites,
         resolved_call_environments: portable_resolved_call_environments,
+        variant_constructions: portable_variant_constructions,
     })
 }
 
@@ -848,6 +888,9 @@ fn canonicalize_type_recipe_ids(pool: &mut PortableSemanticPoolV1) -> Projection
     }
     for spec in &mut pool.type_test_surfaces {
         spec.for_each_runtime_type_recipe_mut(&mut |recipe| remap_runtime_type_recipe(recipe, &remap))?;
+    }
+    for construction in &mut pool.variant_constructions {
+        remap_runtime_type_recipe(&mut construction.type_recipe, &remap)?;
     }
     for environment in &mut pool.call_environments {
         for binding in &mut environment.bindings {
@@ -1724,6 +1767,7 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         existential_packs: Vec::new(),
         proxy_creation_specs: Vec::new(),
         type_test_surfaces: Vec::new(),
+        variant_constructions: Vec::new(),
         provenance: None,
     }
 }
@@ -1978,6 +2022,7 @@ mod type_recipe_canonicalization_tests {
                 proxy_creation_sites: &std::collections::HashMap::new(),
                 type_test_surfaces: &[],
                 resolved_call_environments: &std::collections::HashMap::new(),
+                variant_constructions: &std::collections::HashMap::new(),
             },
         )
         .expect_err("a source-only type recipe cannot be persisted");
@@ -2031,6 +2076,7 @@ mod type_recipe_canonicalization_tests {
                 proxy_creation_sites: &std::collections::HashMap::new(),
                 type_test_surfaces: &[],
                 resolved_call_environments: &std::collections::HashMap::new(),
+                variant_constructions: &std::collections::HashMap::new(),
             },
         )
         .unwrap();

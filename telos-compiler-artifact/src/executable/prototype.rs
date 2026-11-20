@@ -114,6 +114,15 @@ pub struct PortableResolvedCallEnvironmentSiteV1 {
     pub environment: u32,
 }
 
+/// One variant-construction specialization row of a prototype.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortableVariantConstructionSiteV1 {
+    /// Instruction index of the `LoadVariantSingleton` or `ConstructVariant` opcode.
+    pub instruction: u32,
+    /// Index into the prototype's `PortableSemanticPoolV1.variant_constructions`.
+    pub construction: u32,
+}
+
 const SEND_SITE_TAG_PROVEN: u8 = 0;
 const SEND_SITE_TAG_CHECKED: u8 = 1;
 
@@ -142,6 +151,9 @@ pub struct PortablePrototypeV1 {
     /// Resolved associated-call environment rows, strictly sorted by
     /// instruction. Present from executable schema 12.
     pub resolved_call_environments: Vec<PortableResolvedCallEnvironmentSiteV1>,
+    /// Variant-construction specialization rows, strictly sorted by
+    /// instruction. Present from executable schema 13.
+    pub variant_constructions: Vec<PortableVariantConstructionSiteV1>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -155,6 +167,7 @@ pub struct ExecutablePrototypeLimitsV1 {
     pub max_send_sites: usize,
     pub max_proxy_creation_sites: usize,
     pub max_resolved_call_environments: usize,
+    pub max_variant_constructions: usize,
     pub max_frame_slots: u32,
     pub max_string_bytes: usize,
 }
@@ -170,6 +183,7 @@ impl Default for ExecutablePrototypeLimitsV1 {
             max_send_sites: 1_000_000,
             max_proxy_creation_sites: 1_000_000,
             max_resolved_call_environments: 1_000_000,
+            max_variant_constructions: 1_000_000,
             max_frame_slots: 65_536,
             max_string_bytes: 16 * 1024 * 1024,
         }
@@ -286,7 +300,7 @@ impl PortablePrototypeV1 {
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
-        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V12)
+        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V13)
     }
 
     /// Reports whether any proven send-site row requires executable schema 10.
@@ -309,6 +323,9 @@ impl PortablePrototypeV1 {
         }
         if schema < super::EXECUTABLE_SCHEMA_V12 && !self.resolved_call_environments.is_empty() {
             return Err(invalid("resolved call-environment rows require executable schema 12"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V13 && !self.variant_constructions.is_empty() {
+            return Err(invalid("variant-construction rows require executable schema 13"));
         }
         if schema < super::EXECUTABLE_SCHEMA_V8
             && self
@@ -433,13 +450,20 @@ impl PortablePrototypeV1 {
                 out.write_u32(site.environment);
             }
         }
+        if schema >= super::EXECUTABLE_SCHEMA_V13 {
+            put_count(self.variant_constructions.len(), &mut out)?;
+            for site in &self.variant_constructions {
+                out.write_u32(site.instruction);
+                out.write_u32(site.construction);
+            }
+        }
         Ok(out.into_vec())
     }
 
     /// Decodes one standalone row transactionally. A containing image must
     /// still validate prototype/constant/source-map domains and capture edges.
     pub fn decode(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget) -> Result<Self, ArtifactError> {
-        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V12)
+        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V13)
     }
 
     pub(crate) fn decode_for_schema(
@@ -625,6 +649,18 @@ fn decode_inner(
     } else {
         Vec::new()
     };
+    let variant_constructions = if schema >= super::EXECUTABLE_SCHEMA_V13 {
+        let count = count(&mut input.reader, caps.max_variant_constructions, 8, "prototype variant constructions")?;
+        let mut sites = input.allocations.vector(count)?;
+        for _ in 0..count {
+            let instruction = input.reader.read_u32()?;
+            let construction = input.reader.read_u32()?;
+            sites.push(PortableVariantConstructionSiteV1 { instruction, construction });
+        }
+        sites
+    } else {
+        Vec::new()
+    };
     if input.reader.has_remaining() {
         return Err(CodecError::CorruptedData("trailing prototype bytes".into()).into());
     }
@@ -649,6 +685,7 @@ fn decode_inner(
         send_sites,
         proxy_creation_sites,
         resolved_call_environments,
+        variant_constructions,
     };
     validate_shape(&row, caps)?;
     Ok(row)
@@ -676,6 +713,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
         || row.send_sites.len() > caps.max_send_sites
         || row.proxy_creation_sites.len() > caps.max_proxy_creation_sites
         || row.resolved_call_environments.len() > caps.max_resolved_call_environments
+        || row.variant_constructions.len() > caps.max_variant_constructions
     {
         return Err(invalid("prototype count exceeds executable limit"));
     }
@@ -724,6 +762,19 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
     }
     if row.resolved_call_environments.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
         return Err(invalid("prototype resolved call-environment rows must be strictly sorted by instruction"));
+    }
+    if row.variant_constructions.iter().any(|site| {
+        !matches!(
+            row.code.get(site.instruction as usize),
+            Some(PortableInstructionV1::LoadVariantSingleton { .. } | PortableInstructionV1::ConstructVariant { .. })
+        )
+    }) {
+        return Err(invalid(
+            "prototype variant-construction row is not attached to a LoadVariantSingleton or ConstructVariant instruction",
+        ));
+    }
+    if row.variant_constructions.windows(2).any(|pair| pair[0].instruction >= pair[1].instruction) {
+        return Err(invalid("prototype variant-construction rows must be strictly sorted by instruction"));
     }
     if row.name.len() > caps.max_string_bytes
         || row

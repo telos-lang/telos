@@ -223,6 +223,144 @@ let order = trace.value
     );
 }
 
+/// Shared source prelude for the deep-stacking regressions.
+const DEEP_STACK_PRELUDE: &str = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Compute {
+  compute(_ value: Int) -> Int; ...
+}
+class Target {
+  init Self() {}
+  compute(_ value: Int) -> Int { value + 1 }
+}
+class Boom {
+  init Self() {}
+  compute(_ value: Int) -> Int { throw Error("boom") }
+}
+class Trace {
+  mut _depth: Int
+  mut _bad: Int
+  mut _events: Int
+  init Self() {
+    _depth = 0
+    _bad = 0
+    _events = 0
+  }
+  enter(_ index: Int) -> Unit {
+    _bad = _bad + (if _depth != index - 1 { 1 } else { 0 })
+    _depth = _depth + 1
+    _events = _events + 1
+  }
+  exit(_ index: Int) -> Unit {
+    _bad = _bad + (if _depth != index { 1 } else { 0 })
+    _depth = _depth - 1
+    _events = _events + 1
+  }
+  bad -> Int { _bad }
+  events -> Int { _events }
+}
+class Gate {
+  _trace: Trace
+  _index: Int
+  init Self(_ trace: Trace, _ index: Int) {
+    _trace = trace
+    _index = index
+  }
+  enter() -> Unit { _trace.enter(_index) }
+  exit() -> Unit { _trace.exit(_index) }
+}
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.enter()
+    let result = inv.proceed()
+    self.exit()
+    result
+  }
+}
+class CatchGate {
+  _trace: Trace
+  _index: Int
+  init Self(_ trace: Trace, _ index: Int) {
+    _trace = trace
+    _index = index
+  }
+  enter() -> Unit { _trace.enter(_index) }
+  exit() -> Unit { _trace.exit(_index) }
+}
+impl<S> Intercept<S> for CatchGate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.enter()
+    let mut r = 0
+    try {
+      r = inv.proceed()
+    } catch e {
+      r = 99
+    }
+    self.exit()
+    r
+  }
+}
+class Wrap {
+  Self.over(_ target: Compute, via gate: Gate) -> Compute::Surface {
+    Proxy(of: target, via: gate)
+  }
+  Self.overCatching(_ target: Compute, via gate: CatchGate) -> Compute::Surface {
+    Proxy(of: target, via: gate)
+  }
+}
+let trace = Trace()
+"#;
+
+/// Builds `layers` stacked proxies over `base`, layer 1 outermost; layer
+/// `catching` (when non-zero) is a `CatchGate`.
+fn deep_stack_source(base: &str, layers: usize, catching: usize) -> String {
+    let mut source = String::from(DEEP_STACK_PRELUDE);
+    source.push_str(&format!("let p{} = {base}\n", layers + 1));
+    for index in (1..=layers).rev() {
+        if index == catching {
+            source.push_str(&format!("let p{index} = Wrap.overCatching(p{}, via: CatchGate(trace, {index}))\n", index + 1));
+        } else {
+            source.push_str(&format!("let p{index} = Wrap.over(p{}, via: Gate(trace, {index}))\n", index + 1));
+        }
+    }
+    source
+}
+
+#[test]
+fn deep_interception_stack_runs_without_host_recursion() {
+    for layers in [64usize, 128] {
+        let mut source = deep_stack_source("Target()", layers, 0);
+        source.push_str("let result = p1.compute(7)\nlet bad = trace.bad\nlet events = trace.events\n");
+        assert_eq!(
+            run_project_ints(&format!("deepstack{layers}"), &source, &["result", "bad", "events"]),
+            vec![Some(8), Some(0), Some(2 * layers as i64)],
+            "{layers} stacked layers must run the target once with exact LIFO entry/exit order"
+        );
+    }
+}
+
+#[test]
+fn deep_interception_stack_unwinds_a_raise_caught_mid_stack() {
+    let layers = 64usize;
+    let catching = 4usize;
+    let mut source = deep_stack_source("Boom()", layers, catching);
+    // Run twice: a leaked continuation token or control record from the first
+    // raise would break the second call.
+    source.push_str("let first = p1.compute(7)\nlet second = p1.compute(7)\nlet events = trace.events\n");
+    assert_eq!(
+        run_project_ints("deepstackraise", &source, &["first", "second", "events"]),
+        // Layers 1..=catching exit normally; layers below the catcher never
+        // exit because the raise skips them.
+        vec![Some(99), Some(99), Some(2 * (layers + catching) as i64)],
+    );
+}
+
 #[test]
 fn proxy_of_delivers_calls_to_the_interceptor() {
     let source = r#"

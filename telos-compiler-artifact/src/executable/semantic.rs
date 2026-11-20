@@ -730,6 +730,12 @@ fn visit_surface_term<E>(term: &mut PortableSurfaceTermV1, f: &mut impl FnMut(&m
     }
 }
 
+record!(PortableVariantConstructionV1 {
+    variant: StableVariantRef,
+    arity: u8,
+    type_recipe: PortableRuntimeTypeRecipeV1,
+});
+
 record!(PortableSemanticPoolV1 {
     type_recipes: Vec<PortableTypeRecipeV1>,
     kind_recipes: Vec<PortableKindRecipeV1>,
@@ -754,11 +760,12 @@ record!(PortableSemanticPoolV1 {
     exact_value_types: Vec<PortableRuntimeTypeRecipeV1>,
     proxy_creation_specs: Vec<PortableProxyCreationSpecV1>,
     type_test_surfaces: Vec<PortableSurfaceTestSpecV1>,
+    variant_constructions: Vec<PortableVariantConstructionV1>,
     provenance: Option<SpanV1>,
 });
 
 // Preserve the semantic-pool wire layout used by executable schema 12.
-record!(PortableSemanticPoolPreTraitCallEnvV1 {
+record!(PortableSemanticPoolPreVariantConstructionsV1 {
     type_recipes: Vec<PortableTypeRecipeV1>,
     kind_recipes: Vec<PortableKindRecipeV1>,
     enum_specs: Vec<PortableEnumSpecV1>,
@@ -785,8 +792,8 @@ record!(PortableSemanticPoolPreTraitCallEnvV1 {
     provenance: Option<SpanV1>,
 });
 
-impl From<PortableSemanticPoolPreTraitCallEnvV1> for PortableSemanticPoolV1 {
-    fn from(pool: PortableSemanticPoolPreTraitCallEnvV1) -> Self {
+impl From<PortableSemanticPoolPreVariantConstructionsV1> for PortableSemanticPoolV1 {
+    fn from(pool: PortableSemanticPoolPreVariantConstructionsV1) -> Self {
         Self {
             type_recipes: pool.type_recipes,
             kind_recipes: pool.kind_recipes,
@@ -811,15 +818,19 @@ impl From<PortableSemanticPoolPreTraitCallEnvV1> for PortableSemanticPoolV1 {
             exact_value_types: pool.exact_value_types,
             proxy_creation_specs: pool.proxy_creation_specs,
             type_test_surfaces: pool.type_test_surfaces,
+            variant_constructions: Vec::new(),
             provenance: pool.provenance,
         }
     }
 }
 
-impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreTraitCallEnvV1 {
+impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreVariantConstructionsV1 {
     type Error = ArtifactError;
 
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
+        if !pool.variant_constructions.is_empty() {
+            return Err(invalid("variant-construction semantic-pool entries require executable schema 13"));
+        }
         let trait_requirement_invocations = pool
             .trait_requirement_invocations
             .iter()
@@ -907,6 +918,7 @@ impl From<PortableSemanticPoolPreSurfaceTestsV1> for PortableSemanticPoolV1 {
             exact_value_types: pool.exact_value_types,
             proxy_creation_specs: pool.proxy_creation_specs,
             type_test_surfaces: Vec::new(),
+            variant_constructions: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -924,6 +936,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreSurfaceTestsV1 
             .iter()
             .map(PortableTraitRequirementInvocationPreTraitCallEnvV1::try_from)
             .collect::<Result<Vec<_>, _>>()?;
+        if !pool.variant_constructions.is_empty() {
+            return Err(invalid("variant-construction semantic-pool entries require executable schema 13"));
+        }
         Ok(Self {
             type_recipes: pool.type_recipes.clone(),
             kind_recipes: pool.kind_recipes.clone(),
@@ -1004,6 +1019,7 @@ impl From<PortableSemanticPoolPreProxyCreationV1> for PortableSemanticPoolV1 {
             exact_value_types: pool.exact_value_types,
             proxy_creation_specs: Vec::new(),
             type_test_surfaces: Vec::new(),
+            variant_constructions: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -1024,6 +1040,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreProxyCreationV1
             .iter()
             .map(PortableTraitRequirementInvocationPreTraitCallEnvV1::try_from)
             .collect::<Result<Vec<_>, _>>()?;
+        if !pool.variant_constructions.is_empty() {
+            return Err(invalid("variant-construction semantic-pool entries require executable schema 13"));
+        }
         Ok(Self {
             type_recipes: pool.type_recipes.clone(),
             kind_recipes: pool.kind_recipes.clone(),
@@ -1102,6 +1121,7 @@ impl From<PortableSemanticPoolPreExactValueTypesV1> for PortableSemanticPoolV1 {
             exact_value_types: Vec::new(),
             proxy_creation_specs: Vec::new(),
             type_test_surfaces: Vec::new(),
+            variant_constructions: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -1125,6 +1145,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExactValueTypes
             .iter()
             .map(PortableTraitRequirementInvocationPreTraitCallEnvV1::try_from)
             .collect::<Result<Vec<_>, _>>()?;
+        if !pool.variant_constructions.is_empty() {
+            return Err(invalid("variant-construction semantic-pool entries require executable schema 13"));
+        }
         Ok(Self {
             type_recipes: pool.type_recipes.clone(),
             kind_recipes: pool.kind_recipes.clone(),
@@ -1201,6 +1224,7 @@ impl From<PortableSemanticPoolPreReifiedV1> for PortableSemanticPoolV1 {
             exact_value_types: Vec::new(),
             proxy_creation_specs: Vec::new(),
             type_test_surfaces: Vec::new(),
+            variant_constructions: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -1227,6 +1251,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreReifiedV1 {
             .iter()
             .map(PortableTraitRequirementInvocationPreTraitCallEnvV1::try_from)
             .collect::<Result<Vec<_>, _>>()?;
+        if !pool.variant_constructions.is_empty() {
+            return Err(invalid("variant-construction semantic-pool entries require executable schema 13"));
+        }
         Ok(Self {
             type_recipes: pool.type_recipes.clone(),
             kind_recipes: pool.kind_recipes.clone(),
@@ -1301,6 +1328,7 @@ impl From<PortableSemanticPoolPreExistentialV1> for PortableSemanticPoolV1 {
             exact_value_types: Vec::new(),
             proxy_creation_specs: Vec::new(),
             type_test_surfaces: Vec::new(),
+            variant_constructions: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -1330,6 +1358,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExistentialV1 {
             .iter()
             .map(PortableTraitRequirementInvocationPreTraitCallEnvV1::try_from)
             .collect::<Result<Vec<_>, _>>()?;
+        if !pool.variant_constructions.is_empty() {
+            return Err(invalid("variant-construction semantic-pool entries require executable schema 13"));
+        }
         Ok(Self {
             type_recipes: pool.type_recipes.clone(),
             kind_recipes: pool.kind_recipes.clone(),

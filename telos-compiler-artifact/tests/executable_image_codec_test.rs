@@ -81,6 +81,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         exact_value_types: Vec::new(),
         proxy_creation_specs: Vec::new(),
         type_test_surfaces: Vec::new(),
+        variant_constructions: Vec::new(),
         provenance: None,
     }
 }
@@ -119,6 +120,7 @@ fn image() -> ExecutableImageV1 {
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
             resolved_call_environments: Vec::new(),
+            variant_constructions: Vec::new(),
         }],
         constants: Vec::new(),
         semantic_pools: vec![empty_semantic_pool()],

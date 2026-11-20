@@ -42,8 +42,10 @@ pub const EXECUTABLE_SCHEMA_V11: u32 = 11;
 /// type-test specs and prototypes persist instruction-indexed resolved
 /// associated-call environments.
 pub const EXECUTABLE_SCHEMA_V12: u32 = 12;
-/// Executable image schema 13. Trait requirement invocations carry optional
-/// method-level call environments for generic trait methods.
+/// Executable image schema 13. Semantic pools carry portable variant-construction
+/// specs, prototypes persist instruction-indexed variant-construction sites, and
+/// trait requirement invocations carry optional method-level call environments
+/// for generic trait methods.
 pub const EXECUTABLE_SCHEMA_V13: u32 = 13;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
