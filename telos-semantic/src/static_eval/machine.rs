@@ -5736,7 +5736,15 @@ impl<'a> StaticEvaluator<'a> {
             })))
         };
         if let Some(staged) = crate::attribute_context::context_operation(&callable) {
-            let value = self.stage_context_operation(&callable, staged, site, receiver, &arguments, &caller_environment)?;
+            let value = self.stage_context_operation(
+                &callable,
+                staged,
+                site,
+                receiver,
+                &arguments,
+                &caller_environment,
+                caller_evidence.as_ref(),
+            )?;
             stack.push(value);
             return Ok(());
         }
@@ -5955,6 +5963,87 @@ impl<'a> StaticEvaluator<'a> {
         Ok(())
     }
 
+    /// Closes one compiler-issued context call over the active hook frame.
+    ///
+    /// This mirrors ordinary static-call specialization, but records the
+    /// selected proof instead of entering the context method's Telos body.
+    fn staged_context_call_evidence(
+        &mut self,
+        site: &crate::static_callable::StaticCallSite,
+        caller_environment: &StaticSpecializationEnvironmentKey,
+        caller_evidence: &BTreeMap<
+            crate::generic_evidence::GenericConformanceKey,
+            crate::generic_evidence::GenericConformanceEvidence,
+        >,
+    ) -> Result<crate::attribute_context::StagedCallEvidence, Stop> {
+        use crate::checker::analysis::GenericCallConformanceSource;
+        use crate::generic_evidence::GenericConformanceEvidence;
+        use crate::types::store::StaticArgument;
+
+        let mut type_bindings = Vec::new();
+        let mut conformance_bindings = Vec::new();
+        if let Some(capability) = &site.conditional {
+            type_bindings.extend(capability.applicability.bindings.iter().map(|(parameter, ty)| (*parameter, *ty)));
+            conformance_bindings.extend(capability.applicability.conformance_provenance.iter().flatten());
+        }
+        if let Some(specialization) = &site.specialization {
+            for (parameter, argument) in specialization.bindings.iter() {
+                let StaticArgument::Term(ty) = argument else {
+                    return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
+                };
+                type_bindings.push((*parameter, *ty));
+            }
+            conformance_bindings.extend(specialization.conformances.iter());
+        }
+
+        for (_, ty) in type_bindings.iter_mut() {
+            let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
+            *ty = self.normalize_specialized_type(substituted)?;
+        }
+        let normalized = StaticSpecializationEnvironmentKey::normalized(
+            std::iter::empty(),
+            type_bindings,
+            std::iter::empty(),
+        )
+        .map_err(Stop::from)?;
+
+        let mut conformances = BTreeMap::new();
+        for binding in conformance_bindings {
+            let evidence = match &binding.source {
+                GenericCallConformanceSource::Exact { evidence } => {
+                    GenericConformanceEvidence::Exact(evidence.clone())
+                }
+                GenericCallConformanceSource::Forwarded { caller_conformance } => {
+                    let caller_key = self.canonical_conformance_key(caller_conformance, caller_environment)?;
+                    caller_evidence
+                        .get(&caller_key)
+                        .cloned()
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::MissingConformanceEvidence(site.target.clone())))?
+                }
+                GenericCallConformanceSource::Derived { evidence } => {
+                    GenericConformanceEvidence::Derived(evidence.clone())
+                }
+                GenericCallConformanceSource::CompilerDerived { evidence } => {
+                    GenericConformanceEvidence::CompilerDerived(evidence.clone())
+                }
+            };
+            let key = self.canonical_conformance_key(&binding.callee_conformance, caller_environment)?;
+            if let Some(previous) = conformances.insert(key.clone(), evidence.clone())
+                && previous != evidence
+            {
+                return Err(Stop::invalid(StaticEvalError::AttributeContextMisuse {
+                    callable: site.target.clone(),
+                    reason: format!("conflicting checked conformance evidence for {key:?}").into(),
+                }));
+            }
+        }
+
+        Ok(crate::attribute_context::StagedCallEvidence {
+            type_bindings: normalized.type_bindings().to_vec().into_boxed_slice(),
+            conformances: conformances.into_iter().collect::<Vec<_>>().into_boxed_slice(),
+        })
+    }
+
     /// Stages one compiler-issued attribute context operation on the active
     /// effect host. With no host the operation is outside any hook and fails
     /// closed: its Telos body is never a substitute for the staged effect.
@@ -5966,6 +6055,10 @@ impl<'a> StaticEvaluator<'a> {
         receiver: Option<StaticValueRef>,
         arguments: &[StaticValueRef],
         caller_environment: &StaticSpecializationEnvironmentKey,
+        caller_evidence: &BTreeMap<
+            crate::generic_evidence::GenericConformanceKey,
+            crate::generic_evidence::GenericConformanceEvidence,
+        >,
     ) -> Result<StaticValueRef, Stop> {
         let misuse = |reason: &str| {
             Stop::invalid(StaticEvalError::AttributeContextMisuse {
@@ -5983,6 +6076,7 @@ impl<'a> StaticEvaluator<'a> {
             }
             None => None,
         };
+        let evidence = self.staged_context_call_evidence(site, caller_environment, caller_evidence)?;
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let host = self.effect_host.as_deref_mut().ok_or_else(|| misuse("not inside a privileged attribute hook"))?;
         let call = crate::attribute_context::ContextCall {
@@ -5992,6 +6086,7 @@ impl<'a> StaticEvaluator<'a> {
             receiver,
             arguments,
             result_type,
+            evidence: &evidence,
             range: site.source_range,
         };
         host.apply(call, &mut *self.values, types).map_err(|failure| match failure {

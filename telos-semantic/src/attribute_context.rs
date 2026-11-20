@@ -22,7 +22,7 @@
 use crate::attribute_staging::{PrivilegedProtocol, TargetView};
 use crate::identity::{CallableId, DataComponentId, DataConstructorId, DeclarationId, DispatchEntryId, DispatchSide};
 use crate::static_value::{StaticValueData, StaticValueRef, StaticValueStore};
-use crate::types::id::TypeId;
+use crate::types::id::{TypeId, TypeParameterId};
 use crate::types::store::TypeStore;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
@@ -145,6 +145,22 @@ pub enum WrapperFrame {
     Setter,
 }
 
+/// Checked specialization authority of one compiler-issued context call.
+///
+/// The static evaluator closes the context operation over the hook's active
+/// caller environment before the effect is recorded. Runtime lowering must
+/// consume this evidence rather than re-solving the wrapper/provider protocol
+/// from names or selectors.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct StagedCallEvidence {
+    /// Concrete callee generic bindings after caller substitution and
+    /// normalization.
+    pub type_bindings: Box<[(TypeParameterId, TypeId)]>,
+    /// Canonical conformance obligations discharged at the call site, paired
+    /// with the exact proof selected by semantic checking.
+    pub conformances: Box<[(crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence)]>,
+}
+
 /// One normalized context effect recorded by a hook. Every effect targets the
 /// application's own declaration: a hook can obtain no other target handle.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -160,6 +176,8 @@ pub enum StagedHookEffect {
     Represent {
         /// Static representation value.
         representation: StaticValueRef,
+        /// Checked StorageRepresentation call authority.
+        evidence: StagedCallEvidence,
     },
     /// `layout<T>(key)` from the implementation or dynamic phase.
     LayoutLookup {
@@ -174,6 +192,8 @@ pub enum StagedHookEffect {
         frame: WrapperFrame,
         /// Static transformer value.
         transformer: StaticValueRef,
+        /// Checked transform-protocol call authority.
+        evidence: StagedCallEvidence,
     },
     /// `provide*`.
     Provide {
@@ -181,6 +201,8 @@ pub enum StagedHookEffect {
         frame: WrapperFrame,
         /// Static body value.
         body: StaticValueRef,
+        /// Checked body-provider protocol call authority.
+        evidence: StagedCallEvidence,
     },
     /// `intercept` / `interceptAll`.
     Intercept {
@@ -188,6 +210,8 @@ pub enum StagedHookEffect {
         class_wide: bool,
         /// Static interceptor value.
         interceptor: StaticValueRef,
+        /// Checked declaration-interceptor call authority.
+        evidence: StagedCallEvidence,
     },
     /// `publish(key, target, metadata:)`.
     Publish {
@@ -195,6 +219,8 @@ pub enum StagedHookEffect {
         key: StaticValueRef,
         /// Static registration metadata.
         metadata: StaticValueRef,
+        /// Closed K/M type bindings of the typed publish operation.
+        evidence: StagedCallEvidence,
     },
 }
 
@@ -233,6 +259,8 @@ pub struct ContextCall<'c> {
     pub arguments: &'c [StaticValueRef],
     /// Checked call result type, closed over the caller environment.
     pub result_type: Option<TypeId>,
+    /// Closed checked generic/conformance authority for this context call.
+    pub evidence: &'c StagedCallEvidence,
     /// Call-site span.
     pub range: SourceRange,
 }
@@ -336,7 +364,10 @@ impl AttributeEffectHost for HookRecorder {
             }
             Op::Represent => {
                 target_is_issued(argument(0)?)?;
-                StagedHookEffect::Represent { representation: argument(1)? }
+                StagedHookEffect::Represent {
+                    representation: argument(1)?,
+                    evidence: call.evidence.clone(),
+                }
             }
             Op::Transform | Op::TransformGetter | Op::TransformSetter => {
                 target_is_issued(argument(0)?)?;
@@ -345,20 +376,33 @@ impl AttributeEffectHost for HookRecorder {
                     Op::TransformGetter => WrapperFrame::Getter,
                     _ => WrapperFrame::Setter,
                 };
-                StagedHookEffect::Transform { frame, transformer: argument(1)? }
+                StagedHookEffect::Transform {
+                    frame,
+                    transformer: argument(1)?,
+                    evidence: call.evidence.clone(),
+                }
             }
             Op::Provide | Op::ProvideGetter => {
                 target_is_issued(argument(0)?)?;
                 let frame = if call.operation == Op::Provide { WrapperFrame::Callable } else { WrapperFrame::Getter };
-                StagedHookEffect::Provide { frame, body: argument(1)? }
+                StagedHookEffect::Provide {
+                    frame,
+                    body: argument(1)?,
+                    evidence: call.evidence.clone(),
+                }
             }
             Op::Intercept | Op::InterceptAll => StagedHookEffect::Intercept {
                 class_wide: call.operation == Op::InterceptAll,
                 interceptor: argument(0)?,
+                evidence: call.evidence.clone(),
             },
             Op::Publish => {
                 target_is_issued(argument(1)?)?;
-                StagedHookEffect::Publish { key: argument(0)?, metadata: argument(2)? }
+                StagedHookEffect::Publish {
+                    key: argument(0)?,
+                    metadata: argument(2)?,
+                    evidence: call.evidence.clone(),
+                }
             }
         };
         self.effects.push(effect);
