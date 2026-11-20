@@ -1,0 +1,77 @@
+from testkit import FailureDetail, Harness, Suite, TestOutcome
+from testkit.assertions import expect(_, message), expectEqual(_, _, message), expectNotEqual(_, _), expectContains(_, _, message), expectRaises(_, message)
+from testkit_tests.support.check import Check
+
+let suite = Suite("assertions.extended")
+
+/// Runs `body` in a one-case harness suite and returns its classified outcome.
+fn outcomeOf(_ body: () -> Unit) -> TestOutcome {
+  let inner = Suite("inner")
+  inner.case("c", body)
+  let harness = Harness()
+  harness.register(inner)
+  harness.evaluateCase(inner, 0)
+}
+
+/// String equality via `!=`, which type-checks where `==` on `String` does not.
+fn same(_ a: String, _ b: String) -> Bool {
+  not (a != b)
+}
+
+fn failedMessage(_ outcome: TestOutcome) -> String {
+  match outcome {
+    TestOutcome::Failed(failure) => match failure.message {
+      Option::Some(m) => m
+      Option::None => ""
+    }
+    _ => "passed"
+  }
+}
+
+fn relationOf(_ outcome: TestOutcome) -> String {
+  match outcome {
+    TestOutcome::Failed(failure) => match failure.detail {
+      FailureDetail::Assertion(a) => a.relation.label
+      _ => "not-assertion"
+    }
+    _ => "passed"
+  }
+}
+
+suite.case("expect with a message fails with that message") {
+  Check.require(same(failedMessage(outcomeOf(|| { expect(false, message: "must hold") })), "must hold"), "message")
+}
+
+suite.case("labelled expectEqual prefixes the label and keeps Equal relation") {
+  let outcome = outcomeOf(|| { expectEqual(1, 2, message: "count") })
+  Check.require(same(failedMessage(outcome), "count: expected 2, got 1"), failedMessage(outcome))
+  Check.require(same(relationOf(outcome), "=="), relationOf(outcome))
+}
+
+suite.case("expectNotEqual passes on difference and fails on equality") {
+  Check.require(same(failedMessage(outcomeOf(|| { expectNotEqual(1, 2) })), "passed"), "pass")
+  let outcome = outcomeOf(|| { expectNotEqual(3, 3) })
+  Check.require(same(relationOf(outcome), "!="), relationOf(outcome))
+}
+
+suite.case("expectContains passes and fails with the contains relation") {
+  Check.require(same(failedMessage(outcomeOf(|| { expectContains("hello world", "world", message: "greeting") })), "passed"), "pass")
+  let outcome = outcomeOf(|| { expectContains("hello", "xyz", message: "greeting") })
+  Check.require(same(relationOf(outcome), "contains"), relationOf(outcome))
+  Check.require(same(failedMessage(outcome), "greeting: expected \"hello\" to contain \"xyz\""), failedMessage(outcome))
+}
+
+suite.case("expectRaises returns the raised error and fails when nothing raised") {
+  let mut seen = ""
+  let outcome = outcomeOf(|| {
+    let error = expectRaises(|| { throw Error("boom") }, message: "raising body")
+    seen = error.message
+  })
+  Check.require(same(failedMessage(outcome), "passed"), failedMessage(outcome))
+  Check.require(same(seen, "boom"), seen)
+  let missed = outcomeOf(|| { let _ = expectRaises(|| { 1 }, message: "quiet body") })
+  Check.require(same(relationOf(missed), "raises"), relationOf(missed))
+  Check.require(same(failedMessage(missed), "quiet body: expected an error, none was raised"), failedMessage(missed))
+}
+
+export suite

@@ -10,6 +10,7 @@ import testkit_tests.events.event_lifecycle_test as EventLifecycleTest
 import testkit_tests.events.event_wire_test as EventWireTest
 import testkit_tests.context.explicit_context_test as ExplicitContextTest
 import testkit_tests.assertions.user_assertions_test as UserAssertionsTest
+import testkit_tests.assertions.extended_assertions_test as ExtendedAssertionsTest
 import testkit_tests.registration.class_discovery_test as ClassDiscoveryTest
 
 let harness = Harness()
@@ -24,5 +25,6 @@ harness.register(EventLifecycleTest.suite)
 harness.register(EventWireTest.suite)
 harness.register(ExplicitContextTest.suite)
 harness.register(UserAssertionsTest.suite)
+harness.register(ExtendedAssertionsTest.suite)
 harness.register(ClassDiscoveryTest.suite)
 let _ = harness.runFromHost

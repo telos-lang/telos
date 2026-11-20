@@ -33,6 +33,11 @@ export fn expect(_ condition: Bool, message: String, site: SourceIdentity) -> Un
   }
 }
 
+/// Asserts that `condition` is true, with a custom failure message and the sentinel unknown site.
+export fn expect(_ condition: Bool, message: String) -> Unit {
+  expect(condition, message: message, site: unknownSite())
+}
+
 /// Asserts that `actual == expected`; each operand is evaluated exactly once.
 export fn expectEqual<T>(_ actual: T, _ expected: T, site: SourceIdentity) -> Unit {
   if actual != expected {
@@ -53,4 +58,61 @@ export fn fail(_ message: String, site: SourceIdentity) -> Unit {
 /// Fails unconditionally with `message`, using the sentinel unknown site.
 export fn fail(_ message: String) -> Unit {
   fail(message, site: unknownSite())
+}
+
+/// Asserts that `actual == expected`, with a custom failure message prefix at `site`.
+export fn expectEqual<T>(_ actual: T, _ expected: T, message: String, site: SourceIdentity) -> Unit {
+  if actual != expected {
+    throw AssertionRaised(site: site, relation: AssertionRelation::Equal, actual: renderValue(actual), expected: renderValue(expected), message: Option<String>::Some(message + ": expected " + expected.toString + ", got " + actual.toString))
+  }
+}
+
+/// Asserts that `actual == expected`, with a custom failure message prefix and the sentinel unknown site.
+export fn expectEqual<T>(_ actual: T, _ expected: T, message: String) -> Unit {
+  expectEqual(actual, expected, message: message, site: unknownSite())
+}
+
+/// Asserts that `actual != expected`.
+export fn expectNotEqual<T>(_ actual: T, _ expected: T, site: SourceIdentity) -> Unit {
+  if actual == expected {
+    throw AssertionRaised(site: site, relation: AssertionRelation::NotEqual, actual: renderValue(actual), expected: renderValue(expected), message: Option<String>::None)
+  }
+}
+
+/// Asserts that `actual != expected`, using the sentinel unknown site.
+export fn expectNotEqual<T>(_ actual: T, _ expected: T) -> Unit {
+  expectNotEqual(actual, expected, site: unknownSite())
+}
+
+/// Asserts that `text` contains `needle`, with an optional label naming the check.
+export fn expectContains(_ text: String, _ needle: String, message: String, site: SourceIdentity) -> Unit {
+  if not text.contains(needle) {
+    throw AssertionRaised(site: site, relation: AssertionRelation::Custom("contains"), actual: renderValue(text), expected: renderValue(needle), message: Option<String>::Some(message + ": expected \"" + text + "\" to contain \"" + needle + "\""))
+  }
+}
+
+/// Asserts that `text` contains `needle`, with a label and the sentinel unknown site.
+export fn expectContains(_ text: String, _ needle: String, message: String) -> Unit {
+  expectContains(text, needle, message: message, site: unknownSite())
+}
+
+/// Runs `body`, asserts it raises, and returns the raised error.
+export fn expectRaises<T>(_ body: () -> T, message: String, site: SourceIdentity) -> Error {
+  let mut raised: Option<Error> = Option<Error>::None
+  try {
+    body.call()
+  } catch error {
+    raised = Option::Some(error)
+  }
+  match raised {
+    Option::Some(error) => error
+    Option::None => {
+      throw AssertionRaised(site: site, relation: AssertionRelation::Custom("raises"), actual: TestValue(rendered: "no error", typeName: "Unit"), expected: TestValue(rendered: "an error", typeName: "Error"), message: Option<String>::Some(message + ": expected an error, none was raised"))
+    }
+  }
+}
+
+/// Runs `body`, asserts it raises, and returns the raised error, using the sentinel unknown site.
+export fn expectRaises<T>(_ body: () -> T, message: String) -> Error {
+  expectRaises(body, message: message, site: unknownSite())
 }

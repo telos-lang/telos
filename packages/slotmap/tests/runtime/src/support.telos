@@ -1,16 +1,13 @@
+import testkit.assertions as Assertions
+
+/// Assertions for slotmap tests; thin wrappers over `testkit.assertions`.
 class Test {
   Self.expect(_ condition: Bool, _ message: String) -> Unit {
-    if not condition {
-      throw Error("test failure: \(message)")
-    }
-    ()
+    Assertions.expect(condition, message: message)
   }
 
   Self.expectEqual<T>(_ actual: T, _ expected: T) -> Unit {
-    if actual != expected {
-      throw Error("test failure: expected \(expected), got \(actual)")
-    }
-    ()
+    Assertions.expectEqual(actual, expected)
   }
 
   Self.pass(_ name: String) -> Unit {
