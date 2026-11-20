@@ -8,6 +8,8 @@
 //! explicit forward uses authority captured at its own call site.
 
 use super::VM;
+use super::control::{ControlDestination, ControlId, ControlPhase};
+use crate::method::CallOutcome;
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{
     ClassId, ContinuationLease, ContinuationToken, InterceptionCall, InterceptionObject, InterceptionPayload, InterceptionSiteMode, ObjRef, Object,
@@ -86,6 +88,22 @@ impl InterceptionRuntimeState {
     fn next(&mut self) -> u64 {
         self.next_ordinal += 1;
         self.next_ordinal
+    }
+
+    /// Removes `token` from the active continuation stack. Called by the
+    /// VM-owned `InterceptionProceed` control on every exit path.
+    pub(super) fn release_continuation(&mut self, token: ContinuationToken) {
+        if self.active_continuations.last() == Some(&token) {
+            self.active_continuations.pop();
+        } else {
+            self.active_continuations.retain(|active| *active != token);
+        }
+    }
+
+    /// Drops every active continuation; used when a fatal fault clears the
+    /// control stack unrun.
+    pub(super) fn clear_active_continuations(&mut self) {
+        self.active_continuations.clear();
     }
 
     /// Number of escaped-continuation dependencies still alive.
@@ -169,9 +187,9 @@ impl GenericSupply {
 
 /// A fresh target send resolved under fixed `G`, before activation.
 pub(super) struct ResolvedTarget {
-    arm: ObjRef,
+    pub(super) arm: ObjRef,
     generics: Box<[RuntimeTypeRef]>,
-    instantiated: InstantiatedArm,
+    pub(super) instantiated: InstantiatedArm,
     /// Every arm of the resolved route (the one method of a direct binding).
     candidates: Vec<ObjRef>,
 }
@@ -326,39 +344,6 @@ impl VM {
             instantiated,
             candidates,
         })
-    }
-
-    /// Activates a resolved target arm and drives it to completion. The caller
-    /// owns the stack window and restores its saved length afterwards.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn drive_interception_arm(
-        &mut self,
-        target: Value,
-        resolved: &ResolvedTarget,
-        receiver_index: usize,
-        selector: Symbol,
-        arity: usize,
-        access_class: Option<ClassId>,
-        access_origin: RuntimeAccessOrigin,
-    ) -> VmDriveResult<Value> {
-        let layout = self.invocation_layout_for_selector(selector, arity)?;
-        self.check_native_reentry()?;
-        let frames = self.frames.len();
-        let view = ArgumentView::from_layout(receiver_index, layout, access_class, access_origin);
-        // Trait-bound arms whose runtime inference needs conformance evidence
-        // already fail closed in the shared kernel; interception adds none.
-        self.activate_captured_method_as_with_environment(
-            target,
-            resolved.arm,
-            view,
-            telos_common::range::SourceRange::default(),
-            resolved.instantiated.environment,
-            RuntimeConformanceEnvironmentId::EMPTY,
-        )?;
-        self.enter_native_reentry();
-        let result = self.run_until(frames);
-        self.leave_native_reentry();
-        result
     }
 
     /// Captures an intercepted call in heap-owned storage.
@@ -810,15 +795,17 @@ impl VM {
     /// (PROXY-NO-TEXT-FALLBACK). `Site` and `Arm` bind to the ground call keys
     /// built at capture by binder position of the requirement
     /// (PROXY-HANDLER-GROUND).
-    fn drive_generated_interception_handler(
+    #[allow(clippy::too_many_arguments)]
+    fn begin_generated_interception_handler(
         &mut self,
         interceptor: Value,
-        invocation: Value,
-        call: &InterceptionCall,
+        receiver_index: usize,
+        call: &Arc<InterceptionCall>,
+        expected: RuntimeTypeRef,
         handler: &GeneratedProxyHandler,
         access_class: Option<ClassId>,
         access_origin: RuntimeAccessOrigin,
-    ) -> VmDriveResult<Value> {
+    ) -> VmDriveResult<(ControlId, CallOutcome)> {
         let source_range = telos_common::range::SourceRange::default();
         let capture = self.capture_dispatch_world_for_send_site(source_range);
         // PROXY-HANDLER-LIVE: the nearest certified conformance on the
@@ -871,24 +858,48 @@ impl VM {
 
         let selector = self.heap.method(method).signature.selector;
         let layout = self.invocation_layout_for_selector(selector, 1)?;
-        self.check_native_reentry()?;
-        let receiver_index = self.stack.len();
-        self.stack.push(interceptor);
-        self.stack.push(invocation);
-        let frames = self.frames.len();
-        let view = ArgumentView::from_layout(receiver_index, layout, access_class, access_origin);
-        self.activate_captured_binding_as_with_environment(
-            interceptor,
-            &binding,
-            view,
+        // The handler is a VM-owned control, never a nested Rust drive: its
+        // post-handler checks run in `ControlPhase::InterceptionHandler`
+        // when the handler frame (or a synchronous native handler) returns.
+        let floor = self.frames.len();
+        let owner = self.frames.last().and_then(|frame| frame.home_frame_token);
+        // A stub activated directly inside a `Proceed` activation (same
+        // floor and window) completes into that Proceed, so stacked layers
+        // chain without host recursion.
+        let destination = match self.control_stack.top() {
+            Some(outer) if matches!(outer.phase, ControlPhase::InterceptionProceed { .. }) && outer.callback_floor == floor && outer.stack_base == receiver_index => {
+                ControlDestination::ControlActivation { id: outer.id }
+            }
+            _ => ControlDestination::StackOperand { target_index: receiver_index },
+        };
+        let id = self.control_stack.push(
+            owner,
+            receiver_index,
+            floor,
+            (access_class, access_origin),
             source_range,
-            type_environment,
-            conformance_environment,
-        )?;
-        self.enter_native_reentry();
-        let result = self.run_until(frames);
-        self.leave_native_reentry();
-        result
+            destination,
+            ControlPhase::InterceptionHandler {
+                call: Arc::clone(call),
+                expected,
+            },
+        );
+        let view = ArgumentView::from_layout(receiver_index, layout, access_class, access_origin);
+        let outcome = self.activate_captured_binding_as_with_environment(interceptor, &binding, view, source_range, type_environment, conformance_environment);
+        match outcome {
+            Ok(outcome) => Ok((id, outcome)),
+            Err(error) => {
+                self.discard_control(id);
+                Err(error)
+            }
+        }
+    }
+
+    /// Removes control `id` when it is still the innermost record.
+    pub(super) fn discard_control(&mut self, id: ControlId) {
+        if self.control_stack.top().is_some_and(|top| top.id == id) {
+            self.control_stack.pop();
+        }
     }
 
     /// Nearest compiler-certified handler conformance on the interceptor's
@@ -934,7 +945,19 @@ impl VM {
     /// its `Arm::Result` reduces through the key. No erased instantiation is
     /// ever inferred (INT-NO-ERASURE), and no handler is found by selector
     /// text.
-    pub fn deliver_interception(&mut self, interceptor: Value, handler: &Arc<GeneratedProxyHandler>, request: InterceptionRequest) -> VmDriveResult<Value> {
+    ///
+    /// The delivery is trampolined: the stub's window `[receiver_index..]` is
+    /// replaced by the handler call and a VM-owned
+    /// `ControlPhase::InterceptionHandler` finishes it, so stacked layers
+    /// consume no host stack. Returns with either the result at
+    /// `receiver_index` (synchronous handler) or the handler frame pushed.
+    pub(crate) fn begin_interception_delivery(
+        &mut self,
+        interceptor: Value,
+        handler: &Arc<GeneratedProxyHandler>,
+        request: InterceptionRequest,
+        receiver_index: usize,
+    ) -> VmDriveResult<()> {
         let access_class = request.access_class;
         let access_origin = request.access_origin;
         let transform = request.transform.clone();
@@ -945,42 +968,62 @@ impl VM {
         };
         if handler.kind != expected_kind {
             return Err(RuntimeError::Internal(format!(
-                "generated proxy delivers to a {:?} handler where a {expected_kind:?} is required",
+                "generated proxy delivers to a {expected_kind:?} handler where a {:?} is required",
                 handler.kind
             ))
             .into());
         }
-        let roots = self.stack.len();
+        let invocation = self.capture_intercepted_call(request)?;
+        // Root the capture, then build the handler window in place.
+        self.stack.truncate(receiver_index);
         self.stack.push(interceptor);
-        let result = (|| {
-            let invocation = self.capture_intercepted_call(request)?;
-            self.stack.push(invocation);
-            let call = self.interception_call(invocation, false)?;
-            // A transforming handler receives the `Transformation` capability
-            // over the same captured call.
-            let capability = match transform.as_deref() {
-                Some(_) => {
-                    let transformation = self.transformation_capability(invocation)?;
-                    self.stack.push(transformation);
-                    transformation
-                }
-                None => invocation,
-            };
-            // Ordinary: `Arm::Result`. Transforming: the selected exposed
-            // arm's `ExposedArm::Result`, built before the handler runs and
-            // independently of its declared return type.
-            let expected = call.exposed_result.unwrap_or(call.result_type);
-            let value = self.drive_generated_interception_handler(interceptor, capability, &call, handler, access_class, access_origin)?;
-            self.stack.push(value);
-            self.trace_value_event("handler_return", &call, value, None);
-            self.check_interception_value(value, expected)?;
-            // A checked exposed site keeps the outer check against its
-            // `Site::Result` (XFORM-CHECKED-RESULT).
-            self.check_checked_site_boundary(&call, value)?;
-            Ok(value)
-        })();
-        self.truncate_native_roots(roots);
-        result
+        self.stack.push(invocation);
+        let call = self.interception_call(invocation, false)?;
+        // A transforming handler receives the `Transformation` capability
+        // over the same captured call.
+        if transform.is_some() {
+            let transformation = self.transformation_capability(invocation)?;
+            self.stack[receiver_index + 1] = transformation;
+        }
+        // Ordinary: `Arm::Result`. Transforming: the selected exposed
+        // arm's `ExposedArm::Result`, built before the handler runs and
+        // independently of its declared return type.
+        let expected = call.exposed_result.unwrap_or(call.result_type);
+        let (id, outcome) = self.begin_generated_interception_handler(interceptor, receiver_index, &call, expected, handler, access_class, access_origin)?;
+        match outcome {
+            CallOutcome::EnteredFrame | CallOutcome::EnteredControl | CallOutcome::SwitchedFiber => Ok(()),
+            CallOutcome::Returned(value) => {
+                // Synchronous handler: complete the control inline.
+                self.discard_control(id);
+                self.finish_interception_handler(&call, expected, value)?;
+                // The value lands in the stub's window; a chained Proceed
+                // completes it from its own activation site.
+                self.stack.truncate(receiver_index);
+                self.stack.push(value);
+                Ok(())
+            }
+        }
+    }
+
+    /// Post-handler checks of a generated proxy delivery: the handler's value
+    /// against the selected arm's result authority, then the outer boundary of
+    /// a checked site.
+    pub(super) fn finish_interception_handler(&mut self, call: &InterceptionCall, expected: RuntimeTypeRef, value: Value) -> PhResult<()> {
+        self.trace_value_event("handler_return", call, value, None);
+        self.check_interception_value(value, expected)?;
+        // A checked exposed site keeps the outer check against its
+        // `Site::Result` (XFORM-CHECKED-RESULT).
+        self.check_checked_site_boundary(call, value)
+    }
+
+    /// Post-target checks of a `Proceed` activation (ROUTE-MONOTONE).
+    pub(super) fn finish_interception_proceed(&mut self, call: &InterceptionCall, token: ContinuationToken, proceed_id: Option<String>, value: Value) -> PhResult<()> {
+        if let Some(proceed_id) = proceed_id {
+            self.trace_target_return(call, token, proceed_id, value);
+        }
+        // A fresh, more-specific arm still returns Arm::Result.
+        self.check_interception_value(value, call.result_type)?;
+        Ok(())
     }
 
     /// INT-CHECKED-SITE-RESULT: the outer boundary of a checked site checks
@@ -1140,88 +1183,105 @@ impl VM {
     /// Pack checked against the captured arm contract.
     pub(crate) fn resume_interception(
         &mut self,
+        receiver_index: usize,
         capability: Value,
         target: Option<Value>,
         replacement: Option<Value>,
         proceed: bool,
         explicit_target_authority: Option<(Option<ClassId>, RuntimeAccessOrigin)>,
-    ) -> VmDriveResult<Value> {
+    ) -> VmDriveResult<CallOutcome> {
         if target.is_some() != explicit_target_authority.is_some() {
             return Err(RuntimeError::Internal("explicit interception target and forwarding authority must be supplied together".into()).into());
         }
         let call = self.interception_call(capability, proceed)?;
-        let roots = self.stack.len();
-        self.stack.push(capability);
-        if let Some(target) = target {
-            self.stack.push(target);
+        let target = match target {
+            Some(target) => {
+                self.check_interception_value(target, call.surface)?;
+                target
+            }
+            None => call.target,
+        };
+        let arguments = match replacement {
+            Some(pack) => self.interception_pack_arguments(call.selector, pack)?,
+            None => call.arguments.to_vec(),
+        };
+        if arguments.len() != call.argument_types.len() {
+            return Err(RuntimeError::Message("replacement arguments have the wrong interception shape".into()).into());
         }
-        if let Some(replacement) = replacement {
-            self.stack.push(replacement);
+        for (&argument, expected) in arguments.iter().zip(call.argument_types.iter()) {
+            if let Some(expected) = *expected {
+                self.check_interception_value(argument, expected)?;
+            }
         }
-        let result = (|| {
-            let target = match target {
-                Some(target) => {
-                    self.check_interception_value(target, call.surface)?;
-                    target
-                }
-                None => call.target,
-            };
-            let arguments = match replacement {
-                Some(pack) => self.interception_pack_arguments(call.selector, pack)?,
-                None => call.arguments.to_vec(),
-            };
-            if arguments.len() != call.argument_types.len() {
-                return Err(RuntimeError::Message("replacement arguments have the wrong interception shape".into()).into());
+        let (target_access_class, target_access_origin) = explicit_target_authority.unwrap_or((call.access_class, call.access_origin));
+        // The native window `[receiver_index..]` becomes the target send's
+        // window, so the activation below needs no host frame.
+        self.stack.truncate(receiver_index);
+        self.stack.push(target);
+        self.stack.extend_from_slice(&arguments);
+        let resolved = self.resolve_interception_target(
+            target,
+            call.selector,
+            &arguments,
+            GenericSupply::Fixed(call.type_arguments.to_vec()),
+            target_access_class,
+            target_access_origin,
+            "interception target send",
+        )?;
+        // Every activation is a fresh live send with its own token; an
+        // interception it reaches records the token as its parent.
+        let token = ContinuationToken {
+            fiber_seq: self.heap.fiber(self.current).seq,
+            frame_index: u32::try_from(self.frames.len()).unwrap_or(u32::MAX),
+            generation: self.world_version,
+            ordinal: self.interception_state.next(),
+        };
+        let proceed_id = self.trace_proceed_select(&call, token, &resolved, &arguments);
+        let layout = self.invocation_layout_for_selector(call.selector, arguments.len())?;
+        self.interception_state.active_continuations.push(token);
+        // `InterceptionProceed` owns the token and the post-target checks on
+        // every exit, including a raise unwinding through it.
+        let floor = self.frames.len();
+        let owner = self.frames.last().and_then(|frame| frame.home_frame_token);
+        let source_range = telos_common::range::SourceRange::default();
+        let id = self.control_stack.push(
+            owner,
+            receiver_index,
+            floor,
+            (target_access_class, target_access_origin),
+            source_range,
+            ControlDestination::StackOperand { target_index: receiver_index },
+            ControlPhase::InterceptionProceed {
+                call: Arc::clone(&call),
+                token,
+                proceed_id: proceed_id.clone(),
+            },
+        );
+        let view = ArgumentView::from_layout(receiver_index, layout, target_access_class, target_access_origin);
+        let outcome = self.activate_captured_method_as_with_environment(
+            target,
+            resolved.arm,
+            view,
+            source_range,
+            resolved.instantiated.environment,
+            RuntimeConformanceEnvironmentId::EMPTY,
+        );
+        match outcome {
+            Err(error) => {
+                self.discard_control(id);
+                self.interception_state.release_continuation(token);
+                Err(error)
             }
-            for (&argument, expected) in arguments.iter().zip(call.argument_types.iter()) {
-                if let Some(expected) = *expected {
-                    self.check_interception_value(argument, expected)?;
-                }
+            Ok(CallOutcome::Returned(value)) => {
+                // Synchronous target: complete the control inline.
+                self.discard_control(id);
+                self.interception_state.release_continuation(token);
+                self.finish_interception_proceed(&call, token, proceed_id, value)?;
+                Ok(CallOutcome::Returned(value))
             }
-            let (target_access_class, target_access_origin) = explicit_target_authority.unwrap_or((call.access_class, call.access_origin));
-            let receiver_index = self.stack.len();
-            self.stack.push(target);
-            self.stack.extend_from_slice(&arguments);
-            let resolved = self.resolve_interception_target(
-                target,
-                call.selector,
-                &arguments,
-                GenericSupply::Fixed(call.type_arguments.to_vec()),
-                target_access_class,
-                target_access_origin,
-                "interception target send",
-            )?;
-            // Every activation is a fresh live send with its own token; an
-            // interception it reaches records the token as its parent.
-            let token = ContinuationToken {
-                fiber_seq: self.heap.fiber(self.current).seq,
-                frame_index: u32::try_from(self.frames.len()).unwrap_or(u32::MAX),
-                generation: self.world_version,
-                ordinal: self.interception_state.next(),
-            };
-            let proceed_id = self.trace_proceed_select(&call, token, &resolved, &arguments);
-            self.interception_state.active_continuations.push(token);
-            let value = self.drive_interception_arm(
-                target,
-                &resolved,
-                receiver_index,
-                call.selector,
-                arguments.len(),
-                target_access_class,
-                target_access_origin,
-            );
-            self.interception_state.active_continuations.pop();
-            let value = value?;
-            self.stack.push(value);
-            if let Some(proceed_id) = proceed_id {
-                self.trace_target_return(&call, token, proceed_id, value);
-            }
-            // ROUTE-MONOTONE: a fresh, more-specific arm still returns Arm::Result.
-            self.check_interception_value(value, call.result_type)?;
-            Ok(value)
-        })();
-        self.truncate_native_roots(roots);
-        result
+            Ok(CallOutcome::SwitchedFiber) => Ok(CallOutcome::SwitchedFiber),
+            Ok(CallOutcome::EnteredFrame | CallOutcome::EnteredControl) => Ok(CallOutcome::EnteredControl),
+        }
     }
 
     /// Starts recording a schema-3 interception trace, replacing any trace

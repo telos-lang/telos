@@ -2,7 +2,8 @@
 //!
 //! Covers `packages/universe/src/callable/dispatch.telos`: `Invocation<S, Site, Arm>`.
 
-use crate::error::{PhResult, RuntimeError};
+use crate::error::{PhResult, RuntimeError, VmDriveResult};
+use crate::method::{ArgumentView, CallOutcome};
 use crate::value::Value;
 use crate::vm::VM;
 
@@ -36,21 +37,25 @@ pub fn invocation_message(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhR
     vm.interception_message(*receiver)
 }
 
+/// One labeled-or-positional argument lane of a resumption call.
+fn lane(vm: &VM, args: &ArgumentView, index: usize) -> Option<Value> {
+    args.labeled_value(vm, index).or_else(|| args.positional(vm, index))
+}
+
 /// Starts a fresh live send to `target` under the selected arm contract.
 ///
 /// The explicit target uses the authority of the code that invoked
-/// `forward(to:)`, never the hidden target's creator authority. The legacy
-/// native ABI is retained for Universe-artifact compatibility; the VM records
-/// the gateway caller authority in the active native context before entry.
-#[telos_native_macros::primitive(Invocation, "forward(to)")]
-pub fn invocation_forward(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
-    let target = *args.first().ok_or(RuntimeError::Arity {
+/// `forward(to:)`, never the hidden target's creator authority. The send runs
+/// on a VM-owned `InterceptionProceed` control, not a nested host drive.
+#[telos_native_macros::primitive(Invocation, "forward(to)", abi = shape)]
+pub fn invocation_forward(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    let target = lane(vm, &args, 0).ok_or(RuntimeError::Arity {
         signature: "Invocation.forward(to)",
-        found: args.len(),
+        found: args.physical_arity(),
         expected: 1,
     })?;
     let authority = vm.current_native_caller_authority();
-    vm.resume_interception(*receiver, Some(target), None, false, Some(authority))
+    vm.resume_interception(args.receiver_index(), receiver, Some(target), None, false, Some(authority))
 }
 
 /// Starts a fresh live send to `target` with replacement selected-arm
@@ -59,44 +64,52 @@ pub fn invocation_forward(vm: &mut VM, receiver: &Value, args: &[Value]) -> crat
 /// Authority is the caller's, as for `forward(to:)`; the replacement values
 /// are checked against the captured selected-arm contract. A transforming
 /// proxy's `Transformation.forward(to:with:)` reaches this with the source arm.
-#[telos_native_macros::primitive(Invocation, "forward(to,with)")]
-pub fn invocation_forward_with(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
-    let [target, arguments] = args else {
+#[telos_native_macros::primitive(Invocation, "forward(to,with)", abi = shape)]
+pub fn invocation_forward_with(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    let (Some(target), Some(arguments)) = (lane(vm, &args, 0), lane(vm, &args, 1)) else {
         return Err(RuntimeError::Arity {
             signature: "Invocation.forward(to,with)",
-            found: args.len(),
+            found: args.physical_arity(),
             expected: 2,
         }
         .into());
     };
     let authority = vm.current_native_caller_authority();
-    vm.resume_interception(*receiver, Some(*target), Some(*arguments), false, Some(authority))
+    vm.resume_interception(args.receiver_index(), receiver, Some(target), Some(arguments), false, Some(authority))
 }
 
 /// Continues the intercepted call with its original selected-arm arguments.
 ///
 /// Every call performs a fresh lookup against the captured target.
-#[telos_native_macros::primitive(Invocation, "proceed()")]
-pub fn invocation_proceed(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
-    vm.resume_interception(*receiver, None, None, false, None)
+#[telos_native_macros::primitive(Invocation, "proceed()", abi = shape)]
+pub fn invocation_proceed(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    vm.resume_interception(args.receiver_index(), receiver, None, None, false, None)
 }
 
 /// Continues the intercepted call with replacement selected-arm arguments.
 ///
 /// Replacement values are checked against the captured selected-arm contract.
-#[telos_native_macros::primitive(Invocation, "proceed(with)")]
-pub fn invocation_proceed_with(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
-    let arguments = *args.first().ok_or(RuntimeError::Arity { signature: "Invocation.proceed(with)", found: args.len(), expected: 1 })?;
-    vm.resume_interception(*receiver, None, Some(arguments), false, None)
+#[telos_native_macros::primitive(Invocation, "proceed(with)", abi = shape)]
+pub fn invocation_proceed_with(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    let arguments = lane(vm, &args, 0).ok_or(RuntimeError::Arity {
+        signature: "Invocation.proceed(with)",
+        found: args.physical_arity(),
+        expected: 1,
+    })?;
+    vm.resume_interception(args.receiver_index(), receiver, None, Some(arguments), false, None)
 }
 
 /// Starts a fresh target send through an escaped `Proceed` capability.
 ///
 /// Heap-owned state keeps escaped capabilities repeatable and GC-traced.
-#[telos_native_macros::primitive(Proceed, "call(with)")]
-pub fn proceed_call_with(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
-    let arguments = *args.first().ok_or(RuntimeError::Arity { signature: "Proceed.call(with)", found: args.len(), expected: 1 })?;
-    vm.resume_interception(*receiver, None, Some(arguments), true, None)
+#[telos_native_macros::primitive(Proceed, "call(with)", abi = shape)]
+pub fn proceed_call_with(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    let arguments = lane(vm, &args, 0).ok_or(RuntimeError::Arity {
+        signature: "Proceed.call(with)",
+        found: args.physical_arity(),
+        expected: 1,
+    })?;
+    vm.resume_interception(args.receiver_index(), receiver, None, Some(arguments), true, None)
 }
 
 /// First-class repeatable continuation for the selected source arm.

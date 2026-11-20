@@ -2,7 +2,7 @@
 //! Keeps runtime `MethodObject`s compact while allowing reflection to inspect static typing metadata.
 
 use crate::heap::ObjRef;
-use crate::typing::handle::MetadataPoolId;
+use crate::typing::handle::{MetadataPoolId, RuntimeTypeRef};
 use telos_type_meta::declaration::CallableRecordId;
 use std::collections::HashMap;
 
@@ -16,6 +16,10 @@ pub struct RuntimeCallableRef {
 #[derive(Clone, Debug, Default)]
 pub struct MethodSemanticIndex {
     by_method: HashMap<ObjRef, RuntimeCallableRef>,
+    /// Generated stub return-type overrides (for example transforming proxy
+    /// stubs whose exposed result contract `FR<R>` differs from the source
+    /// callable record's return type).
+    result_overrides: HashMap<ObjRef, RuntimeTypeRef>,
 }
 
 impl MethodSemanticIndex {
@@ -40,16 +44,26 @@ impl MethodSemanticIndex {
         }
     }
 
+    pub fn insert_result_override(&mut self, method: ObjRef, result: RuntimeTypeRef) {
+        self.result_overrides.insert(method, result);
+    }
+
+    pub fn result_override(&self, method: ObjRef) -> Option<RuntimeTypeRef> {
+        self.result_overrides.get(&method).copied()
+    }
+
     pub fn get(&self, method: ObjRef) -> Option<RuntimeCallableRef> {
         self.by_method.get(&method).copied()
     }
 
     pub fn remove(&mut self, method: ObjRef) {
         self.by_method.remove(&method);
+        self.result_overrides.remove(&method);
     }
 
     pub fn clear(&mut self) {
         self.by_method.clear();
+        self.result_overrides.clear();
     }
 }
 

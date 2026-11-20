@@ -293,6 +293,9 @@ fn visible_methods(vm: &VM, behavior: ClassId, include_inherited: bool, authorit
             .collect::<Vec<_>>();
         exact.sort_by(|left, right| left.0.cmp(&right.0));
         for (selector_text, binding) in exact {
+            if crate::modules::semantic_lowering::is_initializer_body_selector(&selector_text) {
+                continue;
+            }
             if include_inherited && !exact_seen.insert(selector_text.clone()) {
                 continue;
             }
@@ -302,7 +305,15 @@ fn visible_methods(vm: &VM, behavior: ClassId, include_inherited: bool, authorit
                     .copied()
                     .collect::<Option<Vec<_>>>()
                     .ok_or_else(|| RuntimeError::Internal(format!("typed route `{selector_text}` has an uninstalled arm")))?,
-                crate::vm::dispatch_world::WorldMethodBinding::Direct(method) => vec![method],
+                crate::vm::dispatch_world::WorldMethodBinding::Direct(method) => {
+                    // Rest methods are also indexed in `local_methods` under their encoded
+                    // rest selector; collect them exclusively from `local_rest_methods` below
+                    // so every rest declaration appears once (MTH-REST-ONCE).
+                    if vm.heap.method(method).signature.rest.is_some() {
+                        continue;
+                    }
+                    vec![method]
+                }
             };
             for method in arms {
                 if vm.authorize_method_access_as(method, authority.0, authority.1).is_err() {
@@ -323,6 +334,11 @@ fn visible_methods(vm: &VM, behavior: ClassId, include_inherited: bool, authorit
             .collect::<Vec<_>>();
         rest.sort_by(|left, right| left.0.cmp(&right.0));
         for (base, method) in rest {
+            // `Any#send(_,***)` is the sealed root gateway (ROOT-SEALED), not a
+            // user rest declaration.
+            if owner == vm.universe.classes.any_class && base == "send" {
+                continue;
+            }
             if include_inherited && !rest_seen.insert(base.clone()) {
                 continue;
             }
@@ -452,7 +468,14 @@ fn method_callable_signature_ref(vm: &VM, method: ObjRef) -> PhResult<crate::typ
 /// Materializes the source-owned callable signature for one exact method.
 fn reify_method_signature(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
     let handle = method_callable_signature_ref(vm, method)?;
-    crate::typing::descriptor_materialize::reify_callable_signature(vm, handle)
+    let result_override = vm.typing_registry.method_semantics.result_override(method);
+    let is_proxy_stub = matches!(vm.heap.method(method).kind, crate::method::MethodKind::ProxyStub { .. });
+    crate::typing::descriptor_materialize::reify_callable_signature_with_result_override(
+        vm,
+        handle,
+        result_override,
+        is_proxy_stub,
+    )
         .map_err(|error| RuntimeError::Message(format!("method signature cannot be reified exactly: {error:?}")).into())
 }
 
@@ -1270,9 +1293,27 @@ pub(crate) fn surface_descriptor_for_meta_surface(
     )
 }
 
-/// Builds a viewer-scoped `SurfaceDescriptor` from `class`'s effective methods.
+/// Builds a viewer-scoped `SurfaceDescriptor` from `class`'s semantic
+/// declarations and effective executable methods.
+///
+/// Abstract / bodyless declarations (such as `base class Shape { area -> Int }`)
+/// are recovered from canonical declaration metadata even when no executable
+/// `MethodObject` is installed on `class`. Missing callable metadata on a
+/// non-root class fails explicitly rather than silently fabricating absence.
 pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: RuntimeAccessOrigin) -> PhResult<Value> {
+    let roots = [
+        vm.universe.classes.any_class,
+        vm.universe.classes.object_class,
+        vm.universe.classes.value_class,
+    ];
     let mut exact_collected: Vec<(ClassId, String, Vec<ObjRef>)> = Vec::new();
+    let mut abstract_exact_collected: Vec<(
+        ClassId,
+        String,
+        crate::typing::handle::RuntimeCallableSignatureRef,
+        bool,
+        telos_type_meta::identity::StableDeclarationRef,
+    )> = Vec::new();
     let mut rest_collected: Vec<(ClassId, ObjRef)> = Vec::new();
     {
         let capture = vm.capture_dispatch_world();
@@ -1290,7 +1331,7 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
                 .collect::<Vec<_>>();
             exact.sort_by(|left, right| left.0.cmp(&right.0));
             for (selector_text, binding) in exact {
-                if !exact_seen.insert(selector_text.clone()) {
+                if crate::modules::semantic_lowering::is_initializer_body_selector(&selector_text) {
                     continue;
                 }
                 let arms = match binding {
@@ -1299,8 +1340,17 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
                         .copied()
                         .collect::<Option<Vec<_>>>()
                         .ok_or_else(|| RuntimeError::Internal(format!("typed route `{selector_text}` has an uninstalled arm")))?,
-                    crate::vm::dispatch_world::WorldMethodBinding::Direct(method) => vec![method],
+                    crate::vm::dispatch_world::WorldMethodBinding::Direct(method) => {
+                        // Rest declarations are reflected via `local_rest_methods` below.
+                        if vm.heap.method(method).signature.rest.is_some() {
+                            continue;
+                        }
+                        vec![method]
+                    }
                 };
+                if !exact_seen.insert(selector_text.clone()) {
+                    continue;
+                }
                 let mut visible_arms = Vec::new();
                 for method in arms {
                     if vm.authorize_method_access_as(method, None, viewer).is_ok() {
@@ -1324,11 +1374,62 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
                 .collect::<Vec<_>>();
             rest.sort_by(|left, right| left.0.cmp(&right.0));
             for (base, method) in rest {
+                if owner == vm.universe.classes.any_class && base == "send" {
+                    continue;
+                }
                 if !rest_seen.insert(base) {
                     continue;
                 }
                 if vm.authorize_method_access_as(method, None, viewer).is_ok() {
                     rest_collected.push((owner, method));
+                }
+            }
+
+            // Include bodyless/abstract semantic declarations published on `owner`
+            // (for example `base class Shape { area -> Int }`) that have no
+            // executable `MethodObject` in `local_methods`.
+            if !roots.contains(&owner)
+                && let Some((pool_id, declaration)) = crate::typing::inspect::declaration_record_for_class(&vm.typing_registry, owner)
+                && let Some(loaded) = vm.typing_registry.get_pool(pool_id)
+            {
+                let decl_ref = declaration.declaration.clone();
+                let mut declared = declaration.instance_callables.iter().cloned().collect::<Vec<_>>();
+                declared.sort_by(|left, right| left.selector.cmp(&right.selector));
+                for callable_ref in declared {
+                    let selector_text = callable_ref.selector.to_string();
+                    if crate::modules::semantic_lowering::is_initializer_body_selector(&selector_text) {
+                        continue;
+                    }
+                    let Some((record_idx, record)) = loaded
+                        .bundle
+                        .callables
+                        .iter()
+                        .enumerate()
+                        .find(|(_, candidate)| candidate.callable == callable_ref)
+                    else {
+                        continue;
+                    };
+                    let is_rest = record
+                        .parameters
+                        .iter()
+                        .any(|param| !matches!(param.rest, telos_type_meta::declaration::RestModeRef::None));
+                    if is_rest {
+                        continue;
+                    }
+                    if !exact_seen.insert(selector_text.clone()) {
+                        continue;
+                    }
+                    abstract_exact_collected.push((
+                        owner,
+                        selector_text,
+                        crate::typing::handle::RuntimeCallableSignatureRef {
+                            pool: pool_id,
+                            record: telos_type_meta::declaration::CallableRecordId(record_idx as u32),
+                            specialization_receiver: None,
+                        },
+                        record.is_final.unwrap_or(false),
+                        decl_ref.clone(),
+                    ));
                 }
             }
 
@@ -1342,18 +1443,21 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
     let rest_owner = routes_declaration("RestSurfaceEntry");
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
-        let mut keyed_entries: Vec<(Selector, Value)> = Vec::with_capacity(exact_collected.len());
+        let mut keyed_entries: Vec<(Selector, Value)> = Vec::with_capacity(exact_collected.len() + abstract_exact_collected.len());
         for (owner, selector_text, arms) in exact_collected {
             let Ok(selector) = Selector::try_decode_exact(&selector_text) else {
                 continue;
             };
+            let is_root = roots.contains(&owner);
             let routable = is_routable_selector(vm, owner, &selector_text);
             let mut routes = Vec::with_capacity(arms.len());
             let mut all_final = true;
             for method in arms {
-                let _ = vm.ensure_method_semantics(method);
-                let Ok(signature) = reify_method_signature(vm, method) else {
-                    continue;
+                vm.ensure_method_semantics(method)?;
+                let signature = match reify_method_signature(vm, method) {
+                    Ok(signature) => signature,
+                    Err(_) if is_root => continue,
+                    Err(error) => return Err(error),
                 };
                 vm.stack.push(signature);
                 let origin = match reify_method_origin(vm, method) {
@@ -1393,14 +1497,55 @@ pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: 
             vm.stack.push(entry_val);
             keyed_entries.push((selector, entry_val));
         }
+
+        for (owner, selector_text, sig_ref, is_final, decl_ref) in abstract_exact_collected {
+            let Ok(selector) = Selector::try_decode_exact(&selector_text) else {
+                continue;
+            };
+            let routable = is_routable_selector(vm, owner, &selector_text);
+            let signature = crate::typing::descriptor_materialize::reify_callable_signature(vm, sig_ref)
+                .map_err(|error| RuntimeError::Message(format!("declared surface entry `{selector_text}` signature cannot be reified: {error:?}")))?;
+            vm.stack.push(signature);
+            let constructor = crate::typing::descriptor_materialize::reify_type_constructor(vm, &decl_ref)
+                .map_err(|error| RuntimeError::Message(format!("declared surface entry origin cannot be reified: {error:?}")))?;
+            vm.stack.push(constructor);
+            let origin_inner = construct_variant(vm, &routes_declaration("BehaviorOrigin"), "Type", vec![constructor])?;
+            vm.stack.push(origin_inner);
+            let origin = origin_inner.wrap_some()?;
+            vm.stack.push(origin);
+            let route_desc = vm.construct_registered_data_named(&route_owner, [("signature", signature), ("origin", origin)])?;
+            vm.stack.push(route_desc);
+            let routes_pack = positional_pack(vm, vec![route_desc])?;
+            vm.stack.push(routes_pack);
+            let selector_val = selector_value(vm, &selector)?;
+            vm.stack.push(selector_val);
+            let presence = construct_variant(vm, &presence_owner, "Required", Vec::new())?;
+            vm.stack.push(presence);
+            let entry_val = vm.construct_registered_data_named(
+                &entry_owner,
+                [
+                    ("selector", selector_val),
+                    ("presence", presence),
+                    ("routes", routes_pack),
+                    ("routable", Value::bool(routable)),
+                    ("isFinal", Value::bool(is_final)),
+                ],
+            )?;
+            vm.stack.push(entry_val);
+            keyed_entries.push((selector, entry_val));
+        }
+
         keyed_entries.sort_by(|left, right| left.0.cmp(&right.0));
         let exact_vals = keyed_entries.into_iter().map(|(_, value)| value).collect::<Vec<_>>();
 
         let mut rest_vals = Vec::with_capacity(rest_collected.len());
         for (owner, method) in rest_collected {
-            let _ = vm.ensure_method_semantics(method);
-            let Ok(signature) = reify_method_signature(vm, method) else {
-                continue;
+            let is_root = roots.contains(&owner);
+            vm.ensure_method_semantics(method)?;
+            let signature = match reify_method_signature(vm, method) {
+                Ok(signature) => signature,
+                Err(_) if is_root => continue,
+                Err(error) => return Err(error),
             };
             vm.stack.push(signature);
             let route = dispatch_route_for_method(vm, method)?;
@@ -1604,6 +1749,31 @@ pub fn type_descriptor_of(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhR
         expected: 1,
         found: args.len(),
     })?;
+    if let Some(runtime_variant) = vm.runtime_variant_of(value)
+        && let Some(variant_desc) = vm.adt_registry.variant_descriptor(runtime_variant).cloned()
+        && let Some(enum_desc) = vm.adt_registry.enum_descriptor(variant_desc.enum_id).cloned()
+        && !matches!(enum_desc.representation, crate::adt::RuntimeAdtRepresentation::NativeBool)
+    {
+        let sum_handle = if let Some(specialization) = vm.runtime_sum_specialization_of(value)
+            && let Some(metadata) = vm.adt_registry.specialization(specialization)
+        {
+            metadata.exact_type
+        } else {
+            crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, enum_desc.root_class)
+        };
+        let rooted = vm.stack.len();
+        let result = (|| -> PhResult<Value> {
+            let sum_desc = crate::typing::descriptor_materialize::reify_runtime_type(vm, sum_handle)
+                .map_err(|error| RuntimeError::Message(format!("runtime variant sum type cannot be reified exactly: {error:?}")))?;
+            vm.stack.push(sum_desc);
+            let sel_val = selector_value(vm, &variant_desc.semantic_id.selector)?;
+            vm.stack.push(sel_val);
+            let owner = universe_declaration(&["reflect", "type_descriptor"], "TypeDescriptor");
+            Ok(construct_variant(vm, &owner, "Variant", vec![sum_desc, sel_val])?)
+        })();
+        vm.stack.truncate(rooted);
+        return result;
+    }
     let handle = crate::typing::reify::runtime_type_of_value(vm, value);
     crate::typing::descriptor_materialize::reify_runtime_type(vm, handle)
         .map_err(|error| RuntimeError::Message(format!("runtime value type cannot be reified exactly: {error:?}")).into())
@@ -2101,6 +2271,17 @@ fn is_descriptor_subtype(
             let sub_inner = vm.case_payload_at(sub_desc, 0)?;
             let sup_inner = vm.case_payload_at(sup_desc, 0)?;
             is_descriptor_subtype(vm, sub_inner, sup_inner, viewer, depth + 1)
+        }
+        ("Variant", "Variant") => {
+            let sub_sum = vm.case_payload_at(sub_desc, 0)?;
+            let sup_sum = vm.case_payload_at(sup_desc, 0)?;
+            let sub_sel = vm.case_payload_at(sub_desc, 1)?;
+            let sup_sel = vm.case_payload_at(sup_desc, 1)?;
+            Ok(structural_value_eq(vm, sub_sel, sup_sel) && is_descriptor_subtype(vm, sub_sum, sup_sum, viewer, depth + 1)?)
+        }
+        ("Variant", _) => {
+            let sub_sum = vm.case_payload_at(sub_desc, 0)?;
+            is_descriptor_subtype(vm, sub_sum, sup_desc, viewer, depth + 1)
         }
         ("Applied", "Applied") | ("Existential", "Existential") => {
             let sub_head = vm.case_payload_at(sub_desc, 0)?;
@@ -2930,6 +3111,9 @@ fn candidate_binder(vm: &VM, methods: &[ObjRef]) -> Result<CandidateBinder, Runt
 /// requirement (schema 18) wins; older bundles fall back to the published
 /// result, which is never wider than the declared one.
 pub(crate) fn arm_result_template(vm: &VM, method: ObjRef) -> Option<crate::typing::RuntimeTypeRef> {
+    if let Some(override_ret) = vm.typing_registry.method_semantics.result_override(method) {
+        return Some(override_ret);
+    }
     let callable = vm.typing_registry.method_semantics.get(method)?;
     let record = vm.typing_registry.get_pool(callable.pool)?.bundle.callables.get(callable.record.0 as usize)?;
     let slot = record.declared_return_type.as_ref().unwrap_or(&record.return_type);

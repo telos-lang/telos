@@ -367,7 +367,17 @@ pub fn object_perform_shape(vm: &mut VM, receiver: Value, args: ArgumentView) ->
         expected: 1,
         found: args.positional_count(),
     })?;
-    let selector = expect_value!(&selector_value, Symbol);
+    let selector = if let Some(sym) = selector_value.symbol_value() {
+        sym
+    } else if let Some(sym) = vm.selector_value_symbol(selector_value) {
+        sym
+    } else {
+        return Err(RuntimeError::Type {
+            expected: "Symbol or Selector",
+            found: selector_value.type_name(),
+        }
+        .into());
+    };
     let residual_arity = args.physical_arity().checked_sub(1).ok_or_else(|| RuntimeError::Arity {
         signature: "perform",
         expected: 1,

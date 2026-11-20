@@ -1396,6 +1396,12 @@ fn project_proxy_creation_selectors(
         .iter()
         .filter(|entry| !entry.optional && entry.arms.iter().any(|arm| arm.routable))
         .map(|entry| entry.selector.encode())
+        .chain(
+            row.rest_entries
+                .iter()
+                .filter(|entry| !entry.optional && entry.arms.iter().any(|arm| arm.routable))
+                .map(|entry| entry.pattern.encode()),
+        )
         .filter(|selector| !RESERVED_ROOT_SELECTORS.contains(&selector.as_str()))
         .map(String::into_boxed_str)
         .collect::<Vec<_>>();
@@ -5492,6 +5498,17 @@ fn push_data_construction_root(ty: TypeId, seen: &mut BTreeSet<TypeId>, roots: &
     }
 }
 
+fn push_variant_construction_root(
+    ty: TypeId,
+    snapshot: &SemanticSnapshot,
+    seen: &mut BTreeSet<TypeId>,
+    roots: &mut Vec<TypeId>,
+) {
+    if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, ty) {
+        push_data_construction_root(ty, seen, roots);
+    }
+}
+
 fn collect_associated_data_construction_roots(
     resolution: &AssociatedResolution,
     snapshot: &SemanticSnapshot,
@@ -5505,6 +5522,12 @@ fn collect_associated_data_construction_roots(
         } => {
             push_data_construction_root(*value_type, seen, roots);
         }
+        AssociatedResolutionKind::ExactValue {
+            member: AssociatedMemberId::Variant(_),
+            value_type,
+        } => {
+            push_variant_construction_root(*value_type, snapshot, seen, roots);
+        }
         AssociatedResolutionKind::ExactCallable {
             target: InvocationTargetId::DataConstructor(constructor),
             callable_type,
@@ -5512,6 +5535,17 @@ fn collect_associated_data_construction_roots(
         } => {
             let result_type = data_constructor_result_type(snapshot, constructor, *callable_type)?;
             push_data_construction_root(result_type, seen, roots);
+        }
+        AssociatedResolutionKind::ExactCallable {
+            target: InvocationTargetId::VariantConstructor(_),
+            callable_type,
+            ..
+        } => {
+            let result_type = match snapshot.store.get(*callable_type) {
+                telos_semantic::types::store::TypeData::Callable(call) => call.return_type,
+                _ => *callable_type,
+            };
+            push_variant_construction_root(result_type, snapshot, seen, roots);
         }
         AssociatedResolutionKind::Family { members, .. } => {
             for member in members.iter() {
@@ -5523,6 +5557,14 @@ fn collect_associated_data_construction_roots(
                 if let Some(constructor) = constructor {
                     let result_type = data_constructor_result_type(snapshot, constructor, member.value_type)?;
                     push_data_construction_root(result_type, seen, roots);
+                } else if matches!((&member.member, &member.target), (AssociatedMemberId::Variant(_), None)) {
+                    push_variant_construction_root(member.value_type, snapshot, seen, roots);
+                } else if matches!(&member.target, Some(InvocationTargetId::VariantConstructor(_))) {
+                    let result_type = match snapshot.store.get(member.value_type) {
+                        telos_semantic::types::store::TypeData::Callable(call) => call.return_type,
+                        _ => member.value_type,
+                    };
+                    push_variant_construction_root(result_type, snapshot, seen, roots);
                 }
             }
         }
@@ -5532,6 +5574,13 @@ fn collect_associated_data_construction_roots(
             ..
         } => {
             push_data_construction_root(*result_type, seen, roots);
+        }
+        AssociatedResolutionKind::StaticInvoke {
+            target: InvocationTargetId::VariantConstructor(_),
+            result_type,
+            ..
+        } => {
+            push_variant_construction_root(*result_type, snapshot, seen, roots);
         }
         AssociatedResolutionKind::DynamicInvoke { candidates, .. } => {
             for candidate in candidates.iter() {
@@ -6031,7 +6080,15 @@ fn project_associated_resolution(
         AssociatedResolutionKind::ExactValue { member, value_type } => {
             let spec = match member {
                 AssociatedMemberId::Variant(v) => {
-                    let construction = build_variant_construction_spec(snapshot, projects, v, *value_type, 0, None).ok();
+                    let construction = build_variant_construction_spec(
+                        snapshot,
+                        projects,
+                        v,
+                        *value_type,
+                        0,
+                        runtime_data_type_roots.get(value_type).copied(),
+                    )
+                    .ok();
                     AssociatedLoweringSpec::SingletonLoad {
                         variant: v.clone(),
                         construction,
@@ -6089,7 +6146,15 @@ fn project_associated_resolution(
                         telos_semantic::types::store::TypeData::Callable(call) => call.return_type,
                         _ => *callable_type,
                     };
-                    let construction = build_variant_construction_spec(snapshot, projects, &vc.variant, result_type, arity, None).ok();
+                    let construction = build_variant_construction_spec(
+                        snapshot,
+                        projects,
+                        &vc.variant,
+                        result_type,
+                        arity,
+                        runtime_data_type_roots.get(&result_type).copied(),
+                    )
+                    .ok();
                     AssociatedLoweringSpec::MakeVariantConstructorThunk {
                         variant: vc.variant.clone(),
                         operation: variant_constructor_operation(snapshot, &vc.variant)?,
@@ -6116,7 +6181,15 @@ fn project_associated_resolution(
             for member in members.iter() {
                 let (target, member_kind) = match (&member.member, &member.target) {
                     (AssociatedMemberId::Variant(variant), None) => {
-                        let construction = build_variant_construction_spec(snapshot, projects, variant, member.value_type, 0, None).ok();
+                        let construction = build_variant_construction_spec(
+                            snapshot,
+                            projects,
+                            variant,
+                            member.value_type,
+                            0,
+                            runtime_data_type_roots.get(&member.value_type).copied(),
+                        )
+                        .ok();
                         (
                             ExecutableFamilyTarget::Singleton {
                                 variant: variant.clone(),
@@ -6152,7 +6225,15 @@ fn project_associated_resolution(
                             telos_semantic::types::store::TypeData::Callable(call) => call.return_type,
                             _ => member.value_type,
                         };
-                        let construction = build_variant_construction_spec(snapshot, projects, &vc.variant, result_type, arity, None).ok();
+                        let construction = build_variant_construction_spec(
+                            snapshot,
+                            projects,
+                            &vc.variant,
+                            result_type,
+                            arity,
+                            runtime_data_type_roots.get(&result_type).copied(),
+                        )
+                        .ok();
                         (
                             ExecutableFamilyTarget::VariantConstructor {
                                 variant: vc.variant.clone(),
@@ -6200,7 +6281,15 @@ fn project_associated_resolution(
                         .variant_info(&vc.variant)
                         .ok_or_else(|| ProjectionError::MissingVariantMetadata(vc.variant.clone()))?;
                     let arity = u8::try_from(vinfo.fields.len()).map_err(|_| ProjectionError::ArityOverflow(vinfo.fields.len()))?;
-                    let construction = build_variant_construction_spec(snapshot, projects, &vc.variant, *result_type, arity, None).ok();
+                    let construction = build_variant_construction_spec(
+                        snapshot,
+                        projects,
+                        &vc.variant,
+                        *result_type,
+                        arity,
+                        runtime_data_type_roots.get(result_type).copied(),
+                    )
+                    .ok();
                     AssociatedLoweringSpec::ConstructVariant {
                         variant: vc.variant.clone(),
                         arity,

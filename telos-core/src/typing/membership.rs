@@ -776,6 +776,7 @@ fn check_method_arm_callable(
         CallableCheckTarget::Reified(ty) => relation::CallableTarget::Reified(ty),
         CallableCheckTarget::Surface { term, resolved_recipes } => relation::CallableTarget::Surface { term, resolved_recipes },
     };
+    let result_override = vm.typing_registry.method_semantics.result_override(arm_id);
     match relation::method_callable_satisfies_target(
         &vm.runtime_typing_context,
         &vm.typing_registry,
@@ -790,6 +791,7 @@ fn check_method_arm_callable(
         receiver_class,
         is_class_side,
         declaring_class,
+        result_override,
         rel_target,
         viewer,
     ) {

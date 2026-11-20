@@ -103,6 +103,14 @@ fn remap_data_construction(construction: &mut Arc<crate::modules::semantic_lower
     construction.type_recipe = remap_data_construction_type_recipe(construction.type_recipe, pool_id);
 }
 
+fn remap_variant_construction(
+    construction: &mut Arc<crate::modules::semantic_lowering::VariantConstructionLoweringSpec>,
+    pool_id: crate::typing::MetadataPoolId,
+) {
+    let construction = Arc::make_mut(construction);
+    construction.type_recipe = remap_data_construction_type_recipe(construction.type_recipe, pool_id);
+}
+
 fn remap_static_constant_data_recipes(
     descriptor: &mut Arc<crate::modules::semantic_lowering::StaticConstantRuntimeDescriptor>,
     pool_id: crate::typing::MetadataPoolId,
@@ -163,8 +171,12 @@ fn remap_family_descriptor(descriptor: &mut Arc<crate::modules::semantic_lowerin
             crate::modules::semantic_lowering::ExecutableFamilyTarget::DataConstructor { construction, .. } => {
                 remap_data_construction(construction, pool_id);
             }
-            crate::modules::semantic_lowering::ExecutableFamilyTarget::Singleton { .. }
-            | crate::modules::semantic_lowering::ExecutableFamilyTarget::VariantConstructor { .. } => {}
+            crate::modules::semantic_lowering::ExecutableFamilyTarget::Singleton { construction, .. }
+            | crate::modules::semantic_lowering::ExecutableFamilyTarget::VariantConstructor { construction, .. } => {
+                if let Some(construction) = construction {
+                    remap_variant_construction(construction, pool_id);
+                }
+            }
         }
     }
 }
@@ -188,11 +200,15 @@ fn remap_associated_data_recipes(spec: &mut crate::modules::semantic_lowering::A
         }
         A::MakeAssociatedFamily { descriptor } => remap_family_descriptor(descriptor, pool_id),
         A::DynamicInvoke { candidates } => remap_family_candidates(candidates, pool_id),
-        A::SingletonLoad { .. }
-        | A::ConstructVariant { .. }
-        | A::GetDataComponent { .. }
+        A::SingletonLoad { construction, .. }
+        | A::ConstructVariant { construction, .. }
+        | A::MakeVariantConstructorThunk { construction, .. } => {
+            if let Some(construction) = construction {
+                remap_variant_construction(construction, pool_id);
+            }
+        }
+        A::GetDataComponent { .. }
         | A::GetDataProductSlot { .. }
-        | A::MakeVariantConstructorThunk { .. }
         | A::LoadCallKeySelector { .. } => {}
     }
 }
@@ -203,7 +219,12 @@ fn remap_callable_reference_data_recipes(spec: &mut crate::modules::semantic_low
         C::MakeResolvedBoundMethod { target } => remap_invocation_target(target, pool_id),
         C::MakeDataConstructorThunk { construction, .. } => remap_data_construction(construction, pool_id),
         C::MakeAssociatedFamily { descriptor } => remap_family_descriptor(descriptor, pool_id),
-        C::MakeBoundFamily { .. } | C::MakeTraitBoundMethod { .. } | C::MakeVariantConstructorThunk { .. } => {}
+        C::MakeVariantConstructorThunk { construction, .. } => {
+            if let Some(construction) = construction {
+                remap_variant_construction(construction, pool_id);
+            }
+        }
+        C::MakeBoundFamily { .. } | C::MakeTraitBoundMethod { .. } => {}
     }
 }
 
@@ -1137,22 +1158,59 @@ impl VM {
     /// Binds runtime callable metadata for non-Universe declarations after
     /// module initializers have populated their class-object slots.
     pub(crate) fn bind_metadata_for_class(&mut self, class_id: crate::heap::ClassId) -> PhResult<()> {
-        let Some((metadata_pool_id, metadata_bundle)) = self.pending_metadata_pool.clone() else {
-            return Ok(());
-        };
-        let Some(module_id) = self
+        let module_id = self
             .classes
             .iter()
             .find(|(_, candidate)| **candidate == class_id)
-            .map(|(key, _)| self.heap.module(key.module).id.clone())
-        else {
-            return Ok(());
-        };
-        if module_id.project.is_universe() {
+            .map(|(key, _)| self.heap.module(key.module).id.clone());
+        if module_id.as_ref().is_some_and(|id| id.project.is_universe()) {
             return Ok(());
         }
-
         let class_name = self.heap.class(class_id).name.clone();
+        let known_declaration = self.typing_registry.declaration_for_nominal(class_id).cloned().or_else(|| {
+            module_id
+                .as_ref()
+                .and_then(|id| self.typing_registry.declaration_identity(id, &class_name).cloned())
+        });
+        if let Some(target_declaration) = known_declaration {
+            let found = self.typing_registry.pools().iter().enumerate().find_map(|(pool_idx, loaded)| {
+                loaded
+                    .bundle
+                    .declarations
+                    .iter()
+                    .find(|record| record.declaration == target_declaration)
+                    .map(|record| {
+                        (
+                            crate::typing::handle::MetadataPoolId(pool_idx as u32),
+                            std::sync::Arc::clone(&loaded.bundle),
+                            record.clone(),
+                        )
+                    })
+            });
+            if let Some((pool_id, bundle, declaration)) = found {
+                self.bind_declaration_method_semantics(class_id, pool_id, &bundle, &declaration);
+                if let (Some(module_id), Some(projects)) = (module_id.as_ref(), self.pending_metadata_project_universe.clone())
+                    && let Some(lowering) = self.pending_route_arm_lowering.get(module_id).cloned()
+                {
+                    let identity_context = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
+                    let _ = self.bind_route_arm_metadata_for_class(
+                        class_id,
+                        &declaration.declaration,
+                        &lowering.route_arms,
+                        &identity_context,
+                        &lowering.callable_signatures,
+                    );
+                }
+                return Ok(());
+            }
+        }
+        let Some((metadata_pool_id, metadata_bundle)) = self.pending_metadata_pool.clone() else {
+            return Ok(());
+        };
+        let Some(module_id) = module_id else {
+            return Ok(());
+        };
+
         let stable_module = telos_semantic::metadata::stable_identity::to_stable_module_with_context(
             &module_id,
             &telos_semantic::metadata::stable_identity::StableIdentityContext::new(
@@ -1195,29 +1253,42 @@ impl VM {
         declaration: &telos_type_meta::declaration::DeclarationTypeRecord,
     ) {
         let instance_methods = self.heap.class(class_id).methods.clone();
+        let instance_rest_methods = self.heap.class(class_id).rest_methods.clone();
         let metaclass_id = self.heap.class(class_id).class;
         let class_methods = self.heap.class(metaclass_id).methods.clone();
+        let class_rest_methods = self.heap.class(metaclass_id).rest_methods.clone();
         let mut method_semantics = Vec::new();
         for (record, callable) in metadata_bundle.callables.iter().enumerate() {
-            let target_methods = if declaration.instance_callables.iter().any(|candidate| candidate == &callable.callable) {
-                &instance_methods
+            let (target_methods, target_rest_methods) = if declaration.instance_callables.iter().any(|candidate| candidate == &callable.callable) {
+                (&instance_methods, &instance_rest_methods)
             } else if declaration.class_callables.iter().any(|candidate| candidate == &callable.callable) {
-                &class_methods
+                (&class_methods, &class_rest_methods)
             } else if matches!(&callable.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) if owner == &declaration.declaration)
             {
                 // Inherent `impl` members are owned by the declaration but
                 // are not listed among its primary callables.
                 match callable.callable.side {
-                    telos_type_meta::identity::StableDispatchSide::Instance => &instance_methods,
-                    telos_type_meta::identity::StableDispatchSide::Class => &class_methods,
+                    telos_type_meta::identity::StableDispatchSide::Instance => (&instance_methods, &instance_rest_methods),
+                    telos_type_meta::identity::StableDispatchSide::Class => (&class_methods, &class_rest_methods),
                 }
             } else {
                 continue;
             };
-            let selector = self.interner.intern(&callable.callable.selector);
-            if let Some(method) = target_methods.get(&selector) {
+            let is_rest = callable
+                .parameters
+                .iter()
+                .any(|param| !matches!(param.rest, telos_type_meta::declaration::RestModeRef::None));
+            let matched = if is_rest {
+                let (base, _, _) = crate::method::decode_selector(&callable.callable.selector);
+                let base_sym = self.interner.intern(&base);
+                target_rest_methods.get(&base_sym).copied()
+            } else {
+                let selector = self.interner.intern(&callable.callable.selector);
+                target_methods.get(&selector).copied()
+            };
+            if let Some(method) = matched {
                 method_semantics.push((
-                    *method,
+                    method,
                     crate::typing::side_table::RuntimeCallableRef {
                         pool: metadata_pool_id,
                         record: telos_type_meta::declaration::CallableRecordId(record as u32),
