@@ -1,5 +1,6 @@
 pub mod array;
 pub mod attribute;
+pub mod attribute_invocation;
 pub mod bag;
 pub mod bijection;
 pub mod block;

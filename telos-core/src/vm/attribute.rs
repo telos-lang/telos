@@ -225,3 +225,45 @@ impl VM {
         }
     }
 }
+
+
+impl VM {
+    /// Returns the VM-owned attribute invocation payload after validating that
+    /// the receiver is the third opaque interception-capability kind.
+    pub(crate) fn attribute_invocation(
+        &self,
+        receiver: Value,
+    ) -> Result<(std::sync::Arc<crate::heap::AttributeImplementationCall>, usize, crate::heap::AttributeInvocationKind), RuntimeError> {
+        let object = receiver.as_obj().and_then(|id| self.heap.try_get(id));
+        match object {
+            Some(crate::heap::Object::Interception(object)) => match &object.payload {
+                crate::heap::InterceptionPayload::AttributeInvocation { call, cursor, kind } => {
+                    Ok((std::sync::Arc::clone(call), *cursor, *kind))
+                }
+                _ => Err(RuntimeError::Type {
+                    expected: "attribute invocation",
+                    found: receiver.type_name(),
+                }),
+            },
+            _ => Err(RuntimeError::Type {
+                expected: "attribute invocation",
+                found: receiver.type_name(),
+            }),
+        }
+    }
+
+    /// Resumes the frozen implementation chain represented by an attribute
+    /// invocation. Activation is intentionally fail-closed until the method
+    /// call hook installs the cursor-aware continuation.
+    pub(crate) fn resume_attribute_implementation(
+        &mut self,
+        _receiver_index: usize,
+        _capability: Value,
+        _replacement: Option<Value>,
+    ) -> crate::error::VmDriveResult<crate::method::CallOutcome> {
+        Err(RuntimeError::Internal(
+            "attribute implementation continuation reached before chain activation is enabled".into(),
+        )
+        .into())
+    }
+}

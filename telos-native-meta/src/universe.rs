@@ -145,6 +145,16 @@ pub enum UniverseKey {
     TypeDescriptor,
     /// Native typed interception context `Invocation`.
     Invocation,
+    /// VM-owned implementation-transform frame.
+    ImplementationInvocation,
+    /// VM-owned getter-transform frame.
+    GetterImplementationInvocation,
+    /// VM-owned setter-transform frame.
+    SetterImplementationInvocation,
+    /// VM-owned provided-callable frame.
+    DerivedInvocation,
+    /// VM-owned provided-getter frame.
+    DerivedGetterInvocation,
     /// Native typed interception continuation capability `Proceed`.
     Proceed,
     /// Source-owned proxy synthesizer `Proxy` carrying native members.
@@ -569,6 +579,11 @@ impl UniverseKey {
             Self::SurfaceDescriptor => &["reflect", "routes"],
             Self::TypeDescriptor => &["reflect", "type_descriptor"],
             Self::Invocation => &["callable", "dispatch"],
+            Self::ImplementationInvocation
+            | Self::GetterImplementationInvocation
+            | Self::SetterImplementationInvocation
+            | Self::DerivedInvocation
+            | Self::DerivedGetterInvocation => &["attribute"],
             Self::Proceed => &["callable", "function"],
             Self::Proxy => &["proxy"],
             Self::Capability => &["proxy"],
@@ -679,6 +694,11 @@ impl UniverseKey {
             Self::SurfaceDescriptor => "SurfaceDescriptor",
             Self::TypeDescriptor => "TypeDescriptor",
             Self::Invocation => "Invocation",
+            Self::ImplementationInvocation => "ImplementationInvocation",
+            Self::GetterImplementationInvocation => "GetterImplementationInvocation",
+            Self::SetterImplementationInvocation => "SetterImplementationInvocation",
+            Self::DerivedInvocation => "DerivedInvocation",
+            Self::DerivedGetterInvocation => "DerivedGetterInvocation",
             Self::Proceed => "Proceed",
             Self::Proxy => "Proxy",
             Self::Capability => "Capability",
@@ -789,6 +809,11 @@ impl UniverseKey {
             "SurfaceDescriptor" => Some(Self::SurfaceDescriptor),
             "TypeDescriptor" => Some(Self::TypeDescriptor),
             "Invocation" => Some(Self::Invocation),
+            "ImplementationInvocation" => Some(Self::ImplementationInvocation),
+            "GetterImplementationInvocation" => Some(Self::GetterImplementationInvocation),
+            "SetterImplementationInvocation" => Some(Self::SetterImplementationInvocation),
+            "DerivedInvocation" => Some(Self::DerivedInvocation),
+            "DerivedGetterInvocation" => Some(Self::DerivedGetterInvocation),
             "Proceed" => Some(Self::Proceed),
             "Proxy" => Some(Self::Proxy),
             "Capability" => Some(Self::Capability),

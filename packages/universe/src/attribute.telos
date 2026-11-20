@@ -80,60 +80,45 @@ export trait StorageRepresentation<T> {
   decode(_ physical: Self::Physical) -> T
 }
 
-// Runtime invocation frames for implementation-tier wrappers. The compiler
-// constructs them when it lowers a frozen executable chain; `next` resumes
-// the inner wrapper or the effective body.
+// Runtime invocation frames for implementation-tier wrappers. The VM
+// constructs them from a frozen executable chain. `proceed` advances the
+// stored inner-chain cursor; it never performs selector lookup or redispatch.
 
-/// Frame of one implementation transform around a general callable.
-export data ImplementationInvocation<R, A, Out> internal(
-  _ receiver: R,
-  _ arguments: A,
-  _ next: (R, A) -> Out,
-)
-
-impl<R, A, Out> ImplementationInvocation<R, A, Out> {
-  /// Resumes the inner implementation with the original arguments.
-  proceed() -> Out { next(receiver, arguments) }
-
-  /// Resumes the inner implementation with replacement arguments.
-  proceed(with replacement: A) -> Out { next(receiver, replacement) }
+/// VM-owned frame of one implementation transform around a general callable.
+///
+/// Source code cannot construct this value or choose its continuation cursor.
+export primitive class ImplementationInvocation<R, A, Out> is Object {
+  native receiver -> R
+  native arguments -> A
+  native proceed() -> Out
+  native proceed(with replacement: A) -> Out
 }
 
-/// Frame of one implementation transform around a getter.
-export data GetterImplementationInvocation<R, T> internal(
-  _ receiver: R,
-  _ next: (R) -> T,
-)
-
-impl<R, T> GetterImplementationInvocation<R, T> {
-  /// Resumes the inner getter implementation.
-  proceed() -> T { next(receiver) }
+/// VM-owned frame of one implementation transform around a getter.
+export primitive class GetterImplementationInvocation<R, T> is Object {
+  native receiver -> R
+  native proceed() -> T
 }
 
-/// Frame of one implementation transform around a setter.
-export data SetterImplementationInvocation<R, T> internal(
-  _ receiver: R,
-  _ value: T,
-  _ next: (R, T) -> Unit,
-)
-
-impl<R, T> SetterImplementationInvocation<R, T> {
-  /// Resumes the inner setter implementation with the original value.
-  proceed() -> Unit { next(receiver, value) }
-
-  /// Resumes the inner setter implementation with a replacement value.
-  proceed(with replacement: T) -> Unit { next(receiver, replacement) }
+/// VM-owned frame of one implementation transform around a setter.
+export primitive class SetterImplementationInvocation<R, T> is Object {
+  native receiver -> R
+  native value -> T
+  native proceed() -> Unit
+  native proceed(with replacement: T) -> Unit
 }
 
-/// Frame of a provided body: the source declaration had no previous body, so
-/// there is no `proceed`.
-export data DerivedInvocation<R, A, Out> internal(
-  _ receiver: R,
-  _ arguments: A,
-)
+/// VM-owned frame of a provided body. A provider has no previous body and
+/// therefore exposes no proceed operation.
+export primitive class DerivedInvocation<R, A, Out> is Object {
+  native receiver -> R
+  native arguments -> A
+}
 
-/// Frame of a provided getter body.
-export data DerivedGetterInvocation<R, T> internal(_ receiver: R)
+/// VM-owned frame of a provided getter body.
+export primitive class DerivedGetterInvocation<R, T> is Object {
+  native receiver -> R
+}
 
 /// Transform of an existing callable body, preserving its exact contract.
 export trait ImplementationTransform<R, A, Out> {

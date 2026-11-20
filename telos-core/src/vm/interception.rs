@@ -219,8 +219,8 @@ impl VM {
             .ok_or_else(|| RuntimeError::Internal(format!("interception class {} is not materialized", key.name())))
     }
 
-    /// Marks the source-declared `Invocation` and `Proceed` classes as
-    /// VM-constructed (INT-INVOCATION-INTERNAL-CONSTRUCTION).
+    /// Marks source-declared opaque invocation capability classes as
+    /// VM-constructed (INT-INVOCATION-INTERNAL-CONSTRUCTION / ATTR-INVOCATION).
     ///
     /// Both are `primitive class` declarations in Universe source with no
     /// primordial class row, so the ordinary class-definition path creates
@@ -232,7 +232,16 @@ impl VM {
         let Some(key) = telos_native_meta::UniverseKey::from_name(name) else {
             return;
         };
-        if !matches!(key, telos_native_meta::UniverseKey::Invocation | telos_native_meta::UniverseKey::Proceed) {
+        if !matches!(
+            key,
+            telos_native_meta::UniverseKey::Invocation
+                | telos_native_meta::UniverseKey::Proceed
+                | telos_native_meta::UniverseKey::ImplementationInvocation
+                | telos_native_meta::UniverseKey::GetterImplementationInvocation
+                | telos_native_meta::UniverseKey::SetterImplementationInvocation
+                | telos_native_meta::UniverseKey::DerivedInvocation
+                | telos_native_meta::UniverseKey::DerivedGetterInvocation
+        ) {
             return;
         }
         let Ok(canonical) = Self::canonical_universe_module_id(key) else {

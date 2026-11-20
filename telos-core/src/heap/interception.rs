@@ -6,9 +6,9 @@
 use std::sync::Arc;
 use crate::heap::{ClassId, ObjRef};
 use crate::interner::Symbol;
-use crate::method::RuntimeAccessOrigin;
+use crate::method::{RuntimeAccessOrigin, RuntimeAttributeChain};
 use crate::modules::semantic_lowering::DataConstructionLoweringSpec;
-use crate::typing::RuntimeTypeRef;
+use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRef};
 use crate::value::Value;
 
 /// Immutable call state shared by an invocation and escaped continuations.
@@ -81,6 +81,37 @@ pub enum InterceptionSiteMode {
     Checked,
 }
 
+/// Surface frame shape of one VM-created implementation/provider invocation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AttributeInvocationKind {
+    Callable,
+    Getter,
+    Setter,
+    DerivedCallable,
+    DerivedGetter,
+}
+
+/// Immutable call state shared by every frame minted while advancing one
+/// frozen implementation chain.
+#[derive(Clone, Debug)]
+pub struct AttributeImplementationCall {
+    /// Exact source method object whose already-selected implementation is
+    /// being mediated. Proceed never performs selector lookup.
+    pub method: ObjRef,
+    /// Original receiver.
+    pub receiver: Value,
+    /// Exact selector used only to reconstruct the argument Pack view.
+    pub selector: Symbol,
+    /// Evaluated arguments in physical selector order.
+    pub arguments: Box<[Value]>,
+    /// Original target method's runtime type environment.
+    pub type_environment: RuntimeTypeEnvironmentId,
+    /// Original target method's runtime conformance environment.
+    pub conformance_environment: RuntimeConformanceEnvironmentId,
+    /// Frozen materialized declaration chain.
+    pub chain: Arc<RuntimeAttributeChain>,
+}
+
 /// Runtime-private payload. No stack indices survive an intercepted activation.
 #[derive(Clone, Debug)]
 pub enum InterceptionPayload {
@@ -98,6 +129,14 @@ pub enum InterceptionPayload {
         /// Persistent world dependency of this escaped continuation. The VM
         /// registry holds it weakly, so collecting the `Proceed` releases it.
         lease: Arc<ContinuationLease>,
+    },
+    /// VM-owned implementation/provider frame. `cursor` is the next frozen
+    /// mediator index and is repeatable: each proceed starts again at the same
+    /// stored cursor, never at this frame or an outer mediator.
+    AttributeInvocation {
+        call: Arc<AttributeImplementationCall>,
+        cursor: usize,
+        kind: AttributeInvocationKind,
     },
 }
 
@@ -141,13 +180,13 @@ pub struct ContinuationLease {
     pub(crate) result: RuntimeTypeRef,
 }
 
-/// Identity-bearing source-owned Invocation or Proceed object.
+/// Identity-bearing source-owned typed capability object.
 #[derive(Clone, Debug)]
 pub struct InterceptionObject {
-    /// Source-owned capability class (`Invocation` or `Proceed`).
+    /// Source-owned capability class (proxy interception or attribute frame).
     pub class: ClassId,
-    /// Ground type indices: `[S, Site, Arm]` for `Invocation`, `[S, Arm]` for
-    /// `Proceed` (INT-REIFIED). The capability is invariant in each.
+    /// Ground type indices. Proxy Invocation/Proceed and attribute invocation
+    /// frames are invariant in every index.
     pub(crate) indices: Box<[RuntimeTypeRef]>,
     pub(crate) payload: InterceptionPayload,
 }

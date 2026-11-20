@@ -312,9 +312,9 @@ fn field_key_to_value(vm: &mut VM, key: &FieldKey) -> Value {
     }
 }
 
-/// Exact membership of an interception capability. `Invocation` and
-/// `Proceed` are invariant, so an applied target matches only when its origin
-/// is the capability class and every index is equivalent.
+/// Exact membership of an opaque VM capability. Proxy Invocation/Proceed and
+/// attribute invocation frames are invariant, so an applied target matches
+/// only when its origin is the capability class and every index is equivalent.
 fn interception_membership(vm: &VM, value: Value, target: RuntimeTypeRef) -> Option<ReflectedMembership> {
     let Some(Object::Interception(object)) = value.as_obj().and_then(|id| vm.heap.try_get(id)) else {
         return None;
@@ -883,7 +883,8 @@ fn check_callable_membership(
         }
         Object::Interception(obj) => match &obj.payload {
             crate::heap::interception::InterceptionPayload::Proceed { .. } => ReflectedMembership::Unavailable,
-            crate::heap::interception::InterceptionPayload::Invocation { .. } => ReflectedMembership::NotMember,
+            crate::heap::interception::InterceptionPayload::Invocation { .. }
+            | crate::heap::interception::InterceptionPayload::AttributeInvocation { .. } => ReflectedMembership::NotMember,
         },
         _ => ReflectedMembership::NotMember,
     }
