@@ -1,0 +1,47 @@
+//! Structured expectations over test doubles.
+//!
+//! Each check raises a testkit `AssertionRaised`, so a failed expectation reaches the
+//! runner as an assertion failure with rendered operands instead of a bare error.
+
+from testkit.assertions import expectEqual(_, _, message), fail(_)
+from universe.selector import Selector
+from .doubles import CallLog
+from .tape import Divergence, Replay, Tape
+
+/// Expectations about what a `Spy` observed and what a `Replay` found.
+class Expect {
+  /// Fails unless `selector` was called exactly `times` times.
+  Self.called(_ log: CallLog, _ selector: Selector, times: Int) -> Unit {
+    expectEqual(log.timesCalled(selector), times, message: "\(selector) call count")
+  }
+
+  /// Fails unless `selector` was called with exactly `arguments`.
+  Self.calledWith(_ log: CallLog, _ selector: Selector, arguments: Any) -> Unit {
+    if not log.wasCalled(selector, with: arguments) {
+      fail("\(selector) was never called with \(arguments)")
+    }
+  }
+
+  /// Fails when `selector` was called at all.
+  Self.neverCalled(_ log: CallLog, _ selector: Selector) -> Unit {
+    expectEqual(log.timesCalled(selector), 0, message: "\(selector) call count")
+  }
+
+  /// Fails unless `divergences` is empty; the failure names every diverging call.
+  Self.noDivergence(_ divergences: List<Divergence>) -> Unit {
+    if divergences.size > 0 {
+      let mut text = "replay diverged in \(divergences.size) call(s):"
+      for divergence in divergences {
+        text = text + " [" + divergence.toString + "]"
+      }
+      fail(text)
+    }
+  }
+
+  /// Replays `tape` against `candidate` and fails on any divergence.
+  Self.replays(_ tape: Tape, on candidate: Any) -> Unit {
+    Self.noDivergence(Replay.against(tape, candidate))
+  }
+}
+
+export Expect

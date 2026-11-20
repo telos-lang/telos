@@ -42,6 +42,18 @@ cannot work in shadow mode; `Proxy.of` does not exist at run time.
 | `rest_call` | `whole(*values: Pack<*: Int>)` rejected, `element(*values: Int)` and the proxied call accepted | Fixed in weave | weave |
 | `runtime_smoke --run` | `typedescriptor`, `mutmap`, `mirror`, `zero-layer` pass; every `descriptor-eq*` line FAILS | Blocker 5 | `universe` / VM |
 
+## Benchmark run note — 2026-11-20
+
+- Running `archon bench --bench intercept_overhead` in the package world emitted
+  `dispatch_paths` rows first. The compiled artifact contained all four benchmark modules, and
+  their module initializers ran in dependency order. This mixes benchmark workloads and invalidates
+  timings attributed to the selected target. The measurements in `../BENCH-RESULTS.md` use a
+  temporary package copy exposing one benchmark module at a time.
+- `reflection_cost` reached `TypeDescriptor.reflect<Map<String, List<Int>>>` and failed at runtime:
+  `generic type T cannot be reified exactly: Blocked(UndeclaredHead(... universe::traits::Hash ...))`.
+  The row has no timing result; later rows were measured in an isolated reduced run that omitted only
+  this failing case. The full timings and sample sizes are in `../BENCH-RESULTS.md`.
+
 `probe.sh check` on the real package (library clean, every other target one lowering error) is the
 expected outcome while blocker 1 stands.
 

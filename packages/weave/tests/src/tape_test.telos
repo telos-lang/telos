@@ -13,7 +13,7 @@ from weave import (
   Tape,
   Weave,
 )
-from weave.testing import Accounts, Counter, SavingsAccounts
+from weave.fixtures import Accounts, Counter, SavingsAccounts
 from .support import Args, Test
 
 let suite = Suite("weave-tape")

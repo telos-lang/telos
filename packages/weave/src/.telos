@@ -8,7 +8,8 @@
 //!   `MethodTable` and `SurfaceDescriptor`.
 //! - `dispatch`: multimethods, a command registry, `doesNotUnderstand`
 //!   delegation and the reflective send forms.
-//! - `testing`: fixtures, spies, stubs and record/replay.
+//! - `testing`: spies, stubs, record/replay and structured expectations over them.
+//! - `fixtures`: sample domain services shared by weave's own tests, benchmarks and examples.
 //! - `bench`: the benchmark harness used by `benchmarks/`.
 
 expose .errors
@@ -17,6 +18,7 @@ expose .intercept
 expose .mirror
 expose .dispatch
 expose .testing
+expose .fixtures
 expose .bench
 
 from .errors import WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
@@ -42,7 +44,7 @@ from .dispatch import MultimethodCase, ArmNode, Multimethod
 from .dispatch import Handles, Binding, Registry
 from .dispatch import Composite, Broadcast, Failover, Send
 from .testing import Observed, CallLog, Spy, Stubs, Stubbing
-from .testing import Take, Tape, Recording, Divergence, Replay
+from .testing import Take, Tape, Recording, Divergence, Replay, Expect
 from .bench import BenchResult, Bench
 
 export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
@@ -68,5 +70,5 @@ export MultimethodCase, ArmNode, Multimethod
 export Handles, Binding, Registry
 export Composite, Broadcast, Failover, Send
 export Observed, CallLog, Spy, Stubs, Stubbing
-export Take, Tape, Recording, Divergence, Replay
+export Take, Tape, Recording, Divergence, Replay, Expect
 export BenchResult, Bench

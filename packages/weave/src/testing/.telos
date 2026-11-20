@@ -1,13 +1,13 @@
-//! Fixtures and doubles shared by tests, benchmarks, and examples.
+//! Test doubles: spies, stubs, record/replay, and structured expectations over them.
 
-expose .fixtures
 expose .doubles
 expose .tape
+expose .expect
 
-from .fixtures import InsufficientFunds, Accounts, SavingsAccounts, Ledger, Teller, Shape, Circle, Square, Text, Flaky, Counter, Pure
 from .doubles import Observed, CallLog, Spy, Stubs, Stubbing
 from .tape import Take, Tape, Recording, Divergence, Replay
+from .expect import Expect
 
-export InsufficientFunds, Accounts, SavingsAccounts, Ledger, Teller, Shape, Circle, Square, Text, Flaky, Counter, Pure
 export Observed, CallLog, Spy, Stubs, Stubbing
 export Take, Tape, Recording, Divergence, Replay
+export Expect

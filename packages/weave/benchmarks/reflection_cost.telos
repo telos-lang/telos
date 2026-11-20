@@ -10,7 +10,7 @@ from universe.selector import Selector
 from weave import (
   Bench, Conformance, Inspector, MethodIndex, Mirror, SurfaceCompat, TypeText, Viewer,
 )
-from weave.testing import Accounts, Circle, Shape
+from weave.fixtures import Accounts, Circle, Shape
 
 class Calc {
   double(_ n: Int) -> Int {

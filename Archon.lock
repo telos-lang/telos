@@ -3,7 +3,7 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:efb867d77a4823eda9487df9737da5fd1d9149f7417f2780de8bf1e530531fde"
+resolution-digest = "blake3:2b2c66e0fcea0a92c08c4f52f09b60b7e5ce739950ca98de8f5144847d4841fa"
 
 [[member]]
 name = "experiments"
@@ -129,4 +129,4 @@ name = "weave"
 namespace = "weave"
 version = "0.1.0"
 path = "packages/weave"
-resolution-digest = "blake3:48b6549dde57c437abc4c9572b0d7248a8a2bc40f529383c2cd1a4e17d0a35ba"
+resolution-digest = "blake3:4a6db10bcd58c7b1369d0ffcd9f4462f52690060196d4532466651e12ccd86d4"

@@ -8,7 +8,7 @@ from universe.message import Message
 from universe.pack import Pack
 from universe.selector import Selector
 from weave import Bench, Composite, Handles, MethodIndex, Multimethod, Registry, Send
-from weave.testing import Accounts, Circle, Shape
+from weave.fixtures import Accounts, Circle, Shape
 
 base class Command {}
 class Ping is Command {}

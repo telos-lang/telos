@@ -6,7 +6,7 @@ from universe.reflect.routes import DispatchRoute, RestSurfaceEntry
 from universe.reflect.type_descriptor import TypeDescriptor
 from weave import MethodIndex, Mirror, TypeText
 from weave.support import Packs
-from weave.testing import Accounts, Circle, SavingsAccounts, Shape, Square, Text
+from weave.fixtures import Accounts, Circle, SavingsAccounts, Shape, Square, Text
 from .support import Test
 
 let suite = Suite("weave-mirror")

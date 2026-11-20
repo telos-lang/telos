@@ -8,7 +8,7 @@ from weave import (
   NoSleeper, Registry, Retry, RetryPolicy, SurfaceCompat, Timing, Tracer, Tracing, Viewer, Weave,
 )
 from universe.selector import SelectorPattern
-from weave.testing import Accounts, Circle, Shape
+from weave.fixtures import Accounts, Circle, Shape
 
 class Deposit {
   _id: String

@@ -1,7 +1,7 @@
 from testkit import Suite
 from universe.reflect.type_descriptor import TypeDescriptor
 from weave import Conformance, SurfaceCompat, Viewer
-from weave.testing import Accounts, Circle, Ledger, SavingsAccounts, Shape, Square, Text
+from weave.fixtures import Accounts, Circle, Ledger, SavingsAccounts, Shape, Square, Text
 from weave import Weave
 from .support import Lcg, Tag, Test
 

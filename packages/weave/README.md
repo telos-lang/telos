@@ -23,7 +23,8 @@ untyped escape hatches.
 | `weave.intercept` | Aspects as typed interceptors: `Timing`, `Tracing`, `Memoize`, `Retry`, `CircuitBreaker`, `RateLimiter`, `Metered`, `Contracts`, `Rewrite`, `Gate`; transformers `Catching`, `Timed`, `Postponing`, `Quieting`; `Weave` stack builder | `Invocation<S, Site, Arm>`, `proceed`, `proceed(with:)`, `forward(to:)`, `message`, `Proxy(of:via:)`, `Proxy.transforming`, `Capability.attenuate`, reified `Arm::Result` |
 | `weave.mirror` | `Mirror`, `TypeText`, `MethodIndex`, `SurfaceCompat`, `Conformance`, `Inspector`, `SnapshotDiff` | `TypeDescriptor` (all 16 forms), `surface(viewedFrom:)`, `SurfaceDescriptor`, `MethodTable`, `DynamicMethod`, `isSubtype`, `Behavior` |
 | `weave.dispatch` | `Multimethod`, `Registry` (command bus), `Composite`/`Broadcast`/`Failover` (dNU), `Send` | `Message`, `resolveDynamic`, `DynamicMethod#invoke`, `perform<C>`, `doesNotUnderstand`, typed attributes |
-| `weave.testing` | `Spy`, `Stubbing`, `Tape`/`Replay`, fixtures | `Invocation#message` as a replayable value |
+| `weave.testing` | `Spy`, `Stubbing`, `Tape`/`Replay`, and `Expect` (testkit assertion failures over doubles) | `Invocation#message` as a replayable value |
+| `weave.fixtures` | Sample banking and shape services shared by weave's tests, benchmarks and examples | n/a |
 | `weave.bench` | `Bench` harness with drift detection | n/a |
 
 ## A taste

@@ -7,7 +7,7 @@ from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocat
 from weave import Tracer, Tracing, Weave
 from weave.mirror import TypeText
 from weave.support import Packs
-from weave.testing import Accounts, Counter, SavingsAccounts, Teller
+from weave.fixtures import Accounts, Counter, SavingsAccounts, Teller
 from .support import Args, Tag, Test, Veto
 
 /// Delivers the call twice and returns the second answer: `proceed` is repeatable.
