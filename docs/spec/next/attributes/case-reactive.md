@@ -275,7 +275,7 @@ impl<R> DeclarationIntercept<R> for effectIntercept<R> {
     )
 
     state.run(|| {
-      invocation.underlying.proceed()
+      invocation.proceed()
     })
   }
 }
@@ -296,8 +296,9 @@ impl<R>
 ```
 
 `DeclarationInvocation` supplies receiver-relative state authority without
-exposing the receiver, while `invocation.underlying` retains accepted
-`Invocation<S,Site,Arm>` proceed semantics.
+exposing the receiver, retains accepted `Site`/`Arm`/selector/fixed-G call
+evidence, and provides declaration-specific `proceed()` that advances the
+frozen mediator cursor.
 
 ## 6. Static proof versus dynamic graph
 
