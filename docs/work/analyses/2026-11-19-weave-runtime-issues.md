@@ -161,3 +161,34 @@ Deferred without change:
 - **`class.not_base` migration.** Classes are closed by default, so every inheritable class needs `base`. Added it to 59 fixture and inline-test files (`telos-core/tests`, `telos-repl/tests`, `packages/{telogue,measure}/src/errors.telos`). Not touched: `typed_interception.rs` (passing), `telos-semantic/tests/golden` (snapshots), `packages/hypothesis/archive`, and the two negative fixtures.
 - Open corpus failures after the migration (first failure per label; the harness stops at the first): `catch_override_immune` (`final.overridden` on `Any.is`), `ctor_super_constructor_and_method` (`type.return.mismatch`), `bool_and_or_return_operand`, `membership/eval_order` (`type.generic.underconstrained`), `reflection_generic_method_table_resolve` (`non-exportable internal form`).
 - P16 `TypeTestSurface` needs executable schema 12: a new pool struct plus portable records for `SurfaceTestSpec`/`SurfaceTypeTerm`, validation and materialization. Not started.
+
+## Round 2 resolutions and verification (2026-11-20)
+
+Committed on `next` (`b896c8efa`), with `artifacts/universe.telosc` refreshed and all `DBGX` debug prints removed:
+
+- **P16 fixed:** executable schema 12 persists `TypeTestSurface` (`SurfaceTestSpec`) and `resolved_call_environments` in portable artifacts (`telos-compiler-artifact/src/executable/*`, `telos-core/src/artifact/*`), and `is_initializer_body_selector` filters initializer bodies (`init ...`) out of `proxy_stub_shape` and `behavioral_surface_for_class` (`telos-core/src/modules/semantic_lowering.rs`, `telos-core/src/typing/relation.rs`).
+- **B1 fixed:** closed `TypeNode::TypeLambda` is accepted as ground, and portable type-lambda applications beta-reduce in `telos-core/src/typing/environment.rs` for both base and overlay `Applied` nodes.
+- **B2 fixed:** generic impl binder environments (`impl<B> Trait for Holder<B>`) are populated for direct evidenced trait dispatch and exact conformance witnesses in `telos-core/src/modules/compile.rs`.
+- **B4 fixed:** `TypeData::TypeMemberProjection` is handled in `contains_type_parameter_through_projections` (`telos-semantic/src/checker/associated.rs`).
+- **B3 & B5 fixed:** `CheckingContext::run_flow_probe` (`telos-semantic/src/checker/context.rs`) clones `generic_evidence`, and `TypeStore::type_member_projection` (`telos-semantic/src/types/store.rs`), `is_protocol_form_selector` (`telos-semantic/src/types/projection.rs`), and `InferenceCoordinator::type_member_projection_to_inference` (`telos-semantic/src/checker/inference.rs`) collapse idempotent `S::Surface` projections over protocol forms (`S::Surface == S`). Without this collapse, `Weaver<T::Surface>` diverged across `for`-loop fixed-point iterations to `Unknown(RecursiveFixpoint)`. Added `...` to `protocol Ledger` in `packages/weave/src/testing/fixtures.telos` so `Accounts::Surface` (`base class Accounts`) satisfies `Ledger` under SURF-CLOSED-SUB.
+- **Regression coverage:** `generic_weaver_stack_forwards_and_nests_idempotent_protocol_surfaces` and `generic_weaver_for_loop_preserves_surface_across_zero_and_multiple_layers` in `telos-core/tests/core/language/typed_interception.rs`.
+
+### Verification summary
+
+| Gate | Result | Notes |
+|---|---|---|
+| `telos-core --test core language::typed_interception` | 35 passed, 0 failed, 1 ignored | Includes the two new B3/B4/B5 regression tests |
+| `telos-core --test core execution_artifact_side_tables` | 5 passed, 0 failed | Schema 12 side tables and initializer filtering |
+| `telos-core --test core execution_impl_witness_environment` | 2 passed, 0 failed | Generic impl binder environments |
+| `telos-compiler-artifact` (`--no-fail-fast`) | `executable_image_codec_test`: 32 passed, 0 failed | 3 baseline failures: `metadata_test`, `semantic_world_callable_analysis_test`, `semantic_world_enum_requirements_test` |
+| `telos-semantic` (`--no-fail-fast`) | `--lib` 599/1, `--test semantic` 2463/150 (23 ignored), `--test semantic-product-request` 6/1, `session_indexer_match` 1/0 | Baseline `ClassNotBase` and Universe linking failures |
+| `archon check` on `weave` | no errors | — |
+| `weave` runtime (`test-runtime.telosc`) | **69 passed, 18 failed** under `--release` `telos run` | `nested intercepted calls form one call tree`, `a woven value satisfies a protocol its target class does not name`, both `weave-laws` cases, and 6/7 `weave-stress` cases pass. In debug `archon test`, `sixty-four stacked layers deliver exactly once` overflows the 8 MB macOS main-thread stack; under `--release`, it hits `native re-entrancy depth limit exceeded (32)`. |
+| `scripts/test.sh core --no-fail-fast` | `--lib` 432/12, `--test core` 744/424 (24 ignored), `language-corpus` 17/58, other targets 1/1/13 | Diff against `control-failing.txt` (493 failures): 493 match; 1 newly failing test: `modules_package_acceptance::slotmap_full_package_bytes_are_stable_across_processes_and_checkout_paths` (`data-construction-{0,1,2}` root order differs in `metadata_digest`, from the same pre-existing `data_construction_type_roots` ordering nondeterminism already failing `slotmap_full_package_executes_after_source_removal_and_rejects_hostile_dependencies` at line 211 in the control run). |
+
+### Remaining open items
+
+- **`XFORM-ADMISSION-PREMISE`:** `is_protocol_form` satisfies `CompilerDerived(Protocol)` for symbolic `TransformedSurface<S, FA, FR>` without an in-scope `where` premise (3 `weave-transformers` failures).
+- **`Chunk::variant_constructions`:** unpersisted in artifacts, so `TypeDescriptor(of: Option::Some(1))` renders `"Some"` instead of `"Option<Int>"`.
+- **Native re-entrancy depth (32):** `weave-stress::sixty-four stacked layers deliver exactly once` recurses 64 times through `Invocation.proceed()` and exceeds the 32-frame native re-entrancy limit (and overflows the 8 MB main-thread stack in unoptimized debug builds).
+- **Out-of-scope runtime/reflection items:** `expected Number, got Int` (`MSG-CALLER-TYPED`), `perform(_,_,amount)` DNU, `Circle.radius` / `Shape.area` surface reflection, and rest-declaration reflection/metadata items.
