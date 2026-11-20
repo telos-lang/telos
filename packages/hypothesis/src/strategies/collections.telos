@@ -1,4 +1,4 @@
-from universe.collection import Map, Set
+from universe.collection import Map, MutMap, MutSet, Set
 from universe.traits import Hash
 from .strategy import Strategy
 from ..choices.data import DrawData
@@ -115,6 +115,86 @@ impl<K, V, SK, SV> Strategy<Map<K, V>> for DictionaryStrategy<K, V, SK, SV>
     drawData.exitRegion(colToken)
     if result.size < minSize {
       throw FilterDiscard("DictionaryStrategy drew fewer distinct keys than minSize")
+    }
+    result
+  }
+}
+
+/// Generates a mutable `MutSet<T>` with the same count and collapse rules as
+/// `SetStrategy`. The result is identity-bearing and mutable after the draw.
+export data MutSetStrategy<T, S>(
+  element: S,
+  minSize: Int,
+  maxSize: Int,
+)
+
+impl<T, S> Strategy<MutSet<T>> for MutSetStrategy<T, S>
+    where T |= Hash, S |= Strategy<T>
+{
+  draw<P>(drawData: DrawData<P>) -> MutSet<T>
+      where P |= ChoiceProvider
+  {
+    if minSize < 0 or maxSize < minSize {
+      throw Error("invalid MutSetStrategy size bounds")
+    }
+    let colToken = drawData.enterControlledRegion(RegionKind::Collection)
+    let drawn = drawData.drawInt(min: minSize, max: maxSize, shrinkTowards: minSize)
+    let result = MutSet<T>()
+    let mut i = 0
+    while i < drawn {
+      let elemToken = drawData.enterRegion(RegionKind::Element(i))
+      let value = element.draw(drawData: drawData)
+      drawData.exitRegion(elemToken)
+      let _ = result.insert(value)
+      i += 1
+    }
+    drawData.exitRegion(colToken)
+    if result.size < minSize {
+      throw FilterDiscard("MutSetStrategy drew fewer distinct elements than minSize")
+    }
+    result
+  }
+}
+
+/// Generates a mutable `MutMap<K, V>` with the same entry layout and collapse
+/// rules as `DictionaryStrategy`. A repeated key keeps the last drawn value.
+export data MutMapStrategy<K, V, SK, SV>(
+  keys: SK,
+  values: SV,
+  minSize: Int,
+  maxSize: Int,
+)
+
+impl<K, V, SK, SV> Strategy<MutMap<K, V>> for MutMapStrategy<K, V, SK, SV>
+    where K |= Hash, SK |= Strategy<K>, SV |= Strategy<V>
+{
+  draw<P>(drawData: DrawData<P>) -> MutMap<K, V>
+      where P |= ChoiceProvider
+  {
+    if minSize < 0 or maxSize < minSize {
+      throw Error("invalid MutMapStrategy size bounds")
+    }
+    let colToken = drawData.enterControlledRegion(RegionKind::Collection)
+    let drawn = drawData.drawInt(min: minSize, max: maxSize, shrinkTowards: minSize)
+    let result = MutMap<K, V>()
+    let mut i = 0
+    while i < drawn {
+      let elemToken = drawData.enterRegion(RegionKind::Element(i))
+      let prodToken = drawData.enterRegion(RegionKind::Product)
+      let keyToken = drawData.enterRegion(RegionKind::Component(0))
+      let key = keys.draw(drawData: drawData)
+      drawData.exitRegion(keyToken)
+      let valueToken = drawData.enterRegion(RegionKind::Component(1))
+      let value = values.draw(drawData: drawData)
+      drawData.exitRegion(valueToken)
+      drawData.exitRegion(prodToken)
+      drawData.exitRegion(elemToken)
+      let _ = result.insert(value, for: key)
+      i += 1
+    }
+    drawData.exitRegion(colToken)
+    if result.size < minSize {
+      throw FilterDiscard("MutMapStrategy drew fewer distinct keys than minSize")
     }
     result
   }

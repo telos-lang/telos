@@ -5,6 +5,7 @@ expose .collections
 expose .filter
 expose .flatmap
 expose .recursive
+expose .structural
 
 export Strategy from .strategy
 
@@ -33,7 +34,17 @@ export (
   ListStrategy,
   SetStrategy,
   DictionaryStrategy,
+  MutSetStrategy,
+  MutMapStrategy,
 ) from .collections
+
+export (
+  Tuple2Strategy,
+  Tuple3Strategy,
+  Record2Strategy,
+  Record3Strategy,
+  PackStrategy,
+) from .structural
 
 export FilterStrategy from .filter
 export FlatMapStrategy from .flatmap

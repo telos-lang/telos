@@ -1,0 +1,191 @@
+from testkit import Suite
+from universe.collection import MutMap, MutSet
+from hypothesis.choices.buffer import ChoiceBuffer
+from hypothesis.choices.choice import Choice
+from hypothesis.choices.data import DrawData
+from hypothesis.choices.example import Example
+from hypothesis.choices.provider import ReplayChoiceProvider
+from hypothesis.core.assume import FilterDiscard
+from hypothesis.strategies.collections import ListStrategy, MutMapStrategy, MutSetStrategy
+from hypothesis.strategies.primitives import IntStrategy
+from hypothesis.strategies.structural import PackStrategy, Record2Strategy, Record3Strategy, Tuple2Strategy, Tuple3Strategy
+import hypothesis_tests.support.test as Testing
+
+fn isFilterDiscard(_ error: Error) -> Bool {
+  error is FilterDiscard
+}
+
+fn replay(_ choices: List<Choice>) -> DrawData<ReplayChoiceProvider> {
+  DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: choices)),
+    buffer: ChoiceBuffer(),
+  )
+}
+
+let suite = Suite("strategies.shapes")
+
+suite.case("MutSetStrategy collapses duplicates into a mutable set") {
+  let strat = MutSetStrategy<Int, IntStrategy>(
+    element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    minSize: 1,
+    maxSize: 3,
+  )
+  let draws = replay([
+    Choice::Integer(3, 1, 3, 1),
+    Choice::Integer(4, 0, 10, 0),
+    Choice::Integer(4, 0, 10, 0),
+    Choice::Integer(7, 0, 10, 0),
+  ])
+  let value: MutSet<Int> = strat.draw(drawData: draws)
+  Testing.Test.expect(value.size == 2, "duplicate elements collapse in MutSet")
+  Testing.Test.expect(value.contains(4) and value.contains(7), "MutSet holds drawn members")
+  Testing.Test.expect(draws.fullyConsumed, "MutSet consumes every choice")
+}
+
+suite.case("MutSetStrategy discards a result below minSize distinct members") {
+  let strat = MutSetStrategy<Int, IntStrategy>(
+    element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    minSize: 2,
+    maxSize: 2,
+  )
+  let mut discarded = false
+  try {
+    let _ = strat.draw(drawData: replay([
+      Choice::Integer(2, 2, 2, 2),
+      Choice::Integer(5, 0, 10, 0),
+      Choice::Integer(5, 0, 10, 0),
+    ]))
+  } catch error {
+    if isFilterDiscard(error) { discarded = true }
+  }
+  Testing.Test.expect(discarded, "collapsed MutSet signals FilterDiscard")
+}
+
+suite.case("MutMapStrategy keeps the last value for a repeated key") {
+  let strat = MutMapStrategy<Int, Int, IntStrategy, IntStrategy>(
+    keys: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    values: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+    minSize: 1,
+    maxSize: 2,
+  )
+  let draws = replay([
+    Choice::Integer(2, 1, 2, 1),
+    Choice::Integer(3, 0, 10, 0),
+    Choice::Integer(30, 0, 100, 0),
+    Choice::Integer(3, 0, 10, 0),
+    Choice::Integer(9, 0, 100, 0),
+  ])
+  let value: MutMap<Int, Int> = strat.draw(drawData: draws)
+  Testing.Test.expect(value.size == 1, "repeated key collapses in MutMap")
+  match value.get(3) {
+    Option::Some(stored) => Testing.Test.expect(stored == 9, "last drawn value wins in MutMap")
+    Option::None => throw Error("expected key 3 in MutMap")
+  }
+  Testing.Test.expect(draws.fullyConsumed, "MutMap consumes every choice")
+}
+
+suite.case("MutMapStrategy discards a result below minSize distinct keys") {
+  let strat = MutMapStrategy<Int, Int, IntStrategy, IntStrategy>(
+    keys: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    values: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+    minSize: 2,
+    maxSize: 2,
+  )
+  let mut discarded = false
+  try {
+    let _ = strat.draw(drawData: replay([
+      Choice::Integer(2, 2, 2, 2),
+      Choice::Integer(3, 0, 10, 0),
+      Choice::Integer(1, 0, 100, 0),
+      Choice::Integer(3, 0, 10, 0),
+      Choice::Integer(2, 0, 100, 0),
+    ]))
+  } catch error {
+    if isFilterDiscard(error) { discarded = true }
+  }
+  Testing.Test.expect(discarded, "collapsed MutMap signals FilterDiscard")
+}
+
+suite.case("Tuple2Strategy draws components in order and builds the result") {
+  let strat = Tuple2Strategy<Int, Int, Int, IntStrategy, IntStrategy>(
+    first: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    second: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    build: |a: Int, b: Int| { a * 10 + b },
+  )
+  let draws = replay([
+    Choice::Integer(3, 0, 10, 0),
+    Choice::Integer(4, 0, 10, 0),
+  ])
+  let value: Int = strat.draw(drawData: draws)
+  Testing.Test.expect(value == 34, "Tuple2 builds from ordered components")
+  Testing.Test.expect(draws.fullyConsumed, "Tuple2 consumes both components")
+}
+
+suite.case("Tuple3Strategy draws three ordered components") {
+  let strat = Tuple3Strategy<Int, Int, Int, Int, IntStrategy, IntStrategy, IntStrategy>(
+    first: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    second: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    third: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    build: |a: Int, b: Int, c: Int| { a * 100 + b * 10 + c },
+  )
+  let draws = replay([
+    Choice::Integer(1, 0, 10, 0),
+    Choice::Integer(2, 0, 10, 0),
+    Choice::Integer(3, 0, 10, 0),
+  ])
+  let value: Int = strat.draw(drawData: draws)
+  Testing.Test.expect(value == 123, "Tuple3 builds from ordered components")
+}
+
+suite.case("Record2Strategy and Record3Strategy build from field components") {
+  let two = Record2Strategy<Int, Int, Int, IntStrategy, IntStrategy>(
+    first: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    second: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    build: |a: Int, b: Int| { a + b },
+  )
+  let twoValue: Int = two.draw(drawData: replay([
+    Choice::Integer(6, 0, 10, 0),
+    Choice::Integer(1, 0, 10, 0),
+  ]))
+  Testing.Test.expect(twoValue == 7, "Record2 builds from field components")
+
+  let three = Record3Strategy<Int, Int, Int, Int, IntStrategy, IntStrategy, IntStrategy>(
+    first: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    second: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    third: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    build: |a: Int, b: Int, c: Int| { a + b + c },
+  )
+  let threeValue: Int = three.draw(drawData: replay([
+    Choice::Integer(1, 0, 10, 0),
+    Choice::Integer(2, 0, 10, 0),
+    Choice::Integer(4, 0, 10, 0),
+  ]))
+  Testing.Test.expect(threeValue == 7, "Record3 builds from field components")
+}
+
+suite.case("PackStrategy draws positional then labeled lanes in order") {
+  let strat = PackStrategy<Int, Int, Int, ListStrategy<Int, IntStrategy>, ListStrategy<Int, IntStrategy>>(
+    positional: ListStrategy<Int, IntStrategy>(
+      element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+      minSize: 0,
+      maxSize: 2,
+    ),
+    labeled: ListStrategy<Int, IntStrategy>(
+      element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+      minSize: 0,
+      maxSize: 2,
+    ),
+    build: |xs: List<Int>, ys: List<Int>| { xs[0] * 10 + ys[0] + xs.size * 100 + ys.size },
+  )
+  let draws = replay([
+    Choice::Integer(1, 0, 2, 0),
+    Choice::Integer(5, 0, 10, 0),
+    Choice::Integer(1, 0, 2, 0),
+    Choice::Integer(7, 0, 10, 0),
+  ])
+  let value: Int = strat.draw(drawData: draws)
+  Testing.Test.expect(value == 50 + 7 + 100 + 1, "Pack builds from both lanes in order")
+  Testing.Test.expect(draws.fullyConsumed, "Pack consumes both lanes")
+}
+
+export suite

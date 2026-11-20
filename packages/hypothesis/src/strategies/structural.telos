@@ -1,0 +1,107 @@
+from .strategy import Strategy
+from .combinators import Product2Strategy, Product3Strategy
+from ..choices.data import DrawData
+from ..choices.provider import ChoiceProvider
+
+/// Generates a two-component Universe `Tuple` value. Components are drawn in
+/// order through `Product2Strategy`. `build` turns the two drawn components into
+/// the tuple, because a Tuple cannot be constructed from runtime-sized input.
+export data Tuple2Strategy<A, B, R, SA, SB>(
+  first: SA,
+  second: SB,
+  build: (A, B) -> R,
+)
+
+impl<A, B, R, SA, SB> Strategy<R> for Tuple2Strategy<A, B, R, SA, SB>
+    where SA |= Strategy<A>, SB |= Strategy<B>
+{
+  draw<P>(drawData: DrawData<P>) -> R
+      where P |= ChoiceProvider
+  {
+    let pair = Product2Strategy<A, B, SA, SB>(first: first, second: second).draw(drawData: drawData)
+    build.call(pair.first, pair.second)
+  }
+}
+
+/// Generates a three-component Universe `Tuple` value through `Product3Strategy`.
+/// `build` assembles the tuple from the drawn components.
+export data Tuple3Strategy<A, B, C, R, SA, SB, SC>(
+  first: SA,
+  second: SB,
+  third: SC,
+  build: (A, B, C) -> R,
+)
+
+impl<A, B, C, R, SA, SB, SC> Strategy<R> for Tuple3Strategy<A, B, C, R, SA, SB, SC>
+    where SA |= Strategy<A>, SB |= Strategy<B>, SC |= Strategy<C>
+{
+  draw<P>(drawData: DrawData<P>) -> R
+      where P |= ChoiceProvider
+  {
+    let triple = Product3Strategy<A, B, C, SA, SB, SC>(first: first, second: second, third: third).draw(drawData: drawData)
+    build.call(triple.first, triple.second, triple.third)
+  }
+}
+
+/// Generates a two-field Universe `Record` value. Field labels are part of the
+/// record literal inside `build`, so the strategy cannot choose them at runtime.
+export data Record2Strategy<A, B, R, SA, SB>(
+  first: SA,
+  second: SB,
+  build: (A, B) -> R,
+)
+
+impl<A, B, R, SA, SB> Strategy<R> for Record2Strategy<A, B, R, SA, SB>
+    where SA |= Strategy<A>, SB |= Strategy<B>
+{
+  draw<P>(drawData: DrawData<P>) -> R
+      where P |= ChoiceProvider
+  {
+    let pair = Product2Strategy<A, B, SA, SB>(first: first, second: second).draw(drawData: drawData)
+    build.call(pair.first, pair.second)
+  }
+}
+
+/// Generates a three-field Universe `Record` value through `Product3Strategy`.
+export data Record3Strategy<A, B, C, R, SA, SB, SC>(
+  first: SA,
+  second: SB,
+  third: SC,
+  build: (A, B, C) -> R,
+)
+
+impl<A, B, C, R, SA, SB, SC> Strategy<R> for Record3Strategy<A, B, C, R, SA, SB, SC>
+    where SA |= Strategy<A>, SB |= Strategy<B>, SC |= Strategy<C>
+{
+  draw<P>(drawData: DrawData<P>) -> R
+      where P |= ChoiceProvider
+  {
+    let triple = Product3Strategy<A, B, C, SA, SB, SC>(first: first, second: second, third: third).draw(drawData: drawData)
+    build.call(triple.first, triple.second, triple.third)
+  }
+}
+
+/// Generates a Universe `Pack` value from two lanes: a positional lane of
+/// `Pos` and a labeled lane of `Lab`. Each lane is drawn by its own strategy
+/// (typically `ListStrategy`), in order, through `Product2Strategy`. `build`
+/// assembles the Pack from both lanes.
+///
+/// Labeled lane recipe: use `ListStrategy` of `Product2Strategy<Symbol, T, ...>`
+/// with a label strategy such as `SampledFromStrategy<Symbol>`. Each entry is a
+/// label/value pair, so `Lab` is `Product2<Symbol, T>`.
+export data PackStrategy<Pos, Lab, R, SP, SL>(
+  positional: SP,
+  labeled: SL,
+  build: (List<Pos>, List<Lab>) -> R,
+)
+
+impl<Pos, Lab, R, SP, SL> Strategy<R> for PackStrategy<Pos, Lab, R, SP, SL>
+    where SP |= Strategy<List<Pos>>, SL |= Strategy<List<Lab>>
+{
+  draw<P>(drawData: DrawData<P>) -> R
+      where P |= ChoiceProvider
+  {
+    let lanes = Product2Strategy<List<Pos>, List<Lab>, SP, SL>(first: positional, second: labeled).draw(drawData: drawData)
+    build.call(lanes.first, lanes.second)
+  }
+}

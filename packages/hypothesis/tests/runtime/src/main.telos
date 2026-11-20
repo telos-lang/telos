@@ -18,6 +18,7 @@ import hypothesis_tests.strategies.collections_test as CollectionsTest
 import hypothesis_tests.strategies.combinators_test as CombinatorsTest
 import hypothesis_tests.strategies.integer_replay_test as IntegerReplayTest
 import hypothesis_tests.strategies.nested_strategy_test as NestedStrategyTest
+import hypothesis_tests.strategies.shapes_test as ShapesTest
 
 let harness = Harness()
 harness.register(BufferSnapshotTest.suite)
@@ -38,5 +39,6 @@ harness.register(CollectionsTest.suite)
 harness.register(CombinatorsTest.suite)
 harness.register(IntegerReplayTest.suite)
 harness.register(NestedStrategyTest.suite)
+harness.register(ShapesTest.suite)
 harness.register(StructuralShrinkingTest.suite)
 harness.run

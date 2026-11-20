@@ -29,6 +29,19 @@ consumes fresh, scripted, and replay providers.
   unit of the draw's shared size budget. The base supplies the value when depth
   is exhausted, the base branch is selected, or the shared budget is exhausted.
 
+- `MutSetStrategy` and `MutMapStrategy` follow the same count and collapse
+  rules as `SetStrategy` and `DictionaryStrategy`, but return mutable
+  `MutSet` and `MutMap` values.
+- `Tuple2Strategy`, `Tuple3Strategy`, `Record2Strategy`, and `Record3Strategy`
+  draw their components in order through `Product2Strategy` or
+  `Product3Strategy`, then pass them to a caller-supplied `build` closure. The
+  closure constructs the Universe `Tuple` or `Record` value, because labels and
+  arity are part of the literal and cannot be chosen at runtime.
+- `PackStrategy(positional:, labeled:, build:)` draws two lanes in order, each
+  through its own list strategy, then passes both lists to `build`. A labeled
+  lane is a `ListStrategy` of `Product2Strategy<Symbol, T, ...>` label/value
+  pairs.
+
 The compiler and runtime still have open issues when nested conditional
 strategy conformances need their own runtime evidence or construct a native
 nested `List`. See the [verification record](../../../docs/spec/next/testing/verification.md).
