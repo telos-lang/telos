@@ -407,6 +407,11 @@ impl FrozenAttributePlan {
         &self.registrations
     }
 
+    /// Whether the plan publishes one or more typed registration records.
+    pub fn has_registrations(&self) -> bool {
+        !self.registrations.is_empty()
+    }
+
     /// Whether the plan installs nothing.
     pub fn is_empty(&self) -> bool {
         self.hidden_slots.is_empty() && self.representations.is_empty() && self.chains.is_empty() && self.registrations.is_empty()

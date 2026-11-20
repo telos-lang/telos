@@ -1093,6 +1093,19 @@ pub struct StaticConstantLoweringSpec {
     pub runtime_descriptor: Option<Arc<StaticConstantRuntimeDescriptor>>,
 }
 
+/// One committed typed registration with every static payload projected into
+/// an executable runtime materialization recipe.
+///
+/// This remains a declaration-registration product: target is the existing
+/// canonical callable identity and no dispatch entry is synthesized.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AttributeRegistrationLoweringSpec {
+    pub application: telos_semantic::attribute_analysis::AttributeApplicationId,
+    pub target: CallableId,
+    pub key: Arc<StaticConstantRuntimeDescriptor>,
+    pub metadata: Arc<StaticConstantRuntimeDescriptor>,
+}
+
 /// Complete compiled lowering semantics for a single module.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModuleLoweringSemantics {
@@ -1101,6 +1114,12 @@ pub struct ModuleLoweringSemantics {
     pub static_constants: BTreeMap<String, StaticConstantLoweringSpec>,
     /// Closed, statically accepted attribute configurations attached by source lowering.
     pub attribute_configurations: BTreeMap<SourceRange, Arc<StaticConstantRuntimeDescriptor>>,
+    /// Runtime materialization recipes for every closed privileged attribute
+    /// value retained by configuration or a normalized staged effect.
+    ///
+    /// The key remains a snapshot-local semantic reference; this table is a
+    /// source-backed lowering product, not an artifact identity.
+    pub attribute_values: BTreeMap<telos_semantic::static_value::StaticValueRef, Arc<StaticConstantRuntimeDescriptor>>,
     /// Canonical callable signatures used to materialize compiler-only
     /// constructor projections without rebuilding signature authority.
     pub callable_signatures: Arc<telos_semantic::signature::CallableSignatureTable>,
@@ -1112,6 +1131,10 @@ pub struct ModuleLoweringSemantics {
     /// declarations, with provider-preflight pending callables and aborted
     /// declaration transactions.
     pub attribute_plans: Arc<crate::compiler::attribute_elaboration::ModuleAttributePlans>,
+    /// Committed registration products with key/metadata payloads already
+    /// projected for runtime materialization. The compiler currently fails
+    /// closed before runtime publication until the registry sink is installed.
+    pub attribute_registrations: Box<[AttributeRegistrationLoweringSpec]>,
     /// Semantic direct-parent initializer selections keyed by their exact
     /// explicit `super` call sites.
     pub constructor_super_initializers: BTreeMap<SourceRange, CallableId>,
@@ -1612,10 +1635,12 @@ impl ModuleLoweringSemantics {
             module,
             static_constants: BTreeMap::new(),
             attribute_configurations: BTreeMap::new(),
+            attribute_values: BTreeMap::new(),
             callable_signatures: Arc::new(telos_semantic::signature::CallableSignatureTable::default()),
             constructor_initializations: Arc::new(telos_semantic::signature::ConstructorInitializationTable::default()),
             stored_properties: BTreeMap::new(),
             attribute_plans: Arc::default(),
+            attribute_registrations: Box::new([]),
             constructor_super_initializers: BTreeMap::new(),
             bindings: BTreeMap::new(),
             bottom_intrinsics: BTreeMap::new(),
@@ -2911,8 +2936,9 @@ pub(crate) fn project_module_lowering_with_source(
         &telos_semantic::static_value::EmptyStaticValueContractLookup,
         false,
     )?;
-    let attribute_configurations = attached_static_attribute_configurations(module, snapshot)
-        .map(|(range, value)| {
+    let attribute_values = privileged_attribute_static_values(module, snapshot)
+        .into_iter()
+        .map(|value| {
             project_static_constant_runtime_descriptor(
                 module,
                 snapshot,
@@ -2921,9 +2947,21 @@ pub(crate) fn project_module_lowering_with_source(
                 &telos_semantic::static_value::EmptyStaticValueContractLookup,
                 false,
                 value,
-            ).map(|descriptor| (range, Arc::new(descriptor)))
+            )
+            .map(|descriptor| (value, Arc::new(descriptor)))
         })
         .collect::<Result<BTreeMap<_, _>, _>>()?;
+    let attribute_configurations = attached_static_attribute_configurations(module, snapshot)
+        .map(|(range, value)| {
+            let descriptor = attribute_values.get(&value).cloned().ok_or_else(|| {
+                ProjectionError::StaticDataProjection(format!(
+                    "accepted attribute configuration {:?} has no projected runtime descriptor",
+                    value
+                ))
+            })?;
+            Ok((range, descriptor))
+        })
+        .collect::<Result<BTreeMap<_, _>, ProjectionError>>()?;
     let stored_properties = snapshot
         .surfaces
         .values()
@@ -2953,6 +2991,31 @@ pub(crate) fn project_module_lowering_with_source(
             },
         );
 
+    let attribute_plans = Arc::new(crate::compiler::attribute_elaboration::elaborate_module(snapshot, module));
+    let mut attribute_registrations = Vec::new();
+    for plan in attribute_plans.plans.values() {
+        for registration in plan.registrations() {
+            let key = attribute_values.get(&registration.key).cloned().ok_or_else(|| {
+                ProjectionError::StaticDataProjection(format!(
+                    "registration key {:?} has no projected runtime descriptor",
+                    registration.key
+                ))
+            })?;
+            let metadata = attribute_values.get(&registration.metadata).cloned().ok_or_else(|| {
+                ProjectionError::StaticDataProjection(format!(
+                    "registration metadata {:?} has no projected runtime descriptor",
+                    registration.metadata
+                ))
+            })?;
+            attribute_registrations.push(AttributeRegistrationLoweringSpec {
+                application: registration.application.id.clone(),
+                target: registration.target.clone(),
+                key,
+                metadata,
+            });
+        }
+    }
+
     if let Some(program) = source_program {
         for (range, ty) in block_literal_type_roots(module, snapshot, program) {
             if let Some(&runtime_type) = runtime_data_type_roots.get(&ty) {
@@ -2965,10 +3028,12 @@ pub(crate) fn project_module_lowering_with_source(
         module: module.clone(),
         static_constants,
         attribute_configurations,
+        attribute_values,
         callable_signatures: snapshot.callable_signatures.clone(),
         constructor_initializations: snapshot.constructor_initializations.clone(),
         stored_properties,
-        attribute_plans: Arc::new(crate::compiler::attribute_elaboration::elaborate_module(snapshot, module)),
+        attribute_plans,
+        attribute_registrations: attribute_registrations.into_boxed_slice(),
         constructor_super_initializers,
         bindings,
         bottom_intrinsics,
@@ -5746,6 +5811,51 @@ pub fn static_data_construction_type_roots(module: &ModuleId, snapshot: &Semanti
     Ok(roots)
 }
 
+fn privileged_attribute_static_values(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+) -> Vec<telos_semantic::static_value::StaticValueRef> {
+    use telos_semantic::attribute_context::{HookOutcome, StagedHookEffect as Effect};
+
+    let mut seen = BTreeSet::new();
+    let mut values = Vec::new();
+    let mut push = |value| {
+        if seen.insert(value) {
+            values.push(value);
+        }
+    };
+
+    for application in snapshot
+        .privileged_attributes
+        .values()
+        .filter(|application| application.id.module() == module && application.is_admitted())
+    {
+        if let Some(configuration) = application.configuration {
+            push(configuration);
+        }
+        for hook in application.hooks.iter() {
+            let HookOutcome::Completed(effects) = &hook.outcome else {
+                continue;
+            };
+            for effect in effects.iter() {
+                match effect {
+                    Effect::Represent { representation: value }
+                    | Effect::Transform { transformer: value, .. }
+                    | Effect::Provide { body: value, .. }
+                    | Effect::Intercept { interceptor: value, .. } => push(*value),
+                    Effect::Publish { key, metadata } => {
+                        push(*key);
+                        push(*metadata);
+                    }
+                    Effect::Reserve { .. } | Effect::LayoutLookup { .. } => {}
+                }
+            }
+        }
+    }
+
+    values
+}
+
 fn attached_static_attribute_configurations<'a>(
     module: &'a ModuleId,
     snapshot: &'a SemanticSnapshot,
@@ -5757,14 +5867,18 @@ fn attached_static_attribute_configurations<'a>(
         .filter_map(|application| Some((application.range, application.configuration?)))
 }
 
-/// Runtime Data roots referenced by accepted attribute configurations. These
-/// are captured by construction recipes in the executable image.
+/// Runtime Data roots referenced by accepted privileged attribute
+/// configurations and normalized hook-effect payloads.
+///
+/// Collecting effect values here is required before implementation/dynamic
+/// lowering materializes transformer, provider, interceptor, representation,
+/// registration-key, or registration-metadata values.
 pub(crate) fn attribute_data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Result<Vec<TypeId>, ProjectionError> {
     let values = snapshot.static_values();
     let mut seen_values = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let mut roots = Vec::new();
-    for (_, value) in attached_static_attribute_configurations(module, snapshot) {
+    for value in privileged_attribute_static_values(module, snapshot) {
         collect_static_data_construction_roots(value, values, &mut seen_values, &mut seen, &mut roots)?;
     }
     Ok(roots)
