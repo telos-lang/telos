@@ -227,6 +227,15 @@ impl HarnessHandle {
 /// Receives `System.hostEmit` events and decodes them into the shared capture.
 pub struct EventChannel {
     captured: Arc<Mutex<Captured>>,
+    clock: Option<crate::supervise::CaseClock>,
+}
+
+impl EventChannel {
+    /// Also tracks the executing case on `clock`, which a watchdog reads to enforce timeouts.
+    pub fn with_clock(mut self, clock: crate::supervise::CaseClock) -> Self {
+        self.clock = Some(clock);
+        self
+    }
 }
 
 impl HostEventSink for EventChannel {
@@ -236,6 +245,13 @@ impl HostEventSink for EventChannel {
         }
         // A malformed payload is dropped, never counted as a result.
         if let Some(event) = parse_event(payload) {
+            if let Some(clock) = &self.clock {
+                match event.kind {
+                    EventKind::TestStarted => clock.start(),
+                    _ if event.case_record().is_some() => clock.clear(),
+                    _ => {}
+                }
+            }
             let mut captured = self.captured.lock().expect("harness capture");
             if let Some(record) = event.case_record() {
                 captured.records.push(record);
@@ -264,6 +280,7 @@ impl<W: Write + Send> HarnessSink<W> {
     pub fn event_channel(&self) -> EventChannel {
         EventChannel {
             captured: Arc::clone(&self.captured),
+            clock: None,
         }
     }
 

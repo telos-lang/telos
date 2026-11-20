@@ -39,6 +39,16 @@ suite.case("host channel accessors read ARCHON_* variables and stay consistent w
   Check.require(host.selects(suite, 2, filter: host.hostFilter), "host filter selects the running case")
 }
 
+suite.case("excludes matches whole suite::case names from the delimited host list") {
+  let inner = Suite("math")
+  inner.case("adds") { }
+  inner.case("adds more") { }
+  let harness = Harness()
+  Check.require(harness.excludes("\nmath::adds\n", inner, 0), "listed case is excluded")
+  Check.require(not harness.excludes("\nmath::adds\n", inner, 1), "a longer name sharing a prefix is not excluded")
+  Check.require(not harness.excludes("", inner, 0), "an empty list excludes nothing")
+}
+
 suite.case("parseSeed reads decimal seeds and yields zero for malformed text") {
   Check.require(parseSeed("99") == 99, "plain digits")
   Check.require(parseSeed("-7") == -7, "leading minus")

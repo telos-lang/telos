@@ -606,6 +606,9 @@ pub struct TestArgs {
     /// Root seed handed to runtime test targets as `ARCHON_TEST_SEED`.
     #[arg(long, value_name = "SEED")]
     pub seed: Option<i64>,
+    /// Per-case time limit in seconds for runtime tests; `0` disables it.
+    #[arg(long, value_name = "SECS", default_value_t = 120)]
+    pub timeout: u64,
     /// List runtime test cases (`<suite>::<case>`, one per line) without running them.
     #[arg(long, conflicts_with = "no_run")]
     pub list: bool,
@@ -3956,6 +3959,14 @@ fn run_program(
     run_program_with_events(toolchain, artifact, dependencies, output, host_variables, None)
 }
 
+/// Why a program run did not complete.
+enum ProgramFailure {
+    /// Loading the artifact or creating the VM failed before any guest code ran.
+    Load(ArchonError),
+    /// The VM stopped while driving guest code.
+    Drive(telos_core::error::VmDriveError),
+}
+
 /// Like [`run_program`], additionally installing the sink for `System.hostEmit` events.
 fn run_program_with_events(
     toolchain: &Toolchain,
@@ -3965,8 +3976,25 @@ fn run_program_with_events(
     host_variables: std::collections::BTreeMap<String, String>,
     events: Option<Box<dyn telos_core::vm::HostEventSink>>,
 ) -> Result<(), ArchonError> {
-    let loaded = load_package_telosc(artifact, &toolchain.universe, dependencies, &toolchain.limits).map_err(|error| ArchonError::Run(error.to_string()))?;
-    let mut vm = toolchain.universe.new_vm().map_err(|error| ArchonError::Run(format!("{error:?}")))?;
+    run_program_supervised(toolchain, artifact, dependencies, output, host_variables, events, None).map_err(|failure| match failure {
+        ProgramFailure::Load(error) => error,
+        ProgramFailure::Drive(error) => ArchonError::Run(format!("{error:?}")),
+    })
+}
+
+/// Runs a program with an optional cooperative cancellation token, keeping the
+/// typed VM error so the caller can tell a cancellation from a fault.
+fn run_program_supervised(
+    toolchain: &Toolchain,
+    artifact: &std::path::Path,
+    dependencies: &[PathBuf],
+    output: Option<Box<dyn RuntimeOutput>>,
+    host_variables: std::collections::BTreeMap<String, String>,
+    events: Option<Box<dyn telos_core::vm::HostEventSink>>,
+    cancellation: Option<telos_core::vm::execution_control::ExecutionCancellation>,
+) -> Result<(), ProgramFailure> {
+    let loaded = load_package_telosc(artifact, &toolchain.universe, dependencies, &toolchain.limits).map_err(|error| ProgramFailure::Load(ArchonError::Run(error.to_string())))?;
+    let mut vm = toolchain.universe.new_vm().map_err(|error| ProgramFailure::Load(ArchonError::Run(format!("{error:?}"))))?;
     if let Some(output) = output {
         vm.set_output(output);
     }
@@ -3974,7 +4002,86 @@ fn run_program_with_events(
     if let Some(events) = events {
         vm.set_host_event_sink(events);
     }
-    loaded.install_into(&mut vm).map_err(|error| ArchonError::Run(format!("{error:?}")))
+    if let Some(cancellation) = cancellation {
+        vm.set_execution_control(Default::default(), cancellation);
+    }
+    loaded.install_into(&mut vm).map_err(ProgramFailure::Drive)
+}
+
+/// What supervising one runtime test target produced.
+struct SupervisedTarget {
+    /// Every case record across attempts, in report order.
+    records: Vec<crate::harness::CaseRecord>,
+    /// Final run result: `Ok` when the last attempt ran to completion.
+    run: Result<(), String>,
+    /// How many times the target was restarted after a timeout or crash.
+    restarts: usize,
+}
+
+/// Runs a test target; when a case times out or kills the VM, records that case as
+/// `TimedOut`/`Crashed`/`Cancelled`, excludes it and everything already finished, and
+/// restarts the target so the remaining cases still run.
+fn run_target_supervised(
+    toolchain: &Toolchain,
+    artifact: &std::path::Path,
+    dependencies: &[PathBuf],
+    base_variables: &std::collections::BTreeMap<String, String>,
+    timeout: Option<std::time::Duration>,
+) -> SupervisedTarget {
+    use crate::supervise::{CaseClock, RunFailure, Watchdog, encode_exclude, in_flight, terminal_for};
+    let mut excluded: Vec<String> = Vec::new();
+    let mut records = Vec::new();
+    let mut restarts = 0usize;
+    loop {
+        let mut variables = base_variables.clone();
+        if !excluded.is_empty() {
+            variables.insert("ARCHON_TEST_EXCLUDE".to_string(), encode_exclude(&excluded));
+        }
+        let sink = HarnessSink::new(std::io::stdout());
+        let handle = sink.handle();
+        let clock = CaseClock::default();
+        let channel = sink.event_channel().with_clock(clock.clone());
+        let cancellation = telos_core::vm::execution_control::ExecutionCancellation::new();
+        let watchdog = timeout.map(|limit| Watchdog::spawn(clock.clone(), cancellation.clone(), limit));
+        let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run_program_supervised(toolchain, artifact, dependencies, Some(Box::new(sink)), variables, Some(Box::new(channel)), Some(cancellation))
+        }));
+        let timed_out = watchdog.is_some_and(Watchdog::finish);
+        let failure = match attempt {
+            Ok(Ok(())) => None,
+            Ok(Err(ProgramFailure::Load(error))) => {
+                records.extend(handle.records());
+                return SupervisedTarget { records, run: Err(error.to_string()), restarts };
+            }
+            Ok(Err(ProgramFailure::Drive(error))) => Some(RunFailure::Drive(error)),
+            Err(payload) => {
+                let message = payload.downcast_ref::<&str>().map(|text| text.to_string()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "non-string panic".to_string());
+                Some(RunFailure::Panic(message))
+            }
+        };
+        let events = handle.events();
+        records.extend(handle.records());
+        let Some(failure) = failure else {
+            return SupervisedTarget { records, run: Ok(()), restarts };
+        };
+        let Some(started) = in_flight(&events) else {
+            let message = match &failure {
+                RunFailure::Drive(error) => format!("{error:?}"),
+                RunFailure::Panic(message) => format!("panic: {message}"),
+            };
+            return SupervisedTarget { records, run: Err(message), restarts };
+        };
+        let terminal = terminal_for(started, timed_out, timeout, &failure);
+        if let Some(record) = terminal.case_record() {
+            records.push(record);
+        }
+        for event in &events {
+            if event.case_record().is_some() || std::ptr::eq(event, started) {
+                excluded.push(format!("{}::{}", event.suite, event.case));
+            }
+        }
+        restarts += 1;
+    }
 }
 
 fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
@@ -4133,6 +4240,7 @@ struct WorkspaceTestRequest<'a> {
     no_run: bool,
     seed: Option<i64>,
     list: bool,
+    timeout: Option<std::time::Duration>,
 }
 
 impl WorkspaceTestRequest<'_> {
@@ -4199,8 +4307,6 @@ impl TestRunSummary {
                 continue;
             }
             println!("running test target `{name}`");
-            let sink = HarnessSink::new(std::io::stdout());
-            let handle = sink.handle();
             if let Some(filter) = request.filter.filter(|filter| !name.contains(*filter)) {
                 // Runtime pre-filter: `testkit` selects cases before executing them.
                 // Reports qualify names as `<target>::<suite>::<case>`; the runtime
@@ -4208,9 +4314,12 @@ impl TestRunSummary {
                 let runtime_filter = filter.strip_prefix(&format!("{name}::")).unwrap_or(filter);
                 host_variables.insert("ARCHON_TEST_FILTER".to_string(), runtime_filter.to_string());
             }
-            let events = Box::new(sink.event_channel());
-            let run = run_program_with_events(toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)), host_variables, Some(events));
-            let records = handle.records();
+            let supervised = run_target_supervised(toolchain, &artifact, &outcome.dependency_artifacts, &host_variables, request.timeout);
+            let run = supervised.run;
+            if supervised.restarts > 0 {
+                println!("  restarted `{name}` {} time(s) after timeouts or crashes", supervised.restarts);
+            }
+            let records = supervised.records;
             let report = TargetReport::aggregate(&name, &records, request.filter);
             for (case, message) in &report.failed {
                 println!("  FAIL {case}: {message}");
@@ -4288,6 +4397,7 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
         no_run: args.no_run,
         seed: args.seed,
         list: args.list,
+        timeout: (args.timeout > 0).then(|| std::time::Duration::from_secs(args.timeout)),
     };
     let mut summary = TestRunSummary::default();
 

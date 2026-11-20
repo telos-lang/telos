@@ -64,6 +64,21 @@ class Harness {
     }
   }
 
+  /// Cases the host asked to skip through `ARCHON_TEST_EXCLUDE`: `suite::case` names,
+  /// newline-delimited with a leading and trailing newline (empty when none).
+  /// Archon sets it when it restarts a target after a case timed out or crashed.
+  hostExclude -> String {
+    match System.hostVariable("ARCHON_TEST_EXCLUDE") {
+      Option::Some(value) => value
+      Option::None => ""
+    }
+  }
+
+  /// Whether the delimited `exclude` list names the case at `index`.
+  excludes(_ exclude: String, _ suite: Suite, _ index: Int) -> Bool {
+    exclude.size > 0 and exclude.contains("\n\(suite.name)::\(suite.nameAt(index))\n")
+  }
+
   /// The root seed from `ARCHON_TEST_SEED`; `0` when absent or not an integer.
   hostSeed -> Int {
     match System.hostVariable("ARCHON_TEST_SEED") {
@@ -146,13 +161,14 @@ class Harness {
     // Structured events when the host provides a channel; otherwise the legacy
     // `##archon-test` sentinel remains the transport.
     let structured = hostChannel and self.deliver(started)
+    let exclude = if hostChannel { self.hostExclude } else { "" }
     let mut suiteIndex = 0
     let mut ordinal = 0
     while suiteIndex < _suites.size {
       let suite = _suites[suiteIndex]
       let mut caseIndex = 0
       while caseIndex < suite.size {
-        if self.selects(suite, caseIndex, filter: filter) {
+        if self.selects(suite, caseIndex, filter: filter) and not self.excludes(exclude, suite, caseIndex) {
           let test = self.caseIdentity(suite, caseIndex)
           let instance = TestInstanceIdentity(run: run, test: test, ordinal: ordinal)
           let context = TestContext(instance: instance, seedRoot: seedRoot, laneOrdinal: laneOrdinal)

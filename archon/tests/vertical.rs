@@ -554,3 +554,24 @@ fn a_development_dependency_is_visible_to_tests_and_invisible_to_production_code
     let status = archon(&["check", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain)]);
     assert_eq!(status, 1, "production code cannot see a dev-dependency");
 }
+
+#[test]
+fn a_hanging_case_times_out_and_the_remaining_cases_still_run() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let manifest = calc_with_tests(
+        scratch.path(),
+        "suite.case(\"first\") || { }\nsuite.case(\"hangs\") || {\n  let mut n = 0\n  while true { n = n + 1 }\n}\nsuite.case(\"after\") || { }\n",
+    );
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_archon"))
+        .args(["test", "--manifest-path", path(&manifest), "--toolchain", path(&toolchain), "--timeout", "1"])
+        .output()
+        .expect("run archon");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(1), "a timeout fails the run: {stdout}");
+    assert!(stdout.contains("TIMEOUT calc_tests::math::hangs") || stdout.contains("::math::hangs: body after 1s"), "{stdout}");
+    assert!(stdout.contains("restarted `runtime` 1 time(s)"), "{stdout}");
+    assert!(stdout.contains("2 passed, 1 failed"), "first and after both ran: {stdout}");
+    // The timeout is per case and opt-out: with the hang excluded nothing times out.
+    assert_eq!(archon_test(&manifest, &toolchain, &["::after", "--timeout", "1"]), 0);
+}

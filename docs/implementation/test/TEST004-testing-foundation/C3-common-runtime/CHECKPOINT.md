@@ -109,10 +109,24 @@ amendment, +1 binding, 310 -> 311; `telos-native-surface` regenerated and
   `TIMEOUT`/`CRASH`/`CANCELLED` and counted as failures. Evidence: testkit run
   produced 98 events for 48 cases. Explicit `runWithIdentity(...)` calls stay
   local (no channel) so a nested `Harness` in a test never leaks events.
-- Still open: nothing in `Harness` produces `TimedOut`/`Crashed`/`Cancelled` yet
-  (no timeout or crash detection), output/attachment/progress events are not
-  carried, failure detail is the rendered message only, and `TestId`
-  namespace-level run identity per lane ordinal is not host-supplied.
+- Timeout and crash detection (Archon-side supervision, `archon/src/supervise.rs`):
+  the VM can only be stopped as a whole, so Archon uses the event channel to
+  find the in-flight case (a `test_started` with no terminal event). A watchdog
+  cancels the VM through `ExecutionCancellation` when one case exceeds
+  `--timeout <secs>` (default 120, `0` disables); a VM fault, host panic or
+  escaped error ends the run the same way. Archon records that case as
+  `TimedOut` (`TIMEOUT`, phase `body`), `Crashed` (`CRASH`, `panic`/`abort`/
+  `host-failure`) or `Cancelled`, then restarts the target with
+  `ARCHON_TEST_EXCLUDE` listing every finished and the offending case, so the
+  remaining cases still run. Evidence: a hang case reports `TIMEOUT`, one restart,
+  and the cases around it pass (`vertical` test). Limits: only guest code is
+  interrupted (a stuck native call is not), timeouts are always attributed to
+  the body phase, a restart re-runs the target's top-level code, and the crash
+  path is covered by unit tests only because no Telos program triggers a VM
+  fault (a stack overflow is an ordinary catchable error and reports `FAIL`).
+- Still open: output/attachment/progress events are not carried, failure detail
+  is the rendered message only, and `TestId` namespace-level run identity per lane
+  ordinal is not host-supplied.
 
 Evidence: testkit 48 passed, hypothesis 75 passed, `archon --test workspace`
 8 passed. Known baseline failures not caused by this change:
