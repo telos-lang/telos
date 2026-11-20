@@ -44,7 +44,7 @@ closed end to end.
 | Staging | Privileged hook evidence and typed effects are published through semantic lowering. | Align protocol target API with the source-facing Universe contract. |
 | Plan composition | Declaration transactions freeze slots, representations, chains, providers, and registrations with conflict checks. | Complete runtime consumers before lifting compiler barriers. |
 | Hidden layout | Class compilation reserves private physical slots; VM helpers validate owner/application and read/write slots. | Connect authorized source APIs to invocation frames and close artifact persistence. |
-| Executable chains | Lowered chains attach as pending metadata to exact method objects; VM can atomically materialize and cache chain values. | Dispatch entry, witness activation, repeatable continuation, roots, and error propagation are still required. The live class compiler does not yet emit a method object for a bodyless declaration, so provider publication also lacks its exact runtime owner. |
+| Executable chains | Lowered chains attach as pending metadata to exact method objects; VM can atomically materialize and cache chain values. | Dispatch entry, witness activation, repeatable continuation, roots, and error propagation are still required. The live class compiler does not yet emit a method object for a bodyless declaration; the chain branch is implementing a source-owned pending method kind that preserves its canonical identity and fails closed without a validated provider chain. |
 | Physical representation | Representation effects and lowering specs are projected. | Storage construction/read/write/decomposition paths are not lowered; compilation rejects representation plans. |
 | Dynamic mediation | Dynamic effects and chain descriptors are planned. | VM-owned `DeclarationInvocation`, accepted call evidence, forwarding, cursor, and receiver-local state are not implemented. |
 | Registrations | Registration plans are published atomically at module initialization. | Public typed catalog consumption and artifact persistence remain open. |
@@ -74,7 +74,9 @@ Source anchors: `telos-semantic/src/attribute_staging.rs`,
 - Implementation and dynamic continuation are declaration-owned frozen-chain
   execution. `proceed` starts at the activation's fixed next cursor and is
   repeatable; forwarding is a fresh ordinary send. It must not re-enter an
-  outer mediator or redo the accepted dispatch.
+  outer mediator or redo the accepted dispatch. For rest-lane declarations,
+  retain the complete argument Pack through the frame and reuse the established
+  rest reshaper at the exact base, including replacement arguments.
 - Physical representation preserves logical types and logical component
   identity. Equality, hashing, reflection, and construction observe logical
   values.
@@ -127,7 +129,10 @@ gap rather than weakening authority.
 2. **Implementation-chain activation — in progress** on
    `codex/attributes-chain`. Connect the exact installed method to one VM-owned
    continuation kernel for implementation mediators/providers. Keep the
-   compiler guard for unsupported dynamic chains and representations.
+   compiler guard for unsupported dynamic chains and representations. The
+   pending method state must preserve the source callable's identity,
+   visibility, contract, and route evidence; only the frozen provider chain
+   supplies its body.
 3. **Dynamic declaration mediation** — the next user-managed implementation in
    the main `feat-attributes` worktree, after the Universe invocation API and
    implementation-chain kernel are integrated. It must preserve the selected
