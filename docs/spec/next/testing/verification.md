@@ -97,3 +97,32 @@ The ZIP generator verifies:
 - SHA-256 manifest entries for every Markdown file.
 
 See `MANIFEST.json` for the machine-readable verification summary.
+
+## 5. Implementation evidence on `next`
+
+Validation used the working tree based on
+`1c9d39566fe8efc730f01ccca4773a09de3393e9` and the repository toolchain.
+
+| Evidence | Result |
+|---|---|
+| Hypothesis semantic check | Passed |
+| Hypothesis runtime artifact build in a fresh target directory | Passed |
+| Hypothesis runtime suite | 41 cases passed across all 16 registered active fixtures |
+| Testkit runtime suite | 14 cases passed |
+| Archon source-fixture unit and integration tests | 7 unit tests and 4 integration tests passed |
+| Archon lane parity | 15 CLI invocations passed across standalone, selected member, and workspace configurations |
+
+The active cases exercise fixed explicit examples, weighted branch domains
+and replay, same-class raised failure shrinking, bounded recursion, strict
+structural replay, optional payload and flat-list deletion, nested product
+span remapping, and standard edge generation. The highest certification
+completed is the focused P0 gate.
+
+Two separate scratch targets still reproduce nested composition failures.
+A generic search over a nested conditional strategy fails artifact lowering.
+A direct nested-list draw fails native result type specialization. See the
+[structural replay checkpoint](../../../implementation/test/TEST004-testing-foundation/C2-structural-replay/CHECKPOINT.md)
+for symbols, reproducers, and remaining acceptance. Static test registration,
+catalog planning, and selected-entry execution remain later milestones.
+
+The ZIP and manifest checks above are specification packaging evidence.

@@ -576,7 +576,6 @@ pub struct CleanArgs {
     pub workspace_state: bool,
 }
 
-/// Options of `archon test`.
 /// Execution lane selector for `archon test`.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, clap::ValueEnum)]
 pub enum TestLaneArg {
@@ -586,6 +585,7 @@ pub enum TestLaneArg {
     All,
 }
 
+/// Options of `archon test`.
 #[derive(Debug, Args)]
 pub struct TestArgs {
     /// Shared options; `--test <name>` selects one test target.
@@ -603,9 +603,6 @@ pub struct TestArgs {
     /// Build the test targets without running them.
     #[arg(long)]
     pub no_run: bool,
-    /// Arguments forwarded to test binaries.
-    #[arg(last = true)]
-    pub test_args: Vec<String>,
 }
 
 /// Options shared by every command.
@@ -4101,97 +4098,134 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
     }
 }
 
-/// `archon test`: builds each selected test overlay, runs it under the harness, and aggregates the reported cases.
+struct WorkspaceTestRequest<'a> {
+    lane: TestLaneArg,
+    target: Option<&'a str>,
+    filter: Option<&'a str>,
+    no_run: bool,
+}
+
+impl WorkspaceTestRequest<'_> {
+    fn has_runtime_targets(&self, manifest: &Manifest) -> bool {
+        matches!(self.lane, TestLaneArg::Runtime | TestLaneArg::All)
+            && (self.target.is_some() || !manifest.tests.is_empty())
+    }
+}
+
+#[derive(Default)]
+struct TestRunSummary {
+    passed: usize,
+    failed: usize,
+    crashed: usize,
+}
+
+impl TestRunSummary {
+    fn run_package(
+        &mut self,
+        request: &WorkspaceTestRequest<'_>,
+        manifest: &Manifest,
+        package_root: &Path,
+        toolchain: &Toolchain,
+        builder: &mut Builder<'_>,
+    ) -> Result<(), ArchonError> {
+        let targets = if !request.has_runtime_targets(manifest) {
+            Vec::new()
+        } else if let Some(name) = request.target {
+            vec![target::select_named_target(manifest, TargetKind::Test, name)?]
+        } else {
+            manifest
+                .tests
+                .iter()
+                .map(|declared| target::select_named_target(manifest, TargetKind::Test, &declared.name))
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        let has_runtime = !targets.is_empty();
+        for target in targets {
+            let name = target.id.name.clone();
+            let action = if request.no_run { BuildAction::Build } else { BuildAction::Test };
+            let outcome = builder.run(&RootRequest { action, target })?;
+            let Some(artifact) = outcome.artifact else { continue };
+            if request.no_run {
+                println!("built test `{name}` -> {}", artifact.display());
+                continue;
+            }
+            println!("running test target `{name}`");
+            let sink = HarnessSink::new(std::io::stdout());
+            let handle = sink.handle();
+            let run = run_program(toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)));
+            let records = handle.records();
+            let report = TargetReport::aggregate(&name, &records, request.filter);
+            for (case, message) in &report.failed {
+                println!("  FAIL {case}: {message}");
+            }
+            for (case, reason) in &report.skipped {
+                println!("  skip {case}: {reason}");
+            }
+            match run {
+                Err(error) => {
+                    self.crashed += 1;
+                    println!("  CRASH test target `{name}` stopped before reporting every case: {error}");
+                }
+                Ok(()) if records.is_empty() => {
+                    self.crashed += 1;
+                    println!("  CRASH test target `{name}` reported no cases; does its entry call `Harness.run`?");
+                }
+                Ok(()) => {}
+            }
+            println!(
+                "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
+                report.passed,
+                report.failed.len(),
+                report.skipped.len(),
+                report.filtered
+            );
+            self.passed += report.passed;
+            self.failed += report.failed.len();
+        }
+
+        let package_name = manifest.package.name.spelling();
+        let (passed, failed) = if matches!(request.lane, TestLaneArg::Source | TestLaneArg::All) {
+            crate::source_test::run_source_lane(package_name, package_root, toolchain, request.filter, request.no_run)
+        } else {
+            (0, 0)
+        };
+        if !request.no_run && !has_runtime && passed == 0 && failed == 0 {
+            println!("no test targets in {package_name}");
+        }
+        self.passed += passed;
+        self.failed += failed;
+        Ok(())
+    }
+
+    fn finish(self, no_run: bool) -> Result<(), ArchonError> {
+        let Self { passed, failed, crashed } = self;
+        if failed > 0 || crashed > 0 {
+            return Err(ArchonError::TestsFailed { failed, crashed });
+        }
+        if !no_run {
+            println!("test result: ok. {passed} passed");
+        }
+        Ok(())
+    }
+}
+
+/// Builds and runs the chosen test lanes using the same procedure for each package.
 fn test(args: &TestArgs) -> Result<(), ArchonError> {
     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
     let context = crate::discovery::discover_context(&current_dir, args.common.manifest_path.as_deref())?;
+    let request = WorkspaceTestRequest {
+        lane: args.lane,
+        target: args.common.test.as_deref(),
+        filter: args.filter.as_deref().or(args.filter_flag.as_deref()),
+        no_run: args.no_run,
+    };
+    let mut summary = TestRunSummary::default();
 
     match context {
         crate::discovery::InvocationContext::Standalone(_) => {
             let session = Session::open(&args.common)?;
-            let manifest = session.manifest();
-            let package_name = manifest.package.name.to_string();
-            let package_root = session.graph.nodes[session.graph.root()].root_dir.clone();
-            let run_runtime = matches!(args.lane, TestLaneArg::Runtime | TestLaneArg::All);
-            let run_source = matches!(args.lane, TestLaneArg::Source | TestLaneArg::All);
-            let targets = if run_runtime {
-                match &args.common.test {
-                    Some(name) => vec![target::select_named_target(manifest, TargetKind::Test, name)?],
-                    None => manifest
-                        .tests
-                        .iter()
-                        .map(|declared| target::select_named_target(manifest, TargetKind::Test, &declared.name))
-                        .collect::<Result<Vec<_>, _>>()?,
-                }
-            } else {
-                Vec::new()
-            };
-            let filter_pat = args.filter.as_deref().or(args.filter_flag.as_deref());
-            let mut builder = session.builder();
-            let (mut failed, mut crashed, mut passed) = (0, 0, 0);
-            for target in targets {
-                let name = target.id.name.clone();
-                let action = if args.no_run { BuildAction::Build } else { BuildAction::Test };
-                let outcome = builder.run(&RootRequest { action, target })?;
-                let Some(artifact) = outcome.artifact else { continue };
-                if args.no_run {
-                    println!("built test `{name}` -> {}", artifact.display());
-                    continue;
-                }
-                println!("running test target `{name}`");
-                let sink = HarnessSink::new(std::io::stdout());
-                let handle = sink.handle();
-                let run = run_program(&session.toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)));
-                let report = TargetReport::aggregate(&name, &handle.records(), filter_pat);
-                for (case, message) in &report.failed {
-                    println!("  FAIL {case}: {message}");
-                }
-                for (case, reason) in &report.skipped {
-                    println!("  skip {case}: {reason}");
-                }
-                match run {
-                    Err(error) => {
-                        crashed += 1;
-                        println!("  CRASH test target `{name}` stopped before reporting every case: {error}");
-                    }
-                    Ok(()) if handle.records().is_empty() => {
-                        crashed += 1;
-                        println!("  CRASH test target `{name}` reported no cases; does its entry call `Harness.run`?");
-                    }
-                    Ok(()) => {}
-                }
-                println!(
-                    "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
-                    report.passed,
-                    report.failed.len(),
-                    report.skipped.len(),
-                    report.filtered
-                );
-                passed += report.passed;
-                failed += report.failed.len();
-            }
-            if run_source {
-                let (src_passed, src_failed) = crate::source_test::run_source_lane(
-                    &package_name,
-                    &package_root,
-                    &session.toolchain,
-                    filter_pat,
-                    args.no_run,
-                );
-                passed += src_passed;
-                failed += src_failed;
-            }
-            if passed == 0 && failed == 0 && crashed == 0 && !args.no_run {
-                println!("no test targets in {package_name}");
-                return Ok(());
-            }
-            if failed > 0 || crashed > 0 {
-                return Err(ArchonError::TestsFailed { failed, crashed });
-            }
-            if !args.no_run {
-                println!("test result: ok. {passed} passed");
-            }
-            Ok(())
+            let package_root = &session.graph.nodes[session.graph.root()].root_dir;
+            summary.run_package(&request, session.manifest(), package_root, &session.toolchain, &mut session.builder())?;
         }
         crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
             let selected_member_ids = crate::discovery::resolve_selection(
@@ -4242,12 +4276,21 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
             let toolchain_dir = Toolchain::select(args.common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
             let toolchain = Toolchain::load(&toolchain_dir)?;
 
-            let required_libs = crate::scheduler::WorkspaceBuildExecutor::compute_required_libraries_for_graph(&res.graph.resolved, &selected_member_ids, crate::scheduler::WorkspaceOperation::Test);
+            let runtime_members = selected_member_ids
+                .iter()
+                .copied()
+                .filter(|id| request.has_runtime_targets(&workspace.members[id.0 as usize].manifest))
+                .collect::<Vec<_>>();
+            let required_libs = crate::scheduler::WorkspaceBuildExecutor::compute_required_libraries_for_graph(
+                &res.graph.resolved,
+                &runtime_members,
+                crate::scheduler::WorkspaceOperation::Test,
+            );
             let mut nodes_to_realize = required_libs.clone();
-            for &m_id in &selected_member_ids {
-                let node_id = res.graph.resolved.member_roots[&m_id];
-                if !nodes_to_realize.contains(&node_id) {
-                    nodes_to_realize.push(node_id);
+            for id in runtime_members {
+                let node = res.graph.resolved.member_roots[&id];
+                if !nodes_to_realize.contains(&node) {
+                    nodes_to_realize.push(node);
                 }
             }
             let realized = crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, args.common.offline)?;
@@ -4255,8 +4298,6 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
             let output_dir = args.common.target_dir.clone().unwrap_or_else(|| workspace.root_dir.join(".telos").join("build").join("debug"));
             let scheduler = crate::scheduler::WorkspaceBuildExecutor::new(&toolchain, res.graph.resolved.clone(), realized, workspace, jobs, output_dir);
             let built_libs = scheduler.compile_libraries(&required_libs)?;
-
-            let (mut failed, mut crashed, mut passed) = (0, 0, 0);
 
             for &m_id in &selected_member_ids {
                 let node_id = res.graph.resolved.member_roots[&m_id];
@@ -4268,71 +4309,12 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
                     builder.inject_built_package(dep_node_id.index(), built_pkg.clone());
                 }
 
-                let targets = match &args.common.test {
-                    Some(name) => vec![target::select_named_target(&member.manifest, TargetKind::Test, name)?],
-                    None => member.manifest
-                        .tests
-                        .iter()
-                        .map(|declared| target::select_named_target(&member.manifest, TargetKind::Test, &declared.name))
-                        .collect::<Result<Vec<_>, _>>()?,
-                };
-                if targets.is_empty() {
-                    println!("no test targets in {}", member.manifest.package.name);
-                    continue;
-                }
-                for target in targets {
-                    let name = target.id.name.clone();
-                    let action = if args.no_run { BuildAction::Build } else { BuildAction::Test };
-                    let outcome = builder.run(&RootRequest { action, target })?;
-                    let Some(artifact) = outcome.artifact else { continue };
-                    if args.no_run {
-                        println!("built test `{name}` -> {}", artifact.display());
-                        continue;
-                    }
-                    println!("running test target `{name}`");
-                    let sink = HarnessSink::new(std::io::stdout());
-                    let handle = sink.handle();
-                    let run = run_program(&toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)));
-                    let filter_pat = args.filter.as_deref().or(args.filter_flag.as_deref());
-                    let report = TargetReport::aggregate(&name, &handle.records(), filter_pat);
-                    for (case, message) in &report.failed {
-                        println!("  FAIL {case}: {message}");
-                    }
-                    for (case, reason) in &report.skipped {
-                        println!("  skip {case}: {reason}");
-                    }
-                    match run {
-                        Err(error) => {
-                            crashed += 1;
-                            println!("  CRASH test target `{name}` stopped before reporting every case: {error}");
-                        }
-                        Ok(()) if handle.records().is_empty() => {
-                            crashed += 1;
-                            println!("  CRASH test target `{name}` reported no cases; does its entry call `Harness.run`?");
-                        }
-                        Ok(()) => {}
-                    }
-                    println!(
-                        "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
-                        report.passed,
-                        report.failed.len(),
-                        report.skipped.len(),
-                        report.filtered
-                    );
-                    passed += report.passed;
-                    failed += report.failed.len();
-                }
+                summary.run_package(&request, &member.manifest, &member.canonical_root, &toolchain, &mut builder)?;
             }
-
-            if failed > 0 || crashed > 0 {
-                return Err(ArchonError::TestsFailed { failed, crashed });
-            }
-            if !args.no_run {
-                println!("test result: ok. {passed} passed");
-            }
-            Ok(())
         }
     }
+
+    summary.finish(args.no_run)
 }
 
 /// `archon bench`: builds and runs each selected benchmark target; output goes straight through.

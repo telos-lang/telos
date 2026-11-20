@@ -94,7 +94,15 @@ docs/spec/lang/dispatch/callable-reflection.md
 
 ## 3. Current implementation boundary
 
-At revision `next@81cb1be47021d3bda9ced95a9b4d7fa596e92560`:
+The P0 validation on the working tree based on
+`next@1c9d39566fe8efc730f01ccca4773a09de3393e9` covered the authoritative
+Hypothesis and testkit runtime suites, source fixtures, and Archon lane
+selection. The decision tape now carries structural regions and supports
+optional and list shrinking. Two compiler/runtime blockers remain for nested
+strategy composition. See [implementation evidence](verification.md#5-implementation-evidence-on-next).
+
+The specification audit at `next@81cb1be47021d3bda9ced95a9b4d7fa596e92560`
+established these implementation boundaries:
 
 - `packages/testkit` explicitly registers suites/cases and emits
   `##archon-test` records;

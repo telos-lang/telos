@@ -299,3 +299,65 @@ fn workspace_check_and_build_compile_shared_library_once() {
     assert!(fx.ws.join("packages/app_a/.telos/build/debug/app_a-0.1.0.telosc").is_file());
     assert!(fx.ws.join("packages/app_b/.telos/build/debug/app_b-0.1.0.telosc").is_file());
 }
+
+#[test]
+fn test_lane_matrix_matches_standalone_and_workspace() {
+    let temp = tempfile::tempdir().expect("lane matrix");
+    let root = temp.path();
+    let workspace = root.join("workspace");
+    let toolchain = root.join("toolchain");
+    write(
+        &toolchain,
+        "toolchain.toml",
+        &format!("id = \"test-toolchain\"\ncompatibility = \"test-compat\"\nuniverse = \"{}\"\n", universe_path().display()),
+    );
+
+    fn write_test_package(package: &Path, name: &str, runtime: bool, source: bool) {
+        write_lib(package, ".", name);
+        if runtime {
+            let manifest = format!(
+                "{}\n[tests]\nnamespace = \"{name}_tests\"\npath = \"tests/runtime/src\"\n\n[[test]]\nname = \"runtime\"\nentry = \"{name}_tests.main\"\n",
+                lib_manifest(name),
+            );
+            write(package, "Archon.toml", &manifest);
+            write(package, "tests/runtime/src/.telos", "expose .main\n");
+            write(
+                package,
+                "tests/runtime/src/main.telos",
+                "System.print(\"runtime case executed\")\nSystem.print(\"##archon-test\\tpass\\tlane\\tcase\\t\")\n",
+            );
+        }
+        if source {
+            let fixture = package.join("tests/source/pass/trivial");
+            write(&fixture, "fixture.toml", "mode = \"pass\"\n");
+            write(&fixture, "src/.telos", "expose .main\n");
+            write(&fixture, "src/main.telos", "const value: Int = 1\n");
+        }
+    }
+
+    write(&workspace, "Archon.toml", "[workspace]\nmembers = [\"packages/*\"]\n");
+    let standalone = root.join("standalone");
+    write_test_package(&standalone, "standalone", true, true);
+    write_test_package(&workspace.join("packages/both"), "both", true, true);
+    write_test_package(&workspace.join("packages/only_runtime"), "only_runtime", true, false);
+    write_test_package(&workspace.join("packages/only_source"), "only_source", false, true);
+
+    let toolchain = toolchain.to_str().expect("toolchain path");
+    for (directory, selection, runtime_total, source_total) in [
+        (standalone.as_path(), &[][..], 1, 1),
+        (workspace.as_path(), &["-p", "both"], 1, 1),
+        (workspace.as_path(), &["--workspace"], 2, 2),
+        (workspace.as_path(), &["-p", "only_runtime"], 1, 0),
+        (workspace.as_path(), &["-p", "only_source"], 0, 1),
+    ] {
+        for (lane, runtime, source) in [("runtime", runtime_total, 0), ("source", 0, source_total), ("all", runtime_total, source_total)] {
+            let mut args = vec!["test", "--toolchain", toolchain, "--lane", lane];
+            args.extend_from_slice(selection);
+            let (code, stdout, stderr) = run_archon(directory, &args);
+            assert_eq!(code, 0, "{args:?}: {stderr}\n{stdout}");
+            assert_eq!(stdout.matches("runtime case executed").count(), runtime, "{args:?}: {stdout}");
+            assert_eq!(stdout.matches("source: 1 passed").count(), source, "{args:?}: {stdout}");
+            assert!(stdout.contains(&format!("test result: ok. {} passed", runtime + source)), "{args:?}: {stdout}");
+        }
+    }
+}

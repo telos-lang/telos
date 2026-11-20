@@ -27,8 +27,8 @@
   "files": [
     {
       "path": "testing/README.md",
-      "bytes": 7398,
-      "sha256": "0b53e329f7fea248902b16b1f508e1420f234b15bc0b7f71440f880db98d52b9"
+      "bytes": 7905,
+      "sha256": "56c9a45398ffdc762e109867dc06de08a4d9bdb2bbeb678236fadb24cf7d7d63"
     },
     {
       "path": "testing/archon.md",
@@ -162,8 +162,15 @@
     },
     {
       "path": "testing/verification.md",
-      "bytes": 3952,
-      "sha256": "51acabb955cc2733bc79b97ecb3c1f1b224b350dfa6b3273b90bfd21cabe1604"
+      "bytes": 5508,
+      "sha256": "d630c1bdde8ca5a898566a29764ee6e7418e3432fbbfbd4b0b8b38884c544fc7"
     }
-  ]
+  ],
+  "implementation_validation": {
+    "base_commit": "1c9d39566fe8efc730f01ccca4773a09de3393e9",
+    "includes_working_tree_changes": true,
+    "p0": "FOCUSED_TESTED",
+    "structural_replay": "BASELINE_BLOCKED",
+    "record": "testing/verification.md"
+  }
 }

@@ -166,13 +166,13 @@ archon test
 archon test parser
 archon test --test parser
 archon test --filter lexer
-archon test -- --nocapture
+archon test --lane source
 ```
 
 Owns:
 - Test overlay selection (`--test <name>`)
 - Target filtering: positional `[filter]` or `--filter <pattern>` matching test identifiers
-- Argument passthrough: `-- <args>` passed directly to the test runtime
+- Lane selection with `--lane runtime`, `--lane source`, or `--lane all` (default) in standalone packages and workspaces
 - Build orchestration, test execution, and result reporting
 
 ### `archon bench`
