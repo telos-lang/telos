@@ -1,5 +1,5 @@
 import .choice as Choices
-from .region import Region
+from .region import Region, RegionKind
 from .span import Span
 
 /// A replayable, immutable snapshot of the choices consumed by one example.
@@ -35,7 +35,7 @@ class Example {
     if _regions.size != example.regionCount { return false }
     let mut index = 0
     while index < _regions.size {
-      if not (_regions[index] === example.regionAt(index: index)) { return false }
+      if not ExampleCopies.sameRegion(_regions[index], example.regionAt(index: index)) { return false }
       index += 1
     }
     true
@@ -80,6 +80,33 @@ class Example {
 }
 
 class ExampleCopies {
+  /// Structural equality for regions; kinds carrying an index compare by value.
+  Self.sameRegion(_ a: Region, _ b: Region) -> Bool {
+    if not (a.span === b.span) { return false }
+    if not (a.controlChoice === b.controlChoice) { return false }
+    match a.kind {
+      RegionKind::Component(i) => {
+        match b.kind {
+          RegionKind::Component(j) => i == j
+          _ => false
+        }
+      }
+      RegionKind::Variant(i) => {
+        match b.kind {
+          RegionKind::Variant(j) => i == j
+          _ => false
+        }
+      }
+      RegionKind::Element(i) => {
+        match b.kind {
+          RegionKind::Element(j) => i == j
+          _ => false
+        }
+      }
+      _ => a.kind === b.kind
+    }
+  }
+
   Self.regions(_ values: List<Region>) -> List<Region> {
     let copy = List<Region>()
     let mut index = 0

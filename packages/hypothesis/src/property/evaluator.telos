@@ -3,6 +3,7 @@ import .specification as Specifications
 import ..choices.data as ChoiceData
 from ..choices.example import Example
 from ..core.assume import Discard
+from ..core.assume import Assume
 from ..core.failure import Failure, PropertyFailureOrigin
 from ..core.phase import Phase
 from ..core.status import ExampleStatus
@@ -10,20 +11,20 @@ import ..choices.provider as Providers
 from ..strategies.strategy import Strategy
 from testkit import AssertionRaised, SourceIdentity
 
-data DrawOutcome<T> {
+export data DrawOutcome<T> {
   Value(_ value: T, _ example: Example)
   Discarded(_ reason: String)
   Errored(_ reason: String)
 }
 
-data PredicateOutcome {
+export data PredicateOutcome {
   Returned(_ passed: Bool)
   Discarded(_ reason: String)
   Raised(_ errorClass: Behavior, _ reason: String)
   AssertionRaised(_ site: SourceIdentity, _ reason: String)
 }
 
-class Evaluator<T, S> {
+export class Evaluator<T, S> {
   private classifyDrawError(_ error: Error) -> DrawOutcome<T> {
     if error is Discard {
       return DrawOutcome<T>::Discarded(error.message)
@@ -83,6 +84,7 @@ class Evaluator<T, S> {
     phase: Phase,
   ) -> ExampleStatus<T> {
     let mut predicateOutcome: PredicateOutcome = PredicateOutcome::Returned(false)
+    Assume.armLatch()
     try {
       predicateOutcome = PredicateOutcome::Returned(
         specification.property.call(value)
@@ -91,7 +93,15 @@ class Evaluator<T, S> {
       predicateOutcome = self.classifyPredicateError(error)
     }
 
-    match predicateOutcome {
+
+    // The latch outranks whatever the property body did with the Discard.
+    let finalOutcome: PredicateOutcome = if Assume.rejected {
+      self.classifyPredicateError(Discard(Assume.rejectionReason))
+    } else {
+      predicateOutcome
+    }
+
+    match finalOutcome {
       PredicateOutcome::Returned(passed) => {
         if passed {
           ExampleStatus::Passed(value, example)
@@ -135,5 +145,3 @@ class Evaluator<T, S> {
     }
   }
 }
-
-export Evaluator

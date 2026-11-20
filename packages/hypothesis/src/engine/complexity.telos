@@ -3,7 +3,7 @@ import ..choices.choice as Choices
 from ..choices.region import RegionKind
 
 /// The lexicographic size of an example tape.
-data ExampleComplexity(
+export data ExampleComplexity(
   regionCount: Int,
   choiceCount: Int,
   structuralCost: Int,
@@ -84,5 +84,3 @@ impl ExampleComplexity {
     magnitude < other.magnitude
   }
 }
-
-export ExampleComplexity

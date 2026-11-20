@@ -11,7 +11,7 @@ from testkit import (
 )
 
 /// Maps `PropertyResult<T>` into `testkit.TestOutcome` per the P0 frozen contract.
-class OutcomeAdapter {
+export class OutcomeAdapter {
   Self.healthKind(_ health: HealthFailure) -> Symbol {
     match health {
       HealthFailure::TooManyDiscards(_, _) => #tooManyDiscards
@@ -106,5 +106,3 @@ class OutcomeAdapter {
     }
   }
 }
-
-export OutcomeAdapter

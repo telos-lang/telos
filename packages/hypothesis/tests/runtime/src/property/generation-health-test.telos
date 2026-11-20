@@ -1,0 +1,82 @@
+from hypothesis.choices.choice import Choice
+from hypothesis.choices.data import DrawData
+from hypothesis.choices.example import Example
+from hypothesis.choices.provider import ChoiceProvider, ChoiceProviderFactory, ReplayChoiceProvider
+from hypothesis.core.health import HealthFailure
+from hypothesis.core.result import PropertyResult
+from hypothesis.core.settings import Settings
+from hypothesis.property.search import SearchEngine
+from hypothesis.property.specification import PropertySpec
+from hypothesis.strategies.primitives import IntStrategy
+from hypothesis.strategies.strategy import Strategy
+from testkit import Suite
+import hypothesis_tests.support.test as Testing
+
+/// Draws an integer, then raises a non-discard error when it equals 7.
+data RaisesOnSeven()
+
+impl Strategy<Int> for RaisesOnSeven {
+  draw<P>(drawData: DrawData<P>) -> Int where P |= ChoiceProvider {
+    let v = IntStrategy(min: 0, max: 100, shrinkTowards: 0).draw(drawData: drawData)
+    if v == 7 { throw Error("generator exploded") }
+    v
+  }
+}
+
+class Health {
+  Self.factory(_ codes: List<Int>) -> ChoiceProviderFactory<ReplayChoiceProvider> {
+    ChoiceProviderFactory<ReplayChoiceProvider>(create: |index: Int| {
+      let code = if index < codes.size { codes[index] } else { 1 }
+      ReplayChoiceProvider(example: Example(choices: [Choice::Integer(code, 0, 100, 0)]))
+    })
+  }
+
+  Self.run(_ codes: List<Int>, _ settings: Settings) -> PropertyResult<Int> {
+    let spec = PropertySpec<Int, RaisesOnSeven>(
+      strategy: RaisesOnSeven(),
+      property: |v: Int| { true },
+      identity: #healthProp,
+    )
+    SearchEngine<Int, RaisesOnSeven>(specification: spec).run(settings: settings, factory: Health.factory(codes))
+  }
+}
+
+let suite = Suite("property.generationHealth")
+
+suite.case("generation errors within budget are tolerated") {
+  let settings = Settings.with(maxExamples: 2, maxDiscards: 3, maxShrinkEvaluations: 10, maxAcceptedShrinks: 5)
+  match Health.run([7, 7, 7, 1, 1], settings) {
+    PropertyResult::Passed(stats) => Testing.Test.expect(stats.validExamples == 2 and stats.attemptedExamples == 5, "accounting")
+    _ => Testing.Test.expect(false, "expected Passed")
+  }
+}
+
+suite.case("generation errors over budget give up with GenerationErrors") {
+  let settings = Settings.with(maxExamples: 2, maxDiscards: 3, maxShrinkEvaluations: 10, maxAcceptedShrinks: 5)
+  match Health.run([7, 7, 7, 7, 1, 1], settings) {
+    PropertyResult::GaveUp(_, HealthFailure::GenerationErrors(count), _) =>
+      Testing.Test.expect(count == 4, "count is 4")
+    _ => Testing.Test.expect(false, "expected GenerationErrors")
+  }
+}
+
+suite.case("framework provider violations remain immediate Errored") {
+  let factory = ChoiceProviderFactory<ReplayChoiceProvider>(create: |index: Int| {
+    ReplayChoiceProvider(example: Example(choices: [
+      Choice::Integer(1, 0, 100, 0),
+      Choice::Integer(2, 0, 100, 0),
+    ]))
+  })
+  let spec = PropertySpec<Int, RaisesOnSeven>(
+    strategy: RaisesOnSeven(),
+    property: |v: Int| { true },
+    identity: #healthProp2,
+  )
+  let result = SearchEngine<Int, RaisesOnSeven>(specification: spec).run(settings: Settings.defaults, factory: factory)
+  match result {
+    PropertyResult::Errored(_, _) => ()
+    _ => Testing.Test.expect(false, "expected Errored")
+  }
+}
+
+export suite

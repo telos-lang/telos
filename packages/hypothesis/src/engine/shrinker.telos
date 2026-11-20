@@ -14,7 +14,7 @@ from .complexity import ExampleComplexity
 from .shrink_pass import IntegerShrinkPass, ShrinkEdit, StructuralShrinkPass
 
 /// Reduces a falsifying example while preserving its failure origin.
-class Shrinker<T, S>
+export class Shrinker<T, S>
     where S |= Strategy<T>
 {
   _passes: List<(Example, Int) -> List<ShrinkEdit>>
@@ -160,5 +160,3 @@ class Shrinker<T, S>
     }
   }
 }
-
-export Shrinker

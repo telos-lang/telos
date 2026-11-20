@@ -1,3 +1,9 @@
 expose .complexity
 expose .shrink_pass
 expose .shrinker
+
+export (
+  ShrinkEdit, StructuralShrinkPass, IntegerShrinkPass
+) from .shrink_pass
+export ExampleComplexity from .complexity
+export Shrinker from .shrinker

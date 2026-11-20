@@ -11,7 +11,7 @@ from hypothesis.engine.shrink_pass import StructuralShrinkPass
 from hypothesis.property.search import SearchEngine
 from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.collections import ListStrategy
-from hypothesis.strategies.combinators import OptionalStrategy, Product2Strategy
+from hypothesis.strategies.combinators import OneOfStrategy, OptionalStrategy, Product2Strategy, WeightedBranch
 from hypothesis.strategies.primitives import IntStrategy
 from testkit import Suite
 import hypothesis_tests.support.test as Testing
@@ -201,6 +201,86 @@ suite.case("nested payload deletion remaps sideways and enclosing spans") {
     sibling.span.start == 1 and sibling.span.end == 2 and sibling.span.depth == 1,
     "the following component moves left while remaining a product child",
   )
+}
+
+fn oneOf() -> OneOfStrategy<Int, IntStrategy> {
+  OneOfStrategy<Int, IntStrategy>(branches: [
+    WeightedBranch<Int, IntStrategy>(weight: 1, strategy: IntStrategy(min: 0, max: 10, shrinkTowards: 0)),
+    WeightedBranch<Int, IntStrategy>(weight: 1, strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0)),
+    WeightedBranch<Int, IntStrategy>(weight: 1, strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0)),
+  ])
+}
+
+fn oneOfSpec(_ identity: Symbol) -> PropertySpec<Int, OneOfStrategy<Int, IntStrategy>> {
+  PropertySpec<Int, OneOfStrategy<Int, IntStrategy>>(
+    strategy: oneOf(),
+    property: |v: Int| { v < 50 },
+    identity: identity,
+  )
+}
+
+suite.case("recorded sum topology replays") {
+  let tape = Example(choices: [Choice::Integer(2, 0, 2, 0), Choice::Integer(70, 0, 100, 0)])
+  let a = replay(tape)
+  let _ = oneOf().draw(drawData: a)
+  let r = a.example.regions
+  Testing.Test.expect(r.size == 2, "sum and variant regions recorded")
+  let b = replay(a.example)
+  let _ = oneOf().draw(drawData: b)
+  let _ = b.example
+}
+
+suite.case("structural pass proposes lower sum controllers") {
+  let tape = Example(choices: [Choice::Integer(2, 0, 2, 0), Choice::Integer(70, 0, 100, 0)])
+  let before = replay(tape)
+  let _ = oneOf().draw(drawData: before)
+  let edits = StructuralShrinkPass().edits(example: before.example, limit: 50)
+  let mut found = false
+  let mut i = 0
+  while i < edits.size {
+    if edits[i].index == 0 { found = true }
+    i += 1
+  }
+  Testing.Test.expect(found, "a control edit for the sum selector must be proposed")
+}
+
+suite.case("oneOf shrinks to the lowest failing branch") {
+  let tape = Example(choices: [Choice::Integer(2, 0, 2, 0), Choice::Integer(70, 0, 100, 0)])
+  let result = SearchEngine(specification: oneOfSpec(#oneOfLater)).run(settings: Settings.defaults, factory: factory(tape))
+  match result {
+    PropertyResult::Falsified(value, failure, example, _) => {
+      Testing.Test.expect(value >= 50 and value <= 70, "payload still fails and did not grow")
+      match example.at(index: 0) {
+        Choice::Integer(offset, _, _, _) => Testing.Test.expect(offset == 1, "selector moved to branch 1, not branch 0")
+        _ => throw Error("selector must stay an integer choice")
+      }
+    }
+    PropertyResult::Errored(reason, _) => throw Error("expected Falsified, errored: " + reason)
+    PropertyResult::GaveUp(reason, _, _) => throw Error("expected Falsified, gave up: " + reason)
+    _ => throw Error("expected Falsified")
+  }
+}
+
+suite.case("oneOf failing in branch zero is unchanged") {
+  let tape = Example(choices: [Choice::Integer(0, 0, 2, 0), Choice::Integer(5, 0, 10, 0)])
+  let spec = PropertySpec<Int, OneOfStrategy<Int, IntStrategy>>(
+    strategy: oneOf(),
+    property: |_: Int| { false },
+    identity: #oneOfZero,
+  )
+  let result = SearchEngine(specification: spec).run(settings: Settings.defaults, factory: factory(tape))
+  match result {
+    PropertyResult::Falsified(value, _, example, _) => {
+      Testing.Test.expect(value == 0, "payload shrinks to zero")
+      match example.at(index: 0) {
+        Choice::Integer(offset, _, _, _) => Testing.Test.expect(offset == 0, "selector stays on branch 0")
+        _ => throw Error("selector must stay an integer choice")
+      }
+    }
+    PropertyResult::Errored(reason, _) => throw Error("expected Falsified, errored: " + reason)
+    PropertyResult::GaveUp(reason, _, _) => throw Error("expected Falsified, gave up: " + reason)
+    _ => throw Error("expected Falsified")
+  }
 }
 
 export suite

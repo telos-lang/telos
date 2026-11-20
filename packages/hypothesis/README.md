@@ -14,9 +14,9 @@ ARCHON_TOOLCHAIN=. target/debug/archon test --manifest-path packages/hypothesis/
 ```
 
 [The runtime entry](tests/runtime/src/main.telos) lists every active fixture
-suite. The probe script lists known compiler and runtime blockers under
-`tests/runtime/src/blocked/`. Use `--probe-blocked` to exercise those probes
-with the development runner.
+suite. `scripts/run_runtime_tests.py` only inspects quarantined compiler or runtime
+probes placed under `tests/runtime/src/blocked/`; that directory is currently
+empty because no blockers are open.
 
 ## Kernel
 

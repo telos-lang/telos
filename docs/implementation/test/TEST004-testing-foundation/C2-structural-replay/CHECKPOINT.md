@@ -3,9 +3,9 @@ id: TEST004.C2
 program: TEST004
 checkpoint: TEST004.C2
 kind: checkpoint-record
-status: BLOCKED
+status: IN_PROGRESS
 completion: PARTIAL
-verification: BASELINE_BLOCKED
+verification: VERIFIED_FOCUSED
 ---
 
 # TEST004.C2 — Structural generation and replay
@@ -32,49 +32,44 @@ leaves controlling choices to structural passes.
 |---|---|---|---|---|---|
 | [TEST004.C2.P1](TEST004.C2.P1-structural-replay-closure.md) | Deterministic stream identity, framework-owned discard, and nested-strategy compiler/runtime closure | IN_PROGRESS | PARTIAL | UNVERIFIED | Active |
 
-## Compiler and runtime blockers
+## Nested-strategy blockers
 
-The reproductions are in `packages/hypothesis/tests/runtime/src/blocked/strategies/`.
-They require separate runs so the artifact compilation failure cannot
-mask the native runtime failure.
+Resolved at `deeda5143`. The former reproductions (`nested-strategy-evidence`
+and `nested-list-materialization`) are now active fixtures in
+`tests/runtime/src/strategies/nested-strategy-test.telos`, and the full
+runtime target passed 75 cases, 0 failed on 2026-11-20 (63 before the discard-ownership fixtures)
+(`archon test --manifest-path packages/hypothesis/Archon.toml`). The
+`tests/runtime/src/blocked/` quarantine is empty.
 
-| Probe | Observed failure |
-|---|---|
-| `nested-strategy-evidence-test.telos` | A generic search instantiated with a strategy whose prerequisite is itself a conditional conformance needs a recursively composed runtime evidence environment. Artifact resolution rejects the nested derived environment. |
-| `nested-list-materialization-test.telos` | A direct nested-list draw reaches the VM. Native result specialization fails before the first complete example is recorded. |
+## Shrink repertoire and health (2026-11-20)
 
-For the first probe, start at the derived conformance materialization in
-`telos-core/src/modules/compile.rs` and the analogous projection in
-`telos-core/src/modules/semantic_lowering.rs`. The semantic prerequisite is
-available, but lowering treats another environment-bearing derived proof
-as unsupported. The portable recipe represents nested slots, while
-`materialize_single_conformance_slot_in_world` in
-`telos-core/src/vm/dispatch.rs` restricts recursive materialization.
-Determine how to project the checked nested type roots and evidence into
-each selected callable's environment before changing that boundary.
-
-For the second probe, follow the `List<T>()` type arguments from the
-instantiated outer strategy's call environment to
-`retain_native_result_runtime_type` in `telos-core/src/typing/reify.rs`.
-Establish which type parameter the native result template cannot resolve.
-
-To reproduce with Archon, copy the Hypothesis package source and manifest
-into a scratch package beside a symlink to `packages/testkit`. Use one blocked
-fixture as the scratch runtime target's `main.telos`, with the original
-`support` module available. Run the normal `archon test` command on the
-scratch manifest.
+- `StructuralShrinkPass` now also shrinks `Sum`/`Variant` controllers toward
+  earlier branches (offset edits, payload span deleted or kept; replay,
+  same-origin and complexity checks decide acceptance). Branch payloads are not
+  redrawn, so a kept-payload edit only survives when branch shapes match.
+- Fixed: `Example.matchesTopology` compared regions by identity, so any replay
+  of a recorded `OneOf` example failed topology validation; it compares by value.
+- `HealthFailure::GenerationErrors` is produced by search (non-discard
+  generation errors share the discard budget). `SizeGrowth`, `NoBaseBranch`
+  and `PersistedIncompatible` remain declarative: no failure signal exists
+  (`tryConsumeSizeBudget` falls back to the base case).
 
 ## Remaining acceptance
 
-- Certify nested conditional strategies through the full property search.
-- Derive fresh streams from version, run seed, test identity, phase, and ordinals.
-- Make discard control framework-owned. A predicate can still catch `Discard`.
+- Nested conditional strategies: certified (see above).
+- Keyed fresh streams: implemented (`GenerationSeed`, `keyed_stream` fixtures).
+- Discard control: framework-owned via an evaluator latch. `Assume.that` sets
+  `Assume._rejected` before throwing; the evaluator arms the latch around each
+  property call and classifies the example as Discarded if it is set, even when
+  user code caught the `Discard`. Limits: process-global (single-threaded
+  evaluation assumed); armed around the property call only, not strategy draws.
+  Revisit when the language gains non-catchable control signals.
 - Resume the common runtime and compiler registration at their respective
   specification gates.
 
 ## Active plan and next action
 
-`TEST004.C2.P1` is active. Close the two reproduced nested-strategy failures,
-derive generation streams from semantic run/test/phase context, and make
-assumption rejection uncatchable by property code. Update the plan ledger and
+`TEST004.C2.P1` is active. The nested-strategy failures are closed and
+generation streams derive from semantic run/test/phase context; assumption
+rejection is the remaining item. Update the plan ledger and
 verification evidence only after focused acceptance runs complete.

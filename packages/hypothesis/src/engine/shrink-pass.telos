@@ -5,7 +5,7 @@ from ..choices.region import Region, RegionKind
 from ..choices.span import Span
 
 /// A candidate tape edit, materialized only when the engine evaluates it.
-data ShrinkEdit(
+export data ShrinkEdit(
   index: Int,
   choice: Choice,
   removed: Option<Span>,
@@ -20,8 +20,9 @@ impl ShrinkEdit {
   }
 }
 
-/// Removes one optional payload or one collection element at a time.
-class StructuralShrinkPass {
+/// Removes one optional payload or one collection element at a time, and moves
+/// sum (`OneOf`) controllers toward earlier branches.
+export class StructuralShrinkPass {
   edits(example: Example, limit: Int) -> List<ShrinkEdit> {
     let output = List<ShrinkEdit>()
     let parents = List<Region>()
@@ -32,6 +33,7 @@ class StructuralShrinkPass {
         let _ = parents.popLast
       }
       if parents.size > 0 {
+        self.variantEdits(example: example, parent: parents[parents.size - 1], child: region, output: output, limit: limit)
         match self.deletion(example: example, parent: parents[parents.size - 1], child: region) {
           Option::Some(edit) => output.append(edit)
           Option::None => ()
@@ -41,6 +43,45 @@ class StructuralShrinkPass {
       index += 1
     }
     output
+  }
+
+  /// Proposes lower control offsets for a selected non-first variant. Branch
+  /// weights are not on the tape, so candidates are generic offsets toward the
+  /// target. Each is tried keeping the payload (same-shape branches) and with
+  /// the old payload span deleted; replay rejects incompatible topologies.
+  private variantEdits(example: Example, parent: Region, child: Region, output: List<ShrinkEdit>, limit: Int) -> () {
+    if not (parent.kind === RegionKind::Sum) {
+      return ()
+    }
+    match child.kind {
+      RegionKind::Variant(branch) => {
+        if branch == 0 {
+          return ()
+        }
+        match parent.controlChoice {
+          Option::Some(index) => {
+            match example.at(index: index) {
+              Choice::Integer(value, min, max, target) => {
+                let offsets = IntegerShrinkPass().integerCandidates(value: value, min: min, max: max, target: target)
+                let mut i = 0
+                while i < offsets.size and output.size < limit {
+                  let choice = Choice::Integer(offsets[i], min, max, target)
+                  // An empty deletion drops the stale topology so replay records the new branch.
+                  output.append(ShrinkEdit(index: index, choice: choice, removed: Option::Some(Span(start: index + 1, end: index + 1, depth: 0))))
+                  if output.size < limit {
+                    output.append(ShrinkEdit(index: index, choice: choice, removed: Option::Some(child.span)))
+                  }
+                  i += 1
+                }
+              }
+              _ => ()
+            }
+          }
+          Option::None => ()
+        }
+      }
+      _ => ()
+    }
   }
 
   private deletion(example: Example, parent: Region, child: Region) -> Option<ShrinkEdit> {
@@ -79,7 +120,7 @@ class StructuralShrinkPass {
 }
 
 /// Simplifies integer-like choices toward their targets in deterministic order.
-class IntegerShrinkPass {
+export class IntegerShrinkPass {
   edits(example: Example, limit: Int) -> List<ShrinkEdit> {
     let controls = List<Int>()
     let mut regionIndex = 0
@@ -234,5 +275,3 @@ class IntegerShrinkPass {
     result
   }
 }
-
-export (IntegerShrinkPass, StructuralShrinkPass, ShrinkEdit)

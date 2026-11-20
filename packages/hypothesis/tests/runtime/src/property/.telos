@@ -1,1 +1,3 @@
 expose .accounting_test
+expose .assume_ownership_test
+expose .generation_health_test

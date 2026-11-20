@@ -1,0 +1,89 @@
+from hypothesis.core.assume import Assume, FilterDiscard
+from hypothesis.core.health import HealthFailure
+from hypothesis.core.result import PropertyResult
+from hypothesis.core.settings import Settings
+from hypothesis.choices.choice import Choice
+from hypothesis.choices.example import Example
+from hypothesis.choices.provider import ChoiceProviderFactory, ReplayChoiceProvider
+from hypothesis.property.search import SearchEngine
+from hypothesis.property.specification import PropertySpec
+from hypothesis.strategies.primitives import IntStrategy
+from testkit import Suite
+import hypothesis_tests.support.test as Testing
+
+class Owned {
+  Self.factory() -> ChoiceProviderFactory<ReplayChoiceProvider> {
+    ChoiceProviderFactory<ReplayChoiceProvider>(create: |index: Int| {
+      ReplayChoiceProvider(example: Example(choices: [Choice::Integer(0, 0, 100, 0)]))
+    })
+  }
+
+  Self.settings() -> Settings {
+    Settings.with(maxExamples: 5, maxDiscards: 3, maxShrinkEvaluations: 10, maxAcceptedShrinks: 5)
+  }
+
+  Self.run(_ property: (Int) -> Bool) -> PropertyResult<Int> {
+    let spec = PropertySpec<Int, IntStrategy>(
+      strategy: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+      property: property,
+      identity: #ownedProp,
+    )
+    SearchEngine<Int, IntStrategy>(specification: spec).run(settings: Owned.settings(), factory: Owned.factory())
+  }
+}
+
+let suite = Suite("property.assumeOwnership")
+
+suite.case("swallowed Assume.that(false) still discards") {
+  let result = Owned.run(|v: Int| {
+    try { Assume.that(false) } catch swallowed { true }
+    true
+  })
+  match result {
+    PropertyResult::Passed(_) => Testing.Test.expect(false, "latch ignored: swallowed discard passed")
+    PropertyResult::GaveUp(_, HealthFailure::TooManyDiscards(_, _), _) => ()
+    _ => Testing.Test.expect(false, "expected TooManyDiscards health failure")
+  }
+}
+
+suite.case("swallowed Assume.that(false) cannot become a failure") {
+  let result = Owned.run(|v: Int| {
+    try { Assume.that(false, reason: "nope") } catch swallowed { false }
+  })
+  match result {
+    PropertyResult::Falsified(_, _, _, _) => Testing.Test.expect(false, "swallowed discard falsified")
+    _ => ()
+  }
+}
+
+suite.case("plain Assume.that(false) accounting unchanged") {
+  let result = Owned.run(|v: Int| {
+    Assume.that(false)
+    true
+  })
+  match result {
+    PropertyResult::GaveUp(_, HealthFailure::TooManyDiscards(_, _), _) => ()
+    _ => Testing.Test.expect(false, "expected TooManyDiscards")
+  }
+}
+
+suite.case("latch does not leak into a later passing evaluation") {
+  let result = Owned.run(|v: Int| { Assume.that(true); true })
+  match result {
+    PropertyResult::Passed(_) => ()
+    _ => Testing.Test.expect(false, "expected Passed")
+  }
+}
+
+suite.case("FilterDiscard from property keeps filter classification") {
+  let result = Owned.run(|v: Int| {
+    throw FilterDiscard("filter rejected candidate")
+    true
+  })
+  match result {
+    PropertyResult::GaveUp(_, HealthFailure::SparseFilter(_, _, _), _) => ()
+    _ => Testing.Test.expect(false, "expected SparseFilter")
+  }
+}
+
+export suite

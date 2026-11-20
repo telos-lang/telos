@@ -94,6 +94,15 @@ export class SearchEngine<T, S>
     self.search(settings: settings, factory: factory, explicitExamples: explicitExamples, edges: edges, deadline: deadline)
   }
 
+  /// Evaluator-originated errors that indicate a broken provider or capture,
+  /// not a strategy that raised while generating.
+  private isFrameworkError(_ reason: String) -> Bool {
+    let consumption = not (reason != "provider consumption does not match the captured example")
+    let tape = not (reason != "provider tape contains unconsumed choices")
+    let incomplete = not (reason != "strategy evaluation did not complete")
+    consumption or tape or incomplete
+  }
+
   private search<P>(
     settings: SettingsModule.Settings,
     factory: ChoiceProviderFactory<P>,
@@ -168,6 +177,7 @@ export class SearchEngine<T, S>
     let mut valid = 0
     let mut discarded = 0
     let mut filterDiscarded = 0
+    let mut errored = 0
 
     // Edge and fresh attempts share budgets but have independent ordinals.
     let mut edgeIndex = 0
@@ -197,6 +207,13 @@ export class SearchEngine<T, S>
           acceptedShrinks: 0,
           verificationReplays: 0
         )
+        if errored > 0 and valid == 0 {
+          return PropertyResult<T>::GaveUp(
+            "every completed attempt raised a generation error",
+            HealthFailure::GenerationErrors(errored),
+            statistics
+          )
+        }
         return PropertyResult<T>::GaveUp(
           "attempt budget exhausted",
           HealthFailure::AttemptsExhausted(attempted, maxAttempts),
@@ -300,7 +317,20 @@ export class SearchEngine<T, S>
             verificationReplays: 0
           )
 
-          return PropertyResult<T>::Errored(reason, statistics)
+          // Provider/consumption violations stay immediate framework errors.
+          if self.isFrameworkError(reason) {
+            return PropertyResult<T>::Errored(reason, statistics)
+          }
+          // Errors raised by the strategy while generating are budgeted like
+          // discards; exceeding the budget is a health failure, not a verdict.
+          errored += 1
+          if errored > maxDiscards {
+            return PropertyResult<T>::GaveUp(
+              "generation errors exceeded budget: " + reason,
+              HealthFailure::GenerationErrors(errored),
+              statistics
+            )
+          }
         }
       }
     }

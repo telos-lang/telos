@@ -19,18 +19,47 @@ class FilterDiscard is Discard {
 
 /// Assumption helpers for rejecting invalid generated inputs without failing.
 ///
-/// Note: user `catch` blocks inside a property body must not swallow `Discard`.
+/// Rejection is framework-owned: `Assume.that` records the rejection in a
+/// process-wide latch before throwing `Discard`. The property evaluator arms the
+/// latch before each property call and consumes it afterwards, so a user `catch`
+/// block that swallows the `Discard` (or converts it to another outcome) cannot
+/// turn a rejected assumption into a pass or a failure: a set latch always
+/// classifies the example as discarded. The latch is not thread-safe; property
+/// evaluation is single-threaded.
 class Assume {
+  mut Self._rejected
+  mut Self._reason
+
   Self.that(_ condition: Bool) -> Unit {
-    if not condition {
-      throw Discard("assumption failed")
-    }
+    Assume.reject("assumption failed", condition)
   }
 
   Self.that(_ condition: Bool, reason: String) -> Unit {
+    Assume.reject(reason, condition)
+  }
+
+  private Self.reject(_ reason: String, _ condition: Bool) -> Unit {
     if not condition {
+      _rejected = true
+      _reason = reason
       throw Discard(reason)
     }
+  }
+
+  /// Clears any recorded rejection. Called by the evaluator before a property call.
+  Self.armLatch() -> Unit {
+    _rejected = false
+    _reason = ""
+  }
+
+  /// Whether a rejection was recorded since the last `armLatch`.
+  Self.rejected -> Bool {
+    _rejected == true
+  }
+
+  /// The reason recorded with the latched rejection.
+  Self.rejectionReason -> String {
+    _reason
   }
 }
 

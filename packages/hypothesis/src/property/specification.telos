@@ -4,5 +4,3 @@ export data PropertySpec<T, S>(
   property: (T) -> Bool,
   identity: Symbol
 )
-
-export PropertySpec
