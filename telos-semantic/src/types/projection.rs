@@ -1495,24 +1495,30 @@ fn normalize_intrinsic_projection(
 pub(crate) fn is_protocol_form(store: &TypeStore, ty: TypeId) -> bool {
     match store.get(ty) {
         TypeData::Surface(_) | TypeData::RecursiveSurface(_) => true,
-        TypeData::TypeMemberProjection(projection) => matches!(
-            derived_surface_operation(&projection.selector),
-            Some(
-                IntrinsicTypeOperation::BehavioralSurface
-                    | IntrinsicTypeOperation::BehavioralAssociated
-                    | IntrinsicTypeOperation::ProtocolPick
-                    | IntrinsicTypeOperation::ProtocolOmit
-                    | IntrinsicTypeOperation::ProtocolMerge
-                    | IntrinsicTypeOperation::ProtocolOverride
-                    | IntrinsicTypeOperation::ProtocolOptional
-                    | IntrinsicTypeOperation::ProtocolAllOptional
-                    | IntrinsicTypeOperation::ProtocolClosed
-                    | IntrinsicTypeOperation::ProtocolMapResults
-                    | IntrinsicTypeOperation::ProtocolMapArguments
-            )
-        ),
+        TypeData::TypeMemberProjection(projection) => is_protocol_form_selector(&projection.selector),
         _ => false,
     }
+}
+
+/// Whether `selector` names a derived Behavioral/Protocol projection whose result
+/// is itself a protocol form (excluding member signature lookups).
+pub(crate) fn is_protocol_form_selector(selector: &TypeMemberSelector) -> bool {
+    matches!(
+        derived_surface_operation(selector),
+        Some(
+            IntrinsicTypeOperation::BehavioralSurface
+                | IntrinsicTypeOperation::BehavioralAssociated
+                | IntrinsicTypeOperation::ProtocolPick
+                | IntrinsicTypeOperation::ProtocolOmit
+                | IntrinsicTypeOperation::ProtocolMerge
+                | IntrinsicTypeOperation::ProtocolOverride
+                | IntrinsicTypeOperation::ProtocolOptional
+                | IntrinsicTypeOperation::ProtocolAllOptional
+                | IntrinsicTypeOperation::ProtocolClosed
+                | IntrinsicTypeOperation::ProtocolMapResults
+                | IntrinsicTypeOperation::ProtocolMapArguments
+        )
+    )
 }
 
 /// The compiler-derived `Behavioral` / `Protocol` operation named by `selector`.

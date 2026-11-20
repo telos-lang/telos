@@ -1113,6 +1113,14 @@ impl TypeStore {
     }
 
     pub fn type_member_projection(&mut self, projection: TypeLevelProjection, kind: KindId) -> TypeId {
+        if kind == KindId::TYPE
+            && projection.arguments.is_empty()
+            && matches!(projection.selector, super::type_member::TypeMemberSelector::Named(ref name) if name.as_ref() == "Surface")
+            && let super::type_member::ProjectionSubject::Type(subject_ty) = projection.subject
+            && super::projection::is_protocol_form(self, subject_ty)
+        {
+            return subject_ty;
+        }
         // `ConstTerm::Int` is retained as a compatibility input only.  Store
         // projections in the same canonical term universe used by static
         // applications and inference.

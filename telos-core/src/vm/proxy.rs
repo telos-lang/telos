@@ -386,7 +386,10 @@ impl VM {
                 if only.is_some_and(|only| !only.contains(&selector)) {
                     continue;
                 }
-                if crate::modules::semantic_lowering::RESERVED_ROOT_SELECTORS.contains(&self.resolve_symbol(selector)) {
+                let selector_text = self.resolve_symbol(selector);
+                if crate::modules::semantic_lowering::RESERVED_ROOT_SELECTORS.contains(&selector_text)
+                    || crate::modules::semantic_lowering::is_initializer_body_selector(selector_text)
+                {
                     continue;
                 }
                 if self.authorize_method_access_as(method, access_class, access_origin).is_err() {

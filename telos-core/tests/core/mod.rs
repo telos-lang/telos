@@ -119,6 +119,10 @@ mod core_slice;
 mod core_symbol_selector;
 #[path = "collections/vector.rs"]
 mod core_vector;
+#[path = "execution/artifact_side_tables.rs"]
+mod execution_artifact_side_tables;
+#[path = "execution/impl_witness_environment.rs"]
+mod execution_impl_witness_environment;
 #[path = "execution/binding_init.rs"]
 mod execution_binding_init;
 #[path = "execution/compiler_authority.rs"]

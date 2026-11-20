@@ -491,14 +491,14 @@ impl<'a> ExecutableValidationContext<'a> {
 /// owner named by its semantic pools must be in `admitted_conformance`, the
 /// conformance implementations of the composed world. Other semantic owner
 /// resolution is checked at installation.
-/// Executable images must be schema 5 through 11: older schemas decode for inspection only.
+/// Executable images must be schema 5 through 12: older schemas decode for inspection only.
 /// Schema 7 retains typed send-site caller contracts while keeping bytecode ABI 5; schema 10
 /// persists explicit proven and checked send-site rows; schema 11 persists portable proxy-creation
-/// evidence.
+/// evidence; schema 12 persists structural-surface type tests and resolved call environments.
 fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
     use telos_compiler_artifact::executable::{
         EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
-        EXECUTABLE_SCHEMA_V11,
+        EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -509,6 +509,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V9
             | EXECUTABLE_SCHEMA_V10
             | EXECUTABLE_SCHEMA_V11
+            | EXECUTABLE_SCHEMA_V12
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -5648,6 +5649,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            resolved_call_environments: Vec::new(),
             spans: vec![],
         };
         let root = PortablePrototypeV1 {
@@ -5669,6 +5671,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            resolved_call_environments: Vec::new(),
             spans: vec![],
         };
         let child = PortablePrototypeV1 {
@@ -5693,6 +5696,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            resolved_call_environments: Vec::new(),
             spans: vec![],
         };
         let mut image = empty_image();
@@ -5817,6 +5821,7 @@ mod tests {
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
             proxy_creation_specs: vec![],
+            type_test_surfaces: Vec::new(),
             provenance: None,
         }];
 
@@ -5867,6 +5872,7 @@ mod tests {
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
             proxy_creation_specs: vec![],
+            type_test_surfaces: Vec::new(),
             provenance: None,
         }];
 
@@ -6392,6 +6398,7 @@ mod tests {
                 semantics: SemanticPoolId(0),
                 send_sites: Vec::new(),
                 proxy_creation_sites: Vec::new(),
+                resolved_call_environments: Vec::new(),
                 spans: vec![],
             };
             validate_prototype_control_flow(&image, &context, 0, &prototype).unwrap();
@@ -6441,6 +6448,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            resolved_call_environments: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_operands(&image, &context, 0, &oob_pack_proto).unwrap_err();
@@ -6468,6 +6476,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            resolved_call_environments: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_operands(&image, &context, 0, &oob_invoke_proto).unwrap_err();
@@ -6495,6 +6504,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            resolved_call_environments: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_stack(&image, 0, &underflow_pack_proto, PrototypeActivationRoles::default()).unwrap_err();
@@ -6522,6 +6532,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            resolved_call_environments: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_stack(&image, 0, &underflow_invoke_proto, PrototypeActivationRoles::default()).unwrap_err();
@@ -6630,6 +6641,7 @@ mod tests {
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
             proxy_creation_specs: vec![],
+            type_test_surfaces: Vec::new(),
             provenance: None,
         }
     }
@@ -6843,6 +6855,7 @@ mod tests {
             semantics: SemanticPoolId(0),
             send_sites: Vec::new(),
             proxy_creation_sites: Vec::new(),
+            resolved_call_environments: Vec::new(),
         }
     }
 

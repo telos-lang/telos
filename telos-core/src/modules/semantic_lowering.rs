@@ -1236,6 +1236,17 @@ pub(crate) const RESERVED_ROOT_SELECTORS: [&str; 8] = [
     "methodFor(_)",
 ];
 
+/// Whether `selector` names the instance-side body of an initializer.
+///
+/// An initializer `init Name(...)` lowers to a class-side factory and a paired
+/// instance-side body whose selector base is `init <factory>`. That base is
+/// not a source identifier, so no send can name it: the body is construction
+/// machinery, not behavior. It is never a behavioral surface entry and never
+/// receives a generated proxy stub.
+pub(crate) fn is_initializer_body_selector(selector: &str) -> bool {
+    selector.starts_with("init ")
+}
+
 /// Index of the static-only surface parameter of a generated-proxy creation
 /// callable, identified by Universe identity rather than by name text.
 ///

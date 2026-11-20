@@ -11,7 +11,7 @@ use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, Prototy
 use super::semantic::*;
 use super::{
     EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6,
-    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10, EXECUTABLE_SCHEMA_V11, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
+    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10, EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
     PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6, PORTABLE_BYTECODE_ABI_V7, VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire};
@@ -97,6 +97,13 @@ pub struct ExecutableImageV1 {
 }
 
 impl ExecutableImageV1 {
+    /// Reports whether structural-surface type tests or resolved
+    /// associated-call environment rows require schema 12.
+    pub fn requires_executable_schema_v12(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| !pool.type_test_surfaces.is_empty())
+            || self.prototypes.iter().any(|prototype| !prototype.resolved_call_environments.is_empty())
+    }
+
     /// Reports whether any proxy-creation evidence requires schema 11.
     pub fn requires_executable_schema_v11(&self) -> bool {
         self.semantic_pools.iter().any(|pool| !pool.proxy_creation_specs.is_empty())
@@ -234,6 +241,12 @@ impl ExecutableImageV1 {
                 .map(PortableSemanticPoolPreProxyCreationV1::try_from)
                 .collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
+        } else if compatibility.executable_schema < EXECUTABLE_SCHEMA_V12 {
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreSurfaceTestsV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
         } else {
             semantic_pools.write(&mut out)?;
         }
@@ -290,7 +303,9 @@ impl ExecutableImageV1 {
             EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V4,
             EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V5,
             EXECUTABLE_SCHEMA_V8 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V6,
-            EXECUTABLE_SCHEMA_V9 | EXECUTABLE_SCHEMA_V10 | EXECUTABLE_SCHEMA_V11 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V7,
+            EXECUTABLE_SCHEMA_V9 | EXECUTABLE_SCHEMA_V10 | EXECUTABLE_SCHEMA_V11 | EXECUTABLE_SCHEMA_V12 => {
+                self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V7
+            }
             _ => false,
         };
         if !compatible_abi
@@ -330,6 +345,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V11 && self.requires_executable_schema_v11() {
             return Err(invalid("proxy-creation evidence requires executable schema 11"));
+        }
+        if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V12 && self.requires_executable_schema_v12() {
+            return Err(invalid("structural-surface type tests and resolved call environments require executable schema 12"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V8 && self.requires_executable_schema_v8() {
             return Err(invalid("reified type-test forms require schema 8 and portable bytecode ABI 6"));
@@ -497,6 +515,25 @@ impl ExecutableImageV1 {
                         "prototype row {index} proxy-creation site references absent spec {}",
                         site.spec
                     )));
+                }
+            }
+            for site in &prototype.resolved_call_environments {
+                if (site.environment as usize) >= semantic_pool.call_environments.len() {
+                    return Err(invalid(format!(
+                        "prototype row {index} resolved call-environment row references absent environment {}",
+                        site.environment
+                    )));
+                }
+            }
+            // Schema 12 persists the surface table; older images predate it and
+            // fail at execution instead of at load.
+            for (instruction_index, instruction) in prototype.code.iter().enumerate().filter(|_| self.compatibility.executable_schema >= EXECUTABLE_SCHEMA_V12) {
+                if let PortableInstructionV1::TypeTestSurface { index: surface, .. } = instruction {
+                    if (*surface as usize) >= semantic_pool.type_test_surfaces.len() {
+                        return Err(invalid(format!(
+                            "prototype row {index} instruction {instruction_index} references absent structural-surface type test {surface}"
+                        )));
+                    }
                 }
             }
             for constant in &prototype.constants {
@@ -895,6 +932,7 @@ fn decode_inner(
             | EXECUTABLE_SCHEMA_V9
             | EXECUTABLE_SCHEMA_V10
             | EXECUTABLE_SCHEMA_V11
+            | EXECUTABLE_SCHEMA_V12
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -951,6 +989,11 @@ fn decode_inner(
             .collect()
     } else if schema < EXECUTABLE_SCHEMA_V11 {
         read_vec_with_cap::<PortableSemanticPoolPreProxyCreationV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    } else if schema < EXECUTABLE_SCHEMA_V12 {
+        read_vec_with_cap::<PortableSemanticPoolPreSurfaceTestsV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
             .into_iter()
             .map(Into::into)
             .collect()
@@ -1301,6 +1344,7 @@ impl PortableSemanticPoolV1 {
             self.type_tests.len(),
             self.exact_value_types.len(),
             self.proxy_creation_specs.len(),
+            self.type_test_surfaces.len(),
         ]
         .into_iter()
         .try_fold(0usize, usize::checked_add)?;
@@ -1506,6 +1550,9 @@ impl PortableSemanticPoolV1 {
         }
         for recipe in &self.exact_value_types {
             check_runtime_type_recipe(recipe, type_len)?;
+        }
+        for spec in &self.type_test_surfaces {
+            spec.for_each_runtime_type_recipe(&mut |recipe| check_runtime_type_recipe(recipe, type_len))?;
         }
         for target in &self.associated_targets {
             check_invocation_target(target, construction_len)?;

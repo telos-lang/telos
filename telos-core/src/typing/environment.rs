@@ -260,6 +260,181 @@ pub(crate) fn call_key_projection(
     }
 }
 
+/// Beta-reduces an application whose instantiated origin is a portable type
+/// lambda, as when a symbolic `FR: Type -> Type` is bound to an alias such
+/// as `type Attempted<T> = Result<T, Error>` and a template applies `FR<R>`.
+///
+/// Returns `None` when `origin` is not a portable lambda (the caller keeps
+/// the ordinary applied form), and `Some(None)` when it is one that cannot be
+/// reduced here: a non-type argument, an arity mismatch, or a body form the
+/// runtime has no term for. That fails closed instead of keeping an
+/// unreduced lambda application.
+fn reduce_lambda_application(
+    origin: RuntimeTypeRef,
+    arguments: &[crate::typing::overlay::RuntimeStaticArgument],
+    env: &RuntimeTypeEnvironment,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+    mode: RecipeInstantiationMode,
+    depth: usize,
+) -> Option<Option<RuntimeTypeRef>> {
+    let RuntimeTypeRef::Base { pool, node } = origin else {
+        return None;
+    };
+    let telos_type_meta::type_node::TypeNode::TypeLambda(lambda) = &registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form else {
+        return None;
+    };
+    let lambda = lambda.clone();
+    let terms = arguments
+        .iter()
+        .map(|argument| match argument {
+            crate::typing::overlay::RuntimeStaticArgument::Term(term) => Some(*term),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>();
+    let reduced = terms
+        .filter(|terms| terms.len() == lambda.parameter_kinds.len())
+        .and_then(|terms| instantiate_scoped_type(pool, lambda.body, &terms, env, context, registry, mode, depth + 1));
+    Some(reduced)
+}
+
+/// Instantiates the scoped body of a portable type lambda with `arguments`
+/// bound to its own (innermost) binder.
+///
+/// Free subterms are ordinary global type nodes and instantiate against
+/// `env`. Nested lambdas, packs, rows and projections have no runtime term
+/// here and fail closed.
+#[allow(clippy::too_many_arguments)]
+fn instantiate_scoped_type(
+    pool: crate::typing::handle::MetadataPoolId,
+    node: telos_type_meta::scoped_type::ScopedTypeNodeId,
+    arguments: &[RuntimeTypeRef],
+    env: &RuntimeTypeEnvironment,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+    mode: RecipeInstantiationMode,
+    depth: usize,
+) -> Option<RuntimeTypeRef> {
+    use crate::typing::overlay::{RuntimeCallableParameter, RuntimeOverlayTypeNode, RuntimeRecordField, RuntimeStaticArgument, RuntimeTupleElement};
+    use telos_type_meta::scoped_type::ScopedTypeNode;
+    use telos_type_meta::type_node::StructuralMemberPresenceRef;
+
+    if depth > 64 {
+        return None;
+    }
+    let form = registry.get_pool(pool)?.bundle.scoped_types.get(node.0 as usize)?.form.clone();
+    let recurse = |node, context: &mut crate::typing::context::TypingContextData| {
+        instantiate_scoped_type(pool, node, arguments, env, context, registry, mode, depth + 1)
+    };
+    match form {
+        ScopedTypeNode::Bound { depth: 0, index } => arguments.get(index as usize).copied(),
+        ScopedTypeNode::Free(free) => instantiate_type_ref(RuntimeTypeRef::Base { pool, node: free }, env, context, registry, mode, depth + 1),
+        ScopedTypeNode::Applied { origin, arguments: applied } => {
+            let origin = recurse(origin, context)?;
+            let mut terms = Vec::with_capacity(applied.len());
+            for argument in applied.iter() {
+                terms.push(RuntimeStaticArgument::Term(recurse(*argument, context)?));
+            }
+            if let Some(reduced) = reduce_lambda_application(origin, &terms, env, context, registry, mode, depth + 1) {
+                return reduced;
+            }
+            Some(context.overlay.type_ref(RuntimeOverlayTypeNode::Applied {
+                origin,
+                arguments: terms.into_boxed_slice(),
+            }))
+        }
+        ScopedTypeNode::Union(members) => {
+            let mut instantiated = Vec::with_capacity(members.len());
+            for member in members.iter() {
+                instantiated.push(recurse(*member, context)?);
+            }
+            Some(context.overlay.type_ref(RuntimeOverlayTypeNode::Union(instantiated.into_boxed_slice())))
+        }
+        ScopedTypeNode::Tuple(elements) => {
+            let mut instantiated = Vec::with_capacity(elements.len());
+            for element in elements.iter() {
+                if element.presence != StructuralMemberPresenceRef::Required {
+                    return None;
+                }
+                instantiated.push(RuntimeTupleElement {
+                    label: element.label.clone(),
+                    ty: recurse(element.ty, context)?,
+                });
+            }
+            Some(context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(instantiated.into_boxed_slice())))
+        }
+        ScopedTypeNode::Record(fields) => {
+            let mut instantiated = Vec::with_capacity(fields.len());
+            for field in fields.iter() {
+                if field.presence != StructuralMemberPresenceRef::Required {
+                    return None;
+                }
+                instantiated.push(RuntimeRecordField {
+                    key: telos_semantic::metadata::stable_identity::from_field_key_ref(&field.key),
+                    ty: recurse(field.ty, context)?,
+                });
+            }
+            Some(context.overlay.type_ref(RuntimeOverlayTypeNode::Record(instantiated.into_boxed_slice())))
+        }
+        ScopedTypeNode::Callable(callable) => {
+            let mut parameters = Vec::with_capacity(callable.parameters.len());
+            for parameter in callable.parameters.iter() {
+                parameters.push(RuntimeCallableParameter {
+                    label: parameter.label.clone(),
+                    ty: recurse(parameter.ty, context)?,
+                    rest: parameter.rest,
+                });
+            }
+            let return_type = recurse(callable.return_type, context)?;
+            Some(context.overlay.type_ref(RuntimeOverlayTypeNode::Callable {
+                parameters: parameters.into_boxed_slice(),
+                return_type,
+            }))
+        }
+        _ => None,
+    }
+}
+
+/// Whether a portable lambda body is closed: every free subterm grounds to
+/// itself, so the lambda needs no frame binding to stand as a ground type
+/// constructor.
+fn scoped_type_is_closed(
+    pool: crate::typing::handle::MetadataPoolId,
+    node: telos_type_meta::scoped_type::ScopedTypeNodeId,
+    env: &RuntimeTypeEnvironment,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+    depth: usize,
+) -> bool {
+    use telos_type_meta::scoped_type::ScopedTypeNode;
+    if depth > 64 {
+        return false;
+    }
+    let Some(form) = registry
+        .get_pool(pool)
+        .and_then(|loaded| loaded.bundle.scoped_types.get(node.0 as usize))
+        .map(|entry| entry.form.clone())
+    else {
+        return false;
+    };
+    let closed = |node, context: &mut crate::typing::context::TypingContextData| scoped_type_is_closed(pool, node, env, context, registry, depth + 1);
+    match form {
+        ScopedTypeNode::Bound { .. } => true,
+        ScopedTypeNode::Free(free) => {
+            let free = RuntimeTypeRef::Base { pool, node: free };
+            instantiate_type_ref(free, env, context, registry, RecipeInstantiationMode::Ground, depth + 1) == Some(free)
+        }
+        ScopedTypeNode::Applied { origin, arguments } => closed(origin, context) && arguments.iter().all(|argument| closed(*argument, context)),
+        ScopedTypeNode::Union(members) => members.iter().all(|member| closed(*member, context)),
+        ScopedTypeNode::Tuple(elements) => elements.iter().all(|element| closed(element.ty, context)),
+        ScopedTypeNode::Record(fields) => fields.iter().all(|field| closed(field.ty, context)),
+        ScopedTypeNode::Callable(callable) => {
+            callable.parameters.iter().all(|parameter| closed(parameter.ty, context)) && closed(callable.return_type, context)
+        }
+        _ => false,
+    }
+}
+
 fn instantiate_type_ref(
     ty: RuntimeTypeRef,
     env: &RuntimeTypeEnvironment,
@@ -296,6 +471,9 @@ fn instantiate_type_ref(
                                 crate::typing::overlay::RuntimeStaticArgument::Value { pool: *pool, node: *node }
                             }
                         });
+                    }
+                    if let Some(reduced) = reduce_lambda_application(new_origin, &new_args, env, context, registry, mode, depth + 1) {
+                        return reduced;
                     }
                     Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
                         origin: new_origin,
@@ -554,6 +732,9 @@ fn instantiate_type_ref(
                                 crate::typing::overlay::RuntimeStaticArgument::Value { pool, node: *value }
                             }
                         });
+                    }
+                    if let Some(reduced) = reduce_lambda_application(new_origin, &new_args, env, context, registry, mode, depth + 1) {
+                        return reduced;
                     }
                     Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
                         origin: new_origin,
@@ -992,6 +1173,12 @@ fn instantiate_type_ref(
                     }
                 }
                 telos_type_meta::type_node::TypeNode::SurfaceSelf(_) => Some(ty),
+                // A closed type lambda (an alias such as `type Attempted<T> =
+                // Result<T, Error>`) is a ground type constructor: its body
+                // binds only its own parameters, so no frame binding is needed.
+                telos_type_meta::type_node::TypeNode::TypeLambda(lambda) if mode == RecipeInstantiationMode::Ground => {
+                    scoped_type_is_closed(pool, lambda.body, env, context, registry, depth + 1).then_some(ty)
+                }
                 _ if mode == RecipeInstantiationMode::Ground => None,
                 _ => Some(ty),
             }

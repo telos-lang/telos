@@ -323,6 +323,9 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
 
                 for (sym, binding) in self.dispatch_world.local_methods(walk_cls) {
                     let selector_str = self.interner.lookup(sym);
+                    if crate::modules::semantic_lowering::is_initializer_body_selector(selector_str) {
+                        continue;
+                    }
                     let Ok(selector) = Selector::try_decode_exact(selector_str) else {
                         continue;
                     };

@@ -38,6 +38,10 @@ pub const EXECUTABLE_SCHEMA_V10: u32 = 10;
 /// Executable image schema 11. Semantic pools carry portable proxy-creation
 /// specs and prototypes persist instruction-indexed proxy-creation sites.
 pub const EXECUTABLE_SCHEMA_V11: u32 = 11;
+/// Executable image schema 12. Semantic pools carry portable structural-surface
+/// type-test specs and prototypes persist instruction-indexed resolved
+/// associated-call environments.
+pub const EXECUTABLE_SCHEMA_V12: u32 = 12;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

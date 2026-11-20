@@ -585,7 +585,21 @@ impl<'a> ExecutableMaterializer<'a> {
             .semantic_pools
             .get(row.semantics.0 as usize)
             .ok_or_else(|| internal(format!("artifact semantic pool {} is absent", row.semantics.0)))?;
-        chunk.executable_semantics = super::semantic_materialize::materialize_semantic_pool(self.vm, semantic_pool, &row.constants)?;
+        let (executable_semantics, type_test_surfaces) = super::semantic_materialize::materialize_semantic_pool(self.vm, semantic_pool, &row.constants)?;
+        chunk.executable_semantics = executable_semantics;
+        chunk.type_test_surfaces = type_test_surfaces;
+        for site in &row.resolved_call_environments {
+            let environment = u16::try_from(site.environment)
+                .ok()
+                .filter(|environment| usize::from(*environment) < chunk.executable_semantics.call_environment_recipes.len())
+                .ok_or_else(|| {
+                    internal(format!(
+                        "artifact prototype {} resolved call-environment row references absent environment {}",
+                        id.0, site.environment
+                    ))
+                })?;
+            chunk.register_resolved_call_environment_at(site.instruction as usize, environment);
+        }
         // Schema 10 persists the proven and checked rows of every send, so
         // the rows are authoritative: a send that reaches interception
         // without one fails closed instead of being trusted as proven.
@@ -1195,7 +1209,7 @@ fn signature(vm: &mut VM, signature: MethodSignatureV1) -> Signature {
     Signature::new_with_arity(selector, kind, signature.positional_arity, rest)
 }
 
-fn portable_selector_pattern(pattern: telos_compiler_artifact::executable::constant::SelectorPatternV1) -> PhResult<telos_common::selector::SelectorPattern> {
+pub(super) fn portable_selector_pattern(pattern: telos_compiler_artifact::executable::constant::SelectorPatternV1) -> PhResult<telos_common::selector::SelectorPattern> {
     use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
     use telos_compiler_artifact::executable::constant::{SelectorBaseV1, SelectorKindPatternV1, SelectorKindV1, SelectorSlotV1};
     let slot = |slot| match slot {

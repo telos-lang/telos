@@ -1079,32 +1079,253 @@ let calls = doubler.calls
     );
 }
 
-/// Scratch driver (temporary): compiles and runs `$TELOS_PROBE_SOURCE`.
+/// A generic wrapper that forwards a symbolic higher-kinded result transform
+/// `FR: Type -> Type`. The wrapper's call environment must bind `FR`, or the
+/// creation site cannot ground `FR<Arm::Result>` (XFORM-UNIFORM).
 #[test]
-#[ignore]
-fn scratch_probe_driver() {
-    let path = std::env::var("TELOS_PROBE_SOURCE").expect("TELOS_PROBE_SOURCE");
-    let source = std::fs::read_to_string(&path).expect("probe source");
-    let (_scratch, program) = compile_capability_project("scratchprobe", &source);
-    let program = match program {
-        Ok(program) => program,
-        Err(error) => panic!("COMPILE ERROR:\n{error}"),
-    };
-    let mut vm = vm_support::universe_vm();
-    vm.trace_format_json = true;
-    if let Err(error) = vm.run_compiled(&program) {
-        panic!("RUN ERROR: {error:?}");
+fn transforming_proxy_grounds_symbolic_higher_kinded_transform_through_generic_wrapper() {
+    let source = format!(
+        "{}{}",
+        DUAL_BUILDER_PRELUDE.replace("{HANDLER_RESULT}", "Dual(result, result)"),
+        r#"
+class Wrap {
+  Self.over<FR: Type -> Type, X>(_ builder: Builder, via transformer: X) -> TransformedSurface<Builder::Surface, Same, FR>
+    where X |= TransformSend<Builder::Surface, Same, FR>
+  {
+    Proxy.transforming<Builder::Surface, Builder, Same, FR, X>(of: builder, via: transformer)
+  }
+}
+let builder = Builder()
+let doubler = Doubler()
+let proxy = Wrap.over<Dual, Doubler>(builder, via: doubler)
+let broad: Node = Expr()
+let out: Dual<BuildResult> = proxy.build(broad)
+let observed: Any = out
+let exprPair = if observed is Dual<ExprResult> { 1 } else { 0 }
+let selectedArm = builder.arm
+let calls = doubler.calls
+"#
+    );
+    assert_eq!(
+        run_project_ints("dualhigherkinded", &source, &["exprPair", "selectedArm", "calls"]),
+        vec![Some(1), Some(2), Some(1)],
+        "a symbolic FR forwarded through the wrapper grounds at the creation site"
+    );
+}
+
+/// Rewrites the Dual prelude so the handler's result map is the alias
+/// `alias` (declared as `declaration`) instead of the class `Dual`.
+fn aliased_transform_prelude(declaration: &str, alias: &str, handler_result: &str) -> String {
+    DUAL_BUILDER_PRELUDE
+        .replace("{HANDLER_RESULT}", handler_result)
+        .replace("type Same<T> = T", &format!("type Same<T> = T\n{declaration}"))
+        .replace("TransformSend<S, Same, Dual>", &format!("TransformSend<S, Same, {alias}>"))
+        .replace("Transformation<S, Same, Dual,", &format!("Transformation<S, Same, {alias},"))
+        .replace("TransformedSurface<S, Same, Dual>", &format!("TransformedSurface<S, Same, {alias}>"))
+        .replace("MappedArmOf<S, Same, Dual>", &format!("MappedArmOf<S, Same, {alias}>"))
+}
+
+/// A symbolic `FR` bound to a type alias grounds as a closed type lambda,
+/// and `FR<Arm::Result>` beta-reduces at run time. Before, every runtime
+/// lambda failed grounding, so `Proxy.transforming` could not ground its
+/// result transform for alias result maps such as weave's `Attempted`.
+#[test]
+fn transforming_proxy_grounds_aliased_transform_through_generic_wrapper() {
+    let source = format!(
+        "{}{}",
+        aliased_transform_prelude("type Twice<T> = Dual<T>", "Twice", "Dual(result, result)"),
+        r#"
+class Wrap {
+  Self.over<FR: Type -> Type, X>(_ builder: Builder, via transformer: X) -> TransformedSurface<Builder::Surface, Same, FR>
+    where X |= TransformSend<Builder::Surface, Same, FR>
+  {
+    Proxy.transforming<Builder::Surface, Builder, Same, FR, X>(of: builder, via: transformer)
+  }
+}
+let builder = Builder()
+let doubler = Doubler()
+let proxy = Wrap.over<Twice, Doubler>(builder, via: doubler)
+let broad: Node = Expr()
+let out: Twice<BuildResult> = proxy.build(broad)
+let observed: Any = out
+let exprPair = if observed is Dual<ExprResult> { 1 } else { 0 }
+let calls = doubler.calls
+"#
+    );
+    assert_eq!(
+        run_project_ints("dualaliasedwrapper", &source, &["exprPair", "calls"]),
+        vec![Some(1), Some(1)],
+        "an alias FR forwarded through the wrapper grounds and reduces at the creation site"
+    );
+}
+
+/// The weave shape: a generic class's instance method forwards `F` to
+/// `Proxy.transforming`, and `F` is a structural alias whose body is not an
+/// application of a class (no eta-reduction applies).
+#[test]
+fn transforming_proxy_reduces_structural_alias_transform_through_generic_class() {
+    let source = format!(
+        "{}{}",
+        aliased_transform_prelude("type Tagged<T> = (value: T, tag: Int)", "Tagged", "(value: result, tag: 7)"),
+        r#"
+class Weaver<P> {
+  _value: P
+  init Self(_ value: P) { _value = value }
+  transforming<F: Type -> Type, X>(_ transformer: X) -> Weaver<TransformedSurface<P::Surface, Same, F>>
+    where X |= TransformSend<P::Surface, Same, F>
+  {
+    let mapped = Proxy.transforming<P::Surface, P, Same, F, X>(of: _value, via: transformer)
+    Weaver(mapped)
+  }
+  build -> P { _value }
+}
+let builder = Builder()
+let doubler = Doubler()
+let proxy = Weaver<Builder::Surface>(builder).transforming<Tagged>(doubler).build
+let broad: Node = Expr()
+let out = proxy.build(broad)
+let observed: Any = out
+let exprTagged = if observed is (value: ExprResult, tag: Int) { 1 } else { 0 }
+let selectedArm = builder.arm
+let calls = doubler.calls
+"#
+    );
+    assert_eq!(
+        run_project_ints("taggedweaver", &source, &["exprTagged", "selectedArm", "calls"]),
+        vec![Some(1), Some(2), Some(1)],
+        "a structural alias F forwarded by a generic class method reduces at run time"
+    );
+}
+
+const WEAVER_STACK_PRELUDE: &str = r#"
+from universe.proxy import Proxy
+from universe.callable.dispatch import CallSite, Intercept, Intercepted, Invocation
+
+protocol Ledger {
+  deposit(_ id: String, amount: Int) -> Int
+}
+
+class Accounts {
+  mut _balance: Int
+  init Self() { _balance = 0 }
+  deposit(_ id: String, amount: Int) -> Int {
+    _balance = _balance + amount
+    _balance
+  }
+}
+
+class Teller {
+  _ledger: Ledger
+  init Self(_ ledger: Ledger) { _ledger = ledger }
+  pay(_ id: String, amount: Int) -> Int {
+    _ledger.deposit(id, amount: amount)
+  }
+}
+
+class Recorder {
+  mut _calls: Int
+  mut _delta: Int
+  init Self(_ delta: Int) {
+    _calls = 0
+    _delta = delta
+  }
+  record() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+
+impl<S> Intercept<S> for Recorder {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    self.record()
+    inv.proceed()
+  }
+}
+
+class Weaver<P> {
+  _value: P
+  init Self(_ value: P) { _value = value }
+  with<I>(_ interceptor: I) -> Weaver<P::Surface> where I |= Intercept<P::Surface> {
+    Weaver<P::Surface>(Proxy(of: _value, via: interceptor))
+  }
+  build -> P { _value }
+}
+
+class Weave {
+  Self.of<T>(_ target: T) -> Weaver<T::Surface> { Weaver<T::Surface>(target) }
+}
+
+class Wrap {
+  Self.stack<T, I>(_ target: T, _ interceptor: I) -> T::Surface where I |= Intercept<T::Surface> {
+    Weave.of(target).with(interceptor).build
+  }
+  Self.list<T, I>(_ target: T, _ interceptors: List<I>) -> T::Surface where I |= Intercept<T::Surface> {
+    let mut weaver = Weave.of(target)
+    for interceptor in interceptors {
+      weaver = weaver.with(interceptor)
     }
-    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
-    for name in std::env::var("TELOS_PROBE_BINDINGS")
-        .unwrap_or_default()
-        .split(',')
-        .filter(|name| !name.is_empty())
-    {
-        let symbol = vm.get_or_intern(name);
-        let value = vm.heap.module(module).get(symbol);
-        eprintln!("BINDING {name} = {:?}", value.map(|value| (value.as_int(), value.as_bool())));
-    }
+    weaver.build
+  }
+}
+"#;
+
+/// B4 & nested protocol-form surface formation: `Weave.of(target).with(i).build`
+/// forwards `I |= Intercept<T::Surface>` through `Weaver<T::Surface>.with` and
+/// collapses `T::Surface::Surface` to `T::Surface`, so a woven `Ledger` proxy
+/// keeps static type `Accounts::Surface` and satisfies `Teller(_ ledger: Ledger)`.
+#[test]
+fn generic_weaver_stack_forwards_and_nests_idempotent_protocol_surfaces() {
+    let source = format!(
+        "{WEAVER_STACK_PRELUDE}{}",
+        r#"
+let accounts = Accounts()
+let inner = Recorder(1)
+let outer = Recorder(2)
+let ledger = Wrap.stack(accounts, inner)
+let teller = Wrap.stack(Teller(ledger), outer)
+let total = teller.pay("acct", amount: 5)
+let innerCalls = inner.calls
+let outerCalls = outer.calls
+"#
+    );
+    assert_eq!(
+        run_project_ints("weaverstacknest", &source, &["total", "innerCalls", "outerCalls"]),
+        vec![Some(5), Some(1), Some(1)],
+        "forwarded generic Weave stack and nested woven proxy must keep idempotent surface types"
+    );
+}
+
+/// B3 & B5: `for interceptor in interceptors { weaver = weaver.with(interceptor) }`
+/// must preserve `weaver`'s `Weaver<T::Surface>` type across loop fixed-point
+/// probing instead of diverging to `T::Surface::Surface` -> `RecursiveFixpoint`.
+/// Both `depth = 0` (B5 pass-through return) and `depth = 2` (B3 inside loop)
+/// must specialize cleanly without missing conformance witnesses or spurious
+/// checked return boundary failures.
+#[test]
+fn generic_weaver_for_loop_preserves_surface_across_zero_and_multiple_layers() {
+    let source = format!(
+        "{WEAVER_STACK_PRELUDE}{}",
+        r#"
+let empty = List<Recorder>()
+let zero = Wrap.list(Accounts(), empty)
+let zeroTotal = zero.deposit("a", amount: 4)
+
+let layers = List<Recorder>()
+let first = Recorder(1)
+let second = Recorder(2)
+layers.append(first)
+layers.append(second)
+let two = Wrap.list(Accounts(), layers)
+let twoTotal = two.deposit("b", amount: 6)
+let firstCalls = first.calls
+let secondCalls = second.calls
+"#
+    );
+    assert_eq!(
+        run_project_ints("weaverforloop", &source, &["zeroTotal", "twoTotal", "firstCalls", "secondCalls"]),
+        vec![Some(4), Some(6), Some(1), Some(1)],
+        "generic Weave.list for-loop must succeed at depth 0 and depth 2"
+    );
 }
 
 /// INT-CHECKED-SITE-RESULT: a Dynamic send is a checked site. The VM neither
