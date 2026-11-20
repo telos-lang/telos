@@ -1309,8 +1309,9 @@ fn project_attribute_protocol_witness(
             )));
         }
     };
+    let target_caller = caller;
     let fallback_caller = selected_callable.as_ref();
-    let caller = match (caller, proof) {
+    let caller = match (target_caller, proof) {
         (Some(caller), _) => caller,
         (None, GenericConformanceEvidence::Assumed(_)) => {
             return Err(ProjectionError::GenericEvidenceLayout(format!(
@@ -1323,13 +1324,14 @@ fn project_attribute_protocol_witness(
             ))
         })?,
     };
-    let caller_evidence = if caller == fallback_caller.ok_or_else(|| {
-        ProjectionError::GenericEvidenceLayout(format!("attribute protocol witness {trait_name} has no fallback callable"))
-    })? && selected_callable.as_ref() == Some(caller) {
-        GenericEvidenceEnvironment::empty()
-    } else {
+    let caller_evidence = if target_caller.is_some() {
         super::compile::callable_generic_evidence(snapshot, caller)
             .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?
+    } else {
+        // Closed storage representation witnesses have no ambient callable
+        // evidence environment. Exact/derived proofs remain installable;
+        // any nested assumed prerequisite fails closed in the shared projector.
+        GenericEvidenceEnvironment::empty()
     };
     let type_bindings = attribute_protocol_type_bindings(proof, snapshot, projects, runtime_type_roots)?;
     let key = GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
