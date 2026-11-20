@@ -424,6 +424,28 @@ pub struct StaticEvaluator<'a> {
     active_calls: BTreeSet<StaticCallKey>,
     call_memo: BTreeMap<StaticCallKey, StaticMemoEntry<StaticValueRef>>,
     current_iteration_path: Vec<crate::checker::static_iteration::StaticIterationPathStep>,
+    // Staged attribute context effects (attribute_context.rs). When present,
+    // call memoization is disabled so every effect is issued exactly once
+    // per executed call.
+    effect_host: Option<&'a mut (dyn crate::attribute_context::AttributeEffectHost + 'a)>,
+    // A compiler-issued root call (privileged hook) that replaces the body's
+    // root work.
+    root_call: Option<StaticRootCall>,
+}
+
+/// A compiler-issued root invocation of one Telos-bodied callable.
+#[derive(Clone, Debug)]
+pub struct StaticRootCall {
+    /// The exact executing callable.
+    pub callable: crate::identity::CallableId,
+    /// The receiver value.
+    pub receiver: StaticValueRef,
+    /// Argument values in parameter order.
+    pub arguments: Vec<StaticValueRef>,
+    /// Closed type bindings of the callable's generic environment.
+    pub type_bindings: Vec<(crate::types::id::TypeParameterId, TypeId)>,
+    /// Span charged to the call frame.
+    pub range: SourceRange,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1027,6 +1049,8 @@ impl<'a> StaticEvaluator<'a> {
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
             current_iteration_path: Vec::new(),
+            effect_host: None,
+            root_call: None,
         }
     }
 
@@ -1116,6 +1140,8 @@ impl<'a> StaticEvaluator<'a> {
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
             current_iteration_path: Vec::new(),
+            effect_host: None,
+            root_call: None,
         }
     }
 
@@ -1182,6 +1208,8 @@ impl<'a> StaticEvaluator<'a> {
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
             current_iteration_path: Vec::new(),
+            effect_host: None,
+            root_call: None,
         }
     }
 
@@ -1249,6 +1277,8 @@ impl<'a> StaticEvaluator<'a> {
             active_calls: BTreeSet::new(),
             call_memo: BTreeMap::new(),
             current_iteration_path: Vec::new(),
+            effect_host: None,
+            root_call: None,
         }
     }
 
@@ -1316,6 +1346,21 @@ impl<'a> StaticEvaluator<'a> {
     /// Supplies the snapshot's evaluated static constants for constant-read evaluation.
     /// Supplies the executable programs of static-callable bodies. Without
     /// them every call to a Telos-bodied callable blocks.
+    /// Attaches the effect host of one privileged attribute hook. Context
+    /// operations reached by this evaluation are staged on `host`; call
+    /// memoization is disabled for the whole evaluation.
+    pub fn with_attribute_effect_host(mut self, host: &'a mut (dyn crate::attribute_context::AttributeEffectHost + 'a)) -> Self {
+        self.effect_host = Some(host);
+        self
+    }
+
+    /// Replaces the body's root work by one compiler-issued call. The body
+    /// still supplies the module scope; only `call` executes.
+    pub fn with_root_call(mut self, call: StaticRootCall) -> Self {
+        self.root_call = Some(call);
+        self
+    }
+
     pub fn with_callable_programs(mut self, programs: &'a crate::static_callable::StaticCallableProgramTable) -> Self {
         self.callable_programs = Some(programs);
         self
@@ -3043,6 +3088,8 @@ impl<'a> StaticEvaluator<'a> {
             EvaluatorBody::CanonicalDefinition { program, .. } => Some(program),
             EvaluatorBody::Constant(_) | EvaluatorBody::Expression(_) => None,
         };
+        let root_call = self.root_call.take();
+        if root_call.is_none() {
         work.push(if let Some(program) = canonical_program {
             Work::EvaluateOperational(&program.root)
         } else {
@@ -3053,7 +3100,11 @@ impl<'a> StaticEvaluator<'a> {
                 EvaluatorRootWork::Operational(program) => Work::EvaluateOperational(&program.root),
             }
         });
+        }
         let mut stack = Vec::new();
+        if let Some(call) = root_call {
+            self.enter_root_call(call, &mut work, &mut stack)?;
+        }
         let mut pending_control = None;
         let mut root_result = None;
         while let Some(item) = work.pop() {
@@ -4913,7 +4964,7 @@ impl<'a> StaticEvaluator<'a> {
                     self.restore_frame()?;
                     stack.truncate(stack_base);
                     stack.push(result);
-                    if let Some(cost) = cost { self.call_memo.insert(key, StaticMemoEntry { result, cost }); }
+                    if let Some(cost) = cost.filter(|_| self.effect_host.is_none()) { self.call_memo.insert(key, StaticMemoEntry { result, cost }); }
                 }
                 Work::FinishComponentProjection(index) => {
                     let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
@@ -5684,6 +5735,11 @@ impl<'a> StaticEvaluator<'a> {
                 reason,
             })))
         };
+        if let Some(staged) = crate::attribute_context::context_operation(&callable) {
+            let value = self.stage_context_operation(&callable, staged, site, receiver, &arguments, &caller_environment)?;
+            stack.push(value);
+            return Ok(());
+        }
         if let Some((origin, authority)) = self.static_call_authority {
             let caller = self.static_call_caller_module(origin);
             if !authority(caller, &callable) {
@@ -5817,7 +5873,7 @@ impl<'a> StaticEvaluator<'a> {
             type_bindings: environment.type_bindings().to_vec(),
             evidence: evidence_fingerprints,
         };
-        if let Some(value) = self.call_memo.get(&key).copied() {
+        if let Some(value) = self.call_memo.get(&key).copied().filter(|_| self.effect_host.is_none()) {
             if self.static_budget.can_charge_cost(value.cost).is_ok() {
                 self.memo_hits = self.memo_hits.saturating_add(1);
                 self.replay_memo_cost(value.cost)?;
@@ -5845,6 +5901,103 @@ impl<'a> StaticEvaluator<'a> {
         work.push(Work::FinishStaticCall(key, stack_base));
         work.push(Work::EvaluateOperational(&program.root));
         Ok(())
+    }
+
+    /// Enters a compiler-issued root call. The compiler, not a source module,
+    /// is the caller, so no cross-package static-call authority applies to
+    /// this frame; calls made by the callee are checked as usual.
+    fn enter_root_call(&mut self, call: StaticRootCall, work: &mut Vec<Work<'a>>, stack: &mut Vec<StaticValueRef>) -> Result<(), Stop> {
+        use crate::static_callable::{StaticBlock, StaticBlockReason, StaticCallableLowering};
+        let program = match self.callable_programs.and_then(|programs| programs.get(&call.callable)) {
+            Some(StaticCallableLowering::Program(program)) => program.as_ref(),
+            Some(StaticCallableLowering::Blocked(block)) => return Err(Stop::invalid(StaticEvalError::CallableBlocked(Box::new(block.clone())))),
+            None => {
+                return Err(Stop::invalid(StaticEvalError::CallableBlocked(Box::new(StaticBlock {
+                    callable: call.callable.clone(),
+                    range: call.range,
+                    reason: StaticBlockReason::NoBody,
+                }))));
+            }
+        };
+        if call.arguments.len() != program.parameter_count as usize {
+            return Err(Stop::invalid(StaticEvalError::InvalidArgumentCount {
+                expected: program.parameter_count as usize,
+                actual: call.arguments.len(),
+            }));
+        }
+        let mut type_bindings = call.type_bindings;
+        for (_, ty) in type_bindings.iter_mut() {
+            *ty = self.normalize_specialized_type(*ty)?;
+        }
+        let environment = StaticSpecializationEnvironmentKey::normalized(std::iter::empty(), type_bindings, std::iter::empty()).map_err(Stop::from)?;
+        let key = StaticCallKey {
+            callable: call.callable.clone(),
+            receiver: Some(call.receiver),
+            arguments: call.arguments.clone(),
+            type_bindings: environment.type_bindings().to_vec(),
+            evidence: Vec::new(),
+        };
+        self.begin_memo_scope()?;
+        let stack_base = stack.len();
+        self.save_current_frame();
+        self.locals = vec![None; program.local_count as usize];
+        self.canonical_arguments = call.arguments.into_iter().map(StaticArgument::Value).collect();
+        self.callable_frame = Some(CallableFrame {
+            program,
+            receiver: Some(call.receiver),
+            environment,
+            evidence: std::sync::Arc::new(BTreeMap::new()),
+        });
+        self.active_calls.insert(key.clone());
+        self.push_trace(StaticEvalTraceFrame::Expression(call.range))?;
+        work.push(Work::FinishStaticCall(key, stack_base));
+        work.push(Work::EvaluateOperational(&program.root));
+        Ok(())
+    }
+
+    /// Stages one compiler-issued attribute context operation on the active
+    /// effect host. With no host the operation is outside any hook and fails
+    /// closed: its Telos body is never a substitute for the staged effect.
+    fn stage_context_operation(
+        &mut self,
+        callable: &crate::identity::CallableId,
+        staged: (crate::attribute_staging::PrivilegedProtocol, crate::attribute_context::AttributeContextOperation),
+        site: &crate::static_callable::StaticCallSite,
+        receiver: Option<StaticValueRef>,
+        arguments: &[StaticValueRef],
+        caller_environment: &StaticSpecializationEnvironmentKey,
+    ) -> Result<StaticValueRef, Stop> {
+        let misuse = |reason: &str| {
+            Stop::invalid(StaticEvalError::AttributeContextMisuse {
+                callable: callable.clone(),
+                reason: reason.into(),
+            })
+        };
+        if self.effect_host.is_none() {
+            return Err(misuse("not inside a privileged attribute hook"));
+        }
+        let result_type = match site.result_type {
+            Some(ty) => {
+                let substituted = self.substitute_specialization_type(ty, caller_environment)?;
+                Some(self.normalize_specialized_type(substituted)?)
+            }
+            None => None,
+        };
+        let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let host = self.effect_host.as_deref_mut().ok_or_else(|| misuse("not inside a privileged attribute hook"))?;
+        let call = crate::attribute_context::ContextCall {
+            callable,
+            protocol: staged.0,
+            operation: staged.1,
+            receiver,
+            arguments,
+            result_type,
+            range: site.source_range,
+        };
+        host.apply(call, &mut *self.values, types).map_err(|failure| match failure {
+            crate::attribute_context::ContextCallFailure::Rejected(message) => Stop::invalid(StaticEvalError::AttributeRejected(message)),
+            crate::attribute_context::ContextCallFailure::Misuse(reason) => misuse(&reason),
+        })
     }
 
     fn canonical_program_for_body(&self, body: &'a CheckedStaticBody) -> Option<&'a crate::static_definition::CanonicalStaticProgram> {

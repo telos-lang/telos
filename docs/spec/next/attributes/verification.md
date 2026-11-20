@@ -504,6 +504,21 @@ The following are **not** claimed to exist on current `next`:
 
 These are the actual language/compiler implementation delta.
 
+Implementation status (feat-attributes, Lane B):
+
+- **implemented:** privileged-protocol head discovery, target-view
+  applicability with most-specific selection, and static reduction of
+  privileged configuration (`telos-semantic/src/attribute_staging.rs`,
+  snapshot `privileged_attributes`); the protocol heads and canonical target
+  view types in `universe.attribute`; the declaration transaction, conflict
+  validation and frozen tiered plan (`telos-core/src/compiler/attribute_plan.rs`)
+  and the phase-ordered atomic elaboration driver
+  (`telos-core/src/compiler/attribute_elaboration.rs`);
+- **pending:** static execution of hook bodies with compiler-issued contexts
+  (the `HookExecutor` binding), hook requirements on the protocol heads,
+  hidden-slot VM layout, chain lowering, provider preflight, and
+  `DeclarationIntercept<R>` / `DeclarationInvocation`.
+
 ## 16. Rejected/changed assumptions from the first draft
 
 | First-draft assumption | Resolution |
@@ -532,22 +547,101 @@ These are the actual language/compiler implementation delta.
 
 ## 17. Remaining design decisions before promotion
 
-1. exact static-evaluator admissibility, termination/budget and diagnostic rules
-   for privileged attribute protocol execution;
+1. ~~exact static-evaluator admissibility, termination/budget and diagnostic
+   rules for privileged attribute protocol execution~~ — **decided**, see
+   [§17.1](#171-decided-static-admissibility-budget-and-diagnostics);
 2. artifact/fingerprint encoding for canonical target handles and normalized
    plans;
 3. exact publication closure for class-wide mediation when inherited/external
    impl declarations contribute behavior;
-4. reflection descriptor names/types for applied attributes, hidden slot
-   provenance and mediation provenance;
-5. whether aggregate layout (for example several `@bits` components sharing
+4. ~~reflection descriptor names/types for applied attributes, hidden slot
+   provenance and mediation provenance~~ — **decided**, see
+   [§17.2](#172-decided-reflection-provenance-names);
+5. ~~aggregate layout protocol~~ — **dropped** with `@bits` (out of scope); whether aggregate layout (for example several `@bits` components sharing
    one physical word) gets its own narrow protocol;
-6. detailed conflict/provenance diagnostics for multiple legal transforms;
-7. reserved/compiler attribute-name policy during migration from legacy
-   built-in expanders;
+6. ~~detailed conflict/provenance diagnostics for multiple legal
+   transforms~~ — **decided**, see
+   [§17.3](#173-decided-multiple-transform-composition-and-conflicts);
+7. ~~reserved attribute-name policy~~ — **dropped**: Telos is a new
+   language; there is no migration lane. Removed built-in expanders are
+   simply absent, and their names resolve as ordinary user attributes (or fail
+   ordinary name resolution);
 8. exact AST/semantic-product representation of data-component attributes;
 9. accepted-owner amendment/implementation plan for explicit Eq/Hash source
    derivation requests.
+
+### 17.1 Decided: static admissibility, budget and diagnostics
+
+Configuration reduction (ATTR-STATIC-CONFIG):
+
+- **Selection.** An application is *privileged* exactly when its checked
+  constructed type has at least one source conformance whose trait head is a
+  privileged protocol (`LayoutDerive`, `ImplementationDerive`,
+  `DynamicBehavior`, `DynamicClassBehavior`, `RegistrationDerive`). Head
+  discovery is independent of the target arguments; target-view applicability
+  (ATTR-TARGET-MOST-SPECIFIC) is decided afterwards from the same conformance
+  index. Selection never depends on source order or on whether reduction
+  later succeeds (no static fallback).
+- **Admissibility.** The complete construction `A(args...)` is checked as an
+  ordinary static expression in the attribute's module scope, with exactly the
+  binding catalog, cross-package `const` contract, `const native` registry
+  and static intrinsic registry of a module `const` initializer. No
+  attribute-specific evaluator, value domain or suffix resolver exists.
+- **Closed result.** Only `Reduced(value)` is accepted. `Symbolic`,
+  `Recursive`, `Invalid`, unresolved checking, and budget exhaustion are all
+  `attribute.non-static-configuration`. A class-instance configuration is
+  therefore rejected by construction (class instances are not static values);
+  privileged attribute types are effectively `data`/enum value types.
+- **Budget and termination.** Each application is one static evaluation with
+  its own fresh per-declaration `QueryBudget` — the same allowance as one
+  `const` initializer — so one application's cost cannot starve another and
+  the outcome is independent of evaluation order. Termination is guaranteed
+  by deterministic fuel, not by a termination proof; budget exhaustion is a
+  deterministic, reproducible diagnostic. Cancellation is not a diagnostic: it
+  aborts the semantic update.
+- **Hooks.** Each privileged hook invocation is one further static
+  application under its own fresh budget, keyed by (application, protocol
+  phase). Hooks may call only static-eligible callees; compiler-issued
+  context operations are the only effectful calls.
+- **Diagnostics.** `attribute.non-static-configuration` is reported at the
+  attribute application's source span, names the attribute and the privileged
+  protocols that required reduction, and appends the underlying static
+  failure (for a suffix such as `13s` the failure of `s(13)`) without
+  dropping the written suffix location. Applications are processed in
+  canonical (owner, occurrence) order so diagnostic order is deterministic.
+
+### 17.2 Decided: reflection provenance names
+
+Observation only (no authority, no live state):
+
+| Descriptor | Fields |
+|---|---|
+| `AttributeApplicationDescriptor` | `value: Any` (the materialized attribute value), `protocols: PositionalPack<TypeConstructor>` (privileged protocol heads, empty for passive metadata), `declaration: DeclarationDescriptor` (canonical target) |
+| `HiddenSlotDescriptor` | `application: AttributeApplicationDescriptor`, `key: Symbol`, `logicalType: TypeDescriptor` — never an offset, slot index or receiver value |
+| `StorageRepresentationDescriptor` | `application`, `storage: DeclarationDescriptor`, `representation: TypeDescriptor` |
+| `MediationDescriptor` | `application`, `tier: MediationTier` (`dynamic` or `implementation`), `ordinal: Int` (outer-to-inner position within the tier) |
+
+`MethodDescriptor.attributes` remains the canonical value list; these
+descriptors are reached from the declaration's descriptive metadata and are
+excluded from surface/route/signature identity.
+
+### 17.3 Decided: multiple-transform composition and conflicts
+
+- Several `transform`s on one target within one tier are **legal** and compose
+  outer-to-inner in source order; several `intercept`s likewise. No
+  diagnostic.
+- Two `provide`s for one pending target: `attribute.pending-provider-ambiguous`.
+- A pending target with no `provide` after implementation derivation:
+  `attribute.pending-provider-unsatisfied`.
+- Two `represent`s for one storage target, or a `represent` on a target
+  that cannot host it: `attribute.storage-illegal`.
+- A duplicate `reserve` key within one application, or a `layout(key)` lookup
+  of a key not reserved by the same application: `attribute.implementation-conflict`.
+- Every conflict diagnostic has its primary span at the *later* application
+  (canonical order) and one secondary note per earlier conflicting
+  application ("first claimed here"), so provenance is complete and order is
+  deterministic. Any conflict aborts the whole declaration transaction
+  (ATTR-ATOMIC-PUBLICATION); no partial plan publishes.
 
 ### Executable tier ordering
 

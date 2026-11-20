@@ -13,6 +13,8 @@ pub mod api_surface;
 pub mod artifact;
 pub mod associated;
 pub mod attribute_analysis;
+pub mod attribute_context;
+pub mod attribute_staging;
 pub mod testing_attribute;
 pub mod bottom_intrinsic;
 pub mod bilateral;

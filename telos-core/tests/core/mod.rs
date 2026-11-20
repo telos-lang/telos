@@ -85,6 +85,8 @@ mod compiler_declaration_dispatch;
 mod compiler_product_optimization;
 #[path = "compiler/static_const.rs"]
 mod compiler_static_const;
+#[path = "compiler/attribute_staging.rs"]
+mod compiler_attribute_staging;
 #[path = "collections/array.rs"]
 mod core_array;
 #[path = "collections/bag.rs"]

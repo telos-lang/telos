@@ -14,7 +14,7 @@ pub use application::{
 };
 pub use error::{StaticEvalError, StaticEvalOutcome, StaticEvalTraceFrame};
 pub use machine::{
-    StaticApplicationMemoAuthority, StaticApplicationMemoKey, StaticArgument, StaticEvalMetrics, StaticEvaluator, StaticMemoEntry,
+    StaticApplicationMemoAuthority, StaticApplicationMemoKey, StaticArgument, StaticEvalMetrics, StaticEvaluator, StaticMemoEntry, StaticRootCall,
 };
 pub use residual::{
     StaticEvalTerm, StaticResidualApplication, StaticResidualData, StaticResidualId, StaticResidualMatch, StaticResidualMatchArm, StaticResidualParameter,

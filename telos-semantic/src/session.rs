@@ -10344,7 +10344,14 @@ impl SemanticWorkspaceSession {
                 .get(callable)
                 .is_some_and(|signature| signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst)
         });
-        let source_static_callable_programs = if constant_declarations.is_empty() && !declares_const_callable {
+        // Privileged attribute configuration reduces through these same
+        // programs, so any runtime attribute construction requires them.
+        let declares_attribute_construction = retained_sources.iter().any(|(module, parsed)| {
+            crate::attribute_analysis::collect_supported_attribute_argument_sites(module, &parsed.program)
+                .iter()
+                .any(|site| site.id.is_construction())
+        });
+        let source_static_callable_programs = if constant_declarations.is_empty() && !declares_const_callable && !declares_attribute_construction {
             crate::static_callable::StaticCallableProgramTable::default()
         } else {
             let body_indexes = retained_sources
@@ -11203,6 +11210,314 @@ impl SemanticWorkspaceSession {
             }
         }
 
+        // Privileged attribute staging (attribute_staging.rs): protocol head
+        // discovery, target-view applicability and static configuration
+        // reduction. Passive applications produce no product.
+        let mut privileged_attributes = BTreeMap::new();
+        // Module scopes of reduced privileged configurations; each hook runs in
+        // its application's scope.
+        let mut hook_scopes = BTreeMap::new();
+        for (id, product) in &attribute_analyses {
+            if !id.is_construction() || id.context != crate::attribute_analysis::AttributeAnalysisContext::ModuleInitialization {
+                continue;
+            }
+            if product.analysis.diagnostics.iter().any(|diagnostic| diagnostic.severity == crate::diagnostic::DiagnosticSeverity::Error) {
+                continue;
+            }
+            let Some(attribute_type) = product.analysis.exits.normal_returns.last().and_then(|result| result.publication_knowledge().ty()) else {
+                continue;
+            };
+            let heads = crate::attribute_staging::discover_protocol_heads(&conformance_index, &self.store, attribute_type);
+            if heads.is_empty() {
+                continue;
+            }
+            let heads = heads.into_iter().collect::<Box<[_]>>();
+            let range = product.analysis.body_range;
+            let module_id = id.module().clone();
+            let Some(site) = retained_sources
+                .get(&module_id)
+                .and_then(|parsed| {
+                    crate::attribute_analysis::collect_supported_attribute_argument_sites(&module_id, &parsed.program)
+                        .into_iter()
+                        .find(|site| &site.id == id)
+                })
+            else {
+                continue;
+            };
+            let mut diagnostics = Vec::new();
+            // Target shape and host from canonical declaration products.
+            let store = Arc::make_mut(&mut self.store);
+            let (host_declaration, shape) = match &id.owner {
+                crate::attribute_analysis::AttributeOwnerId::Declaration(declaration) => (
+                    declaration.clone(),
+                    Some(crate::attribute_staging::TargetShape::Nominal {
+                        is_data: data_semantics.get(declaration).is_some(),
+                    }),
+                ),
+                crate::attribute_analysis::AttributeOwnerId::Callable(callable) => {
+                    let shape = callable_signatures.get(callable).and_then(|signature| {
+                        let result = crate::attribute_staging::known_declared_type(&signature.declared_return)?;
+                        let mut parameters = Vec::new();
+                        for parameter in &signature.parameters {
+                            if parameter.rest != telos_ast::ast::RestMode::None {
+                                return None;
+                            }
+                            parameters.push((parameter.external_label.clone().map(Into::into), crate::attribute_staging::known_declared_type(&parameter.declared_type)?));
+                        }
+                        Some(crate::attribute_staging::TargetShape::Callable {
+                            kind: signature.selector.kind,
+                            parameters,
+                            result,
+                        })
+                    });
+                    (callable.declaration_owner().clone(), shape)
+                }
+                crate::attribute_analysis::AttributeOwnerId::Field(field) => (
+                    field.owner.clone(),
+                    field_signatures
+                        .get(field)
+                        .and_then(|signature| crate::attribute_staging::known_declared_type(&signature.declared_type))
+                        .map(|logical| crate::attribute_staging::TargetShape::Storage { logical }),
+                ),
+                crate::attribute_analysis::AttributeOwnerId::Module(_) => continue,
+            };
+            let host = store.nominal_type(host_declaration);
+            let views = shape.map(|shape| crate::attribute_staging::target_views(store, host, &shape)).unwrap_or_default();
+            let mut protocols = Vec::new();
+            for protocol in heads.iter().copied() {
+                let mut prove = |trait_ref: &crate::traits::TraitRef| {
+                    if !trait_surfaces.contains(&trait_ref.declaration) {
+                        return None;
+                    }
+                    match crate::impls::resolve_conformance_evidence_with_surfaces(
+                        &conformance_index,
+                        &conformance_witness_plans,
+                        &trait_surfaces,
+                        &declarations,
+                        store,
+                        &hierarchy,
+                        attribute_type,
+                        trait_ref,
+                    ) {
+                        crate::impls::ConformanceResolution::Proven(evidence) => Some(evidence),
+                        _ => None,
+                    }
+                };
+                match crate::attribute_staging::select_protocol_view(protocol, host, &views, &mut prove) {
+                    crate::attribute_staging::ViewSelection::Selected(view, evidence) => {
+                        protocols.push(crate::attribute_staging::ProtocolApplication { protocol, view, evidence })
+                    }
+                    crate::attribute_staging::ViewSelection::Inapplicable => {
+                        diagnostics.push(crate::attribute_staging::illegal_target(id, protocol, &views, range))
+                    }
+                    crate::attribute_staging::ViewSelection::Ambiguous(kinds) => {
+                        diagnostics.push(crate::attribute_staging::target_ambiguous(id, protocol, &kinds, range))
+                    }
+                }
+            }
+            // Static configuration reduction: the complete construction is an
+            // ordinary static expression in module scope (§17.1). No fallback.
+            let mut configuration = None;
+            if let Some(catalog) = module_static_binding_catalogs.get(&module_id) {
+                let mut context = CheckingContext::new_with_dispatch_ref(
+                    Arc::make_mut(&mut self.store),
+                    &hierarchy,
+                    &resolver,
+                    &declarations,
+                    &dispatch,
+                    module_id.clone(),
+                );
+                context.set_caller_package(semantic_topology.owning_package(&module_id));
+                context.set_access_topology(semantic_topology.as_ref());
+                context.attach_field_signatures(&field_signatures);
+                context.attach_field_lifecycle(&field_lifecycle);
+                context.attach_enum_semantics(&enum_semantics);
+                context.attach_data_semantics(&data_semantics);
+                context.attach_associated_families(&associated_surfaces_table);
+                context.attach_conformance_semantics(&conformance_semantics);
+                context.attach_constructor_initializations(&constructor_initializations);
+                context.attach_callable_signatures(&callable_signatures);
+                let binding_states = static_constant_binding_states(catalog, &module_static_binding_runtime_states, Some(&static_constants_table));
+                let constant_id = crate::static_constant::StaticConstantId::new(
+                    module_id.clone(),
+                    format!("<attribute @{}#{}>", id.attribute_name, id.occurrence),
+                );
+                let checked = crate::checker::static_body::analyze_static_constant_initializer(
+                    context,
+                    &constant_id,
+                    range,
+                    range,
+                    &site.expression,
+                    None,
+                    None,
+                    catalog,
+                    &binding_states,
+                    &static_intrinsics,
+                );
+                if let Some(first) = checked.diagnostics.iter().find(|diagnostic| diagnostic.severity == crate::diagnostic::DiagnosticSeverity::Error) {
+                    diagnostics.push(crate::attribute_staging::non_static_configuration(id, &heads, &first.message, range));
+                } else {
+                    let mut eval_budget = budget;
+                    let type_store = Arc::make_mut(&mut self.store);
+                    let lookup_definition = |callable: &crate::identity::CallableId| callable_definitions.get(callable);
+                    let mut evaluator =
+                        crate::static_eval::StaticEvaluator::for_constant(&checked, Arc::make_mut(&mut self.static_values), &mut eval_budget, cancel)
+                            .with_static_constants(&static_constants_table)
+                            .with_static_definitions(&static_definitions_table)
+                            .with_callable_programs(&static_callable_programs)
+                            .with_callable_definitions(&lookup_definition)
+                            .with_static_call_authority(&module_id, &static_call_is_authorized)
+                            .with_hierarchy(&hierarchy)
+                            .with_conformance(&conformance_index, &conformance_witness_plans, &trait_surfaces, &declarations)
+                            .with_semantic_tables_mut(type_store, &data_semantics, &enum_semantics);
+                    let outcome = evaluator.evaluate();
+                    drop(evaluator);
+                    match outcome {
+                        crate::static_eval::StaticEvalOutcome::Reduced(value) => {
+                            configuration = Some(value);
+                            hook_scopes.insert(id.clone(), checked);
+                        }
+                        other => diagnostics.push(crate::attribute_staging::non_static_configuration(
+                            id,
+                            &heads,
+                            &crate::attribute_staging::outcome_cause(&other),
+                            range,
+                        )),
+                    }
+                }
+            }
+            let diagnostics: Arc<[SemanticDiagnostic]> = diagnostics.into();
+            diagnostics_map.entry(module_id.clone()).or_default().extend(diagnostics.iter().cloned());
+            privileged_attributes.insert(
+                id.clone(),
+                Arc::new(crate::attribute_staging::PrivilegedAttributeApplication {
+                    id: id.clone(),
+                    range,
+                    attribute_type,
+                    host,
+                    protocol_heads: heads,
+                    protocols: protocols.into(),
+                    configuration,
+                    diagnostics,
+                    hooks: Box::new([]),
+                }),
+            );
+        }
+
+        // Privileged hook execution (attribute_context.rs). Each hook is one
+        // static application of the protocol witness under its own fresh
+        // budget. ATTR-STATIC-BEFORE-HOOK: a declaration with any application
+        // that failed staging runs no hook at all.
+        let failed_attribute_hosts = privileged_attributes
+            .iter()
+            .filter(|(_, application)| !application.is_admitted())
+            .filter_map(|(id, _)| crate::attribute_staging::host_declaration(id))
+            .collect::<BTreeSet<_>>();
+        for (id, application) in privileged_attributes.iter_mut() {
+            use crate::attribute_context::HookOutcome;
+            let Some(host_declaration) = crate::attribute_staging::host_declaration(id) else {
+                continue;
+            };
+            if failed_attribute_hosts.contains(&host_declaration) {
+                continue;
+            }
+            let (Some(scope), Some(configuration)) = (hook_scopes.get(id), application.configuration) else {
+                continue;
+            };
+            let module_id = id.module().clone();
+            let selected_protocols = application.protocols.clone();
+            let mut hooks = Vec::new();
+            for selected in selected_protocols.iter() {
+                let outcome = 'hook: {
+                    let Some(callable) = crate::attribute_context::hook_callable(selected.protocol, &selected.evidence) else {
+                        break 'hook HookOutcome::Failed("the protocol witness is not a Telos-bodied callable".into());
+                    };
+                    let store = Arc::make_mut(&mut self.store);
+                    let Some(context_type) = crate::attribute_context::context_type(store, selected.protocol, application.host, &selected.view) else {
+                        break 'hook HookOutcome::Failed("the hook context type could not be formed".into());
+                    };
+                    let values = Arc::make_mut(&mut self.static_values);
+                    let target = crate::attribute_context::intern_handle(values, store, selected.view.ty);
+                    let context = crate::attribute_context::intern_handle(values, store, context_type);
+                    let (Some(target), Some(context)) = (target, context) else {
+                        break 'hook HookOutcome::Failed("the compiler-issued hook handles could not be formed".into());
+                    };
+                    let mut recorder = crate::attribute_context::HookRecorder::new(selected.protocol, context, target);
+                    let call = crate::static_eval::StaticRootCall {
+                        callable,
+                        receiver: configuration,
+                        arguments: vec![target, context],
+                        type_bindings: selected.evidence.impl_environment.bindings.iter().map(|(parameter, ty)| (*parameter, *ty)).collect(),
+                        range: application.range,
+                    };
+                    let mut eval_budget = budget;
+                    let lookup_definition = |callable: &crate::identity::CallableId| callable_definitions.get(callable);
+                    let mut evaluator = crate::static_eval::StaticEvaluator::for_constant(scope, values, &mut eval_budget, cancel)
+                        .with_static_constants(&static_constants_table)
+                        .with_static_definitions(&static_definitions_table)
+                        .with_callable_programs(&static_callable_programs)
+                        .with_callable_definitions(&lookup_definition)
+                        .with_static_call_authority(&module_id, &static_call_is_authorized)
+                        .with_hierarchy(&hierarchy)
+                        .with_conformance(&conformance_index, &conformance_witness_plans, &trait_surfaces, &declarations)
+                        .with_semantic_tables_mut(store, &data_semantics, &enum_semantics)
+                        .with_attribute_effect_host(&mut recorder)
+                        .with_root_call(call);
+                    let outcome = evaluator.evaluate();
+                    drop(evaluator);
+                    match outcome {
+                        crate::static_eval::StaticEvalOutcome::Reduced(_) => HookOutcome::Completed(recorder.into_effects()),
+                        crate::static_eval::StaticEvalOutcome::Invalid(crate::static_eval::StaticEvalError::AttributeRejected(message)) => {
+                            HookOutcome::Rejected(message)
+                        }
+                        other => HookOutcome::Failed(crate::attribute_staging::outcome_cause(&other).into()),
+                    }
+                };
+                if let Some(diagnostic) = crate::attribute_staging::hook_failure(id, selected.protocol, &outcome, application.range) {
+                    diagnostics_map.entry(module_id.clone()).or_default().push(diagnostic);
+                }
+                let completed = matches!(outcome, HookOutcome::Completed(_));
+                hooks.push(crate::attribute_context::StagedHook {
+                    protocol: selected.protocol,
+                    outcome,
+                });
+                if !completed {
+                    break;
+                }
+            }
+            Arc::make_mut(application).hooks = hooks.into();
+        }
+
+        // Re-borrow after staging mutated the static value store.
+        let attribute_formal_inputs = FormalQueryInputs {
+            module_behaviors: Some(module_behaviors.as_ref()),
+            static_values: &self.static_values,
+            imported_static_constants: imported_static_constants.as_deref(),
+            sources: &retained_sources,
+            source_resolution_input,
+            linked_component_product,
+            linked: &input.linked,
+            topology: semantic_topology.as_ref(),
+            import_products: &input.import_products,
+            hierarchy: &hierarchy,
+            base_resolver: &resolver,
+            declarations: &declarations,
+            type_aliases: &type_aliases,
+            field_signatures: Some(&field_signatures),
+            field_lifecycle: Some(&field_lifecycle),
+            constructor_initializations: Some(&constructor_initializations),
+            callable_signatures: Some(&callable_signatures),
+            data_semantics: Some(&data_semantics),
+            enum_semantics: Some(&enum_semantics),
+            associated_families: Some(&associated_surfaces_table),
+            type_member_declarations: Some(&type_member_declarations_table),
+            conformance_semantics: Some(&conformance_semantics),
+            module_values: Some(crate::module_bindings::ModuleValueEnvironment {
+                bindings: &module_static_bindings,
+            }),
+            semantic_linked: input.semantic_linked.as_deref(),
+        };
+
         // Module initializer analyses are published in the snapshot but are
         // not CallableBody query nodes. Replay their exact route dependencies
         // through the canonical route products so a retained initializer sees
@@ -11410,6 +11725,7 @@ impl SemanticWorkspaceSession {
             snapshot_obj.generated_runtime_requirements = Arc::from(generated_runtime_requirements);
         }
         snapshot_obj.attribute_analyses = Arc::new(attribute_analyses);
+        snapshot_obj.privileged_attributes = Arc::new(privileged_attributes);
         let snapshot = Arc::new(snapshot_obj);
 
         // These are observational counters. The current snapshot builder
