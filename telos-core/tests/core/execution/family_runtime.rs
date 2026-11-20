@@ -140,23 +140,23 @@ fn behavior_pattern_extraction_snapshots_effective_exact_methods() {
 
     let first = behavior_extract(&mut vm, &Value::obj(object_class), &[Value::obj(pattern)]).expect("pattern extraction");
     let first_id = first.as_obj().expect("pattern extraction must return a MethodFamily");
+    let selector = vm.get_or_intern("name");
     let old_method = vm
         .heap
         .method_family(first_id)
         .exact_methods
-        .values()
-        .next()
+        .get(&selector)
         .map(|binding| binding.head())
         .expect("Object defines name");
 
-    let selector = vm.get_or_intern("name");
     let replacement_method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_positional_primitive(
         selector,
         SignatureKind::Getter,
         replacement,
         object_class,
     ))));
-    vm.heap.class_mut(object_class).add_method(selector, replacement_method);
+    vm.install_method_binding(object_class, selector, replacement_method)
+        .expect("replacement installs through the publication path");
 
     let second = behavior_extract(&mut vm, &Value::obj(object_class), &[Value::obj(pattern)]).expect("second pattern extraction");
     let second_id = second.as_obj().expect("second extraction must return a MethodFamily");

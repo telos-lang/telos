@@ -615,11 +615,11 @@ impl Tagged for Person { tag -> String { "person" } }
 
 data Payload<T>(_ value: T)
 impl<T> Echo<T> for Payload<T> {}
-class Value<T> { init Self() {} }
+class Stash<T> { init Self() {} }
 class Doubler {}
 impl DoubleEcho<Int> for Doubler { echo(_ value: Int) -> Int { value * 2 } }
-impl Tagged for Value<String> { tag -> String { "text" } }
-impl Tagged for Value<Int> { tag -> String { "number" } }
+impl Tagged for Stash<String> { tag -> String { "text" } }
+impl Tagged for Stash<Int> { tag -> String { "number" } }
 
 base class NumericBase {}
 class Numeric is NumericBase {}
@@ -631,7 +631,7 @@ data Result<T> { Ok(_ value: T) Error(_ message: String) }
 impl Tagged for Result<Int>::Ok(_) { tag -> String { "ok" } }
 
 class Counter {
-  _state
+  mut _state
   init Self(_ initial) {
     _state = initial
   }
@@ -643,7 +643,7 @@ class Counter {
 impl Steppable for Counter {}
 
 class Caller {
-  run(_ derived: Derived, _ person: Person, _ text: Value<String>, _ number: Value<Int>, _ text_payload: Payload<String>, _ number_payload: Payload<Int>, _ box: Box<Numeric>, _ doubler: Doubler, _ counter: Counter) -> String {
+  run(_ derived: Derived, _ person: Person, _ text: Stash<String>, _ number: Stash<Int>, _ text_payload: Payload<String>, _ number_payload: Payload<Int>, _ box: Box<Numeric>, _ doubler: Doubler, _ counter: Counter) -> String {
     let step = &counter.step()
     let first = step()
     let second = step()
@@ -651,7 +651,7 @@ class Caller {
   }
 }
 
-let result = Caller().run(Derived(), Person(name: "person"), Value(), Value(), Payload("payload"), Payload(3), Box(), Doubler(), Counter(0))
+let result = Caller().run(Derived(), Person(name: "person"), Stash(), Stash(), Payload("payload"), Payload(3), Box(), Doubler(), Counter(0))
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("dense C4 stress program compiles");
     let lowering = &program.modules[&program.entry].lowering;
@@ -669,7 +669,7 @@ let result = Caller().run(Derived(), Person(name: "person"), Value(), Value(), P
         "<[base]>|[person]|person|payload|3|12|text|number|numeric|ok|1|2"
     );
 
-    for (class_name, selector_name) in [("Derived", "decorated"), ("Value", "tag"), ("Box", "label")] {
+    for (class_name, selector_name) in [("Derived", "decorated"), ("Stash", "tag"), ("Box", "label")] {
         let class = named(&vm, module, class_name).expect("class binding").as_obj().expect("class object");
         let selector = vm.interner.find(selector_name).expect("selector");
         assert!(

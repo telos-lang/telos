@@ -93,6 +93,22 @@ System.print(rock is not Measured)
 "#;
 
 #[test]
+fn constructor_factory_preserves_instance_parameter_from_artifact() {
+    let (_, _, output) = run_from_artifact(
+        "constructor_parameter_pkg",
+        r#"
+class Holder {
+  _value: Int
+  init Self(instance: Int) { _value = instance }
+  value -> Int = _value
+}
+System.print(Holder(instance: 41).value)
+"#,
+    );
+    assert_eq!(output, "41\n");
+}
+
+#[test]
 fn structural_surface_type_test_runs_from_artifact() {
     let (_, image, output) = run_from_artifact("surface_test_pkg", SURFACE_PROGRAM);
     assert!(

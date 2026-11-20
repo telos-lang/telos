@@ -2700,15 +2700,18 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
                 },
             })
             .collect();
+        // Each factory has one allocator temporary. A dollar-prefixed name
+        // keeps it outside the source identifier namespace.
+        let instance_name = "$constructor_instance".to_string();
         let instance = Expr::Var {
-            value: "instance".to_string(),
+            value: instance_name.clone(),
             range,
         };
         let factory_body = vec![
             Statement::Let(LetBinding {
                 kind: BindingKind::Let,
                 pattern: Pattern::Name {
-                    name: "instance".to_string(),
+                    name: instance_name,
                     range,
                 },
                 annotation: None,

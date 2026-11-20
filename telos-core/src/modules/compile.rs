@@ -3,7 +3,7 @@
 use super::artifact::ModuleMaterializationPlan;
 use super::semantic_lowering::CallEnvironmentSite;
 use crate::compiler::attributes::CompileMode;
-use crate::typing::{MetadataPoolId, RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
+use crate::typing::{MetadataPoolId, RuntimeCallEnvironmentRecipe, RuntimeConformanceSlotRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -17,6 +17,10 @@ use telos_modules::{
     classify_entry_ownership,
 };
 use telos_semantic::SemanticDiagnostic;
+use telos_semantic::checker::analysis::GenericCallConformanceSource;
+use telos_semantic::generic_evidence::{GenericConformanceEvidence, GenericEvidenceEnvironment, GenericEvidenceSlotKey, NestedGenericEvidence};
+use telos_semantic::identity::CallableId;
+use telos_semantic::types::id::{TypeId, TypeParameterId};
 use thiserror::Error;
 
 type RuntimeTraitEnvironmentRootSpec = (
@@ -28,6 +32,255 @@ type RuntimeTraitEnvironmentRootSpec = (
     telos_semantic::types::id::TypeId,
     String,
 );
+
+type RuntimeCallRootSpec = (ModuleId, CallEnvironmentSite, CallableId, TypeParameterId, TypeId, String);
+
+fn visit_conformance_bindings(evidence: &GenericConformanceEvidence, path: &str, visit: &mut impl FnMut(TypeParameterId, TypeId, &str)) {
+    match evidence {
+        GenericConformanceEvidence::Exact(exact) => {
+            for (&parameter, &ty) in exact.impl_environment.bindings.iter() {
+                visit(parameter, ty, path);
+            }
+        }
+        GenericConformanceEvidence::Derived(derived) => {
+            for (&parameter, &ty) in derived.impl_bindings.bindings().iter() {
+                visit(parameter, ty, path);
+            }
+            for (index, nested) in derived.nested.iter().enumerate() {
+                if let NestedGenericEvidence::Conformance(nested) = nested {
+                    visit_conformance_bindings(nested, &format!("{path}-{index}"), visit);
+                }
+            }
+        }
+        GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => {}
+    }
+}
+
+fn checked_call_conformance(source: &GenericCallConformanceSource) -> Option<GenericConformanceEvidence> {
+    match source {
+        GenericCallConformanceSource::Exact { evidence } => Some(GenericConformanceEvidence::Exact(evidence.clone())),
+        GenericCallConformanceSource::Derived { evidence } => Some(GenericConformanceEvidence::Derived(evidence.clone())),
+        _ => None,
+    }
+}
+
+fn add_call_conformance_roots(
+    roots: &mut Vec<RuntimeCallRootSpec>,
+    module: &ModuleId,
+    site: CallEnvironmentSite,
+    callable: &CallableId,
+    evidence: &GenericConformanceEvidence,
+    proof_path: &str,
+) {
+    visit_conformance_bindings(evidence, proof_path, &mut |parameter, ty, path| {
+        roots.push((
+            module.clone(),
+            site,
+            callable.clone(),
+            parameter,
+            ty,
+            format!("call-proof-{}-{}-{path}-{}", site.stable_label(), callable.selector, parameter.index()),
+        ));
+    });
+}
+
+type CallProofTypeBinding = (telos_type_meta::StableTypeParameterRef, RuntimeTypeRecipe);
+
+struct CallProofProjection<'a> {
+    snapshot: &'a telos_semantic::SemanticSnapshot,
+    caller: &'a CallableId,
+    caller_evidence: &'a GenericEvidenceEnvironment,
+    type_binding: &'a dyn Fn(TypeParameterId, TypeId) -> Option<CallProofTypeBinding>,
+}
+
+impl CallProofProjection<'_> {
+    fn selected_slot(
+        &self,
+        store: &mut telos_semantic::types::store::TypeStore,
+        evidence: &GenericConformanceEvidence,
+        key: &GenericEvidenceSlotKey,
+        mut nested_slots: Vec<(u16, RuntimeConformanceSlotRecipe)>,
+        is_nested: bool,
+    ) -> Result<RuntimeConformanceSlotRecipe, ProgramCompileError> {
+        use telos_semantic::impls::RequirementSelectionTemplate;
+
+        let (selection, bindings) = match evidence {
+            GenericConformanceEvidence::Exact(exact) => {
+                if is_nested && !super::semantic_lowering::exact_prerequisite_has_flat_runtime_environment(exact) {
+                    return Err(ProgramCompileError::GenericEvidenceLayout(
+                        "recursive exact trait-header runtime environments are not supported".into(),
+                    ));
+                }
+                (exact.requirements.get(&key.requirement), &exact.impl_environment.bindings)
+            }
+            GenericConformanceEvidence::Derived(derived) => (derived.requirements().get(&key.requirement), derived.impl_bindings.bindings()),
+            GenericConformanceEvidence::Assumed(assumed) => {
+                let caller_key = GenericEvidenceSlotKey::new(assumed.key.clone(), key.requirement.clone());
+                let slot =
+                    super::semantic_lowering::caller_evidence_slot_for(self.caller_evidence, self.caller, &caller_key, self.snapshot).ok_or_else(|| {
+                        ProgramCompileError::GenericEvidenceLayout(format!(
+                            "assumed nested conformance {:?} has no caller slot for requirement {:?}",
+                            assumed.key, key.requirement
+                        ))
+                    })?;
+                return Ok(RuntimeConformanceSlotRecipe::Forwarded(slot));
+            }
+            GenericConformanceEvidence::CompilerDerived(_) => {
+                return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                    "compiler-derived nested conformance has no runtime witness for requirement {:?}",
+                    key.requirement
+                )));
+            }
+        };
+
+        let selection = selection.ok_or_else(|| {
+            ProgramCompileError::GenericEvidenceLayout(format!("conformance {:?} lacks selected requirement {:?}", evidence.key(), key.requirement))
+        })?;
+        let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
+            ProgramCompileError::GenericEvidenceLayout(format!(
+                "conformance {:?} selects non-callable runtime requirement {:?}",
+                evidence.key(),
+                key.requirement
+            ))
+        })?;
+        let selector = self
+            .snapshot
+            .trait_surfaces
+            .get(&key.conformance.trait_ref.declaration)
+            .and_then(|surface| surface.get(&key.requirement))
+            .map(|member| member.requirement.selector.clone())
+            .unwrap_or_else(|| key.requirement.selector.clone());
+
+        if is_nested {
+            match selection {
+                RequirementSelectionTemplate::ConditionalInherent { .. } | RequirementSelectionTemplate::InherentCallable { conditional_impl: Some(_), .. } => {
+                    return Err(ProgramCompileError::GenericEvidenceLayout(
+                        "conditional inherent selections in nested conformance slots are not supported without specialized runtime environment".into(),
+                    ));
+                }
+                // Preserve the receiver-dispatched paths. These witnesses do
+                // not execute in the selected conformance impl's environment.
+                RequirementSelectionTemplate::InherentCallable { conditional_impl: None, .. } | RequirementSelectionTemplate::TraitDefault { .. } => {
+                    return Ok(RuntimeConformanceSlotRecipe::Selection {
+                        callable,
+                        selector,
+                        nested_slots: Box::new([]),
+                    });
+                }
+                _ => {}
+            }
+        }
+
+        let mut type_bindings = Vec::with_capacity(bindings.len());
+        for (&parameter, &ty) in bindings.iter() {
+            type_bindings.push((self.type_binding)(parameter, ty).ok_or_else(|| {
+                ProgramCompileError::GenericEvidenceLayout(format!(
+                    "conformance {:?} has no runtime type recipe for impl parameter {parameter:?}",
+                    evidence.key()
+                ))
+            })?);
+        }
+        type_bindings.sort_by(|(left, _), (right, _)| left.cmp(right));
+
+        if let GenericConformanceEvidence::Derived(derived) = evidence {
+            self.derived_prerequisites(store, derived, &mut nested_slots)?;
+        }
+        nested_slots.sort_by_key(|(slot, _)| *slot);
+        if let Some(pair) = nested_slots.windows(2).find(|pair| pair[0].0 == pair[1].0 && pair[0].1 != pair[1].1) {
+            return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                "conflicting nested conformance recipes for slot {} at call to {callable:?}",
+                pair[0].0
+            )));
+        }
+        nested_slots.dedup_by(|(right, _), (left, _)| right == left);
+
+        Ok(if type_bindings.is_empty() && matches!(evidence, GenericConformanceEvidence::Exact(_)) {
+            RuntimeConformanceSlotRecipe::Selection {
+                callable,
+                selector,
+                nested_slots: nested_slots.into_boxed_slice(),
+            }
+        } else {
+            RuntimeConformanceSlotRecipe::DerivedConditional {
+                callable,
+                selector,
+                type_bindings: type_bindings.into_boxed_slice(),
+                nested_slots: nested_slots.into_boxed_slice(),
+            }
+        })
+    }
+
+    fn derived_prerequisites(
+        &self,
+        store: &mut telos_semantic::types::store::TypeStore,
+        evidence: &telos_semantic::generic_evidence::DerivedConformanceEvidence,
+        slots: &mut Vec<(u16, RuntimeConformanceSlotRecipe)>,
+    ) -> Result<(), ProgramCompileError> {
+        use telos_semantic::generic_evidence::{DerivedConformanceOrigin, GenericConformanceKey};
+        use telos_semantic::types::parameter::GenericConstraint;
+
+        let signature = match &evidence.origin {
+            DerivedConformanceOrigin::ConditionalSource { exact_source } => self
+                .snapshot
+                .conformance_witness_plans
+                .get(&exact_source.source_head)
+                .and_then(|plan| plan.generic_signature.as_ref()),
+            DerivedConformanceOrigin::GuardedRule { rule, .. } => Some(&rule.generic_signature),
+        };
+        let Some(signature) = signature else {
+            return if evidence.nested.is_empty() {
+                Ok(())
+            } else {
+                Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                    "derived conformance {:?} has nested proofs but no published generic signature",
+                    evidence.origin
+                )))
+            };
+        };
+        if signature.constraints.len() != evidence.nested.len() {
+            return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                "derived conformance nested proof count {} does not match source constraint count {}",
+                evidence.nested.len(),
+                signature.constraints.len()
+            )));
+        }
+        let layout = GenericEvidenceEnvironment::try_from_constraints(&signature.constraints, signature.owner.clone(), &self.snapshot.trait_surfaces)
+            .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
+        // Non-conformance constraints retain their positions in the checked
+        // proof. Runtime slots use the same canonical layout as the impl body.
+        for (constraint, nested) in signature.constraints.iter().zip(evidence.nested.iter()) {
+            match (constraint, nested) {
+                (GenericConstraint::Conforms { subject, trait_ref }, NestedGenericEvidence::Conformance(proof)) => {
+                    let conformance = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
+                    let arguments = trait_ref
+                        .arguments
+                        .iter()
+                        .map(|&arg| evidence.impl_bindings.try_apply(store, arg))
+                        .collect::<Result<Vec<_>, _>>()
+                        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("derived nested trait instantiation failed: {error:?}")))?;
+                    let expected_trait_ref = telos_semantic::traits::TraitRef::new(trait_ref.declaration.clone(), arguments);
+                    let actual = proof.key().trait_ref;
+                    if actual != expected_trait_ref {
+                        return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                            "derived nested proof trait {actual:?} does not match expected constraint trait {expected_trait_ref:?}",
+                        )));
+                    }
+                    for (key, slot) in layout.layout().slots.iter().filter(|(key, _)| key.conformance == conformance) {
+                        slots.push((*slot, self.selected_slot(store, proof, key, Vec::new(), true)?));
+                    }
+                }
+                (GenericConstraint::Equivalent { .. }, NestedGenericEvidence::Equivalent)
+                | (GenericConstraint::Subtype { .. }, NestedGenericEvidence::Subtype) => {}
+                _ => {
+                    return Err(ProgramCompileError::GenericEvidenceLayout(
+                        "derived nested proof does not align with its source constraint".into(),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
 
 fn is_universe_conformance_source(path: &[&str]) -> bool {
     matches!(
@@ -688,14 +941,7 @@ fn add_conformance_type_roots(
     evidence: &telos_semantic::generic_evidence::GenericConformanceEvidence,
     roots: &mut Vec<RuntimeMetadataTypeRoot>,
 ) {
-    use telos_semantic::generic_evidence::GenericConformanceEvidence;
-
-    let bindings = match evidence {
-        GenericConformanceEvidence::Exact(evidence) => evidence.impl_environment.bindings.values().copied().collect::<Vec<_>>(),
-        GenericConformanceEvidence::Derived(evidence) => evidence.impl_bindings.bindings().values().copied().collect(),
-        GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => Vec::new(),
-    };
-    roots.extend(bindings.into_iter().map(|ty| (module.clone(), range, ty)));
+    visit_conformance_bindings(evidence, "", &mut |_, ty, _| roots.push((module.clone(), range, ty)));
 }
 
 fn add_realization_selection_type_roots(
@@ -853,14 +1099,8 @@ pub(super) fn runtime_metadata_type_requirements(
                             .map(|ty| (module.clone(), range, ty)),
                     );
                     for conformance in specialization.conformances.iter() {
-                        match &conformance.source {
-                            telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } => {
-                                roots.extend(evidence.impl_bindings.bindings().values().copied().map(|ty| (module.clone(), range, ty)));
-                            }
-                            telos_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
-                                roots.extend(evidence.impl_environment.bindings.values().copied().map(|ty| (module.clone(), range, ty)));
-                            }
-                            _ => {}
+                        if let Some(evidence) = checked_call_conformance(&conformance.source) {
+                            add_conformance_type_roots(module, range, &evidence, &mut roots);
                         }
                     }
                 }
@@ -871,8 +1111,8 @@ pub(super) fn runtime_metadata_type_requirements(
                 {
                     roots.extend(capability.applicability.bindings.values().copied().map(|ty| (module.clone(), range, ty)));
                     for conformance in capability.applicability.conformance_provenance.iter().flatten() {
-                        if let telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } = &conformance.source {
-                            roots.extend(evidence.impl_bindings.bindings().values().copied().map(|ty| (module.clone(), range, ty)));
+                        if let Some(evidence) = checked_call_conformance(&conformance.source) {
+                            add_conformance_type_roots(module, range, &evidence, &mut roots);
                         }
                     }
                 }
@@ -900,10 +1140,11 @@ pub(super) fn runtime_metadata_type_requirements(
                         }
                     }
                 }
-                if let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = expression.trait_dispatch.as_ref()
-                    && let Some(evidence) = snapshot.conformance_evidence_for(selection.exact_target, &selection.exact_trait_ref)
-                {
-                    roots.extend(evidence.impl_environment.bindings.values().copied().map(|ty| (module.clone(), range, ty)));
+                if let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = expression.trait_dispatch.as_ref() {
+                    add_conformance_type_roots(module, range, &selection.evidence, &mut roots);
+                    if let Some(evidence) = snapshot.conformance_evidence_for(selection.exact_target, &selection.exact_trait_ref) {
+                        roots.extend(evidence.impl_environment.bindings.values().copied().map(|ty| (module.clone(), range, ty)));
+                    }
                 }
             }
             for test in analysis.type_tests.values() {
@@ -924,8 +1165,8 @@ pub(super) fn runtime_metadata_type_requirements(
                     for capability in members.iter().filter_map(|member| member.conditional_capability.as_ref()) {
                         roots.extend(capability.applicability.bindings.values().copied().map(|ty| (module.clone(), range, ty)));
                         for conformance in capability.applicability.conformance_provenance.iter().flatten() {
-                            if let telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } = &conformance.source {
-                                roots.extend(evidence.impl_bindings.bindings().values().copied().map(|ty| (module.clone(), range, ty)));
+                            if let Some(evidence) = checked_call_conformance(&conformance.source) {
+                                add_conformance_type_roots(module, range, &evidence, &mut roots);
                             }
                         }
                     }
@@ -2506,14 +2747,7 @@ impl ProgramCompiler {
         let mut runtime_root_specs = Vec::<(ModuleId, SourceRange, telos_semantic::types::id::TypeId, String)>::new();
         let mut runtime_data_root_specs = Vec::<(ModuleId, telos_semantic::types::id::TypeId, String)>::new();
         let mut runtime_route_root_specs = Vec::<(ModuleId, telos_semantic::types::id::TypeId, String)>::new();
-        let mut runtime_call_root_specs = Vec::<(
-            ModuleId,
-            CallEnvironmentSite,
-            telos_semantic::identity::CallableId,
-            telos_semantic::types::id::TypeParameterId,
-            telos_semantic::types::id::TypeId,
-            String,
-        )>::new();
+        let mut runtime_call_root_specs = Vec::<RuntimeCallRootSpec>::new();
         let mut runtime_trait_root_specs = Vec::<RuntimeTraitEnvironmentRootSpec>::new();
         let mut runtime_trait_root_seen = BTreeSet::new();
         for id in analyzed.linked.modules.keys() {
@@ -2625,40 +2859,17 @@ impl ProgramCompiler {
                                 ),
                             ));
                         }
-                        for conformance in specialization.conformances.iter() {
-                            // A witness selected from a generic impl runs in that impl's
-                            // binder environment, for exact and derived evidence alike.
-                            let impl_bindings = match &conformance.source {
-                                telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } => {
-                                    evidence.impl_bindings.bindings().iter().map(|(&parameter, &ty)| (parameter, ty)).collect::<Vec<_>>()
-                                }
-                                telos_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
-                                    evidence.impl_environment.bindings.iter().map(|(&parameter, &ty)| (parameter, ty)).collect()
-                                }
-                                _ => Vec::new(),
-                            };
-                            {
-                                for (parameter, ty) in impl_bindings {
-                                    runtime_call_root_specs.push((
-                                        id.clone(),
-                                        call_site,
-                                        specialization.callable.clone(),
-                                        parameter,
-                                        ty,
-                                        format!(
-                                            "call-derived-{}-{}-{}",
-                                            call_site.stable_label(),
-                                            specialization.callable.selector,
-                                            parameter.index()
-                                        ),
-                                    ));
-                                }
+                        for (index, conformance) in specialization.conformances.iter().enumerate() {
+                            if let Some(evidence) = checked_call_conformance(&conformance.source) {
+                                add_call_conformance_roots(
+                                    &mut runtime_call_root_specs, id, call_site, &specialization.callable, &evidence, &format!("generic-{index}"),
+                                );
                             }
                         }
                     }
                     // A bilateral site's alternate orientation is its own
                     // conditional call edge with its own environment roots.
-                    for capability in capability.into_iter().chain(alternate_capability) {
+                    for (capability_index, capability) in capability.into_iter().chain(alternate_capability).enumerate() {
                         for (parameter, ty) in close_covering_body_bindings(
                             &analyzed.semantic,
                             &capability.selection.callable,
@@ -2678,38 +2889,37 @@ impl ProgramCompiler {
                                 ),
                             ));
                         }
-                        for conformance in capability.applicability.conformance_provenance.iter().flatten() {
-                            if let telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } = &conformance.source {
-                                for (&parameter, &ty) in evidence.impl_bindings.bindings().iter() {
-                                    runtime_call_root_specs.push((
-                                        id.clone(),
-                                        call_site,
-                                        capability.selection.callable.clone(),
-                                        parameter,
-                                        ty,
-                                        format!(
-                                            "call-derived-conditional-{}-{}-{}",
-                                            call_site.stable_label(),
-                                            capability.selection.callable.selector,
-                                            parameter.index()
-                                        ),
-                                    ));
-                                }
+                        for (index, conformance) in capability.applicability.conformance_provenance.iter().flatten().enumerate() {
+                            if let Some(evidence) = checked_call_conformance(&conformance.source) {
+                                add_call_conformance_roots(
+                                    &mut runtime_call_root_specs,
+                                    id,
+                                    call_site,
+                                    &capability.selection.callable,
+                                    &evidence,
+                                    &format!("conditional-{capability_index}-{index}"),
+                                );
                             }
                         }
                     }
-                    if let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = expression.trait_dispatch.as_ref()
-                        && let Some(evidence) = analyzed.semantic.conformance_evidence_for(selection.exact_target, &selection.exact_trait_ref)
-                    {
-                        add_runtime_trait_environment_roots(
-                            &mut runtime_trait_root_specs,
-                            &mut runtime_trait_root_seen,
-                            id,
-                            call_site,
-                            &selection.source_head,
-                            &selection.requirement,
-                            evidence.impl_environment.bindings.iter().map(|(&parameter, &ty)| (parameter, ty)),
-                        );
+                    if let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = expression.trait_dispatch.as_ref() {
+                        if let Some(selected) = telos_semantic::trait_dispatch::selected_callable(&selection.selection) {
+                            let callee = specialization.map_or(&selected, |specialization| &specialization.callable);
+                            add_call_conformance_roots(
+                                &mut runtime_call_root_specs, id, call_site, callee, &selection.evidence, "selected",
+                            );
+                        }
+                        if let Some(evidence) = analyzed.semantic.conformance_evidence_for(selection.exact_target, &selection.exact_trait_ref) {
+                            add_runtime_trait_environment_roots(
+                                &mut runtime_trait_root_specs,
+                                &mut runtime_trait_root_seen,
+                                id,
+                                call_site,
+                                &selection.source_head,
+                                &selection.requirement,
+                                evidence.impl_environment.bindings.iter().map(|(&parameter, &ty)| (parameter, ty)),
+                            );
+                        }
                     }
                     let _ = callable;
                 }
@@ -2721,7 +2931,7 @@ impl ProgramCompiler {
                     let telos_semantic::checker::associated::CallableReferenceResolutionKind::BoundFamily { members, .. } = &resolution.kind else {
                         continue;
                     };
-                    for capability in members.iter().filter_map(|member| member.conditional_capability.as_ref()) {
+                    for (member_index, capability) in members.iter().filter_map(|member| member.conditional_capability.as_ref()).enumerate() {
                         for (parameter, ty) in close_covering_body_bindings(
                             &analyzed.semantic,
                             &capability.selection.callable,
@@ -2741,23 +2951,16 @@ impl ProgramCompiler {
                                 ),
                             ));
                         }
-                        for conformance in capability.applicability.conformance_provenance.iter().flatten() {
-                            if let telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } = &conformance.source {
-                                for (&parameter, &ty) in evidence.impl_bindings.bindings().iter() {
-                                    runtime_call_root_specs.push((
-                                        id.clone(),
-                                        call_site,
-                                        capability.selection.callable.clone(),
-                                        parameter,
-                                        ty,
-                                        format!(
-                                            "call-derived-conditional-{}-{}-{}",
-                                            call_site.stable_label(),
-                                            capability.selection.callable.selector,
-                                            parameter.index()
-                                        ),
-                                    ));
-                                }
+                        for (index, conformance) in capability.applicability.conformance_provenance.iter().flatten().enumerate() {
+                            if let Some(evidence) = checked_call_conformance(&conformance.source) {
+                                add_call_conformance_roots(
+                                    &mut runtime_call_root_specs,
+                                    id,
+                                    call_site,
+                                    &capability.selection.callable,
+                                    &evidence,
+                                    &format!("reference-{member_index}-{index}"),
+                                );
                             }
                         }
                     }
@@ -3081,15 +3284,9 @@ impl ProgramCompiler {
             (ModuleId, CallEnvironmentSite, telos_semantic::identity::CallableId),
             Vec<(telos_type_meta::StableTypeParameterRef, RuntimeTypeRecipe)>,
         >::new();
-        let mut call_type_recipes = BTreeMap::<
-            (
-                ModuleId,
-                CallEnvironmentSite,
-                telos_semantic::identity::CallableId,
-                telos_semantic::types::id::TypeParameterId,
-            ),
-            (telos_type_meta::StableTypeParameterRef, RuntimeTypeRecipe),
-        >::new();
+        // A proof tree can select the same impl at multiple types. The source
+        // parameter is only half of a binding key, even at one call site.
+        let mut call_type_recipes = BTreeMap::<(ModuleId, CallEnvironmentSite, CallableId, TypeParameterId, TypeId), _>::new();
         for (module, site, callable, stable_callable, parameter, stable_parameter, ty, key) in &stable_call_root_specs {
             let root = runtime_root_ref(module, key)?;
             let recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(&analyzed.semantic.store, *ty) {
@@ -3097,7 +3294,7 @@ impl ProgramCompiler {
             } else {
                 RuntimeTypeRecipe::Closed(root)
             };
-            call_type_recipes.insert((module.clone(), *site, callable.clone(), *parameter), (stable_parameter.clone(), recipe));
+            call_type_recipes.insert((module.clone(), *site, callable.clone(), *parameter, *ty), (stable_parameter.clone(), recipe));
             if key.starts_with("call-environment-") {
                 call_bindings
                     .entry((module.clone(), *site, callable.clone()))
@@ -3493,65 +3690,29 @@ impl ProgramCompiler {
                         .or(selection_binding.as_ref());
                     if let Some(binding) = binding {
                         match &binding.source {
-                            telos_semantic::checker::analysis::GenericCallConformanceSource::Exact { evidence } => {
-                                let selection = evidence.requirements.get(&slot_key.requirement).ok_or_else(|| {
-                                    ProgramCompileError::GenericEvidenceLayout(format!(
-                                        "exact conformance {:?} lacks selected requirement {:?}",
-                                        slot_key.conformance, slot_key.requirement
-                                    ))
-                                })?;
-                                let selector = analyzed
-                                    .semantic
-                                    .trait_surfaces
-                                    .get(&slot_key.conformance.trait_ref.declaration)
-                                    .and_then(|s| s.get(&slot_key.requirement))
-                                    .map(|m| m.requirement.selector.clone())
-                                    .unwrap_or_else(|| slot_key.requirement.selector.clone());
-                                let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
-                                    ProgramCompileError::GenericEvidenceLayout(format!(
-                                        "exact conformance {:?} selects non-callable runtime requirement {:?}",
-                                        slot_key.conformance, slot_key.requirement
-                                    ))
-                                })?;
-                                if idx < slots.len() {
-                                    let nested_slots = if matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. }) {
-                                        let antecedent_evidence = telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(evidence.clone());
-                                        populate_trait_default_nested_slots(
-                                            &callable,
-                                            &slot_key.conformance.trait_ref.declaration,
-                                            &antecedent_evidence,
-                                            caller_callable,
-                                            &caller_evidence,
-                                        )?
-                                    } else {
-                                        Box::new([])
-                                    };
-                                    // A witness from a generic impl needs the impl's binder
-                                    // environment; only the derived recipe carries one.
-                                    let mut type_bindings = Vec::new();
-                                    for &param in evidence.impl_environment.bindings.keys() {
-                                        if let Some((stable_param, recipe)) =
-                                            call_type_recipes.get(&(caller_callable.owner.module().clone(), call_site, callee.clone(), param))
-                                        {
-                                            type_bindings.push((stable_param.clone(), *recipe));
-                                        }
-                                    }
-                                    type_bindings.sort_by(|(left, _), (right, _)| left.cmp(right));
-                                    slots[idx] = Some(if type_bindings.is_empty() {
-                                        crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                                            callable,
-                                            selector,
-                                            nested_slots,
-                                        }
-                                    } else {
-                                        crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional {
-                                            callable,
-                                            selector,
-                                            type_bindings: type_bindings.into_boxed_slice(),
-                                            nested_slots,
-                                        }
-                                    });
-                                }
+                            source @ (GenericCallConformanceSource::Exact { .. } | GenericCallConformanceSource::Derived { .. }) => {
+                                let evidence = checked_call_conformance(source).expect("checked call conformance");
+                                let selected = match &evidence {
+                                    GenericConformanceEvidence::Exact(exact) => exact.requirements.get(&slot_key.requirement),
+                                    GenericConformanceEvidence::Derived(derived) => derived.requirements().get(&slot_key.requirement),
+                                    _ => unreachable!(),
+                                };
+                                let nested_slots = if let Some(telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable }) = selected {
+                                    populate_trait_default_nested_slots(
+                                        callable, &slot_key.conformance.trait_ref.declaration, &evidence, caller_callable, &caller_evidence,
+                                    )?.into_vec()
+                                } else {
+                                    Vec::new()
+                                };
+                                let projection = CallProofProjection {
+                                    snapshot: &analyzed.semantic,
+                                    caller: caller_callable,
+                                    caller_evidence: &caller_evidence,
+                                    type_binding: &|parameter, ty| {
+                                        call_type_recipes.get(&(caller_callable.owner.module().clone(), call_site, callee.clone(), parameter, ty)).cloned()
+                                    },
+                                };
+                                slots[idx] = Some(projection.selected_slot(&mut materialization_store, &evidence, slot_key, nested_slots, false)?);
                             }
                             telos_semantic::checker::analysis::GenericCallConformanceSource::Forwarded { caller_conformance } => {
                                 let caller_slot_key =
@@ -3562,286 +3723,6 @@ impl ProgramCompiler {
                                     if idx < slots.len() {
                                         slots[idx] = Some(crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot));
                                     }
-                                }
-                            }
-                            telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } => {
-                                let selection = evidence.requirements().get(&slot_key.requirement).ok_or_else(|| {
-                                    ProgramCompileError::GenericEvidenceLayout(format!(
-                                        "derived conformance {:?} lacks selected requirement {:?}",
-                                        slot_key.conformance, slot_key.requirement
-                                    ))
-                                })?;
-                                let selector = analyzed
-                                    .semantic
-                                    .trait_surfaces
-                                    .get(&slot_key.conformance.trait_ref.declaration)
-                                    .and_then(|s| s.get(&slot_key.requirement))
-                                    .map(|m| m.requirement.selector.clone())
-                                    .unwrap_or_else(|| slot_key.requirement.selector.clone());
-                                let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
-                                    ProgramCompileError::GenericEvidenceLayout(format!(
-                                        "derived conformance {:?} selects non-callable runtime requirement {:?}",
-                                        slot_key.conformance, slot_key.requirement
-                                    ))
-                                })?;
-                                let is_trait_default = matches!(selection, telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { .. });
-                                let mut type_bindings = Vec::new();
-                                for &param in evidence.impl_bindings.bindings().keys() {
-                                    if let Some((stable_param, recipe)) =
-                                        call_type_recipes.get(&(caller_callable.owner.module().clone(), call_site, callee.clone(), param))
-                                    {
-                                        type_bindings.push((stable_param.clone(), *recipe));
-                                    }
-                                }
-                                type_bindings.sort_by(|(left, _), (right, _)| left.cmp(right));
-
-                                let mut nested_slots = Vec::new();
-                                if is_trait_default {
-                                    let antecedent_evidence = telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(evidence.clone());
-                                    nested_slots = populate_trait_default_nested_slots(
-                                        &callable,
-                                        &slot_key.conformance.trait_ref.declaration,
-                                        &antecedent_evidence,
-                                        caller_callable,
-                                        &caller_evidence,
-                                    )?
-                                    .into_vec();
-                                }
-                                let nested_signature = match &evidence.origin {
-                                    telos_semantic::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => analyzed
-                                        .semantic
-                                        .conformance_witness_plans
-                                        .get(&exact_source.source_head)
-                                        .and_then(|plan| plan.generic_signature.as_ref()),
-                                    telos_semantic::generic_evidence::DerivedConformanceOrigin::GuardedRule { rule, .. } => Some(&rule.generic_signature),
-                                };
-                                if let Some(nested_signature) = nested_signature {
-                                    if nested_signature.constraints.len() != evidence.nested.len() {
-                                        return Err(ProgramCompileError::GenericEvidenceLayout(format!(
-                                            "derived conformance nested proof count {} does not match source constraint count {}",
-                                            evidence.nested.len(),
-                                            nested_signature.constraints.len()
-                                        )));
-                                    }
-                                    let nested_layout = telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                                        &nested_signature.constraints,
-                                        nested_signature.owner.clone(),
-                                        &analyzed.semantic.trait_surfaces,
-                                    )
-                                    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))?;
-
-                                    // Nested proofs retain source-constraint order, including
-                                    // Equivalent/Subtype placeholders. Build the runtime
-                                    // environment by the selected impl's canonical layout
-                                    // identities rather than compacting or reordering proofs.
-                                    for (constraint, nested_item) in nested_signature.constraints.iter().zip(evidence.nested.iter()) {
-                                        match (constraint, nested_item) {
-                                            (
-                                                telos_semantic::types::parameter::GenericConstraint::Conforms { subject, trait_ref },
-                                                telos_semantic::generic_evidence::NestedGenericEvidence::Conformance(nested_conformance),
-                                            ) => {
-                                                let source_conformance_key =
-                                                    telos_semantic::generic_evidence::GenericConformanceKey::new(subject.clone(), trait_ref.clone());
-                                                let actual_key = nested_conformance.key();
-                                                let expected_trait_ref = telos_semantic::traits::TraitRef::new(
-                                                    trait_ref.declaration.clone(),
-                                                    trait_ref
-                                                        .arguments
-                                                        .iter()
-                                                        .map(|&arg| {
-                                                            evidence.impl_bindings.try_apply(&mut materialization_store, arg).map_err(|error| {
-                                                                ProgramCompileError::GenericEvidenceLayout(format!(
-                                                                    "derived nested trait instantiation failed: {error:?}"
-                                                                ))
-                                                            })
-                                                        })
-                                                        .collect::<Result<Vec<_>, _>>()?,
-                                                );
-                                                if actual_key.trait_ref != expected_trait_ref {
-                                                    return Err(ProgramCompileError::GenericEvidenceLayout(format!(
-                                                        "derived nested proof trait {:?} does not match expected constraint trait {:?}",
-                                                        actual_key.trait_ref, expected_trait_ref
-                                                    )));
-                                                }
-                                                match nested_conformance {
-                                                    telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(exact_ev) => {
-                                                        if !super::semantic_lowering::exact_prerequisite_has_flat_runtime_environment(exact_ev) {
-                                                            return Err(ProgramCompileError::GenericEvidenceLayout(
-                                                                "recursive exact trait-header runtime environments are not supported".into(),
-                                                            ));
-                                                        }
-                                                    }
-                                                    telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(nested_derived) => {
-                                                        if super::semantic_lowering::derived_prerequisite_has_runtime_environment(nested_derived)
-                                                            && !super::semantic_lowering::derived_prerequisite_slots_are_receiver_dispatched(
-                                                                nested_derived,
-                                                                &source_conformance_key,
-                                                                nested_layout.layout(),
-                                                            )
-                                                        {
-                                                            return Err(ProgramCompileError::GenericEvidenceLayout(
-                                                                        "nested derived conformance runtime environments with non-empty nested evidence or type bindings are not supported".into(),
-                                                                    ));
-                                                        }
-                                                    }
-                                                    _ => {}
-                                                }
-
-                                                for (slot_key, target_slot) in nested_layout.layout().slots.iter() {
-                                                    if slot_key.conformance != source_conformance_key {
-                                                        continue;
-                                                    }
-                                                    let nested_recipe = match nested_conformance {
-                                                        telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(exact_ev) => {
-                                                            let selection = exact_ev.requirements.get(&slot_key.requirement).ok_or_else(|| {
-                                                                ProgramCompileError::GenericEvidenceLayout(format!(
-                                                                    "exact nested conformance {:?} lacks selected requirement {:?}",
-                                                                    exact_ev.exact_trait_ref, slot_key.requirement
-                                                                ))
-                                                            })?;
-                                                            if matches!(
-                                                                selection,
-                                                                telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { .. }
-                                                            ) || matches!(
-                                                                selection,
-                                                                telos_semantic::impls::RequirementSelectionTemplate::InherentCallable {
-                                                                    conditional_impl: Some(_),
-                                                                    ..
-                                                                }
-                                                            ) {
-                                                                return Err(ProgramCompileError::GenericEvidenceLayout(
-                                                                            "conditional inherent selections in nested conformance slots are not supported without specialized runtime environment".into(),
-                                                                        ));
-                                                            }
-                                                            let nested_callable =
-                                                                telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
-                                                                    ProgramCompileError::GenericEvidenceLayout(format!(
-                                                                        "exact nested conformance {:?} selects non-callable runtime requirement {:?}",
-                                                                        exact_ev.exact_trait_ref, slot_key.requirement
-                                                                    ))
-                                                                })?;
-                                                            let nested_selector = analyzed
-                                                                .semantic
-                                                                .trait_surfaces
-                                                                .get(&slot_key.conformance.trait_ref.declaration)
-                                                                .and_then(|surface| surface.get(&slot_key.requirement))
-                                                                .map(|member| member.requirement.selector.clone())
-                                                                .unwrap_or_else(|| nested_callable.selector.clone());
-                                                            crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                                                                callable: nested_callable,
-                                                                selector: nested_selector,
-                                                                nested_slots: Box::new([]),
-                                                            }
-                                                        }
-                                                        telos_semantic::generic_evidence::GenericConformanceEvidence::Assumed(assumed) => {
-                                                            let caller_slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(
-                                                                assumed.key.clone(),
-                                                                slot_key.requirement.clone(),
-                                                            );
-                                                            let caller_slot = super::semantic_lowering::caller_evidence_slot_for(
-                                                                &caller_evidence,
-                                                                caller_callable,
-                                                                &caller_slot_key,
-                                                                &analyzed.semantic,
-                                                            )
-                                                            .ok_or_else(|| {
-                                                                ProgramCompileError::GenericEvidenceLayout(format!(
-                                                                    "assumed nested conformance {:?} has no caller slot for requirement {:?}",
-                                                                    assumed.key, slot_key.requirement
-                                                                ))
-                                                            })?;
-                                                            crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot)
-                                                        }
-                                                        telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(nested_derived) => {
-                                                            let selection = nested_derived.requirements().get(&slot_key.requirement).ok_or_else(|| {
-                                                                ProgramCompileError::GenericEvidenceLayout(format!(
-                                                                    "derived nested conformance lacks selected requirement {:?}",
-                                                                    slot_key.requirement
-                                                                ))
-                                                            })?;
-                                                            if matches!(
-                                                                selection,
-                                                                telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { .. }
-                                                            ) || matches!(
-                                                                selection,
-                                                                telos_semantic::impls::RequirementSelectionTemplate::InherentCallable {
-                                                                    conditional_impl: Some(_),
-                                                                    ..
-                                                                }
-                                                            ) {
-                                                                return Err(ProgramCompileError::GenericEvidenceLayout(
-                                                                            "conditional inherent selections in nested conformance slots are not supported without specialized runtime environment".into(),
-                                                                        ));
-                                                            }
-                                                            let nested_callable =
-                                                                telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
-                                                                    ProgramCompileError::GenericEvidenceLayout(format!(
-                                                                        "derived nested conformance selects non-callable runtime requirement {:?}",
-                                                                        slot_key.requirement
-                                                                    ))
-                                                                })?;
-                                                            let nested_selector = analyzed
-                                                                .semantic
-                                                                .trait_surfaces
-                                                                .get(&slot_key.conformance.trait_ref.declaration)
-                                                                .and_then(|surface| surface.get(&slot_key.requirement))
-                                                                .map(|member| member.requirement.selector.clone())
-                                                                .unwrap_or_else(|| nested_callable.selector.clone());
-                                                            crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                                                                callable: nested_callable,
-                                                                selector: nested_selector,
-                                                                nested_slots: Box::new([]),
-                                                            }
-                                                        }
-                                                        telos_semantic::generic_evidence::GenericConformanceEvidence::CompilerDerived(_) => {
-                                                            return Err(ProgramCompileError::GenericEvidenceLayout(format!(
-                                                                "compiler-derived nested conformance has no runtime witness for requirement {:?}",
-                                                                slot_key.requirement
-                                                            )));
-                                                        }
-                                                    };
-                                                    nested_slots.push((*target_slot, nested_recipe));
-                                                }
-                                            }
-                                            (
-                                                telos_semantic::types::parameter::GenericConstraint::Equivalent { .. },
-                                                telos_semantic::generic_evidence::NestedGenericEvidence::Equivalent,
-                                            )
-                                            | (
-                                                telos_semantic::types::parameter::GenericConstraint::Subtype { .. },
-                                                telos_semantic::generic_evidence::NestedGenericEvidence::Subtype,
-                                            ) => {}
-                                            _ => {
-                                                return Err(ProgramCompileError::GenericEvidenceLayout(
-                                                    "derived nested proof does not align with its source constraint".into(),
-                                                ));
-                                            }
-                                        }
-                                    }
-                                } else if !evidence.nested.is_empty() {
-                                    return Err(ProgramCompileError::GenericEvidenceLayout(format!(
-                                        "derived conformance {:?} has nested proofs but no published generic signature",
-                                        evidence.origin
-                                    )));
-                                }
-
-                                // Trait-default population already projects antecedents;
-                                // keep one entry per slot and reject disagreement.
-                                nested_slots.sort_by_key(|(slot, _)| *slot);
-                                if let Some(pair) = nested_slots.windows(2).find(|pair| pair[0].0 == pair[1].0 && pair[0].1 != pair[1].1) {
-                                    return Err(ProgramCompileError::GenericEvidenceLayout(format!(
-                                        "conflicting nested conformance recipes for slot {} at call to {callable:?}",
-                                        pair[0].0
-                                    )));
-                                }
-                                nested_slots.dedup_by(|(right, _), (left, _)| right == left);
-                                if idx < slots.len() {
-                                    slots[idx] = Some(crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional {
-                                        callable,
-                                        selector,
-                                        type_bindings: type_bindings.into_boxed_slice(),
-                                        nested_slots: nested_slots.into_boxed_slice(),
-                                    });
                                 }
                             }
                             telos_semantic::checker::analysis::GenericCallConformanceSource::CompilerDerived { .. } => {}

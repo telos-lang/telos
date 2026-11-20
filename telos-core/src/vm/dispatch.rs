@@ -858,7 +858,7 @@ impl VM {
     /// for a rest Method, its secondary base-family index. Validation runs
     /// before either mutation so a duplicate rest family cannot leave the
     /// two indexes out of sync.
-    pub(crate) fn install_method_binding(&mut self, target_class: crate::heap::ClassId, selector: Symbol, method: ObjRef) -> PhResult<()> {
+    pub fn install_method_binding(&mut self, target_class: crate::heap::ClassId, selector: Symbol, method: ObjRef) -> PhResult<()> {
         // WORLD-PROOF-STABLE: an escaped continuation's retained result bound
         // must survive this publication.
         self.validate_continuation_dependencies(target_class, selector, method)?;
@@ -2718,123 +2718,43 @@ impl VM {
         caller_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
         capture: &super::send::DispatchWorldCapture,
     ) -> PhResult<Option<crate::typing::RuntimeConformanceSlot>> {
-        match slot_recipe {
-            crate::typing::RuntimeConformanceSlotRecipe::Selection {
+        use crate::typing::{RuntimeConformanceEnvironment, RuntimeConformanceEnvironmentId, RuntimeConformanceSlot, RuntimeConformanceSlotRecipe};
+
+        let (callable, selector, type_bindings, nested_slots) = match slot_recipe {
+            RuntimeConformanceSlotRecipe::Selection {
                 callable,
                 selector,
                 nested_slots,
-            } => {
-                let binding = self.resolve_selected_conformance_method_in_world(callable, selector, capture)?;
-                let nested_environment = if nested_slots.is_empty() {
-                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY
-                } else {
-                    let mut nested = vec![None; nested_slots.iter().map(|(slot, _)| *slot as usize + 1).max().unwrap_or(0)];
-                    for (slot, nested_recipe) in nested_slots.iter() {
-                        let nested_slot = match nested_recipe {
-                            crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                                callable,
-                                selector,
-                                nested_slots,
-                            } => {
-                                let binding = self.resolve_selected_conformance_method_in_world(callable, selector, capture)?;
-                                let conformance_environment = if nested_slots.is_empty() {
-                                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY
-                                } else {
-                                    return Err(RuntimeError::Internal("nested selected conformance recipes cannot nest recursively".into()).into());
-                                };
-                                Some(crate::typing::RuntimeConformanceSlot::from_binding(
-                                    &binding,
-                                    crate::typing::RuntimeTypeEnvironmentId::EMPTY,
-                                    conformance_environment,
-                                ))
-                            }
-                            crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot) => {
-                                self.runtime_conformance_environments.slot(caller_conformance_env_id, *caller_slot)
-                            }
-                            crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional { .. } => None,
-                        };
-                        nested[*slot as usize] = nested_slot;
-                    }
-                    self.runtime_conformance_environments
-                        .intern(crate::typing::RuntimeConformanceEnvironment::new(nested))
-                };
-                Ok(Some(crate::typing::RuntimeConformanceSlot::from_binding(
-                    &binding,
-                    crate::typing::RuntimeTypeEnvironmentId::EMPTY,
-                    nested_environment,
-                )))
+            } => (callable, selector, &[][..], nested_slots),
+            RuntimeConformanceSlotRecipe::Forwarded(caller_slot) => {
+                return Ok(self.runtime_conformance_environments.slot(caller_conformance_env_id, *caller_slot));
             }
-            crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot) => {
-                Ok(self.runtime_conformance_environments.slot(caller_conformance_env_id, *caller_slot))
-            }
-            crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional {
+            RuntimeConformanceSlotRecipe::DerivedConditional {
                 callable,
                 selector,
                 type_bindings,
                 nested_slots,
-            } => {
-                let binding = self.resolve_selected_conformance_method_in_world(callable, selector, capture)?;
-
-                let parent_id = self
-                    .frames
-                    .last()
-                    .map(|frame| frame.type_environment)
-                    .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
-                let parent = self
-                    .runtime_type_environments
-                    .get(parent_id)
-                    .cloned()
-                    .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
-                let mut bindings = Vec::with_capacity(type_bindings.len());
-                for (parameter, type_recipe) in type_bindings.iter().cloned() {
-                    let ty = crate::typing::instantiate_type_recipe(type_recipe, &parent, &mut self.runtime_typing_context, &self.typing_registry)
-                        .ok_or_else(|| RuntimeError::Internal("derived conditional impl type recipe could not be instantiated".into()))?;
-                    bindings.push((parameter, ty));
-                }
-                let type_env_id = self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(bindings));
-
-                let nested_conformance_env_id = if nested_slots.is_empty() {
-                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY
-                } else {
-                    let mut nested_conformance_slots = vec![None; nested_slots.iter().map(|(slot, _)| *slot as usize + 1).max().unwrap_or(0)];
-                    for (slot, nested_slot_recipe) in nested_slots.iter() {
-                        let nested_slot_val = match nested_slot_recipe {
-                            crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                                callable,
-                                selector,
-                                nested_slots,
-                            } => {
-                                if !nested_slots.is_empty() {
-                                    return Err(RuntimeError::Internal(
-                                        "derived nested selected conformance recipe cannot require a further nested environment".into(),
-                                    )
-                                    .into());
-                                }
-                                let binding = self.resolve_selected_conformance_method_in_world(callable, selector, capture)?;
-                                Some(crate::typing::RuntimeConformanceSlot::from_binding(
-                                    &binding,
-                                    crate::typing::RuntimeTypeEnvironmentId::EMPTY,
-                                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-                                ))
-                            }
-                            crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot) => {
-                                self.runtime_conformance_environments.slot(caller_conformance_env_id, *caller_slot)
-                            }
-                            crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional { .. } => None,
-                        };
-                        nested_conformance_slots[*slot as usize] = nested_slot_val;
-                    }
-                    self.runtime_conformance_environments
-                        .intern(crate::typing::RuntimeConformanceEnvironment::new(nested_conformance_slots))
-                };
-
-                Ok(Some(crate::typing::RuntimeConformanceSlot::from_binding(
-                    &binding,
-                    type_env_id,
-                    nested_conformance_env_id,
-                )))
+            } => (callable, selector, type_bindings.as_ref(), nested_slots),
+        };
+        let binding = self.resolve_selected_conformance_method_in_world(callable, selector, capture)?;
+        let type_environment = if type_bindings.is_empty() {
+            crate::typing::RuntimeTypeEnvironmentId::EMPTY
+        } else {
+            self.materialize_type_bindings(type_bindings)?
+        };
+        let conformance_environment = if nested_slots.is_empty() {
+            RuntimeConformanceEnvironmentId::EMPTY
+        } else {
+            let len = nested_slots.iter().map(|(slot, _)| *slot as usize + 1).max().unwrap_or(0);
+            let mut slots = vec![None; len];
+            for (slot, recipe) in nested_slots.iter() {
+                // Each checked prerequisite is expressed in the original
+                // caller's bindings, with its own independent witness layout.
+                slots[*slot as usize] = self.materialize_single_conformance_slot_in_world(recipe, caller_conformance_env_id, capture)?;
             }
-        }
+            self.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(slots))
+        };
+        Ok(Some(RuntimeConformanceSlot::from_binding(&binding, type_environment, conformance_environment)))
     }
 
     fn pack_existential(&mut self, callable: &Callable, spec_idx: u16) -> PhResult<()> {
