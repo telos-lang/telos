@@ -1106,6 +1106,107 @@ pub struct AttributeRegistrationLoweringSpec {
     pub metadata: Arc<StaticConstantRuntimeDescriptor>,
 }
 
+/// One physical-storage representation already reduced to a runtime payload.
+///
+/// This is still an installation recipe, not a physical slot decision:
+/// class/data layout remains the sole authority that maps logical storage to
+/// actual runtime backing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AttributeRepresentationLoweringSpec {
+    pub application: telos_semantic::attribute_analysis::AttributeApplicationId,
+    pub range: SourceRange,
+    pub storage: telos_semantic::attribute_analysis::AttributeStorageId,
+    pub representation: Arc<StaticConstantRuntimeDescriptor>,
+}
+
+/// One executable wrapper in a frozen attribute chain.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AttributeMediatorLoweringSpec {
+    pub application: telos_semantic::attribute_analysis::AttributeApplicationId,
+    pub range: SourceRange,
+    pub tier: crate::compiler::attribute_plan::MediationTier,
+    pub frame: telos_semantic::attribute_context::WrapperFrame,
+    pub value: Arc<StaticConstantRuntimeDescriptor>,
+}
+
+/// The effective base body under one frozen wrapper chain.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AttributeChainBodyLoweringSpec {
+    Declared,
+    Provided {
+        application: telos_semantic::attribute_analysis::AttributeApplicationId,
+        range: SourceRange,
+        frame: telos_semantic::attribute_context::WrapperFrame,
+        body: Arc<StaticConstantRuntimeDescriptor>,
+    },
+}
+
+/// Runtime-ready payload projection of one frozen executable chain.
+///
+/// Route/selector identity is deliberately absent from the payload itself:
+/// target is the already-existing canonical callable whose installation is
+/// being elaborated.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AttributeExecutableChainLoweringSpec {
+    pub target: CallableId,
+    pub mediators: Box<[AttributeMediatorLoweringSpec]>,
+    pub body: AttributeChainBodyLoweringSpec,
+}
+
+fn attribute_runtime_value(
+    values: &BTreeMap<telos_semantic::static_value::StaticValueRef, Arc<StaticConstantRuntimeDescriptor>>,
+    value: telos_semantic::static_value::StaticValueRef,
+    role: &str,
+) -> Result<Arc<StaticConstantRuntimeDescriptor>, ProjectionError> {
+    values.get(&value).cloned().ok_or_else(|| {
+        ProjectionError::StaticDataProjection(format!(
+            "{role} {:?} has no projected runtime descriptor",
+            value
+        ))
+    })
+}
+
+fn project_attribute_chain(
+    target: &CallableId,
+    chain: &crate::compiler::attribute_plan::ExecutableChain,
+    values: &BTreeMap<telos_semantic::static_value::StaticValueRef, Arc<StaticConstantRuntimeDescriptor>>,
+) -> Result<AttributeExecutableChainLoweringSpec, ProjectionError> {
+    use crate::compiler::attribute_plan::ChainBody;
+
+    let mediators = chain
+        .mediators
+        .iter()
+        .map(|mediator| {
+            Ok(AttributeMediatorLoweringSpec {
+                application: mediator.application.id.clone(),
+                range: mediator.application.range,
+                tier: mediator.tier,
+                frame: mediator.frame,
+                value: attribute_runtime_value(values, mediator.value, "attribute mediator")?,
+            })
+        })
+        .collect::<Result<Vec<_>, ProjectionError>>()?
+        .into_boxed_slice();
+    let body = match &chain.body {
+        ChainBody::Declared => AttributeChainBodyLoweringSpec::Declared,
+        ChainBody::Provided {
+            application,
+            frame,
+            body,
+        } => AttributeChainBodyLoweringSpec::Provided {
+            application: application.id.clone(),
+            range: application.range,
+            frame: *frame,
+            body: attribute_runtime_value(values, *body, "attribute provided body")?,
+        },
+    };
+    Ok(AttributeExecutableChainLoweringSpec {
+        target: target.clone(),
+        mediators,
+        body,
+    })
+}
+
 /// Complete compiled lowering semantics for a single module.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModuleLoweringSemantics {
@@ -1131,6 +1232,12 @@ pub struct ModuleLoweringSemantics {
     /// declarations, with provider-preflight pending callables and aborted
     /// declaration transactions.
     pub attribute_plans: Arc<crate::compiler::attribute_elaboration::ModuleAttributePlans>,
+    /// Committed physical-representation products with their static payloads
+    /// projected into runtime construction recipes.
+    pub attribute_representations: BTreeMap<telos_semantic::attribute_analysis::AttributeStorageId, AttributeRepresentationLoweringSpec>,
+    /// Frozen callable chains with every mediator/provider payload projected
+    /// into runtime construction recipes.
+    pub attribute_chains: BTreeMap<CallableId, AttributeExecutableChainLoweringSpec>,
     /// Committed registration products with key/metadata payloads already
     /// projected for runtime materialization. The compiler currently fails
     /// closed before runtime publication until the registry sink is installed.
@@ -1640,6 +1747,8 @@ impl ModuleLoweringSemantics {
             constructor_initializations: Arc::new(telos_semantic::signature::ConstructorInitializationTable::default()),
             stored_properties: BTreeMap::new(),
             attribute_plans: Arc::default(),
+            attribute_representations: BTreeMap::new(),
+            attribute_chains: BTreeMap::new(),
             attribute_registrations: Box::new([]),
             constructor_super_initializers: BTreeMap::new(),
             bindings: BTreeMap::new(),
@@ -2992,26 +3101,38 @@ pub(crate) fn project_module_lowering_with_source(
         );
 
     let attribute_plans = Arc::new(crate::compiler::attribute_elaboration::elaborate_module(snapshot, module));
+    let mut attribute_representations = BTreeMap::new();
+    let mut attribute_chains = BTreeMap::new();
     let mut attribute_registrations = Vec::new();
     for plan in attribute_plans.plans.values() {
+        for (storage, application, representation) in plan.representations() {
+            let spec = AttributeRepresentationLoweringSpec {
+                application: application.id.clone(),
+                range: application.range,
+                storage: storage.clone(),
+                representation: attribute_runtime_value(&attribute_values, representation, "attribute storage representation")?,
+            };
+            if attribute_representations.insert(storage.clone(), spec).is_some() {
+                return Err(ProjectionError::StaticDataProjection(format!(
+                    "duplicate committed attribute representation for storage {storage}"
+                )));
+            }
+        }
+        for (target, chain) in plan.chains() {
+            let spec = project_attribute_chain(target, chain, &attribute_values)?;
+            if attribute_chains.insert(target.clone(), spec).is_some() {
+                return Err(ProjectionError::StaticDataProjection(format!(
+                    "duplicate committed attribute chain for callable {}",
+                    target.selector.encode()
+                )));
+            }
+        }
         for registration in plan.registrations() {
-            let key = attribute_values.get(&registration.key).cloned().ok_or_else(|| {
-                ProjectionError::StaticDataProjection(format!(
-                    "registration key {:?} has no projected runtime descriptor",
-                    registration.key
-                ))
-            })?;
-            let metadata = attribute_values.get(&registration.metadata).cloned().ok_or_else(|| {
-                ProjectionError::StaticDataProjection(format!(
-                    "registration metadata {:?} has no projected runtime descriptor",
-                    registration.metadata
-                ))
-            })?;
             attribute_registrations.push(AttributeRegistrationLoweringSpec {
                 application: registration.application.id.clone(),
                 target: registration.target.clone(),
-                key,
-                metadata,
+                key: attribute_runtime_value(&attribute_values, registration.key, "registration key")?,
+                metadata: attribute_runtime_value(&attribute_values, registration.metadata, "registration metadata")?,
             });
         }
     }
@@ -3033,6 +3154,8 @@ pub(crate) fn project_module_lowering_with_source(
         constructor_initializations: snapshot.constructor_initializations.clone(),
         stored_properties,
         attribute_plans,
+        attribute_representations,
+        attribute_chains,
         attribute_registrations: attribute_registrations.into_boxed_slice(),
         constructor_super_initializers,
         bindings,

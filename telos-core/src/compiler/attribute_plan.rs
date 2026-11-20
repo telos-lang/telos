@@ -387,6 +387,14 @@ impl FrozenAttributePlan {
         self.representations.get(storage).map(|(_, value)| *value)
     }
 
+    /// Every physical representation in canonical storage-identity order.
+    ///
+    /// The application is retained alongside the static representation value
+    /// so lowering can preserve provenance without reopening the transaction.
+    pub fn representations(&self) -> impl Iterator<Item = (&AttributeStorageId, &ApplicationRef, StaticValueRef)> {
+        self.representations.iter().map(|(storage, (application, value))| (storage, application, *value))
+    }
+
     /// Whether the plan replaces physical backing for any existing logical storage.
     pub fn has_representations(&self) -> bool {
         !self.representations.is_empty()
