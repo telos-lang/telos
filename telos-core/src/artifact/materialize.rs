@@ -585,9 +585,22 @@ impl<'a> ExecutableMaterializer<'a> {
             .semantic_pools
             .get(row.semantics.0 as usize)
             .ok_or_else(|| internal(format!("artifact semantic pool {} is absent", row.semantics.0)))?;
-        let (executable_semantics, type_test_surfaces) = super::semantic_materialize::materialize_semantic_pool(self.vm, semantic_pool, &row.constants)?;
+        let (executable_semantics, type_test_surfaces, variant_constructions) =
+            super::semantic_materialize::materialize_semantic_pool(self.vm, semantic_pool, &row.constants)?;
         chunk.executable_semantics = executable_semantics;
         chunk.type_test_surfaces = type_test_surfaces;
+        for site in &row.variant_constructions {
+            let spec = variant_constructions
+                .get(site.construction as usize)
+                .cloned()
+                .ok_or_else(|| {
+                    internal(format!(
+                        "artifact prototype {} variant-construction row references absent construction {}",
+                        id.0, site.construction
+                    ))
+                })?;
+            chunk.register_variant_construction_at(site.instruction as usize, spec);
+        }
         for site in &row.resolved_call_environments {
             let environment = u16::try_from(site.environment)
                 .ok()

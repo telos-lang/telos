@@ -23,6 +23,7 @@ pub struct PrototypeRelocations {
     pub send_sites: Vec<PortableSendSiteV2>,
     pub proxy_creation_sites: Vec<PortableProxyCreationSiteV1>,
     pub resolved_call_environments: Vec<telos_compiler_artifact::executable::prototype::PortableResolvedCallEnvironmentSiteV1>,
+    pub variant_constructions: Vec<telos_compiler_artifact::executable::prototype::PortableVariantConstructionSiteV1>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -86,9 +87,7 @@ pub fn project_callable_prototype(
         source_id: _,
         caches: _,
         gcaches: _,
-        // Not yet persisted: the specialization's exact type is an embedded
-        // metadata bundle with no portable form. Artifact-loaded variant
-        // loads fall back to the unspecialized enum.
+        // Projected through relocations as instruction-indexed rows.
         variant_constructions: _,
         variant_construction_caches: _,
         // Projected through relocations as instruction-indexed rows.
@@ -180,6 +179,7 @@ pub fn project_callable_prototype(
         send_sites: relocations.send_sites,
         proxy_creation_sites: relocations.proxy_creation_sites,
         resolved_call_environments: relocations.resolved_call_environments,
+        variant_constructions: relocations.variant_constructions,
     };
     Ok(projected)
 }
@@ -363,6 +363,7 @@ mod tests {
                 send_sites: Vec::new(),
                 proxy_creation_sites: Vec::new(),
                 resolved_call_environments: Vec::new(),
+                variant_constructions: Vec::new(),
             },
         )
         .unwrap_err();
