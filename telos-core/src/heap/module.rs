@@ -31,6 +31,18 @@ pub enum RuntimeExportRef {
     Module(ObjRef),
 }
 
+/// One runtime-published typed attribute registration.
+///
+/// The semantic identities are immutable declaration facts. Key and metadata
+/// are canonical materialized values and are rooted by the owning module.
+#[derive(Clone, Debug)]
+pub struct RuntimeAttributeRegistration {
+    pub application: telos_semantic::attribute_analysis::AttributeApplicationId,
+    pub target: telos_semantic::identity::CallableId,
+    pub key: Value,
+    pub metadata: Value,
+}
+
 /// A loaded module: its identity, source, top-level closure, and global slots.
 #[derive(Debug)]
 pub struct ModuleObject {
@@ -90,6 +102,8 @@ pub struct ModuleObject {
     pub metadata: Option<Arc<telos_modules::ModuleMetadata>>,
     /// Lowering semantics projected from formal analysis.
     pub lowering: Option<Arc<crate::modules::semantic_lowering::ModuleLoweringSemantics>>,
+    /// Typed attribute registrations committed after successful initialization.
+    pub attribute_registrations: Vec<RuntimeAttributeRegistration>,
     /// Synthetic per-module concrete behavioral class (`Module⟨m⟩`).
     pub behavior_class: Option<crate::heap::ClassId>,
 }
@@ -123,6 +137,7 @@ impl ModuleObject {
             exports: HashMap::new(),
             metadata: None,
             lowering: None,
+            attribute_registrations: Vec::new(),
             behavior_class: None,
         }
     }

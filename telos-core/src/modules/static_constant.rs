@@ -25,10 +25,10 @@ impl VM {
         }
     }
 
-    fn materialize_runtime_descriptor(
+    pub(crate) fn materialize_runtime_descriptor(
         &mut self,
         descriptor: &StaticConstantRuntimeDescriptor,
-        owner: &telos_semantic::static_constant::StaticConstantId,
+        owner: &dyn std::fmt::Display,
     ) -> PhResult<Value> {
         use StaticConstantRuntimeDescriptor as D;
 

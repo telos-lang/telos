@@ -173,6 +173,10 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             for constant in module.static_constants.values() {
                 trace_value(*constant, push);
             }
+            for registration in &module.attribute_registrations {
+                trace_value(registration.key, push);
+                trace_value(registration.metadata, push);
+            }
             for export in module.exports.values() {
                 match export {
                     crate::heap::RuntimeExportRef::Binding(b) => push(b.module),

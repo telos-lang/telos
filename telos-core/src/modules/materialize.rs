@@ -256,6 +256,24 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
             remap_static_constant_data_recipes(descriptor, pool_id);
         }
     }
+    for descriptor in lowering.attribute_configurations.values_mut() {
+        remap_static_constant_data_recipes(descriptor, pool_id);
+    }
+    for spec in lowering.attribute_representations.values_mut() {
+        remap_static_constant_data_recipes(&mut spec.representation, pool_id);
+    }
+    for chain in lowering.attribute_chains.values_mut() {
+        for mediator in chain.mediators.iter_mut() {
+            remap_static_constant_data_recipes(&mut mediator.value, pool_id);
+        }
+        if let crate::modules::semantic_lowering::AttributeChainBodyLoweringSpec::Provided { body, .. } = &mut chain.body {
+            remap_static_constant_data_recipes(body, pool_id);
+        }
+    }
+    for registration in lowering.attribute_registrations.iter_mut() {
+        remap_static_constant_data_recipes(&mut registration.key, pool_id);
+        remap_static_constant_data_recipes(&mut registration.metadata, pool_id);
+    }
     for spec in lowering.anonymous_products.values_mut() {
         let spec = Arc::make_mut(spec);
         spec.type_recipe = remap_runtime_type_recipe(spec.type_recipe, pool_id);
