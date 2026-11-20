@@ -65,6 +65,21 @@ Acceptance:
 - descriptors cannot be used as arbitrary invocation capabilities;
 - stale entry IDs are rejected.
 
+**Status (prototype).** Landed as an optional `TEST_CATALOG` container section
+(tag 8, capability bit `TEST_CATALOG`) projected from the package snapshot's
+`@test` attribute analyses (`telos-semantic::testing_attribute::collect_test_targets`,
+`telos-core` `project_test_catalog_section`). `archon test --catalog` reads the
+section only; no program is loaded and no body runs. `TestId` is a 128-bit
+domain-separated digest of package digest, module, owner, selector and
+occurrence; validation recomputes it, so forged ids are rejected, and
+`TestCatalogSectionV1::resolve(entry, id)` rejects stale plans. Gaps against
+the full T2 shape: entries name their target by strings (not portable stable
+refs); no `SourceLocation` span, tags, policy or kind descriptor; no generated
+execution adapters, so the runtime still discovers by reflection; the
+runtime does not yet verify `TestEntryId` before invocation (T3); default
+`archon test --list` is still the runtime listing, so programmatic
+`suite.case(...)` cases are not in the catalog.
+
 ## 5. T3 — pre-run plans
 
 Move filters to catalog selection and pass selected entry IDs to the runtime.

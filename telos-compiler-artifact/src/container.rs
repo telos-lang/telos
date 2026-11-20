@@ -357,6 +357,9 @@ impl<'a> TeloscContainerView<'a> {
         if header.capabilities.contains(TeloscCapabilities::PRESENTATION) && !directory.iter().any(|entry| entry.kind == SectionKind::Presentation) {
             return Err(ContainerError::MissingRequiredSection(SectionKind::Presentation).into());
         }
+        if header.capabilities.contains(TeloscCapabilities::TEST_CATALOG) && !directory.iter().any(|entry| entry.kind == SectionKind::TestCatalog) {
+            return Err(ContainerError::MissingRequiredSection(SectionKind::TestCatalog).into());
+        }
 
         // Verify whole-artifact digest
         let mut artifact_hasher = ArtifactHasher::new_domain(DOMAIN_ARTIFACT);

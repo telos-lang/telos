@@ -12,6 +12,7 @@ use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::metadata::{METADATA_SECTION_SCHEMA_V1, MetadataPreflightLimits, MetadataSectionV1};
 use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
 use telos_compiler_artifact::module_world_v8::MODULE_WORLD_SCHEMA_V8;
+use telos_compiler_artifact::test_catalog::{TEST_CATALOG_SCHEMA_V1, TestCatalogSectionV1};
 use telos_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V2, PresentationSectionV1};
 use telos_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4;
 use telos_compiler_artifact::section::{SectionFlags, SectionKind};
@@ -136,6 +137,7 @@ struct PackageProjection {
     metadata_bytes: Vec<u8>,
     presentation: Option<PresentationSectionV1>,
     presentation_bytes: Option<Vec<u8>>,
+    test_catalog_bytes: Option<Vec<u8>>,
     compiled: CompiledProgram,
 }
 
@@ -245,6 +247,8 @@ fn project_package_sections(
         )));
     }
 
+    let test_catalog_bytes = project_test_catalog_section(image)?;
+
     Ok(PackageProjection {
         module_world,
         module_world_bytes,
@@ -256,8 +260,29 @@ fn project_package_sections(
         metadata_bytes,
         presentation,
         presentation_bytes,
+        test_catalog_bytes,
         compiled,
     })
+}
+
+/// Projects the package's `@test` registrations into a `TEST_CATALOG` section.
+///
+/// Returns `None` when the package registers no tests, so ordinary packages are
+/// byte-identical to before.
+fn project_test_catalog_section(image: &PackageCompilerImage) -> Result<Option<Vec<u8>>, TeloscArtifactError> {
+    let owned = image
+        .scope
+        .owned_modules()
+        .ok_or_else(|| incomplete("package image has no explicit module scope"))?;
+    let targets = telos_semantic::testing_attribute::collect_test_targets(&image.snapshot, |module| owned.contains(module));
+    if targets.is_empty() {
+        return Ok(None);
+    }
+    let section = TestCatalogSectionV1::from_targets(
+        package_identity_digest(image)?,
+        targets.into_iter().map(|target| (target.module, target.owner, target.selector, target.occurrence)),
+    );
+    Ok(Some(section.encode()?))
 }
 
 /// Projects the package's documentation into a `PRESENTATION` section.
@@ -371,6 +396,10 @@ fn build_container(
         header.capabilities |= telos_compiler_artifact::header::TeloscCapabilities::PRESENTATION;
         header.section_count += 1;
     }
+    if projection.test_catalog_bytes.is_some() {
+        header.capabilities |= telos_compiler_artifact::header::TeloscCapabilities::TEST_CATALOG;
+        header.section_count += 1;
+    }
 
     let module_world_bytes = projection.module_world_bytes.len();
     let semantic_world_bytes = projection.semantic_world_bytes.len();
@@ -405,6 +434,9 @@ fn build_container(
     // Optional: a reader that ignores presentation still reads every required section.
     if let Some(bytes) = projection.presentation_bytes {
         builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V2, SectionFlags::empty(), bytes);
+    }
+    if let Some(bytes) = projection.test_catalog_bytes {
+        builder.add_section(SectionKind::TestCatalog, TEST_CATALOG_SCHEMA_V1, SectionFlags::empty(), bytes);
     }
     let bytes = builder.build().map_err(|error| incomplete(error.to_string()))?;
     let container = TeloscContainerView::parse(&bytes, limits).map_err(|error| incomplete(error.to_string()))?;

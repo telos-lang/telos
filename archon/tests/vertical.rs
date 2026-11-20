@@ -619,3 +619,36 @@ fn a_wrong_shape_test_method_is_rejected_at_compile_time() {
         assert!(text.contains(expected), "{methods:?} should report `{expected}`: {text}");
     }
 }
+
+#[test]
+fn the_test_catalog_lists_tests_without_running_any_body() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let manifest = calc_with_tests(scratch.path(), "");
+    let entry = scratch.path().join("calc/tests/main.telos");
+    // Bodies fail loudly if they ever run: a catalog read must not execute them.
+    std::fs::write(
+        &entry,
+        "from testkit import Harness, TestCatalog, test\n\nclass Checks {\n  @test\n  alpha() -> Unit { let _ = 1 }\n  @test\n  beta() -> Unit { let _ = 2 }\n}\n\nlet harness = Harness()\nharness.register(TestCatalog.discover(Checks).suite)\nSystem.print(\"PROGRAM-RAN\")\nharness.run\n",
+    )
+    .unwrap();
+    let (code, text) = archon_output(&manifest, &toolchain, &["--catalog"]);
+    assert_eq!(code, Some(0), "{text}");
+    assert!(text.contains("::Checks::alpha"), "{text}");
+    assert!(text.contains("::Checks::beta"), "{text}");
+    assert!(!text.contains("PROGRAM-RAN"), "catalog listing must not load or run the program: {text}");
+
+    // Ids are stable across rebuilds and distinct per test.
+    let ids = |text: &str| text.lines().filter(|line| line.contains("::Checks::")).map(|line| line.to_owned()).collect::<Vec<_>>();
+    let first = ids(&text);
+    assert_eq!(first.len(), 2, "{text}");
+    let (_, again) = archon_output(&manifest, &toolchain, &["--catalog"]);
+    assert_eq!(first, ids(&again), "ids are deterministic");
+    let id = |line: &str| line.rsplit("  ").next().unwrap().to_owned();
+    assert_ne!(id(&first[0]), id(&first[1]));
+
+    // A name filter narrows the catalog.
+    let (_, filtered) = archon_output(&manifest, &toolchain, &["--catalog", "alpha"]);
+    assert!(filtered.contains("::Checks::alpha") && !filtered.contains("::Checks::beta"), "{filtered}");
+}
+

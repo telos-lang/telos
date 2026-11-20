@@ -10,6 +10,8 @@ pub const DOMAIN_QUERY_IMAGE: &str = "telos.telosc.v1.query-image";
 pub const DOMAIN_METADATA: &str = "telos.telosc.v1.metadata";
 pub const DOMAIN_ARTIFACT: &str = "telos.telosc.v1.artifact";
 pub const DOMAIN_SECTION: &str = "telos.telosc.v1.section";
+/// Domain for compiler-issued runtime test identities.
+pub const DOMAIN_TEST_ID: &str = "telos.telosc.test-id.v1";
 /// Domain for package identities computed before the package artifact exists.
 pub const DOMAIN_PACKAGE_IDENTITY: &str = "telos.telosc.package-identity.v1";
 /// Domain for package-owned source provenance independent of checkout paths.

@@ -47,6 +47,8 @@ bitflags::bitflags! {
         const SOURCE_MAPS                = 1 << 3;
         /// Reserved for future P8 executable bytecodes.
         const PORTABLE_EXECUTABLE        = 1 << 4;
+        /// Compiler-issued runtime test catalog.
+        const TEST_CATALOG               = 1 << 5;
     }
 }
 

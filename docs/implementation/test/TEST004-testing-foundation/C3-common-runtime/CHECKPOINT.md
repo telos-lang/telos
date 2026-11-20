@@ -57,6 +57,15 @@ stays as a defensive check. Verified by `archon` vertical
 non-zero; observed 65) and testkit (48 passed). T2 (`RuntimeTestCatalog`,
 compiler-issued `TestId`) not started.
 
+## T2 runtime test catalog prototype (2026-11-20)
+
+`.telosc` gains an optional `TEST_CATALOG` section (`telos-compiler-artifact/src/test_catalog.rs`)
+holding compiler-issued `TestId`s and private entry targets for every `@test`
+method. `archon test --catalog` lists it from the built artifact without loading
+the program (vertical `the_test_catalog_lists_tests_without_running_any_body`).
+Not done: runtime verification of entry ids, plans (T3), spans/tags/policy,
+generated execution adapters.
+
 ## Interim library registration and assertions (2026-11-20)
 
 Library-only, no compiler change; the compiler-assisted T1/T2 path in

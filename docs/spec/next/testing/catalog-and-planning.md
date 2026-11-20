@@ -90,6 +90,10 @@ This is a runtime collection. It is deliberately `List<...>`, not a static
 
 The catalog can be loaded without entering the test program.
 
+*Prototype status:* the catalog is the `TEST_CATALOG` artifact section and the
+entry table is its target fields; see `migration.md` §4 for what is and is not
+carried.
+
 ## 6. Compile/source test descriptors
 
 Compile-fail tests cannot depend on a successfully built runtime artifact.

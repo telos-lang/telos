@@ -612,6 +612,9 @@ pub struct TestArgs {
     /// List runtime test cases (`<suite>::<case>`, one per line) without running them.
     #[arg(long, conflicts_with = "no_run")]
     pub list: bool,
+    /// List the compiler-issued test catalog of each built test target without loading or running the program.
+    #[arg(long, conflicts_with_all = ["no_run", "list"])]
+    pub catalog: bool,
 }
 
 /// Options shared by every command.
@@ -4240,6 +4243,7 @@ struct WorkspaceTestRequest<'a> {
     no_run: bool,
     seed: Option<i64>,
     list: bool,
+    catalog: bool,
     timeout: Option<std::time::Duration>,
 }
 
@@ -4280,11 +4284,15 @@ impl TestRunSummary {
         let has_runtime = !targets.is_empty();
         for target in targets {
             let name = target.id.name.clone();
-            let action = if request.no_run { BuildAction::Build } else { BuildAction::Test };
+            let action = if request.no_run || request.catalog { BuildAction::Build } else { BuildAction::Test };
             let outcome = builder.run(&RootRequest { action, target })?;
             let Some(artifact) = outcome.artifact else { continue };
             if request.no_run {
                 println!("built test `{name}` -> {}", artifact.display());
+                continue;
+            }
+            if request.catalog {
+                print_test_catalog(&name, &artifact, request.filter, toolchain)?;
                 continue;
             }
             let mut host_variables = std::collections::BTreeMap::new();
@@ -4386,6 +4394,23 @@ impl TestRunSummary {
     }
 }
 
+/// Prints the compiler-issued test catalog of one built target.
+///
+/// Reads the artifact's `TEST_CATALOG` section only: no program is loaded and no
+/// test body runs. A target without a catalog prints nothing.
+fn print_test_catalog(target: &str, artifact: &Path, filter: Option<&str>, toolchain: &Toolchain) -> Result<(), ArchonError> {
+    let bytes = std::fs::read(artifact).map_err(|error| ArchonError::Run(format!("{}: {error}", artifact.display())))?;
+    let catalog = telos_compiler_artifact::test_catalog::TestCatalogSectionV1::read_from_artifact(&bytes, &toolchain.limits)
+        .map_err(|error| ArchonError::Run(format!("test catalog of `{target}`: {error}")))?;
+    for test in catalog.iter().flat_map(|catalog| &catalog.tests) {
+        let name = format!("{target}::{}", test.display_name);
+        if filter.is_none_or(|filter| name.contains(filter)) {
+            println!("{name}  {}", test.test_id.to_hex());
+        }
+    }
+    Ok(())
+}
+
 /// Builds and runs the chosen test lanes using the same procedure for each package.
 fn test(args: &TestArgs) -> Result<(), ArchonError> {
     let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
@@ -4397,6 +4422,7 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
         no_run: args.no_run,
         seed: args.seed,
         list: args.list,
+        catalog: args.catalog,
         timeout: (args.timeout > 0).then(|| std::time::Duration::from_secs(args.timeout)),
     };
     let mut summary = TestRunSummary::default();
