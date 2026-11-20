@@ -6,10 +6,20 @@ consumes fresh, scripted, and replay providers.
 
 - `IntStrategy`, `BoolStrategy`, `IndexStrategy`, `BytesStrategy`, and
   `TextStrategy` generate primitive values.
+- `JustStrategy(value:)` returns a fixed value and records no choices.
+  `SampledFromStrategy(values:)` draws an index into a non-empty list and
+  shrinks toward its first element.
 - `MapStrategy` transforms a result. `FlatMapStrategy` chooses the next strategy
   from a preceding result. `FilterStrategy` discards an inadmissible draw.
 - `OptionalStrategy`, `Product2Strategy`, `Product3Strategy`, and
   `ListStrategy` record topology for their parts.
+- `SetStrategy(element:, minSize:, maxSize:)` draws a count in
+  `[minSize, maxSize]`, then inserts each drawn element into a `Set`. Duplicates
+  collapse, so a result below `minSize` distinct members signals `FilterDiscard`.
+- `DictionaryStrategy(keys:, values:, minSize:, maxSize:)` draws a count, then
+  one key and one value per entry inside an element region with product
+  components. A repeated key keeps the last drawn value. A result below
+  `minSize` distinct keys signals `FilterDiscard`.
 - `OneOfStrategy` draws an integer from zero through the sum of positive
   weights minus one. Cumulative weight intervals choose the branch, and its
   region records the semantic branch index. Replay rejects decisions outside

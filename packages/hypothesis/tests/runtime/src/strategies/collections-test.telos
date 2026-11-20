@@ -1,0 +1,163 @@
+from testkit import Suite
+from hypothesis.choices.buffer import ChoiceBuffer
+from hypothesis.choices.choice import Choice
+from hypothesis.choices.data import DrawData
+from hypothesis.choices.example import Example
+from hypothesis.choices.provider import ReplayChoiceProvider
+from hypothesis.core.assume import FilterDiscard
+from hypothesis.strategies.collections import DictionaryStrategy, ListStrategy, SetStrategy
+from hypothesis.strategies.primitives import IntStrategy, JustStrategy, SampledFromStrategy, TextStrategy
+import hypothesis_tests.support.test as Testing
+
+fn isFilterDiscard(_ error: Error) -> Bool {
+  error is FilterDiscard
+}
+
+fn replay(_ choices: List<Choice>) -> DrawData<ReplayChoiceProvider> {
+  DrawData<ReplayChoiceProvider>(
+    provider: ReplayChoiceProvider(example: Example(choices: choices)),
+    buffer: ChoiceBuffer(),
+  )
+}
+
+let suite = Suite("strategies.collections")
+
+suite.case("SetStrategy keeps distinct members from the drawn elements") {
+  let strat = SetStrategy<Int, IntStrategy>(
+    element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    minSize: 1,
+    maxSize: 3,
+  )
+  let draws = replay([
+    Choice::Integer(3, 1, 3, 1),
+    Choice::Integer(4, 0, 10, 0),
+    Choice::Integer(4, 0, 10, 0),
+    Choice::Integer(7, 0, 10, 0),
+  ])
+  let value = strat.draw(drawData: draws)
+  Testing.Test.expect(value.size == 2, "duplicate elements collapse")
+  Testing.Test.expect(value.contains(4) and value.contains(7), "set holds drawn members")
+  Testing.Test.expect(draws.fullyConsumed, "set consumes every choice")
+}
+
+suite.case("SetStrategy discards a result below minSize distinct members") {
+  let strat = SetStrategy<Int, IntStrategy>(
+    element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    minSize: 2,
+    maxSize: 2,
+  )
+  let mut discarded = false
+  try {
+    let _ = strat.draw(drawData: replay([
+      Choice::Integer(2, 2, 2, 2),
+      Choice::Integer(5, 0, 10, 0),
+      Choice::Integer(5, 0, 10, 0),
+    ]))
+  } catch error {
+    if isFilterDiscard(error) { discarded = true }
+  }
+  Testing.Test.expect(discarded, "collapsed set signals FilterDiscard")
+}
+
+suite.case("SetStrategy rejects invalid size bounds") {
+  let strat = SetStrategy<Int, IntStrategy>(
+    element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    minSize: 3,
+    maxSize: 1,
+  )
+  let mut rejected = false
+  try {
+    let _ = strat.draw(drawData: replay([]))
+  } catch error {
+    rejected = true
+  }
+  Testing.Test.expect(rejected, "maxSize below minSize is rejected")
+}
+
+suite.case("DictionaryStrategy stores drawn key and value pairs") {
+  let strat = DictionaryStrategy<Int, Int, IntStrategy, IntStrategy>(
+    keys: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    values: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+    minSize: 1,
+    maxSize: 2,
+  )
+  let draws = replay([
+    Choice::Integer(2, 1, 2, 1),
+    Choice::Integer(3, 0, 10, 0),
+    Choice::Integer(30, 0, 100, 0),
+    Choice::Integer(3, 0, 10, 0),
+    Choice::Integer(9, 0, 100, 0),
+  ])
+  let value = strat.draw(drawData: draws)
+  Testing.Test.expect(value.size == 1, "repeated key collapses to one entry")
+  match value.get(3) {
+    Option::Some(stored) => Testing.Test.expect(stored == 9, "last drawn value wins for a repeated key")
+    Option::None => throw Error("expected key 3 in dictionary")
+  }
+  Testing.Test.expect(draws.fullyConsumed, "dictionary consumes every choice")
+}
+
+suite.case("DictionaryStrategy discards a result below minSize distinct keys") {
+  let strat = DictionaryStrategy<Int, Int, IntStrategy, IntStrategy>(
+    keys: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    values: IntStrategy(min: 0, max: 100, shrinkTowards: 0),
+    minSize: 2,
+    maxSize: 2,
+  )
+  let mut discarded = false
+  try {
+    let _ = strat.draw(drawData: replay([
+      Choice::Integer(2, 2, 2, 2),
+      Choice::Integer(3, 0, 10, 0),
+      Choice::Integer(1, 0, 100, 0),
+      Choice::Integer(3, 0, 10, 0),
+      Choice::Integer(2, 0, 100, 0),
+    ]))
+  } catch error {
+    if isFilterDiscard(error) { discarded = true }
+  }
+  Testing.Test.expect(discarded, "collapsed dictionary signals FilterDiscard")
+}
+
+suite.case("ListStrategy draws a bounded list of elements") {
+  let strat = ListStrategy<Int, IntStrategy>(
+    element: IntStrategy(min: 0, max: 10, shrinkTowards: 0),
+    minSize: 0,
+    maxSize: 2,
+  )
+  let draws = replay([
+    Choice::Integer(1, 0, 2, 0),
+    Choice::Integer(6, 0, 10, 0),
+  ])
+  let value = strat.draw(drawData: draws)
+  Testing.Test.expect(value.size == 1 and value[0] == 6, "list draws one element")
+}
+
+suite.case("JustStrategy returns its value without drawing choices") {
+  let strat = JustStrategy<Int>(value: 42)
+  let draws = replay([])
+  let fixed: Int = strat.draw(drawData: draws)
+  Testing.Test.expect(fixed == 42, "just returns configured value")
+  Testing.Test.expect(draws.fullyConsumed, "just records no choices")
+}
+
+suite.case("SampledFromStrategy selects by drawn index") {
+  let strat = SampledFromStrategy<Int>(values: [10, 20, 30])
+  let draws = replay([Choice::Index(2, 3, 0)])
+  let picked: Int = strat.draw(drawData: draws)
+  Testing.Test.expect(picked == 30, "index 2 selects the third value")
+  Testing.Test.expect(draws.fullyConsumed, "sampled-from consumes one index")
+}
+
+suite.case("SampledFromStrategy rejects an empty value list") {
+  let strat = SampledFromStrategy<String>(values: List<String>())
+  let mut rejected = false
+  try {
+    let _ = strat.draw(drawData: replay([]))
+  } catch error {
+    rejected = true
+  }
+  Testing.Test.expect(rejected, "empty sampled-from list is rejected")
+}
+
+export suite

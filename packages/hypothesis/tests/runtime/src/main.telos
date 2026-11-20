@@ -14,6 +14,7 @@ import hypothesis_tests.engine.structural_shrinking_test as StructuralShrinkingT
 import hypothesis_tests.integration.outcome_mapping_test as OutcomeMappingTest
 import hypothesis_tests.integration.certification_test as CertificationTest
 import hypothesis_tests.property.accounting_test as AccountingTest
+import hypothesis_tests.strategies.collections_test as CollectionsTest
 import hypothesis_tests.strategies.combinators_test as CombinatorsTest
 import hypothesis_tests.strategies.integer_replay_test as IntegerReplayTest
 import hypothesis_tests.strategies.nested_strategy_test as NestedStrategyTest
@@ -33,6 +34,7 @@ harness.register(KeyedStreamTest.suite)
 harness.register(OutcomeMappingTest.suite)
 harness.register(CertificationTest.suite)
 harness.register(AccountingTest.suite)
+harness.register(CollectionsTest.suite)
 harness.register(CombinatorsTest.suite)
 harness.register(IntegerReplayTest.suite)
 harness.register(NestedStrategyTest.suite)
