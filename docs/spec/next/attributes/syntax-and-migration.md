@@ -128,27 +128,28 @@ ordinary expression:
 When a privileged attribute requires static reduction, the desugared suffix
 call must satisfy the ordinary static-call contract.
 
-### Derivation header order
+### Derivation clause position
 
-Current class/data derivation syntax is part of the declaration header. For
-data, `deriving` precedes the product/sum shape:
+`deriving` is a trailing clause after the class/data body (user decision,
+2026-11-20). The header position `data point deriving (Eq, Hash) (...)` is
+retired.
 
 ```telos
-data point deriving(Eq, Hash) (
+data point (
   x: Int,
   y: Int,
-)
+) deriving (Eq, Hash)
 
-data direction deriving Enum {
+data direction {
   North
   South
-}
+} deriving Enum
 ```
 
-The postfix spelling `data point(...) deriving Eq` is not current syntax.
 A single derivation may be written `deriving Init` or `deriving Eq`; two or
-more derivations use the current parenthesized list form, for example
-`deriving(Eq, Hash)`.
+more derivations use the parenthesized list form `deriving (Eq, Hash)`.
+A generic data declaration keeps `where` before the body and puts `deriving`
+after it: `data box<T> where T |= Eq ( ... ) deriving Eq`.
 
 ### Sum declarations
 

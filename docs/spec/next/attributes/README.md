@@ -40,7 +40,7 @@ The load-bearing invariant is:
 > selector, route-arm contract, generic binder, argument/result contract,
 > visibility, owner and finality before the attribute may affect it.
 
-A compiler-owned derivation such as `deriving Init`, `deriving(Eq, Hash)`,
+A compiler-owned derivation such as `deriving Init`, `deriving (Eq, Hash)`,
 or another separately specified derivation may create its own authorized
 semantic products. That authority belongs to the derivation, not to an
 attribute.

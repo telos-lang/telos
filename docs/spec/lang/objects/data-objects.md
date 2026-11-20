@@ -110,11 +110,11 @@ data Person {
 
 The parenthesized form follows Telos's ordinary tuple-shaped argument conventions, including positional and labeled lanes. The braced form follows the language's record-shaped component and construction conventions. Neither form implies a stable memory layout.
 
-Data declarations use the shared header position for `deriving`, after any
-inheritance clause and before constraints or the body. `Init` derivation is
-class-only: a data declaration already owns intrinsic product construction,
-so `data Point deriving Init ...` is invalid. Other derivation names remain
-subject to their separately specified semantics.
+Data declarations place `deriving` as a trailing clause after the body. Any
+inheritance clause and any `where` constraints come before the body. `Init`
+derivation is class-only: a data declaration already owns intrinsic product
+construction, so `data Point { ... } deriving Init` is invalid. Other
+derivation names remain subject to their separately specified semantics.
 
 Generic data declarations introduce families of exact applied data object types:
 

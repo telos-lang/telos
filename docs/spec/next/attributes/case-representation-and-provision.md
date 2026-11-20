@@ -332,13 +332,13 @@ impl<D>
 Candidate data-component placement:
 
 ```telos
-data packet deriving(Eq, Hash) (
+data packet (
   @bits(3)
   flags: Int,
 
   @bits(5)
   mode: Int,
-)
+) deriving (Eq, Hash)
 ```
 
 Component attributes in this example require the symmetric data-component

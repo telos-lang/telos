@@ -118,18 +118,18 @@ trait, `impl`, `data`, or module scope.
 
 ## Deriving `Init`
 
-A class may request compiler-derived field initialization in its declaration
-header:
+A class may request compiler-derived field initialization with a trailing
+`deriving` clause:
 
 ```telos
-class Point deriving Init {
+class Point {
   x: Int = 0
   y: Int = 0
-}
+} deriving Init
 ```
 
-`deriving` is declaration metadata. It appears after an optional superclass
-clause and before a `where` clause. In this migration, class `Init` is the only
+`deriving` is declaration metadata. It follows the class body's closing brace,
+after any superclass and `where` clauses. In this migration, class `Init` is the only
 implemented class derivation. It creates the same canonical construction
 products as an explicit initializer, preserving field declaration order,
 defaults, generated parameter labels, and field mappings. A stored property's
@@ -137,7 +137,7 @@ logical name supplies its parameter label while its product maps to the
 backing `FieldId`. A derived path that would collide with an explicit callable
 selector is invalid.
 
-The shared `deriving` header grammar also applies to `data`; the semantics of
+The shared trailing `deriving` grammar also applies to `data`; the semantics of
 data construction remain owned by [Data Objects](data-objects.md). This rule
 does not define general `Eq`, `Hash`, or user-defined derivation hooks.
 

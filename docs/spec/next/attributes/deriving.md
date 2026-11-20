@@ -4,7 +4,7 @@ Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20
 
 Semantic ownership: coordination between attribute layout/implementation
 products and independently authorized nominal derivation such as
-`deriving(Eq, Hash)`.
+`deriving (Eq, Hash)`.
 
 ## 1. Two distinct mechanisms
 
@@ -49,49 +49,49 @@ This candidate closes the source-policy ambiguity as follows:
 Multiple derivation names form an unordered semantic request set:
 
 ```telos
-data point deriving(Eq, Hash) (
+data point (
   x: Int,
   y: Int,
-)
+) deriving (Eq, Hash)
 
-data point2 deriving(Hash, Eq) (
+data point2 (
   x: Int,
   y: Int,
-)
+) deriving (Hash, Eq)
 ```
 
 The two declarations request the same Eq/Hash derivation capabilities. Source
 order has no wrapper/composition meaning. The compiler may dependency-order
 the derivation implementations internally.
 
-Duplicate requests in one header are rejected as redundant declaration input:
+Duplicate requests in one clause are rejected as redundant declaration input:
 
 ```telos
-data invalid deriving(Eq, Eq) (_ value: Int)
+data invalid (_ value: Int) deriving (Eq, Eq)
 ```
 
 This differs intentionally from attribute order, which is semantic for
 implementation transforms and interceptors.
 
-**ATTR-DERIVATION-SET.** A parenthesized `deriving(...)` clause denotes an
+**ATTR-DERIVATION-SET.** A parenthesized `deriving (...)` clause denotes an
 unordered duplicate-free set of derivation requests.
 
 ## 3. Representation plus Eq/Hash
 
 ```telos
-data packet deriving(Eq, Hash) (
+data packet (
   @bits(3)
   flags: Int,
 
   @bits(5)
   mode: Int,
-)
+) deriving (Eq, Hash)
 ```
 
 Two operations occur:
 
 1. `@bits` chooses physical backing for already-declared logical components;
-2. `deriving(Eq, Hash)` authorizes Eq/Hash derivation under its own laws.
+2. `deriving (Eq, Hash)` authorizes Eq/Hash derivation under its own laws.
 
 The attribute does not cause `packet |= Eq` or `packet |= Hash`.
 
@@ -139,10 +139,10 @@ Class attributes may reserve locks/caches/etc. Those are operational state and
 do not silently join identity Eq/Hash.
 
 ```telos
-class cache deriving(Eq, Hash) {
+class cache {
   @synchronized
   get(_ key: Key) -> Option<Value> { ... }
-}
+} deriving (Eq, Hash)
 ```
 
 Whatever exact class Eq/Hash derivation policy is accepted remains the owner of
@@ -159,12 +159,12 @@ For example a future JSON derivation might specify:
 data jsonName(_ name: String)
 impl Attribute for jsonName {}
 
-data user deriving Json (
+data user (
   @jsonName("user_id")
   id: UserId,
 
   name: String,
-)
+) deriving Json
 ```
 
 `jsonName` has no derivation authority itself. `deriving Json` owns the
@@ -253,10 +253,10 @@ of conformance semantics.
 Ordinary generic constraints compose:
 
 ```telos
-data box<T> deriving Eq where T |= Eq (
+data box<T> where T |= Eq (
   @compact
   value: T,
-)
+) deriving Eq
 ```
 
 The attribute may add its own representation eligibility constraints through

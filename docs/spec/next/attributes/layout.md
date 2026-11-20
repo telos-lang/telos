@@ -74,13 +74,13 @@ Component placement itself is the small parser/AST completion specified by
 Example candidate syntax:
 
 ```telos
-data packet deriving(Eq, Hash) (
+data packet (
   @bits(3)
   flags: Int,
 
   @bits(5)
   mode: Int,
-)
+) deriving (Eq, Hash)
 ```
 
 The physical representation may change. `flags` and `mode` remain the

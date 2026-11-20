@@ -110,33 +110,35 @@ The current callable grammar has no source-level typed raises/effect row. The
 candidate therefore preserves ordinary result typing and runtime error
 semantics. APIs that want explicit typed failure use `Result<T,E>`.
 
-### Derivation header grammar
+### Derivation clause grammar
 
-`deriving` is in the class/data header before the body/shape.
+`deriving` is a trailing clause after the class/data body (user decision,
+2026-11-20). The current parser still reads the header position, so trailing
+placement is candidate syntax until the parser changes.
 
 A single derivation can be bare:
 
 ```telos
-class service deriving Init {
+class service {
   ...
-}
+} deriving Init
 
-data point deriving Eq (
+data point (
   x: Int,
   y: Int,
-)
+) deriving Eq
 ```
 
 Multiple derivation names use the parenthesized grammar:
 
 ```telos
-data key deriving(Eq, Hash) (
+data key (
   id: Int,
-)
+) deriving (Eq, Hash)
 ```
 
-Postfix `data X(...) deriving Eq` and bare multi-item
-`deriving Eq, Hash` are not current parser spellings.
+Header position `data X deriving Eq (...)` is retired by the trailing-clause
+decision. Bare multi-item `deriving Eq, Hash` is not a spelling.
 
 ## 3. Current derivation implementation versus candidate semantics
 
@@ -151,10 +153,10 @@ conditions under which Eq/Hash evidence may be compiler-derived.
 Therefore the candidate's source policy:
 
 ```telos
-data point deriving(Eq, Hash) (
+data point (
   x: Int,
   y: Int,
-)
+) deriving (Eq, Hash)
 ```
 
 is **candidate semantics**, not a claim that current `next` already accepts
@@ -183,10 +185,10 @@ Parser/AST inspection found an asymmetry:
 The candidate therefore marks component attributes such as:
 
 ```telos
-data packet deriving(Eq, Hash) (
+data packet (
   @bits(3)
   flags: Int,
-)
+) deriving (Eq, Hash)
 ```
 
 as one explicit parser/AST completion, not current executable syntax.
@@ -472,7 +474,7 @@ A privileged protocol conformance never substitutes for the required
 | rich config | nested ordinary labeled value/call expression |
 | typed recoverable failure | `Result<T,E>` when desired |
 | closed sum | `data X { A B }` |
-| multi derivation grammar | `deriving(Eq, Hash)` |
+| multi derivation grammar | `deriving (Eq, Hash)` |
 | data component attrs | explicit proposed parser/AST completion |
 | concrete body provider | source declaration + provider preflight |
 | physical state owner | nominal host R |
@@ -511,8 +513,8 @@ These are the actual language/compiler implementation delta.
 | multiline outer attribute list | removed from current-syntax examples |
 | `Void` | replaced by `Unit` |
 | typed `raises E` | removed; no current source clause |
-| postfix derivation | corrected to header placement |
-| bare `deriving Eq, Hash` | corrected to `deriving(Eq, Hash)` |
+| postfix derivation | superseded: trailing placement is the syntax (user decision 2026-11-20) |
+| bare `deriving Eq, Hash` | corrected to `deriving (Eq, Hash)` |
 | component attributes already fully work | explicitly marked as parser/AST completion |
 | bodyless concrete member already means provider slot | provider deferral explicitly new |
 | `LayoutContext` also mutates implementations | split into `ImplementationDerive` |

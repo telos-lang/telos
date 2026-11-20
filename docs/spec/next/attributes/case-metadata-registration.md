@@ -24,14 +24,14 @@ Candidate component usage:
 
 ```telos
 @table("users")
-data user deriving(Eq, Hash) (
+data user (
   @column("id")
   @jsonName("user_id")
   id: UserId,
 
   @column("display_name")
   name: String,
-)
+) deriving (Eq, Hash)
 ```
 
 The declaration-level `@table` uses current attachment grammar. Component
