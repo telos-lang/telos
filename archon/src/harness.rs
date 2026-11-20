@@ -7,8 +7,14 @@
 //! line the binary prints is ordinary program output and is forwarded
 //! untouched, so structured results are never recovered by scraping free-form
 //! output.
+//!
+//! That sentinel line protocol is the *compatibility adapter*. When Archon installs
+//! an [`EventChannel`] (see [`HarnessSink::event_channel`]), `Harness.runFromHost`
+//! instead sends structured events with `System.hostEmit("test-event", ...)`, on a
+//! channel separate from program output. Those events keep the distinctions the
+//! sentinel format collapses into `fail`: timed out, crashed, and cancelled.
 
-use telos_core::vm::RuntimeOutput;
+use telos_core::vm::{HostEventSink, RuntimeOutput};
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
@@ -24,6 +30,135 @@ pub enum CaseStatus {
     Fail(String),
     /// The case was registered as skipped; carries the reason.
     Skip(String),
+    /// The case exceeded its time budget (event channel only); carries the phase.
+    TimedOut(String),
+    /// The case crashed (event channel only); carries the crash kind.
+    Crashed(String),
+    /// The case was cancelled before finishing (event channel only); carries the reason.
+    Cancelled(String),
+}
+
+impl CaseStatus {
+    /// Report label for abnormal terminal statuses; `None` for pass, fail and skip.
+    pub fn abnormal_label(&self) -> Option<&'static str> {
+        match self {
+            CaseStatus::TimedOut(_) => Some("TIMEOUT"),
+            CaseStatus::Crashed(_) => Some("CRASH"),
+            CaseStatus::Cancelled(_) => Some("CANCELLED"),
+            _ => None,
+        }
+    }
+}
+
+/// Protocol name `Harness.runFromHost` passes to `System.hostEmit`.
+pub const EVENT_CHANNEL: &str = "test-event";
+
+/// Kind of one structured test event.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EventKind {
+    /// The run began.
+    RunStarted,
+    /// One case began.
+    TestStarted,
+    /// Terminal: passed.
+    Passed,
+    /// Terminal: failed.
+    Failed,
+    /// Terminal: skipped.
+    Skipped,
+    /// Terminal: timed out.
+    TimedOut,
+    /// Terminal: crashed.
+    Crashed,
+    /// Terminal: cancelled.
+    Cancelled,
+    /// The run ended.
+    RunFinished,
+}
+
+/// One decoded structured event.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EventRecord {
+    /// What happened.
+    pub kind: EventKind,
+    /// Run identity key.
+    pub run: String,
+    /// Suite name (empty for run-level events).
+    pub suite: String,
+    /// Case name (empty for run-level events).
+    pub case: String,
+    /// Instance ordinal within the run.
+    pub ordinal: u64,
+    /// Message, reason, phase or crash kind; empty when the kind carries none.
+    pub detail: String,
+}
+
+fn unescape_field(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    let mut chars = field.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            out.push(ch);
+            continue;
+        }
+        match chars.next() {
+            Some('t') => out.push('\t'),
+            Some('n') => out.push('\n'),
+            Some('r') => out.push('\r'),
+            Some('\\') => out.push('\\'),
+            Some(other) => {
+                out.push('\\');
+                out.push(other);
+            }
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
+/// Decodes one `test-event` payload: `v1`, kind, run, suite, case, ordinal and
+/// detail, tab-separated, with `\\`, `\t`, `\n`, `\r` escapes inside fields.
+///
+/// Returns `None` for an unknown version, kind, or shape.
+pub fn parse_event(payload: &str) -> Option<EventRecord> {
+    let mut fields = payload.splitn(7, '\t');
+    if fields.next()? != "v1" {
+        return None;
+    }
+    let kind = match fields.next()? {
+        "run_started" => EventKind::RunStarted,
+        "test_started" => EventKind::TestStarted,
+        "passed" => EventKind::Passed,
+        "failed" => EventKind::Failed,
+        "skipped" => EventKind::Skipped,
+        "timed_out" => EventKind::TimedOut,
+        "crashed" => EventKind::Crashed,
+        "cancelled" => EventKind::Cancelled,
+        "run_finished" => EventKind::RunFinished,
+        _ => return None,
+    };
+    let run = unescape_field(fields.next()?);
+    let suite = unescape_field(fields.next()?);
+    let case = unescape_field(fields.next()?);
+    let ordinal = fields.next()?.parse().ok()?;
+    let detail = unescape_field(fields.next().unwrap_or(""));
+    Some(EventRecord { kind, run, suite, case, ordinal, detail })
+}
+
+impl EventRecord {
+    /// The terminal case record this event reports, or `None` for non-terminal events.
+    pub fn case_record(&self) -> Option<CaseRecord> {
+        let status = match self.kind {
+            EventKind::Passed => CaseStatus::Pass,
+            EventKind::Failed => CaseStatus::Fail(self.detail.clone()),
+            EventKind::Skipped => CaseStatus::Skip(self.detail.clone()),
+            EventKind::TimedOut => CaseStatus::TimedOut(self.detail.clone()),
+            EventKind::Crashed => CaseStatus::Crashed(self.detail.clone()),
+            EventKind::Cancelled => CaseStatus::Cancelled(self.detail.clone()),
+            EventKind::RunStarted | EventKind::TestStarted | EventKind::RunFinished => return None,
+        };
+        Some(CaseRecord { suite: self.suite.clone(), case: self.case.clone(), status })
+    }
 }
 
 /// One reported case.
@@ -67,6 +202,7 @@ pub fn parse_record(line: &str) -> Option<CaseRecord> {
 struct Captured {
     pending: Vec<u8>,
     records: Vec<CaseRecord>,
+    events: Vec<EventRecord>,
 }
 
 /// Read side of a [`HarnessSink`], usable after the sink moved into a VM.
@@ -76,9 +212,36 @@ pub struct HarnessHandle {
 }
 
 impl HarnessHandle {
-    /// Records collected so far, in report order.
+    /// Case records collected so far, in report order, from both the structured
+    /// event channel and the sentinel adapter.
     pub fn records(&self) -> Vec<CaseRecord> {
         self.captured.lock().expect("harness capture").records.clone()
+    }
+
+    /// Structured events received so far, in arrival order.
+    pub fn events(&self) -> Vec<EventRecord> {
+        self.captured.lock().expect("harness capture").events.clone()
+    }
+}
+
+/// Receives `System.hostEmit` events and decodes them into the shared capture.
+pub struct EventChannel {
+    captured: Arc<Mutex<Captured>>,
+}
+
+impl HostEventSink for EventChannel {
+    fn emit(&mut self, channel: &str, payload: &str) {
+        if channel != EVENT_CHANNEL {
+            return;
+        }
+        // A malformed payload is dropped, never counted as a result.
+        if let Some(event) = parse_event(payload) {
+            let mut captured = self.captured.lock().expect("harness capture");
+            if let Some(record) = event.case_record() {
+                captured.records.push(record);
+            }
+            captured.events.push(event);
+        }
     }
 }
 
@@ -94,6 +257,13 @@ impl<W: Write + Send> HarnessSink<W> {
         Self {
             captured: Arc::default(),
             forward,
+        }
+    }
+
+    /// The structured event channel feeding the same capture as this sink.
+    pub fn event_channel(&self) -> EventChannel {
+        EventChannel {
+            captured: Arc::clone(&self.captured),
         }
     }
 
@@ -152,6 +322,9 @@ pub struct TargetReport {
     pub failed: Vec<(String, String)>,
     /// Skipped cases: qualified name and reason.
     pub skipped: Vec<(String, String)>,
+    /// Cases that timed out, crashed or were cancelled: qualified name, label
+    /// (`TIMEOUT`, `CRASH`, `CANCELLED`) and message. These count as failures.
+    pub abnormal: Vec<(String, &'static str, String)>,
     /// Cases reported but excluded by the filter.
     pub filtered: usize,
 }
@@ -172,6 +345,10 @@ impl TargetReport {
                 CaseStatus::Pass => report.passed += 1,
                 CaseStatus::Fail(message) => report.failed.push((name, message.clone())),
                 CaseStatus::Skip(reason) => report.skipped.push((name, reason.clone())),
+                CaseStatus::TimedOut(message) | CaseStatus::Crashed(message) | CaseStatus::Cancelled(message) => {
+                    let label = record.status.abnormal_label().expect("abnormal status has a label");
+                    report.abnormal.push((name, label, message.clone()));
+                }
             }
         }
         report
@@ -179,7 +356,7 @@ impl TargetReport {
 
     /// Whether every selected case passed or was skipped.
     pub fn is_success(&self) -> bool {
-        self.failed.is_empty()
+        self.failed.is_empty() && self.abnormal.is_empty()
     }
 }
 
@@ -226,6 +403,53 @@ mod tests {
         sink.flush().unwrap();
         assert_eq!(handle.records().len(), 1);
         assert_eq!(String::from_utf8(sink.forward.clone()).unwrap(), "hello\nmiddle\n");
+    }
+
+    fn event(kind: &str, suite: &str, case: &str, ordinal: u32, detail: &str) -> String {
+        format!("v1\t{kind}\twire-run\t{suite}\t{case}\t{ordinal}\t{detail}")
+    }
+
+    #[test]
+    fn events_decode_kinds_escapes_and_reject_malformed_payloads() {
+        let timed_out = parse_event(&event("timed_out", "s", "c", 3, "Body")).expect("timed_out decodes");
+        assert_eq!((timed_out.kind, timed_out.ordinal, timed_out.run.as_str()), (EventKind::TimedOut, 3, "wire-run"));
+        assert_eq!(timed_out.case_record().map(|record| record.status), Some(CaseStatus::TimedOut("Body".into())));
+        let escaped = parse_event(&event("failed", "su\\tite", "ca\\nse", 0, "a\\\\b")).expect("escapes decode");
+        assert_eq!((escaped.suite.as_str(), escaped.case.as_str(), escaped.detail.as_str()), ("su\tite", "ca\nse", "a\\b"));
+        assert_eq!(parse_event(&event("run_started", "", "", 0, "")).and_then(|event| event.case_record()), None);
+        assert!(parse_event("v2\tpassed\tr\ts\tc\t0\t").is_none(), "unknown version");
+        assert!(parse_event(&event("wat", "s", "c", 0, "")).is_none(), "unknown kind");
+        assert!(parse_event("v1\tpassed\tr\ts\tc\tnot-a-number\t").is_none(), "bad ordinal");
+        assert!(parse_event("v1\tpassed\tr").is_none(), "truncated payload");
+    }
+
+    #[test]
+    fn the_event_channel_collects_terminal_events_as_records_and_ignores_other_channels() {
+        let sink = HarnessSink::new(Vec::new());
+        let handle = sink.handle();
+        let mut channel = sink.event_channel();
+        channel.emit(EVENT_CHANNEL, &event("test_started", "s", "c", 0, ""));
+        channel.emit(EVENT_CHANNEL, &event("crashed", "s", "c", 0, "Panic"));
+        channel.emit("other", &event("passed", "s", "ignored", 1, ""));
+        channel.emit(EVENT_CHANNEL, "garbage");
+        assert_eq!(handle.events().len(), 2);
+        let records = handle.records();
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].status, CaseStatus::Crashed("Panic".into()));
+    }
+
+    #[test]
+    fn abnormal_outcomes_fail_the_report_with_their_own_label() {
+        let records = vec![
+            CaseRecord { suite: "a".into(), case: "slow".into(), status: CaseStatus::TimedOut("Body".into()) },
+            CaseRecord { suite: "a".into(), case: "boom".into(), status: CaseStatus::Crashed("Panic".into()) },
+            CaseRecord { suite: "a".into(), case: "stop".into(), status: CaseStatus::Cancelled("stopped".into()) },
+        ];
+        let report = TargetReport::aggregate("runtime", &records, None);
+        assert!(report.failed.is_empty() && !report.is_success());
+        let labels: Vec<&str> = report.abnormal.iter().map(|(_, label, _)| *label).collect();
+        assert_eq!(labels, ["TIMEOUT", "CRASH", "CANCELLED"]);
+        assert_eq!(report.abnormal[0].0, "runtime::a::slow");
     }
 
     #[test]

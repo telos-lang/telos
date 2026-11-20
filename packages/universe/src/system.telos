@@ -22,6 +22,16 @@ export native class System is Object {
   /// @returns The value, or `None` when the host did not provide it.
   native Self.hostVariable(_ name: String) -> Option<String>
 
+  /// Sends one structured event to the embedding host's event sink.
+  ///
+  /// The channel is separate from program output; the host decides what to do
+  /// with `payload`.
+  ///
+  /// @param channel Protocol name, for example `"test-event"`.
+  /// @param payload Opaque event text.
+  /// @returns `true` when delivered, `false` when the host installed no sink.
+  native Self.hostEmit(_ channel: String, _ payload: String) -> Bool
+
   /// Enqueues a fiber for execution in the cooperative scheduler.
   ///
   /// @param fiber Target fiber to schedule.

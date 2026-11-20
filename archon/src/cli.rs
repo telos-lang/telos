@@ -3953,12 +3953,27 @@ fn run_program(
     output: Option<Box<dyn RuntimeOutput>>,
     host_variables: std::collections::BTreeMap<String, String>,
 ) -> Result<(), ArchonError> {
+    run_program_with_events(toolchain, artifact, dependencies, output, host_variables, None)
+}
+
+/// Like [`run_program`], additionally installing the sink for `System.hostEmit` events.
+fn run_program_with_events(
+    toolchain: &Toolchain,
+    artifact: &std::path::Path,
+    dependencies: &[PathBuf],
+    output: Option<Box<dyn RuntimeOutput>>,
+    host_variables: std::collections::BTreeMap<String, String>,
+    events: Option<Box<dyn telos_core::vm::HostEventSink>>,
+) -> Result<(), ArchonError> {
     let loaded = load_package_telosc(artifact, &toolchain.universe, dependencies, &toolchain.limits).map_err(|error| ArchonError::Run(error.to_string()))?;
     let mut vm = toolchain.universe.new_vm().map_err(|error| ArchonError::Run(format!("{error:?}")))?;
     if let Some(output) = output {
         vm.set_output(output);
     }
     vm.set_host_variables(host_variables);
+    if let Some(events) = events {
+        vm.set_host_event_sink(events);
+    }
     loaded.install_into(&mut vm).map_err(|error| ArchonError::Run(format!("{error:?}")))
 }
 
@@ -4193,11 +4208,15 @@ impl TestRunSummary {
                 let runtime_filter = filter.strip_prefix(&format!("{name}::")).unwrap_or(filter);
                 host_variables.insert("ARCHON_TEST_FILTER".to_string(), runtime_filter.to_string());
             }
-            let run = run_program(toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)), host_variables);
+            let events = Box::new(sink.event_channel());
+            let run = run_program_with_events(toolchain, &artifact, &outcome.dependency_artifacts, Some(Box::new(sink)), host_variables, Some(events));
             let records = handle.records();
             let report = TargetReport::aggregate(&name, &records, request.filter);
             for (case, message) in &report.failed {
                 println!("  FAIL {case}: {message}");
+            }
+            for (case, label, message) in &report.abnormal {
+                println!("  {label} {case}: {message}");
             }
             for (case, reason) in &report.skipped {
                 println!("  skip {case}: {reason}");
@@ -4216,12 +4235,12 @@ impl TestRunSummary {
             println!(
                 "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
                 report.passed,
-                report.failed.len(),
+                report.failed.len() + report.abnormal.len(),
                 report.skipped.len(),
                 report.filtered
             );
             self.passed += report.passed;
-            self.failed += report.failed.len();
+            self.failed += report.failed.len() + report.abnormal.len();
         }
 
         let package_name = manifest.package.name.spelling();

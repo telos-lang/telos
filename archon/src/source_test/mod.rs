@@ -84,8 +84,13 @@ pub fn run_source_lane(package_name: &str, package_root: &Path, toolchain: &Tool
             }
             crate::harness::CaseStatus::Fail(msg) => {
                 failed += 1;
-                println!("  FAIL {}::{}::{}: {msg}", package_name, record.suite, record.case);            }
+                println!("  FAIL {}::{}::{}: {msg}", package_name, record.suite, record.case);
+            }
             crate::harness::CaseStatus::Skip(_) => {}
+            // Source fixtures only produce pass or fail; abnormal statuses come from the event channel.
+            crate::harness::CaseStatus::TimedOut(_) | crate::harness::CaseStatus::Crashed(_) | crate::harness::CaseStatus::Cancelled(_) => {
+                failed += 1;
+            }
         }
     }
     println!("  source: {passed} passed, {failed} failed, 0 skipped, {filtered_out} filtered out");

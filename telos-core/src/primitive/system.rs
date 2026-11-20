@@ -114,6 +114,29 @@ pub fn system_host_variable(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
     }
 }
 
+/// Signature: `System.class::hostEmit(_,_)` — sends one structured event to the
+/// embedding host's event sink. Returns `true` when delivered and `false` when
+/// the host installed no sink (the caller should fall back to plain output).
+#[telos_native_macros::primitive(
+    System,
+    "hostEmit(_,_)",
+    params = [String, String],
+    returns = "Bool",
+    types = "(String, String) -> Bool",
+    side = class
+)]
+pub fn system_host_emit(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let channel = crate::primitive::expect_string(vm, &args[0])?;
+    let payload = crate::primitive::expect_string(vm, &args[1])?;
+    match vm.host_event_sink.as_mut() {
+        Some(sink) => {
+            sink.emit(&channel, &payload);
+            Ok(Value::bool(true))
+        }
+        None => Ok(Value::bool(false)),
+    }
+}
+
 /// Internal scheduler dequeue. The `Queued` reservation remains owned by the
 /// scheduler until the scheduler resume primitive consumes it.
 #[telos_native_macros::primitive(System, "nextScheduled", side = class, visibility = internal)]

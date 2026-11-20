@@ -9,6 +9,7 @@ from .origin import FailureOrigin
 from .outcome import PassedTest, SkippedTest, TestOutcome
 from .phase import ErrorType
 from .suite import Suite
+from .wire import EventWire
 
 /// Runs explicitly registered suites and reports each case to `archon test`.
 ///
@@ -28,9 +29,11 @@ class Harness {
     _suites.append(suite)
   }
 
-  /// Runs every registered case once, in order, and reports each.
+  /// Runs every registered case once, in order, and reports each through the host
+  /// channel (see `runFromHost`); without a host sink it falls back to the legacy
+  /// `##archon-test` sentinel records.
   run -> Unit {
-    let _ = self.runWithIdentity(TestRunIdentity(key: "legacy-harness"))
+    let _ = self.runFromHost
   }
 
   /// Runs with host-supplied invocation identity and returns the typed events.
@@ -111,7 +114,7 @@ class Harness {
       }
       return List<TestEvent>()
     }
-    self.runWithIdentity(makeRunId(self.hostRunKey), seedRoot: self.hostSeed, laneOrdinal: 0, filter: self.hostFilter)
+    self.execute(makeRunId(self.hostRunKey), seedRoot: self.hostSeed, laneOrdinal: 0, filter: self.hostFilter, hostChannel: true)
   }
 
   /// Runs only cases whose `suite::case` name contains `filter` (empty selects all).
@@ -122,9 +125,27 @@ class Harness {
   /// `TEST-FILTER-BEFORE-RUN`; Archon hands the filter over as `ARCHON_TEST_FILTER`
   /// (see `hostFilter` and `runFromHost`).
   runWithIdentity(_ run: TestRunIdentity, seedRoot: Int, laneOrdinal: Int, filter: String) -> List<TestEvent> {
+    self.execute(run, seedRoot: seedRoot, laneOrdinal: laneOrdinal, filter: filter, hostChannel: false)
+  }
+
+  /// Sends `event` over the host event channel; `false` when the host has no sink
+  /// or the event kind is not carried. Only top-level host runs use the channel,
+  /// so a nested `Harness` inside a test never leaks events into Archon's report.
+  private deliver(_ event: TestEvent) -> Bool {
+    match EventWire.encode(event) {
+      Option::Some(wire) => System.hostEmit(EventWire.channel, wire)
+      Option::None => false
+    }
+  }
+
+  private execute(_ run: TestRunIdentity, seedRoot: Int, laneOrdinal: Int, filter: String, hostChannel: Bool) -> List<TestEvent> {
     if laneOrdinal < 0 { throw Error("test lane ordinal must not be negative") }
     let stream = TestEventStream(run: run)
-    stream.emit(TestEvent::RunStarted(RunStarted(run: run)))
+    let started = TestEvent::RunStarted(RunStarted(run: run))
+    stream.emit(started)
+    // Structured events when the host provides a channel; otherwise the legacy
+    // `##archon-test` sentinel remains the transport.
+    let structured = hostChannel and self.deliver(started)
     let mut suiteIndex = 0
     let mut ordinal = 0
     while suiteIndex < _suites.size {
@@ -135,13 +156,19 @@ class Harness {
           let test = self.caseIdentity(suite, caseIndex)
           let instance = TestInstanceIdentity(run: run, test: test, ordinal: ordinal)
           let context = TestContext(instance: instance, seedRoot: seedRoot, laneOrdinal: laneOrdinal)
-          stream.emit(TestEvent::TestStarted(TestStarted(instance: instance)))
+          let startedCase = TestEvent::TestStarted(TestStarted(instance: instance))
+          stream.emit(startedCase)
+          if structured { let _ = self.deliver(startedCase) }
           let outcome = self.evaluateCase(suite, caseIndex, context: context)
           let event = TestEvent.terminal(instance: instance, outcome: outcome)
           stream.emit(event)
-          match LegacyRenderer.renderEvent(event) {
-            Option::Some(record) => System.print(record)
-            Option::None => ()
+          if structured {
+            let _ = self.deliver(event)
+          } else {
+            match LegacyRenderer.renderEvent(event) {
+              Option::Some(record) => System.print(record)
+              Option::None => ()
+            }
           }
           ordinal += 1
         }
@@ -149,7 +176,9 @@ class Harness {
       }
       suiteIndex = suiteIndex + 1
     }
-    stream.emit(TestEvent::RunFinished(RunFinished(run: run)))
+    let finished = TestEvent::RunFinished(RunFinished(run: run))
+    stream.emit(finished)
+    if structured { let _ = self.deliver(finished) }
     stream.events
   }
 

@@ -1,0 +1,74 @@
+from .event import TestEvent
+from .identity import TestInstanceIdentity
+from .legacy import LegacyRenderer
+from .outcome import TestOutcome
+
+/// Encodes `TestEvent` values for the host event channel (`System.hostEmit`).
+///
+/// One payload per event: `v1`, kind, run key, suite, case, ordinal and detail,
+/// tab-separated, with backslash, tab, newline and carriage return escaped inside
+/// each field. Unlike the legacy sentinel, every terminal kind keeps its identity:
+/// `timed_out`, `crashed` and `cancelled` are not collapsed into `failed`.
+class EventWire {
+  /// Protocol name passed to `System.hostEmit`.
+  Self.channel -> String = "test-event"
+
+  /// Escapes one field so it cannot contain a raw separator.
+  Self.escape(_ text: String) -> String {
+    text.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
+  }
+
+  Self.detailOf(_ outcome: TestOutcome) -> String {
+    match outcome {
+      TestOutcome::Passed(_) => ""
+      TestOutcome::Failed(failure) => LegacyRenderer.failureMessage(failure)
+      TestOutcome::Skipped(skipped) => skipped.reason
+      TestOutcome::TimedOut(timedOut) => timedOut.phase.label
+      TestOutcome::Crashed(crashed) => crashed.kind.label
+      TestOutcome::Cancelled(cancelled) => cancelled.reason
+    }
+  }
+
+  Self.kindOf(_ event: TestEvent) -> Option<String> {
+    match event {
+      TestEvent::RunStarted(_) => Option::Some("run_started")
+      TestEvent::TestStarted(_) => Option::Some("test_started")
+      TestEvent::TestPassed(_) => Option::Some("passed")
+      TestEvent::TestFailed(_) => Option::Some("failed")
+      TestEvent::TestSkipped(_) => Option::Some("skipped")
+      TestEvent::TestTimedOut(_) => Option::Some("timed_out")
+      TestEvent::TestCrashed(_) => Option::Some("crashed")
+      TestEvent::TestCancelled(_) => Option::Some("cancelled")
+      TestEvent::RunFinished(_) => Option::Some("run_finished")
+      _ => Option::None
+    }
+  }
+
+  /// The wire payload for `event`, or `None` for kinds the channel does not carry
+  /// yet (output, attachments and progress).
+  Self.encode(_ event: TestEvent) -> Option<String> {
+    match EventWire.kindOf(event) {
+      Option::None => Option::None
+      Option::Some(kind) => {
+        let mut suite = ""
+        let mut caseName = ""
+        let mut ordinal = 0
+        match event.instance {
+          Option::Some(instance) => {
+            suite = LegacyRenderer.suiteNameOf(instance.test)
+            caseName = LegacyRenderer.caseNameOf(instance.test)
+            ordinal = instance.ordinal
+          }
+          Option::None => ()
+        }
+        let detail = match event.outcome {
+          Option::Some(outcome) => EventWire.detailOf(outcome)
+          Option::None => ""
+        }
+        Option::Some("v1\t" + kind + "\t" + EventWire.escape(event.run.key) + "\t" + EventWire.escape(suite) + "\t" + EventWire.escape(caseName) + "\t\(ordinal)\t" + EventWire.escape(detail))
+      }
+    }
+  }
+}
+
+export EventWire

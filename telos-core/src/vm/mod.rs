@@ -29,7 +29,7 @@ pub(crate) use send::FamilyInvocationKind;
 pub mod walk;
 
 use crate::heap::Object;
-pub use output::{BufferedOutput, OutputHandle, RuntimeOutput, StdoutOutput};
+pub use output::{BufferedOutput, HostEventSink, OutputHandle, RuntimeOutput, StdoutOutput};
 
 use crate::error::{PhResult, RuntimeError};
 use crate::frame::{CallFrame, FrameToken};
@@ -425,6 +425,8 @@ pub struct VM {
     /// Host-provided string variables readable through `System.hostVariable(_)`.
     /// Embedders such as Archon set these before running; guest code can only read.
     pub(crate) host_variables: std::collections::BTreeMap<String, String>,
+    /// Optional embedder sink for `System.hostEmit(_, _)`; absent means no channel.
+    pub(crate) host_event_sink: Option<Box<dyn HostEventSink>>,
     /// The kernel: handles to the bootstrapped core classes.
     pub universe: Universe,
     /// Monotonically-assigned generation counter for frame tokens.
@@ -1190,6 +1192,12 @@ impl VM {
     /// `System.hostVariable(_)`.
     pub fn set_host_variables(&mut self, variables: std::collections::BTreeMap<String, String>) {
         self.host_variables = variables;
+    }
+
+    /// Installs the sink that receives `System.hostEmit(_, _)` events. Without one,
+    /// `hostEmit` reports `false` and guests fall back to ordinary output.
+    pub fn set_host_event_sink(&mut self, sink: Box<dyn HostEventSink>) {
+        self.host_event_sink = Some(sink);
     }
 
     /// Writes Telos-visible output through this VM's sink.

@@ -14,6 +14,15 @@ pub trait RuntimeOutput: Send {
     }
 }
 
+/// Destination for structured events a guest program sends to its embedding host
+/// with `System.hostEmit(_, _)`. Unlike [`RuntimeOutput`], this channel is
+/// separate from program output, so a program cannot spoof or corrupt events by
+/// printing.
+pub trait HostEventSink: Send {
+    /// Delivers one event: `channel` names the protocol, `payload` is opaque text.
+    fn emit(&mut self, channel: &str, payload: &str);
+}
+
 /// Shipping sink that preserves the historical stdout behavior.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct StdoutOutput;

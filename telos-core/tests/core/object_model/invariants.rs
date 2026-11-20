@@ -1207,6 +1207,10 @@ fn floor_census_matches_installed_bindings() {
         // embedding host (Archon) hand a test artifact its filter, seed and run
         // identity. Guest code can only read; no environment or file access.
         (c.system_class, true, "hostVariable(_)"),
+        // structured event channel (floor amendment +1, 311 -> 312):
+        // `System.hostEmit(_,_)` sends test events to the embedding host over a
+        // channel separate from program output.
+        (c.system_class, true, "hostEmit(_,_)"),
     ];
 
     // Resolve each binding to its owning class (metaclass for statics).
@@ -1280,7 +1284,7 @@ fn floor_census_matches_installed_bindings() {
         310,
         "the explicit partial audit must enumerate 310 bindings after the P6 additions, the unratified amendment and the String byte surface"
     );
-    assert_eq!(live.len(), 311, "the audited live bindings must total 311");
+    assert_eq!(live.len(), 312, "the audited live bindings must total 312");
 }
 
 #[test]

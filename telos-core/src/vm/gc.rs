@@ -168,6 +168,8 @@ impl VM {
             execution_control: _,
             // Host-provided strings are plain Rust data — not GC roots.
             host_variables: _,
+            // The embedder's event sink holds no guest references.
+            host_event_sink: _,
             #[cfg(feature = "fiber-pool")]
                 fiber_pool: _,
         } = self;

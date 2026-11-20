@@ -96,10 +96,25 @@ amendment, +1 binding, 310 -> 311; `telos-native-surface` regenerated and
   share one name scheme (`<package>::source::<group>/<name>`). Execution stays
   separate. `SourceOutcome` still maps through `TestOutcomeKind`; a typed
   `TestEvent` mirror for the source lane is not built.
-- Still open: structured event transport (events still reach Archon as
-  `##archon-test` sentinels) and a per-lane ordinal from the host.
+- Direct event transport: new primitive `System.hostEmit(channel, payload) -> Bool`
+  (ADR-0019 floor amendment +1, 311 -> 312; VM `HostEventSink`, installed with
+  `VM::set_host_event_sink`; `false` when the host installed no sink). The
+  channel is separate from program output, so a program cannot spoof events by
+  printing. `testkit` `EventWire` encodes `TestEvent`s as tab-separated `v1`
+  payloads (kind, run, suite, case, ordinal, detail; escaped); `Harness.run` and
+  `Harness.runFromHost` deliver run/test/terminal events over `test-event` when a
+  sink exists and otherwise fall back to the `##archon-test` sentinel, which is
+  now only a compatibility adapter. Archon's `EventChannel` decodes them into
+  `CaseRecord`s with `TimedOut`, `Crashed` and `Cancelled` statuses, reported as
+  `TIMEOUT`/`CRASH`/`CANCELLED` and counted as failures. Evidence: testkit run
+  produced 98 events for 48 cases. Explicit `runWithIdentity(...)` calls stay
+  local (no channel) so a nested `Harness` in a test never leaks events.
+- Still open: nothing in `Harness` produces `TimedOut`/`Crashed`/`Cancelled` yet
+  (no timeout or crash detection), output/attachment/progress events are not
+  carried, failure detail is the rendered message only, and `TestId`
+  namespace-level run identity per lane ordinal is not host-supplied.
 
-Evidence: testkit 44 passed, hypothesis 75 passed, `archon --test workspace`
+Evidence: testkit 48 passed, hypothesis 75 passed, `archon --test workspace`
 8 passed. Known baseline failures not caused by this change:
 `floor_census_matches_installed_bindings` (unrelated drift in both directions),
 six other `--test core invariants` cases, and `archon` lib

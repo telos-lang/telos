@@ -7,6 +7,7 @@ import testkit_tests.legacy.harness_compat_test as HarnessCompatTest
 import testkit_tests.legacy.structured_before_render_test as StructuredBeforeRenderTest
 import testkit_tests.legacy.filter_selection_test as FilterSelectionTest
 import testkit_tests.events.event_lifecycle_test as EventLifecycleTest
+import testkit_tests.events.event_wire_test as EventWireTest
 import testkit_tests.context.explicit_context_test as ExplicitContextTest
 import testkit_tests.assertions.user_assertions_test as UserAssertionsTest
 import testkit_tests.registration.class_discovery_test as ClassDiscoveryTest
@@ -20,6 +21,7 @@ harness.register(HarnessCompatTest.suite)
 harness.register(StructuredBeforeRenderTest.suite)
 harness.register(FilterSelectionTest.suite)
 harness.register(EventLifecycleTest.suite)
+harness.register(EventWireTest.suite)
 harness.register(ExplicitContextTest.suite)
 harness.register(UserAssertionsTest.suite)
 harness.register(ClassDiscoveryTest.suite)
