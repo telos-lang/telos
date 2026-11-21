@@ -42,15 +42,21 @@ preliminary until it is rechecked against accepted P3 interfaces.
 
 | Branch | Scope | Status |
 |---|---|---|
-| `codex/attr001-p5-class-census` | T2: exact `Physical` projection, guarded generic substitution and recipe remapping; integrated as `c8108133a`/`0a79c90c9`; original worktree removed | After fixture corrections through `51a989402`, `instance_field_projects` still fails 0/2 at `LayoutContext.represent` with GenericInferenceConflict and no closed PhysicalStorage result (INC-02); generic `Physical=List<T>` template test remains unverified; branch/worktree retained for the consultation outcome |
+| `codex/attr001-p5-class-census` | T2: exact `Physical` projection, guarded generic substitution and recipe remapping; integrated as `c8108133a`/`0a79c90c9`; original worktree removed | After fixture corrections through `51a989402`, `instance_field_projects` still fails 0/2 at `LayoutContext.represent` with GenericInferenceConflict and no closed PhysicalStorage result (INC-02); generic `Physical=List<T>` template test remains unverified; fixtures consolidated on `feat-attributes` |
 | `codex/attr001-p5-data-census` | T3: private StorageCell payload, raw access validation and tracing; base integrated as `e46a4fffb`/`980c4c266`; follow-ups merged as `0752db27a`, focused-tested 3/3, worktree removed; branch ref retained | Cell slice complete; callback entry/control cleanup remains gated on P3 |
 | `codex/attr001-p5-logical-census` | T2/T5: P-derived slot mapping, layout composition, GC-mask coverage and DataComponent root fixture; base integrated as `7bd71c64d`/`6d9b66637`/`5c4dbbddc`/`8f128821e`; follow-ups merged as `37439c263`, focused-tested 9/9, worktree removed; branch ref retained | Layout helper is focused-tested; runtime data physicalization remains blocked by INC-01 and P3 G0 |
 
-The original three implementation worktrees were removed after integration at
-the user's direction. Their branch refs remain. The follow-up branches have
-separate worktrees under this checkout and are isolated from the root-owned,
-uncommitted checkpoint/spec edits; merge-ready work will be reviewed and
-integrated by the root agent after serialized focused validation.
+The active work is consolidated on `feat-attributes`. The P3 handoff was
+merged as WIP (`a8413efa6`), not as completed T6. The P5 class projection
+reproducers were merged as `e5866c8ca` and still fail. Both source worktrees
+were removed after their commits were preserved.
+
+P3 T6 owns receiver-relative composition in the semantic layer. Ordinary
+sends and `interceptAll` must consume the same `EffectiveRouteSet`; runtime
+heads bind exact inherited executables by parent rank, independently of the
+descendant rank. The current kernel is not published by production dispatch.
+Do not use owner-local declaration ranks to bind inherited executables or
+expand class-wide mediation until ordinary semantic/runtime parity is proven.
 
 ### Consultation INC-01 — DataComponent representation authority
 
@@ -59,8 +65,8 @@ integrated by the root agent after serialized focused validation.
 - **Invariant:** preserve the exact `DataComponentId`, logical `T`, compiler-issued target authority, and private physical `P`; do not widen target access or add a second source of identity.
 - **Expected:** the P5 data path needs a compiler-certified `StorageRepresentation<T>` for the issued data component and a P-derived specialization layout.
 - **Observed:** `packages/universe/src/attribute.telos` declares `LayoutContext.represent` with a `StorageTarget<R,T>` argument and declares `DataComponentTarget<D,T> internal()` without a storage accessor. `telos-semantic/src/attribute_context.rs` also requires the argument to equal the hook's issued target. The source-backed fixture calls `context.represent(target, using: Packed())` from a `LayoutDerive<D, DataComponentTarget<D, Int>>` hook and fails with `GenericInferenceConflict` plus `AttributeHookNonStatic: physical storage result type is not closed`. `docs/spec/next/attributes/layout.md` and `developer-api.md` define the StorageTarget operation; `verification.md` separately describes DataComponent representation.
-- **Decision requested:** should P5 support DataComponent representation by extending the compiler-issued target/context API and reconciling the Universe/spec surface, or should P5 restrict represented storage to StorageTarget-backed class properties and amend its acceptance boundary?
-- **Status:** awaiting principal-architect decision. DataComponent representation work is stopped; independent class-field, StorageCell, and pure ProductStorage work continues. No normative specification or public API has been changed.
+- **Ruling:** Keep represented data components in P5 scope. Add a typed operation for the compiler-issued `DataComponentTarget`, with the same exact issued-target check and canonical `DataComponentId` as staging. Do not expose a cast to a class field target or offer a fallback based on matching logical types.
+- **Status:** API and source fixture remain open. No Universe API or artifact has changed; callback work still waits for P3 G0.
 
 ### Consultation INC-02 — closed class PhysicalStorage result inference
 
@@ -70,8 +76,8 @@ integrated by the root agent after serialized focused validation.
 - **Expected architecture:** the current `LayoutContext.represent<T,Rep>(StorageTarget<R,T>, using: Rep) -> PhysicalStorage<R,T,Rep>` call returns a closed result when the issued class-field target and `StorageRepresentation<T>` conformance are concrete. `HookRecorder` stages the effect only from checked call evidence and a closed result type.
 - **Observed:** with `StorageRepresentation<Int> for Packed` declaring `Physical = String`, and a declared `@Packed _count: Int` field, `RUSTFLAGS='' cargo test -p telos-core instance_field_projects -- --nocapture` fails 0/2. The diagnostics report `GenericInferenceConflict` at `context.represent(target, using: Packed())`, then `AttributeHookNonStatic: ... physical storage result type is not closed`. The earlier property-target diagnosis was removed by switching both fixtures to declared fields; the semantic result failure remains. No production semantic code was changed.
 - **Evidence/code path:** `packages/universe/src/attribute.telos` declares `LayoutContext.represent` and `PhysicalStorage<R,T,Rep>`; `telos-semantic/src/attribute_context.rs::HookRecorder::apply(Op::Represent)` rejects absent `call.result_type`; `telos-core/src/modules/semantic_lowering/attribute_physical_type_tests.rs` contains the minimized closed and generic fixtures.
-- **Decision requested:** should the existing class `StorageTarget` contract treat this closed representation call as legal and proceed with a semantic inference diagnosis/fix under the current API, or should P5 keep class representation gated until the `represent` call contract is clarified or amended?
-- **Status:** awaiting principal-architect guidance. Class projection source changes remain unmerged; no semantic implementation change or guard relaxation has been made.
+- **Ruling:** The existing class `StorageTarget` call is legal when receiver and representation evidence are valid. Diagnose and fix ordinary generic-call inference under that API. Do not synthesize `PhysicalStorage` in staging or weaken its closure check.
+- **Status:** Reproduced 0/2 on `feat-attributes` with `cargo test -p telos-core --lib instance_field_projects -- --nocapture` and worktree-local Universe paths. The nested call fails before staging receives a result type; the unresolved question is which receiver/argument inference constraint conflicts. No inference fix or guard relaxation has been made.
 
 The integrated T2 projection obtains `Physical` from checked staged
 conformance evidence, applies the guarded rule's certified substitutions to
@@ -124,9 +130,8 @@ Continue the dependency-ordered Luna patch-grade plans:
    dynamic rest, class-side mediation and frozen class-wide publication closure.
 2. `ATTR001.C1.P5` — pre-G0 class, cell, and layout slices are under focused
    validation. Cell and pure ProductLayout tests are integrated and focused
-   tested; class projection remains stopped at INC-02, and DataComponent source
-   representation remains stopped at INC-01. Resolve both consultation items
-   before changing semantic/public contracts. Keep callback/control work gated
+   tested. Diagnose the failing class inference constraint (INC-02) and align
+   the DataComponent API with its issued-target authority (INC-01). Keep callback/control work gated
    until P3 G0 turns green; then revalidate the census and resume T4–T9.
 3. `ATTR001.C1.P7` — reconcile provenance reflection, persist/import semantic
    and executable attribute recipes, add precise incremental fingerprints, run
