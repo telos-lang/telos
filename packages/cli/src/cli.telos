@@ -31,7 +31,7 @@ class Cli<T> {
   name -> String = _schema.name
   summary -> String = _schema.summary
   schema -> CliSchema = _schema
-  isGroup -> Bool = _children.size > 0
+  isGroup -> Bool = _decoder.isNone
 
   map<U>(_ transform: (T) -> U) -> Cli<U> {
     let mappedChildren = List<Cli<U>>()

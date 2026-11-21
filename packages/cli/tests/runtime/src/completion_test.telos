@@ -10,17 +10,21 @@ from testkit import Suite
 
 let suite = Suite("cli.completion")
 
-suite.case("completion metadata includes visible long and short spellings") {
+suite.case("completion metadata includes built-ins and visible spellings") {
   let verbose = flag(#verbose, "verbose").short("v").help("Show detail")
   let cli = CliBuilder("demo")
+    .version("1.0")
     .option(verbose)
     .build(Decoder<Unit>(|_| { Result::Ok(()) }))
 
   let items = completionItems(cli.schema)
-  require(items.size == 2, "long and short completion items")
-  require(items.at(0).spelling == "--verbose", "long spelling")
-  require(items.at(1).spelling == "-v", "short spelling")
-  require(items.at(0).kind == CompletionKind::Option, "kind")
+  require(items.size == 5, "help, version, long, and short completion items")
+  require(items.at(0).spelling == "--help", "help spelling")
+  require(items.at(1).spelling == "-h", "short help spelling")
+  require(items.at(2).spelling == "--version", "version spelling")
+  require(items.at(3).spelling == "--verbose", "long spelling")
+  require(items.at(4).spelling == "-v", "short spelling")
+  require(items.at(3).kind == CompletionKind::Option, "kind")
 }
 
 export suite

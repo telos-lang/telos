@@ -19,6 +19,29 @@ export fn completionItems(
 ) -> List<CompletionItem> {
   let out = List<CompletionItem>()
 
+  out.append(CompletionItem(
+    spelling: "--help",
+    kind: CompletionKind::Option,
+    valueName: None,
+    help: "Show help",
+  ))
+  out.append(CompletionItem(
+    spelling: "-h",
+    kind: CompletionKind::Option,
+    valueName: None,
+    help: "Show help",
+  ))
+
+  match schema.version {
+    Option::Some(_) => out.append(CompletionItem(
+      spelling: "--version",
+      kind: CompletionKind::Option,
+      valueName: None,
+      help: "Show version",
+    ))
+    Option::None => ()
+  }
+
   for option in schema.options {
     if not option.hidden {
       let valueName: Option<String> = match option.mode {
