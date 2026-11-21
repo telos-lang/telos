@@ -55,8 +55,28 @@ suite.case("unknown options duplicates and missing required input are errors") {
   require(scan(schema(), ["--port", "80"]).isErr, "required positional")
 }
 
-suite.case("version is reserved only for schemas that declare one") {
-  require(scan(schema(), ["--version"]).isErr, "versionless schema")
+suite.case("version is built-in only for schemas that declare one") {
+  let versionless = CliSchema(
+    "demo", "", None,
+    [
+      OptionSpec(#version, "version", None, OptionMode::Flag, OptionRequirement::Optional, false, "", "", false),
+    ],
+    [], [], [],
+  )
+  match scan(versionless, ["--version"]).unwrap {
+    ScanResult::Parsed(matches) =>
+      require(matches.count(#version) == 1, "versionless schema may own --version")
+    _ => throw Error("expected ordinary version option")
+  }
+
+  let versioned = CliSchema(
+    "demo", "", Some("1.0"),
+    [], [], [], [],
+  )
+  match scan(versioned, ["--version"]).unwrap {
+    ScanResult::Special(_) => ()
+    _ => throw Error("expected built-in version request")
+  }
 }
 
 export suite
