@@ -45,6 +45,10 @@ class OptionBinding<T> {
     _decoder = decoder
   }
 
+  key -> Symbol = _key
+  longName -> String = _long
+  shortName -> Option<String> = _short
+
   short(_ name: String) -> OptionBinding<T> { _short = Some(name); self }
   valueName(_ name: String) -> OptionBinding<T> { _valueName = name; self }
   help(_ text: String) -> OptionBinding<T> { _help = text; self }
@@ -82,6 +86,9 @@ class ArgumentBinding<T> {
     _hidden = false
     _decoder = decoder
   }
+
+  key -> Symbol = _key
+  name -> String = _name
 
   help(_ text: String) -> ArgumentBinding<T> { _help = text; self }
   hidden -> ArgumentBinding<T> { _hidden = true; self }

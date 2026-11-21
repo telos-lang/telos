@@ -18,6 +18,7 @@ expose .command
 expose .catalog
 
 from .error import CliError
+from .raw_matches import RawMatches
 from .value import ValueParser, CliValue, cliValue, customValue, choiceValue, stringValue, intValue, floatValue, boolValue
 from .constraint import CliConstraint
 from .schema import OptionMode, OptionRequirement, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
@@ -46,6 +47,7 @@ from .command import command, CommandKey, CommandMetadata
 from .catalog import CommandDescriptor, CommandCatalog
 
 export CliError
+export RawMatches
 export ValueParser, CliValue, cliValue, customValue, choiceValue, stringValue, intValue, floatValue, boolValue
 export CliConstraint
 export OptionMode, OptionRequirement, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema

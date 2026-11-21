@@ -40,6 +40,30 @@ class CliBuilder {
   argument<T>(_ binding: ArgumentBinding<T>) -> CliBuilder { _positionals.append(binding.spec); self }
   constraint(_ value: CliConstraint) -> CliBuilder { _constraints.append(value); self }
 
+  requires(_ source: Symbol, _ required: Symbol) -> CliBuilder {
+    self.constraint(CliConstraint::Requires(source, required))
+  }
+
+  conflicts(_ left: Symbol, _ right: Symbol) -> CliBuilder {
+    self.constraint(CliConstraint::Conflicts(left, right))
+  }
+
+  atLeastOne(_ members: List<Symbol>) -> CliBuilder {
+    self.constraint(CliConstraint::AtLeastOne(members))
+  }
+
+  atMostOne(_ members: List<Symbol>) -> CliBuilder {
+    self.constraint(CliConstraint::AtMostOne(members))
+  }
+
+  exactlyOne(_ members: List<Symbol>) -> CliBuilder {
+    self.constraint(CliConstraint::ExactlyOne(members))
+  }
+
+  allOrNone(_ members: List<Symbol>) -> CliBuilder {
+    self.constraint(CliConstraint::AllOrNone(members))
+  }
+
   build<T>(_ decoder: Decoder<T>) -> Cli<T> {
     let schema = CliSchema(_name, _summary, _version, _options, _positionals, List<CommandSpec>(), _constraints)
     Cli<T>(schema, Some(decoder), List<Cli<T>>())

@@ -50,4 +50,17 @@ suite.case("group builder accumulates typed child commands") {
   require(group.help.contains("Commands:"), "group help convenience")
 }
 
+suite.case("binding keys feed fluent constraints without duplicated symbols") {
+  let json = flag(#json, "json")
+  let yaml = flag(#yaml, "yaml")
+  let cli = CliBuilder("demo")
+    .option(json)
+    .option(yaml)
+    .exactlyOne([json.key, yaml.key])
+    .buildValue("ok")
+
+  require(cli.parse(["--json"]).isOk, "one selected binding")
+  require(cli.parse(["--json", "--yaml"]).isErr, "constraint uses binding identities")
+}
+
 export suite
