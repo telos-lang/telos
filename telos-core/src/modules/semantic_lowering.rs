@@ -1146,6 +1146,10 @@ pub struct AttributeRepresentationLoweringSpec {
     pub storage: telos_semantic::attribute_analysis::AttributeStorageId,
     pub representation: Arc<StaticConstantRuntimeDescriptor>,
     pub evidence: telos_semantic::attribute_context::StagedCallEvidence,
+    /// Exact runtime recipe for the checked `StorageRepresentation.Physical`
+    /// type. This is projected from the conformance proof and cross-checked
+    /// against its instantiated `initialize(_)` result contract.
+    pub physical_type: RuntimeTypeRecipe,
     pub initialize_witness: AttributeProtocolWitnessLoweringSpec,
     pub read_witness: AttributeProtocolWitnessLoweringSpec,
     pub write_witness: AttributeProtocolWitnessLoweringSpec,
@@ -1283,6 +1287,146 @@ fn attribute_protocol_conformance<'a>(
         )));
     }
     Ok((&first.0, &first.1))
+}
+
+fn checked_attribute_physical_type(
+    binding: &telos_semantic::impls::AssociatedTypeBindingValue,
+    initialize_result: Option<TypeId>,
+    store: &TypeStore,
+) -> Result<TypeId, ProjectionError> {
+    let physical_type = match binding {
+        telos_semantic::impls::AssociatedTypeBindingValue::Type(ty) => *ty,
+        telos_semantic::impls::AssociatedTypeBindingValue::Dynamic => {
+            return Err(ProjectionError::GenericEvidenceLayout(
+                "storage representation Physical associated type is Dynamic".into(),
+            ));
+        }
+    };
+    let initialize_result = initialize_result.ok_or_else(|| {
+        ProjectionError::GenericEvidenceLayout(
+            "storage representation initialize(_) has no canonical instantiated result type".into(),
+        )
+    })?;
+    if physical_type != initialize_result {
+        return Err(ProjectionError::GenericEvidenceLayout(format!(
+            "storage representation Physical type {} disagrees with instantiated initialize(_) result {}",
+            store.format_type(physical_type),
+            store.format_type(initialize_result),
+        )));
+    }
+    if !telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(store, physical_type) {
+        return Err(ProjectionError::GenericEvidenceLayout(format!(
+            "storage representation Physical type {} has no portable runtime type form",
+            store.format_type(physical_type),
+        )));
+    }
+    Ok(physical_type)
+}
+
+/// Resolves the physical type from the checked StorageRepresentation proof.
+/// The associated binding is authoritative; the instantiated initialize
+/// result is an independent checked contract that must agree exactly.
+fn attribute_storage_physical_type(
+    evidence: &telos_semantic::attribute_context::StagedCallEvidence,
+    snapshot: &SemanticSnapshot,
+) -> Result<TypeId, ProjectionError> {
+    use telos_semantic::generic_evidence::{DerivedConformanceOrigin, GenericConformanceEvidence};
+
+    let trait_owner = telos_semantic::attribute_context::attribute_declaration("StorageRepresentation");
+    let surface = snapshot.trait_surfaces.get(&trait_owner).ok_or_else(|| {
+        ProjectionError::GenericEvidenceLayout("canonical StorageRepresentation trait surface is missing".into())
+    })?;
+    let mut physical_requirements = surface.associated_types_by_name("Physical");
+    let physical_requirement = physical_requirements.next().ok_or_else(|| {
+        ProjectionError::GenericEvidenceLayout("canonical StorageRepresentation trait has no Physical associated type".into())
+    })?;
+    if physical_requirements.next().is_some() || physical_requirement.requirement.owner != trait_owner {
+        return Err(ProjectionError::GenericEvidenceLayout(
+            "canonical StorageRepresentation Physical associated type is ambiguous".into(),
+        ));
+    }
+
+    let initialize_requirement = attribute_protocol_requirement(snapshot, "StorageRepresentation", "initialize(_)")?;
+    let (conformance, proof) = attribute_protocol_conformance(evidence, &initialize_requirement)?;
+    if proof.key() != conformance.clone() {
+        return Err(ProjectionError::GenericEvidenceLayout(
+            "StorageRepresentation proof key disagrees with its staged conformance key".into(),
+        ));
+    }
+
+    let (binding, initialize_result) = match proof {
+        GenericConformanceEvidence::Exact(exact) => {
+            let binding = exact.associated_types.get(&physical_requirement.requirement).ok_or_else(|| {
+                ProjectionError::GenericEvidenceLayout("exact StorageRepresentation proof omits Physical".into())
+            })?;
+            if binding.requirement != physical_requirement.requirement {
+                return Err(ProjectionError::GenericEvidenceLayout(
+                    "exact StorageRepresentation Physical binding has a mismatched identity".into(),
+                ));
+            }
+            let view = exact.requirement_views.get(&initialize_requirement).ok_or_else(|| {
+                ProjectionError::MissingTraitRequirementSlot(initialize_requirement.clone())
+            })?;
+            (binding.value.clone(), view.signature.declared_return.canonical_type())
+        }
+        GenericConformanceEvidence::Derived(derived) => match &derived.origin {
+            DerivedConformanceOrigin::ConditionalSource { exact_source } => {
+                let binding = exact_source.associated_types.get(&physical_requirement.requirement).ok_or_else(|| {
+                    ProjectionError::GenericEvidenceLayout("derived StorageRepresentation proof omits exact Physical evidence".into())
+                })?;
+                if binding.requirement != physical_requirement.requirement {
+                    return Err(ProjectionError::GenericEvidenceLayout(
+                        "derived StorageRepresentation Physical binding has a mismatched identity".into(),
+                    ));
+                }
+                let view = exact_source.requirement_views.get(&initialize_requirement).ok_or_else(|| {
+                    ProjectionError::MissingTraitRequirementSlot(initialize_requirement.clone())
+                })?;
+                (binding.value.clone(), view.signature.declared_return.canonical_type())
+            }
+            DerivedConformanceOrigin::GuardedRule { rule, .. } => {
+                let binding = rule.associated_type_plan.bindings.get(&physical_requirement.requirement).ok_or_else(|| {
+                    ProjectionError::GenericEvidenceLayout("guarded StorageRepresentation rule omits Physical".into())
+                })?;
+                let physical_type = match &binding.value_template {
+                    telos_semantic::impls::AssociatedTypeBindingValue::Type(ty)
+                        if !telos_semantic::checker::associated::contains_type_parameter_through_projections(snapshot.store(), *ty) =>
+                    {
+                        *ty
+                    }
+                    telos_semantic::impls::AssociatedTypeBindingValue::Type(_) => {
+                        return Err(ProjectionError::GenericEvidenceLayout(
+                            "guarded StorageRepresentation Physical type requires an unavailable runtime substitution".into(),
+                        ));
+                    }
+                    telos_semantic::impls::AssociatedTypeBindingValue::Dynamic => {
+                        return Err(ProjectionError::GenericEvidenceLayout(
+                            "guarded StorageRepresentation Physical associated type is Dynamic".into(),
+                        ));
+                    }
+                };
+                let view = derived.requirement_views().get(&initialize_requirement).ok_or_else(|| {
+                    ProjectionError::MissingTraitRequirementSlot(initialize_requirement.clone())
+                })?;
+                (
+                    telos_semantic::impls::AssociatedTypeBindingValue::Type(physical_type),
+                    view.signature.declared_return.canonical_type(),
+                )
+            }
+        },
+        GenericConformanceEvidence::Assumed(_) => {
+            return Err(ProjectionError::GenericEvidenceLayout(
+                "StorageRepresentation Physical type depends on assumed conformance evidence".into(),
+            ));
+        }
+        GenericConformanceEvidence::CompilerDerived(_) => {
+            return Err(ProjectionError::GenericEvidenceLayout(
+                "compiler-derived evidence cannot determine StorageRepresentation Physical".into(),
+            ));
+        }
+    };
+
+    checked_attribute_physical_type(&binding, initialize_result, snapshot.store())
 }
 
 fn attribute_protocol_type_bindings(
@@ -3389,6 +3533,13 @@ pub(crate) fn project_module_lowering_with_source(
     let mut attribute_registrations = Vec::new();
     for plan in attribute_plans.plans.values() {
         for (storage, application, representation, evidence) in plan.representations() {
+            let physical_type = attribute_storage_physical_type(evidence, snapshot)?;
+            let physical_root = runtime_data_type_roots.get(&physical_type).copied().ok_or_else(|| {
+                ProjectionError::GenericEvidenceLayout(format!(
+                    "storage representation Physical type {} has no runtime metadata root",
+                    snapshot.store.format_type(physical_type)
+                ))
+            })?;
             let storage_witness = |selector| {
                 project_attribute_protocol_witness(
                     evidence,
@@ -3406,6 +3557,7 @@ pub(crate) fn project_module_lowering_with_source(
                 storage: storage.clone(),
                 representation: attribute_runtime_value(&attribute_values, representation, "attribute storage representation")?,
                 evidence: evidence.clone(),
+                physical_type: runtime_type_recipe_for(&snapshot.store, physical_type, physical_root),
                 initialize_witness: storage_witness("initialize(_)")?,
                 read_witness: storage_witness("read(_)")?,
                 write_witness: storage_witness("write(_,_)")?,
@@ -6439,6 +6591,12 @@ pub(crate) fn attribute_data_construction_type_roots(module: &ModuleId, snapshot
                     Effect::Reserve { .. } | Effect::LayoutLookup { .. } => continue,
                 };
                 collect_attribute_call_evidence_type_roots(evidence, &mut seen, &mut roots);
+                if matches!(effect, Effect::Represent { .. }) {
+                    let physical_type = attribute_storage_physical_type(evidence, snapshot)?;
+                    if seen.insert(physical_type) {
+                        roots.push(physical_type);
+                    }
+                }
             }
         }
     }
@@ -8298,8 +8456,8 @@ pub(crate) fn caller_evidence_slot_for(
 #[cfg(test)]
 mod tests {
     use super::{
-        ProjectedAntecedentSlot, ProjectionError, classify_realization_prerequisite_projection, contains_exact_case, project_derived_antecedent_slots,
-        static_data_argument_mapping, static_value_children,
+        ProjectedAntecedentSlot, ProjectionError, checked_attribute_physical_type, classify_realization_prerequisite_projection, contains_exact_case,
+        project_derived_antecedent_slots, static_data_argument_mapping, static_value_children,
     };
     use crate::typing::RuntimeTypeRef;
     use std::collections::BTreeMap;
@@ -8324,6 +8482,33 @@ mod tests {
     use telos_semantic::types::store::StaticArgument;
     use telos_semantic::types::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberSelector};
     use telos_semantic::types::{KindId, ScopedTypeData, TypeStore};
+
+    #[test]
+    fn checked_attribute_physical_type_matches_initialize_and_rejects_dynamic() {
+        let mut store = TypeStore::new();
+        let physical = store.int();
+        assert_eq!(
+            checked_attribute_physical_type(
+                &telos_semantic::impls::AssociatedTypeBindingValue::Type(physical),
+                Some(physical),
+                &store,
+            )
+            .expect("exact reifiable Physical type"),
+            physical,
+        );
+        assert!(checked_attribute_physical_type(
+            &telos_semantic::impls::AssociatedTypeBindingValue::Dynamic,
+            Some(physical),
+            &store,
+        )
+        .is_err());
+        assert!(checked_attribute_physical_type(
+            &telos_semantic::impls::AssociatedTypeBindingValue::Type(physical),
+            Some(store.unit()),
+            &store,
+        )
+        .is_err());
+    }
 
     fn exact_conformance_evidence_with_requirements(
         trait_declaration: DeclarationId,

@@ -266,6 +266,7 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
     }
     for spec in lowering.attribute_representations.values_mut() {
         remap_static_constant_data_recipes(&mut spec.representation, pool_id);
+        spec.physical_type = remap_runtime_type_recipe(spec.physical_type, pool_id);
         remap_runtime_conformance_slot(&mut spec.initialize_witness.recipe, pool_id);
         remap_runtime_conformance_slot(&mut spec.read_witness.recipe, pool_id);
         remap_runtime_conformance_slot(&mut spec.write_witness.recipe, pool_id);
@@ -1624,6 +1625,72 @@ mod tests {
             remap_data_construction_type_recipe(source_only, target),
             source_only,
             "source-only exact metadata must never alias a P7 node by numeric index"
+        );
+    }
+
+    #[test]
+    fn attribute_physical_type_recipe_is_remapped_to_the_module_pool() {
+        use crate::modules::semantic_lowering::{
+            AttributeProtocolWitnessLoweringSpec, AttributeRepresentationLoweringSpec, ModuleLoweringSemantics, StaticConstantRuntimeDescriptor,
+        };
+        use crate::typing::{MetadataPoolId, RuntimeConformanceSlotRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
+        use telos_common::range::SourceRange;
+        use telos_common::selector::Selector;
+        use telos_semantic::attribute_analysis::{AttributeApplicationId, AttributeOwnerId, AttributeStorageId};
+        use telos_semantic::identity::{DeclarationId, DispatchSide, FieldId};
+        use telos_semantic::traits::TraitRequirementId;
+        use telos_type_meta::type_node::TypeNodeId;
+
+        let module = telos_modules::ModuleId::universe_root();
+        let owner = DeclarationId::new(module.clone(), "PhysicalOwner".into());
+        let field = FieldId::new(owner.clone(), "value", DispatchSide::Instance);
+        let storage = AttributeStorageId::Field(field.clone());
+        let attribute = DeclarationId::new(module.clone(), "Packed".into());
+        let application = AttributeApplicationId {
+            owner: AttributeOwnerId::Field(field),
+            declaration: attribute,
+            name: "Packed".into(),
+            occurrence: 0,
+        };
+        let requirement = TraitRequirementId {
+            owner: DeclarationId::new(module.clone(), "StorageRepresentation".into()),
+            selector: Selector::try_decode_exact("initialize(_)").expect("canonical selector"),
+            side: DispatchSide::Instance,
+        };
+        let witness = || AttributeProtocolWitnessLoweringSpec {
+            requirement: requirement.clone(),
+            recipe: RuntimeConformanceSlotRecipe::Forwarded(0),
+        };
+        let mut lowering = ModuleLoweringSemantics::new(module);
+        lowering.attribute_representations.insert(
+            storage.clone(),
+            AttributeRepresentationLoweringSpec {
+                application,
+                range: SourceRange { start: 0, end: 0 },
+                storage: storage.clone(),
+                representation: Arc::new(StaticConstantRuntimeDescriptor::Materialized(
+                    telos_semantic::materialization::MaterializationDescriptor::Unit,
+                )),
+                evidence: Default::default(),
+                physical_type: RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                    pool: MetadataPoolId(0),
+                    node: TypeNodeId(7),
+                }),
+                initialize_witness: witness(),
+                read_witness: witness(),
+                write_witness: witness(),
+            },
+        );
+
+        let target = MetadataPoolId(9);
+        remap_lowering_metadata_pool(&mut lowering, target);
+
+        assert_eq!(
+            lowering.attribute_representations.get(&storage).expect("representation remains installed").physical_type,
+            RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                pool: target,
+                node: TypeNodeId(7),
+            }),
         );
     }
 
