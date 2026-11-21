@@ -489,6 +489,23 @@ pub enum ProxyStubDelivery {
 }
 
 /// The implementation strategy behind a [`MethodObject`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InheritedMethodAliasTarget {
+    /// The immediate parent's direct selector row.
+    Direct,
+    /// One exact arm of the immediate parent's effective typed route.
+    RouteArm { parent_rank: u16 },
+}
+
+/// Runtime state of a compiler-generated inherited executable alias.
+#[derive(Debug, Clone)]
+pub struct InheritedMethodAliasRuntime {
+    pub target: InheritedMethodAliasTarget,
+    /// Exact delegate resolved from the immediate parent publication. This is
+    /// a traced heap edge, not a selector redispatch recipe.
+    pub delegate: Option<ObjRef>,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum MethodKind {
     /// Telos code compiled to bytecode, by [`ClosureObject`](crate::heap::ClosureObject) handle.
@@ -506,6 +523,8 @@ pub enum MethodKind {
     RouteHead,
     /// Generated runtime proxy stub.
     ProxyStub,
+    /// Descendant-local projection of one inherited exact executable.
+    InheritedAlias,
 }
 
 /// A certified predicate for one fixed runtime-tested route slot.
@@ -702,6 +721,8 @@ pub struct MethodObject {
     ///
     /// Present iff kind is MethodKind::ProxyStub.
     pub proxy_stub: Option<std::sync::Arc<ProxyStubRuntimeSpec>>,
+    /// Exact inherited executable target for an inherited alias.
+    pub inherited_alias: Option<InheritedMethodAliasRuntime>,
     /// Frozen compiler-owned attribute chain attached to this exact source
     /// callable. The plan is descriptor-only until runtime activation
     /// materializes mediator/provider values.
@@ -726,6 +747,7 @@ impl MethodObject {
             attributes_frozen: false,
             route: None,
             proxy_stub: None,
+            inherited_alias: None,
             attribute_chain: None,
         }
     }
