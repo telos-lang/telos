@@ -1,0 +1,7 @@
+expose .support
+expose .value_test
+expose .scanner_test
+expose .schema_test
+expose .decoder_test
+expose .binding_test
+expose .main

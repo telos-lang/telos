@@ -1,0 +1,46 @@
+from cli import CliSchema, OptionMode, OptionSpec, PositionalMode, PositionalSpec, ScanResult, scan
+from cli_tests.support import require
+from testkit import Suite
+
+fn schema() -> CliSchema {
+  CliSchema(
+    "demo", "", None,
+    [
+      OptionSpec(#verbose, "verbose", Some("v"), OptionMode::Flag, true, "", "", false),
+      OptionSpec(#port, "port", Some("p"), OptionMode::Value, false, "PORT", "", false),
+    ],
+    [
+      PositionalSpec(#input, "INPUT", PositionalMode::Required, "", false),
+      PositionalSpec(#rest, "ARG", PositionalMode::Rest, "", false),
+    ],
+    [], [],
+  )
+}
+
+let suite = Suite("cli.scanner")
+
+suite.case("long short attached and positional tokens are assigned") {
+  match scan(schema(), ["-v", "--verbose", "--port=8080", "file", "a", "b"]).unwrap {
+    ScanResult::Parsed(matches) => {
+      require(matches.count(#verbose) == 2, "flag count")
+      require(matches.values(#port).at(0) == "8080", "port")
+      require(matches.values(#input).at(0) == "file", "required positional")
+      require(matches.values(#rest).size == 2, "rest")
+    }
+    _ => throw Error("expected parsed matches")
+  }
+}
+
+suite.case("double dash disables option recognition") {
+  match scan(schema(), ["--port", "80", "file", "--", "-x"]).unwrap {
+    ScanResult::Parsed(matches) => require(matches.values(#rest).at(0) == "-x", "post -- token is positional")
+    _ => throw Error("expected parsed matches")
+  }
+}
+
+suite.case("unknown options and duplicates are input errors") {
+  require(scan(schema(), ["--wat"]).isErr, "unknown long option")
+  require(scan(schema(), ["--port", "1", "--port", "2"]).isErr, "duplicate scalar option")
+}
+
+export suite

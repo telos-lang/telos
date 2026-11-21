@@ -1,0 +1,18 @@
+[package]
+name = "cli"
+namespace = "cli"
+version = "0.1.0"
+
+[lib]
+root = "cli"
+
+[tests]
+namespace = "cli_tests"
+path = "tests/runtime/src"
+
+[[test]]
+name = "runtime"
+entry = "cli_tests.main"
+
+[dev-dependencies]
+testkit = { path = "../testkit" }

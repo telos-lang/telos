@@ -1,0 +1,170 @@
+@!documentation("Host-independent argv scanner over a frozen CliSchema.")
+
+from .error import CliError
+from .raw_matches import RawMatches
+from .schema import CliSchema, OptionMode, PositionalMode, OptionSpec
+
+data SpecialRequest {
+  Help
+  Version
+}
+
+data ScanResult {
+  Parsed(_ matches: RawMatches)
+  Special(_ request: SpecialRequest)
+}
+
+fn addOption(
+  _ matches: RawMatches,
+  _ spec: OptionSpec,
+  _ supplied: Option<String>,
+) -> Result<Unit, CliError> {
+  if not spec.repeatable and matches.has(spec.key) {
+    return Result::Error(CliError::DuplicateOption(spec.long))
+  }
+
+  match spec.mode {
+    OptionMode::Flag => {
+      match supplied {
+        Option::Some(_) =>
+          Result::Error(CliError::UnexpectedArgument("--" + spec.long + " does not take a value"))
+        Option::None => {
+          matches.mark(spec.key)
+          Result::Ok(())
+        }
+      }
+    }
+    OptionMode::Value => {
+      match supplied {
+        Option::Some(value) => {
+          matches.add(value, for: spec.key)
+          Result::Ok(())
+        }
+        Option::None => Result::Error(CliError::MissingOptionValue(spec.long))
+      }
+    }
+  }
+}
+
+fn longParts(_ body: String) -> (name: String, attached: Option<String>) {
+  match body.splitOnce("=") {
+    Option::Some(parts) =>
+      (name: parts.rawAt(0).toString, attached: Some(parts.rawAt(1).toString))
+    Option::None =>
+      (name: body, attached: None)
+  }
+}
+
+export fn scan(
+  _ schema: CliSchema,
+  _ args: List<String>,
+) -> Result<ScanResult, CliError> {
+  let matches = RawMatches()
+  let mut index = 0
+  let mut positionalIndex = 0
+  let mut optionsEnabled = true
+
+  while index < args.size {
+    let token = args.at(index)
+
+    if optionsEnabled and (token == "--help" or token == "-h") {
+      return Result::Ok(ScanResult::Special(SpecialRequest::Help))
+    }
+    if optionsEnabled and token == "--version" {
+      return Result::Ok(ScanResult::Special(SpecialRequest::Version))
+    }
+    if optionsEnabled and token == "--" {
+      optionsEnabled = false
+      index = index + 1
+      continue
+    }
+
+    if optionsEnabled and token.startsWith("--") {
+      let body = token.byteSlice(2, token.byteCount)
+      let parts = longParts(body)
+      let spec = match schema.option(long: parts.name) {
+        Option::Some(value) => value
+        Option::None => return Result::Error(CliError::UnknownOption(token))
+      }
+
+      let supplied = match spec.mode {
+        OptionMode::Flag => parts.attached
+        OptionMode::Value => {
+          match parts.attached {
+            Option::Some(value) => Some(value)
+            Option::None => {
+              if index + 1 >= args.size {
+                return Result::Error(CliError::MissingOptionValue(spec.long))
+              }
+              index = index + 1
+              Some(args.at(index))
+            }
+          }
+        }
+      }
+
+      match addOption(matches, spec, supplied) {
+        Result::Ok(_) => ()
+        Result::Error(error) => return Result::Error(error)
+      }
+      index = index + 1
+      continue
+    }
+
+    if optionsEnabled and token.startsWith("-") and token != "-" {
+      let short = token.byteSlice(1, token.byteCount)
+      if short.size != 1 {
+        return Result::Error(CliError::UnknownOption(token))
+      }
+      let spec = match schema.option(short: short) {
+        Option::Some(value) => value
+        Option::None => return Result::Error(CliError::UnknownOption(token))
+      }
+
+      let supplied = match spec.mode {
+        OptionMode::Flag => None
+        OptionMode::Value => {
+          if index + 1 >= args.size {
+            return Result::Error(CliError::MissingOptionValue(spec.long))
+          }
+          index = index + 1
+          Some(args.at(index))
+        }
+      }
+
+      match addOption(matches, spec, supplied) {
+        Result::Ok(_) => ()
+        Result::Error(error) => return Result::Error(error)
+      }
+      index = index + 1
+      continue
+    }
+
+    let positional = match schema.positional(at: positionalIndex) {
+      Option::Some(value) => value
+      Option::None => return Result::Error(CliError::UnexpectedArgument(token))
+    }
+
+    match positional.mode {
+      PositionalMode::Rest => {
+        while index < args.size {
+          matches.add(args.at(index), for: positional.key)
+          index = index + 1
+        }
+      }
+      _ => {
+        matches.add(token, for: positional.key)
+        positionalIndex = positionalIndex + 1
+        index = index + 1
+      }
+    }
+  }
+
+  match schema.validate(matches) {
+    Result::Ok(_) => Result::Ok(ScanResult::Parsed(matches))
+    Result::Error(error) => Result::Error(error)
+  }
+}
+
+export SpecialRequest
+export ScanResult

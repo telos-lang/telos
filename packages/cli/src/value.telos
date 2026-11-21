@@ -1,0 +1,109 @@
+@!documentation("Typed conversion of command-line strings into Telos values.")
+
+trait CliValue {
+  Self.parseCli(_ source: String) -> Result<Self, String>
+  Self.cliValueName -> String
+}
+
+class ValueParser<T> {
+  _metavar: String
+  _parse: (String) -> Result<T, String>
+
+  init Self(_ metavar: String, _ parse: (String) -> Result<T, String>) {
+    _metavar = metavar
+    _parse = parse
+  }
+
+  metavar -> String = _metavar
+
+  parse(_ source: String) -> Result<T, String> = _parse.call(source)
+
+  map<U>(_ metavar: String, using transform: (T) -> U) -> ValueParser<U> {
+    let sourceParser = self
+    ValueParser<U>(metavar, |source| {
+      match sourceParser.parse(source) {
+        Result::Ok(value) => Result::Ok(transform.call(value))
+        Result::Error(error) => Result::Error(error)
+      }
+    })
+  }
+}
+
+export fn customValue<T>(
+  _ metavar: String,
+  _ parse: (String) -> Result<T, String>,
+) -> ValueParser<T> {
+  ValueParser<T>(metavar, parse)
+}
+
+export fn stringValue() -> ValueParser<String> {
+  ValueParser<String>("TEXT", |source| { Result::Ok(source) })
+}
+
+export fn intValue() -> ValueParser<Int> {
+  ValueParser<Int>("INT", |source| {
+    match Int.parse(source) {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(error) => Result::Error(error.toString)
+    }
+  })
+}
+
+export fn floatValue() -> ValueParser<Float> {
+  ValueParser<Float>("NUMBER", |source| {
+    match Float.parse(source) {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(error) => Result::Error(error.toString)
+    }
+  })
+}
+
+export fn boolValue() -> ValueParser<Bool> {
+  ValueParser<Bool>("BOOL", |source| {
+    match Bool.parse(source) {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(error) => Result::Error(error.toString)
+    }
+  })
+}
+
+impl CliValue for String {
+  Self.parseCli(_ source: String) -> Result<String, String> = Result::Ok(source)
+  Self.cliValueName -> String = "TEXT"
+}
+
+impl CliValue for Int {
+  Self.parseCli(_ source: String) -> Result<Int, String> {
+    match Int.parse(source) {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(error) => Result::Error(error.toString)
+    }
+  }
+
+  Self.cliValueName -> String = "INT"
+}
+
+impl CliValue for Float {
+  Self.parseCli(_ source: String) -> Result<Float, String> {
+    match Float.parse(source) {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(error) => Result::Error(error.toString)
+    }
+  }
+
+  Self.cliValueName -> String = "NUMBER"
+}
+
+impl CliValue for Bool {
+  Self.parseCli(_ source: String) -> Result<Bool, String> {
+    match Bool.parse(source) {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(error) => Result::Error(error.toString)
+    }
+  }
+
+  Self.cliValueName -> String = "BOOL"
+}
+
+export CliValue
+export ValueParser

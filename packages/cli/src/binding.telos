@@ -1,0 +1,156 @@
+@!documentation("Typed option and positional bindings.")
+
+from .decoder import Decoder
+from .error import CliError
+from .schema import OptionMode, OptionSpec, PositionalMode, PositionalSpec
+from .value import ValueParser
+
+fn parseValue<T>(_ name: String, _ source: String, _ parser: ValueParser<T>) -> Result<T, CliError> {
+  match parser.parse(source) {
+    Result::Ok(value) => Result::Ok(value)
+    Result::Error(reason) => Result::Error(CliError::InvalidValue(name, source, reason))
+  }
+}
+
+class OptionBinding<T> {
+  _key: Symbol
+  _long: String
+  mut _short: Option<String>
+  _mode: OptionMode
+  _repeatable: Bool
+  mut _valueName: String
+  mut _help: String
+  mut _hidden: Bool
+  _decoder: Decoder<T>
+
+  init Self(_ key: Symbol, _ long: String, _ mode: OptionMode, _ repeatable: Bool, _ valueName: String, _ decoder: Decoder<T>) {
+    _key = key
+    _long = long
+    _short = None
+    _mode = mode
+    _repeatable = repeatable
+    _valueName = valueName
+    _help = ""
+    _hidden = false
+    _decoder = decoder
+  }
+
+  short(_ name: String) -> OptionBinding<T> { _short = Some(name); self }
+  valueName(_ name: String) -> OptionBinding<T> { _valueName = name; self }
+  help(_ text: String) -> OptionBinding<T> { _help = text; self }
+  hidden -> OptionBinding<T> { _hidden = true; self }
+  decoder -> Decoder<T> = _decoder
+
+  spec -> OptionSpec {
+    OptionSpec(key: _key, long: _long, short: _short, mode: _mode, repeatable: _repeatable, valueName: _valueName, help: _help, hidden: _hidden)
+  }
+}
+
+class ArgumentBinding<T> {
+  _key: Symbol
+  _name: String
+  _mode: PositionalMode
+  mut _help: String
+  mut _hidden: Bool
+  _decoder: Decoder<T>
+
+  init Self(_ key: Symbol, _ name: String, _ mode: PositionalMode, _ decoder: Decoder<T>) {
+    _key = key
+    _name = name
+    _mode = mode
+    _help = ""
+    _hidden = false
+    _decoder = decoder
+  }
+
+  help(_ text: String) -> ArgumentBinding<T> { _help = text; self }
+  hidden -> ArgumentBinding<T> { _hidden = true; self }
+  decoder -> Decoder<T> = _decoder
+
+  spec -> PositionalSpec {
+    PositionalSpec(key: _key, name: _name, mode: _mode, help: _help, hidden: _hidden)
+  }
+}
+
+export fn flag(_ key: Symbol, _ long: String) -> OptionBinding<Bool> {
+  OptionBinding<Bool>(key, long, OptionMode::Flag, false, "", Decoder<Bool>(|matches| { Result::Ok(matches.count(key) > 0) }))
+}
+
+export fn countFlag(_ key: Symbol, _ long: String) -> OptionBinding<Int> {
+  OptionBinding<Int>(key, long, OptionMode::Flag, true, "", Decoder<Int>(|matches| { Result::Ok(matches.count(key)) }))
+}
+
+export fn requiredOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>) -> OptionBinding<T> {
+  OptionBinding<T>(key, long, OptionMode::Value, false, parser.metavar, Decoder<T>(|matches| {
+    let values = matches.values(key)
+    if values.size == 0 { return Result::Error(CliError::MissingOption(long)) }
+    parseValue(long, values.at(0), parser)
+  }))
+}
+
+export fn optionalOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>) -> OptionBinding<Option<T>> {
+  OptionBinding<Option<T>>(key, long, OptionMode::Value, false, parser.metavar, Decoder<Option<T>>(|matches| {
+    let values = matches.values(key)
+    if values.size == 0 { return Result::Ok(None) }
+    match parseValue(long, values.at(0), parser) {
+      Result::Ok(value) => Result::Ok(Some(value))
+      Result::Error(error) => Result::Error(error)
+    }
+  }))
+}
+
+export fn defaultOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>, _ defaultValue: T) -> OptionBinding<T> {
+  OptionBinding<T>(key, long, OptionMode::Value, false, parser.metavar, Decoder<T>(|matches| {
+    let values = matches.values(key)
+    if values.size == 0 { return Result::Ok(defaultValue) }
+    parseValue(long, values.at(0), parser)
+  }))
+}
+
+export fn repeatedOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>) -> OptionBinding<List<T>> {
+  OptionBinding<List<T>>(key, long, OptionMode::Value, true, parser.metavar, Decoder<List<T>>(|matches| {
+    let out = List<T>()
+    for raw in matches.values(key) {
+      match parseValue(long, raw, parser) {
+        Result::Ok(value) => out.append(value)
+        Result::Error(error) => return Result::Error(error)
+      }
+    }
+    Result::Ok(out)
+  }))
+}
+
+export fn argument<T>(_ key: Symbol, _ name: String, _ parser: ValueParser<T>) -> ArgumentBinding<T> {
+  ArgumentBinding<T>(key, name, PositionalMode::Required, Decoder<T>(|matches| {
+    let values = matches.values(key)
+    if values.size == 0 { return Result::Error(CliError::MissingArgument(name)) }
+    parseValue(name, values.at(0), parser)
+  }))
+}
+
+export fn optionalArgument<T>(_ key: Symbol, _ name: String, _ parser: ValueParser<T>) -> ArgumentBinding<Option<T>> {
+  ArgumentBinding<Option<T>>(key, name, PositionalMode::Optional, Decoder<Option<T>>(|matches| {
+    let values = matches.values(key)
+    if values.size == 0 { return Result::Ok(None) }
+    match parseValue(name, values.at(0), parser) {
+      Result::Ok(value) => Result::Ok(Some(value))
+      Result::Error(error) => Result::Error(error)
+    }
+  }))
+}
+
+export fn rest<T>(_ key: Symbol, _ name: String, _ parser: ValueParser<T>) -> ArgumentBinding<List<T>> {
+  ArgumentBinding<List<T>>(key, name, PositionalMode::Rest, Decoder<List<T>>(|matches| {
+    let out = List<T>()
+    for raw in matches.values(key) {
+      match parseValue(name, raw, parser) {
+        Result::Ok(value) => out.append(value)
+        Result::Error(error) => return Result::Error(error)
+      }
+    }
+    Result::Ok(out)
+  }))
+}
+
+export OptionBinding
+export ArgumentBinding

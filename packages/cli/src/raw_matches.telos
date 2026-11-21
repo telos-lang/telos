@@ -1,0 +1,52 @@
+@!documentation("Internal homogeneous storage for schema-assigned command-line occurrences.")
+
+from universe.collection.indexed_dict import IndexedDict
+
+class RawMatches {
+  _values: IndexedDict<Symbol, List<String>>
+  _counts: IndexedDict<Symbol, Int>
+
+  init Self() {
+    _values = IndexedDict<Symbol, List<String>>()
+    _counts = IndexedDict<Symbol, Int>()
+  }
+
+  add(_ value: String, for key: Symbol) -> Unit {
+    match _values.get(key) {
+      Option::Some(values) => values.append(value)
+      Option::None => {
+        let values = List<String>()
+        values.append(value)
+        let _ = _values.insert(values, for: key)
+      }
+    }
+    return ()
+  }
+
+  mark(_ key: Symbol) -> Unit {
+    let previous = match _counts.get(key) {
+      Option::Some(value) => value
+      Option::None => 0
+    }
+    let _ = _counts.insert(previous + 1, for: key)
+    return ()
+  }
+
+  count(_ key: Symbol) -> Int {
+    match _counts.get(key) {
+      Option::Some(value) => value
+      Option::None => 0
+    }
+  }
+
+  values(_ key: Symbol) -> List<String> {
+    match _values.get(key) {
+      Option::Some(values) => values
+      Option::None => List<String>()
+    }
+  }
+
+  has(_ key: Symbol) -> Bool = count(key) > 0 or values(key).size > 0
+}
+
+export RawMatches

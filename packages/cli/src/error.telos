@@ -1,0 +1,36 @@
+@!documentation("Structured command-line input errors.")
+
+data CliError {
+  UnknownOption(_ token: String)
+  UnknownSubcommand(_ command: String)
+  MissingSubcommand
+  MissingOption(_ name: String)
+  MissingOptionValue(_ name: String)
+  DuplicateOption(_ name: String)
+  MissingArgument(_ name: String)
+  UnexpectedArgument(_ value: String)
+  InvalidValue(_ name: String, _ value: String, _ reason: String)
+  ConstraintViolation(_ message: String)
+}
+
+impl CliError {
+  message -> String {
+    match self {
+      CliError::UnknownOption(token) => "unknown option: " + token
+      CliError::UnknownSubcommand(command) => "unknown command: " + command
+      CliError::MissingSubcommand => "a command is required"
+      CliError::MissingOption(name) => "required option --" + name + " is missing"
+      CliError::MissingOptionValue(name) => "option --" + name + " requires a value"
+      CliError::DuplicateOption(name) => "option --" + name + " may only be supplied once"
+      CliError::MissingArgument(name) => "required argument " + name + " is missing"
+      CliError::UnexpectedArgument(value) => "unexpected argument: " + value
+      CliError::InvalidValue(name, value, reason) =>
+        "invalid value for " + name + ": " + value + " (" + reason + ")"
+      CliError::ConstraintViolation(message) => message
+    }
+  }
+
+  toString -> String = message
+}
+
+export CliError

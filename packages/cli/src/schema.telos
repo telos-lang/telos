@@ -1,0 +1,263 @@
+@!documentation("Frozen validated descriptive command-line schema.")
+
+from universe.collection.indexed_dict import IndexedDict
+from .constraint import CliConstraint
+from .error import CliError
+from .raw_matches import RawMatches
+
+data OptionMode {
+  Flag
+  Value
+}
+
+data PositionalMode {
+  Required
+  Optional
+  Rest
+}
+
+data OptionSpec(
+  key: Symbol,
+  long: String,
+  short: Option<String>,
+  mode: OptionMode,
+  repeatable: Bool,
+  valueName: String,
+  help: String,
+  hidden: Bool,
+)
+
+data PositionalSpec(
+  key: Symbol,
+  name: String,
+  mode: PositionalMode,
+  help: String,
+  hidden: Bool,
+)
+
+data CommandSpec(
+  name: String,
+  summary: String,
+)
+
+fn copyOptions(_ source: List<OptionSpec>) -> List<OptionSpec> {
+  let out = List<OptionSpec>()
+  for value in source { out.append(value) }
+  out
+}
+
+fn copyPositionals(_ source: List<PositionalSpec>) -> List<PositionalSpec> {
+  let out = List<PositionalSpec>()
+  for value in source { out.append(value) }
+  out
+}
+
+fn copyCommands(_ source: List<CommandSpec>) -> List<CommandSpec> {
+  let out = List<CommandSpec>()
+  for value in source { out.append(value) }
+  out
+}
+
+fn copyConstraints(_ source: List<CliConstraint>) -> List<CliConstraint> {
+  let out = List<CliConstraint>()
+  for value in source { out.append(value) }
+  out
+}
+
+class CliSchema {
+  _name: String
+  _summary: String
+  _version: Option<String>
+  _options: List<OptionSpec>
+  _positionals: List<PositionalSpec>
+  _commands: List<CommandSpec>
+  _constraints: List<CliConstraint>
+  _long: IndexedDict<String, OptionSpec>
+  _short: IndexedDict<String, OptionSpec>
+  _keys: IndexedDict<Symbol, Bool>
+
+  init Self(
+    _ name: String,
+    _ summary: String,
+    _ version: Option<String>,
+    _ options: List<OptionSpec>,
+    _ positionals: List<PositionalSpec>,
+    _ commands: List<CommandSpec>,
+    _ constraints: List<CliConstraint>,
+  ) {
+    _name = name
+    _summary = summary
+    _version = version
+    _options = copyOptions(options)
+    _positionals = copyPositionals(positionals)
+    _commands = copyCommands(commands)
+    _constraints = copyConstraints(constraints)
+    _long = IndexedDict<String, OptionSpec>()
+    _short = IndexedDict<String, OptionSpec>()
+    _keys = IndexedDict<Symbol, Bool>()
+    self.validateStructure
+  }
+
+  name -> String = _name
+  summary -> String = _summary
+  version -> Option<String> = _version
+  options -> List<OptionSpec> = copyOptions(_options)
+  positionals -> List<PositionalSpec> = copyPositionals(_positionals)
+  commands -> List<CommandSpec> = copyCommands(_commands)
+
+  option(long name: String) -> Option<OptionSpec> = _long.get(name)
+  option(short name: String) -> Option<OptionSpec> = _short.get(name)
+
+  positional(at index: Int) -> Option<PositionalSpec> {
+    if index < 0 or index >= _positionals.size { return None }
+    Some(_positionals.at(index))
+  }
+
+  hasKey(_ key: Symbol) -> Bool = _keys.hasKey(key)
+
+  private validateStructure -> Unit {
+    let mut optionalSeen = false
+    let mut restSeen = false
+
+    for spec in _options {
+      if _keys.hasKey(spec.key) {
+        throw Error("cli: duplicate binding key " + spec.key.toString)
+      }
+      let _ = _keys.insert(true, for: spec.key)
+
+      if spec.long.size == 0 {
+        throw Error("cli: long option name must not be empty")
+      }
+      if spec.long == "help" or spec.long == "version" {
+        throw Error("cli: --" + spec.long + " is reserved")
+      }
+      if _long.hasKey(spec.long) {
+        throw Error("cli: duplicate option --" + spec.long)
+      }
+      let _ = _long.insert(spec, for: spec.long)
+
+      match spec.short {
+        Option::Some(short) => {
+          if short.size != 1 {
+            throw Error("cli: short option must be exactly one byte")
+          }
+          if short == "h" {
+            throw Error("cli: -h is reserved")
+          }
+          if _short.hasKey(short) {
+            throw Error("cli: duplicate short option -" + short)
+          }
+          let _ = _short.insert(spec, for: short)
+        }
+        Option::None => ()
+      }
+    }
+
+    for spec in _positionals {
+      if _keys.hasKey(spec.key) {
+        throw Error("cli: duplicate binding key " + spec.key.toString)
+      }
+      let _ = _keys.insert(true, for: spec.key)
+
+      match spec.mode {
+        PositionalMode::Required => {
+          if optionalSeen or restSeen {
+            throw Error("cli: required positional argument cannot follow optional/rest argument")
+          }
+        }
+        PositionalMode::Optional => {
+          if restSeen {
+            throw Error("cli: optional positional argument cannot follow rest argument")
+          }
+          optionalSeen = true
+        }
+        PositionalMode::Rest => {
+          if restSeen {
+            throw Error("cli: only one rest positional argument is allowed")
+          }
+          restSeen = true
+        }
+      }
+    }
+
+    for constraint in _constraints {
+      match constraint {
+        CliConstraint::Requires(source, required) => {
+          self.requireKnownKey(source)
+          self.requireKnownKey(required)
+        }
+        CliConstraint::Conflicts(left, right) => {
+          self.requireKnownKey(left)
+          self.requireKnownKey(right)
+        }
+        CliConstraint::AtLeastOne(members) => {
+          if members.size == 0 { throw Error("cli: AtLeastOne requires at least one key") }
+          for key in members { self.requireKnownKey(key) }
+        }
+        CliConstraint::ExactlyOne(members) => {
+          if members.size == 0 { throw Error("cli: ExactlyOne requires at least one key") }
+          for key in members { self.requireKnownKey(key) }
+        }
+      }
+    }
+    return ()
+  }
+
+  private requireKnownKey(_ key: Symbol) -> Unit {
+    if not _keys.hasKey(key) {
+      throw Error("cli: constraint references unknown binding key " + key.toString)
+    }
+    return ()
+  }
+
+  validate(_ matches: RawMatches) -> Result<Unit, CliError> {
+    for constraint in _constraints {
+      match constraint {
+        CliConstraint::Requires(source, required) => {
+          if matches.has(source) and not matches.has(required) {
+            return Result::Error(CliError::ConstraintViolation(
+              source.toString + " requires " + required.toString
+            ))
+          }
+        }
+        CliConstraint::Conflicts(left, right) => {
+          if matches.has(left) and matches.has(right) {
+            return Result::Error(CliError::ConstraintViolation(
+              left.toString + " conflicts with " + right.toString
+            ))
+          }
+        }
+        CliConstraint::AtLeastOne(members) => {
+          let mut present = 0
+          for key in members {
+            if matches.has(key) { present = present + 1 }
+          }
+          if present == 0 {
+            return Result::Error(CliError::ConstraintViolation(
+              "at least one option from the declared group is required"
+            ))
+          }
+        }
+        CliConstraint::ExactlyOne(members) => {
+          let mut present = 0
+          for key in members {
+            if matches.has(key) { present = present + 1 }
+          }
+          if present != 1 {
+            return Result::Error(CliError::ConstraintViolation(
+              "exactly one option from the declared group is required"
+            ))
+          }
+        }
+      }
+    }
+    Result::Ok(())
+  }
+}
+
+export OptionMode
+export PositionalMode
+export OptionSpec
+export PositionalSpec
+export CommandSpec
+export CliSchema

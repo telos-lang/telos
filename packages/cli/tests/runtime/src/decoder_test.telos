@@ -1,0 +1,21 @@
+from cli import Decoder, decode3
+from cli.raw_matches import RawMatches
+from cli_tests.support import require
+from testkit import Suite
+
+data Decoded(_ a: Int, _ b: String, _ c: Bool)
+
+let suite = Suite("cli.decoder")
+
+suite.case("decoder composition preserves exact result type") {
+  let a = Decoder<Int>(|_| { Result::Ok(7) })
+  let b = Decoder<String>(|_| { Result::Ok("x") })
+  let c = Decoder<Bool>(|_| { Result::Ok(true) })
+  let decoder = decode3(a, b, c, using: |av, bv, cv| { Decoded(av, bv, cv) })
+  let value = decoder.run(RawMatches()).unwrap
+  require(value.a == 7, "a")
+  require(value.b == "x", "b")
+  require(value.c, "c")
+}
+
+export suite

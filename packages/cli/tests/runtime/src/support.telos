@@ -1,0 +1,4 @@
+export fn require(_ condition: Bool, _ message: String) -> Unit {
+  if not condition { throw Error(message) }
+  return ()
+}

@@ -1,0 +1,46 @@
+@!documentation("Typed command-line schemas, parsing, decoding, subcommands, help, completion, and command registration.")
+
+expose .error
+expose .value
+expose .raw_matches
+expose .constraint
+expose .schema
+expose .scanner
+expose .decoder
+expose .binding
+expose .cli
+expose .builder
+
+from .error import CliError
+from .value import ValueParser, CliValue, customValue, stringValue, intValue, floatValue, boolValue
+from .constraint import CliConstraint
+from .schema import OptionMode, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
+from .scanner import SpecialRequest, ScanResult, scan
+from .decoder import Decoder, decode2, decode3, decode4, decode5
+from .binding import (
+  OptionBinding,
+  ArgumentBinding,
+  flag,
+  countFlag,
+  requiredOption,
+  optionalOption,
+  defaultOption,
+  repeatedOption,
+  argument,
+  optionalArgument,
+  rest
+)
+from .cli import CliOutcome, Cli, group, versionedGroup
+from .builder import CliBuilder
+
+export CliError
+export ValueParser, CliValue, customValue, stringValue, intValue, floatValue, boolValue
+export CliConstraint
+export OptionMode, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
+export SpecialRequest, ScanResult, scan
+export Decoder, decode2, decode3, decode4, decode5
+export OptionBinding, ArgumentBinding
+export flag, countFlag, requiredOption, optionalOption, defaultOption, repeatedOption
+export argument, optionalArgument, rest
+export CliOutcome, Cli, group, versionedGroup
+export CliBuilder

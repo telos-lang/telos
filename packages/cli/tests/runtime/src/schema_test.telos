@@ -1,0 +1,22 @@
+from cli import CliConstraint, CliSchema, OptionMode, OptionSpec, scan
+from cli_tests.support import require
+from testkit import Suite
+
+let suite = Suite("cli.schema")
+
+suite.case("constraints use canonical binding keys") {
+  let schema = CliSchema(
+    "demo", "", None,
+    [
+      OptionSpec(#json, "json", None, OptionMode::Flag, false, "", "", false),
+      OptionSpec(#yaml, "yaml", None, OptionMode::Flag, false, "", "", false),
+    ],
+    [], [],
+    [CliConstraint::ExactlyOne([#json, #yaml])],
+  )
+  require(scan(schema, []).isErr, "neither option must fail")
+  require(scan(schema, ["--json"]).isOk, "one option must pass")
+  require(scan(schema, ["--json", "--yaml"]).isErr, "both options must fail")
+}
+
+export suite

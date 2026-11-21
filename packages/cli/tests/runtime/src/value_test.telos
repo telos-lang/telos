@@ -1,0 +1,20 @@
+from cli import boolValue, floatValue, intValue, stringValue
+from cli_tests.support import require
+from testkit import Suite
+
+let suite = Suite("cli.value")
+
+suite.case("built-in value parsers preserve typed results") {
+  require(stringValue().parse("abc").unwrap == "abc", "string parser")
+  require(intValue().parse("42").unwrap == 42, "int parser")
+  require(floatValue().parse("1.5").unwrap == 1.5, "float parser")
+  require(boolValue().parse("true").unwrap, "bool parser")
+}
+
+suite.case("invalid scalar text remains a parse error") {
+  require(intValue().parse("nope").isErr, "invalid int")
+  require(floatValue().parse("nope").isErr, "invalid float")
+  require(boolValue().parse("yes").isErr, "invalid bool")
+}
+
+export suite

@@ -1,0 +1,39 @@
+@!documentation("Manual construction of validated typed Cli<T> parsers.")
+
+from .binding import OptionBinding, ArgumentBinding
+from .cli import Cli
+from .constraint import CliConstraint
+from .decoder import Decoder
+from .schema import CliSchema, CommandSpec, OptionSpec, PositionalSpec
+
+class CliBuilder {
+  _name: String
+  mut _summary: String
+  mut _version: Option<String>
+  _options: List<OptionSpec>
+  _positionals: List<PositionalSpec>
+  _constraints: List<CliConstraint>
+
+  init Self(_ name: String) {
+    _name = name
+    _summary = ""
+    _version = None
+    _options = List<OptionSpec>()
+    _positionals = List<PositionalSpec>()
+    _constraints = List<CliConstraint>()
+  }
+
+  about(_ text: String) -> CliBuilder { _summary = text; self }
+  version(_ text: String) -> CliBuilder { _version = Some(text); self }
+
+  option<T>(_ binding: OptionBinding<T>) -> CliBuilder { _options.append(binding.spec); self }
+  argument<T>(_ binding: ArgumentBinding<T>) -> CliBuilder { _positionals.append(binding.spec); self }
+  constraint(_ value: CliConstraint) -> CliBuilder { _constraints.append(value); self }
+
+  build<T>(_ decoder: Decoder<T>) -> Cli<T> {
+    let schema = CliSchema(_name, _summary, _version, _options, _positionals, List<CommandSpec>(), _constraints)
+    Cli<T>(schema, Some(decoder), List<Cli<T>>())
+  }
+}
+
+export CliBuilder

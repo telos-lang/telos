@@ -1,0 +1,25 @@
+from cli import argument, countFlag, defaultOption, intValue, optionalOption, repeatedOption, stringValue
+from cli.raw_matches import RawMatches
+from cli_tests.support import require
+from testkit import Suite
+
+let suite = Suite("cli.binding")
+
+suite.case("bindings decode absent defaults and repetitions") {
+  let matches = RawMatches()
+  matches.mark(#verbose)
+  matches.mark(#verbose)
+  matches.add("a", for: #include)
+  matches.add("b", for: #include)
+
+  require(countFlag(#verbose, "verbose").decoder.run(matches).unwrap == 2, "count flag")
+  require(defaultOption(#jobs, "jobs", intValue(), 4).decoder.run(matches).unwrap == 4, "typed default")
+  require(optionalOption(#port, "port", intValue()).decoder.run(matches).unwrap.isNone, "optional")
+  require(repeatedOption(#include, "include", stringValue()).decoder.run(matches).unwrap.size == 2, "repeat")
+}
+
+suite.case("required positional reports absence") {
+  require(argument(#input, "INPUT", stringValue()).decoder.run(RawMatches()).isErr, "missing positional")
+}
+
+export suite

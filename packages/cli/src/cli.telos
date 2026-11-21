@@ -1,0 +1,161 @@
+@!documentation("Primary typed command-line parser abstraction.")
+
+from .decoder import Decoder
+from .error import CliError
+from .schema import CliSchema, CommandSpec, OptionMode, OptionSpec, PositionalSpec
+from .constraint import CliConstraint
+from .scanner import ScanResult, SpecialRequest, scan
+
+data CliOutcome<T> {
+  Value(_ value: T)
+  Help(_ text: String)
+  Version(_ text: String)
+}
+
+class Cli<T> {
+  _schema: CliSchema
+  _decoder: Option<Decoder<T>>
+  _children: List<Cli<T>>
+
+  init Self(_ schema: CliSchema, _ decoder: Option<Decoder<T>>, _ children: List<Cli<T>>) {
+    _schema = schema
+    _decoder = decoder
+    _children = children
+  }
+
+  name -> String = _schema.name
+  summary -> String = _schema.summary
+  schema -> CliSchema = _schema
+  isGroup -> Bool = _children.size > 0
+
+  map<U>(_ transform: (T) -> U) -> Cli<U> {
+    let mappedChildren = List<Cli<U>>()
+    for child in _children { mappedChildren.append(child.map(transform)) }
+    let mappedDecoder: Option<Decoder<U>> = match _decoder {
+      Option::Some(decoder) => Some(decoder.map(transform))
+      Option::None => None
+    }
+    Cli<U>(_schema, mappedDecoder, mappedChildren)
+  }
+
+  parse(_ args: List<String>) -> Result<CliOutcome<T>, CliError> = self.parseAt(_schema.name, args)
+
+  private parseAt(_ path: String, _ args: List<String>) -> Result<CliOutcome<T>, CliError> {
+    if isGroup { return self.parseGroup(path, args) }
+
+    let decoder = match _decoder {
+      Option::Some(value) => value
+      Option::None => throw Error("cli: leaf command has no decoder")
+    }
+
+    match scan(_schema, args) {
+      Result::Error(error) => Result::Error(error)
+      Result::Ok(ScanResult::Special(SpecialRequest::Help)) => Result::Ok(CliOutcome<T>::Help(self.basicHelp(path)))
+      Result::Ok(ScanResult::Special(SpecialRequest::Version)) => {
+        match _schema.version {
+          Option::Some(version) => Result::Ok(CliOutcome<T>::Version(version))
+          Option::None => Result::Error(CliError::UnknownOption("--version"))
+        }
+      }
+      Result::Ok(ScanResult::Parsed(matches)) => {
+        match decoder.run(matches) {
+          Result::Ok(value) => Result::Ok(CliOutcome<T>::Value(value))
+          Result::Error(error) => Result::Error(error)
+        }
+      }
+    }
+  }
+
+  private parseGroup(_ path: String, _ args: List<String>) -> Result<CliOutcome<T>, CliError> {
+    if args.size == 0 { return Result::Error(CliError::MissingSubcommand) }
+    let first = args.at(0)
+    if first == "--help" or first == "-h" { return Result::Ok(CliOutcome<T>::Help(self.basicHelp(path))) }
+    if first == "--version" {
+      return match _schema.version {
+        Option::Some(version) => Result::Ok(CliOutcome<T>::Version(version))
+        Option::None => Result::Error(CliError::UnknownOption(first))
+      }
+    }
+    if first.startsWith("-") { return Result::Error(CliError::UnknownOption(first)) }
+
+    match self.child(named: first) {
+      Option::None => Result::Error(CliError::UnknownSubcommand(first))
+      Option::Some(command) => {
+        let remaining = List<String>()
+        let mut index = 1
+        while index < args.size {
+          remaining.append(args.at(index))
+          index = index + 1
+        }
+        command.parseAt(path + " " + command.name, remaining)
+      }
+    }
+  }
+
+  private child(named childName: String) -> Option<Cli<T>> {
+    for child in _children {
+      if child.name == childName { return Some(child) }
+    }
+    None
+  }
+
+  private basicHelp(_ path: String) -> String {
+    let mut out = path
+    if _schema.summary.size > 0 { out = out + "\n" + _schema.summary }
+
+    if isGroup {
+      out = out + "\n\nUsage: " + path + " <COMMAND>"
+      if _schema.commands.size > 0 {
+        out = out + "\n\nCommands:"
+        for command in _schema.commands {
+          out = out + "\n  " + command.name
+          if command.summary.size > 0 { out = out + "  " + command.summary }
+        }
+      }
+      return out + "\n\nOptions:\n  -h, --help  Show help"
+    }
+
+    out = out + "\n\nUsage: " + path
+    if _schema.options.size > 0 { out = out + " [OPTIONS]" }
+    for positional in _schema.positionals {
+      if not positional.hidden { out = out + " <" + positional.name + ">" }
+    }
+    out = out + "\n\nOptions:\n  -h, --help  Show help"
+    for option in _schema.options {
+      if not option.hidden {
+        out = out + "\n  --" + option.long
+        match option.mode {
+          OptionMode::Value => out = out + " <" + option.valueName + ">"
+          _ => ()
+        }
+        if option.help.size > 0 { out = out + "  " + option.help }
+      }
+    }
+    out
+  }
+}
+
+export fn group<T>(_ name: String, _ summary: String, _ children: List<Cli<T>>) -> Cli<T> {
+  let specs = List<CommandSpec>()
+  let ownedChildren = List<Cli<T>>()
+  for child in children {
+    specs.append(CommandSpec(name: child.name, summary: child.summary))
+    ownedChildren.append(child)
+  }
+  let schema = CliSchema(name, summary, None, List<OptionSpec>(), List<PositionalSpec>(), specs, List<CliConstraint>())
+  Cli<T>(schema, None, ownedChildren)
+}
+
+export fn versionedGroup<T>(_ name: String, _ summary: String, _ version: String, _ children: List<Cli<T>>) -> Cli<T> {
+  let specs = List<CommandSpec>()
+  let ownedChildren = List<Cli<T>>()
+  for child in children {
+    specs.append(CommandSpec(name: child.name, summary: child.summary))
+    ownedChildren.append(child)
+  }
+  let schema = CliSchema(name, summary, Some(version), List<OptionSpec>(), List<PositionalSpec>(), specs, List<CliConstraint>())
+  Cli<T>(schema, None, ownedChildren)
+}
+
+export Cli
+export CliOutcome

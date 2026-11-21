@@ -1,0 +1,14 @@
+from testkit import Harness
+import cli_tests.value_test as ValueTest
+import cli_tests.scanner_test as ScannerTest
+import cli_tests.schema_test as SchemaTest
+import cli_tests.decoder_test as DecoderTest
+import cli_tests.binding_test as BindingTest
+
+let harness = Harness()
+harness.register(ValueTest.suite)
+harness.register(ScannerTest.suite)
+harness.register(SchemaTest.suite)
+harness.register(DecoderTest.suite)
+harness.register(BindingTest.suite)
+let _ = harness.runFromHost
