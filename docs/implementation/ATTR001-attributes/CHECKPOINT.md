@@ -26,8 +26,11 @@ authority in `telos-core/src/vm/attribute.rs`.
 | `ATTR001.C1.P0` | Reconcile origin and land Dynamic Slice 3 | IN_PROGRESS | PARTIAL | FOCUSED_TESTED | Origin reconciliation landed at `97e866519`. Slice 3 is integrated through the merge of `512fb3357` into `2337ce8da`. Git integration is complete and the corrected fixed-shape path is verified. Forwarding witness authority and caller evidence for bilateral sends remain open acceptance items. |
 | `ATTR001.C1.P1` | Milestone A: Spec/lifecycle reconciliation, static config (`13s` / module function calls), provider preflight | DONE | COMPLETE | FOCUSED_TESTED | `Token::NumericSuffix` span split (`parser.rs`) + module-fn static eval (`machine.rs`); `PHASE_ORDER` aligned to `Layout → Implementation → Registration → Dynamic → DynamicClass`; spec docs reconciled; `privileged_attribute_reduces_labeled_configuration` (1/1), `attribute_plan` (10/10), `elaboration` (3/3) passed. |
 | `ATTR001.C1.P2` | Milestone B: Implementation & provider chains (getters, methods, replacements, setters, providers, generic host/method, rest lanes) | DONE | COMPLETE | FOCUSED_TESTED | Lifted `AttributeChainLoweringUnimplemented` for fixed-shape and rest-lane instance chains/providers (`class_decl.rs`, `vm/attribute.rs`); fixed generic host staging (`session.rs`), staged conformance substitution (`machine.rs`), `TypeData::Pack` traversal (`associated.rs`), and runtime receiver type-env enrichment (`vm/attribute.rs`). `implementation_attributes_execute_chains_replacements_and_providers`, `implementation_attributes_preserve_generic_host_and_method_environments`, and `implementation_attributes_support_rest_lane_methods_and_replacements` passed. |
+| `ATTR001.C1.P3` | Milestone C closure: forwarding target evidence, bilateral caller/admission evidence, dynamic rest, class-side mediation, frozen class-wide publication closure | PROPOSED | NOT_STARTED | UNVERIFIED | Luna patch-grade plan prepared at the consolidated `0604df3fc` baseline. Reuses canonical `RuntimeCallEnvironmentRecipe`/conformance-slot recipes; preserves executable schema 14 and bytecode ABI 7; keeps guards until each shape is accepted. |
 | `ATTR001.C1.P4.1` | Milestone C (part 1): `LayoutSlot<R, T>` hidden-slot capability API (`reserve`, `layout`, `get`, `set`, `getOrInit`) | DONE | COMPLETE | FOCUSED_TESTED | Added `StaticValueData::LayoutSlot` (`static_value/store.rs`), wired `Op::Reserve` & `Op::ImplementationLayout` (`attribute_context.rs`), added `StaticConstantRuntimeDescriptor::LayoutSlot` & `Object::AttributeLayoutSlot`, seeded inherited/own hidden slot offsets with `Value::uninitialized_binding()` (`heap/class.rs`, `vm/api.rs`), added `ControlPhase::AttributeLayoutSlotInit` (`vm/control.rs`), and implemented `LayoutSlot.{get,set,getOrInit}` (`primitive/attribute_capability.rs`). `layout_slot_capabilities_support_lazy_memoization_inheritance_and_generics` passed. |
 | `ATTR001.C1.P4.2` | Public registration catalog | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Telos and VM callers can discover committed entries. Frameworks own duplicate policy. Focused tests cover typed filtering, imported modules, initializer failure, duplicate keys, and GC. Registration persistence remains in P7. |
+| `ATTR001.C1.P5` | Milestone D: physical `StorageRepresentation<T>`, scoped `StorageCell<P>`, logical class/data observation, Eq/Hash and GC | PROPOSED | NOT_STARTED | UNVERIFIED | Luna patch-grade plan depends on P3. Physical `P` remains private; source/reflection/Eq/Hash observe logical `T`; artifacts remain deferred to P7. |
+| `ATTR001.C1.P7` | Milestone E/release closure: provenance reflection, semantic/executable artifact persistence, incremental fingerprints, differential equivalence, determinism and certification | PROPOSED | NOT_STARTED | UNVERIFIED | Luna patch-grade plan depends on P3/P5. Persists normalized recipes rather than live VM state, replays registration publication atomically, preserves schema 14/ABI 7, and owns final source/incremental/artifact equivalence. |
 
 ## Established invariants
 
@@ -53,12 +56,21 @@ authority in `telos-core/src/vm/attribute.rs`.
 
 ## Next action
 
-1. Continue from the consolidated `feat-attributes` branch. Resolve the
-   forwarding witness and bilateral send evidence items below. The original
-   Slice 3 worktree is preserved. Its issuer checks and selector typing are
-   integrated, and the opaque slot payload supersedes its data carrier.
-2. Complete P3 for the remaining dynamic shapes and class-wide inheritance
-   closure. Then proceed to physical storage, reflection and artifact closure.
+Execute the three dependency-ordered Luna patch-grade plans:
+
+1. `ATTR001.C1.P3` — close dynamic runtime correctness and supported shapes:
+   target-correct forwarding evidence, bilateral per-orientation evidence,
+   dynamic rest, class-side mediation and frozen class-wide publication closure.
+2. `ATTR001.C1.P5` — implement physical storage representation and the
+   logical-observation funnel, including scoped `StorageCell<P>`, data
+   decomposition, Eq/Hash and GC.
+3. `ATTR001.C1.P7` — reconcile provenance reflection, persist/import semantic
+   and executable attribute recipes, add precise incremental fingerprints, run
+   four-path source/incremental/artifact equivalence, determinism and final
+   certification.
+
+Do not begin P5 before P3's Milestone C gates pass, and do not stabilize artifact
+schemas before P5's logical/physical semantics are accepted.
 
 ## Slice 3 review
 
@@ -71,8 +83,9 @@ authority in `telos-core/src/vm/attribute.rs`.
 - The architectural review proposed compiler-certified correspondence keyed by
   grounded subject, applied trait and requirement. Target activation would
   reindex retained proof into the target layout and materialize any additional
-  compiler-selected recipes. This requires a P3 plan amendment and a regression
-  with reordered bounds across an override.
+  compiler-selected recipes. P3 now fixes this by extending the existing compiler-certified call-environment
+  recipe path to runtime-selected forward targets and requires a reordered-bound
+  override regression.
 - Explicit receiver sends, implicit method and getter sends, and unary sends
   publish receiver surfaces. A bilateral operator can dispatch in either
   orientation. The `TryInvokeExact` path currently passes neither per-orientation
