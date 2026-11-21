@@ -4,7 +4,7 @@ category: LANG
 program: ATTR001
 checkpoint: ATTR001.C1
 kind: implementation-plan
-status: PROPOSED
+status: IN_PROGRESS
 completion: NOT_STARTED
 verification: UNVERIFIED
 depends_on:
@@ -17,7 +17,8 @@ supersedes: null
 repository: telos-lang/telos
 branch: feat-attributes
 prepared: 2026-11-21
-prepared_against_revision: 0604df3fcc879ffbab5afb84d280b0a2f3c218a4
+prepared_against_revision: 77478bd2ab80efda50bd2ae7df6f4dda29847f45
+code_baseline_revision: 0604df3fcc879ffbab5afb84d280b0a2f3c218a4
 title: "Dynamic Attribute Runtime Closure — Luna Patch-Grade Implementation Plan"
 ---
 
@@ -26,109 +27,196 @@ title: "Dynamic Attribute Runtime Closure — Luna Patch-Grade Implementation Pl
 
 ## 0. Executor contract
 
-This plan is designed for GPT-5.6 Luna High/Extra High execution under constrained architectural authority. It closes the remaining runtime-correctness and supported-shape gaps in declaration-owned dynamic mediation. The architecture is already decided: ordinary typed dispatch selects one declaration arm; the selected declaration owns one frozen attribute chain; \`DeclarationInvocation.proceed()\` resumes that frozen chain; \`forward(to:)\` performs a fresh ordinary send.
+This plan closes the remaining runtime-correctness and supported-shape gaps in declaration-owned dynamic attribute mediation.
 
-The implementer:
+The architecture is already decided:
 
-- may adapt private helper names, local decomposition, borrow/lifetime plumbing, and equivalent internal APIs to the live branch;
-- must reuse Telos's canonical generic/conformance call-environment machinery instead of creating attribute-specific proof search or positional witness copying;
-- must preserve the single ordinary dispatch kernel and the existing \`MethodAttributeChain\` / \`AttributeInvocationObject\` runtime model;
-- must preserve executable schema 14 and portable bytecode ABI 7;
-- must keep unsupported-shape guards until the corresponding end-to-end acceptance case passes;
-- must not expand P3 into physical storage representation, public reflection provenance, or artifact persistence;
-- must follow the sparse verification budget in this plan;
-- must keep \`docs/implementation/ATTR001-attributes/CHECKPOINT.md\` current at durable gates;
-- must STOP AND CONSULT if a semantic-authority, stable identity, continuation, publication-world, or storage-host boundary must change.
+```text
+ordinary typed dispatch
+    ↓
+select one exact declaration / Site / Arm
+    ↓
+frozen declaration-owned dynamic mediator chain
+    ↓
+frozen implementation transform chain
+    ↓
+provider / declared body
+```
 
-Testing is evidence gathering. Do not run broad suites after routine edits.
+`DeclarationInvocation.proceed()` resumes the already selected declaration's frozen chain from its stored continuation cursor.
 
-### 0.1 Architectural rulings adopted by P3
+`DeclarationInvocation.forward(to:)` performs a fresh ordinary typed send.
 
-**P3-R1 — forwarded target evidence uses canonical call-environment recipes.**
+The implementer may adapt private helper names, local decomposition, borrow/lifetime plumbing, cache layout, and equivalent internal APIs to the live branch, but must preserve the semantic boundaries and canonical authority described by this plan.
 
-A fresh \`DeclarationInvocation.forward(to:)\` target is activated with the target callable's exact type and conformance environment. The conformance environment is materialized from compiler-certified \`RuntimeCallEnvironmentRecipe\` / \`RuntimeConformanceSlotRecipe\` authority. The runtime must never copy witness slots by ordinal from the initiating arm.
+The implementer must:
 
-**P3-R2 — proof correspondence is semantic, never positional.**
+- reuse Telos's canonical generic/conformance call-environment machinery rather than building attribute-specific proof search;
+- preserve the existing `MethodAttributeChain` / `AttributeInvocationObject` runtime model;
+- preserve the single ordinary dispatch kernel;
+- preserve executable schema 14 and portable bytecode ABI 7;
+- preserve actual per-call caller surface `S`;
+- preserve fixed route generics across `forward`;
+- preserve application-owned dynamic hidden-state authority;
+- keep unsupported-shape guards until their complete source-to-runtime acceptance case passes;
+- avoid broad test suites during iterative implementation;
+- keep `docs/implementation/ATTR001-attributes/CHECKPOINT.md` truthful at durable gates;
+- stop and consult if implementation requires changing semantic authority, stable identity, continuation semantics, publication-world semantics, public invocation signatures, or storage-host architecture.
 
-Equivalent overrides may reorder generic bounds. Any reuse of caller evidence occurs through the canonical recipe's \`Forwarded(slot)\` or selected/derived proof recipe after the compiler has matched semantic conformance keys. Runtime code consumes that recipe; it does not infer correspondence from array positions.
-
-**P3-R3 — bilateral orientations retain separate send-site evidence.**
-
-Each \`TryInvokeExact\` orientation is a distinct call boundary. Its caller surface and admitted binding are projected into the existing instruction-indexed executable semantic/send-site machinery. \`TryInvokeExact\` must enter the selected method through the same attribute-aware selected-send kernel as ordinary sends.
-
-**P3-R4 — no executable ABI expansion.**
-
-The fix uses schema-14 send-site rows and existing side tables. Do not add operands to \`TryInvokeExact\`, do not bump portable bytecode ABI 7, and do not bump executable schema 14 for P3.
-
-**P3-R5 — dynamic rest mediation is Pack-authoritative.**
-
-For rest declarations, the selected \`Arm::Arguments\` Pack is the replacement/observation contract. Open positional/labeled lanes are not approximated by fixed argument-type arrays. Existing \`InvocationLayout\` and rest-pack materialization remain the physical call-shape authority.
-
-**P3-R6 — class-side mediation is supported without fabricating instance storage.**
-
-Stateless class-side declaration mediation must execute. P3 must not reinterpret an instance \`DynamicLayoutSlot<R,T>\` as metaclass/static storage. If current staging permits \`DynamicContext.layout\` for a class-side declaration, reject that combination at compile/staging time using the existing attribute-context legality diagnostic family. If accepted specifications are found to require class-side dynamic hidden state, STOP AND CONSULT because that requires a public storage-host/API decision outside this plan.
-
-**P3-R7 — class-wide mediation freezes the effective publication closure.**
-
-\`DynamicClassBehavior<R>.interceptAll\` is expanded against the exact set of interceptable callable identities effective in the declaration's semantic publication snapshot: owned declarations plus inherited/already-admitted behavior that is part of that frozen publication world. It does not subscribe to hypothetical post-publication members. The semantic/dispatch publication product is the source of truth; the compiler may not infer this closure from the local AST member list.
+Testing is evidence gathering. It is not a substitute for architectural reasoning.
 
 ---
 
-## 1. Goal
+## 0.1 Current repository grounding
 
-Complete dynamic attribute runtime mediation end to end by repairing forwarded conformance evidence, carrying bilateral caller/admission evidence, enabling dynamic rest and class-side declaration shapes, freezing class-wide inheritance/publication closure, and retiring the remaining dynamic \`AttributeChainLoweringUnimplemented\` guards only after focused acceptance.
-
-## 2. Checkpoint acceptance objective
-
-P3 is the **Milestone C closure plan** for ATTR001.
-
-P3 is complete when the following are true for source execution:
-
-1. one VM invocation kernel executes dynamic and implementation tiers;
-2. repeated \`proceed()\` resumes the same next-cursor without redispatch;
-3. \`forward(to:)\` performs a fresh send under the initiating fixed generic arguments and a target-correct conformance environment;
-4. bilateral dispatch preserves per-orientation caller surface and selected binding through mediation;
-5. dynamic mediation supports exact, getter/setter/index, rest, generic, class-side, and class-wide publication-closure cases allowed by the public API;
-6. hidden dynamic instance state remains application-scoped and inherited-slot-safe;
-7. unsupported guards are removed only for shapes proven by focused end-to-end tests.
-
-P3 does **not** claim artifact durability or physical representation completion.
-
-## 3. Repository grounding
-
-Prepared against:
-
-\`\`\`text
+```text
 repository: telos-lang/telos
 branch: feat-attributes
-revision: 0604df3fcc879ffbab5afb84d280b0a2f3c218a4
-checkpoint: ATTR001.C1
-checkpoint state: IN_PROGRESS / PARTIAL / UNVERIFIED
-\`\`\`
+current head: 77478bd2ab80efda50bd2ae7df6f4dda29847f45
+P3 code baseline: 0604df3fcc879ffbab5afb84d280b0a2f3c218a4
+```
 
-Verified facts at this revision:
+The current branch is one commit ahead of the P3 code baseline. That commit adds/updates implementation planning documentation only. No runtime/compiler source changed between the code baseline and the current branch head.
 
-- \`AttributeImplementationCall\` retains the selected method, hidden receiver, selector, type environment, conformance environment and optional \`AttributeDynamicCallEvidence\`.
-- \`AttributeDynamicCallEvidence\` retains caller surface, fixed route type arguments, selected arm argument/result types, Arm Pack, Site key and Arm key.
-- \`AttributeInvocationObject\` is the shared VM-owned frame for implementation, provider and dynamic mediation.
-- \`resume_attribute_implementation\` implements repeatable continuation and replacement checks.
-- \`forward_attribute_declaration\` performs a fresh target resolution and bilateral result checking, but currently activates the target with \`RuntimeConformanceEnvironmentId::EMPTY\`.
-- \`RuntimeCallEnvironmentRecipe\` already carries exact callee identity, type bindings and ordered \`RuntimeConformanceSlotRecipe\` values.
-- \`VM::materialize_single_conformance_slot_against\` already materializes selected, forwarded and derived-conditional evidence against explicit caller type/conformance environments and a dispatch-world capture.
-- \`TryInvokeExact\` currently calls \`call_method\` after selection, dropping the per-orientation \`ExecutableSendSite\` and \`SelectedSend\` evidence needed by dynamic mediation.
-- \`class_decl.rs\` explicitly blocks dynamic mediation on rest callables and only includes instance-side members in the supported source-chain map.
-- \`DeclarationTransaction::commit\` understands \`InterceptTarget::ClassWide\`, but \`DeclaredSurface::from_snapshot\` currently enumerates owner-local callables rather than a fully defined effective publication closure.
-- dynamic hidden instance slots, inheritance-preserving offsets, typed \`DynamicLayoutSlot\` access, forwarding result boundaries and schema-14 caller surfaces are already implemented.
+Therefore:
 
-> Re-read the named live paths before editing. Adapt mechanical drift locally. Treat architectural drift as an escalation condition.
+- P3's source-code diagnoses remain current;
+- implementation should begin from the current `feat-attributes` head;
+- if live source differs from the source facts below, verify whether the difference is mechanical or architectural before proceeding.
 
-## 4. Required reads before implementation
+---
 
-\`\`\`text
+## 0.2 Architectural rulings
+
+### P3-R1 — forwarded target evidence uses canonical call-environment recipes
+
+A fresh `DeclarationInvocation.forward(to:)` target must be activated with the exact runtime type and conformance environment required by the selected target callable.
+
+The authority is:
+
+```text
+RuntimeCallEnvironmentRecipe
+RuntimeConformanceSlotRecipe
+```
+
+The runtime must never copy witness slots from the initiating call by ordinal.
+
+### P3-R2 — proof correspondence is semantic, never positional
+
+Equivalent declarations may list semantically equivalent generic requirements in different orders.
+
+Any caller-evidence reuse must be expressed by compiler-certified recipe relationships such as `Forwarded(slot)` or selected/derived proof recipes.
+
+The VM consumes the recipe. It does not infer proof correspondence.
+
+### P3-R3 — bilateral orientations retain separate send-site evidence
+
+Each `TryInvokeExact` orientation is a distinct typed-call boundary.
+
+Its caller surface and admitted binding must be projected into existing instruction-indexed executable send-site machinery.
+
+A selected bilateral source method must enter through the same attribute-aware selected-send kernel as ordinary sends.
+
+### P3-R4 — no executable ABI expansion
+
+P3 must use schema-14 side tables.
+
+Do not:
+
+- add operands to `TryInvokeExact`;
+- bump portable bytecode ABI 7;
+- bump executable schema 14.
+
+### P3-R5 — dynamic rest mediation is Pack-authoritative
+
+For rest declarations, the selected `Arm::Arguments` Pack is the logical replacement/observation contract.
+
+`InvocationLayout` remains the physical activation contract.
+
+Open positional/labeled lanes must not be approximated by fixed argument-type arrays.
+
+### P3-R6 — class-side mediation is supported without fabricating storage
+
+Stateless class-side declaration mediation must execute.
+
+`DynamicLayoutSlot<R,T>` is instance/nominal-host state authority and must not be silently reinterpreted as metaclass/static storage.
+
+If class-side dynamic hidden state is currently admitted, reject it at staging/publication time under the current API.
+
+If accepted specification requires class-side hidden state, stop and consult.
+
+### P3-R7 — class-wide mediation freezes effective publication closure
+
+`DynamicClassBehavior<R>.interceptAll` expands over the exact set of effective interceptable callable identities in the class's frozen semantic publication snapshot.
+
+This may include inherited/already-admitted behavior.
+
+It does not subscribe to later publications.
+
+The semantic publication product is authoritative; the compiler must not infer the closure from local AST members only.
+
+---
+
+# 1. Goal
+
+Complete dynamic attribute runtime mediation end to end by:
+
+1. repairing forwarded target conformance evidence;
+2. carrying bilateral orientation evidence into attribute-aware selected activation;
+3. enabling dynamic rest declaration mediation;
+4. enabling legal stateless class-side mediation;
+5. freezing class-wide inherited/effective publication closure;
+6. preserving actual caller surface and hidden-state authority;
+7. retiring only the dynamic `AttributeChainLoweringUnimplemented` guards whose full runtime paths are proven;
+8. establishing Milestone C source-runtime completion.
+
+P3 is a runtime-evidence and supported-shape closure plan.
+
+It is not a physical representation, public reflection, artifact persistence, or release-certification plan.
+
+---
+
+# 2. Completion boundary
+
+P3 is complete when source execution satisfies all of the following:
+
+1. one VM invocation kernel executes dynamic and implementation tiers;
+2. repeated `proceed()` resumes the same stored next cursor without redispatch;
+3. `forward(to:)` performs a fresh ordinary send;
+4. forwarding preserves the initiating already-fixed route generics;
+5. the forwarded target receives its own compiler-certified runtime call environment;
+6. bilateral dispatch preserves the caller surface and selected binding of each orientation;
+7. dynamic mediation supports exact, getter/setter/index, generic, rest, class-side, and class-wide cases allowed by the public API;
+8. dynamic hidden state remains application-scoped and inheritance-safe;
+9. class-wide mediation uses deterministic frozen publication closure;
+10. undecorated calls retain the ordinary fast path;
+11. schema 14 and bytecode ABI 7 remain unchanged;
+12. unsupported guards are removed only after focused end-to-end evidence.
+
+P3 does **not** claim:
+
+```text
+P5 physical representation complete
+P7 reflection provenance complete
+P7 semantic artifact closure complete
+P7 executable artifact closure complete
+workspace/release certification complete
+ATTR001 complete
+```
+
+---
+
+# 3. Required reads before implementation
+
+Read the live versions before editing:
+
+```text
 AGENTS.md
+
 docs/workflow/implementation-record-lifecycle-convention.md
 docs/workflow/luna-patch-grade-plan-schema.md
 docs/workflow/shared-consultation-escalation-protocol.md
+
 docs/implementation/ATTR001-attributes/CHECKPOINT.md
 docs/implementation/ATTR001-attributes/PROGRAM.md
 docs/implementation/ATTR001-attributes/ATTR001.C1.P4.2-handoff.md
@@ -139,6 +227,7 @@ docs/spec/next/attributes/layout.md
 docs/spec/next/attributes/lifecycle.md
 docs/spec/next/attributes/composition-and-materialization.md
 docs/spec/arch/attributes/telos-attributes-completion-requirements.md
+
 docs/spec/lang/dispatch/typed-dispatch.md
 docs/spec/lang/dispatch/interception.md
 docs/spec/lang/dispatch/authority.md
@@ -152,473 +241,589 @@ telos-core/src/vm/interception.rs
 telos-core/src/primitive/route_reflection.rs
 telos-core/src/typing/environment.rs
 telos-core/src/chunk.rs
+
 telos-core/src/compiler/lib/class_decl.rs
 telos-core/src/compiler/lib/expr.rs
 telos-core/src/compiler/attribute_plan.rs
 telos-core/src/compiler/attribute_elaboration.rs
+
 telos-core/src/modules/semantic_lowering.rs
 telos-core/src/modules/compile.rs
 
 telos-core/tests/core/compiler/attribute_staging.rs
 telos-core/tests/core/language/traits.rs
-\`\`\`
+```
 
-Read exact test-module wiring before creating new test modules. Prefer extending an existing attribute/runtime integration module if one already owns these cases.
+Read existing test-module wiring before creating new test modules.
 
-## 5. Normative authority
+Prefer extending the current attribute/runtime integration test ownership when practical.
 
-| Authority | P3 dependency |
+---
+
+# 4. Normative authority
+
+| Authority | P3 requirement |
 |---|---|
-| \`dynamic.md\` | select ordinary arm once; dynamic cursor; fresh forward; actual caller surface \`S\`; no late installation |
-| \`layout.md\` | dynamic hidden state is application-owned and nominal-host checked |
-| \`lifecycle.md\` | publication is atomic and frozen before runtime use |
-| typed dispatch spec | generic-before-arm, exact selected arm, route authority and caller surface |
-| interception spec | accepted Site/Arm evidence, result boundaries, no untyped Message rediscovery |
-| \`attribute.telos\` | public \`DeclarationInvocation<R,S,Site,Arm>\` and \`DeclarationIntercept<R>\` contracts |
-| checkpoint approvals | one VM invocation kernel; schema 14/ABI 7; explicit target result + initiating result checks |
+| `dynamic.md` | select ordinary arm once; real caller surface `S`; repeatable cursor; fresh forwarding; no late installation |
+| `layout.md` | dynamic hidden state is application-owned and nominal-host checked |
+| `lifecycle.md` | publication is atomic and frozen before runtime |
+| typed dispatch spec | fixed generics before arm selection; exact selected arm; caller-surface authority |
+| interception spec | accepted Site/Arm evidence; result boundaries; no untyped rediscovery |
+| `attribute.telos` | public `DeclarationInvocation<R,S,Site,Arm>` and `DeclarationIntercept<R>` contracts |
+| checkpoint approvals | one VM kernel; schema 14/ABI 7; target + initiating result boundaries |
 
-Current implementation is evidence, not normative authority. P3 may change the unsupported guards, bilateral entry plumbing and call-environment projection while preserving the above semantics.
+The current implementation is evidence, not normative authority.
 
-Future work not owned here includes physical \`StorageRepresentation\`, provenance reflection and artifact persistence.
+P3 may change unsupported-shape guards, bilateral entry plumbing, executable side-table projection, and target environment materialization while preserving the semantics above.
 
-## 6. Takeover state
+---
 
-| Concept | Current symbol/path | Owner | Invariant |
-|---|---|---|---|
-| frozen chain | \`MethodAttributeChain\` / \`method/object.rs\` | compiler/runtime method metadata | exact source callable owns one frozen chain |
-| runtime chain activation | \`ensure_method_attribute_chain_ready\` / \`vm/attribute.rs\` | VM | static descriptors materialize once and root safely |
-| invocation frame | \`AttributeInvocationObject\` | VM | opaque capability; exact call + next cursor |
-| dynamic evidence | \`AttributeDynamicCallEvidence\` | VM | actual surface/Site/Arm/fixed G retained |
-| fresh forward resolution | \`resolve_interception_target\` | typed interception/dispatch | ordinary lookup + G-before-arm + checked selected arm |
-| canonical call environment | \`RuntimeCallEnvironmentRecipe\` | semantic specialization/lowering | exact callee + type bindings + evidence slots |
-| evidence materialization | \`materialize_single_conformance_slot_against\` | VM typing/dispatch | recipe consumes caller env/world, no proof search |
-| selected-send entry | \`call_selected_method_at_site\` + \`SelectedSend\` | VM send kernel | selected binding/world preserved into activation |
-| bilateral world | \`ensure_bilateral_dispatch_world\` | VM dispatch world | one frozen world per bilateral source activation |
-| caller-site evidence | \`ExecutableSendSite\` | compiler/chunk | Proven/Checked boundary + optional caller surface |
-| hidden slot identity | \`(AttributeApplicationId,key)\` in \`ClassLayout\` | compiler layout | no source selector/offset authority leakage |
-| class-wide plan effect | \`InterceptTarget::ClassWide\` | attribute transaction | expands before publication, never late mutation |
+# 5. Takeover state
 
-## 7. Architecture
+The implementation already contains the core runtime machinery P3 must complete rather than replace.
 
-### 7.1 Dynamic call path after P3
+| Concept | Existing owner | Required invariant |
+|---|---|---|
+| frozen declaration chain | `MethodAttributeChain` | exact callable owns one frozen chain |
+| chain activation | VM attribute runtime | static descriptors materialize once and remain rooted |
+| invocation frame | `AttributeInvocationObject` | opaque VM capability with exact call + next cursor |
+| dynamic evidence | `AttributeDynamicCallEvidence` | actual `S`, Site/Arm, Arm Pack, fixed `G` retained |
+| fresh target resolution | typed dispatch/interception | ordinary lookup with fixed `G` and checked selected Arm |
+| call environment | `RuntimeCallEnvironmentRecipe` | exact callable + type bindings + conformance recipe |
+| evidence materialization | runtime typing/dispatch | recipes consume caller env/world; no proof search |
+| selected-send entry | `call_selected_method_at_site` + `SelectedSend` | selected binding/world preserved |
+| bilateral world | dispatch runtime | one frozen world per bilateral source activation |
+| caller-site evidence | `ExecutableSendSite` | Proven/Checked boundary + caller surface |
+| hidden slot identity | `(AttributeApplicationId,key)` / class layout | no textual selector/offset authority |
+| class-wide plan effect | `InterceptTarget::ClassWide` | expands before publication, never late |
 
-\`\`\`text
+Verified known gaps at the code baseline include:
+
+- `forward_attribute_declaration` can activate a constrained target with `RuntimeConformanceEnvironmentId::EMPTY`;
+- `TryInvokeExact` selects a candidate but enters through a path that drops the orientation's attribute-aware send-site evidence;
+- dynamic mediation is explicitly guarded for rest callables;
+- supported source-chain lowering is primarily instance-side;
+- class-wide transaction support exists, but the effective inherited publication closure is not yet a formally owned semantic product.
+
+---
+
+# 6. Runtime architecture after P3
+
+## 6.1 Ordinary dynamic call
+
+```text
 typed source send
     ↓
 compiler-published send-site evidence
     ↓
-ordinary lookup / route G / arm admission
+ordinary route lookup / fixed G / Arm admission
     ↓
-exact selected MethodObject + SelectedSend(binding,world)
+exact selected MethodObject
++ SelectedSend(binding, world)
     ↓
 method.attribute_chain?
-    ├─ no  → ordinary method activation
-    └─ yes → VM creates AttributeImplementationCall
-               - receiver
-               - selector
-               - type environment
-               - conformance environment
-               - actual caller surface S
-               - Site/Arm keys and Arm Pack
-               - frozen mediators/provider
-             ↓
-             outer dynamic mediator
-             ↓ proceed()
-             next dynamic mediator
-             ↓
-             implementation transforms
-             ↓
-             provider/source body
-\`\`\`
+    ├─ no
+    │    ↓
+    │ ordinary activation
+    │
+    └─ yes
+         ↓
+       AttributeImplementationCall
+         - receiver
+         - selector
+         - runtime type environment
+         - runtime conformance environment
+         - actual caller surface S
+         - Site/Arm keys
+         - selected Arm Pack
+         - fixed route generics G
+         - frozen mediators/transforms/provider
+         ↓
+       outer dynamic mediator
+         ↓ proceed()
+       next dynamic mediator
+         ↓
+       implementation transform(s)
+         ↓
+       provider/source body
+```
 
-No stage repeats route selection for \`proceed()\`.
+`proceed()` never repeats route selection.
 
-### 7.2 Fresh forwarding evidence flow
+## 6.2 Fresh forwarding
 
-\`\`\`text
+```text
 DeclarationInvocation.forward(target)
     ↓
-validate target : initiating S
+validate target against initiating caller surface S
     ↓
 reuse initiating fixed G
     ↓
-ordinary target lookup + route selection
+ordinary fresh target lookup
     ↓
-ResolvedTarget {
-  arm,
-  binding,
-  world,
-  instantiated type environment
-}
+select exact target Arm/binding/world
     ↓
-obtain compiler-certified RuntimeCallEnvironmentRecipe
-for the exact selected target specialization
+obtain exact RuntimeCallEnvironmentRecipe
+for selected target specialization
     ↓
-materialize:
-  target type environment
-  target conformance environment
+materialize target type environment
+    ↓
+materialize target conformance environment
 against retained caller evidence/world
     ↓
 call_selected_method_at_site(
-  target,
-  selected arm,
-  target envs,
-  Proven{caller_surface=S},
-  SelectedSend{binding,world}
+    target,
+    target environments,
+    Proven{caller_surface = S},
+    SelectedSend{binding, world}
 )
     ↓
 check target Arm result
     ↓
 check initiating Arm result
-\`\`\`
+```
 
-The call-environment recipe must name the exact target callable. \`RuntimeCallEnvironmentRecipe.callable\` remains the mismatch guard.
+The target recipe must identify the exact callable.
 
-### 7.3 Bilateral path
+## 6.3 Bilateral dispatch
 
-\`\`\`text
+```text
 BilateralPreferReflected
-    ↓ begins frozen bilateral DispatchWorld
-orientation A TryInvokeExact @ IP-a
-    ↓ load orientation A ExecutableSendSite
-    ↓ binding/arm probe
-    ↓ selected-send attribute-aware call
-    ↓ unsupported? -> decline within same world
-orientation B TryInvokeExact @ IP-b
-    ↓ load orientation B ExecutableSendSite
-    ↓ binding/arm probe
-    ↓ selected-send attribute-aware call
-\`\`\`
+    ↓
+freeze bilateral DispatchWorld
+    ↓
+TryInvokeExact @ IP-a
+    ↓
+load ExecutableSendSite(A)
+    ↓
+probe/select candidate A
+    ↓
+attribute-aware selected send
+    ↓
+success OR unsupported decline
+    ↓
+TryInvokeExact @ IP-b
+    ↓
+load ExecutableSendSite(B)
+    ↓
+probe/select candidate B
+    ↓
+attribute-aware selected send
+```
 
-The two IPs may carry different caller surfaces. The side table, not the bytecode operand, owns that distinction.
+The two instruction positions may carry different caller surfaces.
 
-### 7.4 Rest lane path
+## 6.4 Dynamic rest
 
-For a rest declaration, retain both:
+Two authorities are retained:
 
-- the physical \`InvocationLayout\` / labels needed to activate the declaration; and
-- the logical selected \`Arm::Arguments\` Pack used by \`arguments\`, \`proceed(with:)\` and \`forward(to:with:)\`.
+```text
+logical:
+    selected Arm::Arguments Pack
 
-Replacement Pack validation must occur before re-materializing the declaration-local rest captures. Use existing rest-pack capture helpers. Never treat a symbolic/open rest lane as \`None => unchecked\`.
+physical:
+    InvocationLayout + ordinary rest capture/activation helpers
+```
 
-### 7.5 Class-wide closure
+Replacement Pack membership must be checked before reconstructing declaration-local rest captures.
 
-The semantic owner must publish a deterministic ordered set:
+## 6.5 Class-wide mediation
 
-\`\`\`text
+Semantic publication must expose conceptually:
+
+```text
 ClassWideMediationClosure<R> =
-  effective interceptable callable identities
-  in the declaration's frozen publication snapshot
-\`\`\`
+    ordered effective interceptable CallableId values
+    in R's frozen publication snapshot
+```
 
-Ordering must be canonical and stable. Attribute transaction composition then applies the class-wide mediator to those exact identities. Compiler lowering consumes the closure; it does not recalculate inheritance or external impl membership.
+The compiler consumes this product.
 
-## 8. Ownership boundaries
+It does not recalculate inheritance from the local class AST and the runtime does not enumerate members on first call.
 
-### Owns
+---
 
-- forwarded target call-environment construction/materialization;
-- bilateral send-site evidence projection and entry;
-- dynamic rest call-shape preservation;
-- stateless class-side mediation;
+# 7. Ownership boundaries
+
+## 7.1 P3 owns
+
+- forwarded target call-environment materialization;
+- bilateral per-orientation evidence projection;
+- attribute-aware bilateral selected activation;
+- dynamic rest Pack preservation;
+- stateless class-side chain installation;
+- class-side hidden-state legality under the current API;
 - class-wide effective publication closure;
-- dynamic-chain guard retirement;
-- focused runtime acceptance and checkpoint records.
+- dynamic guard retirement;
+- focused Milestone C verification;
+- checkpoint/walkthrough/handoff.
 
-### Does not own
+## 7.2 P3 does not own
 
-- physical storage representation;
-- metaclass-local dynamic hidden storage;
-- public reflection provenance;
-- semantic/executable artifact persistence;
+- physical `StorageRepresentation<T>`;
+- physical `StorageCell<P>`;
+- new class/metaclass hidden storage;
+- public attribute provenance reflection;
+- semantic artifact persistence;
+- executable artifact persistence;
 - new bytecode ABI;
-- late attribute installation;
-- runtime conformance proof search.
+- new executable schema;
+- late decoration/reopen semantics;
+- runtime conformance proof search;
+- whole-workspace certification.
 
-### Source-of-truth table
+---
 
-| Fact | Canonical owner | Consumers | Forbidden duplicate |
-|---|---|---|---|
-| selected caller surface | semantic send-site product | compiler/chunk/VM | infer from receiver class at runtime |
-| selected binding/world | dispatch world | VM attribute entry | second lookup during proceed |
-| target call requirements | semantic call specialization / call-environment recipe | lowering/VM | positional copy from initiating env |
-| fixed route generics | ordinary route selection | dynamic invocation/forward | per-mediator reinference |
-| rest logical argument Pack | selected Arm contract | invocation APIs | fixed-array approximation |
-| class-wide member set | semantic publication closure | attribute plan/compiler | local AST member scan |
-| hidden slot physical offset | \`ClassLayout\` | VM slot resolver | attribute value or reflection descriptor |
+# 8. Source-of-truth rules
 
-## 9. Global invariants
+| Fact | Canonical owner | Forbidden reconstruction |
+|---|---|---|
+| caller surface `S` | semantic send-site product | receiver concrete class |
+| selected binding/world | typed dispatch world | route lookup during `proceed` |
+| target call requirements | semantic call-environment recipe | positional caller witness copy |
+| fixed route generics | ordinary initiating route selection | reinference inside mediator |
+| logical rest arguments | selected Arm Pack | fixed-array approximation |
+| class-wide effective members | semantic publication closure | local AST scan |
+| hidden slot offset | class layout | public descriptor/textual key |
+| attribute application identity | semantic `AttributeApplicationId` | source span/name reconstruction |
 
-- **INV-01 — SELECT-ONCE.** Ordinary dispatch selects the initiating arm once before declaration mediation.
-- **INV-02 — CURSOR.** \`proceed()\` resumes from the invocation's stored next cursor and never redispatches or re-enters the current/outer mediator.
-- **INV-03 — REPEATABLE.** The same invocation may call \`proceed()\` zero, one or many times.
-- **INV-04 — FORWARD-FRESH.** \`forward(to:)\` is the only declaration-invocation operation that starts a fresh ordinary send.
-- **INV-05 — G-PRESERVED.** Forwarding keeps the initiating already-fixed generic arguments.
-- **INV-06 — TARGET-EVIDENCE.** The forwarded target receives a conformance environment certified for that target's own requirement layout.
-- **INV-07 — NO-POSITIONAL-PROOF-COPY.** Equivalent reordered bounds cannot corrupt witness meaning.
-- **INV-08 — DUAL-RESULT-BOUNDARY.** Forward results satisfy both the selected target result and the initiating Arm result.
-- **INV-09 — SURFACE-POLYMORPHIC.** Mediation uses the actual caller surface for each call; installation never freezes one surface.
-- **INV-10 — BILATERAL-ORIENTATION.** Each bilateral orientation retains its own caller surface and admitted binding while sharing one frozen bilateral world.
-- **INV-11 — REST-PACK.** Rest mediation preserves complete Pack semantics, including positional/labeled remainder lanes.
-- **INV-12 — CLASS-WIDE-FROZEN.** \`interceptAll\` operates on a deterministic pre-publication closure and never subscribes later.
-- **INV-13 — STATE-AUTHORITY.** Dynamic hidden state is accessible only through the issuing application and a receiver proven in the declaring instance hierarchy.
-- **INV-14 — CLASS-SIDE-NO-FABRICATION.** Stateless class-side mediation works; no instance slot is repurposed as class-side storage.
-- **INV-15 — ABI-STABLE.** P3 leaves executable schema 14 and portable bytecode ABI 7 unchanged.
-- **INV-16 — FAST-UNDECORATED.** Undecorated sends do not scan retained attributes or dynamic-plan catalogs.
+---
 
-## 10. Non-goals
+# 9. Global invariants
 
-- Implement \`StorageRepresentation<T>\` / \`StorageCell<P>\`.
-- Add public attribute provenance reflection.
-- Persist chains/slots/registrations in artifacts.
-- Add late decoration/reopen semantics.
-- Add a second dispatch/interception kernel.
-- Optimize invocation allocation/escape behavior beyond removing accidental scans.
-- Support class-side dynamic hidden storage through an unratified metatype API.
+- **INV-01 — SELECT-ONCE.** Ordinary dispatch selects the initiating declaration/Arm once before mediation.
+- **INV-02 — CURSOR.** `proceed()` resumes from the stored next cursor.
+- **INV-03 — REPEATABLE.** One invocation may call `proceed()` zero, one, or many times.
+- **INV-04 — FORWARD-FRESH.** `forward(to:)` is the explicit operation that starts a fresh send.
+- **INV-05 — G-PRESERVED.** Forwarding preserves the initiating fixed route generics.
+- **INV-06 — TARGET-EVIDENCE.** A forwarded target receives evidence certified for the target's own requirement layout.
+- **INV-07 — NO-POSITIONAL-PROOF-COPY.** Witness meaning is never inferred from array position.
+- **INV-08 — DUAL-RESULT-BOUNDARY.** Forward result satisfies both target and initiating Arm result contracts.
+- **INV-09 — SURFACE-POLYMORPHIC.** Dynamic mediation sees actual caller surface `S` on every call.
+- **INV-10 — BILATERAL-ORIENTATION.** Each bilateral orientation retains its own caller surface and admitted binding.
+- **INV-11 — REST-PACK.** Open positional/labeled Pack semantics remain complete.
+- **INV-12 — CLASS-WIDE-FROZEN.** `interceptAll` expands against a deterministic pre-publication closure.
+- **INV-13 — STATE-AUTHORITY.** Hidden state is accessible only to the issuing application on an authorized receiver hierarchy.
+- **INV-14 — CLASS-SIDE-NO-FABRICATION.** Class-side mediation does not reinterpret instance hidden slots.
+- **INV-15 — ABI-STABLE.** Executable schema remains 14 and portable bytecode ABI remains 7.
+- **INV-16 — FAST-UNDECORATED.** Undecorated calls do not scan retained attributes or dynamic-plan catalogs.
 
-## 11. Expected impact map
+---
 
-### Expected source areas
+# 10. Non-goals
 
-- \`telos-core/src/modules/semantic_lowering.rs\` — per-send/per-target executable evidence and class-wide closure projection.
-- \`telos-core/src/modules/compile.rs\` — runtime call-environment recipe publication where a runtime-selected target needs canonical evidence.
-- \`telos-core/src/compiler/lib/expr.rs\` — bilateral orientation site registration if not already emitted.
-- \`telos-core/src/compiler/lib/class_decl.rs\` — supported-shape guards and class-side chain installation.
-- \`telos-core/src/compiler/attribute_plan.rs\` — consume class-wide closure rather than owner-local-only enumeration.
-- \`telos-core/src/vm/attribute.rs\` — forwarded target environment and rest/class-side mediation.
-- \`telos-core/src/vm/dispatch.rs\` — \`TryInvokeExact\` attribute-aware selected entry.
-- \`telos-core/src/vm/send.rs\` — existing selected-send helpers may receive a small reusable environment helper.
-- \`telos-core/src/chunk.rs\` — side-table plumbing only; no ABI change.
-- focused \`telos-core/tests/core/**\` attribute/dispatch tests.
+Do not use P3 to:
 
-### Expected documentation/state
+- implement P5 representation;
+- add public provenance descriptors;
+- persist chains/slots/registrations into artifacts;
+- redesign `DeclarationInvocation`;
+- add late runtime installation;
+- add another interception kernel;
+- optimize allocation/escape behavior unless required to remove accidental scans;
+- add class-side hidden state under an unratified storage model;
+- broaden generic/conformance authority.
 
-- \`docs/implementation/ATTR001-attributes/CHECKPOINT.md\`
-- \`ATTR001.C1.P3-walkthrough.md\`
-- \`ATTR001.C1.P3-handoff.md\`
+---
+
+# 11. Expected impact map
+
+## Runtime
+
+- `telos-core/src/vm/attribute.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/vm/send.rs`
+- `telos-core/src/vm/interception.rs`
+- `telos-core/src/typing/environment.rs`
+
+## Compiler / executable lowering
+
+- `telos-core/src/compiler/lib/expr.rs`
+- `telos-core/src/compiler/lib/class_decl.rs`
+- `telos-core/src/compiler/attribute_plan.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/modules/compile.rs`
+- `telos-core/src/chunk.rs`
+
+## Tests
+
+- existing `telos-core/tests/core/**` attribute/dispatch integration ownership;
+- narrow sibling test module only if existing wiring cannot express the P3 cases cleanly.
+
+## Documentation/state
+
+- `docs/implementation/ATTR001-attributes/CHECKPOINT.md`
+- `docs/implementation/ATTR001-attributes/ATTR001.C1.P3-walkthrough.md`
+- `docs/implementation/ATTR001-attributes/ATTR001.C1.P3-handoff.md`
 
 ### Unexpected-touch rule
 
-Touch adjacent typed-dispatch helpers when mechanically necessary. STOP AND CONSULT before changing semantic identity, artifact schemas, public Universe types, generic proof ownership, or physical storage architecture.
+Adjacent typed-dispatch helpers may be touched when mechanically necessary.
 
-## 12. Implementer decision authority
+Stop and consult before changing:
 
-### 12.1 FIXED
+- semantic identity;
+- public Universe invocation types;
+- generic proof ownership;
+- bytecode/executable schema;
+- artifact schema;
+- physical storage architecture.
+
+---
+
+# 12. Implementer decision authority
+
+## 12.1 Fixed
 
 The implementer must not change:
 
-- ordinary-dispatch-before-mediation architecture;
-- \`proceed\` vs \`forward\` semantics;
-- exact \`CallableId\` / \`AttributeApplicationId\` ownership;
+- ordinary-dispatch-before-mediation;
+- `proceed` vs `forward` semantics;
+- canonical `CallableId`;
+- canonical `AttributeApplicationId`;
 - compiler-certified call-environment recipes as conformance authority;
-- schema 14 / bytecode ABI 7;
-- dynamic tier outer to implementation tier;
+- actual per-call caller surface;
+- dynamic tier outside implementation tier;
 - application-scoped hidden slots;
-- class-wide pre-publication freeze.
+- pre-publication class-wide freezing;
+- schema 14 / ABI 7.
 
-### 12.2 MECHANICALLY FLEXIBLE
+## 12.2 Mechanically flexible
 
-The implementer may adapt:
+The implementer may choose:
 
-- private recipe lookup helper names;
-- whether a target recipe is cached on method runtime metadata or resolved through an indexed compiler product;
-- side-table key structs so long as IP/orientation identity is preserved;
-- rest argument helper decomposition;
-- test module placement;
-- diagnostic wording inside an existing diagnostic code/family.
+- private helper names;
+- local module decomposition;
+- whether target recipes are indexed through method runtime metadata or an executable semantic table;
+- private cache shape;
+- side-table key struct shape, provided instruction/orientation identity is retained;
+- rest helper decomposition;
+- test file placement;
+- exact diagnostic wording within an existing diagnostic code/family.
 
-### 12.3 VERIFY-FIRST
+## 12.3 Verify first
 
-| Assumption | Where to verify | If false |
+Before relying on each assumption, inspect live code.
+
+| Assumption | Verify in | If false |
 |---|---|---|
-| exact selected target can be mapped to a canonical \`RuntimeCallEnvironmentRecipe\` without runtime proof search | semantic lowering / method semantics / compile call-environment projection | adapt existing recipe owner; STOP if a new semantic authority is required |
-| bilateral source lowering has distinct IPs/sites for each orientation | \`compiler/lib/expr.rs\`, chunk send-site rows | use existing site identity; STOP if bytecode must change |
-| rest methods can re-enter through existing \`activate_rest_method_*_at_site\` | \`vm/dispatch.rs\` | adapt mechanically; STOP if a second rest ABI is required |
-| class-side method objects can own \`MethodAttributeChain\` exactly like instance methods | \`class_decl.rs\`, MethodObject install path | wire it; STOP if class-side identity differs materially |
-| semantic snapshot/dispatch has enough information to enumerate effective class publication closure | semantic surface/dispatch/class-instantiation products | project it there; STOP if closure requires live runtime world mutation |
-| current spec does not require class-side \`DynamicLayoutSlot\` state | \`dynamic.md\`, \`layout.md\`, \`attribute.telos\` | if required, STOP AND CONSULT |
+| selected target can map to a canonical call-environment recipe | semantic lowering / compile recipe publication | adapt existing owner; stop if new proof authority needed |
+| bilateral orientations already have distinct instruction positions/sites | `compiler/lib/expr.rs`, chunk send-site rows | use current site identity; stop if opcode change needed |
+| ordinary rest activation helper can be reused | VM dispatch/rest activation | adapt mechanically; stop if second rest ABI needed |
+| class-side MethodObject can own the same chain | `class_decl.rs`, method installation | wire mechanically; stop if identity materially differs |
+| semantic products can enumerate effective class publication | semantic class/surface/dispatch products | project there; stop if live mutation needed |
+| public API does not define class-side dynamic hidden state | dynamic/layout specs + `attribute.telos` | stop if specification requires it |
 
-## 13. Global STOP / CONSULT triggers
+---
+
+# 13. Stop / consult triggers
 
 Stop editing and prepare a consultation packet if:
 
-1. target conformance evidence cannot be expressed through existing semantic call-environment recipes;
-2. a runtime proof search or trait lookup would be required;
-3. witness meaning would need positional copying/reindexing without semantic certification;
-4. \`TryInvokeExact\` requires a bytecode ABI/schema change rather than side-table data;
-5. class-wide closure cannot be defined from a frozen semantic publication product;
-6. supporting class-side mediation requires a new public metaclass storage model;
-7. \`proceed()\` would need to redispatch;
-8. rest support requires erasing/opening Pack semantics differently from ordinary Telos rest activation;
-9. a public \`DeclarationInvocation\` signature must change;
-10. the same nontrivial semantic failure survives one serious correction;
-11. two plausible fixes have materially different identity/evidence/lifetime semantics;
-12. an invariant above must be weakened to make a test pass.
+1. target conformance evidence cannot be expressed with existing call-environment recipes;
+2. runtime trait/conformance search would be required;
+3. witness meaning requires uncertified positional copying;
+4. `TryInvokeExact` would need bytecode/schema changes;
+5. class-wide closure cannot be frozen from semantic publication state;
+6. class-side support requires a new storage-host/metaclass model;
+7. `proceed()` would need redispatch;
+8. rest support requires a second rest-call ABI;
+9. public `DeclarationInvocation` signatures would need changing;
+10. one serious semantic correction fails to resolve the same underlying architectural issue;
+11. two plausible fixes imply materially different evidence/identity/lifetime semantics;
+12. any global invariant must be weakened to pass tests.
 
-A triggered consultation cannot be self-waived.
+A triggered architectural consultation is not self-waivable.
 
-## 14. Debugging budget
+---
 
-### Mechanical failures
+# 14. Debugging budget
 
-Up to three coherent correction cycles while evidence shows progress:
+## Mechanical failure
 
-\`\`\`text
+Allow up to three coherent correction cycles while concrete evidence improves:
+
+```text
 inspect
-→ identify concrete mechanical cause
-→ one coherent correction
-→ smallest discriminating command
-\`\`\`
+→ identify mechanical cause
+→ make one coherent correction
+→ run smallest discriminating command
+```
 
-### Semantic failures
+## Semantic failure
 
-Before changing code record:
+Before changing code, record:
 
-\`\`\`text
+```text
 Observed:
 Hypothesis:
 Evidence:
 Prediction:
 Discriminating test:
-\`\`\`
+```
 
-Allow one serious correction for the same underlying semantic failure. If it persists, STOP AND CONSULT.
+Allow one serious correction for the same underlying semantic failure.
 
-### Architectural failures
+If it persists, stop and consult.
+
+## Architectural failure
 
 Zero speculative architecture fixes.
 
 Never rerun an unchanged failing command unless relevant code/evidence changed.
 
-## 15. Testing surface analysis
+---
 
-| Coverage ID | Dimension | Invariant(s) | Required case |
+# 15. Coverage matrix
+
+| ID | Dimension | Invariants | Required case |
 |---|---|---|---|
-| CV-01 | constrained forward | INV-05/06/07 | override uses two trait requirements reordered from initiating declaration |
-| CV-02 | nested constrained forward | INV-01/06/08 | forwarded target itself has dynamic/implementation chain |
-| CV-03 | forward result | INV-08 | target result accepted by target but rejected by initiating boundary |
-| CV-04 | bilateral lhs | INV-09/10 | preferred lhs candidate enters dynamic mediator with lhs orientation surface |
-| CV-05 | bilateral reflected | INV-09/10 | reflected rhs candidate enters mediator with rhs orientation surface |
-| CV-06 | bilateral decline | INV-10 | first mediated candidate calls \`unsupported()\`; second orientation executes |
+| CV-01 | constrained forward | INV-05/06/07 | forwarded override uses reordered trait requirements and executes both |
+| CV-02 | nested constrained forward | INV-01/06/08 | forwarded target itself owns dynamic/implementation chain |
+| CV-03 | forward result | INV-08 | result accepted by target but rejected by initiating boundary |
+| CV-04 | bilateral lhs | INV-09/10 | preferred lhs candidate enters mediator with lhs caller surface |
+| CV-05 | bilateral reflected | INV-09/10 | reflected rhs candidate enters mediator with rhs caller surface |
+| CV-06 | bilateral decline | INV-10 | first mediated candidate calls `unsupported()`; second orientation executes |
 | CV-07 | generic bilateral | INV-05/06/10 | constrained generic bilateral arm keeps evidence |
-| CV-08 | rest positional | INV-11 | dynamic mediator observes/replaces positional remainder |
-| CV-09 | rest labeled | INV-11 | dynamic mediator observes/replaces labeled remainder |
-| CV-10 | rest split/complete | INV-11 | combined lanes preserve labels/order |
+| CV-08 | positional rest | INV-11 | mediator observes/replaces positional remainder |
+| CV-09 | labeled rest | INV-11 | mediator observes/replaces labeled remainder |
+| CV-10 | split/complete rest | INV-11 | labels/order and fixed/rest boundaries preserved |
 | CV-11 | repeated rest proceed | INV-02/03/11 | same cursor proceeds twice with original/replacement Pack |
 | CV-12 | class-side | INV-14 | stateless class method mediation executes |
-| CV-13 | class-side state negative | INV-14 | class-side \`layout\` request is rejected before runtime |
+| CV-13 | class-side state negative | INV-14 | class-side layout request rejected before runtime |
 | CV-14 | class-wide inherited | INV-12 | inherited effective callable in frozen closure is mediated |
-| CV-15 | class-wide override | INV-12 | effective override identity is mediated exactly once |
-| CV-16 | class-wide no-late | INV-12 | later/unrelated publication does not mutate frozen closure |
-| CV-17 | two surfaces | INV-09 | same declaration called through two legal surfaces exposes actual \`S\` each time |
-| CV-18 | hidden state inheritance | INV-13 | subclass receiver resolves inherited application slot |
-| CV-19 | fast undecorated | INV-16 | ordinary method without chain follows ordinary selected-send path with no attribute scan |
-| CV-20 | ABI stability | INV-15 | schema remains 14 and portable bytecode ABI remains 7 |
+| CV-15 | class-wide override | INV-12 | effective override identity mediated exactly once |
+| CV-16 | class-wide no-late | INV-12 | later/unrelated publication does not mutate closure |
+| CV-17 | two surfaces | INV-09 | same declaration called through two legal surfaces exposes actual `S` |
+| CV-18 | hidden-state inheritance | INV-13 | subclass receiver resolves inherited application slot |
+| CV-19 | undecorated fast path | INV-16 | ordinary method follows normal selected-send path without attribute scan |
+| CV-20 | ABI stability | INV-15 | schema remains 14 and bytecode ABI remains 7 |
 
-## 16. Verification execution budget
+---
 
-### Modes
+# 16. Verification execution budget
 
-**BUILD MODE:** exact regression or \`cargo check -p telos-core\` only when a cross-file signature change needs compilation feedback.
+## BUILD mode
 
-**STABILIZE MODE:** focused attribute/dispatch tests after a coherent task.
+Use:
 
-**CERTIFY MODE:** P3 does not own workspace/release certification. Its final gate may run the owning \`telos-core\` attribute/dispatch subset, not the entire workspace.
+- exact new regression;
+- `cargo check -p telos-core` only when cross-file signature propagation needs compile feedback.
 
-### Verification ladder
+Do not run broad suites after routine edits.
 
-\`\`\`text
-T0 — one new exact regression
-T1 — related attribute/dispatch tests
-T2 — telos-core owning integration module/filter
+## STABILIZE mode
+
+Run related attribute/dispatch tests after a coherent implementation slice.
+
+## CERTIFY mode
+
+P3 owns focused `telos-core` attribute/dispatch certification only.
+
+Workspace/release certification belongs to P7.
+
+## Verification ladder
+
+```text
+T0 — one exact regression
+T1 — directly related attribute/dispatch tests
+T2 — owning telos-core integration module/filter
 T3 — adjacent traits/generic-conformance integration
 T4 — telos-core crate only if final P3 evidence requires it
 T5 — deferred to P7 certification
-\`\`\`
+```
 
-### Explicitly deferred during BUILD
+## Explicitly deferred during BUILD
 
-\`\`\`text
+```text
 cargo test --workspace
 cargo clippy --workspace --all-targets
 full Universe corpus
 artifact determinism suite
 reflection suites
-storage-representation tests
-\`\`\`
+storage-representation suites
+```
 
-## 17. Baseline / unrelated failure policy
+---
 
-Classify failures:
+# 17. Baseline / unrelated failure policy
 
-\`\`\`text
+Classify every failure:
+
+```text
 A — definitely caused by P3
 B — probably caused by P3
 C — unclear
 D — clearly baseline/unrelated
-\`\`\`
+```
 
-A/B are active responsibility. C gets one bounded classification pass. D is recorded and deferred. The checkpoint currently records an earlier broad Universe run with nine unclassified failures; do not absorb those into P3 unless a focused P3 gate reproduces one causally.
+A/B are active responsibility.
 
-# 18. Tasks
+C gets one bounded classification pass.
 
-## T1 — Pin the dynamic runtime baseline and create discriminating regressions
+D is recorded and deferred.
+
+Do not absorb old broad-suite failures into P3 unless a focused P3 gate reproduces them causally.
+
+---
+
+# 18. Task plan
+
+## T1 — Pin dynamic-runtime baseline and create discriminating regressions
 
 ### Purpose
 
-Make the two known soundness gaps executable before changing production behavior.
+Make the two primary known evidence gaps executable before changing production behavior.
 
 ### Preconditions
 
-- branch still descends from the pinned revision;
-- no later commit already closes the gaps.
+- live branch still reflects the code-baseline architecture;
+- no later code change already closes the defect.
 
-### Consumes
+### Read
 
-- checkpoint resume notes;
-- current \`forward_attribute_declaration\`;
-- current \`TryInvokeExact\`.
+- `telos-core/src/vm/attribute.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/vm/send.rs`
+- `telos-core/src/typing/environment.rs`
+- existing attribute/dispatch tests.
 
-### Produces
+### Produce
 
-Focused tests for CV-01 through CV-07, initially failing for the intended reason.
+Focused regressions for CV-01 through CV-07, including at minimum:
 
-### Files and symbols
+1. a forwarded override whose target requirement order differs from the initiating declaration and whose body invokes both requirements;
+2. a bilateral operator/dispatch fixture with dynamic mediation on both orientations and an `unsupported()` decline from the first candidate.
 
-**Read:** \`vm/attribute.rs\`, \`vm/dispatch.rs\`, \`vm/send.rs\`, \`typing/environment.rs\`, existing attribute tests.
+### Required test quality
 
-**Modify/Create:** existing attribute integration test module or a narrowly named sibling module following current test wiring.
+Tests must assert behavior, not merely absence of runtime failure.
 
-### Required implementation shape
+The constrained forward test must actively consume both witnesses.
 
-Create at least:
+### Forbidden
 
-1. a forwarded override whose requirement order differs from the initiating declaration and whose body invokes both requirements;
-2. a bilateral operator fixture with dynamic mediation on each orientation and a first-orientation \`unsupported()\` decline case.
+- production fixes before the causal regressions exist;
+- mocks bypassing ordinary source compilation;
+- a constrained body that never invokes the constrained operations.
 
-Tests must assert behavior, not only absence of runtime error.
+### Verification
 
-### Forbidden approaches
+Run each exact new filter independently.
 
-- no production fix in T1;
-- no test that passes because constrained body never uses its witnesses;
-- no mock environment bypassing ordinary source compilation.
-
-### Tests to run now
-
-Run each new exact filter individually. Record the expected failure mechanism.
+Record the failure mechanism.
 
 ### Acceptance
 
-Both gaps are reproduced with a narrow, causal failure.
+The intended evidence gaps reproduce narrowly and causally.
 
-### Local STOP / CONSULT triggers
+### Stop condition
 
-If either reproducer already passes, inspect live code and update the plan mechanically; do not invent a new bug.
+If the repro already passes, inspect live code and mechanically update the plan rather than inventing a new defect.
 
-### Checkpoint update
+### Checkpoint
 
-Record P3 ACTIVE and exact repro results.
+Mark P3 ACTIVE and record starting SHA + repros.
 
 ---
 
@@ -626,115 +831,141 @@ Record P3 ACTIVE and exact repro results.
 
 ### Purpose
 
-Replace the empty forwarded conformance environment with target-correct compiler-certified evidence.
+Replace target activation with empty/misaligned conformance evidence by exact compiler-certified target environments.
 
 ### Preconditions
 
-- CV-01 reproduces the empty/misaligned target evidence problem.
+CV-01 reproduces the target evidence defect.
 
-### Consumes
+### Consume
 
-- \`ResolvedTarget.arm/binding/world/instantiated.environment\`;
-- \`RuntimeCallEnvironmentRecipe\`;
-- \`RuntimeConformanceSlotRecipe\`;
-- \`materialize_single_conformance_slot_against\`.
+- selected `ResolvedTarget` facts;
+- selected target callable identity;
+- fixed initiating `G`;
+- retained caller type/conformance environments;
+- selected dispatch world;
+- `RuntimeCallEnvironmentRecipe`;
+- `RuntimeConformanceSlotRecipe`;
+- `materialize_single_conformance_slot_against`.
 
-### Produces
+### Produce
 
-An internal helper that obtains/materializes the exact selected target's call environment under fixed G and caller evidence, returning:
+A reusable internal path yielding conceptually:
 
-\`\`\`rust
-(type_environment, conformance_environment)
-\`\`\`
+```rust
+(
+    RuntimeTypeEnvironmentId,
+    RuntimeConformanceEnvironmentId,
+)
+```
 
-for activation.
+for the exact selected target specialization.
 
-### Files and symbols
+### Expected files
 
-**Modify likely:** \`modules/semantic_lowering.rs\`, \`modules/compile.rs\`, \`typing/environment.rs\` only if a small reusable recipe key is needed, \`vm/dispatch.rs\`, \`vm/attribute.rs\`.
+Likely:
 
-### Required implementation shape
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/modules/compile.rs`
+- `telos-core/src/typing/environment.rs` only if a small reusable interface is required
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/vm/attribute.rs`
 
-Prefer reuse of \`RuntimeCallEnvironmentRecipe\` exactly:
+### Required flow
 
-\`\`\`text
-semantic selected-call evidence
-    → recipe.callable == exact target callable
-    → recipe.bindings instantiated under fixed G
-    → recipe.conformance_slots materialized against initiating caller env/world
-    → intern target RuntimeTypeEnvironment
-    → intern target RuntimeConformanceEnvironment
-\`\`\`
+```text
+semantic selected target
+    ↓
+recipe.callable == exact target callable
+    ↓
+instantiate recipe bindings using fixed G / retained caller environment
+    ↓
+materialize recipe conformance slots against caller evidence/world
+    ↓
+intern target RuntimeTypeEnvironment
+    ↓
+intern target RuntimeConformanceEnvironment
+    ↓
+activate selected target with both
+```
 
-If the runtime-selected target needs a lookup table, key it by canonical callable identity and specialization facts already represented by the recipe. Do not key by selector text.
+The same target-correct environment must be used whether the target itself has an attribute chain or enters its body directly.
 
-\`forward_attribute_declaration\` must pass the materialized target environments to both chained and unchained target activation.
+### Forbidden
 
-### Forbidden approaches
-
-- \`RuntimeConformanceEnvironmentId::EMPTY\` for a target with requirements;
-- copying initiating slot \`i\` to target slot \`i\`;
+- `RuntimeConformanceEnvironmentId::EMPTY` for a constrained target;
+- copying initiating slot `i` to target slot `i`;
 - runtime trait search;
-- selector/name-based requirement matching;
-- rebuilding semantic generic evidence in the VM.
+- selector/name matching for constraints;
+- reconstructing semantic generic evidence in the VM.
 
-### Test changes required
+### Coverage
 
 CV-01, CV-02, CV-03.
 
-### Tests to run now
+### Suggested focused commands
 
-\`\`\`sh
+```sh
 cargo test -p telos-core --test core <constrained_forward_reordered_bounds_test> -- --nocapture
 cargo test -p telos-core --test core <nested_constrained_forward_test> -- --nocapture
-\`\`\`
+```
 
-Run \`cargo check -p telos-core\` only if signature propagation makes the focused test compile path insufficient.
+Run `cargo check -p telos-core` only if signature propagation requires it.
 
 ### Acceptance
 
-Reordered-bound forwarding invokes both target requirements correctly and retains dual result boundaries.
+- reordered requirements work;
+- both target witnesses are consumed correctly;
+- nested forwarded chain gets target-correct environments;
+- target result boundary works;
+- initiating result boundary works.
 
-### Local STOP / CONSULT triggers
+### Stop condition
 
-If no canonical recipe can be associated with a runtime-selected target without new proof authority, stop.
+If exact target evidence cannot be associated with the runtime-selected target through existing compiler-certified recipes, stop and consult.
 
-### Checkpoint update
+### Checkpoint
 
-Record the target-environment interface as a durable invariant.
+Record the target call-environment interface as a durable P3 invariant.
 
 ---
 
-## T3 — Carry bilateral orientation evidence into selected method activation
+## T3 — Carry bilateral orientation evidence into selected activation
 
 ### Purpose
 
-Make bilateral candidate entry equivalent in evidence quality to ordinary selected sends.
+Make bilateral candidate entry evidence-equivalent to ordinary selected sends.
 
 ### Preconditions
 
-- T2 target environment path is stable.
+T2 target environment path is stable.
 
-### Consumes
+### Consume
 
-- existing bilateral world lease;
-- \`ExecutableSendSite\`;
-- \`SelectedSend\`;
-- semantic bilateral plan/orientation lowering.
+- frozen bilateral dispatch world;
+- per-IP `ExecutableSendSite`;
+- selected binding;
+- `SelectedSend`;
+- current bilateral probe/decline semantics.
 
-### Produces
+### Produce
 
-Per-orientation send-site evidence and \`TryInvokeExact\` entry through \`call_selected_method_at_site\`.
+Each `TryInvokeExact` orientation enters the selected source method through `call_selected_method_at_site` or the current equivalent selected-send helper.
 
-### Files and symbols
+### Expected files
 
-**Modify likely:** \`compiler/lib/expr.rs\`, \`modules/semantic_lowering.rs\`, \`chunk.rs\` side-table plumbing, \`vm/dispatch.rs\`.
+Likely:
 
-### Required implementation shape
+- `telos-core/src/compiler/lib/expr.rs`
+- `telos-core/src/modules/semantic_lowering.rs`
+- `telos-core/src/chunk.rs`
+- `telos-core/src/vm/dispatch.rs`
 
-Each \`TryInvokeExact\` IP retrieves its own executable site row. After candidate selection call:
+### Required shape
 
-\`\`\`rust
+After selection:
+
+```rust
 call_selected_method_at_site(
     &receiver,
     method,
@@ -751,28 +982,41 @@ call_selected_method_at_site(
         world: Some(&dispatch_world),
     }),
 )
-\`\`\`
+```
 
-Use the existing candidate-decline boundary and bilateral probe control unchanged. If a selected source candidate enters a frame, the probe still belongs to that activation. If it declines natively or via lexical \`unsupported()\`, restore stack/control exactly as today.
+Adapt exact signature to live source.
 
-### Forbidden approaches
+Each orientation retrieves its own send-site row.
 
-- plain \`call_method\` for an attribute-capable bilateral selected source method;
-- recomputing caller surface from receiver class;
-- a shared site row for both orientations;
-- changing \`TryInvokeExact\` opcode operands.
+### Preserve
 
-### Tests to run now
+- current candidate-decline boundary;
+- frozen bilateral world;
+- stack/control restoration;
+- lexical/native `unsupported()` fallthrough behavior.
 
-CV-04 through CV-07 exact filters.
+### Forbidden
+
+- plain `call_method` for an attribute-capable selected bilateral source method;
+- deriving caller surface from receiver class;
+- sharing one send-site row across orientations;
+- changing `TryInvokeExact` operands.
+
+### Coverage
+
+CV-04 through CV-07.
 
 ### Acceptance
 
-Both orientations can enter dynamic mediation with correct \`S\`, selected binding and generic evidence; decline still falls through.
+- lhs orientation sees lhs surface;
+- reflected orientation sees reflected surface;
+- generic evidence works;
+- selected binding/world reaches dynamic activation;
+- `unsupported()` decline still tries the alternate orientation.
 
-### Checkpoint update
+### Checkpoint
 
-Record schema/ABI unchanged and orientation evidence path.
+Record the orientation evidence path and reaffirm schema/ABI unchanged.
 
 ---
 
@@ -780,58 +1024,73 @@ Record schema/ABI unchanged and orientation evidence path.
 
 ### Purpose
 
-Remove the dynamic-rest guard by preserving Arm Pack and ordinary rest activation semantics.
+Remove the dynamic-rest guard by preserving both Arm Pack semantics and ordinary rest activation semantics.
 
 ### Preconditions
 
 - fixed-shape dynamic evidence path is green;
-- ordinary implementation-tier rest chains remain green.
+- existing implementation-tier rest chains still work.
 
-### Consumes
+### Consume
 
-- selected Arm Pack in \`AttributeDynamicCallEvidence.arm_pack\`;
-- \`InvocationLayout\`;
-- existing rest capture/materialization helpers;
-- \`activate_rest_method_as_with_environment_at_site\`.
+- `AttributeDynamicCallEvidence.arm_pack`;
+- `InvocationLayout`;
+- ordinary rest capture/materialization helpers;
+- rest-aware selected activation helper.
 
-### Produces
+### Produce
 
-Dynamic mediation for positional, labeled, split and complete rest forms.
+Dynamic mediation for:
 
-### Files and symbols
+- positional rest;
+- labeled rest;
+- split positional/labeled rest;
+- complete mixed rest;
+- replacement `proceed`;
+- repeated `proceed`;
+- forwarding with replacement Pack.
 
-**Modify likely:** \`vm/attribute.rs\`, \`vm/dispatch.rs\`, \`compiler/lib/class_decl.rs\`.
+### Expected files
 
-### Required implementation shape
+Likely:
 
-Retain an invocation layout/shape descriptor sufficient to:
+- `telos-core/src/vm/attribute.rs`
+- `telos-core/src/vm/dispatch.rs`
+- `telos-core/src/compiler/lib/class_decl.rs`
 
-1. expose the evaluated call as the selected Arm Pack;
-2. validate a replacement Pack;
-3. unpack replacement values in selector order;
-4. reconstruct declaration-local rest capture objects before entering the body;
-5. preserve labels and fixed/rest boundaries across repeated \`proceed\` and \`forward\`.
+### Required shape
 
-The \`argument_types: Option<RuntimeTypeRef>\` vector remains useful for fixed lanes but is not the authority for open lanes.
+Retain enough invocation-layout information to:
 
-### Forbidden approaches
+1. expose the evaluated arguments as the selected Arm Pack;
+2. validate a replacement Pack against the logical Arm contract;
+3. preserve fixed and remainder lanes;
+4. preserve labels and ordering;
+5. unpack values in declaration selector order;
+6. reconstruct ordinary declaration-local rest captures;
+7. enter the stored next cursor/body;
+8. repeat the operation without moving the invocation cursor incorrectly.
 
-- treating rest Pack as one raw positional argument unless the underlying rest activation explicitly expects that representation;
-- skipping runtime Pack membership for remainder lanes;
-- flattening away labels;
-- removing the guard before all four rest modes supported by the language are classified.
+`argument_types: Option<RuntimeTypeRef>` may still help for fixed lanes but is not authority for open lanes.
 
-### Tests to run now
+### Forbidden
+
+- treating the whole rest Pack as one raw positional argument unless ordinary rest activation explicitly does so;
+- ignoring membership for open remainder lanes;
+- flattening labels;
+- removing the compiler guard before all supported rest shapes are proven.
+
+### Coverage
 
 CV-08 through CV-11.
 
 ### Acceptance
 
-Dynamic rest calls, replacement proceeds and forwards behave identically to ordinary rest activation apart from mediation.
+Dynamic rest execution matches ordinary rest-call behavior except for mediation wrappers.
 
-### Checkpoint update
+### Checkpoint
 
-Record guard subset retired.
+Record the exact rest guard subset retired.
 
 ---
 
@@ -839,110 +1098,153 @@ Record guard subset retired.
 
 ### Purpose
 
-Allow existing class-side callable declarations to own and execute attribute chains.
+Allow legal class-side callable declarations to own and execute frozen attribute chains.
 
 ### Preconditions
 
-- instance chain architecture stable;
-- current target-view semantics for class-side callables verified.
+- instance chain architecture is stable;
+- class-side target-view semantics verified in live semantic staging.
 
-### Consumes
+### Consume
 
-- existing class-side MethodObject installation;
-- exact \`CallableId.side\`;
-- existing \`MethodAttributeChain\`.
+- class-side `MethodObject` installation;
+- canonical callable side identity;
+- `MethodAttributeChain`.
 
-### Produces
+### Produce
 
-Class-side transform/dynamic chains where legal, plus a compile-time negative for class-side dynamic hidden-state lookup if currently admitted.
+Class-side transform/dynamic mediation for stateless use.
 
-### Files and symbols
+If the current staging path admits class-side `DynamicContext.layout`, add a compile/staging-time rejection.
 
-**Modify likely:** \`compiler/lib/class_decl.rs\`, target/context legality in semantic attribute staging if required, focused tests.
+### Expected files
 
-### Required implementation shape
+Likely:
 
-Attach the frozen chain to the exact class-side \`MethodObject\` exactly as for instance-side methods. The runtime receiver is the class object and ordinary class-side dispatch remains authoritative.
+- `telos-core/src/compiler/lib/class_decl.rs`
+- semantic attribute target/context legality if needed
+- focused tests.
 
-Do not route \`DynamicLayoutSlot<R,T>\` through \`ClassObject.static_slots\` under the existing API. Reject that staged effect before publication.
+### Required shape
 
-### Tests to run now
+Attach the frozen chain to the exact class-side `MethodObject`.
+
+Runtime receiver remains the class object.
+
+Ordinary class-side dispatch remains authoritative.
+
+### Forbidden
+
+Do not map `DynamicLayoutSlot<R,T>` to:
+
+- `ClassObject.static_slots`;
+- metaclass-local storage;
+- process-global application storage;
+- any new public storage host.
+
+### Coverage
 
 CV-12 and CV-13.
 
 ### Acceptance
 
-Stateless class-side mediation executes; stateful class-side misuse fails before runtime; no instance slot is touched.
+- stateless class-side mediation executes;
+- class-side hidden-state use fails before runtime;
+- no instance hidden slot is touched;
+- no new public metaclass storage API is introduced.
 
-### Local STOP / CONSULT triggers
+### Stop condition
 
-Accepted spec requires class-side hidden state or existing public API already defines a metatype storage host.
+If accepted specs require class-side hidden state, stop and consult.
 
-### Checkpoint update
+### Checkpoint
 
-Record exact supported class-side scope.
+Record the exact supported class-side scope.
 
 ---
 
-## T6 — Freeze class-wide inheritance/publication closure
+## T6 — Freeze class-wide effective publication closure
 
 ### Purpose
 
-Make \`interceptAll\` range over the effective publication closure rather than owner-local callables only.
+Make `interceptAll` range over effective frozen publication rather than owner-local callable enumeration.
 
 ### Preconditions
 
-- semantic publication products can enumerate effective callable identities deterministically.
+Semantic publication products can enumerate effective callable identities deterministically.
 
-### Consumes
+### Consume
 
 - declaration hierarchy;
-- canonical callable signatures/definitions;
-- accepted dispatch surfaces and already-admitted inherent/external contributions in the snapshot.
+- canonical callable definitions/signatures;
+- accepted dispatch surfaces;
+- already-admitted inherent/external contributions represented in the semantic snapshot.
 
-### Produces
+### Produce
 
-A semantic \`ClassWideMediationClosure\`-equivalent product consumed by attribute planning.
+A semantic product equivalent to:
 
-### Files and symbols
+```text
+ClassWideMediationClosure<R>
+```
 
-**Modify likely:** semantic attribute staging/analysis product, \`compiler/attribute_plan.rs\`, \`modules/semantic_lowering.rs\`.
+containing an ordered exact `CallableId` set.
 
-### Required implementation shape
+### Expected files
 
-The semantic layer publishes an ordered set of exact \`CallableId\` values. Rules:
+Likely:
 
-- include effective inherited interceptable declarations in the frozen publication snapshot;
-- use the overriding/effective identity once where override semantics replace an inherited entry;
-- retain distinct typed route arms when they are distinct source declarations;
-- exclude abstract/unavailable/non-interceptable products;
-- include external/inherent contributions only when they are already part of the declaration's accepted publication snapshot;
-- never subscribe to future publications.
+- semantic attribute/class publication product;
+- `telos-core/src/compiler/attribute_plan.rs`;
+- `telos-core/src/modules/semantic_lowering.rs`.
 
-\`DeclarationTransaction::commit\` applies class-wide mediators to this set and then composes per-callable dynamic mediators by application order.
+### Closure rules
 
-### Forbidden approaches
+Include:
 
-- walking only \`class_def.members\`;
-- runtime enumeration at first call;
-- mutating existing chains when another module later publishes;
-- selector-text deduplication that collapses distinct route arms.
+- effective owned declarations;
+- effective inherited interceptable declarations;
+- already-admitted external/inherent contributions that belong to the frozen publication snapshot;
+- distinct route arms when they represent distinct callable identities.
 
-### Tests to run now
+Exclude:
 
-CV-14 through CV-16 plus an exact multi-arm case.
+- abstract/unavailable/non-interceptable products;
+- declarations outside the frozen publication snapshot;
+- hypothetical future publications.
+
+Override rule:
+
+- where ordinary override semantics replace an inherited declaration, include the effective override identity once.
+
+### Transaction behavior
+
+`DeclarationTransaction::commit` consumes the semantic closure and composes each class-wide dynamic mediator onto those exact callable chains.
+
+Per-callable dynamic mediator order remains application order.
+
+### Forbidden
+
+- walking only local `class_def.members`;
+- runtime enumeration on first call;
+- late mutation when another module publishes;
+- selector-text deduplication.
+
+### Coverage
+
+CV-14 through CV-16 plus a distinct multi-arm/typed-route case.
 
 ### Acceptance
 
-Inherited/overridden effective declarations receive exactly the frozen class-wide mediation intended at publication.
+Inherited and overridden effective declarations receive exactly the class-wide mediation frozen at publication.
 
-### Local STOP / CONSULT triggers
+### Stop condition
 
-If external impl visibility is world-relative in a way the semantic snapshot cannot freeze, consult before choosing a closure rule.
+If external impl visibility is world-relative in a way the semantic snapshot cannot freeze, stop and consult.
 
-### Checkpoint update
+### Checkpoint
 
-Record closure rule and product owner.
+Record closure owner, inclusion/exclusion rule, and ordering rule.
 
 ---
 
@@ -950,174 +1252,417 @@ Record closure rule and product owner.
 
 ### Purpose
 
-Remove only the guards made obsolete by T2–T6 and prove the complete dynamic matrix.
+Remove only guards made obsolete by T2–T6 and establish truthful P3 completion.
 
 ### Preconditions
 
-- all focused tasks pass.
+All focused task gates pass.
 
-### Consumes
+### Consume
 
+- P3 coverage matrix;
 - supported-shape map;
-- P3 regressions;
-- existing P4 focused tests.
+- pre-existing attribute runtime tests;
+- current `AttributeChainLoweringUnimplemented` call sites.
 
-### Produces
+### Produce
 
-A truthful Milestone C completion state, P3 walkthrough and handoff.
+- supported guard removal;
+- retained guard classification;
+- P3 walkthrough;
+- P3 handoff;
+- checkpoint completion state.
 
-### Files and symbols
+### Guard audit
 
-**Modify:** \`compiler/lib/class_decl.rs\` blockers, checkpoint, walkthrough, handoff.
+Every remaining `AttributeChainLoweringUnimplemented` call site must be classified:
 
-### Required implementation shape
+```text
+removed
+    proven source-to-runtime by P3
 
-Delete dynamic-rest/class-side rejection branches only where the tested runtime path is complete. Preserve representation and artifact barriers.
+retained
+    unsupported non-P3 shape with named future owner
 
-Review every remaining \`AttributeChainLoweringUnimplemented\` call site and classify it:
+unexpected
+    investigate / consult
+```
 
-\`\`\`text
-removed — supported by P3
-retained — non-P3 shape with named future owner
-unexpected — investigate/consult
-\`\`\`
+### Preserve
 
-### Tests to run now
+- representation barriers;
+- artifact barriers;
+- class-side state boundary;
+- unsupported non-P3 shapes.
 
-Run the focused P3 matrix and directly affected pre-existing attribute tests. Do not automatically run workspace tests.
+### Verification
+
+Run the full focused P3 matrix and directly affected existing tests.
+
+Do not automatically run workspace tests.
 
 ### Acceptance
 
-All P3 coverage IDs pass; Milestone C checklist is true for source execution; no representation/artifact barrier was weakened.
+- all CV-01..CV-20 evidence is green/verified;
+- Milestone C source-runtime checklist is true;
+- no P5/P7 barrier was weakened;
+- checkpoint truthfully records implementation and verification.
 
-### Checkpoint update
+### Completion status
 
-Mark P3 IMPLEMENTED / FOCUSED_TESTED only if the named gates pass.
+Only then mark:
 
-## 19. Verification gates
+```text
+P3: IMPLEMENTED / FOCUSED_TESTED
+Milestone C source-runtime: COMPLETE
+```
 
-### G1 — Forwarded evidence gate
+---
 
-Run CV-01..CV-03.
+# 19. Verification gates
 
-Expected: reordered target requirements execute correctly; nested target chain receives target evidence; dual result boundary rejects incompatible return.
+## G1 — Forwarded evidence gate
 
-### G2 — Bilateral evidence gate
+Coverage:
 
-Run CV-04..CV-07.
+```text
+CV-01
+CV-02
+CV-03
+```
 
-Expected: both orientations expose correct surface/binding, generic evidence works, and decline falls through.
+Expected:
 
-### G3 — Dynamic shape gate
+- reordered target requirements execute correctly;
+- nested forwarded target chain receives target-correct evidence;
+- dual result boundary rejects incompatible initiating result.
 
-Run CV-08..CV-13.
+## G2 — Bilateral evidence gate
 
-Expected: rest modes and stateless class-side mediation work; class-side state misuse is compile-time rejected.
+Coverage:
 
-### G4 — Class-wide closure gate
+```text
+CV-04
+CV-05
+CV-06
+CV-07
+```
 
-Run CV-14..CV-18.
+Expected:
 
-Expected: inherited/override closure is deterministic, frozen and application-state-safe.
+- each orientation exposes correct caller surface;
+- selected binding/world is preserved;
+- generic evidence works;
+- first-candidate decline falls through correctly.
 
-### G5 — P3 integration gate
+## G3 — Dynamic shape gate
 
-Run the focused existing attribute implementation/dynamic tests plus the new P3 tests and \`cargo check -p telos-core\`.
+Coverage:
+
+```text
+CV-08
+CV-09
+CV-10
+CV-11
+CV-12
+CV-13
+```
+
+Expected:
+
+- all rest modes work;
+- replacement/repeated proceed works;
+- stateless class-side mediation works;
+- class-side hidden state is rejected before runtime.
+
+## G4 — Class-wide/state gate
+
+Coverage:
+
+```text
+CV-14
+CV-15
+CV-16
+CV-17
+CV-18
+```
+
+Expected:
+
+- inherited closure works;
+- effective override mediated once;
+- no late mutation;
+- actual caller surface retained across legal surfaces;
+- hidden state resolves correctly through subclass receivers.
+
+## G5 — P3 integration gate
+
+Coverage:
+
+```text
+CV-01..CV-20
++
+directly affected pre-existing attribute/dynamic/implementation tests
++
+cargo check -p telos-core
+```
 
 Do not broaden after PASS.
 
-## 20. Final focused acceptance
+---
+
+# 20. Final focused acceptance
 
 | Coverage | Required evidence |
 |---|---|
-| CV-01..03 | forward evidence/result tests PASS |
-| CV-04..07 | bilateral tests PASS |
-| CV-08..11 | rest tests PASS |
+| CV-01..03 | forward environment/result tests PASS |
+| CV-04..07 | bilateral evidence/control tests PASS |
+| CV-08..11 | rest Pack tests PASS |
 | CV-12..13 | class-side positive/negative PASS |
 | CV-14..16 | class-wide closure PASS |
-| CV-17..18 | surface + hidden-state inheritance PASS |
-| CV-19 | code-path inspection/test proves no runtime attribute scan on undecorated call |
-| CV-20 | constants/schema assertions unchanged |
+| CV-17..18 | caller-surface + hidden-state inheritance PASS |
+| CV-19 | code-path inspection/test proves no runtime attribute scan on undecorated sends |
+| CV-20 | schema/ABI assertions remain unchanged |
 
-P3 does not require workspace certification.
+P3 does not require workspace-wide certification.
 
-## 21. Performance/resource evidence
+---
 
-No benchmark suite is required. The structural performance proof is:
+# 21. Performance/resource evidence
 
-- ordinary undecorated \`MethodObject.attribute_chain == None\` follows the normal call path;
-- no new scan of \`Method.attributes\`, attribute plans or class-wide catalogs occurs per call;
-- bilateral site lookup remains O(1) side-table access.
+No benchmark suite is required.
 
-If implementation introduces a per-send map keyed by selector/application, STOP AND CONSULT.
+Structural proof is sufficient:
 
-## 22. Checkpoint bookkeeping
+- `MethodObject.attribute_chain == None` follows the ordinary call path;
+- no new per-call scan of `Method.attributes`;
+- no new per-call scan of staged attribute plans;
+- no new runtime class-wide catalog scan;
+- bilateral send-site lookup remains O(1);
+- forwarding materializes compiler-published recipes rather than performing proof search.
 
-### At plan start
+If implementation introduces a per-send map keyed by selector/application merely to discover mediation, stop and consult.
 
-- add P3 to plans ledger;
-- record live starting SHA and repros.
+---
 
-### During plan
+# 22. Checkpoint bookkeeping
 
-Update for:
+## At start
 
-- target call-environment interface;
-- bilateral side-table architecture;
+Update checkpoint with:
+
+- P3 ACTIVE;
+- current starting SHA;
+- exact T1 regressions and observed failures.
+
+## During implementation
+
+Update durable decisions after:
+
+- target call-environment interface stabilizes;
+- bilateral side-table path stabilizes;
 - rest guard retirement;
+- class-side support boundary;
 - class-wide closure rule;
-- consultations/deferred failures.
+- consultations or explicitly deferred failures.
 
-### At completion
+## At completion
 
-Record completion/verification, remaining barriers (P5/P7), exact commits, and next action P5.
+Record:
 
-## 23. Walkthrough deliverable
+- completion SHA(s);
+- exact verification commands;
+- exact passing coverage;
+- guards removed;
+- guards retained and owners;
+- remaining P5/P7 barriers;
+- next action: P5.
+
+---
+
+# 23. Walkthrough deliverable
 
 Create:
 
-\`\`\`text
+```text
 docs/implementation/ATTR001-attributes/ATTR001.C1.P3-walkthrough.md
-\`\`\`
+```
 
-Include final runtime architecture, evidence path, guards removed/retained, tests run, deferred tests and residual risks.
+It must document:
 
-## 24. Handoff deliverable
+- final dynamic runtime architecture;
+- continuation behavior;
+- target call-environment materialization;
+- bilateral evidence flow;
+- rest Pack path;
+- class-side support;
+- class-wide closure semantics;
+- hidden-state inheritance behavior;
+- guards removed/retained;
+- tests run;
+- deferred tests;
+- residual risks.
+
+---
+
+# 24. Handoff deliverable
 
 Create:
 
-\`\`\`text
+```text
 docs/implementation/ATTR001-attributes/ATTR001.C1.P3-handoff.md
-\`\`\`
+```
 
-Handoff must tell P5 that dynamic/runtime invocation semantics are frozen and must not be redesigned while adding representation.
+The P5 handoff must explicitly freeze these P3 semantics:
 
-## 25. Completion truth table
+```text
+ordinary dispatch selects once
+DeclarationInvocation.proceed() resumes frozen cursor
+DeclarationInvocation.forward() is a fresh send
+actual caller surface S is per-call
+target evidence is target-certified
+dynamic tier wraps implementation tier
+rest uses Arm Pack + ordinary rest activation
+class-wide closure is frozen semantic publication
+dynamic hidden state remains application-scoped
+```
+
+P5 must not redesign these while adding physical representation.
+
+---
+
+# 25. Completion truth table
 
 Do not conflate:
 
-\`\`\`text
+```text
 P3 source written
+    != P3 focused regressions green
+
 P3 focused regressions green
+    != P5 representation complete
+
 Milestone C source-runtime complete
-P5 representation complete
-P7 artifacts complete
-ATTR001 release certified
-\`\`\`
+    != artifact persistence complete
 
-Only the first three are P3-owned.
+artifact persistence complete
+    != release certification complete
 
-## 26. Plan self-review
+P3 complete
+    != ATTR001 complete
+```
 
-Before execution, verify:
+P3 owns only:
 
-- every evidence fact has one canonical owner;
-- no target proof layout is reconstructed by slot position;
-- bilateral caller surfaces are orientation-specific;
-- no bytecode/schema bump is planned;
-- rest Pack semantics remain authoritative;
-- class-side storage is not fabricated;
-- class-wide closure is semantic/publication-owned;
-- unsupported guards remain until acceptance;
-- testing is focused and bounded;
-- P5/P7 boundaries remain intact.
+```text
+implementation written
+focused P3 evidence green
+Milestone C source-runtime complete
+```
+
+---
+
+# 26. Executor starting sequence
+
+Start execution in this order:
+
+```text
+1. read live source and checkpoint
+2. verify plan assumptions
+3. add T1 constrained-forward regression
+4. add T1 bilateral regression
+5. record exact failure modes
+6. implement T2 target call environments
+7. clear G1
+8. implement T3 bilateral evidence
+9. clear G2
+10. implement T4 rest mediation
+11. implement T5 class-side mediation
+12. clear G3
+13. implement T6 class-wide closure
+14. clear G4
+15. audit/remove guards
+16. clear G5
+17. write walkthrough/handoff
+18. update checkpoint
+19. hand off to P5
+```
+
+Do not start by deleting guards.
+
+Do not start with class-wide breadth before the evidence path is sound.
+
+---
+
+# 27. Plan self-review checklist
+
+Before execution, confirm:
+
+- [ ] every runtime evidence fact has one canonical owner;
+- [ ] forwarding does not reconstruct conformance by slot position;
+- [ ] bilateral caller surfaces are orientation-specific;
+- [ ] `proceed()` does not redispatch;
+- [ ] `forward()` remains the fresh-send operation;
+- [ ] fixed route generics remain initiating-call owned;
+- [ ] target call environment is target-certified;
+- [ ] target + initiating result boundaries both remain;
+- [ ] rest Arm Pack is logical authority;
+- [ ] ordinary rest activation remains physical authority;
+- [ ] class-side storage is not fabricated;
+- [ ] class-wide closure is semantic/publication-owned;
+- [ ] hidden slot authority remains application-owned;
+- [ ] undecorated calls remain scan-free;
+- [ ] schema 14 remains;
+- [ ] ABI 7 remains;
+- [ ] unsupported guards remain until acceptance;
+- [ ] P5/P7 boundaries remain intact;
+- [ ] verification remains focused and bounded.
+
+---
+
+# 28. Final Definition of Done
+
+P3 can be declared complete only if all of the following are true:
+
+- [ ] constrained forwarding uses exact target call-environment recipes;
+- [ ] reordered target requirements cannot corrupt witness meaning;
+- [ ] constrained targets do not receive empty conformance environments;
+- [ ] forwarded nested attribute chains receive target-correct evidence;
+- [ ] both target and initiating result boundaries are enforced;
+- [ ] bilateral lhs mediation has correct caller surface/binding;
+- [ ] bilateral reflected mediation has correct caller surface/binding;
+- [ ] bilateral `unsupported()` decline still falls through;
+- [ ] constrained generic bilateral calls preserve evidence;
+- [ ] dynamic positional rest works;
+- [ ] dynamic labeled rest works;
+- [ ] split/complete rest works;
+- [ ] replacement Pack validation works;
+- [ ] repeated rest `proceed()` preserves continuation semantics;
+- [ ] stateless class-side mediation works;
+- [ ] class-side hidden-state misuse is rejected before runtime;
+- [ ] class-wide inherited behavior is mediated;
+- [ ] effective override identity is mediated exactly once;
+- [ ] class-wide closure is not mutated by later publication;
+- [ ] same declaration called through different surfaces preserves actual `S`;
+- [ ] subclass receivers resolve inherited application-owned dynamic slots;
+- [ ] undecorated send path has no new attribute scan;
+- [ ] executable schema is still 14;
+- [ ] portable bytecode ABI is still 7;
+- [ ] every dynamic lowering guard is classified;
+- [ ] only proven-supported guards are removed;
+- [ ] representation blockers remain;
+- [ ] artifact blockers remain;
+- [ ] checkpoint is updated;
+- [ ] P3 walkthrough exists;
+- [ ] P3 handoff exists;
+- [ ] focused P3 verification passes;
+- [ ] next action is P5.
+
+At that point:
+
+```text
+ATTR001.C1.P3 = IMPLEMENTED / FOCUSED_TESTED
+Milestone C source-runtime = COMPLETE
+```
+
+and P5 may proceed without reopening dynamic invocation architecture.
