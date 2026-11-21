@@ -1,32 +1,33 @@
 # Testing topology and discovery architecture
 
-Status: **authoritative implementation architecture for Telos NEXT**, established 2026-11-21.
+Status: **authoritative implementation architecture for Telos NEXT**, revised 2026-11-21.
 
 ## 1. Effective topology product
 
-Before building runtime test artifacts, the toolchain derives an effective
-package test topology equivalent to:
+Before building runtime test artifacts, package/module infrastructure derives an
+effective topology equivalent to:
 
 ~~~text
-PackageTestTopology
-    unit variants
-    inferred integration targets
-    explicit integration/test targets
-    source-test roots
+PackageTestTopology {
+    effective_tests_world
+    unit_variants
+    integration_targets [
+        identity
+        root/entry
+        provenance: Inferred | Explicit
+    ]
+    source_test_root = <package>/tests/source
+}
 ~~~
 
-The physical Rust representation is implementation-defined.
-
-Archon consumes this effective product rather than treating the raw manifest's
-explicit test list as the whole test universe.
+Archon consumes this product rather than treating raw Manifest.tests as the
+whole test universe.
 
 ## 2. Three runtime discovery stages
 
-Runtime testing deliberately uses three different authorities:
-
 ~~~text
 filesystem/manifest convention
-    -> discover target roots
+    -> discover runtime target roots
 
 compiler/module system
     -> form module graph for each target
@@ -41,68 +42,82 @@ compiler registration
 
 ## 3. Unit-test variants
 
-For a production library target, unit-test derivation starts with the exact
-canonical production target/module graph and changes build purpose, not module
-identity.
+For each test-enabled production target, unit derivation starts with the exact
+production target/module graph and changes build purpose, not module identity.
 
-Conceptually the derived build adds:
+The derived build adds dev dependencies, registration projection, testing
+runtime linkage, and catalog/private entry emission while retaining production
+visibility.
+
+## 4. Effective integration world
+
+The resolver obtains the effective runtime tests world from common manifest/
+module infrastructure. It does not locally construct <package>_tests or assume
+tests/ without validation.
+
+See [manifest-module-integration.md](manifest-module-integration.md).
+
+## 5. Integration discovery
+
+The resolver scans only the effective runtime tests-world root for:
 
 ~~~text
-test build purpose
-development dependencies
-test-registration projection
-test runtime linkage
-test catalog / private entry emission
+<name>.telos
+<name>/.telos
 ~~~
 
-while retaining the production target's internal module world and visibility.
+After one root is recognized, module formation is delegated to the ordinary
+module system.
 
-Binary variants follow the same architecture once supported.
+When the effective path is default tests, child directory source is reserved
+for the separate source-test lane and excluded from directory root inference.
 
-## 4. Integration discovery
+## 6. Explicit targets
 
-Integration discovery scans only the configured integration-test world for
-recognized target-root forms.
+Explicit targets normalize to the same Integration(name) identity as inferred
+targets.
 
-The implementation may enumerate directory entries to find roots, but after a
-root is recognized it hands module formation to the ordinary module system.
+A same-identity inferred/explicit pair is rejected. Declaration order never
+implies override.
 
-A helper source file is not a target unless it independently satisfies a
-defined root convention.
+## 7. Helpers
 
-## 5. Explicit targets
+A top-level source file satisfying the file-root convention is an integration
+target. Shared helpers therefore live under a grouped target or non-root
+directory.
 
-Explicit test targets are merged with inferred integration targets into one
-effective target set.
+No magic support/common/helper filename exceptions exist.
 
-Same logical target identity from explicit and inferred sources is rejected
-unless a future manifest owner defines an explicit override form. The testing
-architecture does not infer override intent from declaration order.
+## 8. Source-test root
 
-## 6. Source-test roots
+The source-test root is always package-relative tests/source for the current
+source-testing specification and is not relocated by [tests].path.
 
-Source-test roots are recorded in the package test topology but are not
-converted into runtime build targets. Their descriptors are produced through
-the source lane and later merged with runtime catalogs.
+It is recorded in PackageTestTopology for unified planning but is not converted
+into a runtime build target.
 
-## 7. Caching
+## 9. Caching
 
 Effective topology may be cached when keyed by every manifest, directory, and
-module-resolution input that can affect it. Cache state is non-semantic:
-recomputation from authoritative inputs must produce the same topology.
+source-provider fact affecting roots/identity. Body contents that cannot affect
+topology should not invalidate root discovery alone.
 
-## 8. Required implementation interfaces
+Cache state is non-semantic.
+
+## 10. Required implementation interfaces
 
 Conforming architecture needs equivalents of:
 
 ~~~text
-derive_package_test_topology(package, manifest, filesystem)
+effective_tests_world(manifest)
+resolve_package_test_topology(package_root, manifest, source_provider)
 derive_unit_test_variant(production_target)
-discover_integration_roots(test_world)
+discover_integration_roots(effective_tests_world)
 merge_explicit_and_inferred_targets(...)
 build_canonical_module_graph(target_root)
 collect_static_test_registrations(module_graph)
+discover_source_test_descriptors(package_root/tests/source)
 ~~~
 
-These interfaces may be distributed across crates but cannot duplicate module
-resolution rules.
+These operations may be distributed across crates but cannot duplicate module
+resolution or physical-name normalization rules.

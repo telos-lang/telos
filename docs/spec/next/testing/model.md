@@ -2,6 +2,9 @@
 
 Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21.
 
+Detailed identity semantics live in
+[identity-and-selection.md](identity-and-selection.md).
+
 ## 1. Structural ontology
 
 The common testing model keeps these identities distinct:
@@ -19,13 +22,16 @@ Module
 StaticTest
     compiler-known registration over a canonical declaration
 
+TestInstance
+    one run + TestId + ordinal execution
+
 DynamicTest
     runtime-created child below a selected runtime parent
 ~~~
 
-A package may own several test targets. A target may own several modules. A
-module may contribute several static tests. None of those relationships is an
-identity equivalence.
+A package may own several targets. A target may own several modules. A module
+may contribute several static tests. One static TestId may have several
+TestInstances in a run. None of those relationships is identity equivalence.
 
 ## 2. Static declaration pipeline
 
@@ -59,9 +65,9 @@ authority and is not generally reflected.
 
 ## 3. Static topology, dynamic execution
 
-Registration fixes test identity, owning target and module provenance, callable
-target identity, test kind/engine, source identity, static policy
-contributions, tags, and execution-entry association.
+Registration fixes stable TestId, owning target/module provenance, callable
+identity, test kind/engine, source identity, static policy contributions, tags,
+and execution-entry association.
 
 The body remains ordinary runtime Telos code.
 
@@ -73,24 +79,30 @@ change during execution.
 The common model distinguishes:
 
 ~~~text
-runtime
+runtime target relationship
     unit
     integration
-    property and other library-owned runtime kinds
+
+runtime test kind
+    ordinary
+    property
+    snapshot or other library-owned kind
 
 source/toolchain
     compile-pass
     compile-fail
-    diagnostic/conformance fixtures
+    diagnostic/conformance fixture
 ~~~
 
-Unit and integration describe target relationship. Property, snapshot, and
-similar names describe test kind. These axes are independent.
+Unit/integration and property/snapshot are independent axes.
 
 Runtime tests require a successfully built executable artifact. A compile-fail
 test cannot depend on such an artifact.
 
-## 5. Dynamic tests
+## 5. TestInstance and dynamic children
+
+A TestInstance is one planned execution of a stable TestId under one run and
+ordinal. Events/failures use instance identity.
 
 Explicit dynamic suites remain useful for generated scenarios. Dynamic children:
 
@@ -103,25 +115,15 @@ Dynamic execution is not a replacement for static registration.
 
 ## 6. Outcome model
 
-The common runtime outcome family includes:
-
-~~~telos
-data TestOutcome {
-  Passed(_ PassedTest),
-  Failed(_ TestFailure),
-  Skipped(_ SkippedTest),
-  TimedOut(_ TimedOutTest),
-  Crashed(_ CrashedTest),
-  Cancelled(_ CancelledTest),
-}
-~~~
+The common outcome family includes Passed, Failed, Skipped, TimedOut, Crashed,
+and Cancelled structured variants.
 
 **TEST-RESULT-STRUCTURED.** A canonical outcome exists as structured data before
 terminal, JSON, JUnit, or IDE rendering.
 
 ## 7. Configuration precedence
 
-Effective runtime policy resolves in this order:
+Effective runtime policy resolves:
 
 ~~~text
 library/test-kind defaults
@@ -133,11 +135,9 @@ declaration policy contributions
 CLI/TestPlan overrides
 ~~~
 
-A layer may reject an override that violates a semantic invariant.
+A layer may reject an override violating a semantic invariant.
 
 ## 8. Separation of powers
-
-These remain separate:
 
 ~~~text
 topology authority
@@ -152,8 +152,8 @@ descriptive identity
 execution authority
     private artifact TestEntry
 
-runtime context
-    TestContext capability
+runtime authority
+    TestContext for one TestInstance
 
 dynamic interception authority
     Invocation / Proceed / Proxy capabilities

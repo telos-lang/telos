@@ -1,75 +1,49 @@
 # Typed test doubles
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21.
 
 ## 1. Foundation
 
 Testing uses the accepted typed interception ontology:
 
-```text
+~~~text
 Intercept<S>
 Invocation<S, Site, Arm>
 Proxy<S, T, I>
-```
+~~~
 
 No test-only string selector dispatch system is introduced.
 
 ## 2. Library utilities
 
-A testing package may provide abstractions such as:
-
-```text
-Spy<S>
-Trace<S>
-Stub<S>
-Fault<S>
-Delay<S>
-Counting<S>
-Guard<S>
-Replay<S>
-```
+A testing package may provide Spy<S>, Trace<S>, Stub<S>, Fault<S>, Delay<S>,
+Counting<S>, Guard<S>, and Replay<S> abstractions.
 
 ## 3. Spy
 
-Conceptually:
-
-```telos
-class Spy<S> {
-  mut _calls: List<CallRecord>
-}
-
-impl<S> Intercept<S> for Spy<S> {
-  intercept<Site, Arm>(
-    around invocation: Invocation<S, Site, Arm>
-  ) -> Arm::Result
-    where Site |= CallSite<S>,
-          Arm |= Intercepted<S>
-  {
-    self.record(
-      selector: invocation.selector,
-      typeArguments: invocation.typeArguments,
-    )
-    invocation.proceed()
-  }
-}
-```
-
 A generic spy records only metadata/value views legitimately exposed by the
-invocation API.
+typed Invocation API and then proceeds or returns a type-correct replacement.
+
+Recorded calls should be scoped to the owning test object/TestContext rather
+than stored in process-global mutable registries.
+
+**TEST-DOUBLE-INSTANCE-SCOPED.** Ordinary call-trace state used for assertions
+must remain attributable to one test instance under parallel execution unless
+the user explicitly shares the double.
 
 ## 4. Typed stubbing
 
-A replacement implementation returns `Arm::Result`.
+A replacement implementation returns Arm::Result.
 
-It cannot return `Dynamic`/`Any` and defer result mismatch to the caller unless
-the selected arm itself has such a result type.
+It cannot return Dynamic/Any and defer result mismatch to the caller unless the
+selected arm itself has such a result type.
 
 ## 5. Nominal boundary
 
-A proxy inhabits its promised structural surface `S`.
+A proxy inhabits its promised structural surface S.
 
-It does not become the nominal class of `T`, nor inherit unrelated nominal
-conformances from `T`.
+It does not become the nominal class of T, nor inherit unrelated nominal
+conformances from T.
 
 When a tested API requires a specific nominal type, use a real instance, a
 legal fake implementation, or an explicit adapter.
@@ -78,16 +52,20 @@ legal fake implementation, or an explicit adapter.
 
 Verification APIs should prefer typed route/selector evidence where available.
 
-String-based assertions such as:
+String-only assertions such as "was method save called?" are inferior because
+they lose overload, label, generic, and selected-arm identity.
 
-```text
-"was method 'save' called?"
-```
+## 7. Cleanup and restoration
 
-are inferior to selector/route-aware APIs because they lose overload, label,
-generic, and arm identity.
+A library utility that temporarily installs or swaps testing behavior must
+register restoration with the owning TestContext/fixture scope when the
+underlying language mechanism supports such mutation.
 
-## 7. Property-generated behavior
+Restoration follows the cleanup rules in
+[fixtures-and-context.md](fixtures-and-context.md); a failed assertion must not
+silently leak test-double state into later tests.
+
+## 8. Property-generated behavior
 
 Hypothesis may generate typed interceptor policies and shrink them, enabling
 generated transient failures, delays, typed error results, call guards, and

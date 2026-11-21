@@ -1,60 +1,57 @@
 # Replay tokens, strategy fingerprints, and persistence
 
-Status: **candidate library/tooling integration specification for `packages/hypothesis`**, revised 2026-11-20.
+Status: **candidate library/tooling integration specification for packages/hypothesis**, revised 2026-11-21.
 
 ## 1. Replay token envelope
 
 A stable falsification produces a versioned token containing or referencing:
 
-```text
+~~~text
 tokenFormatVersion
 engineVersion
 rngVersion
-TestId
+stable TestId
 strategyFingerprint
 phase/provenance
 exampleOrdinal
 choiceTape
-```
+~~~
+
+ArtifactIdentity and TestEntryId are not persistent replay identity. They may be
+recorded as diagnostics for the run that produced the token.
 
 A root seed may also be retained for diagnostics.
 
 ## 2. Decision replay, not value serialization
 
-Hypothesis persistence records generation decisions.
-
-Generated values do not need to implement a universal serialization protocol.
+Hypothesis persistence records generation decisions. Generated values do not
+need to implement a universal serialization protocol.
 
 ## 3. Strategy fingerprint
 
 A tape is meaningful only relative to the strategy plan that consumes it.
 
-`StrategyFingerprint` includes semantically relevant generation structure such
-as:
-
-```text
-strategy/combinator identities
-primitive request topology
-static bounds/configuration
-derived product/sum layout
-component strategy metadata
-recursive strategy structure
-```
-
-Pure presentation changes do not need to affect it.
+StrategyFingerprint includes semantically relevant generation structure such as
+strategy/combinator identities, primitive request topology, static
+bounds/configuration, derived product/sum layout, component metadata, and
+recursive structure. Pure presentation changes do not need to affect it.
 
 ## 4. Replay compatibility
 
 Replay performs:
 
-```text
+~~~text
 token version check
-TestId check
+stable TestId resolution in current WorkspaceTestCatalog
+test-kind/engine compatibility
 strategy fingerprint check
 choice kind/domain checks
 full trace consumption
 same failure verification
-```
+~~~
+
+A rebuilt artifact may have a different TestEntryId while the replay remains
+valid because the logical TestId still resolves.
 
 Incompatibility is explicit. The engine never silently turns an incompatible
 token into a fresh random run.
@@ -63,51 +60,37 @@ token into a fresh random run.
 
 A persisted entry is keyed by:
 
-```text
-TestId
+~~~text
+stable TestId
 strategy fingerprint
 failure fingerprint/origin
-```
+~~~
 
-and stores at least:
-
-```text
-choice tape
-format/engine versions
-provenance
-last observed failure origin
-```
+and stores at least choice tape, format/engine versions, provenance, and last
+observed failure origin.
 
 ## 6. Persisted-first phase
 
 Persisted examples run before fresh generation.
 
-If an entry:
-
-- still fails the same way: keep it and allow further shrinking;
-- passes: retire it under policy;
-- is incompatible: quarantine/migrate/reject explicitly.
+If an entry still fails the same way, retain it and allow further shrinking. If
+it passes, retire it under policy. If incompatible, quarantine, migrate, or
+reject explicitly.
 
 ## 7. Ownership
 
-Hypothesis owns the semantic format and replay rules.
+Hypothesis owns the semantic replay format and choice semantics.
 
-Archon owns:
-
-```text
-workspace/project storage location
-cache lifecycle
-CI persistence policy
-user-facing replay routing
-```
+Archon owns workspace/project storage location, cache lifecycle, CI persistence
+policy, current TestId-to-artifact resolution, and user-facing replay routing.
 
 ## 8. CLI
 
-The canonical user operation is:
+The canonical operation is:
 
-```sh
+~~~sh
 archon test --replay <token>
-```
+~~~
 
-Archon resolves `TestId` and artifact/package context, then delegates choice
-semantics to Hypothesis.
+Archon resolves the stable TestId in the current catalog, obtains the current
+artifact/TestEntryId, then delegates choice semantics to Hypothesis.

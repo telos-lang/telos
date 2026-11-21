@@ -1,149 +1,182 @@
 # Current testing implementation map
 
-Status: **informative implementation map**, audited against feat-attributes on 2026-11-21.
+Status: **informative implementation map**, revised 2026-11-21.
 
-This page records the already-existing testing substrate so proposed topology
-work is layered onto real implementation rather than described as if it already
-existed.
+This page records the existing substrate on feat-attributes so future testing
+work is layered onto real code instead of described as already complete.
 
-## 1. Current runtime path
+## 1. Current manifest/target model
 
-The current explicit-target path is approximately:
+telos-modules currently models:
 
 ~~~text
-Archon.toml
-  [tests] development world
-  [[test]] explicit target
+production world
+[tests] DevelopmentWorld only when authored
+Manifest.tests = explicit [[test]] targets
+~~~
+
+Current validation requires [tests] when [[test]] targets exist. Development
+worlds use normal dependencies + dev-dependencies + the package library when
+[lib] exists.
+
+archon/src/target.rs uses a local TargetId containing package, TargetKind, and
+name, which already avoids treating name alone as globally unique.
+
+This is the right shape to evolve, but automatic roots/default test worlds and
+unit variants do not yet exist.
+
+## 2. Current runtime path
+
+~~~text
+Archon.toml explicit [[test]]
         |
-        v
-telos-modules target/world resolution
+telos-modules development world
         |
-        v
 Archon build
         |
-        v
 runtime artifact
-   +---- TEST_CATALOG V1 prototype
+   +---- TEST_CATALOG V1
    |
    +---- executable program
         |
-        v
-TestPlan prototype
+TestPlan V1
         |
 name/id selection + ARCHON_TEST_DESELECT
         |
-        v
 testkit Suite/Harness
         |
-runtime reflection/discovery bridge for @test
+runtime TestCatalog.discover reflection bridge
         |
-        v
 System.hostEmit structured event channel
         |
-        +---- legacy ##archon-test fallback
+legacy ##archon-test fallback
         |
-        v
-Archon HarnessSink/EventChannel
+Archon EventChannel/HarnessSink
         |
-        v
 supervision + aggregation
 ~~~
 
-Important implementation sources include:
+Important sources:
 
 ~~~text
+archon/src/target.rs
+archon/src/cli.rs
 archon/src/test_plan.rs
 archon/src/test_identity.rs
 archon/src/harness.rs
 archon/src/supervise.rs
+telos-modules/src/manifest.rs
 telos-compiler-artifact/src/test_catalog.rs
+packages/testkit/src/identity.telos
 packages/testkit/src/harness.telos
 packages/testkit/src/suite.telos
 packages/testkit/src/registration.telos
 ~~~
 
-## 2. Existing compiler-issued catalog
+## 3. Current TEST_CATALOG V1
 
-TEST_CATALOG V1 can be read before loading the program. It carries a
-package-digest-bound TestId prototype and string provenance including module,
-owner, selector, and occurrence.
-
-This already establishes the important direction:
+V1 can be read without loading the program. It contains:
 
 ~~~text
-compiler-known registration
-        ->
-artifact metadata
-        ->
-pre-run Archon inspection
+package_digest
+entry u32
+128-bit TestId derived from package_digest + string target provenance
+display_name
+module string
+owner class string
+selector string
+occurrence
 ~~~
 
-However V1 does not yet provide the final stable logical TestId / artifact-local
-TestEntryId split, complete source/kind/policy descriptors, or direct generated
-entry invocation.
+The section is canonically sorted and validates TestId/entry consistency.
 
-## 3. Existing planning
+This gives useful artifact freshness protection, but its TestId changes with
+package digest and therefore cannot be the final persistent history/replay/IDE
+identity.
 
-Archon currently constructs a pre-run plan from TEST_CATALOG where available.
-The prototype sends deselected display names to the guest runtime and verifies
-catalog entries against the artifact before launch.
+V1 also lacks stable target identity, source span, kind/tags/policy, and a
+generated private direct-entry adapter table.
 
-This is a bridge toward direct selected-entry execution. Name matching is not
-the final execution authority.
+## 4. Current pre-run planning
 
-## 4. Existing structured transport
+archon/src/test_plan.rs builds a plan from V1 and can select by name filter or
+V1 ID. It verifies the catalog again before launch.
 
-testkit emits structured versioned events through System.hostEmit. Archon
-decodes those events into case records. The sentinel record parser remains a
-compatibility adapter.
+Only deselected display names travel into the guest through
+ARCHON_TEST_DESELECT. Hand-registered Suite cases remain outside the static
+catalog and use runtime filtering.
 
-Therefore structured event semantics should be evolved rather than replaced.
+This is CatalogPlanningV1, not DirectEntriesV2.
 
-## 5. Existing supervision
+## 5. Current reflection bridge
+
+packages/testkit/src/registration.telos defines @test, reflects
+Behavior.methods, checks method attributes, creates TestDescriptor values,
+constructs a fresh class instance per selected case, and invokes DynamicMethod.
+
+This path currently requires class methods because module-function attribute
+support/registration is not yet the completed canonical route.
+
+It is a migration bridge and must not remain static runner authority after
+direct TestEntry adapters exist.
+
+## 6. Current structured transport
+
+testkit emits versioned structured events with System.hostEmit. Archon decodes
+them and can also parse legacy sentinel records.
+
+Structured event semantics should be evolved, not replaced. The missing piece
+is full stable TestInstance identity rather than suite/case text alone.
+
+## 7. Current supervision
 
 Archon tracks TestStarted/terminal events. A watchdog can cancel the VM after a
-case timeout. If the target terminates while a case is in flight, Archon
-attributes timeout/crash/cancellation to that case and restarts the target while
-excluding completed/abnormal cases.
+case timeout. On abnormal termination with a case in flight, Archon attributes
+timeout/crash/cancellation to that case and restarts while excluding completed
+cases via ARCHON_TEST_EXCLUDE.
 
-This is target-level containment with case-level attribution. Future per-test
-VM/subprocess isolation can replace the containment mechanism without changing
-TestId/event semantics.
+This is valid target-level containment with case attribution, but the final
+direct protocol should restart using only pending selected entries.
 
-## 6. Existing source lane
+## 8. Current source lane
 
-The source lane discovers:
+The source lane discovers package-relative:
 
 ~~~text
 tests/source/**/fixture.toml
 ~~~
 
-before compilation, materializes fixtures, invokes the compiler/checker, matches
-structured diagnostics, and reports source outcomes.
+then validates/materializes fixtures, invokes compiler/checker, matches
+structured diagnostics, and reports typed source results.
 
-Important sources include:
+It is independent of [tests].path and already demonstrates why source tests do
+not belong in a successful runtime artifact.
 
-~~~text
-archon/src/source_test/mod.rs
-archon/src/source_test/fixture.rs
-archon/src/source_test/materialize.rs
-archon/src/source_test/matcher.rs
-~~~
+## 9. Current CLI semantics
 
-This lane already demonstrates that source-test discovery is independent from
-runtime artifact production.
+Current archon test exposes lane, target, filter, --no-run, seed, timeout,
+runtime --list, raw --catalog, and V1 --id selection.
 
-## 7. Compatibility bridges to retire
+The implementation still uses explicit Manifest.tests to determine runtime
+targets.
 
-The following are transitional rather than architectural endpoints:
+The target design retains useful compatibility flags while changing the source
+of truth to effective topology + WorkspaceTestCatalog.
 
-- exhaustive explicit [[test]] enumeration for ordinary integration targets;
-- authored runner modules whose only job is Harness.register + Harness.run;
-- Suite/case names as static execution keys;
-- runtime Behavior.methods/@test scans as static discovery;
-- ARCHON_TEST_DESELECT and ARCHON_TEST_FILTER name transport for static tests;
-- package-digest-derived TestId as persistent logical identity;
+## 10. Compatibility bridges to retire
+
+Transitional mechanisms include:
+
+- exhaustive explicit [[test]] enumeration;
+- mandatory authored [tests] world for runtime tests;
+- authored runner modules whose only work is Harness.register + Harness.run;
+- Suite/case strings as static execution keys;
+- Behavior.methods/@test scans as static discovery;
+- ARCHON_TEST_FILTER/DESELECT/EXCLUDE for static selection;
+- package-digest-derived TestId as persistent identity;
 - legacy sentinel records;
-- successful-target "reported no cases; did you call Harness.run?" heuristics.
+- "reported no cases; does its entry call Harness.run?" heuristics;
+- runtime --list that launches a target to enumerate static cases.
 
-Migration ordering is defined in ../../next/testing/migration.md.
+Migration ordering is defined in ../../next/testing/migration.md and
+compatibility capability rules in compatibility-migration.md.

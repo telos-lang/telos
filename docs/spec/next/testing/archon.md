@@ -2,11 +2,14 @@
 
 Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21.
 
-Archon is the testing orchestrator. It selects packages and targets, composes
+Archon is the testing orchestrator. It selects packages/targets, composes
 catalogs, freezes plans, schedules execution, supervises containment, consumes
 structured events, and renders/persists results. It does not define canonical
-module membership, declaration identity, test registration semantics, or
-callable execution semantics.
+module membership, declaration identity, manifest defaults, registration
+semantics, or callable execution semantics.
+
+Identity and selection semantics are defined in
+[identity-and-selection.md](identity-and-selection.md).
 
 ## 1. Orchestration pipeline
 
@@ -17,13 +20,13 @@ derive effective test-target topology
         |
 discover source-test descriptors
         |
-build/load required runtime test artifacts
+build/load required runtime artifacts
         |
 read RuntimeTestCatalog values
         |
 form WorkspaceTestCatalog
         |
-apply filters/profiles/history/shards
+apply structured selectors/profiles/history/shards
         |
 freeze TestPlan
         |
@@ -39,40 +42,42 @@ identity, selection, history, and reporting.
 
 ## 2. Target selection
 
-The intended target-selection semantics are:
+The intended semantics are:
 
 | Form | Selection |
 |---|---|
-| archon test | default eligible runtime and source tests for selected package/workspace |
-| --lib | synthesized library unit-test variant |
+| archon test | default eligible unit, integration, and source tests |
+| --lib | library unit-test variant |
 | --bin NAME | named binary unit-test variant |
-| --test NAME | one named integration/explicit test target |
-| --tests | integration-test targets |
-| --runtime | runtime test categories only |
+| --test NAME | one named integration/explicit target |
+| --tests | all integration-test targets |
+| --runtime | runtime categories only |
 | --source | source/toolchain tests only |
 
-The exact implemented spelling may stage over time, but these categories must
-not collapse into module-per-target discovery.
+--test NAME is a target selector. It is not a case filter.
 
-## 3. Filters and explicit identities
+## 3. Test-level selection
 
-A positional filter and compatibility --filter form may select over canonical
-display projections. Explicit TestId selection uses stable logical test
-identity.
+After package/lane/target selection, Archon applies stable TestId, kind, tags,
+history/changed/shard sets, and positional/--filter text selection.
 
-Selection occurs against WorkspaceTestCatalog before static runtime invocation.
+The baseline text filter is a literal case-sensitive substring of the canonical
+display projection.
+
+All independent selectors compose as set restrictions. Unknown explicit TestId
+is an error before runtime launch.
 
 ## 4. Listing
 
-**TEST-LIST-NO-BODIES.** Listing statically registered runtime tests and source
-fixtures does not invoke test bodies or user-authored runner initialization.
+**TEST-LIST-NO-BODIES.** Listing static runtime tests and source fixtures does
+not invoke test bodies, target initialization, receiver construction, or
+property generation.
 
-Static listing reads catalogs/indexes. Dynamic children that do not exist before
-execution may be represented by their static parent rather than discovered by
-running it.
+Static listing reads catalogs/indexes. Dynamic children unavailable before
+execution may be represented by their parent and are not fabricated.
 
-Raw artifact-catalog inspection is a debugging/introspection facility, not the
-primary user-facing meaning of test listing.
+Raw artifact TEST_CATALOG inspection is a debugging/introspection facility, not
+the primary user-facing meaning of --list.
 
 ## 5. Policy and profiles
 
@@ -92,27 +97,40 @@ Archon freezes the result into the plan.
 
 ## 6. Scheduling
 
-Build scheduling and test-execution scheduling are distinct. A CLI may expose
-separate build-job and test-job controls.
+Build scheduling and test-execution scheduling are distinct concepts. The CLI
+should ultimately expose separate build-job and test-job controls, for example
+--jobs and --test-jobs, even if one compatibility control initially feeds both.
 
-Tests may be grouped by target for artifact loading while still using per-test
-isolation policy.
+Tests may be grouped by target for artifact loading while per-test isolation
+remains independent.
+
+Per-instance deterministic seeds derive from run seed + stable TestId + ordinal,
+not scheduler order.
 
 ## 7. Failure history and changed tests
 
-Failure history is keyed by stable TestId, not artifact-local TestEntryId.
+Failure history keys stable TestId, not artifact-local TestEntryId.
 
 Changed-test selection may use semantic dependency/incremental evidence. When
-such evidence is incomplete, selection is conservative: run more tests rather
-than omit a potentially affected test.
+evidence is incomplete, selection is conservative: run more tests rather than
+omit a potentially affected test.
 
 ## 8. Replay
 
-Replay identifies the owning test engine and routes a versioned payload to it.
-Archon owns lookup, storage policy, and execution routing; specialized engines
-own their replay semantics.
+--replay identifies a stable logical test/engine and routes a versioned payload.
 
-## 9. Reporters
+Archon resolves the current TestId to the current artifact/TestEntryId; the
+specialized engine owns replay semantics.
+
+## 9. Runtime request
+
+For direct-entry artifacts, Archon sends a versioned selected-entry request
+containing only planned instances for that target.
+
+Name-based ARCHON_TEST_FILTER/DESELECT/EXCLUDE are compatibility transport, not
+the final static protocol.
+
+## 10. Reporters
 
 Terminal, JSON, JUnit, IDE, and CI reporters consume structured outcomes/events.
 Reporter selection cannot change test truth, plan selection, or execution

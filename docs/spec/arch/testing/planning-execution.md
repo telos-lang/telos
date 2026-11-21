@@ -1,6 +1,6 @@
 # Test planning, execution, and supervision architecture
 
-Status: **authoritative implementation architecture for Telos NEXT**, established 2026-11-21.
+Status: **authoritative implementation architecture for Telos NEXT**, revised 2026-11-21.
 
 ## 1. Planning boundary
 
@@ -10,7 +10,7 @@ before static runtime invocation.
 ~~~text
 WorkspaceTestCatalog
         |
-selectors / filters / profiles / history / shards
+structured selectors / filters / profiles / history / shards
         |
 effective policy resolution
         |
@@ -19,20 +19,30 @@ frozen TestPlan
 
 The plan is the execution authority boundary for static tests.
 
-## 2. Runtime grouping
+## 2. Plan identity
+
+Every PlannedRuntimeTest carries stable TestId, exact ArtifactIdentity,
+TestEntryId, ordinal, and effective policy.
+
+Plan construction assigns repeat ordinals before scheduling. Scheduler/restart
+order never changes them.
+
+## 3. Runtime grouping
 
 Planned runtime tests may be grouped by artifact/target to minimize loading and
-share target-level resources. Grouping does not change logical TestId or
+share target-level resources. Grouping does not change logical identity or
 per-test isolation policy.
 
 Build parallelism and test-execution parallelism are distinct scheduler inputs.
 
-## 3. Direct entry invocation
+## 4. Direct entry invocation
 
 The final static path is:
 
 ~~~text
 PlannedRuntimeTest
+        |
+TestExecutionRequest
         |
 validate ArtifactIdentity
         |
@@ -47,41 +57,51 @@ invoke
 terminal event
 ~~~
 
+The request protocol is specified in
+[plan-runtime-protocol.md](plan-runtime-protocol.md).
+
 No reflected method scan or Suite-name lookup participates in this path.
 
-## 4. Supervision
+## 5. Supervision
 
 The current implementation supervises one VM target, observes TestStarted and
 terminal events, and can restart after timeout/crash while excluding completed
 cases.
 
-This is a valid containment implementation so long as it preserves exact
-terminal accounting and does not duplicate already completed tests.
+This remains a valid compatibility containment implementation so long as it
+preserves exact terminal accounting and does not duplicate completed tests.
 
-Future execution policies may allocate a fresh VM or subprocess per test
-without changing plan/catalog semantics.
+Direct-entry restart rebuilds a selected-entry request for only the pending
+instances rather than sending guest-side exclusion names.
 
-## 5. In-flight abnormal termination
+## 6. In-flight abnormal termination
 
-The host tracks the last started test instance without a terminal outcome.
+The host tracks the started instance without a terminal outcome.
 
 If containment terminates, the host synthesizes one abnormal terminal result for
 that instance before restarting or ending the run.
 
-A crash before any TestStarted is a target/run infrastructure failure rather
-than being attributed to an arbitrary test.
+A crash before any TestStarted is target initialization/infrastructure failure,
+not arbitrary test failure.
 
-## 6. Dynamic children
+## 7. Fixtures and cleanup
+
+Filtered/skipped tests acquire no test-scoped resources. Setup, body, cleanup,
+and engine phases map into the common TestContext/fixture rules.
+
+Cleanup failures are retained without erasing a prior primary failure.
+
+## 8. Dynamic children
 
 When a selected test creates dynamic children, those children are runtime
 observations beneath the selected parent. They are not inserted into the frozen
 TestPlan.
 
-## 7. Completion accounting
+## 9. Completion accounting
 
-For static runtime tests, a completed run must reconcile planned selected
-entries with terminal outcomes. Missing or duplicate terminal outcomes are
-runner/protocol errors unless explicitly accounted for by cancellation semantics.
+For static runtime tests, a completed run reconciles planned selected instances
+with terminal outcomes. Missing/duplicate terminal outcomes are protocol/runner
+errors unless explicit cancellation accounting explains them.
 
 This replaces heuristics based on whether arbitrary output happened to contain
 Suite records.

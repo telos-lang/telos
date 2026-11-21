@@ -5,133 +5,204 @@ Status: **candidate implementation plan accompanying the Telos NEXT testing spec
 The migration preserves existing Suite/Harness and explicit test-target behavior
 until static topology, direct-entry execution, and reporting reach parity.
 
+Cross-spec owner amendments required for ratification are tracked in
+[cross-spec-reconciliation.md](cross-spec-reconciliation.md).
+
 ## 1. Existing foundation
 
-The implementation already contains substantial pieces of the target model:
-common testkit identities/outcomes/events, structured VM-to-host events with a
-sentinel fallback, Archon runtime/source lanes, source-fixture discovery,
-target-level timeout/crash supervision, a TEST_CATALOG V1 artifact prototype,
-and a pre-run TestPlan prototype.
+The implementation already contains:
 
-These pieces are architecture evidence, not normative exceptions. See
-../../arch/testing/implementation-map.md.
+~~~text
+testkit Suite/Harness and common identity/outcome/event types
+structured System.hostEmit event channel
+legacy sentinel fallback
+Archon runtime/source lanes
+tests/source fixture discovery and structured matching
+target-level timeout/crash supervision and restart
+TEST_CATALOG V1 artifact prototype
+pre-run TestPlan / name deselection prototype
+runtime TestCatalog reflection bridge
+~~~
 
-## 2. Completed/active earlier slices
+See ../../arch/testing/implementation-map.md.
 
-Earlier T0-T8 work established the common runtime model, @test prototype,
-artifact catalog prototype, pre-run deselection prototype, structured event
-transport, source fixtures, Hypothesis integration, and typed test-double
-direction.
+## 2. Compatibility levels
 
-Prototype limitations that conflict with the target design are migration
-bridges: class/method string targets, runtime reflection discovery, manual
-Suite/Harness registration, package-digest-based TestId, and name-based
-deselection.
+Migration recognizes:
+
+~~~text
+LegacyHarnessV1
+CatalogPlanningV1
+DirectEntriesV2
+~~~
+
+No target may execute one static @test through both direct entries and the
+reflection/Harness bridge.
 
 ## 3. T9 — architecture baseline
 
-Document current implementation ownership and invariants under
-docs/spec/arch/testing before changing target discovery.
+**Status: documentation landed.**
+
+Architecture owners, current-state map, topology, artifacts, planning,
+orchestration, protocol, concurrency/isolation, compatibility, and verification
+requirements live under docs/spec/arch/testing.
+
+## 4. T10 — effective tests-world and topology authority
+
+Implement one package/module-owned effective tests-world projection and
+PackageTestTopology.
+
+Required:
+
+- preserve authored Manifest.tests as authored explicit targets;
+- derive default namespace/path when [tests] is absent;
+- validate defaults against normal world collision rules;
+- surface inferred/explicit target provenance separately from identity;
+- make compiler/LSP/Archon consume the same result.
+
+Cross-spec package-model amendment is required.
+
+## 5. T11 — integration-root discovery
+
+Implement baseline roots:
+
+~~~text
+<tests path>/foo.telos
+<tests path>/foo/.telos
+~~~
+
+Required:
+
+- normalized target names;
+- physical-name collision diagnostics;
+- no recursive module-as-target behavior;
+- package tests/source reservation when runtime path is default tests;
+- narrow autotests=false behavior;
+- deterministic explicit/inferred collision errors.
+
+## 6. T12 — unit-test variants
+
+Add library and binary test build-purpose variants over production module
+graphs.
+
+Required:
+
+- production module identity/visibility retained;
+- development dependencies available to test build;
+- no [tests]/[[test]] requirement;
+- integration visibility remains external;
+- package artifact purity preserved.
+
+Cross-spec package/module amendment is required.
+
+## 7. T13 — registration closure
+
+Complete static @test/@property registration over supported callable shapes.
+
+Required:
+
+- module-function attribute applicability when ratified;
+- compile-time shape validation;
+- policy aggregation/orphan diagnostics;
+- target/module/declaration provenance;
+- no runtime reflection scan needed to enumerate static tests.
+
+A narrow compiler-known bridge is acceptable only while generalized attribute
+registration reaches parity.
+
+## 8. T14 — stable identity and catalog V2
+
+Separate:
+
+~~~text
+stable TestId
+ArtifactIdentity
+TestEntryId
+TestInstanceIdentity
+~~~
+
+Add structured target/module/declaration/source/kind/policy fields.
 
 Acceptance:
 
-- current runtime and source paths are documented;
-- compatibility bridges are explicitly identified;
-- architecture rules do not redefine the normative testing specification.
+- package content digest excluded from stable TestId;
+- unrelated rebuild does not renumber logical tests;
+- entry IDs fail closed against wrong artifact;
+- history/replay use stable TestId;
+- display name is not execution key.
 
-## 4. T10 — effective test topology
+Artifact-format owner amendment is required.
 
-Introduce an effective package test topology product that distinguishes unit
-variants, inferred integration targets, explicit targets, and source roots.
+## 9. T15 — direct selected-entry protocol
 
-Acceptance:
-
-- modules are not represented as targets;
-- explicit/inferred collisions are deterministic errors;
-- Archon consumes effective topology rather than treating manifest [[test]] as
-  the entire universe.
-
-## 5. T11 — integration target discovery
-
-Implement conventional integration-root discovery.
+Generate private execution adapters and implement DirectEntriesV2 request.
 
 Acceptance:
 
-- tests/foo.telos creates target foo without manifest enumeration;
-- nested helper modules do not create extra targets;
-- explicit targets remain supported;
-- automatic discovery can be disabled through a package/toolchain-owned switch.
+- host sends positive selected entries;
+- runtime validates all identities before initialization;
+- filtered tests receive no setup/receiver/property generation;
+- restart request contains pending entries only;
+- target init failure before TestStarted is infrastructure failure;
+- no static reflection discovery.
 
-## 6. T12 — default test world
+## 10. T16 — unified selection authority
 
-Make ordinary tests-world configuration derivable when convention is used,
-while preserving explicit configuration for nonstandard layouts.
-
-The exact manifest spelling and defaults must be ratified by the package
-specification rather than invented by Archon.
-
-## 7. T13 — library unit-test variant
-
-Add synthesized library unit-test compilation using the production target's
-canonical module graph plus development dependencies and testing metadata.
+Build WorkspaceTestCatalog across all runtime target catalogs plus source
+fixtures and use one structured selection engine.
 
 Acceptance:
 
-- no authored test runner is required;
-- unit tests see the intended target-internal surface;
-- integration targets remain external consumers.
+- target selector and text filter remain distinct;
+- explicit TestId is stable/logical;
+- --list is body-free for static/source tests;
+- --failed/--changed/shards compose as catalog set operations;
+- unknown explicit IDs fail before launch.
 
-Binary unit-test variants follow after the library path is stable.
+## 11. T17 — context, deterministic seed, concurrency and isolation
 
-## 8. T14 — identity and catalog V2
-
-Separate stable logical TestId from ArtifactIdentity and artifact-local
-TestEntryId. Add target/module/declaration/source/kind/policy provenance.
-
-Acceptance:
-
-- stable TestId survives unrelated rebuilds;
-- TestEntryId fails closed against the wrong artifact;
-- display names are not execution keys.
-
-## 9. T15 — direct selected-entry execution
-
-Generate private adapters/entry table and invoke selected TestEntryId values
-directly.
+Complete TestContext and scheduler semantics.
 
 Acceptance:
 
-- static runner performs no reflection scan;
-- filtered-out entries are never invoked;
-- instance-method receiver creation is adapter policy;
-- module functions can become ordinary @test targets when attribute
-  applicability supports them.
+- seed = domain(run seed, stable TestId, ordinal), schedule independent;
+- output/attachments remain instance-attributed under parallelism;
+- filtered/skipped tests acquire no test-scoped fixtures;
+- cleanup is LIFO and non-masking;
+- VM/subprocess isolation changes no TestId;
+- restart preserves ordinal and seed.
 
-## 10. T16 — WorkspaceTestCatalog authority
+## 12. T18 — repository package migration
 
-Make Archon planning catalog-first across all selected runtime target catalogs
-and source descriptors.
+Migrate standard packages away from boilerplate entry modules whose only purpose
+is Harness.register + Harness.run.
 
-Static --list becomes body-free catalog/index inspection.
+Remove matching explicit [[test]] entries only after default world and inferred
+root identity are stable.
 
-## 11. T17 — package migration
+Retain programmatic Suite/Harness where dynamic children are intentional.
 
-Migrate standard packages away from boilerplate test-root modules whose only
-purpose is constructing Harness, registering Suite, and calling run.
+## 13. T19 — compatibility retirement and richer tooling
 
-Retain dynamic Suite/Harness where runtime-generated children are intentional.
+Retire static Behavior.methods/@test discovery and name/env static selection
+bridges after DirectEntriesV2 parity.
 
-## 12. T18 — retire static reflection discovery
-
-Remove Behavior.methods/@test scanning from the canonical static runner after
-direct-entry parity and compatibility migration are complete.
-
-## 13. T19 — richer orchestration
-
-Complete tags/kinds, failure history, changed-test selection, separate build/test
-parallelism, sharding, reporters, watch mode, and stronger per-test isolation.
+Complete tags/kinds, history, changed tests, separate build/test job controls,
+sharding, JSON/JUnit/IDE reporters, watch mode, fail-fast accounting, and stronger
+per-test isolation.
 
 ## 14. Legacy removal gate
 
-A legacy runner/protocol is removed only after selected-case, failure/skip,
-timeout/crash, CI reporter, package-migration, and compatibility-test parity.
+A bridge is removable only after:
+
+- selected-case parity;
+- failure/skip/setup/cleanup parity;
+- timeout/crash/restart parity;
+- static listing parity;
+- machine reporter parity;
+- package migrations;
+- mixed-capability compatibility tests;
+- no duplicate static execution.
+
+Implementation status must be recorded in verification.md rather than copied
+into normative documents.

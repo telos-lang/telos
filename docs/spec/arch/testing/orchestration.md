@@ -1,27 +1,20 @@
 # Archon testing orchestration architecture
 
-Status: **authoritative implementation architecture for Telos NEXT**, established 2026-11-21.
+Status: **authoritative implementation architecture for Telos NEXT**, revised 2026-11-21.
 
 ## 1. Archon boundary
 
 Archon owns orchestration, not language identity.
 
-Archon may:
+Archon may resolve workspace/package selection, request effective test topology,
+build required variants, load runtime catalogs, discover source descriptors,
+compose WorkspaceTestCatalog, apply user selection/policy, schedule planned
+work, supervise execution, consume structured events, persist history, and
+render reports.
 
-- resolve workspace/package selection;
-- request effective test topology;
-- build required target variants;
-- load runtime catalogs;
-- discover source descriptors;
-- compose WorkspaceTestCatalog;
-- apply user selection and effective policy;
-- schedule planned work;
-- supervise execution;
-- consume structured events/outcomes;
-- persist history and render reports.
-
-Archon may not define a competing module graph, canonical declaration identity,
-test-registration rule, subtype/dispatch relation, or reflection authority.
+Archon may not define a competing manifest default, module graph, physical-name
+normalizer, canonical declaration identity, test-registration rule,
+subtype/dispatch relation, or reflection authority.
 
 ## 2. Workspace flow
 
@@ -40,13 +33,17 @@ RuntimeTestCatalog × N     SourceTestDescriptor × N
               |
       WorkspaceTestCatalog
               |
+        selection algebra
+              |
           TestPlan
               |
 +-------------+-------------+
 |                           |
 runtime scheduler           source scheduler
 |                           |
-structured events           structured outcomes
+execution requests          structured outcomes
+|                           |
+structured events           |
 +-------------+-------------+
               |
        common reporting/history
@@ -54,35 +51,49 @@ structured events           structured outcomes
 
 ## 3. Selection
 
-Selection is a pure planning concern over catalog descriptors and history or
-dependency evidence. It must not require executing a test merely to discover
-whether the test should have been selected.
+Selection is a pure planning concern over structured catalog descriptors,
+history, dependency evidence, and the canonical display projection.
+
+The normative set algebra is implemented by one selection engine rather than
+independent target/runtime/source filters with subtly different semantics.
 
 Static list is the zero-execution projection of this stage.
 
 ## 4. Target selectors
 
-Target selectors such as library unit variant, named binary variant, named
-integration target, all integration targets, runtime-only, and source-only are
-resolved before case-level filters.
+Target selectors such as library unit, named binary unit, named integration,
+all integrations, runtime-only, and source-only resolve before case-level
+filters.
 
-A module name is not implicitly interpreted as a target selector.
+--test NAME names an integration target. A module name is not implicitly a
+target selector.
 
 ## 5. History
 
-Failure history and timing/flakiness metadata are keyed by stable TestId plus
-tool/schema version as needed, never by artifact-local entry IDs alone.
+Failure history and timing/flakiness metadata key stable TestId plus schema/tool
+version as needed, never artifact-local entry IDs alone.
 
-Historical records referring to tests absent from the current workspace catalog
-remain history; they cannot fabricate current executable entries.
+Historical records cannot fabricate current executable entries; current
+WorkspaceTestCatalog resolution remains required.
 
 ## 6. Changed-test selection
 
 Changed-test selection may consume semantic dependency/incremental products.
-Incomplete evidence must broaden selection rather than omit potentially affected
+Incomplete evidence broadens selection rather than omitting potentially affected
 tests.
 
-## 7. Reporting
+A topology change such as adding/removing a target root should conservatively
+consider the affected package target set changed.
+
+## 7. Scheduling and protocol
+
+For each runtime target group, Archon builds a versioned selected-entry execution
+request and applies isolation/timeout policy.
+
+The source lane receives an equivalent planned subset through its native Rust
+interfaces; it does not need to pretend to be a runtime artifact.
+
+## 8. Reporting
 
 Reporters consume the common event/outcome model. JSON/JUnit/IDE renderers do
 not parse arbitrary guest stdout to infer test identity.

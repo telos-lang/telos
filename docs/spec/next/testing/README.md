@@ -3,15 +3,20 @@
 Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21.
 
 This subtree specifies the common testing semantics for Telos: test topology,
-static registration, stable identity, catalogs and plans, source/toolchain tests,
-runtime execution, events, assertions, testing reflection, test doubles, and
-Archon orchestration.
+manifest integration, static registration, stable identity, catalogs and plans,
+source/toolchain tests, runtime execution, lifecycle/resources, events,
+assertions, testing reflection, test doubles, and Archon orchestration.
 
 Implementation architecture is specified separately under
-../../arch/testing/. Property-based testing is specified under hypothesis/.
-Architecture documents may explain how the compiler, module system, artifact
-layer, runtime, testkit, and Archon realize these rules, but may not redefine
-them.
+[../../arch/testing/](../../arch/testing/README.md). Property-based testing is
+specified under [hypothesis/](hypothesis/README.md). Architecture documents may
+explain how compiler, module system, artifact layer, runtime, testkit, and Archon
+realize these rules, but may not redefine them.
+
+Several rules intentionally advance beyond the currently older package/artifact
+owners. Their required amendments are tracked in
+[cross-spec-reconciliation.md](cross-spec-reconciliation.md); they are not
+silently overridden here.
 
 ## 1. Design principle
 
@@ -26,7 +31,7 @@ The normative pipeline is:
 workspace/package selection
         |
         v
-test-target topology
+effective test-world + target topology
         |
         v
 canonical target module graph
@@ -57,7 +62,7 @@ target runtime catalog
 ~~~
 
 A module containing tests is not thereby a test target. A package is the
-ownership and selection scope for test targets, not an implicit executable.
+ownership and selection scope for targets, not an implicit executable.
 A Hypothesis property is one specialized runtime test kind, not a second runner.
 
 ## 2. Discovery layers
@@ -66,10 +71,10 @@ Testing uses four distinct forms of discovery:
 
 | Layer | Authority | Result |
 |---|---|---|
-| package/target discovery | manifest plus testing conventions | testable targets |
+| package/target discovery | manifest + testing convention | testable targets |
 | module discovery | canonical compiler/module graph | modules belonging to a target |
 | static test discovery | compiler registration | tests belonging to those modules |
-| source-test discovery | source fixture/index convention | compiler/toolchain tests |
+| source-test discovery | package-relative source fixture convention | compiler/toolchain tests |
 
 **TEST-DISCOVERY-SEPARATION.** These layers remain distinct. Archon does not
 recursively scan production source files to invent module membership, and a
@@ -86,21 +91,21 @@ Package
 |     \-- synthesized library unit-test variant
 |
 +-- binary targets
-|     \-- synthesized binary unit-test variants when supported
+|     \-- synthesized binary unit-test variants
 |
 +-- integration-test targets
-|     \-- each owns an ordinary module graph rooted in the test world
+|     \-- each owns an ordinary module graph rooted in the tests world
 |
 \-- source/toolchain tests
       \-- compile-pass/fail and structured diagnostic fixtures
 ~~~
 
-Unit-test variants reuse the semantic/module world of the production target so
-they can test the target's internal surface according to ordinary target
-visibility. Integration-test targets are external development-world consumers
-of the package and do not gain private access.
+Unit variants reuse the production target's semantic/module world. Integration
+targets are external development consumers and do not gain private access.
 
-See targets-and-discovery.md.
+See [targets-and-discovery.md](targets-and-discovery.md),
+[manifest-integration.md](manifest-integration.md), and
+[identity-and-selection.md](identity-and-selection.md).
 
 ## 4. Ownership boundary
 
@@ -109,13 +114,13 @@ See targets-and-discovery.md.
 | package/target/module formation | package + module toolchain |
 | declaration/type checking | compiler |
 | attribute applicability and registration | compiler + attribute protocols |
-| stable test/source identity | compiler/toolchain metadata |
+| stable test/source identity | compiler/toolchain identity metadata |
 | runtime test descriptors | compiler/artifact layer |
 | private executable entry table | compiler/linker/runtime |
-| common assertions and lifecycle | testkit/common testing runtime |
+| common assertions, context and lifecycle | testkit/common testing runtime |
 | property generation/search/shrink | hypothesis |
 | source fixture discovery/matching | Archon/compiler source lane |
-| workspace catalog and TestPlan | Archon |
+| WorkspaceTestCatalog and TestPlan | Archon |
 | isolation and supervision | Archon/runtime |
 | testing reflection | ordinary reflection, descriptive only |
 
@@ -123,41 +128,48 @@ See targets-and-discovery.md.
 
 | Document | Focus |
 |---|---|
-| model.md | common semantic ontology and authority boundaries |
-| targets-and-discovery.md | package/target/module topology and automatic discovery |
-| developer-api.md | intended developer surface |
-| registration.md | typed test registration and policy contributions |
-| catalog-and-planning.md | stable identities, artifact catalogs, entry identities, plans |
-| assertions.md | assertion lowering and structured failure identity |
-| events.md | structured runtime event protocol |
-| execution.md | lifecycle, generated adapters, resources and isolation |
-| reflection.md | testing metadata visible through reflection |
-| test-doubles.md | typed proxy/interception testing utilities |
-| compile-time-testing.md | compile-pass/fail and structured diagnostics |
-| archon.md | selection, scheduling, profiles, replay and reporting |
-| migration.md | staged implementation plan |
-| verification.md | conformance and implementation-status record |
-| hypothesis/README.md | Hypothesis specification index |
+| [model.md](model.md) | common semantic ontology and authority boundaries |
+| [targets-and-discovery.md](targets-and-discovery.md) | package/target/module topology and automatic discovery |
+| [manifest-integration.md](manifest-integration.md) | effective tests world and Archon.toml testing contract |
+| [identity-and-selection.md](identity-and-selection.md) | target identity, TestId, display names and selection algebra |
+| [developer-api.md](developer-api.md) | intended developer surface |
+| [registration.md](registration.md) | typed test registration and policy contributions |
+| [catalog-and-planning.md](catalog-and-planning.md) | catalogs, entry identities and frozen plans |
+| [fixtures-and-context.md](fixtures-and-context.md) | TestContext, resources, fixture ordering and cleanup |
+| [assertions.md](assertions.md) | assertion lowering and structured failure identity |
+| [events.md](events.md) | structured runtime event protocol |
+| [execution.md](execution.md) | generated adapters, lifecycle and isolation |
+| [reflection.md](reflection.md) | testing metadata visible through reflection |
+| [test-doubles.md](test-doubles.md) | typed proxy/interception testing utilities |
+| [compile-time-testing.md](compile-time-testing.md) | compile-pass/fail and structured diagnostics |
+| [archon.md](archon.md) | selection, scheduling, replay and reporting |
+| [cross-spec-reconciliation.md](cross-spec-reconciliation.md) | required amendments to external semantic owners |
+| [migration.md](migration.md) | staged implementation plan |
+| [verification.md](verification.md) | conformance and implementation-status record |
+| [hypothesis/README.md](hypothesis/README.md) | Hypothesis specification index |
 
 ## 6. Core invariants
 
 | ID | Rule |
 |---|---|
 | TEST-ONE-RUNTIME | specialized runtime engines execute through the common testing runtime |
-| TEST-PACKAGE-NOT-TARGET | package identity is not executable test-target identity |
-| TEST-MODULE-NOT-TARGET | module identity does not imply a new test target |
-| TEST-TARGET-GRAPH-AUTHORITY | canonical module graphs, not recursive source scanning, determine target membership |
+| TEST-PACKAGE-NOT-TARGET | package identity is not executable target identity |
+| TEST-MODULE-NOT-TARGET | module identity does not imply a new target |
+| TEST-TARGET-GRAPH-AUTHORITY | canonical module graphs determine target membership |
 | TEST-DECLARATION-FIRST | registration operates on canonical existing declarations |
 | TEST-STATIC-REGISTRATION | ordinary source tests are compiler-registered rather than runtime-scanned |
-| TEST-CATALOG-BEFORE-RUN | static runtime metadata can be enumerated without executing test bodies |
-| TEST-DESCRIPTOR-NOT-CAPABILITY | catalog/reflection descriptors are not callable execution authority |
-| TEST-ID-ENTRY-SEPARATION | stable logical TestId and artifact-bound TestEntryId are distinct |
+| TEST-TARGET-IDENTITY | target identity is structured package + role, not an entry string |
+| TEST-ID-ENTRY-SEPARATION | stable TestId and artifact-bound TestEntryId are distinct |
+| TEST-CATALOG-BEFORE-RUN | static metadata can be enumerated without executing bodies |
+| TEST-DESCRIPTOR-NOT-CAPABILITY | catalog/reflection descriptors are not callable authority |
 | TEST-PLAN-BEFORE-RUN | static selection is frozen before invocation |
-| TEST-FILTER-BEFORE-RUN | excluded static tests receive no execution-entry invocation |
-| TEST-STRUCTURED-EVENTS | runtime-to-tool communication has a structured semantic representation |
+| TEST-FILTER-BEFORE-RUN | excluded static tests receive no entry invocation |
+| TEST-FILTER-BEFORE-FIXTURE | excluded static tests acquire no test fixture resources |
+| TEST-SEED-SCHEDULE-INDEPENDENT | per-test deterministic seeds do not depend on scheduler order |
+| TEST-STRUCTURED-EVENTS | runtime-to-tool communication has structured semantic form |
 | TEST-REFLECTION-OBSERVATIONAL | reflected metadata is descriptive, not runner authority |
-| TEST-ISOLATION-EXPLICIT | timeout/VM/subprocess containment is explicit execution policy |
-| TEST-DISPATCH-REUSE | test doubles reuse typed Telos interception rather than a second dispatch system |
+| TEST-ISOLATION-EXPLICIT | timeout/VM/subprocess containment is explicit policy |
+| TEST-DISPATCH-REUSE | test doubles reuse typed Telos interception |
 
 ## 7. Non-goals
 

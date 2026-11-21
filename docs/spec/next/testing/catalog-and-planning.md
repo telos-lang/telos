@@ -2,27 +2,22 @@
 
 Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21.
 
+Canonical target/test identity and selection semantics are defined in
+[identity-and-selection.md](identity-and-selection.md).
+
 ## 1. Stable TestId
 
 Every static test receives an opaque toolchain-owned logical TestId.
 
 For declaration-backed runtime tests its provenance includes enough stable
-semantic identity to distinguish:
-
-~~~text
-package
-logical test-target identity
-module identity
-canonical declaration identity
-overload/route identity where relevant
-primary test-kind registration
-~~~
+semantic identity to distinguish package, logical target, module, canonical
+declaration/route where relevant, primary test kind, and registration occurrence
+where required.
 
 Display names and artifact content digests are not the primary key.
 
 **TEST-STABLE-ID.** Unrelated rebuild changes do not intentionally renumber
-logically unchanged tests. Rename/move stability follows the owning canonical
-declaration and module identity rules.
+logically unchanged tests.
 
 Source/toolchain tests receive equivalent package-relative logical identities
 from their source-fixture/index lane.
@@ -111,8 +106,8 @@ data RuntimeTestCatalog(
 
 The catalog is readable without entering the test program.
 
-A package may therefore contribute several runtime catalogs: library unit
-variant, binary unit variants, integration targets, and explicit targets.
+A package may therefore contribute several runtime catalogs: library unit,
+binary unit, integration, and explicit non-conventional integration targets.
 
 ## 7. Source-test descriptors
 
@@ -156,6 +151,7 @@ data PlannedRuntimeTest(
   artifact: ArtifactIdentity,
   entry: TestEntryId,
   policy: EffectiveTestPolicy,
+  ordinal: Int,
 )
 
 data TestPlan(
@@ -165,6 +161,9 @@ data TestPlan(
 )
 ~~~
 
+The ordinal is zero for the ordinary single execution and distinguishes planned
+repeats.
+
 ## 10. Stale-plan rejection
 
 Before invocation, runtime/orchestration verifies the artifact identity,
@@ -173,8 +172,9 @@ silently invoke a different entry after rebuild.
 
 ## 11. Selection semantics
 
-Catalog-first selection supports name/filter, tags, kind, previous-failure
-history, changed-dependency selection, shards, and explicit TestId.
+Catalog-first selection supports target role/name, text filter, tags, kind,
+previous-failure history, changed-dependency selection, shards, and explicit
+TestId.
 
 **TEST-FILTER-BEFORE-RUN.** Filtered-out static runtime tests receive no
 execution-entry invocation.

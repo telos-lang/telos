@@ -8,26 +8,27 @@ Compile-fail tests are not runtime artifact tests. A case whose expected outcome
 is compilation failure cannot require that failed compilation to emit a runtime
 catalog.
 
-Archon discovers source cases before the compiler invocation.
+Archon discovers source cases before compiler invocation.
 
 **TEST-SOURCE-PRE-ARTIFACT.** Source-test discovery and identity do not depend on
 successful runtime artifact production.
 
 ## 2. Conventional source fixtures
 
-The current conventional source-test tree is:
+The source-test convention is package-relative and independent from [tests].path:
 
 ~~~text
-tests/source/**/fixture.toml
+<package>/tests/source/**/fixture.toml
 ~~~
 
-A fixture descriptor defines its source inputs and expected compile/check
-outcome. If this physical convention is changed, the package/toolchain owner
-must define the replacement deterministically.
+A fixture descriptor defines source inputs and expected compile/check outcome.
+
+When the runtime integration world also uses default path tests, the source
+subdirectory is excluded from directory integration-root inference.
 
 ## 3. Descriptor
 
-Conceptually a source-test descriptor carries TestId, SourceLocation, fixture
+Conceptually a source descriptor carries stable TestId, SourceLocation, fixture
 inputs, compile-test kind, tags/policy where applicable, and structured expected
 diagnostics.
 
@@ -36,9 +37,9 @@ runtime Telos value.
 
 ## 4. Structured matching
 
-Primary diagnostic matching uses diagnostic identity/code, primary source
-span/anchor, optional related diagnostics, and optional structured evidence.
-Human wording is secondary.
+Primary matching uses diagnostic identity/code, primary span/anchor, optional
+related diagnostics, and optional structured evidence. Human wording is
+secondary.
 
 ## 5. Compile-pass tests
 

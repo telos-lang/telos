@@ -8,7 +8,7 @@ proposal.
 
 ## 1. Minimal unit test
 
-A test may live in any module that belongs to the selected production target:
+A test may live in any reachable module of a test-enabled production target:
 
 ~~~telos
 @test
@@ -18,29 +18,50 @@ emptyListHasZeroSize() -> Unit {
 ~~~
 
 The ordinary case requires no explicit suite, runner, registration call,
-reflection scan, or test-target manifest entry.
+reflection scan, [tests] table, or [[test]] entry.
 
-## 2. Integration test roots
+## 2. Minimal integration test
 
-A conventional integration root creates an integration target:
+With default manifest conventions:
 
 ~~~text
-tests/public-api.telos
+project/
+├── Archon.toml
+├── src/
+└── tests/
+    └── public-api.telos
 ~~~
 
-Tests registered in that target exercise the package as an external consumer.
+public-api.telos is inferred as integration target public_api. Static tests
+registered in its module graph exercise the package through the external library
+surface.
 
-A multi-module integration target uses one root plus ordinary modules:
+A grouped target may use:
 
 ~~~text
-tests/http/<canonical root>
+tests/http/.telos
 tests/http/client.telos
 tests/http/server.telos
 ~~~
 
-This is one integration target named "http", not one target per file.
+which is one target http, not one target per nested module.
 
-## 3. Common policy attributes
+## 3. Non-default runtime tests world
+
+Authors only need [tests] when changing defaults or resolving a collision:
+
+~~~toml
+[tests]
+namespace = "parse_conformance"
+path = "conformance/runtime"
+~~~
+
+Explicit [[test]] remains available for a non-conventional entry.
+
+The source-fixture convention remains package-relative tests/source regardless
+of this runtime path.
+
+## 4. Common policy attributes
 
 Test identity is separate from optional policy:
 
@@ -54,16 +75,14 @@ createsUser() -> Unit {
 }
 ~~~
 
-Representative attributes are @test, @tag(Symbol), @timeout(Duration),
-@isolate(IsolationPolicy), and @skip(String).
+Tags are repeatable/deduplicated; timeout, isolation, and skip are singleton
+contributions; orphan policy contributions are errors; incompatible primary test
+kinds conflict.
 
-For one registered test, tags are repeatable and value-deduplicated; timeout,
-isolation, and skip are singleton contributions; orphan policy contributions
-are errors; incompatible primary kinds such as @test and @property conflict.
+## 5. Programmatic suites
 
-## 4. Programmatic suites
-
-Programmatic suites remain available for genuinely dynamic cases and migration:
+Programmatic Suite/Harness remains available for genuinely dynamic cases and
+migration:
 
 ~~~telos
 let suite = Suite("users")
@@ -74,31 +93,18 @@ harness.register(suite)
 harness.run
 ~~~
 
-They are not the preferred registration mechanism for statically knowable
-tests. Static tests must be catalogable without executing a user-authored
-runner.
+It is not the preferred registration mechanism for statically knowable tests.
+Static tests must be catalogable without executing an authored runner.
 
-## 5. Assertions
+## 6. Assertions and context
 
-Baseline APIs include:
+Baseline assertion APIs include expect, expectEqual, and fail.
 
-~~~telos
-expect(condition)
-expectEqual(actual, expected)
-fail(message)
-~~~
+Tests needing runtime facilities use scoped helpers backed by TestContext for
+temporary directories, cancellation/deadline observation, deterministic seed,
+attachments/output, and cleanup.
 
-Compiler assistance is keyed by canonical assertion declaration identity, not
-source spelling.
-
-## 6. Runtime context
-
-Tests that need runtime facilities may use scoped APIs backed by TestContext,
-including temporary directories, cancellation/deadline observation,
-attachments/output, deterministic seed roots, and cleanup registration.
-
-The developer API should prefer scoped helpers over a mutable global current
-test object.
+Filtered/skipped static tests do not acquire test-scoped fixtures.
 
 ## 7. Archon workflows
 
@@ -120,6 +126,8 @@ archon test --failed
 archon test --replay <token>
 ~~~
 
-The precise set of implemented flags is tracked in migration.md and
-verification.md. The semantic distinction between unit, integration, source,
-and runtime selection is defined here and in targets-and-discovery.md.
+--test public-api selects a target. A positional parser argument is a test text
+filter after target selection.
+
+The precise staged flag availability is tracked in migration.md and
+verification.md.

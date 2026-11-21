@@ -2,30 +2,44 @@
 
 Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21.
 
+Lifecycle/resource semantics are defined further in
+[fixtures-and-context.md](fixtures-and-context.md).
+
 ## 1. Execution from a plan
 
 The runtime receives selected static tests from Archon. It does not rediscover
 them through general reflection.
 
-For each PlannedRuntimeTest:
+For each planned instance:
 
 ~~~text
 validate artifact/TestId/TestEntryId
+enter TestInstance context
 acquire test resources
 emit TestStarted
 resolve private TestEntry
 invoke generated/typed adapter
-emit one terminal outcome
-release resources
+perform cleanup
+emit/record exactly one terminal outcome
 ~~~
 
 **TEST-STATIC-NO-RUNTIME-REDISCOVERY.** Static tests are invoked from the frozen
 plan and private entry table. Scanning methods/attributes at runtime is not the
 authoritative static runner path.
 
-## 2. Generated execution adapters
+## 2. Target initialization
 
-The compiler/runtime may generate adapters to normalize source shapes:
+A runtime artifact may require module/target initialization before individual
+tests execute.
+
+Static listing does not perform this initialization.
+
+If initialization fails before any TestStarted, the failure is target/runtime
+infrastructure failure and is not attributed to an arbitrary test.
+
+## 3. Generated execution adapters
+
+The compiler/runtime may generate adapters:
 
 ~~~text
 module function @test
@@ -41,65 +55,69 @@ future custom test kind
     -> owning engine adapter
 ~~~
 
-Generated adapters are private execution machinery. They do not change TestId
-or create a general reflective callable API.
+Adapters are private execution machinery and do not change TestId or create a
+general reflective callable API.
 
-## 3. TestContext
+## 4. TestContext
 
-The common runtime context may provide TestId, TestRunIdentity, effective
-policy, deadline/cancellation observation, deterministic seed root, temporary
-filesystem capability, output/attachment sink, and cleanup registration.
+Each TestInstance has an associated TestContext containing or backing stable
+identity, run identity, ordinal, effective policy, deterministic seed,
+deadline/cancellation, temporary resources, output/attachments, cleanup, and
+engine extension state.
 
-TestContext is runtime authority; reflection need not expose it.
+Context state remains correctly attributed under parallel execution.
 
-## 4. Resource lifecycle
+## 5. Resource lifecycle
 
 Conceptually:
 
 ~~~text
-run resources
-  target/module resources
-    test resources
-      body
-    release
-  release
-release
+run/target resources
+  test setup/resources
+    body / engine work
+  LIFO cleanup
+target release
 ~~~
 
-Cleanup after an ordinary failure is mandatory where the containing VM/process
-remains alive.
+Filtered/static-skipped tests perform no test-scoped setup.
 
-## 5. Isolation
+Cleanup after ordinary body failure is mandatory where containment remains
+healthy enough to continue. Cleanup failure does not erase a prior primary
+failure.
 
-Representative policies are InProcess, VirtualMachine, and Subprocess. Stronger
-isolation may be added without changing declaration or TestId semantics.
+## 6. Isolation
+
+Representative policies are InProcess, VirtualMachine, and Subprocess.
 
 Target boundaries are build/execution grouping boundaries, not the only
-available isolation mechanism.
+isolation mechanism. Changing isolation policy does not change logical TestId.
 
-## 6. Timeout and crash semantics
+## 7. Timeout and crash semantics
 
-A timeout is enforced by the execution layer. Non-cooperative hangs require a
-VM/subprocess containment boundary for guaranteed termination.
+A timeout is enforced by the execution layer/host according to effective
+policy. Non-cooperative hangs require VM/subprocess containment for guaranteed
+termination.
 
-If a VM/process terminates after TestStarted and before a terminal test event,
-the host attributes the abnormal termination to that active TestInstance and
-synthesizes the appropriate TimedOut, Crashed, or Cancelled terminal outcome.
+If containment terminates after TestStarted and before terminal outcome, the
+host attributes the abnormal termination to that exact TestInstance and
+synthesizes TimedOut, Crashed, or Cancelled.
 
-## 7. Parallelism
+Where known, outcomes report setup/body/cleanup/engine phase rather than
+inventing more precision than the host has.
 
-Parallel scheduling must not change TestId, event attribution, static policy, or
-any engine's promised deterministic stream.
+## 8. Parallelism and determinism
 
-Build concurrency and runtime-test concurrency are separate scheduling
-concepts.
+Parallel scheduling must not change TestId, TestInstance attribution, static
+policy, or deterministic seed.
 
-## 8. Dynamic tests
+**TEST-SEED-SCHEDULE-INDEPENDENT.** Test-instance seed derivation is independent
+of worker number, queue order, and target restart count.
+
+## 9. Dynamic tests
 
 A selected static or explicit dynamic parent may create runtime children.
-Dynamic children receive child identities, are absent from the pre-run static
-catalog, cannot be independently preselected before their parent starts, and
-still emit the common event protocol.
+Dynamic children are absent from the pre-run static catalog, cannot be
+independently preselected before their parent starts, and still emit the common
+event protocol.
 
-Dynamic suites therefore remain useful without becoming the static discovery
-mechanism.
+Dynamic suites remain useful without becoming the static discovery mechanism.

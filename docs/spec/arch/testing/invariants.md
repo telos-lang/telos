@@ -1,6 +1,6 @@
 # Testing architecture invariants
 
-Status: **authoritative testing architecture invariants for Telos NEXT**, established 2026-11-21.
+Status: **authoritative testing architecture invariants for Telos NEXT**, revised 2026-11-21.
 
 ## Topology
 
@@ -10,9 +10,13 @@ Status: **authoritative testing architecture invariants for Telos NEXT**, establ
 - **ARCH-TEST-MODULE-TARGET-SEPARATION.** Module identity does not imply a test
   target. A target may contain many modules.
 
+- **ARCH-TEST-EFFECTIVE-WORLD-ONE-AUTHORITY.** Authored/default tests-world
+  configuration is normalized once by package/module infrastructure and
+  consumed by Archon, compiler, LSP, and discovery; each tool does not derive a
+  private tests namespace/path.
+
 - **ARCH-TEST-GRAPH-AUTHORITY.** The ordinary compiler/module graph is the sole
-  authority for module membership once a target root is known. Archon does not
-  build a competing production-module graph from raw filesystem scanning.
+  authority for module membership once a target root is known.
 
 - **ARCH-TEST-REGISTRATION-NONSTRUCTURAL.** Test registration annotates an
   existing canonical declaration and cannot create package, target, module, or
@@ -26,41 +30,59 @@ Status: **authoritative testing architecture invariants for Telos NEXT**, establ
   through ordinary external visibility and do not receive testing-specific
   private access.
 
-## Catalog and authority
+## Identity and catalog authority
+
+- **ARCH-TEST-TARGET-IDENTITY-STRUCTURED.** Test target identity is package +
+  target role/name, never an entry-module string or output filename.
 
 - **ARCH-TEST-DESCRIPTOR-NONEXECUTABLE.** RuntimeTestDescriptor and reflected
   testing metadata remain descriptive and do not grant arbitrary invocation.
 
-- **ARCH-TEST-ID-ENTRY-SEPARATION.** Stable TestId, ArtifactIdentity, and
-  TestEntryId remain distinct identities with distinct lifetimes.
+- **ARCH-TEST-ID-ENTRY-SEPARATION.** Stable TestId, ArtifactIdentity,
+  TestEntryId, and TestInstanceIdentity remain distinct identities with distinct
+  lifetimes.
 
 - **ARCH-TEST-CATALOG-BEFORE-RUN.** Static test enumeration does not require
   test body execution or general runtime reflection.
 
 - **ARCH-TEST-STATIC-NO-REFLECTION-DISCOVERY.** General reflection may observe
-  test metadata but cannot define the canonical static runner topology.
+  test metadata but cannot define canonical static runner topology.
 
 ## Planning and execution
 
 - **ARCH-TEST-PLAN-BEFORE-RUN.** Static test selection is frozen before entry
-  invocation. Runtime execution consumes the plan rather than rediscovering
-  eligible tests.
+  invocation. Runtime execution consumes the plan.
+
+- **ARCH-TEST-REQUEST-SELECTED-ONLY.** The final direct-entry runtime request
+  communicates selected entries; it does not depend on guest-side string
+  filters/deselection to reconstruct the plan.
 
 - **ARCH-TEST-ENTRY-FAIL-CLOSED.** A planned entry is validated against its
   artifact generation and logical TestId before invocation.
 
 - **ARCH-TEST-DYNAMIC-NONSTATIC.** Runtime-created children cannot mutate the
   frozen static artifact catalog or become independently preplanned after
-  execution has begun.
+  execution begins.
 
 - **ARCH-TEST-INFLIGHT-ATTRIBUTION.** If containment fails after TestStarted,
-  the supervising host attributes the abnormal termination to that exact
-  in-flight test instance.
+  the supervising host attributes abnormal termination to that exact instance.
+
+## Determinism and concurrency
+
+- **ARCH-TEST-SEED-NONORDERED.** Test-instance seed derivation uses stable
+  identity and ordinal, never scheduler position or completion order.
+
+- **ARCH-TEST-CONTEXT-ISOLATED.** Per-test context, output attribution, and
+  cleanup registration remain associated with the exact TestInstance under
+  parallel execution.
+
+- **ARCH-TEST-ISOLATION-NONSEMANTIC-ID.** Changing VM/process isolation policy
+  does not change stable TestId.
 
 ## Source/runtime composition
 
 - **ARCH-TEST-SOURCE-RUNTIME-LANES.** Source and runtime tests may use distinct
-  physical execution engines while sharing logical catalog selection, identity,
+  physical execution engines while sharing catalog selection, identity,
   history, and reporting.
 
 - **ARCH-TEST-SOURCE-PRE-ARTIFACT.** Source-test discovery never depends on a
