@@ -511,7 +511,7 @@ mod tests {
             activation,
             storage: storage_identity,
             representation: Value::obj(behavior_class),
-            locator,
+            locator: locator.clone(),
             exact_physical,
             access: CellAccess::LoadOnly,
         };
@@ -527,5 +527,19 @@ mod tests {
             vm.heap.data(owner).storage.load_component(product_layout, 1).unwrap(),
             Value::int(17)
         );
+
+        let bool_physical = crate::typing::reify::runtime_type_of_value(&mut vm, Value::bool(true));
+        let mismatched_type_cell = Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(StorageCellObject {
+            class: behavior_class,
+            payload: NativeStorageCell {
+                activation,
+                storage: AttributeStorageId::DataComponent(component),
+                representation: Value::obj(behavior_class),
+                locator,
+                exact_physical: bool_physical,
+                access: CellAccess::LoadOnly,
+            },
+        }))));
+        assert!(matches!(vm.storage_cell_load(mismatched_type_cell), Err(RuntimeError::NotAllowed(_))));
     }
 }
