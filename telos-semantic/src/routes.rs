@@ -538,6 +538,19 @@ pub fn form_declared_route_set(
     entry: DispatchEntryId,
     candidates: &[RouteCandidate],
 ) -> Result<DeclaredRouteSet, Vec<RouteFormationError>> {
+    debug_assert!(candidates.len() >= 2, "a declared route set requires several source arms");
+    certify_route_contract(env, entry, candidates, None).map(|(route, _)| route)
+}
+
+/// Forms one local route contribution for composition with an inherited
+/// receiver-relative route. A singleton contribution is meaningful here:
+/// inheritance, not declaration-local multiplicity, makes the selector a route.
+pub(crate) fn form_declared_route_contribution(
+    env: &mut RouteRelationEnv<'_>,
+    entry: DispatchEntryId,
+    candidates: &[RouteCandidate],
+) -> Result<DeclaredRouteSet, Vec<RouteFormationError>> {
+    debug_assert!(!candidates.is_empty(), "an inherited route contribution must contain at least one arm");
     certify_route_contract(env, entry, candidates, None).map(|(route, _)| route)
 }
 
@@ -548,7 +561,7 @@ fn certify_route_contract(
     candidates: &[RouteCandidate],
     identities: Option<&[RouteArmId]>,
 ) -> Result<(DeclaredRouteSet, Vec<usize>), Vec<RouteFormationError>> {
-    debug_assert!(candidates.len() >= 2);
+    debug_assert!(!candidates.is_empty());
     let mut errors = Vec::new();
     if candidates.len() > ROUTE_ARM_LIMIT {
         return Err(vec![RouteFormationError::TooManyArms]);
@@ -1028,6 +1041,22 @@ pub fn compose_effective_route(
     })
 }
 
+impl EffectiveRouteSet {
+    /// Projects this receiver-relative authority into the route contract carried
+    /// by a callable surface row. Arm identities remain those of the source
+    /// declarations; only the entry owner is receiver-relative.
+    pub fn surface_route(&self) -> Arc<DeclaredRouteSet> {
+        let binder = self.arms.first().map(|arm| arm.arm.id.domain.binder).unwrap_or(RouteBinder::EMPTY);
+        Arc::new(DeclaredRouteSet {
+            entry: DispatchEntryId::new(self.key.receiver.clone(), self.key.selector.clone(), self.key.side),
+            binder,
+            arms: self.arms.iter().map(|arm| Arc::clone(&arm.arm)).collect::<Vec<_>>().into_boxed_slice(),
+            discriminating_slots: self.discriminating_slots.clone(),
+            expected_slots: self.expected_slots.clone(),
+        })
+    }
+}
+
 /// Entry-row projection of a route set used by route-unaware consumers.
 ///
 /// Parameters are the per-slot unions of arm parameter types and the result is
@@ -1062,6 +1091,13 @@ pub fn route_entry_signature(store: &mut TypeStore, route: &Arc<DeclaredRouteSet
     let mut signature = CallableSignature::new(first.selector.clone(), parameters, return_type).with_kind(first.kind);
     signature.route = Some(Arc::clone(route));
     signature
+}
+
+/// Projects the canonical receiver-relative route into the ordinary callable
+/// surface. Route-aware checking then consumes the exact same composed arm set
+/// that ordinary dispatch published.
+pub fn effective_route_entry_signature(store: &mut TypeStore, route: &EffectiveRouteSet) -> CallableSignature {
+    route_entry_signature(store, &route.surface_route())
 }
 
 /// Static argument fact for one bound route slot.

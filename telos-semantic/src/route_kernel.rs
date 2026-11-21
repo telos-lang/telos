@@ -1281,6 +1281,48 @@ mod typed_tests {
     }
 
     #[test]
+    fn effective_route_single_local_contribution_reorders_inherited_arms_without_rebinding_them() {
+        use crate::routes::{EffectiveRouteArmBinding, compose_effective_route, form_declared_route_contribution};
+
+        let mut w = world();
+        let (dog, animal, any) = (w.dog, w.animal, w.any);
+        let base = formed(&mut w, &[vec![animal], vec![any]]);
+        let child = decl("KChild");
+        let child_entry = DispatchEntryId::new(child.clone(), selector(1), DispatchSide::Instance);
+        let candidate = RouteCandidate {
+            callable: child_entry.primary_callable(),
+            signature: signature(selector(1), &[dog], known(dog)),
+            is_final: false,
+            is_intrinsic: false,
+            declared_result: true,
+            range: None,
+        };
+        let mut env = RouteRelationEnv { store: &mut w.store, hierarchy: &w.hierarchy };
+        let parent = compose_effective_route(&mut env, w.owner, DispatchSide::Instance, selector(1), None, &base).unwrap();
+        let local = form_declared_route_contribution(&mut env, child_entry, &[candidate]).unwrap();
+        let effective = compose_effective_route(&mut env, child, DispatchSide::Instance, selector(1), Some(&parent), &local).unwrap();
+
+        assert_eq!(effective.arms.len(), 3);
+        assert!(matches!(effective.arms[0].binding, EffectiveRouteArmBinding::Local { .. }));
+        assert_eq!(
+            effective.arms[1].binding,
+            EffectiveRouteArmBinding::Inherited { parent: parent.key.clone(), parent_rank: 0 },
+        );
+        assert_eq!(
+            effective.arms[2].binding,
+            EffectiveRouteArmBinding::Inherited { parent: parent.key.clone(), parent_rank: 1 },
+        );
+        assert_eq!(effective.arms[1].rank, 1);
+        assert_eq!(effective.arms[2].rank, 2);
+
+        let surface = effective.surface_route();
+        assert_eq!(surface.entry.owner, CallableOwnerId::Declaration(effective.key.receiver.clone()));
+        assert_eq!(surface.arms.len(), effective.arms.len());
+        assert_eq!(surface.discriminating_slots, effective.discriminating_slots);
+        assert_eq!(surface.expected_slots, effective.expected_slots);
+    }
+
+    #[test]
     fn effective_route_inherited_only_retains_certification_and_immediate_parent_ranks() {
         use crate::routes::{EffectiveRouteArmBinding, compose_effective_route};
 

@@ -54,7 +54,11 @@ pub(crate) fn certify_route_group(
             store: ctx.store,
             hierarchy: &ctx.hierarchy,
         };
-        crate::routes::form_declared_route_set(&mut env, entry.clone(), &candidates)
+        if candidates.len() == 1 {
+            crate::routes::form_declared_route_contribution(&mut env, entry.clone(), &candidates)
+        } else {
+            crate::routes::form_declared_route_set(&mut env, entry.clone(), &candidates)
+        }
     };
     let mut route = match formed {
         Ok(route) => route,
@@ -117,10 +121,14 @@ pub(crate) fn publish_declared_route_rows(
         groups.entry(signature.callable.entry()).or_default().push(signature);
     }
     for (entry, group) in groups {
-        if group.len() < 2 {
+        let primary = entry.primary_callable();
+        let extends_inherited_route = primary
+            .try_declaration_owner()
+            .and_then(|owner| ctx.hierarchy.superclass(owner))
+            .is_some_and(|parent| ctx.dispatch.get().effective_route(parent, entry.side, &entry.selector).is_some());
+        if group.len() < 2 && !extends_inherited_route {
             continue;
         }
-        let primary = entry.primary_callable();
         let primary_visibility = visibility.get(&primary).copied().unwrap_or_default();
         if group
             .iter()

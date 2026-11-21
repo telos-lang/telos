@@ -5783,7 +5783,11 @@ impl<'a> CheckingContext<'a> {
     /// has been certified.  This is deliberately owned by the checking
     /// context: route composition needs the canonical type store and hierarchy
     /// and must not be reconstructed by dispatch consumers.
-    pub(crate) fn publish_effective_route(&mut self, receiver: DeclarationId, route: crate::routes::DeclaredRouteSet) {
+    pub(crate) fn publish_effective_route(
+        &mut self,
+        receiver: DeclarationId,
+        route: crate::routes::DeclaredRouteSet,
+    ) -> Option<std::sync::Arc<crate::routes::EffectiveRouteSet>> {
         let parent_route = self
             .hierarchy
             .superclass(&receiver)
@@ -5801,7 +5805,11 @@ impl<'a> CheckingContext<'a> {
             parent_route.as_deref(),
             &route,
         ) {
-            Ok(effective) => self.dispatch.make_mut().register_effective_route(effective),
+            Ok(effective) => {
+                let effective = std::sync::Arc::new(effective);
+                self.dispatch.make_mut().register_effective_route((*effective).clone());
+                Some(effective)
+            },
             Err(errors) => {
                 let candidates = route
                     .arms
@@ -5829,6 +5837,7 @@ impl<'a> CheckingContext<'a> {
                         range,
                     ));
                 }
+                None
             }
         }
     }

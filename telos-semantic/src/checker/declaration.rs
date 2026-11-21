@@ -609,9 +609,15 @@ pub fn build_declared_class_surface(
 
     // Repeated callable declarations of one entry are typed route candidates:
     // certify them and replace the primary row with the route-aware row.
-    let effective_routes = super::route_formation::publish_declared_route_rows(ctx, &mut surface, &signatures, &callable_visibility);
-    for route in effective_routes {
-        ctx.publish_effective_route(decl_id.clone(), (*route).clone());
+    let local_routes = super::route_formation::publish_declared_route_rows(ctx, &mut surface, &signatures, &callable_visibility);
+    for route in local_routes {
+        let side = route.entry.side;
+        let selector = route.entry.selector.clone();
+        let visibility = callable_visibility.get(&route.entry.primary_callable()).copied().unwrap_or_default();
+        if let Some(effective) = ctx.publish_effective_route(decl_id.clone(), (*route).clone()) {
+            let row = crate::routes::effective_route_entry_signature(ctx.store, &effective);
+            surface.add_callable_with_visibility(side, row, visibility);
+        }
     }
 
     // A class with no local contribution to an inherited route still needs a
@@ -631,7 +637,7 @@ pub fn build_declared_class_surface(
                     discriminating_slots: Box::new([]),
                     expected_slots: Box::new([]),
                 };
-                ctx.publish_effective_route(decl_id.clone(), route);
+                let _ = ctx.publish_effective_route(decl_id.clone(), route);
             }
         }
     }
