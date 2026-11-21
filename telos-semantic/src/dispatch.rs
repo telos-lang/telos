@@ -9,7 +9,7 @@ use crate::types::evidence::TypeKnowledge;
 use crate::types::id::TypeId;
 use crate::types::relation::TypeHierarchy;
 use crate::types::specialization::ReceiverSpecializationStep;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use telos_common::selector::Selector;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 
@@ -540,6 +540,45 @@ impl SurfaceDispatchResolver {
             .filter(|(key, _)| &key.receiver == receiver && key.side == side)
             .map(|(_, route)| Arc::clone(route))
             .collect()
+    }
+
+    /// Returns the receiver-relative ordinary callable closure for one dispatch
+    /// side, excluding selectors governed by a canonical effective route.
+    ///
+    /// Lookup remains receiver-first and selector-shadowing: the first
+    /// declaration row wins. Class-side traversal stops before the separate
+    /// Class-instance fallback root, which is not part of a user declaration's
+    /// publication closure.
+    pub fn effective_direct_callables(
+        &self,
+        hierarchy: &dyn TypeHierarchy,
+        receiver: &DeclarationId,
+        side: DispatchSide,
+    ) -> Vec<CallableId> {
+        let mut seen = BTreeSet::new();
+        let mut selected = BTreeMap::<Selector, CallableId>::new();
+
+        for owner in self.dispatch_owners(hierarchy, receiver, side) {
+            if owner.side != side {
+                break;
+            }
+            let Some(surface) = self.surfaces.get(&owner.declaration) else {
+                continue;
+            };
+            for selector in surface.surface(owner.side).callable_signatures.keys() {
+                if !seen.insert(selector.clone()) {
+                    continue;
+                }
+                if self.effective_route(receiver, side, selector).is_some() {
+                    continue;
+                }
+                if let Some(callable) = surface.get_callable_id(owner.side, selector) {
+                    selected.insert(selector.clone(), callable.clone());
+                }
+            }
+        }
+
+        selected.into_values().collect()
     }
 
     pub fn register_type(&mut self, ty: TypeId, decl: DeclarationId) {

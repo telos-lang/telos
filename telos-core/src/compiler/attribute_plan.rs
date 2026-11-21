@@ -378,6 +378,10 @@ pub struct FrozenAttributePlan {
     owner: DeclarationId,
     hidden_slots: Box<[HiddenSlot]>,
     representations: BTreeMap<AttributeStorageId, (ApplicationRef, StaticValueRef, StagedCallEvidence)>,
+    /// Frozen class-wide dynamic mediators. These remain explicit even when the
+    /// declaration owns no local executable callables, because inherited
+    /// publication closure is projected after semantic route composition.
+    class_wide: Box<[Mediator]>,
     chains: BTreeMap<CallableId, ExecutableChain>,
     registrations: Box<[RegistrationRecord]>,
 }
@@ -423,6 +427,11 @@ impl FrozenAttributePlan {
         !self.representations.is_empty()
     }
 
+    /// Dynamic mediators installed by DynamicClassContext.interceptAll.
+    pub fn class_wide_mediators(&self) -> &[Mediator] {
+        &self.class_wide
+    }
+
     /// The executable chain of one callable, when any wrapper or provider applies.
     pub fn chain(&self, callable: &CallableId) -> Option<&ExecutableChain> {
         self.chains.get(callable)
@@ -445,7 +454,11 @@ impl FrozenAttributePlan {
 
     /// Whether the plan installs nothing.
     pub fn is_empty(&self) -> bool {
-        self.hidden_slots.is_empty() && self.representations.is_empty() && self.chains.is_empty() && self.registrations.is_empty()
+        self.hidden_slots.is_empty()
+            && self.representations.is_empty()
+            && self.class_wide.is_empty()
+            && self.chains.is_empty()
+            && self.registrations.is_empty()
     }
 }
 
@@ -700,6 +713,7 @@ impl DeclarationTransaction {
             owner: surface.owner.clone(),
             hidden_slots: slots.into(),
             representations,
+            class_wide: class_wide.into_boxed_slice(),
             chains,
             registrations: registrations.into(),
         })
