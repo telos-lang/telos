@@ -1,0 +1,95 @@
+@!documentation("Deterministic plain-text help rendering from CliSchema.")
+
+from .schema import CliSchema, OptionMode, PositionalMode
+
+fn positionalUsage(_ schema: CliSchema) -> String {
+  let mut out = ""
+  for positional in schema.positionals {
+    if not positional.hidden {
+      match positional.mode {
+        PositionalMode::Required =>
+          out = out + " <" + positional.name + ">"
+        PositionalMode::Optional =>
+          out = out + " [" + positional.name + "]"
+        PositionalMode::Rest =>
+          out = out + " [" + positional.name + "...]"
+      }
+    }
+  }
+  out
+}
+
+fn optionSpelling(_ short: Option<String>, _ long: String) -> String {
+  match short {
+    Option::Some(shortName) => "-" + shortName + ", --" + long
+    Option::None => "    --" + long
+  }
+}
+
+export fn renderHelp(
+  _ schema: CliSchema,
+  _ path: String,
+) -> String {
+  let mut out = path
+  if schema.summary.size > 0 {
+    out = out + "\n" + schema.summary
+  }
+
+  if schema.commands.size > 0 {
+    out = out + "\n\nUsage: " + path + " <COMMAND>"
+    out = out + "\n\nCommands:"
+    for command in schema.commands {
+      out = out + "\n  " + command.name
+      if command.summary.size > 0 {
+        out = out + "  " + command.summary
+      }
+    }
+  } else {
+    out = out + "\n\nUsage: " + path
+    if schema.options.size > 0 { out = out + " [OPTIONS]" }
+    out = out + positionalUsage(schema)
+  }
+
+  out = out + "\n\nOptions:"
+  out = out + "\n  -h, --help  Show help"
+
+  match schema.version {
+    Option::Some(_) =>
+      out = out + "\n      --version  Show version"
+    Option::None => ()
+  }
+
+  for option in schema.options {
+    if not option.hidden {
+      out = out + "\n  " + optionSpelling(option.short, option.long)
+      match option.mode {
+        OptionMode::Value =>
+          out = out + " <" + option.valueName + ">"
+        OptionMode::Flag => ()
+      }
+      if option.help.size > 0 {
+        out = out + "  " + option.help
+      }
+    }
+  }
+
+  if schema.commands.size == 0 and schema.positionals.size > 0 {
+    let mut hasVisible = false
+    for positional in schema.positionals {
+      if not positional.hidden { hasVisible = true }
+    }
+    if hasVisible {
+      out = out + "\n\nArguments:"
+      for positional in schema.positionals {
+        if not positional.hidden {
+          out = out + "\n  " + positional.name
+          if positional.help.size > 0 {
+            out = out + "  " + positional.help
+          }
+        }
+      }
+    }
+  }
+
+  out
+}

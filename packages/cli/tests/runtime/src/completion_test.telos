@@ -1,0 +1,26 @@
+from cli import (
+  CliBuilder,
+  CompletionKind,
+  Decoder,
+  completionItems,
+  flag
+)
+from cli_tests.support import require
+from testkit import Suite
+
+let suite = Suite("cli.completion")
+
+suite.case("completion metadata includes visible long and short spellings") {
+  let verbose = flag(#verbose, "verbose").short("v").help("Show detail")
+  let cli = CliBuilder("demo")
+    .option(verbose)
+    .build(Decoder<Unit>(|_| { Result::Ok(()) }))
+
+  let items = completionItems(cli.schema)
+  require(items.size == 2, "long and short completion items")
+  require(items.at(0).spelling == "--verbose", "long spelling")
+  require(items.at(1).spelling == "-v", "short spelling")
+  require(items.at(0).kind == CompletionKind::Option, "kind")
+}
+
+export suite

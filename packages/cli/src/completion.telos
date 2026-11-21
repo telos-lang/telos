@@ -1,0 +1,61 @@
+@!documentation("Shell-independent completion metadata projected from CliSchema.")
+
+from .schema import CliSchema, OptionMode
+
+data CompletionKind {
+  Option
+  Command
+}
+
+data CompletionItem(
+  spelling: String,
+  kind: CompletionKind,
+  valueName: Option<String>,
+  help: String,
+)
+
+export fn completionItems(
+  _ schema: CliSchema,
+) -> List<CompletionItem> {
+  let out = List<CompletionItem>()
+
+  for option in schema.options {
+    if not option.hidden {
+      let valueName: Option<String> = match option.mode {
+        OptionMode::Value => Some(option.valueName)
+        OptionMode::Flag => None
+      }
+
+      out.append(CompletionItem(
+        spelling: "--" + option.long,
+        kind: CompletionKind::Option,
+        valueName: valueName,
+        help: option.help,
+      ))
+
+      match option.short {
+        Option::Some(short) => out.append(CompletionItem(
+          spelling: "-" + short,
+          kind: CompletionKind::Option,
+          valueName: valueName,
+          help: option.help,
+        ))
+        Option::None => ()
+      }
+    }
+  }
+
+  for command in schema.commands {
+    out.append(CompletionItem(
+      spelling: command.name,
+      kind: CompletionKind::Command,
+      valueName: None,
+      help: command.summary,
+    ))
+  }
+
+  out
+}
+
+export CompletionKind
+export CompletionItem

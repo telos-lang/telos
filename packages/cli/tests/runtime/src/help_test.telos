@@ -1,0 +1,40 @@
+from cli import (
+  CliBuilder,
+  CliOutcome,
+  Decoder,
+  argument,
+  flag,
+  renderHelp,
+  stringValue
+)
+from cli_tests.support import require
+from testkit import Suite
+
+let suite = Suite("cli.help")
+
+suite.case("help is rendered from the frozen schema") {
+  let verbose = flag(#verbose, "verbose").short("v").help("Show detail")
+  let input = argument(#input, "INPUT", stringValue()).help("Input file")
+  let cli = CliBuilder("demo")
+    .about("Demo application")
+    .version("1.2.3")
+    .option(verbose)
+    .argument(input)
+    .build(Decoder<Unit>(|_| { Result::Ok(()) }))
+
+  let help = renderHelp(cli.schema, "demo")
+  require(help.contains("Usage: demo [OPTIONS] <INPUT>"), "usage")
+  require(help.contains("-v, --verbose"), "short and long option")
+  require(help.contains("Input file"), "argument help")
+  require(help.contains("--version"), "version flag")
+}
+
+suite.case("help request is a successful control outcome") {
+  let cli = CliBuilder("demo").build(Decoder<Unit>(|_| { Result::Ok(()) }))
+  match cli.parse(["--help"]).unwrap {
+    CliOutcome::Help(text) => require(text.contains("Usage: demo"), "help body")
+    _ => throw Error("expected help outcome")
+  }
+}
+
+export suite

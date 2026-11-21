@@ -8,6 +8,8 @@ expose .schema
 expose .scanner
 expose .decoder
 expose .binding
+expose .help
+expose .completion
 expose .cli
 expose .builder
 
@@ -30,6 +32,8 @@ from .binding import (
   optionalArgument,
   rest
 )
+from .help import renderHelp
+from .completion import CompletionKind, CompletionItem, completionItems
 from .cli import CliOutcome, Cli, group, versionedGroup
 from .builder import CliBuilder
 
@@ -42,5 +46,7 @@ export Decoder, decode2, decode3, decode4, decode5
 export OptionBinding, ArgumentBinding
 export flag, countFlag, requiredOption, optionalOption, defaultOption, repeatedOption
 export argument, optionalArgument, rest
+export renderHelp
+export CompletionKind, CompletionItem, completionItems
 export CliOutcome, Cli, group, versionedGroup
 export CliBuilder

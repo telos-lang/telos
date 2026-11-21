@@ -48,8 +48,8 @@ fn addOption(
 
 fn longParts(_ body: String) -> (name: String, attached: Option<String>) {
   match body.splitOnce("=") {
-    Option::Some(parts) =>
-      (name: parts.rawAt(0).toString, attached: Some(parts.rawAt(1).toString))
+    Option::Some((left, right)) =>
+      (name: left.toString, attached: Some(right.toString))
     Option::None =>
       (name: body, attached: None)
   }

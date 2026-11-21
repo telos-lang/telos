@@ -4,4 +4,7 @@ expose .scanner_test
 expose .schema_test
 expose .decoder_test
 expose .binding_test
+expose .subcommand_test
+expose .help_test
+expose .completion_test
 expose .main

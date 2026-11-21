@@ -4,6 +4,9 @@ import cli_tests.scanner_test as ScannerTest
 import cli_tests.schema_test as SchemaTest
 import cli_tests.decoder_test as DecoderTest
 import cli_tests.binding_test as BindingTest
+import cli_tests.subcommand_test as SubcommandTest
+import cli_tests.help_test as HelpTest
+import cli_tests.completion_test as CompletionTest
 
 let harness = Harness()
 harness.register(ValueTest.suite)
@@ -11,4 +14,7 @@ harness.register(ScannerTest.suite)
 harness.register(SchemaTest.suite)
 harness.register(DecoderTest.suite)
 harness.register(BindingTest.suite)
+harness.register(SubcommandTest.suite)
+harness.register(HelpTest.suite)
+harness.register(CompletionTest.suite)
 let _ = harness.runFromHost
