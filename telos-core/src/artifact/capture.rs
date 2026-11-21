@@ -431,7 +431,8 @@ impl ExecutableImageCapture {
                     | crate::method::MethodKind::ModuleProjection(_)
                     | crate::method::MethodKind::RouteHead
                     | crate::method::MethodKind::AttributeProvided
-                    | crate::method::MethodKind::ProxyStub => None,
+                    | crate::method::MethodKind::ProxyStub
+                    | crate::method::MethodKind::InheritedAlias => None,
                 },
                 _ => None,
             };
@@ -1125,6 +1126,9 @@ impl ExecutableImageCapture {
             }
             MethodKind::AttributeProvided => {
                 return Err(self.unsupported(module, owner, index, "attribute-provided source method"));
+            }
+            MethodKind::InheritedAlias => {
+                return Err(self.unsupported(module, owner, index, "runtime inherited method alias"));
             }
         };
         let is_non_module_behavior =

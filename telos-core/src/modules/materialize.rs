@@ -360,7 +360,7 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
             remap_trait_invocation(&mut Arc::make_mut(handler).handler_invocation, pool_id);
         }
     }
-    for arm in lowering.route_arms.values_mut() {
+    for arm in lowering.route_arms.values_mut().chain(lowering.effective_route_arms.values_mut()) {
         for expected in Arc::make_mut(&mut arm.expected).iter_mut() {
             for atom in expected.atoms.iter_mut() {
                 *atom = remap_runtime_type_ref(*atom, pool_id);

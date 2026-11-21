@@ -533,6 +533,7 @@ impl VM {
             MethodKind::RouteHead => Err(RuntimeError::Internal("typed route head reached legacy activation".into()).into()),
             MethodKind::ProxyStub => Err(RuntimeError::Internal("proxy stub reached legacy activation".into()).into()),
             MethodKind::AttributeProvided => Err(RuntimeError::Internal("attribute-provided method reached legacy activation".into()).into()),
+            MethodKind::InheritedAlias => Err(RuntimeError::Internal("inherited alias reached legacy activation".into()).into()),
             MethodKind::Closure(closure_id) => {
                 let context = callee.to_context(&self.heap);
                 let receiver_idx = self.stack.len() - arity - 1;
@@ -1158,6 +1159,29 @@ impl VM {
             MethodKind::RouteHead => unreachable!("route head resolved to an exact arm above"),
             MethodKind::ProxyStub => self.activate_proxy_stub(method, receiver_idx, arity, selector, send_site, checked_return, type_environment),
             MethodKind::AttributeProvided => Err(RuntimeError::Internal("attribute-provided method has no executable chain".into()).into()),
+            MethodKind::InheritedAlias => {
+                let delegate = self
+                    .heap
+                    .method(method)
+                    .inherited_alias
+                    .as_ref()
+                    .and_then(|alias| alias.delegate)
+                    .ok_or_else(|| RuntimeError::Internal("inherited alias has no resolved exact delegate".into()))?;
+                self.call_method_with_selector_as_and_environments_and_boundary(
+                    callee,
+                    delegate,
+                    arity,
+                    selector,
+                    layout,
+                    source_range,
+                    caller_authority,
+                    type_environment,
+                    conformance_environment,
+                    send_site,
+                    checked_return,
+                    selected_send,
+                )
+            }
             MethodKind::ModuleProjection(projection) => match projection {
                 crate::method::ModuleProjection::BindingGet(binding) => {
                     if arity != 0 {

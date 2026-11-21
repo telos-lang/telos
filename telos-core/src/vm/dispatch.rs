@@ -881,6 +881,79 @@ impl VM {
         Ok(Some(base))
     }
 
+    /// Resolves a generated inherited alias against the immediate parent's
+    /// already-published executable row. The delegate is selected by exact
+    /// parent rank and is never rediscovered by a send.
+    fn prepare_inherited_method_alias(
+        &mut self,
+        target_class: crate::heap::ClassId,
+        selector: Symbol,
+        method_id: ObjRef,
+    ) -> PhResult<()> {
+        let target = self
+            .heap
+            .method(method_id)
+            .inherited_alias
+            .as_ref()
+            .map(|alias| alias.target)
+            .ok_or_else(|| RuntimeError::Internal("inherited alias has no target descriptor".into()))?;
+
+        let parent = self
+            .heap
+            .class(target_class)
+            .superclass
+            .ok_or_else(|| RuntimeError::Internal("inherited alias target has no immediate superclass".into()))?;
+        let parent_binding = self
+            .heap
+            .class(parent)
+            .get_method(selector)
+            .ok_or_else(|| RuntimeError::Internal("inherited alias selector is absent from the immediate parent".into()))?;
+
+        let delegate = match target {
+            crate::method::InheritedMethodAliasTarget::Direct => {
+                if matches!(self.heap.method(parent_binding).kind, crate::method::MethodKind::RouteHead) {
+                    return Err(RuntimeError::Internal("direct inherited alias resolved to a typed route head".into()).into());
+                }
+                parent_binding
+            }
+            crate::method::InheritedMethodAliasTarget::RouteArm { parent_rank } => {
+                let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(parent_binding).route.as_deref() else {
+                    return Err(RuntimeError::Internal("inherited route alias resolved to a non-route parent row".into()).into());
+                };
+                arms.get(usize::from(parent_rank))
+                    .and_then(|arm| *arm)
+                    .ok_or_else(|| RuntimeError::Internal("inherited route alias parent rank is not published".into()))?
+            }
+        };
+
+        if delegate == method_id {
+            return Err(RuntimeError::Internal("inherited method alias cannot delegate to itself".into()).into());
+        }
+
+        let (signature, visibility, holder, access_owner, origin) = {
+            let source = self.heap.method(delegate);
+            (
+                source.signature.clone(),
+                source.visibility,
+                source.holder,
+                source.access_owner,
+                source.origin,
+            )
+        };
+        let alias = self.heap.method_mut(method_id);
+        alias.signature = signature;
+        alias.visibility = visibility;
+        alias.holder = holder;
+        alias.access_owner = access_owner;
+        alias.origin = origin;
+        alias
+            .inherited_alias
+            .as_mut()
+            .expect("alias descriptor checked above")
+            .delegate = Some(delegate);
+        Ok(())
+    }
+
     /// Commits one already-allocated Method into the class dictionary and,
     /// for a rest Method, its secondary base-family index. Validation runs
     /// before either mutation so a duplicate rest family cannot leave the
@@ -3756,7 +3829,10 @@ impl VM {
                     let class_val = *self.stack.last().unwrap();
                     if let (Some(method_id), Some(class_id)) = (method_val.as_obj(), class_val.as_obj()) {
                         let target_class = if is_static { self.heap.class(class_id).class } else { class_id };
-                        if is_static {
+                        if matches!(self.heap.method(method_id).kind, crate::method::MethodKind::InheritedAlias) {
+                            self.prepare_inherited_method_alias(target_class, selector, method_id)?;
+                            self.install_method_binding(target_class, selector, method_id)?;
+                        } else if is_static {
                             let meta = self.heap.class(class_id).class;
                             let closure = {
                                 let method = self.heap.method_mut(method_id);
@@ -3768,7 +3844,8 @@ impl VM {
                                     | crate::method::MethodKind::ModuleProjection(_)
                                     | crate::method::MethodKind::RouteHead
                                     | crate::method::MethodKind::AttributeProvided
-                                    | crate::method::MethodKind::ProxyStub => None,
+                                    | crate::method::MethodKind::ProxyStub
+                                    | crate::method::MethodKind::InheritedAlias => None,
                                 }
                             };
                             if let Some(closure) = closure {
@@ -3787,7 +3864,8 @@ impl VM {
                                     | crate::method::MethodKind::ModuleProjection(_)
                                     | crate::method::MethodKind::RouteHead
                                     | crate::method::MethodKind::AttributeProvided
-                                    | crate::method::MethodKind::ProxyStub => None,
+                                    | crate::method::MethodKind::ProxyStub
+                                    | crate::method::MethodKind::InheritedAlias => None,
                                 }
                             };
                             if let Some(closure) = closure {

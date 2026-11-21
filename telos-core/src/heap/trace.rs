@@ -120,7 +120,10 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                         push(receiver);
                     }
                 },
-                MethodKind::RouteHead | MethodKind::ProxyStub | MethodKind::AttributeProvided => {}
+                MethodKind::RouteHead | MethodKind::ProxyStub | MethodKind::AttributeProvided | MethodKind::InheritedAlias => {}
+            }
+            if let Some(delegate) = method.inherited_alias.as_ref().and_then(|alias| alias.delegate) {
+                push(delegate);
             }
             match method.route.as_deref() {
                 Some(crate::method::MethodRoute::Head { arms }) => {

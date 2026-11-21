@@ -3156,6 +3156,16 @@ pub(crate) fn arm_result_template(vm: &VM, method: ObjRef) -> Option<crate::typi
 /// Uninstantiated parameter templates of one arm, by selector slot, up to its
 /// first rest lane (rest slots never observe).
 pub(crate) fn arm_templates(vm: &VM, method: ObjRef) -> Vec<(usize, crate::typing::RuntimeTypeRef)> {
+    let method = if matches!(vm.heap.method(method).kind, crate::method::MethodKind::InheritedAlias) {
+        vm.heap
+            .method(method)
+            .inherited_alias
+            .as_ref()
+            .and_then(|alias| alias.delegate)
+            .unwrap_or(method)
+    } else {
+        method
+    };
     let Some(callable) = vm.typing_registry.method_semantics.get(method) else {
         return Vec::new();
     };
