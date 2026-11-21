@@ -453,30 +453,43 @@ impl VM {
         };
         // Generic-before-arm: G is fixed once over the route; no arm is tested
         // before it is (ROUTE-G-FIRST), and every arm sees the same G.
-        let mut environments = Vec::new();
-        let supplied = match supply {
-            GenericSupply::Infer => None,
-            GenericSupply::Fixed(fixed) => Some(fixed),
+        //
+        // Attribute forwarding has a second authority dimension: a candidate
+        // may require a compiler-certified call environment. Do not reject the
+        // send merely because a *non-selected* route arm has no materializable
+        // proof for this receiver. A direct binding is already selected and may
+        // materialize early to validate fixed G against its certified receiver
+        // environment; a multi-arm route materializes only after ordinary arm
+        // selection.
+        let (supplied, certified_environment, forward_context) = match supply {
+            GenericSupply::Infer => (None, None, None),
+            GenericSupply::Fixed(fixed) => (Some(fixed), None, None),
             GenericSupply::AttributeForward {
                 arguments: fixed,
                 recipes,
                 type_environment,
                 conformance_environment,
             } => {
-                for &candidate in &candidates {
-                    if let Some(environment) =
-                        self.materialize_attribute_forward_candidate(target, candidate, &fixed, &recipes, type_environment, conformance_environment, &capture)?
-                    {
-                        environments.push((candidate, environment));
-                    }
-                }
-                Some(fixed)
+                let preselected = if candidates.len() == 1 {
+                    self.materialize_attribute_forward_candidate(
+                        target,
+                        candidates[0],
+                        &fixed,
+                        &recipes,
+                        type_environment,
+                        conformance_environment,
+                        &capture,
+                    )?
+                } else {
+                    None
+                };
+                let certified_environment = preselected.as_ref().map(|(types, _)| *types);
+                (
+                    Some(fixed),
+                    certified_environment,
+                    Some((recipes, type_environment, conformance_environment, preselected)),
+                )
             }
-        };
-        let certified_environment = if environments.len() == candidates.len() {
-            environments.first().map(|(_, (types, _))| *types)
-        } else {
-            None
         };
         let generics = fix_route_generics_with_evidence(self, &candidates, supplied, arguments, certified_environment, context)?;
         let arm = match &binding {
@@ -488,8 +501,23 @@ impl VM {
                 }
             },
         };
-        let (instantiated, conformance_environment) = match environments.into_iter().find(|(candidate, _)| *candidate == arm) {
-            Some((_, (types, conformances))) => (instantiate_route_arm_against(self, arm, types, arguments, context)?, conformances),
+        let forwarded_environment = match forward_context {
+            Some((recipes, type_environment, conformance_environment, preselected)) => match preselected {
+                Some(environment) => Some(environment),
+                None => self.materialize_attribute_forward_candidate(
+                    target,
+                    arm,
+                    &generics,
+                    &recipes,
+                    type_environment,
+                    conformance_environment,
+                    &capture,
+                )?,
+            },
+            None => None,
+        };
+        let (instantiated, conformance_environment) = match forwarded_environment {
+            Some((types, conformances)) => (instantiate_route_arm_against(self, arm, types, arguments, context)?, conformances),
             None => (
                 instantiate_route_arm(self, &candidates, arm, &generics, arguments, context)?,
                 RuntimeConformanceEnvironmentId::EMPTY,
