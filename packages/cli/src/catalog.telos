@@ -1,0 +1,85 @@
+@!documentation("Descriptor-only discovery of ATTR001 command registrations.")
+
+from universe.attribute import PublishedRegistration, RegistrationTargetIdentity
+from universe.collection.indexed_dict import IndexedDict
+from universe.module import Module
+from universe.pack import Pack, PositionalPackView
+from .command import CommandKey, CommandMetadata
+
+data CommandDescriptor(
+  name: String,
+  summary: String,
+  target: RegistrationTargetIdentity,
+)
+
+fn collectRegistrations(
+  _ pack: Pack<*: PublishedRegistration<CommandKey, CommandMetadata>>,
+) -> List<PublishedRegistration<CommandKey, CommandMetadata>> {
+  let out = List<PublishedRegistration<CommandKey, CommandMetadata>>()
+  let mut view: PositionalPackView<Dynamic> = pack.positionalView
+  let mut done = false
+
+  while not done {
+    match view {
+      PositionalPackView::Empty => {
+        done = true
+      }
+      PositionalPackView::Entry(value, rest) => {
+        let registration: PublishedRegistration<CommandKey, CommandMetadata> = value
+        out.append(registration)
+        view = rest.positionalView
+      }
+    }
+  }
+
+  out
+}
+
+/// Descriptive command registrations published by one initialized module.
+///
+/// RegistrationTargetIdentity deliberately has no invocation capability. This
+/// catalog therefore performs discovery and conflict validation only; checked
+/// executable binding belongs to the general reflection/registration bridge.
+class CommandCatalog {
+  _descriptors: List<CommandDescriptor>
+
+  Self.discover(_ module: Module) -> CommandCatalog {
+    let registrations =
+      module.attributeRegistrations<CommandKey, CommandMetadata>()
+
+    let seen = IndexedDict<String, Bool>()
+    let descriptors = List<CommandDescriptor>()
+
+    for registration in collectRegistrations(registrations) {
+      let name = registration.key.name
+      if seen.hasKey(name) {
+        throw Error("cli: duplicate command registration " + name)
+      }
+      let _ = seen.insert(true, for: name)
+      descriptors.append(CommandDescriptor(
+        name: name,
+        summary: registration.metadata.summary,
+        target: registration.target,
+      ))
+    }
+
+    CommandCatalog(descriptors)
+  }
+
+  init Self(_ descriptors: List<CommandDescriptor>) {
+    _descriptors = descriptors
+  }
+
+  size -> Int = _descriptors.size
+
+  descriptors -> List<CommandDescriptor> {
+    let out = List<CommandDescriptor>()
+    for descriptor in _descriptors {
+      out.append(descriptor)
+    }
+    out
+  }
+}
+
+export CommandDescriptor
+export CommandCatalog

@@ -1,0 +1,9 @@
+@!documentation("Type-level contract for values that define their own typed CLI parser.")
+
+from .cli import Cli
+
+trait CliArguments {
+  Self.cli -> Cli<Self>
+}
+
+export CliArguments

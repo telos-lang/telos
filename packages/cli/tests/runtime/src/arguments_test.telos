@@ -1,0 +1,27 @@
+from cli import Cli, CliArguments, CliBuilder, CliOutcome, Decoder
+from cli_tests.support import require
+from testkit import Suite
+
+data ManualArguments(value: String)
+
+impl CliArguments for ManualArguments {
+  Self.cli -> Cli<ManualArguments> {
+    CliBuilder("manual").build(
+      Decoder<ManualArguments>(|_| {
+        Result::Ok(ManualArguments("ok"))
+      })
+    )
+  }
+}
+
+let suite = Suite("cli.arguments")
+
+suite.case("CliArguments is an ordinary library contract") {
+  match ManualArguments.cli.parse([]).unwrap {
+    CliOutcome::Value(value) =>
+      require(value.value == "ok", "manual conformance")
+    _ => throw Error("expected value")
+  }
+}
+
+export suite

@@ -1,4 +1,4 @@
-from cli import CliBuilder, CliOutcome, Decoder, group
+from cli import Cli, CliBuilder, CliOutcome, Decoder, group
 from cli_tests.support import require
 from testkit import Suite
 
@@ -7,7 +7,7 @@ data Action {
   Test(_ value: String)
 }
 
-fn leaf(_ name: String, _ value: String) -> cli.Cli<String> {
+fn leaf(_ name: String, _ value: String) -> Cli<String> {
   CliBuilder(name)
     .about(name + " command")
     .build(Decoder<String>(|_| { Result::Ok(value) }))

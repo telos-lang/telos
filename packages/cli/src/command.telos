@@ -1,0 +1,39 @@
+@!documentation("ATTR001 command registration for unary handlers with typed CliArguments input.")
+
+from universe.attribute import (
+  Attribute,
+  RegistrationContext,
+  RegistrationDerive,
+  UnaryMethodTarget
+)
+from .arguments import CliArguments
+
+data command(
+  name: String,
+  summary: String,
+)
+impl Attribute for command {}
+
+data CommandKey(name: String)
+data CommandMetadata(summary: String)
+
+impl<R, A>
+  RegistrationDerive<UnaryMethodTarget<R, A, Unit>>
+  for command
+  where A |= CliArguments
+{
+  register(
+    _ target: UnaryMethodTarget<R, A, Unit>,
+    _ context: RegistrationContext<UnaryMethodTarget<R, A, Unit>>,
+  ) -> Unit {
+    context.publish(
+      CommandKey(name: self.name),
+      target,
+      metadata: CommandMetadata(summary: self.summary),
+    )
+  }
+}
+
+export command
+export CommandKey
+export CommandMetadata

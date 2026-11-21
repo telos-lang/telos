@@ -1,4 +1,4 @@
-@!documentation("Typed command-line schemas, parsing, decoding, subcommands, help, completion, and command registration.")
+@!documentation("Typed command-line schemas, parsing, decoding, subcommands, help, completion, attribute metadata, and command registration.")
 
 expose .error
 expose .value
@@ -12,6 +12,10 @@ expose .help
 expose .completion
 expose .cli
 expose .builder
+expose .arguments
+expose .attributes
+expose .command
+expose .catalog
 
 from .error import CliError
 from .value import ValueParser, CliValue, customValue, stringValue, intValue, floatValue, boolValue
@@ -36,6 +40,9 @@ from .help import renderHelp
 from .completion import CompletionKind, CompletionItem, completionItems
 from .cli import CliOutcome, Cli, group, versionedGroup
 from .builder import CliBuilder
+from .arguments import CliArguments
+from .command import command, CommandKey, CommandMetadata
+from .catalog import CommandDescriptor, CommandCatalog
 
 export CliError
 export ValueParser, CliValue, customValue, stringValue, intValue, floatValue, boolValue
@@ -50,3 +57,6 @@ export renderHelp
 export CompletionKind, CompletionItem, completionItems
 export CliOutcome, Cli, group, versionedGroup
 export CliBuilder
+export CliArguments
+export command, CommandKey, CommandMetadata
+export CommandDescriptor, CommandCatalog

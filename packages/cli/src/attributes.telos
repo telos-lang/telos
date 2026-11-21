@@ -1,0 +1,69 @@
+@!documentation("Passive ATTR001 metadata consumed by future compiler-owned CliArguments derivation.")
+
+from universe.attribute import Attribute
+
+/// Marks a Bool component as a presence flag.
+data flag()
+impl Attribute for flag {}
+
+/// Marks an Int component as a repeated-occurrence counter.
+data countFlag()
+impl Attribute for countFlag {}
+
+/// Marks a component as a named option.
+data option()
+impl Attribute for option {}
+
+/// Marks a component as a positional argument.
+data argument()
+impl Attribute for argument {}
+
+/// Marks a List<T> component as the trailing positional remainder.
+data rest()
+impl Attribute for rest {}
+
+/// Flattens a nested value whose type conforms to CliArguments.
+data flatten()
+impl Attribute for flatten {}
+
+/// Overrides the inferred one-character short spelling.
+data short(_ name: String)
+impl Attribute for short {}
+
+/// Overrides the inferred long spelling.
+data long(_ name: String)
+impl Attribute for long {}
+
+/// Overrides the value metavar shown in help.
+data valueName(_ name: String)
+impl Attribute for valueName {}
+
+/// Supplies CLI-specific help text when declaration documentation is not used.
+data help(_ text: String)
+impl Attribute for help {}
+
+/// Names a read-only environment fallback.
+data env(_ name: String)
+impl Attribute for env {}
+
+/// Omits the declaration from ordinary help and completion output.
+data hidden()
+impl Attribute for hidden {}
+
+/// Supplies a statically typed default value.
+data defaultValue<T>(_ value: T)
+impl<T> Attribute for defaultValue<T> {}
+
+export flag
+export countFlag
+export option
+export argument
+export rest
+export flatten
+export short
+export long
+export valueName
+export help
+export env
+export hidden
+export defaultValue

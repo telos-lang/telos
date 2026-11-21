@@ -7,4 +7,6 @@ expose .binding_test
 expose .subcommand_test
 expose .help_test
 expose .completion_test
+expose .arguments_test
+expose .registration_contract_test
 expose .main
