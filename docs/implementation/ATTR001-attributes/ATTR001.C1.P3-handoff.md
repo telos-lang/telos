@@ -2,6 +2,26 @@
 
 Status: IN_PROGRESS. Completion: PARTIAL. Verification: UNVERIFIED for P3 as a whole.
 
+## Current checkout
+
+Continue on `feat-attributes`. Both adjacent ATTR001 worktrees were consolidated
+and removed. The notes below describe the earlier bilateral slice.
+
+The T4/T5 input now allows dynamic rest and class-side source methods. The
+transaction rejects a class-side callable's hidden instance reservation before
+publishing either the slot or its chain. Source data declarations still reject
+chains they cannot lower. The class-side transaction test passed; the full
+CV-08–13 matrix remains open.
+
+T6 is still a semantic draft. Certification carries source finality and
+intrinsic status and returns the input permutation, so composition binds
+surviving inherited arms by their original parent positions, not by a second
+search over parameter domains. Two focused kernel tests passed. They do not
+prove source dispatch or execution. Next, admit singleton and inherent
+contributions, publish and invalidate effective routes with ordinary dispatch,
+and bind descendant exact-arm aliases before implementing `interceptAll` over
+the same frozen products. Neither G3 nor G4 has been met.
+
 ## Established slice
 
 Bilateral direct and reflected source sends publish separate instruction-indexed
