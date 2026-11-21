@@ -126,6 +126,26 @@ impl<'vm> Compiler<'vm> {
         self.attach_send_site_semantics(crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range));
     }
 
+    /// Attaches the caller-boundary row for one bilateral orientation to the
+    /// instruction most recently appended to the active chunk.
+    pub(crate) fn attach_bilateral_send_site_at_range(
+        &mut self,
+        range: SourceRange,
+        orientation: crate::modules::semantic_lowering::BilateralOrientation,
+    ) {
+        let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
+        let Some(send_site) = self
+            .lowering()
+            .and_then(|lowering| lowering.bilateral_send_sites.get(&(site, orientation)))
+            .cloned()
+        else {
+            return;
+        };
+        let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
+        let ip = chunk.code.len() - 1;
+        chunk.register_send_site_at(ip, send_site);
+    }
+
     /// Emits the explicit executable trait invocation selected by semantic
     /// analysis, if this source range carries one. Returns whether a trait
     /// opcode was emitted.

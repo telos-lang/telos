@@ -2965,7 +2965,7 @@ impl<'vm> Compiler<'vm> {
             if let Some((receiver_slot, argument_slot, selector)) = attempt {
                 self.emit(Bytecode::GetLocal(receiver_slot), range);
                 self.emit(Bytecode::GetLocal(argument_slot), range);
-                miss = self.emit_bilateral_candidate(selector, range)?;
+                miss = self.emit_bilateral_candidate(selector, range, crate::modules::semantic_lowering::BilateralOrientation::Direct)?;
                 if compare {
                     self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
                 }
@@ -3004,7 +3004,7 @@ impl<'vm> Compiler<'vm> {
         self.emit(Bytecode::Pop, range);
         self.emit(Bytecode::GetLocal(right_slot), range);
         self.emit(Bytecode::GetLocal(left_slot), range);
-        let reflected_try = self.emit_bilateral_candidate(reflected, range)?;
+        let reflected_try = self.emit_bilateral_candidate(reflected, range, crate::modules::semantic_lowering::BilateralOrientation::Reflected)?;
         if compare {
             self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
         }
@@ -3012,7 +3012,7 @@ impl<'vm> Compiler<'vm> {
 
         let direct_first_label = self.chunk_len();
         self.patch_forward_jump_to(direct_first, direct_first_label);
-        let direct_try = self.emit_bilateral_candidate(direct, range)?;
+        let direct_try = self.emit_bilateral_candidate(direct, range, crate::modules::semantic_lowering::BilateralOrientation::Direct)?;
         if compare {
             self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
         }
@@ -3022,7 +3022,7 @@ impl<'vm> Compiler<'vm> {
         let reflected_after_direct = self.chunk_len();
         self.emit(Bytecode::GetLocal(right_slot), range);
         self.emit(Bytecode::GetLocal(left_slot), range);
-        let reflected_second_try = self.emit_bilateral_candidate(reflected, range)?;
+        let reflected_second_try = self.emit_bilateral_candidate(reflected, range, crate::modules::semantic_lowering::BilateralOrientation::Reflected)?;
         if compare {
             self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
         }
@@ -3032,7 +3032,7 @@ impl<'vm> Compiler<'vm> {
         let direct_after_reflected = self.chunk_len();
         self.emit(Bytecode::GetLocal(left_slot), range);
         self.emit(Bytecode::GetLocal(right_slot), range);
-        let direct_second_try = self.emit_bilateral_candidate(direct, range)?;
+        let direct_second_try = self.emit_bilateral_candidate(direct, range, crate::modules::semantic_lowering::BilateralOrientation::Direct)?;
         if compare {
             self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
         }
@@ -3069,7 +3069,12 @@ impl<'vm> Compiler<'vm> {
 
     /// A proven candidate uses its canonical evidence; other candidates retain
     /// exact runtime lookup and the existing missing/Unsupported fallback paths.
-    fn emit_bilateral_candidate(&mut self, selector: u16, range: SourceRange) -> Result<Option<usize>, CompilerError> {
+    fn emit_bilateral_candidate(
+        &mut self,
+        selector: u16,
+        range: SourceRange,
+        orientation: crate::modules::semantic_lowering::BilateralOrientation,
+    ) -> Result<Option<usize>, CompilerError> {
         // Candidates reached through trait, conditional, existential or
         // call-environment evidence cannot use the exact-lookup probe opcode.
         // They are armed so the frame the invocation enters still owns a
@@ -3104,6 +3109,11 @@ impl<'vm> Compiler<'vm> {
             selector,
             missing_offset: 0,
         };
+        // `TryInvokeExact` is the selected-send boundary for the residual
+        // orientation. Its instruction-indexed site must be attached after
+        // the placeholder ArmBilateralCandidate is rewritten, just as it is
+        // for an ordinary emitted invocation.
+        self.attach_bilateral_send_site_at_range(range, orientation);
         Ok(Some(arm))
     }
 

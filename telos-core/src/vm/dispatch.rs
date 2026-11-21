@@ -4059,7 +4059,34 @@ impl VM {
                                 self.native_candidate_boundary = None;
                             }
                             Ok(super::send::WorldBindingResolution::Selected(method)) => {
-                                let outcome = self.call_method(&receiver, method, arity, span);
+                                let send_site = callable.chunk.dispatch_send_site_at(ip);
+                                let layout = self.invocation_layout_for_selector(selector, arity)?;
+                                let caller_authority = self.current_caller_authority();
+                                let (type_environment, conformance_environment) = if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip).cloned() {
+                                    self.validate_specialized_call(&recipe, method)?;
+                                    (
+                                        self.materialize_call_environment(&recipe)?,
+                                        self.materialize_conformance_environment_in_world(&recipe, &dispatch_world)?,
+                                    )
+                                } else {
+                                    (
+                                        crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                                        crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                                    )
+                                };
+                                let outcome = self.call_selected_method_at_site(
+                                    &receiver,
+                                    method,
+                                    arity,
+                                    selector,
+                                    Some(layout),
+                                    span,
+                                    caller_authority,
+                                    type_environment,
+                                    conformance_environment,
+                                    send_site,
+                                    Some(super::send::SelectedSend { binding: &binding, world: Some(&dispatch_world) }),
+                                );
                                 self.native_candidate_boundary = None;
                                 match outcome {
                                     Ok(()) => {

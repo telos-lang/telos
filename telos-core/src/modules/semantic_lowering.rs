@@ -96,6 +96,17 @@ pub enum CallEnvironmentSite {
     Interpolation(InterpolationSiteId),
 }
 
+/// Which operand orientation owns one bilateral executable send-site row.
+///
+/// The bytecode instruction remains unchanged; the compiler uses this key to
+/// project the two typed-call boundaries onto their distinct instruction
+/// positions before the VM attaches the rows to the chunk.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum BilateralOrientation {
+    Direct,
+    Reflected,
+}
+
 impl CallEnvironmentSite {
     pub const fn source_range(range: SourceRange) -> Self {
         Self::SourceRange(range)
@@ -1551,6 +1562,10 @@ pub struct ModuleLoweringSemantics {
     /// expressions in this module, keyed by send site. Checked sites always carry
     /// the exact `Message<A, R>` construction projected from the checker.
     pub send_sites: BTreeMap<CallEnvironmentSite, crate::chunk::ExecutableSendSite>,
+    /// Orientation-specific caller-boundary rows for bilateral sends. These
+    /// use the existing instruction-indexed executable side table; no
+    /// bytecode operand carries the distinction.
+    pub bilateral_send_sites: BTreeMap<(CallEnvironmentSite, BilateralOrientation), crate::chunk::ExecutableSendSite>,
     /// Creation evidence of generated-proxy creation sends, keyed by send
     /// site. Each is projected from the checker's static surface, never from
     /// the target's class (CAP-CLOSED, G-VM2).
@@ -2027,6 +2042,7 @@ impl ModuleLoweringSemantics {
             runtime_attributes: BTreeSet::new(),
             attribute_classes: BTreeSet::new(),
             send_sites: BTreeMap::new(),
+            bilateral_send_sites: BTreeMap::new(),
             proxy_creation_sites: BTreeMap::new(),
         }
     }
@@ -2709,6 +2725,7 @@ pub(crate) fn project_module_lowering_with_source(
     let mut block_types = BTreeMap::new();
     let mut type_tests = BTreeMap::new();
     let mut send_sites = BTreeMap::new();
+    let mut bilateral_send_sites = BTreeMap::new();
     let mut proxy_creation_sites = BTreeMap::<CallEnvironmentSite, Option<Arc<ProxyCreationSpec>>>::new();
     // First checked message type seen per send site, used to fail closed if
     // repeated analysis of the same site produces conflicting contracts.
@@ -2982,6 +2999,7 @@ pub(crate) fn project_module_lowering_with_source(
             }
             if let Some(plan) = expression.bilateral_dispatch.as_deref() {
                 bilateral_plans.insert(expression.range, Arc::new(plan.clone()));
+                project_bilateral_send_sites(expression, plan, snapshot, runtime_data_type_roots, &mut bilateral_send_sites)?;
             }
             let is_associated_family = matches!(
                 expression.denotation.as_ref(),
@@ -3486,6 +3504,7 @@ pub(crate) fn project_module_lowering_with_source(
             .map(|(declaration, product)| (declaration.clone(), product.is_effectively_abstract()))
             .collect(),
         send_sites,
+        bilateral_send_sites,
         proxy_creation_sites: proxy_creation_sites
             .into_iter()
             .filter_map(|(site, spec)| spec.map(|spec| (site, spec)))
@@ -3551,6 +3570,31 @@ fn project_send_site(
             Ok(())
         }
     }
+}
+
+fn project_bilateral_send_sites(
+    expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    plan: &telos_semantic::bilateral::BilateralDispatchPlan,
+    snapshot: &SemanticSnapshot,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    send_sites: &mut BTreeMap<(CallEnvironmentSite, BilateralOrientation), crate::chunk::ExecutableSendSite>,
+) -> Result<(), ProjectionError> {
+    let site = CallEnvironmentSite::for_expression(expression);
+    let direct_surface = plan.left_type.and_then(|ty| runtime_data_type_roots.get(&ty).copied()).map(|root| {
+        runtime_type_recipe_for(&snapshot.store, plan.left_type.expect("surface type was used to obtain the root"), root)
+    });
+    let reflected_surface = plan.right_type.and_then(|ty| runtime_data_type_roots.get(&ty).copied()).map(|root| {
+        runtime_type_recipe_for(&snapshot.store, plan.right_type.expect("surface type was used to obtain the root"), root)
+    });
+    send_sites.insert(
+        (site, BilateralOrientation::Direct),
+        crate::chunk::ExecutableSendSite::Proven { caller_surface: direct_surface },
+    );
+    send_sites.insert(
+        (site, BilateralOrientation::Reflected),
+        crate::chunk::ExecutableSendSite::Proven { caller_surface: reflected_surface },
+    );
+    Ok(())
 }
 
 /// Component count of `Message<TSel, A, R>`: `selector`, `arguments`.
