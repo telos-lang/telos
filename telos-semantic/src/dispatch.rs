@@ -493,6 +493,17 @@ impl SurfaceDispatchResolver {
         &self.type_declarations
     }
 
+    /// Receiver-relative effective routes retained by this authority.
+    ///
+    /// Immutable multi-artifact composition uses this census to preserve
+    /// generation-owned route products without reconstructing them from
+    /// declaration surfaces.
+    pub(crate) fn effective_routes(
+        &self,
+    ) -> &crate::parent_map::ParentMap<crate::routes::EffectiveRouteKey, Arc<crate::routes::EffectiveRouteSet>> {
+        &self.effective_routes
+    }
+
     /// Exact inherent-implementation domains retained by this authority.
     pub(crate) fn inherent_impl_domains(&self) -> &crate::parent_map::ParentMap<crate::identity::ImplId, Arc<crate::impls::InherentImplDomain>> {
         &self.inherent_impl_domains

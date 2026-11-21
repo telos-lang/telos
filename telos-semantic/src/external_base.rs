@@ -263,6 +263,27 @@ impl ExternalSemanticSessionSeed {
                 }
                 dispatch.register_surface(owner.clone(), surface.clone());
             }
+
+            // Effective routes are receiver-owned derived products. Their arms
+            // may legitimately originate in earlier generations, but the route
+            // key itself belongs to exactly one declaration owner. Preserve the
+            // already-recertified receiver-relative product rather than trying
+            // to rediscover inheritance from sparse declaration surfaces.
+            for (key, route) in snapshot.dispatch.effective_routes().iter() {
+                validate_owner(&modules, generation_index, &key.receiver.module, "effective dispatch route")?;
+                if &route.key != key {
+                    return Err(incomplete(format!(
+                        "effective dispatch route key disagrees with its published payload: {key:?}"
+                    )));
+                }
+                if dispatch.effective_route(&key.receiver, key.side, &key.selector).is_some() {
+                    return Err(incomplete(format!(
+                        "effective dispatch route is owned by multiple immutable artifact generations: {key:?}"
+                    )));
+                }
+                dispatch.register_effective_route((**route).clone());
+            }
+
             for (target, members) in snapshot.dispatch.conditional_members().iter() {
                 if members.target.as_ref().is_some_and(|published| published != target) {
                     return Err(incomplete(format!(
