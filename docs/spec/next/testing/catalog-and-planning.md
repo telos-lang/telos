@@ -1,47 +1,72 @@
 # Test identity, catalogs, execution entries, and planning
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21.
 
-## 1. `TestId`
+## 1. Stable TestId
 
-Every static test receives an opaque toolchain-owned semantic identity. Runtime declaration tests receive compiler-issued IDs; source/toolchain fixtures receive IDs from the compiler/Archon fixture-index lane.
+Every static test receives an opaque toolchain-owned logical TestId.
 
-The identity includes enough canonical provenance to distinguish:
+For declaration-backed runtime tests its provenance includes enough stable
+semantic identity to distinguish:
 
-```text
+~~~text
 package
-module
-canonical declaration
+logical test-target identity
+module identity
+canonical declaration identity
 overload/route identity where relevant
 primary test-kind registration
-```
+~~~
 
-Display names are not the primary key.
+Display names and artifact content digests are not the primary key.
 
-The compiler's declaration-identity stability rules govern whether rename/move
-operations preserve or change `TestId`.
+**TEST-STABLE-ID.** Unrelated rebuild changes do not intentionally renumber
+logically unchanged tests. Rename/move stability follows the owning canonical
+declaration and module identity rules.
 
-## 2. `SourceIdentity`
+Source/toolchain tests receive equivalent package-relative logical identities
+from their source-fixture/index lane.
 
-A test/source location is artifact/package-relative semantic identity, not only
-an absolute host path.
+## 2. Artifact and entry identity
 
-Conceptually:
+Logical identity and executable identity are different:
 
-```telos
+~~~text
+TestId
+    stable logical test identity
+
+ArtifactIdentity
+    one concrete built artifact generation
+
+TestEntryId
+    executable entry identity valid only within that artifact
+~~~
+
+**TEST-ID-ENTRY-SEPARATION.** TestEntryId is not used as persistent test
+history/IDE identity, and TestId alone is not sufficient invocation authority.
+
+## 3. Source identity
+
+A source location is package/artifact-relative semantic identity rather than
+only an absolute host path.
+
+~~~telos
 data SourceLocation(
   source: SourceIdentity,
   span: SourceSpan,
 )
-```
+~~~
 
-## 3. Public runtime-test descriptor
+## 4. Runtime test descriptor
 
-A runtime artifact exposes observational metadata such as:
+Conceptually:
 
-```telos
+~~~telos
 data RuntimeTestDescriptor(
   id: TestId,
+  target: TestTargetIdentity,
+  module: ModuleIdentity,
+  declaration: DeclarationIdentity,
   displayName: String,
   source: SourceLocation,
   kind: TestKindDescriptor,
@@ -49,58 +74,51 @@ data RuntimeTestDescriptor(
   policy: TestPolicyDescriptor,
   execution: TestEntryId,
 )
-```
+~~~
 
-`TestEntryId` is an opaque artifact-local reference. It is not a callable.
+The structured target/module/declaration fields are authoritative provenance;
+display text is derived presentation.
 
-## 4. Private executable entry
+## 5. Private executable entry
 
-The same artifact contains a private compiler/runtime table:
+The same artifact contains a private table:
 
-```text
+~~~text
 TestEntryId
     ->
 typed/generated execution adapter
     ->
 canonical callable target
-```
+~~~
 
-The entry table may contain generated thunks/adapters needed to invoke a test
-under the common runtime.
+Adapters normalize supported source shapes into the common runtime without
+exposing a general reflective callable capability.
 
-It is not part of general reflection.
+**TEST-ENTRY-PRIVATE.** A public descriptor may identify an entry but cannot
+extract or forge the hidden callable capability represented by that entry.
 
-**TEST-ENTRY-PRIVATE.** A public descriptor may identify an executable entry
-but cannot extract or forge the hidden callable capability represented by that
-entry.
-
-## 5. Runtime artifact catalog
+## 6. Runtime target catalog
 
 Conceptually:
 
-```telos
+~~~telos
 data RuntimeTestCatalog(
   artifact: ArtifactIdentity,
+  target: TestTargetIdentity,
   tests: List<RuntimeTestDescriptor>,
 )
-```
+~~~
 
-This is a runtime collection. It is deliberately `List<...>`, not a static
-`PositionalPack<...>`.
+The catalog is readable without entering the test program.
 
-The catalog can be loaded without entering the test program.
+A package may therefore contribute several runtime catalogs: library unit
+variant, binary unit variants, integration targets, and explicit targets.
 
-*Prototype status:* the catalog is the `TEST_CATALOG` artifact section and the
-entry table is its target fields; see `migration.md` §4 for what is and is not
-carried.
+## 7. Source-test descriptors
 
-## 6. Compile/source test descriptors
+Compile/source tests do not depend on successful runtime artifacts:
 
-Compile-fail tests cannot depend on a successfully built runtime artifact.
-Archon therefore also understands source/toolchain descriptors discovered from
-the project/fixture index:
-
-```telos
+~~~telos
 data SourceTestDescriptor(
   id: TestId,
   displayName: String,
@@ -108,27 +126,31 @@ data SourceTestDescriptor(
   kind: CompileTestKind,
   tags: List<Symbol>,
 )
-```
+~~~
 
-The exact storage may be manifest metadata or a compiler-test fixture index.
+## 8. WorkspaceTestCatalog
 
-## 7. Workspace catalog
+Archon forms a logical catalog from all selected package scopes:
 
-Archon forms a logical catalog:
+~~~text
+RuntimeTestCatalog × N
+        |
+        +----------------+
+                         |
+SourceTestDescriptor × N |
+        |                |
+        +-------+--------+
+                v
+      WorkspaceTestCatalog
+~~~
 
-```text
-WorkspaceTestCatalog
-    runtime artifact descriptors
-    + source/toolchain descriptors
-```
+Selection applies across this logical catalog.
 
-Selection is applied across this logical catalog.
+## 9. TestPlan
 
-## 8. `TestPlan`
+A plan binds logical identity to an exact executable generation:
 
-A plan references exact catalog generations:
-
-```telos
+~~~telos
 data PlannedRuntimeTest(
   id: TestId,
   artifact: ArtifactIdentity,
@@ -141,38 +163,20 @@ data TestPlan(
   runtime: List<PlannedRuntimeTest>,
   compile: List<PlannedCompileTest>,
 )
-```
+~~~
 
-These are conceptual data shapes; the actual Archon implementation may use Rust
-types instead of Telos values.
+## 10. Stale-plan rejection
 
-## 9. Stale-plan rejection
+Before invocation, runtime/orchestration verifies the artifact identity,
+TestId, and TestEntryId relationship. A plan for one artifact generation cannot
+silently invoke a different entry after rebuild.
 
-A plan created for one artifact generation cannot silently execute another
-entry after a rebuild.
+## 11. Selection semantics
 
-The runtime verifies:
+Catalog-first selection supports name/filter, tags, kind, previous-failure
+history, changed-dependency selection, shards, and explicit TestId.
 
-```text
-artifact identity
-TestId
-TestEntryId
-```
+**TEST-FILTER-BEFORE-RUN.** Filtered-out static runtime tests receive no
+execution-entry invocation.
 
-against the loaded artifact before invocation.
-
-## 10. Selection semantics
-
-Catalog-first selection enables:
-
-```text
-name/filter
-tag/include/exclude
-kind
-previous failure
-changed dependency
-shard
-explicit TestId
-```
-
-Filtered-out runtime tests never receive an execution entry invocation.
+Static listing is catalog inspection, not test execution.

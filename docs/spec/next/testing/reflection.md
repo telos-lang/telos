@@ -1,63 +1,46 @@
 # Reflection for testing
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21.
 
-## 1. Required descriptive surface
+## 1. Descriptive surface
 
-Subject to ordinary reflection authority, testing/tooling should be able to
-observe:
-
-- canonical declaration identity;
-- source identity/span;
-- callable selector where applicable;
-- parameter descriptors and labels;
-- parameter/result types;
-- declaration attributes;
-- parameter/component attributes where retained;
-- test registration descriptors;
-- registration/derivation provenance where exposed by ordinary reflection.
+Subject to ordinary reflection authority, testing/tooling may observe canonical
+declaration identity, source identity/span, callable selector where applicable,
+parameter/result metadata, retained declaration/component attributes, test
+registration descriptors, and exposed registration/derivation provenance.
 
 This extends ordinary callable reflection; it does not define a testing-only
 reflection universe.
 
-## 2. Parameter/component metadata
+## 2. Reflection versus static catalog
 
-Property derivation benefits from canonical metadata on:
+Reflection and artifact catalogs serve different use cases:
 
-```text
-callable parameters
-data product components
-tuple-shaped components
-record-shaped components
-sum variants and payload components where applicable
-```
-
-The candidate attribute specification already identifies component attribute
-retention as an implementation gap.
-
-## 3. Reflection versus catalog
-
-Runtime reflection and artifact test catalogs serve different use cases.
-
-```text
+~~~text
 reflection
     running-program observation
 
 artifact catalog
-    pre-execution runner selection
-```
+    pre-execution static runner selection
+~~~
 
-They may share descriptor structures but neither should force the other's
-execution model.
+**TEST-REFLECTION-NONDISCOVERY.** General runtime reflection is not the
+authoritative discovery mechanism for statically registered tests. A runner
+does not scan Behavior.methods or declaration attributes to reconstruct the
+static catalog.
+
+Reflection may expose descriptive @test metadata without exposing invocation
+authority.
+
+## 3. Component metadata
+
+Property derivation may consume canonical metadata for callable parameters,
+data-product components, tuple/record-shaped components, and sum payload
+components where ordinary reflection retains it.
 
 ## 4. Non-exposed authority
 
-Reflection does not expose:
-
-- private `TestEntry` thunks;
-- hidden test receivers;
-- fixture/resource capabilities;
-- proxy target/interceptor captures;
-- continuations;
-- attribute elaboration builders/contexts;
-- post-publication registration mutation APIs.
+Reflection does not expose private TestEntry thunks/adapters, hidden test
+receivers, fixture/resource capabilities, proxy captures, continuations,
+attribute elaboration builders/contexts, or post-publication registration
+mutation APIs.

@@ -1,70 +1,40 @@
 # Test registration and policy contributions
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21.
 
-This document builds on the candidate `RegistrationDerive` attribute protocol.
+This document builds on the candidate RegistrationDerive attribute protocol.
 
-## 1. Primary `@test` registration
+## 1. Primary registration
 
-The registration marker is nullary:
+The ordinary @test marker is nullary. Its semantic effect is to publish one
+primary test registration for a compiler-created canonical callable target.
 
-```telos
-data test()
-impl Attribute for test {}
-```
+Registration occurs only after package/target/module membership and canonical
+declaration formation are established.
 
-Conceptually:
-
-```telos
-impl<R>
-  RegistrationDerive<NullaryMethodTarget<R, Unit>>
-  for test
-{
-  register(
-    _ target: NullaryMethodTarget<R, Unit>,
-    _ context: RegistrationContext<NullaryMethodTarget<R, Unit>>,
-  ) -> RegistrationPlan<NullaryMethodTarget<R, Unit>> {
-    context.publish(
-      TestRegistrationKey(target),
-      target,
-      metadata: UnitTestRegistration(),
-    )
-    context.finish
-  }
-}
-```
-
-The key/metadata constructors above are testing-owned conceptual APIs. The
-important invariant is that `target` is a compiler-created canonical target.
+**TEST-REGISTRATION-EXISTING-TARGET.** Registration annotates an existing
+canonical declaration in an existing target graph. It does not create package,
+target, module, or source reachability.
 
 ## 2. Applicability
 
-Baseline `@test` accepts a nullary callable returning `Unit`.
+Baseline @test accepts a nullary callable returning Unit. A specialized
+test-kind attribute may admit another callable shape.
 
-```telos
-@test
-needsInput(_ value: Int) -> Unit { ... }
-```
-
-is rejected during declaration elaboration.
-
-A specialized test-kind attribute may admit another callable shape.
-
-**TEST-TEST-SHAPE.** Ordinary `@test` is statically shape-checked and does not
+**TEST-TEST-SHAPE.** Ordinary @test is statically shape-checked and does not
 defer arity/result validation to the runner.
 
-*T1 prototype status:* enforced by `telos-semantic` for the testkit `@test`
-marker, at class-member attribute sites only (see `migration.md` §3). The
-runtime `TestDescriptor.rejection` check remains as a defensive backstop.
+Where attributes are permitted on module functions, ordinary module-level
+functions are valid test declarations when their callable shape satisfies the
+test kind. Tests are not required to be artificial class members merely to
+support discovery.
 
-## 3. Policy contribution registration
+## 3. Policy contributions
 
-Optional testing policy attributes publish separate typed records keyed by the
-same declaration identity.
+Optional policy attributes publish separate typed records keyed by the same
+declaration identity:
 
-Conceptually:
-
-```text
+~~~text
 @test
     -> PrimaryTestRegistration(target)
 
@@ -76,78 +46,53 @@ Conceptually:
 
 @isolate(Subprocess)
     -> TestIsolationContribution(target, Subprocess)
-```
+~~~
 
-No contribution mutates the method or the primary registration.
+No contribution mutates the callable or primary registration. The catalog
+builder validates and folds frozen contributions into one descriptor.
 
-The compiler/testing catalog builder validates and folds these frozen records
-into one `TestDescriptor`.
+## 4. Orphan contributions and conflicts
 
-## 4. Orphan contributions
+A testing policy contribution with no primary test kind is invalid. Exactly one
+primary static test kind owns a declaration unless an owning specification
+explicitly defines composition.
 
-A testing policy contribution attached to a declaration with no primary test
-kind is invalid:
+Representative primary kinds include @test, @property, and future library-owned
+kinds.
 
-```telos
-@timeout(Duration.seconds(1))
-ordinaryMethod() -> Unit { ... }
-```
+## 5. Attribute argument syntax
 
-This catches configuration that would otherwise look meaningful but never be
-consumed.
+Outer attribute argument syntax follows the attribute specification. Rich
+policy values use ordinary nested construction rather than testing-specific
+syntax.
 
-## 5. Primary registration conflicts
+## 6. Registration output
 
-Exactly one primary static test kind owns a declaration.
+Successful registration contributes at least:
 
-Examples of primary kinds:
+~~~text
+canonical declaration identity
+primary test-kind identity
+source identity
+policy/tag contributions
+owning target/module provenance
+private execution-entry association
+~~~
 
-```text
-@test
-@property
-@snapshotTest   // future/library-owned
-```
-
-A declaration carrying two incompatible primary kinds is rejected.
-
-## 6. Attribute argument syntax
-
-Current outer attribute arguments remain positional:
-
-```telos
-@timeout(Duration.seconds(1))
-@tag(#fast)
-```
-
-Rich policy values use nested ordinary construction:
-
-```telos
-@isolate(isolationOptions(policy: IsolationPolicy.Subprocess, preserveWorkspace: false))
-```
-
-The labels belong to `isolationOptions(...)`.
+Display names are presentation data, not registration keys.
 
 ## 7. Atomicity
 
-Testing registration participates in the attribute declaration transaction.
-
-If any test registration or policy contribution is invalid, no partial catalog
-entry for that declaration is published.
+Testing registration participates in the declaration attribute transaction. If
+any primary registration or policy contribution is invalid, no partial test
+catalog entry for that declaration is published.
 
 ## 8. Diagnostics
 
-Representative diagnostic identities:
+Representative diagnostic identities include illegal test target,
+primary-registration conflict, orphan policy, duplicate singleton policy, and
+registration-key conflict. Concrete diagnostic-code spelling follows the
+compiler diagnostic naming convention.
 
-```text
-testing.illegal-test-target
-testing.primary-registration-conflict
-testing.orphan-policy
-testing.duplicate-timeout
-testing.duplicate-isolation
-testing.duplicate-skip
-testing.registration-key-conflict
-```
-
-*T1 prototype:* implemented as `testing.illegal_test_target` and
-`testing.registration_key_conflict` (underscores, matching existing
-`attr.*` codes); the spelling is unreconciled with the hyphenated names above.
+Implementation-specific prototype status belongs in migration.md and
+verification.md, not in this normative document.

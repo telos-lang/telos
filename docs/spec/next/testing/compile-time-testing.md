@@ -1,82 +1,67 @@
 # Compile-time and diagnostic testing
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21.
 
 ## 1. Source/toolchain category
 
-Compile-fail tests are not runtime artifact tests.
+Compile-fail tests are not runtime artifact tests. A case whose expected outcome
+is compilation failure cannot require that failed compilation to emit a runtime
+catalog.
 
-A test whose expected outcome is compilation failure cannot require the failed
-compilation to emit a runtime `RuntimeTestCatalog`.
+Archon discovers source cases before the compiler invocation.
 
-Archon discovers these cases from source/fixture metadata before invoking the
-compiler.
+**TEST-SOURCE-PRE-ARTIFACT.** Source-test discovery and identity do not depend on
+successful runtime artifact production.
 
-## 2. Descriptor
+## 2. Conventional source fixtures
 
-Conceptually:
+The current conventional source-test tree is:
 
-```telos
-data ExpectedDiagnostic(
-  code: Symbol,
-  primary: ExpectedSourceSpan,
-  related: List<ExpectedRelatedDiagnostic>,
-)
+~~~text
+tests/source/**/fixture.toml
+~~~
 
-data CompileTestDescriptor(
-  id: TestId,
-  source: SourceLocation,
-  fixture: SourceFixture,
-  expected: List<ExpectedDiagnostic>,
-)
-```
+A fixture descriptor defines its source inputs and expected compile/check
+outcome. If this physical convention is changed, the package/toolchain owner
+must define the replacement deterministically.
 
-The actual descriptor will normally be an Archon/compiler data structure, not a
+## 3. Descriptor
+
+Conceptually a source-test descriptor carries TestId, SourceLocation, fixture
+inputs, compile-test kind, tags/policy where applicable, and structured expected
+diagnostics.
+
+The actual representation normally lives in Archon/compiler data rather than a
 runtime Telos value.
 
-## 3. Structured matching
+## 4. Structured matching
 
-Primary matching uses:
+Primary diagnostic matching uses diagnostic identity/code, primary source
+span/anchor, optional related diagnostics, and optional structured evidence.
+Human wording is secondary.
 
-```text
-diagnostic code
-primary span/anchor
-optional related diagnostics
-optional structured evidence categories
-```
-
-Exact human wording is secondary.
-
-## 4. Compile-pass tests
+## 5. Compile-pass tests
 
 The same source-test infrastructure may express expected successful checking,
 artifact production, or selected semantic metadata.
 
-## 5. Common reporting
+## 6. Workspace catalog composition
 
-Compile/source tests still participate in:
+Source descriptors join runtime descriptors at WorkspaceTestCatalog:
 
-```text
-TestId
-common filtering
-common structured outcome
-test history
-JSON/JUnit/terminal reporting
-```
+~~~text
+runtime catalogs -------+
+                        +--> WorkspaceTestCatalog --> TestPlan
+source descriptor index-+
+~~~
 
-They simply execute through the compiler/toolchain lane rather than the runtime
-entry table.
+They remain separate execution mechanisms after planning.
 
-## 6. Priority cases
+## 7. Common behavior
 
-This lane is especially important for testing:
+Source tests participate in stable TestId, filtering, structured outcomes,
+history, and terminal/JSON/JUnit/IDE reporting.
 
-- attribute applicability;
-- invalid test/property signatures;
-- registration conflicts;
-- associated/generic constraints;
-- typed dispatch ambiguity;
-- proxy surface violations;
-- reflection authority boundaries;
-- `Arbitrary` derivation errors;
-- invalid property-generation metadata.
+This lane is especially important for attribute applicability, invalid test
+signatures, registration conflicts, generic constraints, typed dispatch,
+reflection authority, and property-generation metadata.

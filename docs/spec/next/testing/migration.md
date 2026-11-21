@@ -1,152 +1,137 @@
 # Testing implementation and migration plan
 
-Status: **candidate implementation plan accompanying the Telos NEXT testing specification**, revised 2026-11-20.
+Status: **candidate implementation plan accompanying the Telos NEXT testing specification**, revised 2026-11-21.
 
-## 1. Preserve the working baseline
+The migration preserves existing Suite/Harness and explicit test-target behavior
+until static topology, direct-entry execution, and reporting reach parity.
 
-Do not remove current `Suite`/`Harness`, the Archon harness parser, or existing
-test-target behavior before replacement paths have parity.
+## 1. Existing foundation
 
-## 2. T0 — common identity/result/event types
+The implementation already contains substantial pieces of the target model:
+common testkit identities/outcomes/events, structured VM-to-host events with a
+sentinel fallback, Archon runtime/source lanes, source-fixture discovery,
+target-level timeout/crash supervision, a TEST_CATALOG V1 artifact prototype,
+and a pre-run TestPlan prototype.
 
-Introduce:
+These pieces are architecture evidence, not normative exceptions. See
+../../arch/testing/implementation-map.md.
 
-```text
-TestId
-SourceIdentity
-TestRunIdentity
-TestOutcome
-FailureOrigin
-TestEvent
-TestContext
-```
+## 2. Completed/active earlier slices
 
-Keep `##archon-test` as a compatibility rendering.
+Earlier T0-T8 work established the common runtime model, @test prototype,
+artifact catalog prototype, pre-run deselection prototype, structured event
+transport, source fixtures, Hypothesis integration, and typed test-double
+direction.
 
-## 3. T1 — static `@test` prototype
+Prototype limitations that conflict with the target design are migration
+bridges: class/method string targets, runtime reflection discovery, manual
+Suite/Harness registration, package-digest-based TestId, and name-based
+deselection.
 
-If generalized `RegistrationDerive` is not yet executable end-to-end, implement
-a narrow compiler-known prototype with the same target semantics.
+## 3. T9 — architecture baseline
 
-Required:
-
-```text
-nullary Unit shape checking
-stable TestId
-source identity
-primary registration
-policy contributions
-duplicate/orphan diagnostics
-```
-
-**Status (commit `9352f2227`).** Partially landed. `@test` stays a library user
-attribute; `telos-semantic` recognizes it by declaration identity
-(`testing_attribute.rs`) and emits `testing.illegal_test_target`
-(non-method target, class-side, parameters, generic parameters, non-`Unit`
-result) and `testing.registration_key_conflict` (second `@test` on one member).
-Not done: compiler-issued `TestId`, source identity, policy contributions,
-orphan diagnostics (T2/T3). Limits: marker matched by module path
-`registration` plus name `test` (no package identity on `ModuleId`); the
-`Unit` result check is syntactic; only class and class-member attributes are
-covered; codes use underscores like `attr.conformance_required`.
-
-## 4. T2 — runtime catalog and private entry table
-
-Emit:
-
-```text
-public RuntimeTestCatalog
-private TestEntry table
-```
+Document current implementation ownership and invariants under
+docs/spec/arch/testing before changing target discovery.
 
 Acceptance:
 
-- `archon test --list` does not invoke bodies;
-- descriptors cannot be used as arbitrary invocation capabilities;
-- stale entry IDs are rejected.
+- current runtime and source paths are documented;
+- compatibility bridges are explicitly identified;
+- architecture rules do not redefine the normative testing specification.
 
-**Status (prototype).** Landed as an optional `TEST_CATALOG` container section
-(tag 8, capability bit `TEST_CATALOG`) projected from the package snapshot's
-`@test` attribute analyses (`telos-semantic::testing_attribute::collect_test_targets`,
-`telos-core` `project_test_catalog_section`). `archon test --catalog` reads the
-section only; no program is loaded and no body runs. `TestId` is a 128-bit
-domain-separated digest of package digest, module, owner, selector and
-occurrence; validation recomputes it, so forged ids are rejected, and
-`TestCatalogSectionV1::resolve(entry, id)` rejects stale plans. Gaps against
-the full T2 shape: entries name their target by strings (not portable stable
-refs); no `SourceLocation` span, tags, policy or kind descriptor; no generated
-execution adapters, so the runtime still discovers by reflection; the
-runtime does not yet verify `TestEntryId` before invocation (T3); default
-`archon test --list` is still the runtime listing, so programmatic
-`suite.case(...)` cases are not in the catalog.
+## 4. T10 — effective test topology
 
-## 5. T3 — pre-run plans
-
-Move filters to catalog selection and pass selected entry IDs to the runtime.
+Introduce an effective package test topology product that distinguishes unit
+variants, inferred integration targets, explicit targets, and source roots.
 
 Acceptance:
 
-- filtered-out tests do not execute;
-- expensive properties can be excluded without paying their generation cost.
+- modules are not represented as targets;
+- explicit/inferred collisions are deterministic errors;
+- Archon consumes effective topology rather than treating manifest [[test]] as
+  the entire universe.
 
-**Status (prototype).** Archon plans before it starts the runtime
-(`archon/src/test_plan.rs`): it reads the artifact's `TEST_CATALOG`, selects
-entries by name filter or by `--id <TestId>` (ids as printed by
-`archon test --catalog`), re-reads the artifact at launch and rejects the plan
-if any entry id no longer resolves (stale plan), and sends the deselected
-entries to the runtime as `ARCHON_TEST_DESELECT`; testkit skips them before an
-instance, setup or generated data exists. Gaps: the runtime receives
-`Class::method` names, not entry ids, and matches them to `suite::case`, which
-holds only for default-named suites (`TestCatalog.suite`); the runtime does not
-verify ids itself; hand-registered cases are outside the catalog and keep the
-runtime name filter; only the name and explicit id selectors exist (no tags,
-kinds, previous-failure, changed-dependency or shard selection); `--id` errors on
-any target without a catalog.
+## 5. T11 — integration target discovery
 
-## 6. T4 — generalized attribute registration
+Implement conventional integration-root discovery.
 
-Migrate the prototype onto accepted `RegistrationDerive` once available.
-Observable testing semantics remain stable.
+Acceptance:
 
-## 7. T5 — assertions and event transport
+- tests/foo.telos creates target foo without manifest enumeration;
+- nested helper modules do not create extra targets;
+- explicit targets remain supported;
+- automatic discovery can be disabled through a package/toolchain-owned switch.
 
-Implement canonical assertion source capture and direct structured event
-transport.
+## 6. T12 — default test world
 
-The sentinel becomes a compatibility adapter only.
+Make ordinary tests-world configuration derivable when convention is used,
+while preserving explicit configuration for nonstandard layouts.
 
-## 8. T6 — isolation/reporting
+The exact manifest spelling and defaults must be ratified by the package
+specification rather than invented by Archon.
 
-Add:
+## 7. T13 — library unit-test variant
 
-```text
-deadlines
-VM/subprocess isolation
-crash classification
-output capture
-attachments
-JSON/JUnit
-history
-sharding
-watch mode
-```
+Add synthesized library unit-test compilation using the production target's
+canonical module graph plus development dependencies and testing metadata.
 
-## 9. T7 — compile/source tests
+Acceptance:
 
-Add source-test discovery and structured diagnostic matching without pretending
-compile-fail cases belong to a successful runtime artifact.
+- no authored test runner is required;
+- unit tests see the intended target-internal surface;
+- integration targets remain external consumers.
 
-## 10. T8 — typed test doubles
+Binary unit-test variants follow after the library path is stable.
 
-Ship testkit/testing utilities over accepted typed interception/proxies.
+## 8. T14 — identity and catalog V2
 
-## 11. Legacy removal gate
+Separate stable logical TestId from ArtifactIdentity and artifact-local
+TestEntryId. Add target/module/declaration/source/kind/policy provenance.
 
-Remove a legacy runner/protocol only after:
+Acceptance:
 
-- selected-case parity;
-- failure/skip parity;
-- timeout parity;
-- CI reporter parity;
-- package migrations;
-- explicit compatibility tests.
+- stable TestId survives unrelated rebuilds;
+- TestEntryId fails closed against the wrong artifact;
+- display names are not execution keys.
+
+## 9. T15 — direct selected-entry execution
+
+Generate private adapters/entry table and invoke selected TestEntryId values
+directly.
+
+Acceptance:
+
+- static runner performs no reflection scan;
+- filtered-out entries are never invoked;
+- instance-method receiver creation is adapter policy;
+- module functions can become ordinary @test targets when attribute
+  applicability supports them.
+
+## 10. T16 — WorkspaceTestCatalog authority
+
+Make Archon planning catalog-first across all selected runtime target catalogs
+and source descriptors.
+
+Static --list becomes body-free catalog/index inspection.
+
+## 11. T17 — package migration
+
+Migrate standard packages away from boilerplate test-root modules whose only
+purpose is constructing Harness, registering Suite, and calling run.
+
+Retain dynamic Suite/Harness where runtime-generated children are intentional.
+
+## 12. T18 — retire static reflection discovery
+
+Remove Behavior.methods/@test scanning from the canonical static runner after
+direct-entry parity and compatibility migration are complete.
+
+## 13. T19 — richer orchestration
+
+Complete tags/kinds, failure history, changed-test selection, separate build/test
+parallelism, sharding, reporters, watch mode, and stronger per-test isolation.
+
+## 14. Legacy removal gate
+
+A legacy runner/protocol is removed only after selected-case, failure/skip,
+timeout/crash, CI reporter, package-migration, and compatibility-test parity.

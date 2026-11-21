@@ -1,115 +1,119 @@
 # Archon testing integration
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21.
 
-## 1. Current baseline
+Archon is the testing orchestrator. It selects packages and targets, composes
+catalogs, freezes plans, schedules execution, supervises containment, consumes
+structured events, and renders/persists results. It does not define canonical
+module membership, declaration identity, test registration semantics, or
+callable execution semantics.
 
-Current `archon test` supports test-target selection, positional/`--filter`
-case filtering (runtime cases are excluded before execution through the `ARCHON_TEST_FILTER` host variable; the source lane filters before compilation), `--no-run`, `--timeout <secs>` (per-case limit with restart after timeout or crash), `--seed <i64>` (`ARCHON_TEST_SEED`), `--list` (`ARCHON_TEST_LIST`; run identity travels as `ARCHON_TEST_RUN`), structured test events over the `System.hostEmit` channel (sentinel records remain a fallback), workspace/package
-selection, and job control.
+## 1. Orchestration pipeline
 
-Current case filtering is applied when aggregating records after the cases have
-already executed.
-
-The target design moves case/property selection before runtime execution.
-
-## 2. Target flow
-
-```text
-discover project test sources/targets
-    |
-build/load successful runtime artifacts
-    |
+~~~text
+resolve workspace/package selection
+        |
+derive effective test-target topology
+        |
+discover source-test descriptors
+        |
+build/load required runtime test artifacts
+        |
 read RuntimeTestCatalog values
-    |
-merge SourceTestDescriptor values
-    |
+        |
 form WorkspaceTestCatalog
-    |
+        |
 apply filters/profiles/history/shards
-    |
-construct TestPlan
-    |
-execute selected compile/runtime lanes
-    |
-consume TestEvent values
-    |
+        |
+freeze TestPlan
+        |
+schedule runtime + source lanes
+        |
+consume structured events/outcomes
+        |
 render/persist/report
-```
+~~~
 
-## 3. CLI evolution
+Runtime and source lanes remain execution-distinct while sharing logical
+identity, selection, history, and reporting.
 
-Existing positional and `--filter` forms remain useful.
+## 2. Target selection
 
-Additional target capabilities may include:
+The intended target-selection semantics are:
 
-```sh
-archon test --list
-archon test --kind property
-archon test --tag fast
-archon test --exclude-tag network
-archon test --seed 1234
-archon test --cases 10000
-archon test --profile ci
-archon test --replay <token>
-archon test --failed
-archon test --changed
-archon test --jobs 8
-archon test --timeout 30s
-archon test --isolate subprocess
-archon test --format pretty
-archon test --format json
-archon test --format junit
-archon test --watch
-```
+| Form | Selection |
+|---|---|
+| archon test | default eligible runtime and source tests for selected package/workspace |
+| --lib | synthesized library unit-test variant |
+| --bin NAME | named binary unit-test variant |
+| --test NAME | one named integration/explicit test target |
+| --tests | integration-test targets |
+| --runtime | runtime test categories only |
+| --source | source/toolchain tests only |
 
-These are target semantics, not claims that the current CLI already supports
-every flag.
+The exact implemented spelling may stage over time, but these categories must
+not collapse into module-per-target discovery.
 
-## 4. Profile precedence
+## 3. Filters and explicit identities
 
-```text
+A positional filter and compatibility --filter form may select over canonical
+display projections. Explicit TestId selection uses stable logical test
+identity.
+
+Selection occurs against WorkspaceTestCatalog before static runtime invocation.
+
+## 4. Listing
+
+**TEST-LIST-NO-BODIES.** Listing statically registered runtime tests and source
+fixtures does not invoke test bodies or user-authored runner initialization.
+
+Static listing reads catalogs/indexes. Dynamic children that do not exist before
+execution may be represented by their static parent rather than discovered by
+running it.
+
+Raw artifact-catalog inspection is a debugging/introspection facility, not the
+primary user-facing meaning of test listing.
+
+## 5. Policy and profiles
+
+Effective policy precedence is:
+
+~~~text
 test-kind defaults
     <
 project/Archon profile
     <
 declaration policy
     <
-explicit CLI override
-```
+explicit CLI/TestPlan override
+~~~
 
-Archon freezes the resolved result into the plan.
+Archon freezes the result into the plan.
 
-## 5. Failure history
+## 6. Scheduling
 
-`--failed` selects prior failing `TestId` values.
+Build scheduling and test-execution scheduling are distinct. A CLI may expose
+separate build-job and test-job controls.
 
-This is distinct from a property counterexample database:
+Tests may be grouped by target for artifact loading while still using per-test
+isolation policy.
 
-```text
-test history
-    which tests failed?
+## 7. Failure history and changed tests
 
-Hypothesis DB
-    which generated decision trace falsified this property?
-```
+Failure history is keyed by stable TestId, not artifact-local TestEntryId.
 
-## 6. Changed-test selection
+Changed-test selection may use semantic dependency/incremental evidence. When
+such evidence is incomplete, selection is conservative: run more tests rather
+than omit a potentially affected test.
 
-`--changed` may use semantic dependency/incremental evidence.
+## 8. Replay
 
-When dependency evidence is incomplete, the correct fallback is conservative:
-run more tests rather than omit a potentially affected test.
+Replay identifies the owning test engine and routes a versioned payload to it.
+Archon owns lookup, storage policy, and execution routing; specialized engines
+own their replay semantics.
 
-## 7. Replay routing
+## 9. Reporters
 
-`--replay` identifies the owning test engine and routes a versioned replay
-payload to it.
-
-Archon handles artifact/test lookup and storage policy; it does not implement
-Hypothesis choice semantics.
-
-## 8. Reporters
-
-Terminal, JSON, JUnit, IDE, and CI reporting consume the structured result/event
-model rather than scraping arbitrary program stdout.
+Terminal, JSON, JUnit, IDE, and CI reporters consume structured outcomes/events.
+Reporter selection cannot change test truth, plan selection, or execution
+semantics.

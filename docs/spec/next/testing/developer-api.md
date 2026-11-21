@@ -1,28 +1,50 @@
 # Common testing developer API
 
-Status: **candidate developer-facing specification for Telos NEXT**, revised 2026-11-20.
+Status: **candidate developer-facing specification for Telos NEXT**, revised 2026-11-21.
 
-This document defines the intended ergonomic source surface. Exact module
-qualification may change when the API is staged into `testkit`, but the
-semantics below are normative for the proposal.
+This document defines the intended ergonomic source and CLI surface. Exact
+library qualification may evolve, but the semantics are normative for this
+proposal.
 
-## 1. Minimal ordinary test
+## 1. Minimal unit test
 
-```telos
+A test may live in any module that belongs to the selected production target:
+
+~~~telos
 @test
 emptyListHasZeroSize() -> Unit {
   expect(List<Int>().size == 0)
 }
-```
+~~~
 
-The common case requires no explicit suite, runner, registration call, or
-reflection scan.
+The ordinary case requires no explicit suite, runner, registration call,
+reflection scan, or test-target manifest entry.
 
-## 2. Common policy attributes
+## 2. Integration test roots
 
-The preferred source surface separates **test identity** from optional policy:
+A conventional integration root creates an integration target:
 
-```telos
+~~~text
+tests/public-api.telos
+~~~
+
+Tests registered in that target exercise the package as an external consumer.
+
+A multi-module integration target uses one root plus ordinary modules:
+
+~~~text
+tests/http/<canonical root>
+tests/http/client.telos
+tests/http/server.telos
+~~~
+
+This is one integration target named "http", not one target per file.
+
+## 3. Common policy attributes
+
+Test identity is separate from optional policy:
+
+~~~telos
 @test
 @tag(#fast)
 @tag(#storage)
@@ -30,99 +52,74 @@ The preferred source surface separates **test identity** from optional policy:
 createsUser() -> Unit {
   ...
 }
-```
+~~~
 
-Representative common attributes are:
+Representative attributes are @test, @tag(Symbol), @timeout(Duration),
+@isolate(IsolationPolicy), and @skip(String).
 
-```text
-@test
-@tag(Symbol)
-@timeout(Duration)
-@isolate(IsolationPolicy)
-@skip(String)
-```
-
-`@test` publishes the primary test registration. Policy attributes publish
-typed policy-contribution records for the same canonical declaration.
-
-This design allows bare `@test` to remain ergonomic without requiring optional
-or default constructor arguments in the registration marker.
-
-## 3. Policy aggregation rules
-
-For one registered test:
-
-- `@tag` is repeatable; tags are deduplicated by value while preserving
-  canonical source order for presentation;
-- `@timeout` is singleton; more than one is a compile-time catalog error;
-- `@isolate` is singleton;
-- `@skip` is singleton;
-- policy attributes without any owning test-kind registration are an error;
-- two primary test-kind registrations, such as `@test` and `@property`, are
-  mutually exclusive unless a future owning specification explicitly composes
-  them.
+For one registered test, tags are repeatable and value-deduplicated; timeout,
+isolation, and skip are singleton contributions; orphan policy contributions
+are errors; incompatible primary kinds such as @test and @property conflict.
 
 ## 4. Programmatic suites
 
-The current explicit style remains supported during migration:
+Programmatic suites remain available for genuinely dynamic cases and migration:
 
-```telos
+~~~telos
 let suite = Suite("users")
-
-suite.case("creates user", || {
-  ...
-})
+suite.case("creates user", || { ... })
 
 let harness = Harness()
 harness.register(suite)
 harness.run
-```
+~~~
 
-Static `@test` is the preferred form where pre-run discovery matters.
+They are not the preferred registration mechanism for statically knowable
+tests. Static tests must be catalogable without executing a user-authored
+runner.
 
 ## 5. Assertions
 
-Baseline assertion APIs:
+Baseline APIs include:
 
-```telos
+~~~telos
 expect(condition)
 expectEqual(actual, expected)
 fail(message)
-```
+~~~
 
-The canonical `expect`/`expectEqual` identities may receive compiler-assisted
-source capture. A user-defined method with the same spelling does not receive
-testing intrinsics merely by name.
+Compiler assistance is keyed by canonical assertion declaration identity, not
+source spelling.
 
 ## 6. Runtime context
 
-Tests that need runtime facilities may receive them through library APIs backed
-by `TestContext`, for example:
+Tests that need runtime facilities may use scoped APIs backed by TestContext,
+including temporary directories, cancellation/deadline observation,
+attachments/output, deterministic seed roots, and cleanup registration.
 
-```text
-temporary directory
-deadline/cancellation observation
-attachment/output sink
-deterministic test-run seed root
-resource cleanup registration
-```
-
-The source API should prefer scoped helpers over exposing a mutable global
-"current test" object.
+The developer API should prefer scoped helpers over a mutable global current
+test object.
 
 ## 7. Archon workflows
 
-Target user workflows:
+Target workflows include:
 
-```sh
+~~~sh
 archon test
 archon test parser
-archon test --filter parser
+archon test --lib
+archon test --bin server
+archon test --test public-api
+archon test --tests
+archon test --source
+archon test --runtime
+archon test --list
 archon test --tag fast
 archon test --kind property
 archon test --failed
 archon test --replay <token>
-```
+~~~
 
-The existing positional/`--filter` spelling remains compatible while the
-selection engine moves before execution.
+The precise set of implemented flags is tracked in migration.md and
+verification.md. The semantic distinction between unit, integration, source,
+and runtime selection is defined here and in targets-and-discovery.md.

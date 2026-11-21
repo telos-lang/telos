@@ -1,84 +1,111 @@
 # Testing semantic model
 
-Status: **candidate normative specification for Telos NEXT**, revised 2026-11-20.
+Status: **candidate normative specification for Telos NEXT**, revised 2026-11-21.
 
-## 1. Static declaration pipeline
+## 1. Structural ontology
 
-A source test follows this semantic pipeline:
+The common testing model keeps these identities distinct:
 
-```text
+~~~text
+Package
+    ownership and CLI/workspace selection scope
+
+TestTarget
+    compilation/execution boundary
+
+Module
+    namespace/source-graph node belonging to a target
+
+StaticTest
+    compiler-known registration over a canonical declaration
+
+DynamicTest
+    runtime-created child below a selected runtime parent
+~~~
+
+A package may own several test targets. A target may own several modules. A
+module may contribute several static tests. None of those relationships is an
+identity equivalence.
+
+## 2. Static declaration pipeline
+
+A source test follows:
+
+~~~text
+testable target
+    |
+canonical module graph
+    |
 source callable
     |
-    v
 canonical declaration
     |
-    +-- ordinary type checking
+typed registration attributes
     |
-    +-- typed registration attributes
-    |
-    v
 frozen TestRegistration
     |
-    +----------------------------+
-    |                            |
-    v                            v
-public TestDescriptor       private TestEntry
-(observational)             (execution authority)
-    |                            |
-    +-------------+--------------+
+    +---------------------------+
+    |                           |
+public TestDescriptor      private TestEntry
+(observational)            (execution authority)
+    |                           |
+    +-------------+-------------+
                   |
-                  v
                artifact
-```
+~~~
 
 The descriptor is safe to enumerate. The private entry is compiler/runtime
 authority and is not generally reflected.
 
-## 2. Static topology, dynamic execution
+## 3. Static topology, dynamic execution
 
-Registration fixes:
+Registration fixes test identity, owning target and module provenance, callable
+target identity, test kind/engine, source identity, static policy
+contributions, tags, and execution-entry association.
 
-- test identity;
-- callable target identity;
-- test kind/engine;
-- source identity;
-- static policy contributions;
-- tags;
-- execution entry association.
-
-The body remains ordinary runtime Telos code and may allocate, throw, use
-fixtures, perform I/O, invoke proxies, or call other code subject to normal
-language rules.
+The body remains ordinary runtime Telos code.
 
 **TEST-FROZEN-TOPOLOGY.** A published artifact's static test topology does not
 change during execution.
 
-## 3. Test categories
+## 4. Test categories
 
-The common model distinguishes at least:
+The common model distinguishes:
 
-```text
-runtime tests
-    ordinary/unit
-    property
-    snapshot or other library-owned runtime kinds
+~~~text
+runtime
+    unit
+    integration
+    property and other library-owned runtime kinds
 
-toolchain/source tests
+source/toolchain
     compile-pass
     compile-fail
     diagnostic/conformance fixtures
-```
+~~~
+
+Unit and integration describe target relationship. Property, snapshot, and
+similar names describe test kind. These axes are independent.
 
 Runtime tests require a successfully built executable artifact. A compile-fail
-test, by definition, cannot depend on such an artifact being emitted.
+test cannot depend on such an artifact.
 
-This distinction is important to Archon catalog composition.
+## 5. Dynamic tests
 
-## 4. Outcome model
+Explicit dynamic suites remain useful for generated scenarios. Dynamic children:
+
+- do not mutate the static artifact catalog;
+- receive runtime identities beneath a selected parent;
+- may not be independently selected before their parent begins;
+- emit the common event model.
+
+Dynamic execution is not a replacement for static registration.
+
+## 6. Outcome model
 
 The common runtime outcome family includes:
 
-```telos
+~~~telos
 data TestOutcome {
   Passed(_ PassedTest),
   Failed(_ TestFailure),
@@ -87,32 +114,16 @@ data TestOutcome {
   Crashed(_ CrashedTest),
   Cancelled(_ CancelledTest),
 }
-```
+~~~
 
-A specialized engine may retain richer internal states. Hypothesis, for
-example, distinguishes `Falsified`, `Flaky`, `GaveUp`, and `Errored`.
+**TEST-RESULT-STRUCTURED.** A canonical outcome exists as structured data before
+terminal, JSON, JUnit, or IDE rendering.
 
-**TEST-RESULT-STRUCTURED.** A canonical outcome exists as structured data
-before terminal/JSON/JUnit rendering.
-
-## 5. Runtime registration versus runtime suites
-
-Source-declared static tests are preferred because they are catalogable before
-execution.
-
-Explicit dynamic suites remain useful for generated/integration scenarios.
-They:
-
-- do not mutate the static artifact catalog;
-- receive runtime identities beneath an explicit dynamic parent namespace;
-- may not be individually selectable before their parent begins;
-- still emit the common event model.
-
-## 6. Configuration precedence
+## 7. Configuration precedence
 
 Effective runtime policy resolves in this order:
 
-```text
+~~~text
 library/test-kind defaults
     <
 project/profile defaults
@@ -120,15 +131,18 @@ project/profile defaults
 declaration policy contributions
     <
 CLI/TestPlan overrides
-```
+~~~
 
 A layer may reject an override that violates a semantic invariant.
 
-## 7. Separation of powers
+## 8. Separation of powers
 
-The following are deliberately separate:
+These remain separate:
 
-```text
+~~~text
+topology authority
+    package/module toolchain
+
 registration authority
     compiler-created attribute context
 
@@ -143,6 +157,6 @@ runtime context
 
 dynamic interception authority
     Invocation / Proceed / Proxy capabilities
-```
+~~~
 
 Possessing one does not imply the others.
