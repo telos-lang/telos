@@ -83,6 +83,7 @@ fn test_interprocedural_effect_propagation() {
             interpolation_site: None,
             bottom_intrinsic: None,
             bilateral_dispatch: None,
+            caller_surface: None,
             knowledge: TypeKnowledge::Dynamic(DynamicReason::DynamicRestPack),
             callable: None,
             call_specialization: None,

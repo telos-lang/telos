@@ -67,6 +67,7 @@ fn generated_constructor_marks_only_allocator_as_compiler_internal() {
             | MethodKind::ModuleProjection(_)
             | MethodKind::RouteHead
             | MethodKind::AttributeProvided
+            | MethodKind::InheritedAlias
             | MethodKind::ProxyStub => continue,
         };
         match vm.resolve_symbol(selector) {

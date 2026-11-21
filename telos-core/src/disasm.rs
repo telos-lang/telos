@@ -65,6 +65,7 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
                         MethodKind::RouteHead => format!("<route {}>", sel),
                         MethodKind::ProxyStub => format!("<proxy-stub {}>", sel),
                         MethodKind::AttributeProvided => format!("<attribute-provided {}>", sel),
+                        MethodKind::InheritedAlias => format!("<inherited-alias {}>", sel),
                     }
                 }
                 _ => format!("{:?}", constant),

@@ -124,8 +124,8 @@ pub(crate) fn publish_declared_route_rows(
         let primary = entry.primary_callable();
         let extends_inherited_route = primary
             .try_declaration_owner()
-            .and_then(|owner| ctx.hierarchy.superclass(owner))
-            .is_some_and(|parent| ctx.dispatch.get().effective_route(parent, entry.side, &entry.selector).is_some());
+            .and_then(|owner| crate::types::relation::TypeHierarchy::superclass(&ctx.hierarchy, owner).cloned())
+            .is_some_and(|parent| ctx.dispatch.get().effective_route(&parent, entry.side, &entry.selector).is_some());
         if group.len() < 2 && !extends_inherited_route {
             continue;
         }

@@ -921,6 +921,67 @@ export pairedFirst
 }
 
 #[test]
+fn class_wide_attribute_mediates_inherited_members_without_affecting_base_or_sibling() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, ClassTarget, DeclarationIntercept, DeclarationInvocation, DynamicClassBehavior, DynamicClassContext
+from universe.callable.dispatch import CallSite, Intercepted
+
+data RepeatInherited()
+impl Attribute for RepeatInherited {}
+impl DeclarationIntercept<Child> for RepeatInherited {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Child, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    invocation.proceed()
+    invocation.proceed()
+  }
+}
+impl DynamicClassBehavior<Child> for RepeatInherited {
+  bindClass(_ target: ClassTarget<Child>, _ context: DynamicClassContext<Child>) -> Unit {
+    context.interceptAll(self)
+  }
+}
+
+class Base {
+  mut _value: Int = 0
+  init Self() {}
+  bump() -> Int {
+    _value = _value + 1
+    _value
+  }
+}
+
+@RepeatInherited
+class Child is Base {
+  init Self() { super() }
+}
+
+class Sibling is Base {
+  init Self() { super() }
+}
+
+export let base = Base().bump()
+export let child = Child().bump()
+export let sibling = Sibling().bump()
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("class-wide inherited publication compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("class-wide inherited publication executes");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    for (name, expected) in [("base", 1), ("child", 2), ("sibling", 1)] {
+        let symbol = vm.interner.intern(name);
+        assert_eq!(vm.heap.module(object).get(symbol).unwrap().as_int(), Some(expected), "{name}");
+    }
+}
+
+#[test]
 fn dynamic_attribute_mediates_stateless_class_method() {
     let project = minimal_compile_project();
     fs::write(

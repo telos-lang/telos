@@ -3708,7 +3708,7 @@ pub(crate) fn project_module_lowering_with_source(
                         .is_some()
                     {
                         return Err(ProjectionError::StaticDataProjection(format!(
-                            "duplicate class-wide publication chain for {}::{}",
+                            "duplicate class-wide publication chain for {:?}::{}",
                             receiver,
                             target.selector.encode()
                         )));
@@ -3743,7 +3743,7 @@ pub(crate) fn project_module_lowering_with_source(
                             .is_some()
                         {
                             return Err(ProjectionError::StaticDataProjection(format!(
-                                "duplicate class-wide route publication chain for {}::{}",
+                                "duplicate class-wide route publication chain for {:?}::{}",
                                 receiver,
                                 target.selector.encode()
                             )));
@@ -4039,7 +4039,7 @@ pub(crate) fn project_effective_route_arms(
                     let source_callable = arm.arm.source_callable.clone();
                     let spec = route_specs.remove(&source_callable).ok_or_else(|| {
                         ProjectionError::StaticDataProjection(format!(
-                            "effective typed route {} for {} lost lowering metadata for {:?}",
+                            "effective typed route {} for {:?} lost lowering metadata for {:?}",
                             effective.key.selector.encode(),
                             receiver,
                             source_callable
@@ -4050,7 +4050,7 @@ pub(crate) fn project_effective_route_arms(
                         .is_some()
                     {
                         return Err(ProjectionError::StaticDataProjection(format!(
-                            "duplicate effective typed-route publication for {}::{:?}",
+                            "duplicate effective typed-route publication for {:?}::{:?}",
                             receiver, source_callable
                         )));
                     }

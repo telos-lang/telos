@@ -109,6 +109,7 @@ impl VM {
                 | crate::method::MethodKind::ModuleProjection(_)
                 | crate::method::MethodKind::RouteHead
                 | crate::method::MethodKind::AttributeProvided
+                | crate::method::MethodKind::InheritedAlias
                 | crate::method::MethodKind::ProxyStub => None,
             }
         };

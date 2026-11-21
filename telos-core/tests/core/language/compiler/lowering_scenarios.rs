@@ -432,6 +432,7 @@ let child = ChildDefaults()
             | telos_core::method::MethodKind::ModuleProjection(_)
             | telos_core::method::MethodKind::RouteHead
             | telos_core::method::MethodKind::AttributeProvided
+            | telos_core::method::MethodKind::InheritedAlias
             | telos_core::method::MethodKind::ProxyStub => {
                 panic!("initializer is bytecode for {class_name}")
             }

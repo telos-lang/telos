@@ -700,6 +700,8 @@ pub(crate) fn reflected_method_is_final(vm: &VM, method: ObjRef) -> PhResult<boo
 
 fn implementation_kind_value(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
     use telos_native_meta::ImplementationProvenance as Provenance;
+    let method = inherited_alias_leaf(vm, method)
+        .ok_or_else(|| RuntimeError::Internal("inherited publication has no source method".into()))?;
     match vm.heap.method(method).kind {
         crate::method::MethodKind::ModuleProjection(projection) => {
             let projection_kind = match projection {
@@ -729,6 +731,7 @@ fn implementation_kind_value(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
         crate::method::MethodKind::ProxyStub => {
             return Ok(construct_variant(vm, &routes_declaration("ImplementationKind"), "ProxyStub", Vec::new())?);
         }
+        crate::method::MethodKind::InheritedAlias => unreachable!("inherited_alias_leaf returned an alias"),
         crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::Closure(_) | crate::method::MethodKind::AttributeProvided => {}
     }
     let implementation = vm.typing_registry.method_implementations.get(method);
