@@ -49,7 +49,19 @@ struct AttributeForwardReceiverProof {
     evidence: Box<[Option<AttributeForwardEvidence>]>,
 }
 
-type AttributeForwardProofs = BTreeMap<CallableId, BTreeMap<CallableId, Vec<AttributeForwardProof>>>;
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+struct AttributeForwardPublication {
+    /// Runtime module that owns the installed executable chain and therefore
+    /// owns every metadata root used by its forwarding recipes.
+    module: ModuleId,
+    /// Descendant receiver for an inherited class-wide publication. None
+    /// identifies an ordinary declaration-owned chain.
+    receiver: Option<telos_modules::DeclarationId>,
+    /// Source callable whose declaration contract indexes the invocation.
+    caller: CallableId,
+}
+
+type AttributeForwardProofs = BTreeMap<AttributeForwardPublication, BTreeMap<CallableId, Vec<AttributeForwardProof>>>;
 
 fn attribute_forward_proofs(
     analyzed: &AnalyzedProgram,
@@ -62,31 +74,43 @@ fn attribute_forward_proofs(
     let mut proofs = BTreeMap::new();
     for module in &analyzed.runtime_modules {
         let plans = crate::compiler::attribute_elaboration::elaborate_module(snapshot, module);
-        let mut callers = BTreeSet::<CallableId>::new();
+        let mut publications = BTreeSet::<AttributeForwardPublication>::new();
         for plan in plans.plans.values() {
-            callers.extend(
+            publications.extend(
                 plan.chains()
                     .filter(|(_, chain)| chain.mediators.iter().any(|mediator| mediator.tier == MediationTier::Dynamic))
-                    .map(|(caller, _)| caller.clone()),
+                    .map(|(caller, _)| AttributeForwardPublication {
+                        module: module.clone(),
+                        receiver: None,
+                        caller: caller.clone(),
+                    }),
             );
 
-            // Class-wide mediation publishes descendant-local chains for
-            // inherited callables after semantic route composition. Those
-            // chains execute the inherited source callable as their initiating
-            // contract, so their forward authority is certified from that
-            // source callable exactly like a declaration-owned dynamic chain.
+            // Inherited class-wide chains are descendant publications even
+            // though their declaration contract belongs to the ancestor.
             if plan
                 .class_wide_mediators()
                 .iter()
                 .any(|mediator| mediator.tier == MediationTier::Dynamic)
                 && let Some(targets) = snapshot.class_wide_attribute_targets.get(plan.owner())
             {
-                callers.extend(targets.iter().cloned());
+                publications.extend(
+                    targets
+                        .iter()
+                        .filter(|target| target.try_declaration_owner() != Some(plan.owner()))
+                        .cloned()
+                        .map(|caller| AttributeForwardPublication {
+                            module: module.clone(),
+                            receiver: Some(plan.owner().clone()),
+                            caller,
+                        }),
+                );
             }
         }
 
-        for caller in callers {
-            let caller_evidence = callable_generic_evidence(snapshot, &caller)?;
+        for publication in publications {
+            let caller = &publication.caller;
+            let caller_evidence = callable_generic_evidence(snapshot, caller)?;
             let candidates = snapshot.callable_signatures.iter().filter(|(target, signature)| {
                 target.side == caller.side
                     && (target.selector == caller.selector
@@ -114,16 +138,16 @@ fn attribute_forward_proofs(
                     continue;
                 }
                 let candidates = if let Some(owner) = receiver_owner {
-                    prove_receiver_attribute_forwards(snapshot, store, &caller, target, owner, &caller_evidence, &target_evidence)?
+                    prove_receiver_attribute_forwards(snapshot, store, caller, target, owner, &caller_evidence, &target_evidence)?
                 } else {
-                    prove_attribute_forward(snapshot, store, &caller, target, &caller_evidence, &target_evidence, Vec::new())
+                    prove_attribute_forward(snapshot, store, caller, target, &caller_evidence, &target_evidence, Vec::new())
                         .into_iter()
                         .collect()
                 };
                 edges.insert(target.clone(), candidates);
             }
             if !edges.is_empty() {
-                proofs.insert(caller, edges);
+                proofs.insert(publication, edges);
             }
         }
     }
@@ -3056,8 +3080,8 @@ impl ProgramCompiler {
         let mut forward_type_store = (*analyzed.semantic.store).clone();
         let forward_proofs = attribute_forward_proofs(analyzed, &mut forward_type_store)?;
         let mut forward_types = BTreeSet::new();
-        for (caller, candidates) in &forward_proofs {
-            let module = caller.module();
+        for (publication, candidates) in &forward_proofs {
+            let module = &publication.module;
             for proof in candidates.values().flatten() {
                 forward_types.extend(proof.bindings.iter().map(|(_, ty)| (module.clone(), *ty)));
                 for (_, evidence) in &proof.slots {
@@ -3813,10 +3837,12 @@ impl ProgramCompiler {
             forward_type_recipes.insert((module.clone(), *ty), recipe);
         }
         let mut forward_recipes = BTreeMap::new();
-        for (caller, candidates) in forward_proofs {
+        for (publication, candidates) in forward_proofs {
+            let caller = &publication.caller;
+            let publication_module = &publication.module;
             let type_binding = |parameter, ty| {
                 forward_type_recipes
-                    .get(&(caller.module().clone(), ty))
+                    .get(&(publication_module.clone(), ty))
                     .copied()
                     .map(|recipe| (stable_parameter(parameter), recipe))
             };
@@ -3888,7 +3914,7 @@ impl ProgramCompiler {
                     .collect::<Box<[_]>>();
                 entries.insert(callable, recipes);
             }
-            forward_recipes.insert(caller, Arc::new(entries));
+            forward_recipes.insert(publication, Arc::new(entries));
         }
 
         for (callable, analysis) in analyzed.semantic.executable_analyses() {
@@ -4301,12 +4327,22 @@ impl ProgramCompiler {
                 super::semantic_lowering::attach_runtime_trait_environments(&mut lowering, environments);
             }
             for (callable, chain) in &mut lowering.attribute_chains {
-                if let Some(recipes) = forward_recipes.get(callable) {
+                let publication = AttributeForwardPublication {
+                    module: id.clone(),
+                    receiver: None,
+                    caller: callable.clone(),
+                };
+                if let Some(recipes) = forward_recipes.get(&publication) {
                     chain.forward_recipes = Arc::clone(recipes);
                 }
             }
-            for ((_, source_callable), chain) in &mut lowering.attribute_publication_chains {
-                if let Some(recipes) = forward_recipes.get(source_callable) {
+            for ((receiver, source_callable), chain) in &mut lowering.attribute_publication_chains {
+                let publication = AttributeForwardPublication {
+                    module: id.clone(),
+                    receiver: Some(receiver.clone()),
+                    caller: source_callable.clone(),
+                };
+                if let Some(recipes) = forward_recipes.get(&publication) {
                     chain.forward_recipes = Arc::clone(recipes);
                 }
             }
