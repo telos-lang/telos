@@ -427,8 +427,16 @@ mod tests {
         assert_eq!(vm.storage_cell_store(cell, Value::int(21)).unwrap(), Value::unit());
         assert_eq!(vm.storage_cell_load(cell).unwrap(), Value::int(21));
 
+        let stale_activation = activation;
         vm.frames.clear();
+        let replacement_activation = push_test_frame(&mut vm, module);
+        assert_eq!(replacement_activation.frame_index, stale_activation.frame_index, "frame slot is reused");
+        assert_ne!(replacement_activation.generation, stale_activation.generation, "reused slot gets a new generation");
+        assert!(!vm.frame_token_is_live(stale_activation));
+        assert!(vm.frame_token_is_live(replacement_activation));
         assert!(matches!(vm.storage_cell_load(cell), Err(RuntimeError::NotAllowed(_))));
+        assert!(matches!(vm.storage_cell_store(cell, Value::int(34)), Err(RuntimeError::NotAllowed(_))));
+        assert_eq!(vm.heap.instance(owner).slots[0], Value::int(21));
     }
 
     #[test]
