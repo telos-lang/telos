@@ -684,6 +684,203 @@ mod physical_slot_repr_tests {
     }
 
     #[test]
+    fn exact_physical_layouts_register_and_round_trip_independently() {
+        let mut vm = VM::new_kernel();
+        let float_class = vm.universe.classes.float_class;
+        let object_class = vm.universe.classes.object_class;
+        let float = exact_nominal(&mut vm, float_class);
+        let object = exact_nominal(&mut vm, object_class);
+        let logical_schema = ProductLayoutSpec::new(vec![ProductComponentSpec {
+            logical_index: 0,
+            repr: ProductSlotRepr::Value,
+        }]);
+
+        let float_layout = vm
+            .compose_product_layout_with_physical_type_overrides(&logical_schema, [(0, float)])
+            .expect("exact Float physical type applies to the logical component")
+            .build_layout()
+            .expect("Float physical layout is valid");
+        let object_layout = vm
+            .compose_product_layout_with_physical_type_overrides(&logical_schema, [(0, object)])
+            .expect("exact Object physical type applies to the logical component")
+            .build_layout()
+            .expect("Object physical layout is valid");
+
+        let float_layout_id = vm.heap.product_layouts.register(float_layout.clone());
+        let object_layout_id = vm.heap.product_layouts.register(object_layout.clone());
+
+        assert_ne!(float_layout_id, object_layout_id);
+        assert_eq!(vm.heap.product_layouts.get(float_layout_id), Some(&float_layout));
+        assert_eq!(vm.heap.product_layouts.get(object_layout_id), Some(&object_layout));
+        assert_eq!(float_layout.component(0).map(|component| component.repr), Some(ProductSlotRepr::Float64));
+        assert_eq!(object_layout.component(0).map(|component| component.repr), Some(ProductSlotRepr::Value));
+        assert_eq!(float_layout.word_len, 1);
+        assert_eq!(object_layout.word_len, 2);
+        assert!(float_layout.value_slot_offsets().is_empty());
+        assert_eq!(object_layout.value_slot_offsets(), &[0]);
+
+        let float_value = Value::float(3.5);
+        let object_value = vm.alloc_string_value("object-backed physical slot".to_owned());
+        let float_storage = ProductStorage::from_values(float_layout_id, &float_layout, &[float_value])
+            .expect("Float value encodes in the registered Float64 layout");
+        let object_storage = ProductStorage::from_values(object_layout_id, &object_layout, &[object_value])
+            .expect("Object value encodes in the registered Value layout");
+
+        assert_eq!(float_storage.layout_id(), float_layout_id);
+        assert_eq!(object_storage.layout_id(), object_layout_id);
+        assert_eq!(float_storage.load_component(&float_layout, 0), Ok(float_value));
+        assert_eq!(object_storage.load_component(&object_layout, 0), Ok(object_value));
+    }
+
+    #[test]
+    fn p_derived_value_slot_traces_reference_for_logical_bool_component() {
+        let mut vm = VM::new_kernel();
+        let bool_class = vm.universe.classes.bool_class;
+        let object_class = vm.universe.classes.object_class;
+        let logical_bool = exact_nominal(&mut vm, bool_class);
+        let physical_object = exact_nominal(&mut vm, object_class);
+        assert_eq!(vm.product_slot_repr_for_physical_type(logical_bool), ProductSlotRepr::Bool);
+
+        let logical_layout = ProductLayoutSpec::new(vec![ProductComponentSpec {
+            logical_index: 0,
+            repr: ProductSlotRepr::Bool,
+        }]);
+        let physical_layout = vm
+            .compose_product_layout_with_physical_type_overrides(&logical_layout, [(0, physical_object)])
+            .expect("Object physical type overrides the logical Bool slot")
+            .build_layout()
+            .expect("physical product layout is valid");
+        assert_eq!(physical_layout.component(0).map(|component| component.repr), Some(ProductSlotRepr::Value));
+        assert_eq!(physical_layout.value_slot_offsets(), &[0]);
+
+        let layout_id = vm.heap.product_layouts.register(physical_layout.clone());
+        let owner = telos_modules::DeclarationId::new(telos_modules::ModuleId::universe_root(), "BoolBackedByObject".into());
+        let descriptor = vm.data_registry.register(owner, object_class, None, layout_id);
+        let physical_value = vm.alloc_string_value("physical reference for logical bool".to_owned());
+        let physical_ref = physical_value.as_obj().expect("physical Object value is a heap reference");
+        let storage = ProductStorage::from_values(layout_id, &physical_layout, &[physical_value]).expect("physical reference fits the Value slot");
+        let data_ref = vm.heap.alloc_data(descriptor, storage);
+
+        vm.push_root_for_test(Value::obj(data_ref));
+        vm.force_gc();
+
+        assert!(vm.heap.as_data(data_ref).is_some(), "rooted product survives collection");
+        assert_eq!(
+            vm.heap.as_data(data_ref).unwrap().storage.load_component(&physical_layout, 0),
+            Ok(physical_value),
+        );
+        assert_eq!(
+            vm.heap.as_string(physical_ref).expect("P-derived Value slot traces the physical reference").value(),
+            "physical reference for logical bool",
+        );
+
+        vm.pop_root_for_test();
+        vm.force_gc();
+        assert!(vm.heap.try_get(data_ref).is_none());
+        assert!(vm.heap.try_get(physical_ref).is_none());
+    }
+
+    #[test]
+    fn packed_physical_slot_drops_logical_reference_from_gc_mask() {
+        let mut vm = VM::new_kernel();
+        let object_class = vm.universe.classes.object_class;
+        let bool_class = vm.universe.classes.bool_class;
+        let logical_object = exact_nominal(&mut vm, object_class);
+        let physical_bool = exact_nominal(&mut vm, bool_class);
+        assert_eq!(vm.product_slot_repr_for_physical_type(logical_object), ProductSlotRepr::Value);
+
+        let logical_layout = ProductLayoutSpec::new(vec![ProductComponentSpec {
+            logical_index: 0,
+            repr: ProductSlotRepr::Value,
+        }]);
+        let physical_layout = vm
+            .compose_product_layout_with_physical_type_overrides(&logical_layout, [(0, physical_bool)])
+            .expect("Bool physical type overrides the logical Object slot")
+            .build_layout()
+            .expect("physical product layout is valid");
+        assert_eq!(physical_layout.component(0).map(|component| component.repr), Some(ProductSlotRepr::Bool));
+        assert!(physical_layout.value_slot_offsets().is_empty());
+
+        let layout_id = vm.heap.product_layouts.register(physical_layout.clone());
+        let owner = telos_modules::DeclarationId::new(telos_modules::ModuleId::universe_root(), "ObjectBackedByBool".into());
+        let descriptor = vm.data_registry.register(owner, object_class, None, layout_id);
+        let logical_reference = vm.alloc_string_value("logical reference not stored in physical layout".to_owned());
+        let logical_ref = logical_reference.as_obj().expect("logical Object reference is heap allocated");
+        let storage = ProductStorage::from_values(layout_id, &physical_layout, &[Value::bool(true)]).expect("Bool fits the P-derived packed slot");
+        let data_ref = vm.heap.alloc_data(descriptor, storage);
+
+        vm.push_root_for_test(Value::obj(data_ref));
+        vm.force_gc();
+
+        assert!(vm.heap.as_data(data_ref).is_some(), "rooted product survives collection");
+        assert_eq!(
+            vm.heap.as_data(data_ref).unwrap().storage.load_component(&physical_layout, 0),
+            Ok(Value::bool(true)),
+        );
+        assert!(
+            vm.heap.as_string(logical_ref).is_none(),
+            "physical Bool slot is not a GC Value root for the logical Object component"
+        );
+
+        vm.pop_root_for_test();
+        vm.force_gc();
+        assert!(vm.heap.try_get(data_ref).is_none());
+    }
+
+    #[test]
+    fn composed_physical_layout_rejects_mismatched_scalar_values() {
+        let mut vm = VM::new_kernel();
+        let float_class = vm.universe.classes.float_class;
+        let bool_class = vm.universe.classes.bool_class;
+        let symbol_class = vm.universe.classes.symbol_class;
+        let float = exact_nominal(&mut vm, float_class);
+        let bool_ = exact_nominal(&mut vm, bool_class);
+        let symbol = exact_nominal(&mut vm, symbol_class);
+        let logical_layout = ProductLayoutSpec::new(
+            (0..3)
+                .map(|logical_index| ProductComponentSpec {
+                    logical_index,
+                    repr: ProductSlotRepr::Value,
+                })
+                .collect(),
+        );
+        let physical_layout = vm
+            .compose_product_layout_with_physical_type_overrides(&logical_layout, [(0, float), (1, bool_), (2, symbol)])
+            .expect("physical scalar types compose with the logical layout")
+            .build_layout()
+            .expect("composed scalar layout is valid");
+        let layout_id = ProductLayoutId(0);
+
+        assert_eq!(
+            ProductStorage::from_values(
+                layout_id,
+                &physical_layout,
+                &[Value::int(1), Value::bool(true), Value::symbol(crate::interner::Symbol(41))],
+            )
+            .expect_err("Float64 slots reject non-float values"),
+            "expected Float for Float64 component slot"
+        );
+        assert_eq!(
+            ProductStorage::from_values(
+                layout_id,
+                &physical_layout,
+                &[Value::float(1.5), Value::int(2), Value::symbol(crate::interner::Symbol(41))],
+            )
+            .expect_err("Bool slots reject non-bool values"),
+            "expected Bool for Bool component slot"
+        );
+        assert_eq!(
+            ProductStorage::from_values(
+                layout_id,
+                &physical_layout,
+                &[Value::float(1.5), Value::bool(true), Value::int(3)],
+            )
+            .expect_err("Symbol slots reject non-symbol values"),
+            "expected Symbol for Symbol component slot"
+        );
+    }
+
+    #[test]
     fn physical_type_overrides_rebuild_value_slot_gc_mask_in_both_directions() {
         let mut vm = VM::new_kernel();
         let float_class = vm.universe.classes.float_class;
