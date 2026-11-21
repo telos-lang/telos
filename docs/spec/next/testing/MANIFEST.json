@@ -3,55 +3,71 @@
   "revision": "2026-11-21",
   "audited_repository": "telos-lang/telos",
   "audited_branch": "feat-attributes",
-  "audited_commit": "2ea89c8ac8c3fdc93b1410d1e739bdfc08ad0f09",
+  "audited_commit": "7f62b4480a056c6960b73de45c508e645eae1574",
   "intended_repository_path": "docs/spec/next/testing/",
   "root": "testing/",
-  "markdown_files": 29,
-  "normative_invariant_definitions": 53,
+  "markdown_files": 33,
+  "normative_invariant_definitions": 67,
   "validation": {
     "status_headers": "passed",
     "non_empty_documents": "passed",
     "balanced_code_fences": "passed",
+    "internal_relative_links": "passed",
+    "architecture_relative_links": "passed",
     "unique_normative_ids": "passed",
     "target_module_separation": "passed",
+    "manifest_owner_reconciliation": "passed",
     "stable_test_entry_identity_split": "passed",
-    "catalog_before_runtime": "passed"
+    "test_instance_identity": "passed",
+    "catalog_before_runtime": "passed",
+    "positive_selected_entry_protocol": "passed",
+    "source_runtime_convention_separation": "passed"
   },
   "files": [
     {
       "path": "testing/archon.md",
-      "bytes": 3579,
-      "sha256": "2eb234fbcc86e67db7840522902ec1156f343458e7c7dde3c4e888668a86e112"
+      "bytes": 4163,
+      "sha256": "b508cea703b6ae26d6c41e4fc171ac5042515e370b9f150c58d4bf77550430bf"
     },
     {
       "path": "testing/assertions.md",
-      "bytes": 2355,
-      "sha256": "6d9054c902f69a252a422e708b21894192b304ea2a337cd005155dd249190698"
+      "bytes": 2619,
+      "sha256": "0a60bd00329cf6c2f1cb1e506b17c1b316f6f3d53885946c179268389e2df626"
     },
     {
       "path": "testing/catalog-and-planning.md",
-      "bytes": 4379,
-      "sha256": "096002246c758a174e35e7038540fc3c9d5b35fb3aaeac29b130e82b35b359eb"
+      "bytes": 4516,
+      "sha256": "18d17b0a77f6f5c5ee3b03825a95fe2fc9efa37420c269cd056578b2293ab919"
     },
     {
       "path": "testing/compile-time-testing.md",
-      "bytes": 2138,
-      "sha256": "c553ee3c0bd8326031ca8bba6b3716742dc6b9ae0056394a83b0d76103cb90e7"
+      "bytes": 2190,
+      "sha256": "6eda2fd015ace29d730b7ad35ecd09f532dd010c759b89a4fa3aeae7fad1b610"
+    },
+    {
+      "path": "testing/cross-spec-reconciliation.md",
+      "bytes": 6271,
+      "sha256": "163cfdda73340b2b30d15a3d2d5e49f9c3ccdbd0b6beb7b084bf494998bf3379"
     },
     {
       "path": "testing/developer-api.md",
-      "bytes": 3096,
-      "sha256": "a7daca6d6a0ad02495ebd7fa748b001eb087b68b2dbc06f2a3a7035687a04622"
+      "bytes": 3143,
+      "sha256": "2e09bc679bf87f72814e038321b48e5d4297556e8f7181b172a9f1645631f7cc"
     },
     {
       "path": "testing/events.md",
-      "bytes": 1998,
-      "sha256": "ab95c5969434e9e23770f4953f050e24f7e57fdb6c872fd69520fba70a0554a9"
+      "bytes": 2485,
+      "sha256": "bbb4eef72450f14d5daf8afe459564e8df7626c1b7d0ff6b91ca5a1803b93729"
     },
     {
       "path": "testing/execution.md",
-      "bytes": 3023,
-      "sha256": "9014d6102622240aa601af5a4c412cfde7bae5fc244682a14a04bc5735353bed"
+      "bytes": 3689,
+      "sha256": "bfa89e3b470a7bf2102280740691e8c6cfdbee5314a48527d99d548986a8454f"
+    },
+    {
+      "path": "testing/fixtures-and-context.md",
+      "bytes": 4476,
+      "sha256": "ef66af94500c049737dc64be042e5db4624a25d39df13ee754ed19c0297221f4"
     },
     {
       "path": "testing/hypothesis/arbitrary.md",
@@ -80,8 +96,8 @@
     },
     {
       "path": "testing/hypothesis/integration.md",
-      "bytes": 2373,
-      "sha256": "5e4286bd5a6b3578b15c2cebd57143639d804e5d75aac2a962477af60db3eb50"
+      "bytes": 2794,
+      "sha256": "17dc968fad3fa27c22c3ac25ad89b06cc04dc20d6e76dfe6fab9f732e748618b"
     },
     {
       "path": "testing/hypothesis/migration.md",
@@ -105,8 +121,8 @@
     },
     {
       "path": "testing/hypothesis/replay-and-persistence.md",
-      "bytes": 2237,
-      "sha256": "6a17828227c1a8eff23ceb80995c8f73146c1326b8f72092b5afe37fccc4aaec"
+      "bytes": 2651,
+      "sha256": "8429f8fbd760b2fac711be8d4e6564f057fc7fda556b0ce2929ef4228ab4afcc"
     },
     {
       "path": "testing/hypothesis/shrinking.md",
@@ -124,19 +140,29 @@
       "sha256": "fab1b4858035dffe23564fd02f1f52f3d1de44eb6560d4e75a15b1bc6b867730"
     },
     {
+      "path": "testing/identity-and-selection.md",
+      "bytes": 5491,
+      "sha256": "5bd1a83ffe658fa3557dcbaacf29c24b72439280c6200d24dfb02694ddca0736"
+    },
+    {
+      "path": "testing/manifest-integration.md",
+      "bytes": 5980,
+      "sha256": "31a672b384ab061a463593bed5a1e1ec666270b875fd5a15827700307da26b6c"
+    },
+    {
       "path": "testing/migration.md",
-      "bytes": 4896,
-      "sha256": "4926d410530ba091178100ee9fab53a44db0081d4f1fbfa9e64b218e5f61e18c"
+      "bytes": 6153,
+      "sha256": "a6098282cbe44adb030f16923ee306ad84a24aa6b3480ba8391dc7b60906e76a"
     },
     {
       "path": "testing/model.md",
-      "bytes": 3702,
-      "sha256": "8d38b3afa0aba8d71f8f02ab9f174af8634a218c2feb59d30f1c06212652671d"
+      "bytes": 3860,
+      "sha256": "eba7bb5fc5ba290bcd457bab717ea94b849a2d8fe0f21d529b6eda8d55539292"
     },
     {
       "path": "testing/README.md",
-      "bytes": 7004,
-      "sha256": "2cb8aebca6e57e81059e9453d65a6b22f739a9539e8c54deef3af48ba98a0b6d"
+      "bytes": 8220,
+      "sha256": "2ab05800b67d9d479c58b03d0e31f169da39f52f0fcfbf3f7e1d071ef375c332"
     },
     {
       "path": "testing/reflection.md",
@@ -150,23 +176,25 @@
     },
     {
       "path": "testing/targets-and-discovery.md",
-      "bytes": 5986,
-      "sha256": "c6fcd611f7fffe840f24489c6c5abb3a9095939ea6cd80de8b5b3e11936f8c5b"
+      "bytes": 5612,
+      "sha256": "dbcc1d1ed1897c4e3d075ff12116584a2d12abe4db40cb6a0fc2bf07e55910df"
     },
     {
       "path": "testing/test-doubles.md",
-      "bytes": 2017,
-      "sha256": "5f13084b0ea41dc2f20880fe4d63dd030452c3f4acd69593a5742ce8b6942b71"
+      "bytes": 2341,
+      "sha256": "83a1ab195e8e2e1ba71cf87cd0f438911d5980b5fc87c315dbb19a5ed96d2a3e"
     },
     {
       "path": "testing/verification.md",
-      "bytes": 3569,
-      "sha256": "4c6f83d02313b4802f4b4efecce97e401a0a3692b0e38bc75a59b58760fb861c"
+      "bytes": 4819,
+      "sha256": "f641720672316594556934c57e7a2441cfd4b8ea773579e615f494b0a7f3b9c9"
     }
   ],
   "implementation_validation": {
     "branch": "feat-attributes",
     "architecture_record": "docs/spec/arch/testing/implementation-map.md",
+    "architecture_verification": "docs/spec/arch/testing/verification.md",
+    "reconciliation_record": "testing/cross-spec-reconciliation.md",
     "status_record": "testing/verification.md"
   }
 }
