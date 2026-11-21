@@ -1311,12 +1311,18 @@ impl VM {
                     return Err(RuntimeError::Message("replacement does not satisfy the selected attribute invocation's argument type".into()).into());
                 }
                 let unpacked = self.selector_pack_arguments(call.selector, pack)?;
-                if unpacked.len() != argument_types.len() {
-                    return Err(RuntimeError::Message("replacement arguments have the wrong declaration invocation shape".into()).into());
-                }
-                for (&arg, expected_arg) in unpacked.iter().zip(argument_types.iter()) {
-                    if let Some(expected_arg) = *expected_arg {
-                        self.check_interception_value(arg, expected_arg)?;
+                // For an open rest arm the logical Arm::Arguments Pack is the
+                // complete replacement contract. A legal replacement may have
+                // a different physical arity or labeled-key set. Fixed-arity
+                // invocations retain the exact captured-lane validation.
+                if self.heap.method(call.method).signature.rest.is_none() {
+                    if unpacked.len() != argument_types.len() {
+                        return Err(RuntimeError::Message("replacement arguments have the wrong declaration invocation shape".into()).into());
+                    }
+                    for (&arg, expected_arg) in unpacked.iter().zip(argument_types.iter()) {
+                        if let Some(expected_arg) = *expected_arg {
+                            self.check_interception_value(arg, expected_arg)?;
+                        }
                     }
                 }
                 unpacked
