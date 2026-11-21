@@ -1,0 +1,151 @@
+from universe.attribute import (
+  Attribute,
+  CallableTarget,
+  DeclarationIntercept,
+  DeclarationInvocation,
+  DynamicBehavior,
+  DynamicContext,
+  GetterImplementationInvocation,
+  GetterImplementationTransform,
+  GetterTarget,
+  ImplementationContext,
+  ImplementationDerive,
+  ImplementationInvocation,
+  ImplementationTransform,
+)
+from universe.callable.dispatch import CallSite, Intercepted
+from .http_demo import runHttpDemo()
+from universe.pack import Pack, PositionalPackView
+
+/// Applies a bonus after reading the wrapped getter.
+data AddBonus(_ amount: Int)
+
+/// Calls the wrapped getter twice and adds the results.
+data RepeatGetter()
+
+/// Multiplies the first integer argument before resuming the method body.
+data ScaleArgument(_ factor: Int)
+
+/// Runs the selected method body twice through dynamic mediation.
+data RunTwice()
+
+impl Attribute for AddBonus {}
+impl Attribute for RepeatGetter {}
+impl Attribute for ScaleArgument {}
+impl Attribute for RunTwice {}
+
+impl GetterImplementationTransform<Ledger, Int> for AddBonus {
+  invoke(_ invocation: GetterImplementationInvocation<Ledger, Int>) -> Int {
+    invocation.proceed() + amount
+  }
+}
+
+impl GetterImplementationTransform<Ledger, Int> for RepeatGetter {
+  invoke(_ invocation: GetterImplementationInvocation<Ledger, Int>) -> Int {
+    invocation.proceed() + invocation.proceed()
+  }
+}
+
+impl ImplementationDerive<Ledger, GetterTarget<Ledger, Int>> for AddBonus {
+  deriveImplementation(_ target: GetterTarget<Ledger, Int>, _ context: ImplementationContext<Ledger, GetterTarget<Ledger, Int>>) -> Unit {
+    context.transformGetter(target, using: self)
+  }
+}
+
+impl ImplementationDerive<Ledger, GetterTarget<Ledger, Int>> for RepeatGetter {
+  deriveImplementation(_ target: GetterTarget<Ledger, Int>, _ context: ImplementationContext<Ledger, GetterTarget<Ledger, Int>>) -> Unit {
+    context.transformGetter(target, using: self)
+  }
+}
+
+impl ImplementationTransform<Ledger, Pack<Int>, Int> for ScaleArgument {
+  invoke(_ invocation: ImplementationInvocation<Ledger, Pack<Int>, Int>) -> Int {
+    let original = match invocation.arguments.positionalView {
+      PositionalPackView::Entry(head, _) => if head is Int { head } else { 0 }
+      PositionalPackView::Empty => 0
+    }
+    invocation.proceed(with: Pack(original * factor))
+  }
+}
+
+impl ImplementationDerive<Ledger, CallableTarget<Ledger, Pack<Int>, Int>> for ScaleArgument {
+  deriveImplementation(_ target: CallableTarget<Ledger, Pack<Int>, Int>, _ context: ImplementationContext<Ledger, CallableTarget<Ledger, Pack<Int>, Int>>) -> Unit {
+    context.transform(target, using: self)
+  }
+}
+
+impl DeclarationIntercept<Ledger> for RunTwice {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Ledger, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    invocation.proceed()
+    invocation.proceed()
+  }
+}
+
+impl<Target> DynamicBehavior<Ledger, Target> for RunTwice {
+  bind(_ target: Target, _ context: DynamicContext<Ledger, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+
+class Ledger {
+  mut _balance: Int = 4
+  mut _runs: Int = 0
+
+  init Self() {}
+
+  /// RepeatGetter resumes this body twice; AddBonus wraps that result.
+  @AddBonus(1)
+  @RepeatGetter
+  balance -> Int = _balance
+
+  /// RunTwice repeats this method through the dynamic mediator chain.
+  @RunTwice
+  run(_ amount: Int) -> Int {
+    _runs = _runs + 1
+    _balance = _balance + amount
+    _balance
+  }
+
+  /// ScaleArgument replaces the argument before this body runs.
+  @ScaleArgument(3)
+  addScaled(_ amount: Int) -> Int {
+    _balance = _balance + amount
+    _balance
+  }
+
+  runs -> Int = _runs
+}
+
+/// Checks make this package an executable proof: any mismatch exits with an error.
+let ledger = Ledger()
+let transformedBalance = ledger.balance
+let scaledResult = ledger.addScaled(2)
+let mediatedResult = ledger.run(3)
+let finalBalance = ledger.balance
+let runCount = ledger.runs
+
+if transformedBalance != 9 {
+  throw Error("getter transforms expected 9, got \(transformedBalance)")
+}
+if scaledResult != 10 {
+  throw Error("implementation argument replacement expected 10, got \(scaledResult)")
+}
+if mediatedResult != 16 {
+  throw Error("dynamic repeated proceed expected final result 16, got \(mediatedResult)")
+}
+if finalBalance != 33 {
+  throw Error("getter chain after dynamic calls expected 33, got \(finalBalance)")
+}
+if runCount != 2 {
+  throw Error("dynamic mediator expected two method-body executions, got \(runCount)")
+}
+
+System.print("getter implementation chain: \(transformedBalance)")
+System.print("method argument replacement: \(scaledResult)")
+System.print("dynamic mediation result: \(mediatedResult)")
+System.print("final transformed balance: \(finalBalance)")
+System.print("method body executions: \(runCount)")
+runHttpDemo()

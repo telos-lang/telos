@@ -1,0 +1,121 @@
+//! Reflection-driven HTTP routing with nested composition and proxy middleware.
+
+from http import Application, Handler, Middleware, RequestContext, Response, Router, ServerConfig, Status
+from http.attributes import get
+from http.endpoint.extract import path(_)
+from http.testing import MockServerDriver, RequestBuilder, TestClient
+from universe.message import Message
+from universe.pack import Pack
+from universe.reflect.routes import DynamicMethod
+from universe.selector import Selector
+from universe.time.testing import ManualClock
+from weave import MethodIndex, Tracer, Tracing, Weave
+from weave.support import Packs
+
+/// Controller route catalog built from typed `@get` metadata and exact reflected methods.
+fn routesFor(_ controller: Any) -> Router {
+  let methods = MethodIndex.of(controller.class).attributed<get>()
+  if methods.size == 0 {
+    throw Error("controller has no methods with @get metadata")
+  }
+
+  let mut builder = Router.builder
+  for method in methods {
+    let selector: Selector = method.selector.unwrap
+    let attributes = Packs.typed<get>(method.attributes<get>())
+    for route in attributes {
+      let exactMethod: DynamicMethod = method
+      let target: Any = controller
+      let handler = Handler.sync(|context| {
+        let message = match Message<Selector, Pack<RequestContext>, Response>(
+          for: selector,
+          with: Pack(context),
+        ) {
+          Result::Ok(value) => value
+          Result::Error(error) => throw error
+        }
+        exactMethod.invoke(message, on: target)
+      })
+      builder = builder.get(route.path, handler)
+    }
+  }
+  builder.build
+}
+
+class UserController {
+  @get("/users/:id")
+  show(_ context: RequestContext) -> Response {
+    let id = path("id").extract(context).unwrap
+    Response.okText("user:" + id)
+  }
+}
+
+class HealthController {
+  @get("/health")
+  health(_ context: RequestContext) -> Response = Response.okText("ready")
+}
+
+/// Exercises discovery, exact reflection, nested router mounting, middleware, proxy tracing,
+/// the in-memory client and a mock server driver against one composed application.
+export fn runHttpDemo() -> Unit {
+  let users = routesFor(UserController())
+  let health = routesFor(HealthController())
+
+  let versioned = Router.builder
+    .mount("/v2", users)
+    .include(health)
+    .build
+  let composed = Router.builder.mount("/api", versioned).build
+
+  let middlewareOrder = List<String>()
+  let app = Application.fromRouter(composed)
+    .with(Middleware.before(|context| { middlewareOrder.append("before") }))
+    .with(Middleware.after(|context, response| {
+      middlewareOrder.append("after")
+      response.withHeader("x-composed", "yes")
+    }))
+
+  let tracer = Tracer(ManualClock(0))
+  let proxied = Weave.of(app).with(Tracing(tracer)).build
+  let userResponse = proxied.handle(
+    RequestBuilder.get("/api/v2/users/Ada%20Lovelace").build,
+  ).await
+
+  if userResponse.status != Status.ok {
+    throw Error("reflected user route returned status \(userResponse.status)")
+  }
+  if userResponse.body.utf8 != Option::Some("user:Ada Lovelace") {
+    throw Error("reflected method did not receive the decoded path parameter")
+  }
+  if userResponse.headers.first("x-composed") != Option::Some("yes") {
+    throw Error("composed response middleware did not add its header")
+  }
+  if middlewareOrder.join(",") != "before,after" {
+    throw Error("middleware execution order was \(middlewareOrder.join(","))")
+  }
+  if tracer.count != 1 {
+    throw Error("proxy tracer expected one Application.handle call, got \(tracer.count)")
+  }
+
+  let healthResponse = TestClient(app).get("/api/health")
+  if healthResponse.body.utf8 != Option::Some("ready") {
+    throw Error("included health route was not reachable through the nested router")
+  }
+
+  let driver = MockServerDriver()
+  let handle = match driver.start(app, ServerConfig.local(0)) {
+    Result::Ok(value) => value
+    Result::Error(_) => throw Error("mock HTTP server failed to start")
+  }
+  let mockResponse = driver.deliver(RequestBuilder.get("/api/v2/users/42").build).await
+  handle.close
+  if mockResponse.body.utf8 != Option::Some("user:42") {
+    throw Error("mock server did not deliver the request through the composed router")
+  }
+
+  System.print("HTTP reflection routes: \(methodsCount(users) + methodsCount(health)) discovered")
+  System.print("nested route + proxy + middleware: \(userResponse.body.utf8.unwrapOr(""))")
+  System.print("mock server route: \(mockResponse.body.utf8.unwrapOr(""))")
+}
+
+fn methodsCount(_ router: Router) -> Int = router.routes.size
