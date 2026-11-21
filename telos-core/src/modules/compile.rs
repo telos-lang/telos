@@ -3854,7 +3854,7 @@ impl ProgramCompiler {
                     .filter_map(|proof| {
                         let projection = CallProofProjection {
                             snapshot: &analyzed.semantic,
-                            caller: &caller,
+                            caller,
                             caller_evidence: &proof.lexical_evidence,
                             type_binding: &type_binding,
                         };
@@ -3875,7 +3875,7 @@ impl ProgramCompiler {
                                     callable,
                                     &key.conformance.trait_ref.declaration,
                                     &evidence,
-                                    &caller,
+                                    caller,
                                     &proof.lexical_evidence,
                                 )
                                 .ok()?

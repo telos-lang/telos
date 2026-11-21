@@ -1374,6 +1374,61 @@ export let result = Labeler().collect(right: 2, left: 1)
 }
 
 #[test]
+fn dynamic_generic_rest_grounds_receiver_specialized_argument_pack() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
+from universe.callable.dispatch import CallSite, Intercepted
+from universe.pack import Pack, PositionalPack
+
+data RepeatGenericRest()
+impl Attribute for RepeatGenericRest {}
+
+impl<T> DeclarationIntercept<Bucket<T>> for RepeatGenericRest {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Bucket<T>, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    let replacement: PositionalPack<T> = Pack()
+    let first: Any = invocation.proceed(with: replacement)
+    if first != 0 { throw Error("generic rest replacement did not preserve the specialized Pack contract") }
+    invocation.proceed()
+  }
+}
+
+impl<T, Target> DynamicBehavior<Bucket<T>, Target> for RepeatGenericRest {
+  bind(_ target: Target, _ context: DynamicContext<Bucket<T>, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+
+class Bucket<T> {
+  init Self() {}
+
+  @RepeatGenericRest
+  count(*values: T) -> Int = values.size
+}
+
+export let intResult = Bucket<Int>().count(1, 2, 3)
+export let stringResult = Bucket<String>().count("a", "b")
+"#,
+    )
+    .unwrap();
+
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("generic dynamic rest attribute compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("generic dynamic rest attribute executes");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let int_result = vm.interner.intern("intResult");
+    let string_result = vm.interner.intern("stringResult");
+    assert_eq!(vm.heap.module(object).get(int_result).unwrap().as_int(), Some(3));
+    assert_eq!(vm.heap.module(object).get(string_result).unwrap().as_int(), Some(2));
+}
+
+#[test]
 fn implementation_attributes_support_rest_lane_methods_and_replacements() {
     let project = minimal_compile_project();
     fs::write(
