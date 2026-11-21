@@ -15,20 +15,22 @@ This bounded slice is implemented and focused-tested. ATTR001.C1 remains
   existing lowering. That would lose inherited `parent_rank` and violate
   descendant-local publication semantics.
 
-## Next implementation target
+## Continuation
 
-Introduce the shared route-publication product consumed by semantic dispatch,
-lowering, and runtime installation. It must retain:
+The shared route publication now reaches semantic dispatch, lowering, and
+runtime installation. Get the current verification and remaining P3 work
+from the T6 continuation section of [CHECKPOINT.md](CHECKPOINT.md).
 
-```text
-effective descendant rank
-exact parent effective-route rank
-source CallableId / lexical owner
-effective predicates and expected slots
-```
+The declaration-surface query owns the effective route product. Use the
+recorded parent binding for inherited typed arms. Ordinary aliases resolve
+from the immediate parent and retain the source method as their delegate.
+The runtime relocates class-wide chain metadata with the same path used for
+member-level chains.
 
-Only after that interface exists should `resolve_dispatch_with_trace`,
-`project_route_arms`, runtime route heads, and `interceptAll` be migrated.
+Preserve the executable artifact guard until P7 can validate and restore
+the pending chain recipes. The standalone Attribute Lab exercises source
+execution. Its packaged build reaches the guard without the HTTP dependency
+graph.
 
 ## Verification
 

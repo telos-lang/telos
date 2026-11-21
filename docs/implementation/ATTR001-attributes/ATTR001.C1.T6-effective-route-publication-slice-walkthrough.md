@@ -23,10 +23,26 @@ invalidation.
   `ExpressionAnalysis` initializers missing `caller_surface`; those failures
   are outside this slice.
 
+## Source-runtime continuation
+
+The cold Universe build exposed a compiler-image boundary. Import
+recertifies local declared route arms, while class lowering looked only for
+effective routes. Lowering now uses those declared arms when no effective
+publication is available.
+
+Dynamic hook specialization also needed the interception method's lexical
+generic constraints to close its requirement view. Its method-bound
+associated projections stay symbolic until invocation. Exact operation
+evidence still goes through the closed normalization path.
+
+The inherited regression then exposed two publication gaps. Declaration
+surface queries dropped their effective routes before lowering. Inherited
+rest aliases also kept unrelocated type handles. Publishing the route
+product and relocating alias chains let the regression execute across
+direct, typed, and rest sends.
+
 ## Deferred
 
-Ordinary dispatch, lowering, runtime inherited publication aliases, and
-class-wide interception remain open. The live API still carries
-`DeclaredRouteSet` through `CallableSignature.route`; replacing it with a
-lossy projection from `EffectiveRouteSet` would discard `parent_rank` and is
-not sound.
+Source-free attribute chain capture and materialization are P7 work. Import
+does not reconstitute missing inherited effective-route products. Generic
+forwarding through inherited class-wide chains remains an open P3 case.

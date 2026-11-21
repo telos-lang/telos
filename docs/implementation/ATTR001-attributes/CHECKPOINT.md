@@ -26,7 +26,7 @@ authority in `telos-core/src/vm/attribute.rs`.
 | `ATTR001.C1.P0` | Reconcile origin and land Dynamic Slice 3 | IN_PROGRESS | PARTIAL | FOCUSED_TESTED | Origin reconciliation landed at `97e866519`. Slice 3 is integrated through the merge of `512fb3357` into `2337ce8da`. Git integration is complete and the corrected fixed-shape path is verified. Forwarding witness authority and caller evidence for bilateral sends remain open acceptance items. |
 | `ATTR001.C1.P1` | Milestone A: Spec/lifecycle reconciliation, static config (`13s` / module function calls), provider preflight | DONE | COMPLETE | FOCUSED_TESTED | `Token::NumericSuffix` span split (`parser.rs`) + module-fn static eval (`machine.rs`); `PHASE_ORDER` aligned to `Layout → Implementation → Registration → Dynamic → DynamicClass`; spec docs reconciled; `privileged_attribute_reduces_labeled_configuration` (1/1), `attribute_plan` (10/10), `elaboration` (3/3) passed. |
 | `ATTR001.C1.P2` | Milestone B: Implementation & provider chains (getters, methods, replacements, setters, providers, generic host/method, rest lanes) | DONE | COMPLETE | FOCUSED_TESTED | Lifted `AttributeChainLoweringUnimplemented` for fixed-shape and rest-lane instance chains/providers (`class_decl.rs`, `vm/attribute.rs`); fixed generic host staging (`session.rs`), staged conformance substitution (`machine.rs`), `TypeData::Pack` traversal (`associated.rs`), and runtime receiver type-env enrichment (`vm/attribute.rs`). `implementation_attributes_execute_chains_replacements_and_providers`, `implementation_attributes_preserve_generic_host_and_method_environments`, and `implementation_attributes_support_rest_lane_methods_and_replacements` passed. |
-| `ATTR001.C1.P3` | Milestone C source-runtime closure: forwarding target evidence, bilateral caller/admission evidence, dynamic rest, class-side mediation, frozen class-wide publication closure | IN_PROGRESS | PARTIAL | UNVERIFIED | Bilateral CV-04/05/06/07 now have durable source coverage: direct/reflected caller surfaces, mediated-first decline, and a constrained generic arm that consumes `T |= Marker` through `_value.mark()` all pass. T2 constrained forwarding, T4 open-rest Pack authority, T5 class-side mediation, and T6 descendant-local effective publication remain open; guards remain in place. |
+| `ATTR001.C1.P3` | Milestone C source-runtime closure | IN_PROGRESS | PARTIAL | FOCUSED_TESTED | T6 publishes effective routes from the declaration-surface query through VM installation. The inherited class-wide regression covers a direct method, two typed arms, a rest method, and base and sibling isolation. Full forwarding and publication coverage remains open. |
 | `ATTR001.C1.P4.1` | Milestone C (part 1): `LayoutSlot<R, T>` hidden-slot capability API (`reserve`, `layout`, `get`, `set`, `getOrInit`) | DONE | COMPLETE | FOCUSED_TESTED | Added `StaticValueData::LayoutSlot` (`static_value/store.rs`), wired `Op::Reserve` & `Op::ImplementationLayout` (`attribute_context.rs`), added `StaticConstantRuntimeDescriptor::LayoutSlot` & `Object::AttributeLayoutSlot`, seeded inherited/own hidden slot offsets with `Value::uninitialized_binding()` (`heap/class.rs`, `vm/api.rs`), added `ControlPhase::AttributeLayoutSlotInit` (`vm/control.rs`), and implemented `LayoutSlot.{get,set,getOrInit}` (`primitive/attribute_capability.rs`). `layout_slot_capabilities_support_lazy_memoization_inheritance_and_generics` passed. |
 | `ATTR001.C1.P4.2` | Public registration catalog | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Telos and VM callers can discover committed entries. Frameworks own duplicate policy. Focused tests cover typed filtering, imported modules, initializer failure, duplicate keys, and GC. Registration persistence remains in P7. |
 | `ATTR001.C1.P5` | Milestone D: physical `StorageRepresentation<T>`, scoped `StorageCell<P>`, logical class/data observation, Eq/Hash and GC | IN_PROGRESS | PARTIAL | UNVERIFIED | Pre-G0 projection/cell/layout slices are integrated locally: checked `Physical` recipe/remapping (`c8108133a`, `0a79c90c9`), native StorageCell raw access (`e46a4fffb`, `980c4c266`), and P-derived layout composition/mask (`7bd71c64d`, `6d9b66637`, `5c4dbbddc`). Cell follow-ups merged as `0752db27a`; `cargo test -p telos-core storage_cell::tests -- --nocapture` passed 3/3. Layout follow-ups merged as `37439c263`; `cargo test -p telos-core physical_slot_repr_tests -- --nocapture` passed 9/9. Class projection filter `instance_field_projects` passes 2/2 after the hooks bind the `PhysicalStorage` result instead of using it as the `Unit`-returning tail expression (INC-02). The generic `Physical=List<T>` template test fails on parameter identity (INC-03). DataComponent source representation is blocked by INC-01. Earlier `cargo check -p telos-core` and three focused T2 helper tests passed. G1/G2/G4 remain incomplete; callbacks, gateways, logical observation/Eq/Hash and guard retirement remain gated on P3. Artifacts remain deferred to P7. |
@@ -329,3 +329,34 @@ configured setter bounds, per-instance hidden-slot caching, and repeated
 dynamic interception. The focused test
 passed with a temporary regenerated Universe artifact. This example does not
 close the remaining P3, P5, or P7 acceptance gates.
+
+## T6 source-runtime continuation
+
+The declaration-surface query now publishes effective routes alongside its
+member surface. Class queries form in ancestor order and record dependencies on
+the parent surface. Route fingerprints include exact parent ranks, source
+callables, predicates, and expected slots. Lowering can also consume certified
+local arms from imported compiler images that carry only declared routes.
+
+Semantic staging freezes the class-wide target closure and records rest Pack
+contracts for inherited arms. Lowering uses that closure for descendant-local
+aliases and remaps their type and witness recipes with the other attribute
+chains. Constructors and implementation forms outside the source-mediation
+path are excluded from the closure.
+
+The inheritance regression compiled and executed through `ProgramCompiler`
+and the VM. It checked single execution on the base and sibling and repeated
+execution on the attributed descendant for an ordinary send, both typed
+arms, and a rest send. The rest body also checked the forwarded tail length.
+
+`Attribute Lab` compiled and executed through `telos dev run`. It checked
+getter wrapper order, argument replacement, repeated dynamic continuation,
+the final balance, and the method-body execution count. `archon check`
+passed in an isolated copy of the package. `archon run` reached executable
+capture and rejected the executable attribute chain. The HTTP reflection
+demo now has its own manifest under `packages/attribute-lab/examples/http`.
+
+P3 remains partial. Imported routes without an effective publication cannot
+supply an inherited mediation target, and constrained forwarding on inherited
+class-wide aliases still needs coverage and proof projection. P5 representation
+gateways and P7 attribute persistence remain open.
