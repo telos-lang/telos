@@ -631,6 +631,37 @@ mod physical_slot_repr_tests {
     }
 
     #[test]
+    fn physical_type_overrides_rebuild_value_slot_gc_mask_in_both_directions() {
+        let mut vm = VM::new_kernel();
+        let float_class = vm.universe.classes.float_class;
+        let object_class = vm.universe.classes.object_class;
+        let float = exact_nominal(&mut vm, float_class);
+        let object = exact_nominal(&mut vm, object_class);
+        let logical_layout = ProductLayoutSpec::new(vec![
+            ProductComponentSpec {
+                logical_index: 0,
+                repr: ProductSlotRepr::Value,
+            },
+            ProductComponentSpec {
+                logical_index: 1,
+                repr: ProductSlotRepr::Bool,
+            },
+        ]);
+
+        let layout_spec = vm
+            .compose_product_layout_with_physical_type_overrides(&logical_layout, [(0, float), (1, object)])
+            .expect("both physical overrides target declared logical components");
+        let layout = layout_spec.build_layout().expect("composed layout is valid");
+
+        assert_eq!(layout.word_len, 3);
+        assert_eq!(layout.component(0).map(|component| component.word_offset), Some(0));
+        assert_eq!(layout.component(0).map(|component| component.repr), Some(ProductSlotRepr::Float64));
+        assert_eq!(layout.component(1).map(|component| component.word_offset), Some(1));
+        assert_eq!(layout.component(1).map(|component| component.repr), Some(ProductSlotRepr::Value));
+        assert_eq!(layout.value_slot_offsets(), &[1]);
+    }
+
+    #[test]
     fn physical_type_overrides_reject_duplicate_and_out_of_range_indexes() {
         let mut vm = VM::new_kernel();
         let float_class = vm.universe.classes.float_class;
