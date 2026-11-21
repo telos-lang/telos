@@ -732,6 +732,53 @@ mod physical_slot_repr_tests {
     }
 
     #[test]
+    fn packed_physical_slot_drops_logical_reference_from_gc_mask() {
+        let mut vm = VM::new_kernel();
+        let object_class = vm.universe.classes.object_class;
+        let bool_class = vm.universe.classes.bool_class;
+        let logical_object = exact_nominal(&mut vm, object_class);
+        let physical_bool = exact_nominal(&mut vm, bool_class);
+        assert_eq!(vm.product_slot_repr_for_physical_type(logical_object), ProductSlotRepr::Value);
+
+        let logical_layout = ProductLayoutSpec::new(vec![ProductComponentSpec {
+            logical_index: 0,
+            repr: ProductSlotRepr::Value,
+        }]);
+        let physical_layout = vm
+            .compose_product_layout_with_physical_type_overrides(&logical_layout, [(0, physical_bool)])
+            .expect("Bool physical type overrides the logical Object slot")
+            .build_layout()
+            .expect("physical product layout is valid");
+        assert_eq!(physical_layout.component(0).map(|component| component.repr), Some(ProductSlotRepr::Bool));
+        assert!(physical_layout.value_slot_offsets().is_empty());
+
+        let layout_id = vm.heap.product_layouts.register(physical_layout.clone());
+        let owner = telos_modules::DeclarationId::new(telos_modules::ModuleId::universe_root(), "ObjectBackedByBool".into());
+        let descriptor = vm.data_registry.register(owner, object_class, None, layout_id);
+        let logical_reference = vm.alloc_string_value("logical reference not stored in physical layout".to_owned());
+        let logical_ref = logical_reference.as_obj().expect("logical Object reference is heap allocated");
+        let storage = ProductStorage::from_values(layout_id, &physical_layout, &[Value::bool(true)]).expect("Bool fits the P-derived packed slot");
+        let data_ref = vm.heap.alloc_data(descriptor, storage);
+
+        vm.push_root_for_test(Value::obj(data_ref));
+        vm.force_gc();
+
+        assert!(vm.heap.as_data(data_ref).is_some(), "rooted product survives collection");
+        assert_eq!(
+            vm.heap.as_data(data_ref).unwrap().storage.load_component(&physical_layout, 0),
+            Ok(Value::bool(true)),
+        );
+        assert!(
+            vm.heap.as_string(logical_ref).is_none(),
+            "physical Bool slot is not a GC Value root for the logical Object component"
+        );
+
+        vm.pop_root_for_test();
+        vm.force_gc();
+        assert!(vm.heap.try_get(data_ref).is_none());
+    }
+
+    #[test]
     fn composed_physical_layout_rejects_mismatched_scalar_values() {
         let mut vm = VM::new_kernel();
         let float_class = vm.universe.classes.float_class;
