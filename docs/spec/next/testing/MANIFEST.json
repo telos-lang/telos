@@ -1,39 +1,27 @@
 {
   "name": "Telos NEXT testing specifications",
-  "revision": "2026-11-20",
+  "revision": "2026-11-21",
   "audited_repository": "telos-lang/telos",
-  "audited_branch": "next",
-  "audited_commit": "81cb1be47021d3bda9ced95a9b4d7fa596e92560",
+  "audited_branch": "feat-attributes",
+  "audited_commit": "2ea89c8ac8c3fdc93b1410d1e739bdfc08ad0f09",
   "intended_repository_path": "docs/spec/next/testing/",
   "root": "testing/",
-  "markdown_files": 28,
-  "normative_invariant_definitions": 8,
+  "markdown_files": 29,
+  "normative_invariant_definitions": 53,
   "validation": {
-    "required_layout": "passed",
     "status_headers": "passed",
     "non_empty_documents": "passed",
     "balanced_code_fences": "passed",
-    "internal_links": "passed",
     "unique_normative_ids": "passed",
-    "outer_attribute_argument_syntax": "passed",
-    "associated_type_syntax": "passed",
-    "runtime_pack_level": "passed",
-    "catalog_execution_authority_split": "passed",
-    "compile_fail_pre_artifact_split": "passed",
-    "hypothesis_accounting": "passed",
-    "explicit_example_semantics": "passed",
-    "readme_index_targets": "passed"
+    "target_module_separation": "passed",
+    "stable_test_entry_identity_split": "passed",
+    "catalog_before_runtime": "passed"
   },
   "files": [
     {
-      "path": "testing/README.md",
-      "bytes": 7905,
-      "sha256": "56c9a45398ffdc762e109867dc06de08a4d9bdb2bbeb678236fadb24cf7d7d63"
-    },
-    {
       "path": "testing/archon.md",
-      "bytes": 2596,
-      "sha256": "a0bf188c742cc78d31c418cab4413fe8e86dbf568270aad7e98930c9d0257ba2"
+      "bytes": 3579,
+      "sha256": "2eb234fbcc86e67db7840522902ec1156f343458e7c7dde3c4e888668a86e112"
     },
     {
       "path": "testing/assertions.md",
@@ -42,33 +30,28 @@
     },
     {
       "path": "testing/catalog-and-planning.md",
-      "bytes": 3733,
-      "sha256": "977ab6f6c368a95f659b9148f5e139cbb77864be078d3e461483cebb5d5d9b65"
+      "bytes": 4379,
+      "sha256": "096002246c758a174e35e7038540fc3c9d5b35fb3aaeac29b130e82b35b359eb"
     },
     {
       "path": "testing/compile-time-testing.md",
-      "bytes": 1816,
-      "sha256": "c045d5c5802cc5276a03cdb60077d58a7a4cbbfac1d9756e82ec6998fe3ee49f"
+      "bytes": 2138,
+      "sha256": "c553ee3c0bd8326031ca8bba6b3716742dc6b9ae0056394a83b0d76103cb90e7"
     },
     {
       "path": "testing/developer-api.md",
-      "bytes": 3038,
-      "sha256": "1ac61ff47f86f4e954f2c4cf41cdee34fdbf122534731e0aa81f85c5ccb9579b"
+      "bytes": 3096,
+      "sha256": "a7daca6d6a0ad02495ebd7fa748b001eb087b68b2dbc06f2a3a7035687a04622"
     },
     {
       "path": "testing/events.md",
-      "bytes": 2116,
-      "sha256": "451927000e8de96780bf0fe2f75603e59cf30226469900ecf41bf83ebc79938e"
+      "bytes": 1998,
+      "sha256": "ab95c5969434e9e23770f4953f050e24f7e57fdb6c872fd69520fba70a0554a9"
     },
     {
       "path": "testing/execution.md",
-      "bytes": 2179,
-      "sha256": "705c7fa8165adc778b78743b8581283eb808163976ba6c148cbcf30f2948e95e"
-    },
-    {
-      "path": "testing/hypothesis/README.md",
-      "bytes": 4014,
-      "sha256": "2dd9f9a3585191fee728b33d7f1a002d226e33a825fce2e0670cb8055cfaf33b"
+      "bytes": 3023,
+      "sha256": "9014d6102622240aa601af5a4c412cfde7bae5fc244682a14a04bc5735353bed"
     },
     {
       "path": "testing/hypothesis/arbitrary.md",
@@ -116,6 +99,11 @@
       "sha256": "da31fdca92c3e27927f1b53a440d6cab852fb784ebbbbd3970cf75a1458e6505"
     },
     {
+      "path": "testing/hypothesis/README.md",
+      "bytes": 4014,
+      "sha256": "2dd9f9a3585191fee728b33d7f1a002d226e33a825fce2e0670cb8055cfaf33b"
+    },
+    {
       "path": "testing/hypothesis/replay-and-persistence.md",
       "bytes": 2237,
       "sha256": "6a17828227c1a8eff23ceb80995c8f73146c1326b8f72092b5afe37fccc4aaec"
@@ -137,23 +125,33 @@
     },
     {
       "path": "testing/migration.md",
-      "bytes": 2427,
-      "sha256": "9008854664a1ff85d5b64caabebb81ab860ad466ecac7d2d2d9a21ceb036c5fa"
+      "bytes": 4896,
+      "sha256": "4926d410530ba091178100ee9fab53a44db0081d4f1fbfa9e64b218e5f61e18c"
     },
     {
       "path": "testing/model.md",
-      "bytes": 3465,
-      "sha256": "2cf6469bf2de6043c652f21fc89fad52a61c12c57c502b17aaf369c5a2fd9068"
+      "bytes": 3702,
+      "sha256": "8d38b3afa0aba8d71f8f02ab9f174af8634a218c2feb59d30f1c06212652671d"
+    },
+    {
+      "path": "testing/README.md",
+      "bytes": 7004,
+      "sha256": "2cb8aebca6e57e81059e9453d65a6b22f739a9539e8c54deef3af48ba98a0b6d"
     },
     {
       "path": "testing/reflection.md",
-      "bytes": 1637,
-      "sha256": "8e051e576f405f1107878ab8733f3b7d6edbf4fee75d2ea8e97fecfea76c5dd8"
+      "bytes": 1582,
+      "sha256": "eea041f57e540df21cd81fe377a91710999d15b2b409ed9d4969723d2e869091"
     },
     {
       "path": "testing/registration.md",
-      "bytes": 3250,
-      "sha256": "796e89d6d3fa483e68e1ac241088385b91be97087727f3d8455734a450ccc4d1"
+      "bytes": 3176,
+      "sha256": "0924c4eeb0985bfaedce22a52a758b0f48cdb1bd78b7244526dd322075c3d05d"
+    },
+    {
+      "path": "testing/targets-and-discovery.md",
+      "bytes": 5986,
+      "sha256": "c6fcd611f7fffe840f24489c6c5abb3a9095939ea6cd80de8b5b3e11936f8c5b"
     },
     {
       "path": "testing/test-doubles.md",
@@ -162,15 +160,13 @@
     },
     {
       "path": "testing/verification.md",
-      "bytes": 5508,
-      "sha256": "d630c1bdde8ca5a898566a29764ee6e7418e3432fbbfbd4b0b8b38884c544fc7"
+      "bytes": 3569,
+      "sha256": "4c6f83d02313b4802f4b4efecce97e401a0a3692b0e38bc75a59b58760fb861c"
     }
   ],
   "implementation_validation": {
-    "base_commit": "1c9d39566fe8efc730f01ccca4773a09de3393e9",
-    "includes_working_tree_changes": true,
-    "p0": "FOCUSED_TESTED",
-    "structural_replay": "BASELINE_BLOCKED",
-    "record": "testing/verification.md"
+    "branch": "feat-attributes",
+    "architecture_record": "docs/spec/arch/testing/implementation-map.md",
+    "status_record": "testing/verification.md"
   }
 }
