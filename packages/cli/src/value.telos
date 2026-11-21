@@ -83,7 +83,12 @@ export fn choiceValue(_ choices: List<String>) -> ValueParser<String> {
   }
 
   let allowed = List<String>()
-  for choice in choices { allowed.append(choice) }
+  for choice in choices {
+    if allowed.contains(choice) {
+      throw Error("cli: duplicate choice " + choice)
+    }
+    allowed.append(choice)
+  }
   let metavar = allowed.join("|")
 
   ValueParser<String>(metavar, |source| {
