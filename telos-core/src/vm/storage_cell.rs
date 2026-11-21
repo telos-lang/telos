@@ -393,6 +393,7 @@ mod tests {
         let owner_class = vm.create_class(module, "StorageCellOwner", Some(object_class));
         vm.heap.class_mut(owner_class).field_count = 1;
         let owner = vm.heap.alloc(Object::Instance(InstanceObject::new(owner_class, 1)));
+        let representation_object = vm.heap.alloc_string("storage_cell_representation".into());
         vm.heap.instance_mut(owner).slots[0] = Value::int(17);
         let declaration = DeclarationId::new(vm.heap.module(module).id.clone(), "StorageCellOwner".into());
         let field_name = vm.interner.intern("value");
@@ -408,18 +409,12 @@ mod tests {
         let payload = NativeStorageCell {
             activation,
             storage: AttributeStorageId::Field(FieldId::new(declaration, "value", DispatchSide::Instance)),
-            representation: Value::obj(object_class),
+            representation: Value::obj(representation_object),
             locator: StorageLocator::InstanceField { owner, slot: 0 },
             exact_physical,
             access: CellAccess::LoadStore,
         };
         let native = StorageCellObject { class: owner_class, payload };
-        let mut roots = Vec::new();
-        native.trace_handles(&mut |root| roots.push(root));
-        assert!(roots.contains(&owner));
-        assert!(roots.contains(&owner_class));
-        assert!(roots.contains(&object_class));
-
         let cell = Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(native))));
         assert_eq!(vm.storage_cell_load(cell).unwrap(), Value::int(17));
         assert!(matches!(vm.storage_cell_store(cell, Value::bool(true)), Err(RuntimeError::NotAllowed(_))));
@@ -437,6 +432,20 @@ mod tests {
         assert!(matches!(vm.storage_cell_load(cell), Err(RuntimeError::NotAllowed(_))));
         assert!(matches!(vm.storage_cell_store(cell, Value::int(34)), Err(RuntimeError::NotAllowed(_))));
         assert_eq!(vm.heap.instance(owner).slots[0], Value::int(21));
+
+        let cell_handle = cell.as_obj().expect("cell is a heap object");
+        let root_depth = vm.stack.len();
+        vm.stack.push(cell);
+        vm.force_gc();
+        assert!(vm.heap.try_get(cell_handle).is_some(), "the explicit cell root keeps the cell alive");
+        assert!(vm.heap.try_get(owner).is_some(), "the live cell traces its physical storage owner");
+        assert!(vm.heap.try_get(representation_object).is_some(), "the live cell traces its representation object");
+
+        vm.stack.truncate(root_depth);
+        vm.force_gc();
+        assert!(vm.heap.try_get(cell_handle).is_none(), "the cell is collectible after dropping its root");
+        assert!(vm.heap.try_get(owner).is_none(), "the owner is collectible after the cell is swept");
+        assert!(vm.heap.try_get(representation_object).is_none(), "the representation is collectible after the cell is swept");
     }
 
     #[test]
