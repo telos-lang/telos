@@ -1747,6 +1747,7 @@ mod tests {
         ))));
         let call = Arc::new(AttributeImplementationCall {
             method,
+            body_method: method,
             receiver: Value::int(17),
             selector,
             source_range: SourceRange::new(0, 0),
@@ -1857,6 +1858,7 @@ mod tests {
         );
         let call = Arc::new(AttributeImplementationCall {
             method,
+            body_method: method,
             receiver: Value::int(17),
             selector,
             source_range: SourceRange::new(0, 0),

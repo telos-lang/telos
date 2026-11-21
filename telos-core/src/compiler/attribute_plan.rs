@@ -815,6 +815,29 @@ mod tests {
     }
 
     #[test]
+    fn class_wide_mediation_survives_without_local_executable_members() {
+        let mut f = Fixture::new();
+        let interceptor = f.value(7);
+        let mut surface = (*f.surface(HostKind::Class, &[])).clone();
+        surface.executable.clear();
+        surface.pending.clear();
+
+        let mut tx = DeclarationTransaction::new(Arc::new(surface));
+        tx.record(AttributeEffect::Intercept {
+            application: app(0, "audit"),
+            target: InterceptTarget::ClassWide,
+            interceptor,
+            evidence: StagedCallEvidence::default(),
+        });
+        let plan = tx.commit().expect("class-wide publication is independent of local member count");
+
+        assert_eq!(plan.class_wide_mediators().len(), 1);
+        assert_eq!(plan.class_wide_mediators()[0].value, interceptor);
+        assert_eq!(plan.chains().count(), 0, "no synthetic source-callable chain is fabricated");
+        assert!(!plan.is_empty(), "inherited publication work keeps the frozen plan live");
+    }
+
+    #[test]
     fn hidden_slots_follow_source_fields_and_are_application_owned() {
         let f = Fixture::new();
         let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));

@@ -5905,6 +5905,100 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
+    fn inherited_route_alias_relocates_descendant_rank_without_rebinding_source_closure() {
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("alias_test", "alias_test");
+        let parent = vm.heap.alloc_class(ClassObject::bare("AliasParent"));
+        let child = vm.heap.alloc_class(ClassObject::bare("AliasChild"));
+        vm.heap.class_mut(child).set_superclass(Some(parent));
+
+        let selector = vm.get_or_intern("render(_)");
+        let signature = Signature::new(selector, SignatureKind::Method(1), 1);
+        let body = vm.compile_closure(module, "41\n").expect("source closure");
+        vm.heap.closure_mut(body).lexical_class = Some(parent);
+        vm.heap.closure_mut(body).super_anchor = Some(parent);
+
+        let mut source = MethodObject::new(signature.clone(), MethodKind::Closure(body), Some(parent));
+        source.access_owner = Some(parent);
+        source.route = Some(Box::new(crate::method::MethodRoute::Arm(
+            crate::method::RouteArmRuntime {
+                rank: 0,
+                arm_count: 2,
+                expected_slots: 0,
+                slots: Vec::new(),
+                expected: Some(Arc::from([])),
+            },
+        )));
+        let source = vm.heap.alloc(Object::Method(Box::new(source)));
+
+        let second_body = vm.compile_closure(module, "42\n").expect("second source closure");
+        let mut second = MethodObject::new(signature.clone(), MethodKind::Closure(second_body), Some(parent));
+        second.route = Some(Box::new(crate::method::MethodRoute::Arm(
+            crate::method::RouteArmRuntime {
+                rank: 1,
+                arm_count: 2,
+                expected_slots: 0,
+                slots: Vec::new(),
+                expected: Some(Arc::from([])),
+            },
+        )));
+        let second = vm.heap.alloc(Object::Method(Box::new(second)));
+
+        let mut parent_head = MethodObject::new(signature.clone(), MethodKind::RouteHead, Some(parent));
+        parent_head.route = Some(Box::new(crate::method::MethodRoute::Head {
+            arms: vec![Some(source), Some(second)],
+        }));
+        let parent_head = vm.heap.alloc(Object::Method(Box::new(parent_head)));
+        vm.heap.class_mut(parent).add_method(selector, parent_head);
+
+        let mut alias = MethodObject::new_single(signature, MethodKind::InheritedAlias);
+        alias.inherited_alias = Some(crate::method::InheritedMethodAliasRuntime {
+            target: crate::method::InheritedMethodAliasTarget::RouteArm { parent_rank: 0 },
+            delegate: None,
+        });
+        alias.route = Some(Box::new(crate::method::MethodRoute::Arm(
+            crate::method::RouteArmRuntime {
+                rank: 1,
+                arm_count: 3,
+                expected_slots: 0,
+                slots: Vec::new(),
+                expected: Some(Arc::from([])),
+            },
+        )));
+        let alias = vm.heap.alloc(Object::Method(Box::new(alias)));
+
+        vm.prepare_inherited_method_alias(child, selector, alias)
+            .expect("alias resolves the exact parent arm");
+        vm.install_method_binding(child, selector, alias)
+            .expect("descendant route projection installs locally");
+
+        assert_eq!(
+            vm.heap.method(alias).inherited_alias.as_ref().and_then(|alias| alias.delegate),
+            Some(source),
+            "delegate identity is the parent's rank zero arm, not descendant rank one"
+        );
+        assert_eq!(vm.heap.closure(body).lexical_class, Some(parent));
+        assert_eq!(vm.heap.closure(body).super_anchor, Some(parent));
+        assert_eq!(vm.heap.method(source).holder, Some(parent));
+        assert_eq!(vm.heap.method(source).access_owner, Some(parent));
+
+        let child_head = vm.heap.class(child).get_method(selector).expect("child route head");
+        let crate::method::MethodRoute::Head { arms } =
+            vm.heap.method(child_head).route.as_deref().expect("child route metadata")
+        else {
+            panic!("child selector must publish a route head");
+        };
+        assert_eq!(arms.len(), 3);
+        assert_eq!(arms[1], Some(alias));
+        let crate::method::MethodRoute::Arm(runtime) =
+            vm.heap.method(alias).route.as_deref().expect("alias route arm metadata")
+        else {
+            panic!("alias must remain a descendant route arm");
+        };
+        assert_eq!((runtime.rank, runtime.arm_count), (1, 3));
+    }
+
+    #[test]
     fn armed_typed_route_admission_miss_resumes_candidate_continuation() {
         let mut vm = VM::new_kernel();
         let module = vm.create_module("route_test", "route_test");
