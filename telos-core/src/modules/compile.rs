@@ -62,13 +62,31 @@ fn attribute_forward_proofs(
     let mut proofs = BTreeMap::new();
     for module in &analyzed.runtime_modules {
         let plans = crate::compiler::attribute_elaboration::elaborate_module(snapshot, module);
-        for (caller, _) in plans
-            .plans
-            .values()
-            .flat_map(|plan| plan.chains())
-            .filter(|(_, chain)| chain.mediators.iter().any(|mediator| mediator.tier == MediationTier::Dynamic))
-        {
-            let caller_evidence = callable_generic_evidence(snapshot, caller)?;
+        let mut callers = BTreeSet::<CallableId>::new();
+        for plan in plans.plans.values() {
+            callers.extend(
+                plan.chains()
+                    .filter(|(_, chain)| chain.mediators.iter().any(|mediator| mediator.tier == MediationTier::Dynamic))
+                    .map(|(caller, _)| caller.clone()),
+            );
+
+            // Class-wide mediation publishes descendant-local chains for
+            // inherited callables after semantic route composition. Those
+            // chains execute the inherited source callable as their initiating
+            // contract, so their forward authority is certified from that
+            // source callable exactly like a declaration-owned dynamic chain.
+            if plan
+                .class_wide_mediators()
+                .iter()
+                .any(|mediator| mediator.tier == MediationTier::Dynamic)
+                && let Some(targets) = snapshot.class_wide_attribute_targets.get(plan.owner())
+            {
+                callers.extend(targets.iter().cloned());
+            }
+        }
+
+        for caller in callers {
+            let caller_evidence = callable_generic_evidence(snapshot, &caller)?;
             let candidates = snapshot.callable_signatures.iter().filter(|(target, signature)| {
                 target.side == caller.side
                     && (target.selector == caller.selector
@@ -96,16 +114,16 @@ fn attribute_forward_proofs(
                     continue;
                 }
                 let candidates = if let Some(owner) = receiver_owner {
-                    prove_receiver_attribute_forwards(snapshot, store, caller, target, owner, &caller_evidence, &target_evidence)?
+                    prove_receiver_attribute_forwards(snapshot, store, &caller, target, owner, &caller_evidence, &target_evidence)?
                 } else {
-                    prove_attribute_forward(snapshot, store, caller, target, &caller_evidence, &target_evidence, Vec::new())
+                    prove_attribute_forward(snapshot, store, &caller, target, &caller_evidence, &target_evidence, Vec::new())
                         .into_iter()
                         .collect()
                 };
                 edges.insert(target.clone(), candidates);
             }
             if !edges.is_empty() {
-                proofs.insert(caller.clone(), edges);
+                proofs.insert(caller, edges);
             }
         }
     }
@@ -4283,8 +4301,13 @@ impl ProgramCompiler {
                 super::semantic_lowering::attach_runtime_trait_environments(&mut lowering, environments);
             }
             for (callable, chain) in &mut lowering.attribute_chains {
-                if let Some(recipes) = forward_recipes.remove(callable) {
-                    chain.forward_recipes = recipes;
+                if let Some(recipes) = forward_recipes.get(callable) {
+                    chain.forward_recipes = Arc::clone(recipes);
+                }
+            }
+            for ((_, source_callable), chain) in &mut lowering.attribute_publication_chains {
+                if let Some(recipes) = forward_recipes.get(source_callable) {
+                    chain.forward_recipes = Arc::clone(recipes);
                 }
             }
             modules.insert(id.clone(), compile_module(id.clone(), linked_module, source, source_text, Arc::new(lowering)));
