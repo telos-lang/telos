@@ -684,6 +684,59 @@ mod physical_slot_repr_tests {
     }
 
     #[test]
+    fn composed_physical_layout_rejects_mismatched_scalar_values() {
+        let mut vm = VM::new_kernel();
+        let float_class = vm.universe.classes.float_class;
+        let bool_class = vm.universe.classes.bool_class;
+        let symbol_class = vm.universe.classes.symbol_class;
+        let float = exact_nominal(&mut vm, float_class);
+        let bool_ = exact_nominal(&mut vm, bool_class);
+        let symbol = exact_nominal(&mut vm, symbol_class);
+        let logical_layout = ProductLayoutSpec::new(
+            (0..3)
+                .map(|logical_index| ProductComponentSpec {
+                    logical_index,
+                    repr: ProductSlotRepr::Value,
+                })
+                .collect(),
+        );
+        let physical_layout = vm
+            .compose_product_layout_with_physical_type_overrides(&logical_layout, [(0, float), (1, bool_), (2, symbol)])
+            .expect("physical scalar types compose with the logical layout")
+            .build_layout()
+            .expect("composed scalar layout is valid");
+        let layout_id = ProductLayoutId(0);
+
+        assert_eq!(
+            ProductStorage::from_values(
+                layout_id,
+                &physical_layout,
+                &[Value::int(1), Value::bool(true), Value::symbol(crate::interner::Symbol(41))],
+            )
+            .expect_err("Float64 slots reject non-float values"),
+            "expected Float for Float64 component slot"
+        );
+        assert_eq!(
+            ProductStorage::from_values(
+                layout_id,
+                &physical_layout,
+                &[Value::float(1.5), Value::int(2), Value::symbol(crate::interner::Symbol(41))],
+            )
+            .expect_err("Bool slots reject non-bool values"),
+            "expected Bool for Bool component slot"
+        );
+        assert_eq!(
+            ProductStorage::from_values(
+                layout_id,
+                &physical_layout,
+                &[Value::float(1.5), Value::bool(true), Value::int(3)],
+            )
+            .expect_err("Symbol slots reject non-symbol values"),
+            "expected Symbol for Symbol component slot"
+        );
+    }
+
+    #[test]
     fn physical_type_overrides_rebuild_value_slot_gc_mask_in_both_directions() {
         let mut vm = VM::new_kernel();
         let float_class = vm.universe.classes.float_class;
