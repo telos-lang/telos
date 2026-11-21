@@ -495,6 +495,91 @@ export let rejectedForward = incompatible
 }
 
 #[test]
+fn bilateral_dynamic_attribute_preserves_declared_caller_surface() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
+from universe.callable.dispatch import CallSite, Intercepted
+
+data CheckSurface()
+impl Attribute for CheckSurface {}
+impl DeclarationIntercept<BaseLeft> for CheckSurface {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<BaseLeft, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    let marker: Any = BaseLeft()
+    if marker is not S { throw Error("bilateral caller surface lost") }
+    invocation.proceed()
+  }
+}
+impl<Target> DynamicBehavior<BaseLeft, Target> for CheckSurface {
+  bind(_ target: Target, _ context: DynamicContext<BaseLeft, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+base class BaseLeft {
+  init Self() {}
+  @CheckSurface
+  +(_ other: Right) -> Int { 40 }
+}
+class RuntimeLeft is BaseLeft {
+  init Self() { super() }
+}
+data CheckRightSurface()
+impl Attribute for CheckRightSurface {}
+impl DeclarationIntercept<Right> for CheckRightSurface {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Right, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    let marker: Any = Right()
+    if marker is not S { throw Error("reflected caller surface lost") }
+    invocation.proceed()
+  }
+}
+impl<Target> DynamicBehavior<Right, Target> for CheckRightSurface {
+  bind(_ target: Target, _ context: DynamicContext<Right, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+base class Right {
+  init Self() {}
+  @CheckRightSurface
+  +(from other: ReflectedLeft) -> Int { 42 }
+  @CheckRightSurface
+  +(from other: DecliningLeft) -> Int { 43 }
+}
+class RuntimeRight is Right { init Self() { super() } }
+class ReflectedLeft { init Self() {} }
+class DecliningLeft {
+  init Self() {}
+  +(_ other: Right) -> Int { unsupported() }
+}
+fn apply(_ value: BaseLeft, _ other: Right) -> Int = value + other
+fn reflected(_ value: ReflectedLeft, _ other: Right) -> Int = value + other
+fn declining(_ value: DecliningLeft, _ other: Right) -> Int = value + other
+export let result = apply(RuntimeLeft(), Right())
+export let reflectedResult = reflected(ReflectedLeft(), RuntimeRight())
+export let declinedResult = declining(DecliningLeft(), RuntimeRight())
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("bilateral dynamic surface fixture compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("bilateral dynamic mediation preserves the source caller surface");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let result = vm.interner.intern("result");
+    assert_eq!(vm.heap.module(object).get(result).unwrap().as_int(), Some(40));
+    let reflected = vm.interner.intern("reflectedResult");
+    assert_eq!(vm.heap.module(object).get(reflected).unwrap().as_int(), Some(42));
+    let declined = vm.interner.intern("declinedResult");
+    assert_eq!(vm.heap.module(object).get(declined).unwrap().as_int(), Some(43));
+}
+
+#[test]
 fn runtime_attributes_require_canonical_marker_conformance() {
     let project = minimal_compile_project();
     fs::write(

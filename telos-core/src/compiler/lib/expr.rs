@@ -2956,16 +2956,16 @@ impl<'vm> Compiler<'vm> {
             .map_or((true, true), |plan| (plan.direct.is_executable(), plan.reflected.is_executable()));
         if !(direct_executable && reflected_executable) {
             let attempt = match (direct_executable, reflected_executable) {
-                (true, false) => Some((left_slot, right_slot, direct)),
-                (false, true) => Some((right_slot, left_slot, reflected)),
+                (true, false) => Some((left_slot, right_slot, direct, crate::modules::semantic_lowering::BilateralOrientation::Direct)),
+                (false, true) => Some((right_slot, left_slot, reflected, crate::modules::semantic_lowering::BilateralOrientation::Reflected)),
                 _ => None,
             };
             let mut success = None;
             let mut miss = None;
-            if let Some((receiver_slot, argument_slot, selector)) = attempt {
+            if let Some((receiver_slot, argument_slot, selector, orientation)) = attempt {
                 self.emit(Bytecode::GetLocal(receiver_slot), range);
                 self.emit(Bytecode::GetLocal(argument_slot), range);
-                miss = self.emit_bilateral_candidate(selector, range, crate::modules::semantic_lowering::BilateralOrientation::Direct)?;
+                miss = self.emit_bilateral_candidate(selector, range, orientation)?;
                 if compare {
                     self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
                 }

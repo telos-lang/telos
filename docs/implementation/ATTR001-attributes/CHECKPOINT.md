@@ -35,6 +35,7 @@ authority in `telos-core/src/vm/attribute.rs`.
 
 ## Established invariants
 
+- P3 bilateral source regression `bilateral_dynamic_attribute_preserves_declared_caller_surface` passes for direct, reflected-only, and direct-decline/reflected-fallback sends with subclass receivers. Bilateral send-site handles must participate in the existing program metadata-pool relocation loop. The focused dynamic continuation/provider tests and all 19 `language::native_decline::` tests also pass. G2 remains incomplete pending constrained generic bilateral coverage.
 - Bilateral direct/reflected orientations retain independent instruction-indexed `ExecutableSendSite` rows in schema 14; `TryInvokeExact` preserves the selected binding/world and consumes the existing instruction-indexed `RuntimeCallEnvironmentRecipe` when present.
 
 - `AttributeInvocationObject` (`telos-core/src/vm/attribute.rs`) is the single canonical VM-owned invocation frame ABI for both implementation-tier and dynamic-tier (`DeclarationInvocation`) frames.

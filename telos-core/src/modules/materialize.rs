@@ -365,7 +365,7 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
     // A Checked send's caller `Message` contract is a data construction like
     // any other: its bundle-local base handle must name the program pool, or
     // portable capture would resolve it against Universe pool 0.
-    for site in lowering.send_sites.values_mut() {
+    for site in lowering.send_sites.values_mut().chain(lowering.bilateral_send_sites.values_mut()) {
         match site {
             crate::chunk::ExecutableSendSite::Proven { caller_surface }
             | crate::chunk::ExecutableSendSite::Checked { caller_surface, .. } => {
