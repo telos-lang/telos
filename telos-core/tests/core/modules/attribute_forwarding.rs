@@ -215,6 +215,54 @@ let resultRejected = (|| { Origin().rejected<Int>(5); 0 }).on(TypeError) |error|
 }
 
 #[test]
+fn complete_rest_forward_preserves_original_and_accepts_changed_shape() {
+    let source = r#"
+from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
+from universe.callable.dispatch import CallSite, Intercepted
+from universe.pack import CompletePack, Pack
+
+data RedirectComplete()
+impl Attribute for RedirectComplete {}
+
+impl DeclarationIntercept<Origin> for RedirectComplete {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Origin, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    let call: Dynamic = invocation
+    let original: Int = call.forward(to: RestTarget())
+    let replacement: CompletePack<Int> = Pack(9, only: 4)
+    let changed: Int = call.forward(to: RestTarget(), with: replacement)
+    original * 100 + changed
+  }
+}
+
+impl<Target> DynamicBehavior<Origin, Target> for RedirectComplete {
+  bind(_ target: Target, _ context: DynamicContext<Origin, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+
+base class Origin {
+  init Self() {}
+
+  @RedirectComplete
+  collect(***values: Int) -> Int = -1
+}
+
+class RestTarget is Origin {
+  init Self() { super() }
+
+  collect(***values: Int) -> Int {
+    values.positionalSize * 10 + values.labeledSize
+  }
+}
+
+let result = Origin().collect(1, 2, left: 3, right: 4)
+"#;
+    assert_results(source, &[("result", 2211)]);
+}
+
+#[test]
 fn forward_uses_conformance_from_the_replacement_receiver_specialization() {
     let source = r#"
 from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
