@@ -1003,14 +1003,14 @@ impl<'vm> Compiler<'vm> {
                     let reason = match support.get(target).copied() {
                         None => Some("callable has no source member installation site in this declaration"),
                         Some(SourceChainSupport::Unsupported(reason)) => Some(reason),
-                        Some(SourceChainSupport::Supported { has_body, .. }) if matches!(chain.body, ChainBody::Declared) && !has_body => {
+                        Some(SourceChainSupport::Supported { has_body, .. }) if matches!(&chain.body, ChainBody::Declared) && !has_body => {
                             Some("declared executable chain has no source body to resume")
                         }
-                        Some(SourceChainSupport::Supported { has_body, .. }) if matches!(chain.body, ChainBody::Provided { .. }) && has_body => {
+                        Some(SourceChainSupport::Supported { has_body, .. }) if matches!(&chain.body, ChainBody::Provided { .. }) && has_body => {
                             Some("provider chain cannot replace an already executable body")
                         }
                         Some(SourceChainSupport::Supported { has_body: false, can_provide: false })
-                            if matches!(chain.body, ChainBody::Provided { .. }) =>
+                            if matches!(&chain.body, ChainBody::Provided { .. }) =>
                         {
                             Some("provider lowering is not available for this member shape")
                         }
