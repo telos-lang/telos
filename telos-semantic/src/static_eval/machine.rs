@@ -6045,6 +6045,106 @@ impl<'a> StaticEvaluator<'a> {
         })
     }
 
+    /// Specializes every canonical type-bearing position in one staged
+    /// declaration fact through the active hook call environment.
+    ///
+    /// Exact conformance evidence is consumed after the static hook returns,
+    /// so retaining a hook-owned generic parameter here would make a checked
+    /// proof dependent on an activation frame that no longer exists.
+    fn substitute_staged_declared_type_fact(
+        &mut self,
+        fact: &mut crate::declaration_type::DeclaredTypeFact,
+        caller_environment: &StaticSpecializationEnvironmentKey,
+    ) -> Result<(), Stop> {
+        use crate::declaration_type::DeclaredTypeState;
+        use crate::types::parameter::TypeTerm;
+
+        if let DeclaredTypeState::Known(TypeTerm::Canonical(ty)) = &mut fact.state {
+            let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
+            *ty = self.normalize_specialized_type(substituted)?;
+        }
+        Ok(())
+    }
+
+    /// Specializes a canonical type term when it contains an ordinary type
+    /// handle. Self/inference terms retain their declaration/inference
+    /// identity; staging must never manufacture authority for either.
+    fn substitute_staged_type_term(
+        &mut self,
+        term: &mut crate::types::parameter::TypeTerm,
+        caller_environment: &StaticSpecializationEnvironmentKey,
+    ) -> Result<(), Stop> {
+        if let crate::types::parameter::TypeTerm::Canonical(ty) = term {
+            let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
+            *ty = self.normalize_specialized_type(substituted)?;
+        }
+        Ok(())
+    }
+
+    /// Closes one instantiated trait requirement over the hook activation's
+    /// type environment while preserving the requirement/callable identities.
+    fn substitute_staged_requirement_view(
+        &mut self,
+        view: &mut crate::traits::InstantiatedTraitRequirement,
+        caller_environment: &StaticSpecializationEnvironmentKey,
+    ) -> Result<(), Stop> {
+        use crate::signature::{ParameterContract, RestValueContract};
+
+        for parameter in view.signature.parameters.iter_mut() {
+            self.substitute_staged_declared_type_fact(&mut parameter.declared_type, caller_environment)?;
+            match &mut parameter.contract {
+                ParameterContract::Fixed(fact) => {
+                    self.substitute_staged_declared_type_fact(fact, caller_environment)?;
+                }
+                ParameterContract::Rest { contract, .. } => match contract {
+                    RestValueContract::Element(fact) => {
+                        self.substitute_staged_declared_type_fact(fact, caller_environment)?;
+                    }
+                    RestValueContract::Lane(ty) => {
+                        let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
+                        *ty = self.normalize_specialized_type(substituted)?;
+                    }
+                    RestValueContract::Unconstrained | RestValueContract::Invalid(_) => {}
+                },
+            }
+            parameter.rest = parameter.contract.rest_mode();
+        }
+        self.substitute_staged_declared_type_fact(&mut view.signature.declared_return, caller_environment)?;
+
+        if let Some(inferred) = &mut view.signature.inferred_return
+            && let Some(ty) = inferred.ty()
+        {
+            let substituted = self.substitute_specialization_type(ty, caller_environment)?;
+            let specialized = self.normalize_specialized_type(substituted)?;
+            let origin = inferred.origin().expect("known type evidence always has an origin");
+            *inferred = inferred.derive_known_type(specialized, origin);
+        }
+
+        if let Some(generics) = &mut view.signature.generics {
+            for constraint in generics.constraints.iter_mut() {
+                use crate::types::parameter::GenericConstraint;
+                match constraint {
+                    GenericConstraint::Subtype { lower, upper } => {
+                        self.substitute_staged_type_term(lower, caller_environment)?;
+                        self.substitute_staged_type_term(upper, caller_environment)?;
+                    }
+                    GenericConstraint::Equivalent { left, right } => {
+                        self.substitute_staged_type_term(left, caller_environment)?;
+                        self.substitute_staged_type_term(right, caller_environment)?;
+                    }
+                    GenericConstraint::Conforms { subject, trait_ref } => {
+                        self.substitute_staged_type_term(subject, caller_environment)?;
+                        for argument in trait_ref.arguments.iter_mut() {
+                            let substituted = self.substitute_specialization_type(*argument, caller_environment)?;
+                            *argument = self.normalize_specialized_type(substituted)?;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Stages one compiler-issued attribute context operation on the active
     /// effect host. With no host the operation is outside any hook and fails
     /// closed: its Telos body is never a substitute for the staged effect.
@@ -6061,10 +6161,8 @@ impl<'a> StaticEvaluator<'a> {
         }
         match evidence {
             GenericConformanceEvidence::Exact(exact) => {
-                if exact.impl_environment.bindings.is_empty() {
-                    return Ok(GenericConformanceEvidence::Exact(exact));
-                }
                 let mut updated = (*exact).clone();
+
                 let mut bindings = std::collections::HashMap::with_capacity(updated.impl_environment.bindings.len());
                 for (parameter, ty) in updated.impl_environment.bindings.iter() {
                     let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
@@ -6072,12 +6170,73 @@ impl<'a> StaticEvaluator<'a> {
                     bindings.insert(*parameter, normalized);
                 }
                 updated.impl_environment.bindings = bindings.into();
+
                 let target_sub = self.substitute_specialization_type(updated.exact_target, caller_environment)?;
                 updated.exact_target = self.normalize_specialized_type(target_sub)?;
                 for ty in updated.exact_trait_ref.arguments.iter_mut() {
                     let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
                     *ty = self.normalize_specialized_type(substituted)?;
                 }
+
+                // An exact proof is a closed semantic product, not merely a
+                // conformance key plus an impl environment. Associated
+                // bindings and instantiated requirement views may contain
+                // parameters owned by the static hook implementation. Close
+                // them over the same caller environment before the proof
+                // escapes staging. This keeps Physical, initialize/read/write
+                // contracts, and the exact conformance key in one canonical
+                // parameter universe.
+                let mut associated_types = std::collections::BTreeMap::new();
+                for (requirement, binding) in updated.associated_types.iter() {
+                    let mut binding = binding.clone();
+                    if let crate::impls::AssociatedTypeBindingValue::Type(ty) = &mut binding.value {
+                        let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
+                        *ty = self.normalize_specialized_type(substituted)?;
+                    }
+                    associated_types.insert(requirement.clone(), binding);
+                }
+                updated.associated_types = crate::checker::analysis_map::AnalysisMap::from_source(associated_types);
+
+                let mut requirement_views = std::collections::BTreeMap::new();
+                for (requirement, view) in updated.requirement_views.iter() {
+                    let mut view = view.clone();
+                    self.substitute_staged_requirement_view(&mut view, caller_environment)?;
+                    requirement_views.insert(requirement.clone(), view);
+                }
+                updated.requirement_views = crate::checker::analysis_map::AnalysisMap::from_source(requirement_views);
+
+                for constraint in updated.trait_header_contract.iter_mut() {
+                    use crate::types::parameter::GenericConstraint;
+                    match constraint {
+                        GenericConstraint::Subtype { lower, upper } => {
+                            self.substitute_staged_type_term(lower, caller_environment)?;
+                            self.substitute_staged_type_term(upper, caller_environment)?;
+                        }
+                        GenericConstraint::Equivalent { left, right } => {
+                            self.substitute_staged_type_term(left, caller_environment)?;
+                            self.substitute_staged_type_term(right, caller_environment)?;
+                        }
+                        GenericConstraint::Conforms { subject, trait_ref } => {
+                            self.substitute_staged_type_term(subject, caller_environment)?;
+                            for argument in trait_ref.arguments.iter_mut() {
+                                let substituted = self.substitute_specialization_type(*argument, caller_environment)?;
+                                *argument = self.normalize_specialized_type(substituted)?;
+                            }
+                        }
+                    }
+                }
+
+                if let Some(proofs) = &updated.trait_header_conformance_proofs {
+                    let mut specialized = std::collections::BTreeMap::new();
+                    for (key, proof) in proofs.iter() {
+                        let key = self.canonical_conformance_key(key, caller_environment)?;
+                        let proof = self.substitute_staged_conformance_evidence(proof.clone(), caller_environment)?;
+                        specialized.insert(key, proof);
+                    }
+                    updated.trait_header_conformance_proofs =
+                        Some(crate::checker::analysis_map::AnalysisMap::from_source(specialized));
+                }
+
                 Ok(GenericConformanceEvidence::Exact(std::sync::Arc::new(updated)))
             }
             GenericConformanceEvidence::Derived(derived) => {
