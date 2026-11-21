@@ -1014,6 +1014,75 @@ export let siblingRest = Sibling().addMany(1, 2, 3)
 }
 
 #[test]
+fn class_wide_attribute_mediates_effective_override_exactly_once() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, ClassTarget, DeclarationIntercept, DeclarationInvocation, DynamicClassBehavior, DynamicClassContext
+from universe.callable.dispatch import CallSite, Intercepted
+
+data RepeatEffective()
+impl Attribute for RepeatEffective {}
+
+impl DeclarationIntercept<Child> for RepeatEffective {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Child, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    invocation.proceed()
+    invocation.proceed()
+  }
+}
+
+impl DynamicClassBehavior<Child> for RepeatEffective {
+  bindClass(_ target: ClassTarget<Child>, _ context: DynamicClassContext<Child>) -> Unit {
+    context.interceptAll(self)
+  }
+}
+
+base class Base {
+  mut _value: Int = 0
+  init Self() {}
+
+  tick() -> Int {
+    _value = _value + 100
+    _value
+  }
+}
+
+@RepeatEffective
+class Child is Base {
+  init Self() { super() }
+
+  tick() -> Int {
+    _value = _value + 1
+    _value
+  }
+}
+
+export let base = Base().tick()
+export let child = Child().tick()
+"#,
+    )
+    .unwrap();
+
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("class-wide effective override compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("class-wide effective override executes");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let base = vm.interner.intern("base");
+    let child = vm.interner.intern("child");
+    assert_eq!(vm.heap.module(object).get(base).unwrap().as_int(), Some(100));
+    assert_eq!(
+        vm.heap.module(object).get(child).unwrap().as_int(),
+        Some(2),
+        "the effective Child override must be mediated once; the inherited Base body must not enter the frozen closure"
+    );
+}
+
+#[test]
 fn class_wide_inherited_forward_preserves_reordered_generic_evidence() {
     let project = minimal_compile_project();
     fs::write(

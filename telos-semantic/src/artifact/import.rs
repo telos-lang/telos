@@ -7652,8 +7652,13 @@ fn validate_and_import_semantic_world_inner_scoped(
     for rec in &world.dispatch_surfaces {
         route_declarations.push(import_stable_declaration_with_allocation_budget(&rec.declaration, allocations)?);
     }
-    let effective_routes =
-        recertify_effective_declaration_routes(&mut type_store, structural_contracts.hierarchy.as_ref(), &callable_signatures, &route_declarations)?;
+    let effective_routes = recertify_effective_declaration_routes(
+        &mut type_store,
+        structural_contracts.hierarchy.as_ref(),
+        &callable_signatures,
+        &route_declarations,
+        allocations,
+    )?;
     for rec in &world.dispatch_surfaces {
         let decl = import_stable_declaration_with_allocation_budget(&rec.declaration, allocations)?;
         let mut surface = crate::surface::DeclarationSurface::new(Some(decl.clone_with_allocation_budget(allocations).map_err(allocation_error)?));
@@ -10900,6 +10905,7 @@ fn recertify_effective_declaration_routes(
     hierarchy: &dyn crate::types::relation::TypeHierarchy,
     signatures: &crate::signature::CallableSignatureTable,
     declarations: &[DeclarationId],
+    allocations: &mut AllocationBudget,
 ) -> Result<BTreeMap<crate::routes::EffectiveRouteKey, Arc<crate::routes::EffectiveRouteSet>>, ArtifactError> {
     use crate::types::relation::TypeHierarchy;
 
@@ -11019,8 +11025,9 @@ fn recertify_effective_declaration_routes(
                     selector.encode()
                 ))
             })?;
-            let key = composed.key.clone();
-            if effective.insert(key, Arc::new(composed)).is_some() {
+            let key = composed.key.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
+            let route = allocations.arc(composed).map_err(allocation_error)?;
+            if effective.insert(key, route).is_some() {
                 return Err(referential("duplicate effective declaration route after import recertification"));
             }
         }
