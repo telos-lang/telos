@@ -41,5 +41,6 @@ RUSTFLAGS='' cargo test -p telos-semantic --lib \
   -- --nocapture                                                  PASS (1/1)
 ```
 
-The full semantic integration target has unrelated baseline compile errors in
-fixtures that omit the newer `ExpressionAnalysis::caller_surface` field.
+The earlier semantic integration target had fixtures missing
+`ExpressionAnalysis::caller_surface`. The current target compiled and passed
+the focused declaration-surface query ownership regression.

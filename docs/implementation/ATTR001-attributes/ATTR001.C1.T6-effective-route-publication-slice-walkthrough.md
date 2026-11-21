@@ -19,9 +19,9 @@ invalidation.
 
 - `RUSTFLAGS='' cargo check -p telos-semantic` — passed.
 - `RUSTFLAGS='' cargo test -p telos-semantic --lib dispatch::parent_tests::removing_a_surface_removes_its_effective_route_products -- --nocapture` — 1 passed.
-- The semantic integration target remains blocked by six existing
-  `ExpressionAnalysis` initializers missing `caller_surface`; those failures
-  are outside this slice.
+- The semantic integration target initially had six `ExpressionAnalysis`
+  initializers missing `caller_surface`. After the fixture updates, the current
+  target compiled and passed the declaration-surface ownership regression.
 
 ## Source-runtime continuation
 

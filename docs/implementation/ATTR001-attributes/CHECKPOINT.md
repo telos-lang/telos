@@ -208,13 +208,12 @@ Focused evidence:
 - `RUSTFLAGS='' cargo check -p telos-semantic` passed.
 - `RUSTFLAGS='' cargo test -p telos-semantic --lib dispatch::parent_tests::removing_a_surface_removes_its_effective_route_products -- --nocapture` passed (1/1).
 
-The remaining T6 interface stop is confirmed: `CallableSignature.route` and
+At that slice boundary, the remaining T6 interface stop was: `CallableSignature.route` and
 `project_route_arms` still accept `DeclaredRouteSet`, while inherited effective
 bindings require `EffectiveRouteSet` plus `parent_rank`. A conversion back to a
 declared route would lose descendant publication ownership and is therefore not
-an acceptable implementation. T6 needs a route-publication/lowering product
-that carries the effective arm and inherited binding together before ordinary
-dispatch can consume it.
+an acceptable implementation. The T6 continuation below records the publication
+product that carries the effective arm and inherited binding together.
 
 ### P3 T4 slice — expose the captured rest arguments
 
@@ -348,6 +347,12 @@ The inheritance regression compiled and executed through `ProgramCompiler`
 and the VM. It checked single execution on the base and sibling and repeated
 execution on the attributed descendant for an ordinary send, both typed
 arms, and a rest send. The rest body also checked the forwarded tail length.
+
+A cold Universe rebuild passed. The regenerated artifact passed strict loading
+with the matching producer state, and all nine selected VM regressions passed.
+Seven semantic effective-route tests and the declaration-surface query
+ownership regression also passed. `cargo check` passed for `telos-core`,
+`telos-cli`, and `archon`.
 
 `Attribute Lab` compiled and executed through `telos dev run`. It checked
 getter wrapper order, argument replacement, repeated dynamic continuation,
