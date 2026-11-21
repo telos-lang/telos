@@ -11025,7 +11025,7 @@ fn recertify_effective_declaration_routes(
                     selector.encode()
                 ))
             })?;
-            let key = composed.key.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
+            let key = composed.key.clone();
             let route = allocations.arc(composed).map_err(allocation_error)?;
             if effective.insert(key, route).is_some() {
                 return Err(referential("duplicate effective declaration route after import recertification"));
