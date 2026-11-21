@@ -9636,3 +9636,7 @@ fn module_function_call_is_statically_bound(status: &telos_semantic::checker::an
     use telos_semantic::types::outcome::BlockReason;
     matches!(status, AnalysisStatus::Ready | AnalysisStatus::DynamicBoundary(_) | AnalysisStatus::Blocked(BlockReason::UnknownType(_)))
 }
+
+#[cfg(test)]
+#[path = "semantic_lowering/attribute_physical_type_tests.rs"]
+mod attribute_physical_type_tests;
