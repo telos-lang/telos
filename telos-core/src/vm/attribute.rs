@@ -1123,6 +1123,59 @@ impl VM {
         self.write_hidden_attribute_slot(receiver, &application, &key, value)
     }
 
+    fn rest_forward_selector_arguments(
+        &mut self,
+        initiating_selector: Symbol,
+        pack: Value,
+        rest: &crate::method::RestLayout,
+    ) -> Result<(Symbol, Vec<Value>), RuntimeError> {
+        let view = self.pack_view_value(pack).ok_or(RuntimeError::Type {
+            expected: "Pack",
+            found: pack.type_name(),
+        })?;
+        let positionals = view.positionals();
+        let mut labeled = view.labeled_entries();
+
+        // The rest ABI requires declaration-fixed labels first. A Pack is a
+        // logical product and may carry labeled entries in another canonical
+        // order, so normalize only for the fresh physical send.
+        for (index, &fixed) in rest.fixed_labels().iter().enumerate() {
+            let Some(actual) = labeled.iter().position(|(candidate, _)| *candidate == fixed) else {
+                return Err(RuntimeError::Message("replacement Pack is missing a fixed rest-method label".into()));
+            };
+            labeled[index..=actual].rotate_right(1);
+        }
+
+        let labels = labeled.iter().map(|(label, _)| *label).collect::<Vec<_>>();
+        if !rest.accepts(positionals.len(), &labels) {
+            return Err(RuntimeError::Message("replacement Pack does not satisfy the selected rest-method layout".into()));
+        }
+
+        let (name, _, kind) = crate::method::decode_selector(self.resolve_symbol(initiating_selector));
+        if !matches!(kind, crate::method::SignatureKind::Method(_)) {
+            return Err(RuntimeError::Internal("rest declaration invocation does not carry a method selector".into()));
+        }
+
+        let slot_count = positionals
+            .len()
+            .checked_add(labeled.len())
+            .and_then(|count| u8::try_from(count).ok())
+            .ok_or_else(|| RuntimeError::Message("replacement rest Pack exceeds selector arity".into()))?;
+        let mut selector_labels = Vec::with_capacity(usize::from(slot_count));
+        selector_labels.extend((0..positionals.len()).map(|_| None));
+        selector_labels.extend(
+            labeled
+                .iter()
+                .map(|(label, _)| Some(self.resolve_symbol(*label).to_string())),
+        );
+        let encoded = crate::method::encode_selector(&name, &selector_labels, crate::method::SignatureKind::Method(slot_count));
+        let selector = self.interner.intern(&encoded);
+
+        let mut arguments = positionals;
+        arguments.extend(labeled.into_iter().map(|(_, value)| value));
+        Ok((selector, arguments))
+    }
+
     pub(crate) fn attribute_layout_slot_get_or_init(
         &mut self,
         slot: Value,
@@ -1292,40 +1345,39 @@ impl VM {
         let argument_types = dynamic.argument_types.clone();
 
         self.check_interception_value(target, surface)?;
-        let arguments = match replacement {
-            None if self.heap.method(call.method).signature.rest.is_some() => {
-                let [pack] = original_arguments.as_ref() else {
-                    return Err(RuntimeError::Internal("rest declaration invocation did not retain one logical argument Pack".into()).into());
-                };
-                let unpacked = self.selector_pack_arguments(call.selector, *pack)?;
-                if unpacked.len() != argument_types.len() {
-                    return Err(RuntimeError::Internal("accepted rest declaration Pack no longer matches its captured physical argument shape".into()).into());
+        let rest_layout = self.heap.method(call.method).signature.rest.clone();
+        let (forward_selector, arguments) = match replacement {
+            None => match rest_layout.as_ref() {
+                Some(rest) => {
+                    let [pack] = original_arguments.as_ref() else {
+                        return Err(RuntimeError::Internal("rest declaration invocation did not retain one logical argument Pack".into()).into());
+                    };
+                    self.rest_forward_selector_arguments(call.selector, *pack, rest)?
                 }
-                unpacked
-            }
-            None => original_arguments.to_vec(),
+                None => (call.selector, original_arguments.to_vec()),
+            },
             Some(pack) => {
                 let module = self.heap.method(call.method).origin.module.map(|module| self.heap.module(module).id.clone());
                 let membership = crate::typing::membership::reflected_value_membership_with_viewer(self, pack, arm_pack, module.as_ref());
                 if membership != crate::typing::membership::ReflectedMembership::Member {
                     return Err(RuntimeError::Message("replacement does not satisfy the selected attribute invocation's argument type".into()).into());
                 }
-                let unpacked = self.selector_pack_arguments(call.selector, pack)?;
-                // For an open rest arm the logical Arm::Arguments Pack is the
-                // complete replacement contract. A legal replacement may have
-                // a different physical arity or labeled-key set. Fixed-arity
-                // invocations retain the exact captured-lane validation.
-                if self.heap.method(call.method).signature.rest.is_none() {
-                    if unpacked.len() != argument_types.len() {
-                        return Err(RuntimeError::Message("replacement arguments have the wrong declaration invocation shape".into()).into());
-                    }
-                    for (&arg, expected_arg) in unpacked.iter().zip(argument_types.iter()) {
-                        if let Some(expected_arg) = *expected_arg {
-                            self.check_interception_value(arg, expected_arg)?;
+
+                match rest_layout.as_ref() {
+                    Some(rest) => self.rest_forward_selector_arguments(call.selector, pack, rest)?,
+                    None => {
+                        let unpacked = self.selector_pack_arguments(call.selector, pack)?;
+                        if unpacked.len() != argument_types.len() {
+                            return Err(RuntimeError::Message("replacement arguments have the wrong declaration invocation shape".into()).into());
                         }
+                        for (&arg, expected_arg) in unpacked.iter().zip(argument_types.iter()) {
+                            if let Some(expected_arg) = *expected_arg {
+                                self.check_interception_value(arg, expected_arg)?;
+                            }
+                        }
+                        (call.selector, unpacked)
                     }
                 }
-                unpacked
             }
         };
 
@@ -1334,7 +1386,7 @@ impl VM {
         self.stack.extend_from_slice(&arguments);
         let resolved = self.resolve_interception_target(
             target,
-            call.selector,
+            forward_selector,
             &arguments,
             super::interception::GenericSupply::AttributeForward {
                 arguments: type_arguments,
@@ -1351,7 +1403,7 @@ impl VM {
             .result_type
             .ok_or_else(|| RuntimeError::Message("forwarded declaration arm has no published result type".into()))?;
         let target_result = CheckedReturnBoundary {
-            selector: call.selector,
+            selector: forward_selector,
             expected,
             viewer_module: self.heap.method(resolved.arm).origin.module,
         };
@@ -1360,7 +1412,7 @@ impl VM {
             expected: dynamic.result_type,
             viewer_module: self.heap.method(call.method).origin.module,
         };
-        let layout = self.invocation_layout_for_selector(call.selector, arguments.len())?;
+        let layout = self.invocation_layout_for_selector(forward_selector, arguments.len())?;
         let owner = self.frames.last().and_then(|frame| frame.home_frame_token);
         let control = self.control_stack.push(
             owner,
@@ -1376,7 +1428,7 @@ impl VM {
                 &target,
                 resolved.arm,
                 arguments.len(),
-                call.selector,
+                forward_selector,
                 Some(layout),
                 call.source_range,
                 authority,
