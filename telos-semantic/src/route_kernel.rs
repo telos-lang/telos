@@ -1281,6 +1281,27 @@ mod typed_tests {
     }
 
     #[test]
+    fn effective_route_rejects_extension_of_a_final_selector() {
+        let mut w = world();
+        let (dog, animal) = (w.dog, w.animal);
+        let mut base = manual(&w, 0, &[vec![animal]]);
+        Arc::make_mut(&mut base.arms[0]).is_final = true;
+        let mut local = manual(&w, 0, &[vec![dog]]);
+        let child = decl("KChild");
+        local.entry = DispatchEntryId::new(child.clone(), selector(1), DispatchSide::Instance);
+        let arm = Arc::make_mut(&mut local.arms[0]);
+        arm.is_final = true;
+        arm.id.entry = local.entry.clone();
+        arm.source_callable = local.entry.primary_callable();
+
+        let mut env = RouteRelationEnv { store: &mut w.store, hierarchy: &w.hierarchy };
+        let parent = crate::routes::compose_effective_route(&mut env, w.owner, DispatchSide::Instance, selector(1), None, &base)
+            .expect("the final singleton is valid on its declaring receiver");
+        let result = crate::routes::compose_effective_route(&mut env, child, DispatchSide::Instance, selector(1), Some(&parent), &local);
+        assert!(matches!(result, Err(errors) if errors == [crate::routes::RouteFormationError::ProtectedInheritedArm { parent_rank: 0 }]));
+    }
+
+    #[test]
     fn effective_route_rejects_non_covariant_shadow_of_inherited_arm() {
         let mut w = world();
         let (dog, animal, any) = (w.dog, w.animal, w.any);

@@ -54,9 +54,12 @@ were removed after their commits were preserved.
 P3 T6 owns receiver-relative composition in the semantic layer. Ordinary
 sends and `interceptAll` must consume the same `EffectiveRouteSet`; runtime
 heads bind exact inherited executables by parent rank, independently of the
-descendant rank. The current kernel is not published by production dispatch.
-Do not use owner-local declaration ranks to bind inherited executables or
-expand class-wide mediation until ordinary semantic/runtime parity is proven.
+descendant rank. `43930fc94` indexes locally certified multi-arm routes during
+checking, but ordinary sends and runtime heads do not yet consume those
+products. The composition kernel now rejects adding a narrower arm to a final
+inherited selector as well as replacing an inherited arm. The `effective_route`
+unit filter passed 4/4; that does not establish source/runtime parity or G4.
+Do not expand class-wide mediation until that parity is proven.
 
 ### Consultation INC-01 — DataComponent representation authority
 

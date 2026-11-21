@@ -261,7 +261,7 @@ pub enum RouteFormationError {
     RestMismatch,
     /// `final` is not uniform across the entry.
     FinalityMismatch,
-    /// A local contribution would replace a final or intrinsic superclass arm.
+    /// A local contribution would extend or replace a protected superclass selector.
     ProtectedInheritedArm { parent_rank: usize },
     /// Intrinsic selectors are singular.
     Intrinsic,
@@ -899,11 +899,18 @@ pub fn compose_effective_route(
     };
     let mut inherited = parent.map(|route| route.arms.iter().enumerate().collect::<Vec<_>>()).unwrap_or_default();
     let local_arms = local.arms.iter().collect::<Vec<_>>();
+    // Finality protects the entire selector, not only domains a local arm
+    // would shadow. Intrinsic selectors likewise cannot be extended.
+    if !local_arms.is_empty()
+        && let Some((parent_rank, _)) = inherited.iter().find(|(_, arm)| arm.arm.is_final || arm.arm.is_intrinsic)
+    {
+        return Err(vec![RouteFormationError::ProtectedInheritedArm { parent_rank: *parent_rank }]);
+    }
     let mut errors = Vec::new();
 
     // ROUTE-SHADOW: remove inherited arms whose domains are covered by a
     // local arm, while checking covariance against every removed result.
-    inherited.retain(|(parent_rank, inherited_arm)| {
+    inherited.retain(|(_, inherited_arm)| {
         let mut shadowed = false;
         for local_arm in &local_arms {
             let relation = match env.domain_order(&inherited_arm.arm.id.domain, &local_arm.id.domain) {
@@ -915,10 +922,6 @@ pub fn compose_effective_route(
             };
             if matches!(relation, DomainOrder::LeftMoreSpecific | DomainOrder::Equivalent) {
                 shadowed = true;
-                if inherited_arm.arm.is_final || inherited_arm.arm.is_intrinsic {
-                    errors.push(RouteFormationError::ProtectedInheritedArm { parent_rank: *parent_rank });
-                    continue;
-                }
                 match (local_arm.result.ty(), inherited_arm.arm.result.ty()) {
                     (Some(local_result), Some(inherited_result)) => match env.result_subtype(local_result, inherited_result) {
                         SubOutcome::Proven => {}
@@ -1279,7 +1282,7 @@ pub fn describe_formation_error(store: &TypeStore, entry: &DispatchEntryId, cand
         RouteFormationError::RestMismatch => format!("typed arms of `{selector}` must have identical rest and label layout"),
         RouteFormationError::FinalityMismatch => format!("`final` must apply to every typed arm of `{selector}` or to none"),
         RouteFormationError::ProtectedInheritedArm { parent_rank } => {
-            format!("typed route `{selector}` cannot shadow protected superclass arm {parent_rank}")
+            format!("typed route `{selector}` cannot extend or replace the protected superclass selector (arm {parent_rank})")
         }
         RouteFormationError::Intrinsic => format!("intrinsic selector `{selector}` cannot have several typed arms"),
         RouteFormationError::MissingResult => format!("every typed arm of `{selector}` requires a declared result type"),
