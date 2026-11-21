@@ -113,7 +113,7 @@ export fn scan(
 
     if optionsEnabled and token.startsWith("-") and token != "-" {
       let short = token.byteSlice(1, token.byteCount)
-      if short.size != 1 {
+      if short.byteCount != 1 {
         return Result::Error(CliError::UnknownOption(token))
       }
       let spec = match schema.option(short: short) {

@@ -143,7 +143,7 @@ class CliSchema {
 
       match spec.short {
         Option::Some(short) => {
-          if short.size != 1 {
+          if short.byteCount != 1 {
             throw Error("cli: short option must be exactly one byte")
           }
           if short == "h" {

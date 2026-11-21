@@ -40,7 +40,7 @@ Public helpers:
 - `optionalArgument<T>` → `ArgumentBinding<Option<T>>`
 - `rest<T>` → `ArgumentBinding<List<T>>`
 
-Bindings combine erased schema metadata with a typed `Decoder<T>`.
+Bindings combine erased schema metadata with a typed `Decoder<T>`. Short option spellings are exactly one byte in v1.
 
 ## Decoder
 
