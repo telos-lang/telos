@@ -137,6 +137,10 @@ export fn group<T>(
   _ summary: String,
   _ children: List<Cli<T>>,
 ) -> Cli<T> {
+  if children.size == 0 {
+    throw Error("cli: command group requires at least one child")
+  }
+
   let specs = List<CommandSpec>()
   let ownedChildren = List<Cli<T>>()
   for child in children {
@@ -163,6 +167,10 @@ export fn versionedGroup<T>(
   _ version: String,
   _ children: List<Cli<T>>,
 ) -> Cli<T> {
+  if children.size == 0 {
+    throw Error("cli: command group requires at least one child")
+  }
+
   let specs = List<CommandSpec>()
   let ownedChildren = List<Cli<T>>()
   for child in children {

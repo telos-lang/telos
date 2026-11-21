@@ -202,6 +202,20 @@ class CliSchema {
       if spec.long == "help" or spec.long == "version" {
         throw Error("cli: --" + spec.long + " is reserved")
       }
+
+      match spec.mode {
+        OptionMode::Value => {
+          if spec.valueName.size == 0 {
+            throw Error("cli: value option --" + spec.long + " requires a non-empty value name")
+          }
+        }
+        OptionMode::Flag => {
+          if spec.valueName.size > 0 {
+            throw Error("cli: flag --" + spec.long + " must not declare a value name")
+          }
+        }
+      }
+
       if _long.hasKey(spec.long) {
         throw Error("cli: duplicate option --" + spec.long)
       }

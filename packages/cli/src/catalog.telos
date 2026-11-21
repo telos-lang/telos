@@ -64,6 +64,11 @@ class CommandCatalog {
       if descriptor.name.size == 0 {
         throw Error("cli: command registration name must not be empty")
       }
+      if descriptor.name.startsWith("-") or descriptor.name.contains("=") or
+         descriptor.name.contains(" ") or descriptor.name.contains("\t") or
+         descriptor.name.contains("\n") or descriptor.name.contains("\r") {
+        throw Error("cli: invalid command registration name " + descriptor.name)
+      }
       if _byName.hasKey(descriptor.name) {
         throw Error("cli: duplicate command registration " + descriptor.name)
       }
