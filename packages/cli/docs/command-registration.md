@@ -9,29 +9,44 @@ build(_ options: BuildOptions) -> Unit {
 }
 ```
 
-The current standard handler contract is:
+The supported handler family is:
 
 ```text
 UnaryMethodTarget<R, A, Unit>
 where A |= CliArguments
 ```
 
-This deliberately keeps command registration narrow and type-directed.
+The shape is intentionally narrow and type-directed.
+
+## Static validation
+
+Because `command(...)` is a static attribute value, malformed command names are rejected in the `RegistrationDerive` hook rather than deferred to runtime discovery. Empty names, option-like names, names containing `=`, and whitespace-containing names are rejected.
+
+Target-shape validation remains supplied by ATTR001's exact `UnaryMethodTarget<R,A,Unit>` protocol match and the `A |= CliArguments` bound.
 
 ## ATTR001 publication
 
-`@command` implements `RegistrationDerive` and publishes:
+`@command` publishes:
 
-- `CommandKey(name)`
-- `RegistrationTargetIdentity`
-- `CommandMetadata(summary)`
+- `CommandKey(name)`;
+- a capability-free `RegistrationTargetIdentity`;
+- `CommandMetadata(summary)`.
 
 No callable capability is published.
 
 ## CommandCatalog
 
-`CommandCatalog.discover(module)` reads the module's typed ATTR001 registrations, rejects duplicate command names, and returns descriptive `CommandDescriptor` values.
+`CommandCatalog.discover(module)` reads typed module registrations and constructs a validated catalog.
 
-The catalog does not execute registered commands.
+Every constructor path:
 
-That boundary is intentional: current `RegistrationTargetIdentity` is capability-free. Executable framework binding requires a separately specified general reflection/registration bridge; this package does not bypass that authority model.
+- copies descriptor membership;
+- rejects empty/malformed names;
+- rejects duplicate names;
+- builds an indexed name lookup.
+
+Observation includes `size`, `contains`, `descriptor(named:)`, `names`, and a copied `descriptors` list.
+
+## Execution boundary
+
+The catalog does not execute commands. `RegistrationTargetIdentity` explicitly carries no invocation capability in Universe. A future general reflection/registration bridge may resolve a validated registration identity into an executable typed callable, but `cli` does not bypass that authority model.
