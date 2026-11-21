@@ -31,6 +31,31 @@ impl VM {
         }
     }
 
+    /// Composes exact physical type overrides with a logical product layout.
+    /// Components without overrides retain their original representations and
+    /// logical indexes. The returned spec remains the input to the existing
+    /// product layout registry; this helper does not create layout identity.
+    pub(crate) fn compose_product_layout_with_physical_type_overrides(
+        &self,
+        logical_layout: &crate::product::ProductLayoutSpec,
+        overrides: impl IntoIterator<Item = (u32, RuntimeTypeRef)>,
+    ) -> Result<crate::product::ProductLayoutSpec, &'static str> {
+        let mut components = logical_layout.components.to_vec();
+        let mut seen = std::collections::HashSet::new();
+
+        for (logical_index, physical_type) in overrides {
+            if !seen.insert(logical_index) {
+                return Err("duplicate physical product slot override");
+            }
+            let Some(component) = components.iter_mut().find(|component| component.logical_index == logical_index) else {
+                return Err("physical product slot override has no logical component");
+            };
+            component.repr = self.product_slot_repr_for_physical_type(physical_type);
+        }
+
+        Ok(crate::product::ProductLayoutSpec::new(components))
+    }
+
     /// Materializes and registers a data declaration and its behavior class.
     pub fn register_data_from_spec(&mut self, spec: &DataDeclarationLoweringSpec) -> Result<ClassId, RuntimeError> {
         let components = spec
@@ -532,7 +557,7 @@ impl VM {
 #[cfg(test)]
 mod physical_slot_repr_tests {
     use super::*;
-    use crate::product::ProductSlotRepr;
+    use crate::product::{ProductComponentSpec, ProductLayoutSpec, ProductSlotRepr};
     use crate::typing::overlay::RuntimeOverlayTypeNode;
 
     fn exact_nominal(vm: &mut VM, class: ClassId) -> RuntimeTypeRef {
@@ -555,6 +580,82 @@ mod physical_slot_repr_tests {
         assert_eq!(vm.product_slot_repr_for_physical_type(bool_), ProductSlotRepr::Bool);
         assert_eq!(vm.product_slot_repr_for_physical_type(symbol), ProductSlotRepr::Symbol);
         assert_eq!(vm.product_slot_repr_for_physical_type(int), ProductSlotRepr::Value);
+    }
+
+    #[test]
+    fn physical_type_overrides_preserve_other_components_and_rebuild_word_widths() {
+        let mut vm = VM::new_kernel();
+        let float_class = vm.universe.classes.float_class;
+        let float = exact_nominal(&mut vm, float_class);
+        let logical_layout = ProductLayoutSpec::new(vec![
+            ProductComponentSpec {
+                logical_index: 0,
+                repr: ProductSlotRepr::Value,
+            },
+            ProductComponentSpec {
+                logical_index: 1,
+                repr: ProductSlotRepr::Value,
+            },
+            ProductComponentSpec {
+                logical_index: 2,
+                repr: ProductSlotRepr::Symbol,
+            },
+        ]);
+
+        let layout_spec = vm
+            .compose_product_layout_with_physical_type_overrides(&logical_layout, [(1, float)])
+            .expect("physical override applies to a declared logical component");
+        assert_eq!(
+            layout_spec.components.as_ref(),
+            &[
+                ProductComponentSpec {
+                    logical_index: 0,
+                    repr: ProductSlotRepr::Value,
+                },
+                ProductComponentSpec {
+                    logical_index: 1,
+                    repr: ProductSlotRepr::Float64,
+                },
+                ProductComponentSpec {
+                    logical_index: 2,
+                    repr: ProductSlotRepr::Symbol,
+                },
+            ]
+        );
+
+        let layout = layout_spec.build_layout().expect("composed layout is valid");
+        assert_eq!(layout.word_len, 4);
+        assert_eq!(layout.component(0).map(|component| component.word_offset), Some(0));
+        assert_eq!(layout.component(1).map(|component| component.word_offset), Some(2));
+        assert_eq!(layout.component(2).map(|component| component.word_offset), Some(3));
+    }
+
+    #[test]
+    fn physical_type_overrides_reject_duplicate_and_out_of_range_indexes() {
+        let mut vm = VM::new_kernel();
+        let float_class = vm.universe.classes.float_class;
+        let float = exact_nominal(&mut vm, float_class);
+        let logical_layout = ProductLayoutSpec::new(vec![
+            ProductComponentSpec {
+                logical_index: 0,
+                repr: ProductSlotRepr::Value,
+            },
+            ProductComponentSpec {
+                logical_index: 1,
+                repr: ProductSlotRepr::Value,
+            },
+        ]);
+
+        assert_eq!(
+            vm.compose_product_layout_with_physical_type_overrides(&logical_layout, [(0, float), (0, float)])
+                .expect_err("duplicate overrides are ambiguous"),
+            "duplicate physical product slot override"
+        );
+        assert_eq!(
+            vm.compose_product_layout_with_physical_type_overrides(&logical_layout, [(2, float)])
+                .expect_err("out-of-range logical indexes have no component"),
+            "physical product slot override has no logical component"
+        );
     }
 }
 
