@@ -18,7 +18,7 @@ use telos_compiler_artifact::semantic::world::SemanticWorldV4;
 use telos_compiler_artifact::{ArtifactError, BinaryReader, ValidationError, ValidationLimits};
 use telos_modules::{CanonicalExternalModuleWorld, ExternalModuleAuthority, ExternalModuleAuthoritySet, ProjectUniverse, TrustedPackageResolver};
 use telos_semantic::artifact::import::{
-    validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_contract_lookup_and_allocation_budget,
+    validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_contract_lookup_and_route_prefix_and_allocation_budget,
     validate_and_import_semantic_world_into_type_store_with_module_world_and_project_universe_and_allocation_budget,
     validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget,
 };
@@ -349,6 +349,14 @@ impl StagedTeloscCompilerWire {
                 })
                 .collect::<Vec<_>>();
             let upstream_static_contracts = AdmittedPrefixStaticContracts::new(&generations);
+            let upstream_dispatch = generations
+                .iter()
+                .map(|generation| Arc::clone(&generation.snapshot.dispatch))
+                .collect::<Vec<_>>();
+            let upstream_hierarchies = generations
+                .iter()
+                .map(|generation| Arc::clone(&generation.snapshot.hierarchy))
+                .collect::<Vec<_>>();
             let generation = artifact.stage_package_semantic_generation_into_shared_stores(
                 &project_candidate,
                 &prefix,
@@ -357,6 +365,8 @@ impl StagedTeloscCompilerWire {
                 &mut receiving_static_values,
                 &upstream_witness_fingerprints,
                 &upstream_static_contracts,
+                &upstream_dispatch,
+                &upstream_hierarchies,
                 limits,
                 &mut composition_budget,
             )?;
@@ -672,6 +682,8 @@ impl StagedTeloscCompilerWire {
         receiving_static_values: &mut StaticValueStore,
         upstream_witness_fingerprints: &[(telos_semantic::identity::ConformanceHeadId, telos_semantic::db::ProductFingerprint)],
         upstream_static_contracts: &dyn StaticValueContractLookup,
+        upstream_dispatch: &[Arc<telos_semantic::dispatch::SurfaceDispatchResolver>],
+        upstream_hierarchies: &[Arc<telos_semantic::types::relation::MapTypeHierarchy>],
         limits: &ValidationLimits,
         allocations: &mut AllocationBudget,
     ) -> Result<StagedArtifactSemanticGeneration, TeloscStagingError> {
@@ -684,17 +696,20 @@ impl StagedTeloscCompilerWire {
         let mut static_candidate = receiving_static_values.clone();
         let module_products = self.stage_package_modules(projects, Some(prefix), resolver, limits, &mut generation_budget)?;
         let modules = generation_budget.arc(module_products).map_err(ArtifactError::Allocation)?;
-        let parts = validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_contract_lookup_and_allocation_budget(
-            self.semantic_world,
-            &self.module_world.module_world.module_world,
-            modules.linked().universe.as_ref(),
-            &mut type_candidate,
-            &mut static_candidate,
-            upstream_witness_fingerprints,
-            upstream_static_contracts,
-            limits,
-            &mut generation_budget,
-        )?;
+        let parts =
+            validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_contract_lookup_and_route_prefix_and_allocation_budget(
+                self.semantic_world,
+                &self.module_world.module_world.module_world,
+                modules.linked().universe.as_ref(),
+                &mut type_candidate,
+                &mut static_candidate,
+                upstream_witness_fingerprints,
+                upstream_static_contracts,
+                upstream_dispatch,
+                upstream_hierarchies,
+                limits,
+                &mut generation_budget,
+            )?;
 
         let header = self.header;
         let compatibility = telos_compiler_artifact::CanonicalCompatibilityIdentity {
