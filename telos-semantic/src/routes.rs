@@ -33,8 +33,8 @@ use telos_ast::ast::RestMode;
 use telos_common::range::SourceRange;
 
 use crate::dispatch::{CallableParameter, CallableSignature};
+use crate::identity::{CallableId, DeclarationId, DispatchSide, ImplId};
 pub use crate::identity::{CallableLocalId, DispatchEntryId, SourceCallableId};
-use crate::identity::{CallableId, DeclarationId};
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
 use crate::types::id::TypeId;
 use crate::types::outcome::{CancellationToken, QueryBudget, RelationOutcome};
@@ -169,6 +169,49 @@ pub struct DeclaredRouteSet {
     /// Slots whose types differ between arms; only these are tested at runtime.
     pub discriminating_slots: Box<[u16]>,
     /// Certified expected-type components for route-miss diagnostics.
+    pub expected_slots: Box<[RouteExpectedSlot]>,
+}
+
+/// Behaviour-relative identity of a composed receiver route.
+///
+/// Unlike [`DispatchEntryId`], this key identifies the receiver whose effective
+/// dispatch row is being described.  The contributing declaration may be an
+/// ancestor of `receiver`.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct EffectiveRouteKey {
+    pub receiver: DeclarationId,
+    pub side: DispatchSide,
+    pub selector: telos_common::selector::Selector,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum EffectiveRouteArmOrigin {
+    Local,
+    Inherent { implementation: ImplId },
+    Inherited { from: DeclarationId },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum EffectiveRouteArmBinding {
+    Local { callable: CallableId },
+    Inherited { parent: EffectiveRouteKey, parent_rank: u16 },
+}
+
+/// One arm in a receiver-relative effective route.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EffectiveRouteArm {
+    pub rank: u16,
+    pub arm: Arc<RouteArm>,
+    pub origin: EffectiveRouteArmOrigin,
+    pub binding: EffectiveRouteArmBinding,
+}
+
+/// Canonical route after superclass composition and local shadowing.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EffectiveRouteSet {
+    pub key: EffectiveRouteKey,
+    pub arms: Box<[EffectiveRouteArm]>,
+    pub discriminating_slots: Box<[u16]>,
     pub expected_slots: Box<[RouteExpectedSlot]>,
 }
 
@@ -474,7 +517,10 @@ pub fn selector_is_route_eligible(selector: &telos_common::selector::Selector) -
     if matches!(selector.encode().as_str(), "===(_)" | "is(_)" | "doesNotUnderstand(_)") {
         return false;
     }
-    matches!(selector.kind, SelectorKind::Method | SelectorKind::Setter | SelectorKind::SubscriptGet | SelectorKind::SubscriptSet)
+    matches!(
+        selector.kind,
+        SelectorKind::Method | SelectorKind::Setter | SelectorKind::SubscriptGet | SelectorKind::SubscriptSet
+    )
 }
 
 /// Forms and certifies the declared route set of one multi-arm entry.
@@ -485,6 +531,16 @@ pub fn form_declared_route_set(
     env: &mut RouteRelationEnv<'_>,
     entry: DispatchEntryId,
     candidates: &[RouteCandidate],
+) -> Result<DeclaredRouteSet, Vec<RouteFormationError>> {
+    certify_route_contract(env, entry, candidates, None)
+}
+
+/// Certifies contracts without changing the identities of inherited arms.
+fn certify_route_contract(
+    env: &mut RouteRelationEnv<'_>,
+    entry: DispatchEntryId,
+    candidates: &[RouteCandidate],
+    identities: Option<&[RouteArmId]>,
 ) -> Result<DeclaredRouteSet, Vec<RouteFormationError>> {
     debug_assert!(candidates.len() >= 2);
     let mut errors = Vec::new();
@@ -503,7 +559,10 @@ pub fn form_declared_route_set(
     if candidates.iter().any(|candidate| candidate.is_final) != candidates.iter().all(|candidate| candidate.is_final) {
         errors.push(RouteFormationError::FinalityMismatch);
     }
-    if candidates.iter().any(|candidate| !candidate.declared_result || candidate.signature.return_type.ty().is_none()) {
+    if candidates
+        .iter()
+        .any(|candidate| !candidate.declared_result || candidate.signature.return_type.ty().is_none())
+    {
         errors.push(RouteFormationError::MissingResult);
     }
 
@@ -598,17 +657,18 @@ pub fn form_declared_route_set(
             }
             // A slot with an empty meet admits no common runtime value, so the
             // arms never compete and need no meet arm.
-            let has_meet = computable
-                && (!overlapping
-                    || (0..count).any(|candidate| {
-                        candidate != left
-                            && candidate != right
-                            && domains[candidate].parameters.iter().zip(meet.iter()).all(|(slot, atoms)| {
-                                slot.rest != RestMode::None || atoms.iter().all(|&atom| env.subtype(atom, slot.ty) == SubOutcome::Proven)
-                            })
-                            && matches!(order[candidate][left], DomainOrder::LeftMoreSpecific)
-                            && matches!(order[candidate][right], DomainOrder::LeftMoreSpecific)
-                    }));
+            let has_meet =
+                computable
+                    && (!overlapping
+                        || (0..count).any(|candidate| {
+                            candidate != left
+                                && candidate != right
+                                && domains[candidate].parameters.iter().zip(meet.iter()).all(|(slot, atoms)| {
+                                    slot.rest != RestMode::None || atoms.iter().all(|&atom| env.subtype(atom, slot.ty) == SubOutcome::Proven)
+                                })
+                                && matches!(order[candidate][left], DomainOrder::LeftMoreSpecific)
+                                && matches!(order[candidate][right], DomainOrder::LeftMoreSpecific)
+                        }));
             if !has_meet {
                 errors.push(RouteFormationError::MissingMeet { left, right });
             }
@@ -629,7 +689,10 @@ pub fn form_declared_route_set(
             match env.result_subtype(specific_result, general_result) {
                 SubOutcome::Proven => {}
                 SubOutcome::Refuted => errors.push(RouteFormationError::NonMonotoneResult { specific, general }),
-                SubOutcome::Undecided => errors.push(RouteFormationError::Undecided { left: specific, right: general }),
+                SubOutcome::Undecided => errors.push(RouteFormationError::Undecided {
+                    left: specific,
+                    right: general,
+                }),
             }
         }
     }
@@ -694,7 +757,11 @@ pub fn form_declared_route_set(
         let mut minimal = remaining
             .iter()
             .copied()
-            .filter(|&arm| !remaining.iter().any(|&other| other != arm && order[other][arm] == DomainOrder::LeftMoreSpecific))
+            .filter(|&arm| {
+                !remaining
+                    .iter()
+                    .any(|&other| other != arm && order[other][arm] == DomainOrder::LeftMoreSpecific)
+            })
             .collect::<Vec<_>>();
         minimal.sort_by(|&left, &right| spelling[left].cmp(&spelling[right]));
         let next = minimal[0];
@@ -709,9 +776,12 @@ pub fn form_declared_route_set(
         .map(|index| {
             let candidate = &candidates[index];
             Arc::new(RouteArm {
-                id: RouteArmId {
-                    entry: entry.clone(),
-                    domain: domains[index].take().expect("each domain is consumed once"),
+                id: match identities {
+                    Some(ids) => ids[index].clone(),
+                    None => RouteArmId {
+                        entry: entry.clone(),
+                        domain: domains[index].take().expect("each domain is consumed once"),
+                    },
                 },
                 source_callable: candidate.callable.clone(),
                 signature: candidate.signature.clone(),
@@ -745,8 +815,12 @@ pub fn form_declared_route_set(
             arm_types.push(types);
         }
         atom_types.sort_unstable_by(|left, right| {
-            let TypeData::Nominal { declaration: left } = env.store.get(*left) else { unreachable!("atoms checked above") };
-            let TypeData::Nominal { declaration: right } = env.store.get(*right) else { unreachable!("atoms checked above") };
+            let TypeData::Nominal { declaration: left } = env.store.get(*left) else {
+                unreachable!("atoms checked above")
+            };
+            let TypeData::Nominal { declaration: right } = env.store.get(*right) else {
+                unreachable!("atoms checked above")
+            };
             left.cmp(right)
         });
         atom_types.dedup();
@@ -763,13 +837,28 @@ pub fn form_declared_route_set(
                     SubOutcome::Undecided => return Err(vec![RouteFormationError::Untestable { arm: 0, slot }]),
                 }
             }
-            atoms.push(RouteExpectedAtom { ty, subtype_of: subtype_of.into_boxed_slice() });
+            atoms.push(RouteExpectedAtom {
+                ty,
+                subtype_of: subtype_of.into_boxed_slice(),
+            });
         }
-        let arm_atoms = arm_types.into_iter().map(|types| {
-            types.into_iter().map(|ty| atom_types.iter().position(|atom| *atom == ty).expect("atom collected above") as u16)
-                .collect::<Vec<_>>().into_boxed_slice()
-        }).collect::<Vec<_>>().into_boxed_slice();
-        expected_slots.push(RouteExpectedSlot { slot: slot as u16, atoms: atoms.into_boxed_slice(), arm_atoms, arm_always: arm_always.into_boxed_slice() });
+        let arm_atoms = arm_types
+            .into_iter()
+            .map(|types| {
+                types
+                    .into_iter()
+                    .map(|ty| atom_types.iter().position(|atom| *atom == ty).expect("atom collected above") as u16)
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice()
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        expected_slots.push(RouteExpectedSlot {
+            slot: slot as u16,
+            atoms: atoms.into_boxed_slice(),
+            arm_atoms,
+            arm_always: arm_always.into_boxed_slice(),
+        });
     }
     Ok(DeclaredRouteSet {
         entry,
@@ -781,6 +870,152 @@ pub fn form_declared_route_set(
             .collect::<Vec<_>>()
             .into_boxed_slice(),
         expected_slots: expected_slots.into_boxed_slice(),
+    })
+}
+
+/// Composes one receiver-relative route from a superclass effective route and
+/// the receiver's local declared route. The shared certification kernel retains
+/// each contribution's existing arm identity.
+pub fn compose_effective_route(
+    env: &mut RouteRelationEnv<'_>,
+    receiver: DeclarationId,
+    side: DispatchSide,
+    selector: telos_common::selector::Selector,
+    parent: Option<&EffectiveRouteSet>,
+    local: &DeclaredRouteSet,
+) -> Result<EffectiveRouteSet, Vec<RouteFormationError>> {
+    let key = EffectiveRouteKey {
+        receiver: receiver.clone(),
+        side,
+        selector: selector.clone(),
+    };
+    let mut inherited = parent.map(|route| route.arms.iter().collect::<Vec<_>>()).unwrap_or_default();
+    let local_arms = local.arms.iter().collect::<Vec<_>>();
+    let mut errors = Vec::new();
+
+    // ROUTE-SHADOW: remove inherited arms whose domains are covered by a
+    // local arm, while checking covariance against every removed result.
+    inherited.retain(|inherited_arm| {
+        let mut shadowed = false;
+        for local_arm in &local_arms {
+            let relation = match env.domain_order(&inherited_arm.arm.id.domain, &local_arm.id.domain) {
+                Ok(relation) => relation,
+                Err(()) => {
+                    errors.push(RouteFormationError::Undecided { left: 0, right: 0 });
+                    continue;
+                }
+            };
+            if matches!(relation, DomainOrder::LeftMoreSpecific | DomainOrder::Equivalent) {
+                shadowed = true;
+                match (local_arm.result.ty(), inherited_arm.arm.result.ty()) {
+                    (Some(local_result), Some(inherited_result)) => match env.result_subtype(local_result, inherited_result) {
+                        SubOutcome::Proven => {}
+                        SubOutcome::Refuted => errors.push(RouteFormationError::NonMonotoneResult { specific: 0, general: 0 }),
+                        SubOutcome::Undecided => errors.push(RouteFormationError::Undecided { left: 0, right: 0 }),
+                    },
+                    _ => errors.push(RouteFormationError::MissingResult),
+                }
+            }
+        }
+        !shadowed
+    });
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+
+    let candidates = inherited
+        .iter()
+        .map(|arm| RouteCandidate {
+            callable: arm.arm.source_callable.clone(),
+            signature: arm.arm.signature.clone(),
+            is_final: false,
+            is_intrinsic: false,
+            declared_result: arm.arm.result.ty().is_some(),
+            range: arm.arm.provenance.declaration_range,
+        })
+        .chain(local_arms.iter().map(|arm| RouteCandidate {
+            callable: arm.source_callable.clone(),
+            signature: arm.signature.clone(),
+            is_final: false,
+            is_intrinsic: false,
+            declared_result: arm.result.ty().is_some(),
+            range: arm.provenance.declaration_range,
+        }))
+        .collect::<Vec<_>>();
+    let identities = inherited
+        .iter()
+        .map(|arm| arm.arm.id.clone())
+        .chain(local_arms.iter().map(|arm| arm.id.clone()))
+        .collect::<Vec<_>>();
+    let certified = if candidates.len() >= 2 {
+        let entry = DispatchEntryId::new(receiver.clone(), selector.clone(), side);
+        Some(certify_route_contract(env, entry, &candidates, Some(&identities))?)
+    } else {
+        None
+    };
+
+    let mut source_arms = inherited
+        .iter()
+        .map(|arm| (arm.arm.id.domain.clone(), arm.arm.clone(), false))
+        .chain(local_arms.iter().map(|arm| (arm.id.domain.clone(), (*arm).clone(), true)))
+        .collect::<Vec<_>>();
+    let certified_arms = certified
+        .as_ref()
+        .map(|route| route.arms.to_vec())
+        .unwrap_or_else(|| source_arms.iter().map(|(_, arm, _)| arm.clone()).collect());
+    let mut effective_arms = Vec::with_capacity(certified_arms.len());
+    for (rank, certified_arm) in certified_arms.iter().enumerate() {
+        let Some(index) = source_arms.iter().position(|(domain, _, _)| domain == &certified_arm.id.domain) else {
+            return Err(vec![RouteFormationError::Undecided { left: rank, right: rank }]);
+        };
+        let (_, source, local_source) = source_arms.remove(index);
+        let (origin, binding) = if local_source {
+            (
+                EffectiveRouteArmOrigin::Local,
+                EffectiveRouteArmBinding::Local {
+                    callable: source.source_callable.clone(),
+                },
+            )
+        } else {
+            let parent = parent.ok_or_else(|| vec![RouteFormationError::Undecided { left: rank, right: rank }])?;
+            let parent_rank = parent
+                .arms
+                .iter()
+                .position(|arm| arm.arm.id.domain == source.id.domain)
+                .ok_or_else(|| vec![RouteFormationError::Undecided { left: rank, right: rank }])?;
+            let from = source
+                .source_callable
+                .try_declaration_owner()
+                .cloned()
+                .ok_or_else(|| vec![RouteFormationError::Undecided { left: rank, right: rank }])?;
+            (
+                EffectiveRouteArmOrigin::Inherited { from },
+                EffectiveRouteArmBinding::Inherited {
+                    parent: parent.key.clone(),
+                    parent_rank: u16::try_from(parent_rank).unwrap_or(u16::MAX),
+                },
+            )
+        };
+        let arm = Arc::new(RouteArm {
+            id: source.id.clone(),
+            source_callable: source.source_callable.clone(),
+            signature: source.signature.clone(),
+            result: source.result.clone(),
+            predicates: certified_arm.predicates.clone(),
+            provenance: source.provenance.clone(),
+        });
+        effective_arms.push(EffectiveRouteArm {
+            rank: u16::try_from(rank).unwrap_or(u16::MAX),
+            arm,
+            origin,
+            binding,
+        });
+    }
+    Ok(EffectiveRouteSet {
+        key,
+        arms: effective_arms.into_boxed_slice(),
+        discriminating_slots: certified.as_ref().map(|route| route.discriminating_slots.clone()).unwrap_or_default(),
+        expected_slots: certified.as_ref().map(|route| route.expected_slots.clone()).unwrap_or_default(),
     })
 }
 
@@ -800,8 +1035,8 @@ pub fn route_entry_signature(store: &mut TypeStore, route: &Arc<DeclaredRouteSet
                 .filter_map(|arm| arm.signature.parameters.get(slot).and_then(|parameter| parameter.ty.ty()))
                 .collect::<Vec<_>>();
             let ty = store.union(&types);
-            let mut parameter = CallableParameter::new(template.local_name.clone(), TypeKnowledge::assumed(ty, EvidenceOrigin::CallableSignature))
-                .with_rest(template.rest);
+            let mut parameter =
+                CallableParameter::new(template.local_name.clone(), TypeKnowledge::assumed(ty, EvidenceOrigin::CallableSignature)).with_rest(template.rest);
             if template.rest != RestMode::None {
                 parameter = parameter.with_contract(template.contract.clone());
             }
@@ -969,7 +1204,9 @@ pub fn apply_route(env: &mut RouteRelationEnv<'_>, route: &DeclaredRouteSet, arg
         'arms: for &arm in &candidates {
             for (slot, atom_ty) in atom.iter().enumerate() {
                 let Some(atom_ty) = atom_ty else { continue };
-                let Some(parameter) = route.arms[arm].id.domain.parameters.get(slot) else { continue };
+                let Some(parameter) = route.arms[arm].id.domain.parameters.get(slot) else {
+                    continue;
+                };
                 if parameter.rest != RestMode::None {
                     continue;
                 }

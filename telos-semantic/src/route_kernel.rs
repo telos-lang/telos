@@ -1224,6 +1224,85 @@ mod typed_tests {
         resolve_dynamic_route(&mut env, &mut NoTraitAuthority, &instantiation, args).expect("kernel verdict")
     }
 
+    #[test]
+    fn effective_route_preserves_parent_rank_when_local_arm_reorders_inherited_arms() {
+        let mut world = world();
+        let animal = world.animal;
+        let any = world.any;
+        let base = formed(&mut world, &[vec![animal], vec![any]]);
+        let child = decl("KChild");
+        let local = manual(&world, 0, &[vec![world.dog]]);
+        let selector = selector(1);
+        let parent = crate::routes::EffectiveRouteSet {
+            key: crate::routes::EffectiveRouteKey {
+                receiver: world.owner.clone(),
+                side: DispatchSide::Instance,
+                selector: selector.clone(),
+            },
+            arms: base
+                .arms
+                .iter()
+                .enumerate()
+                .map(|(rank, arm)| crate::routes::EffectiveRouteArm {
+                    rank: rank as u16,
+                    arm: arm.clone(),
+                    origin: crate::routes::EffectiveRouteArmOrigin::Local,
+                    binding: crate::routes::EffectiveRouteArmBinding::Local {
+                        callable: arm.source_callable.clone(),
+                    },
+                })
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+            discriminating_slots: base.discriminating_slots.clone(),
+            expected_slots: base.expected_slots.clone(),
+        };
+        let mut env = RouteRelationEnv { store: &mut world.store, hierarchy: &world.hierarchy };
+        let effective = crate::routes::compose_effective_route(
+            &mut env,
+            child,
+            DispatchSide::Instance,
+            selector,
+            Some(&parent),
+            &local,
+        )
+        .expect("effective route forms");
+        assert_eq!(effective.arms.len(), 3);
+        let inherited = effective
+            .arms
+            .iter()
+            .filter_map(|arm| match &arm.binding {
+                crate::routes::EffectiveRouteArmBinding::Inherited { parent_rank, .. } => Some((*parent_rank, arm.rank)),
+                crate::routes::EffectiveRouteArmBinding::Local { .. } => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(inherited, vec![(0, 1), (1, 2)]);
+    }
+
+    #[test]
+    fn effective_route_rejects_non_covariant_shadow_of_inherited_arm() {
+        let mut w = world();
+        let (dog, animal, any) = (w.dog, w.animal, w.any);
+        let mut base = formed(&mut w, &[vec![dog], vec![animal]]);
+        for arm in base.arms.iter_mut() {
+            Arc::make_mut(arm).result = known(dog);
+        }
+        let parent = crate::routes::EffectiveRouteSet {
+            key: crate::routes::EffectiveRouteKey { receiver: w.owner.clone(), side: DispatchSide::Instance, selector: selector(1) },
+            arms: base.arms.iter().enumerate().map(|(rank, arm)| crate::routes::EffectiveRouteArm {
+                rank: rank as u16,
+                arm: arm.clone(),
+                origin: crate::routes::EffectiveRouteArmOrigin::Local,
+                binding: crate::routes::EffectiveRouteArmBinding::Local { callable: arm.source_callable.clone() },
+            }).collect::<Vec<_>>().into_boxed_slice(),
+            discriminating_slots: base.discriminating_slots.clone(),
+            expected_slots: base.expected_slots.clone(),
+        };
+        let local = manual(&w, 0, &[vec![any]]);
+        let mut env = RouteRelationEnv { store: &mut w.store, hierarchy: &w.hierarchy };
+        let result = crate::routes::compose_effective_route(&mut env, decl("KChild"), DispatchSide::Instance, selector(1), Some(&parent), &local);
+        assert!(matches!(result, Err(errors) if errors.iter().any(|error| matches!(error, crate::routes::RouteFormationError::NonMonotoneResult { .. }))));
+    }
+
     fn selected_rank(resolution: &FixedRouteResolution) -> u16 {
         match resolution {
             FixedRouteResolution::Selected(arm) => arm.rank,
