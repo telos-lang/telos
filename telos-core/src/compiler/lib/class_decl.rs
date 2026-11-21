@@ -1658,11 +1658,9 @@ impl<'vm> Compiler<'vm> {
             if plan.has_representations() {
                 return Err(CompilerError::AttributeRepresentationLoweringUnimplemented(range));
             }
-            // Executable chains are projected onto the exact source method
-            // objects by the member compiler.  The remaining callers use this
-            // check for representation/layout validation only; rejecting a
-            // chain here would prevent dynamic rest mediation from reaching
-            // that projection path.
+            if !supports_source_chains && plan.chains().next().is_some() {
+                return Err(CompilerError::AttributeChainLoweringUnimplemented(range));
+            }
         }
         Ok(plan)
     }
