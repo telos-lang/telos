@@ -352,28 +352,13 @@ mod tests {
     use super::*;
     use crate::callable::Callable;
     use crate::frame::CallContext;
-    use crate::heap::{ClosureObject, InstanceObject};
+    use crate::heap::{ClosureObject, InstanceObject, ObjRef};
     use crate::parameters::ParameterShape;
+    use crate::product::{ProductComponentSpec, ProductLayoutSpec, ProductSlotRepr, ProductStorage};
     use std::rc::Rc;
-    use telos_semantic::identity::DeclarationId;
+    use telos_semantic::identity::{DataComponentId, DeclarationId};
 
-    #[test]
-    fn storage_cell_checks_exact_p_liveness_and_traces_roots() {
-        let mut vm = VM::new_kernel();
-        let module = vm.create_module("storage_cell_test", "storage_cell_test");
-        let object_class = vm.resolve_builtin_class_name("Object").expect("Object class");
-        let owner_class = vm.create_class(module, "StorageCellOwner", Some(object_class));
-        vm.heap.class_mut(owner_class).field_count = 1;
-        let owner = vm.heap.alloc(Object::Instance(InstanceObject::new(owner_class, 1)));
-        vm.heap.instance_mut(owner).slots[0] = Value::int(17);
-        let declaration = DeclarationId::new(vm.heap.module(module).id.clone(), "StorageCellOwner".into());
-        let field_name = vm.interner.intern("value");
-        vm.heap.class_mut(owner_class).field_slots.insert(field_name, 0);
-        vm.typing_registry.register_nominal_binding(
-            telos_semantic::metadata::stable_identity::to_stable_declaration(&declaration),
-            owner_class,
-        );
-
+    fn push_test_frame(vm: &mut VM, module: ObjRef) -> FrameToken {
         let callable = Rc::new(Callable {
             chunk: crate::chunk::Chunk::new(),
             max_slots: 1,
@@ -397,6 +382,27 @@ mod tests {
         let frame = vm.new_call_frame(closure, CallContext::Module { module }, 0, 0, None);
         let activation = frame.token(vm.frames.len());
         vm.frames.push(frame);
+        activation
+    }
+
+    #[test]
+    fn storage_cell_checks_exact_p_liveness_and_traces_roots() {
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("storage_cell_test", "storage_cell_test");
+        let object_class = vm.resolve_builtin_class_name("Object").expect("Object class");
+        let owner_class = vm.create_class(module, "StorageCellOwner", Some(object_class));
+        vm.heap.class_mut(owner_class).field_count = 1;
+        let owner = vm.heap.alloc(Object::Instance(InstanceObject::new(owner_class, 1)));
+        vm.heap.instance_mut(owner).slots[0] = Value::int(17);
+        let declaration = DeclarationId::new(vm.heap.module(module).id.clone(), "StorageCellOwner".into());
+        let field_name = vm.interner.intern("value");
+        vm.heap.class_mut(owner_class).field_slots.insert(field_name, 0);
+        vm.typing_registry.register_nominal_binding(
+            telos_semantic::metadata::stable_identity::to_stable_declaration(&declaration),
+            owner_class,
+        );
+
+        let activation = push_test_frame(&mut vm, module);
 
         let exact_physical = crate::typing::reify::runtime_type_of_value(&mut vm, Value::int(17));
         let payload = NativeStorageCell {
@@ -423,5 +429,103 @@ mod tests {
 
         vm.frames.clear();
         assert!(matches!(vm.storage_cell_load(cell), Err(RuntimeError::NotAllowed(_))));
+    }
+
+    #[test]
+    fn data_component_cells_validate_identity_and_are_load_only() {
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("storage_cell_data_test", "storage_cell_data_test");
+        let behavior_class = vm.resolve_builtin_class_name("Object").expect("Object class");
+        let declaration = DeclarationId::new(vm.heap.module(module).id.clone(), "StorageCellData".into());
+        let component = DataComponentId::new(declaration.clone(), 0);
+        let storage_identity = AttributeStorageId::DataComponent(component.clone());
+        let layout = ProductLayoutSpec::new(vec![
+            ProductComponentSpec {
+                logical_index: 0,
+                repr: ProductSlotRepr::Int64,
+            },
+            ProductComponentSpec {
+                logical_index: 1,
+                repr: ProductSlotRepr::Int64,
+            },
+        ])
+        .build_layout()
+        .expect("valid product layout");
+        let layout_id = vm.heap.product_layouts.register(layout.clone());
+        let descriptor = vm.data_registry.register_with_component_slots(
+            declaration.clone(),
+            behavior_class,
+            None,
+            layout_id,
+            Some(vec![1].into_boxed_slice()),
+        );
+        let data_storage = ProductStorage::from_values(layout_id, &layout, &[Value::int(5), Value::int(17)])
+            .expect("data storage matches the product layout");
+        let owner = vm.heap.alloc_data(descriptor, data_storage);
+        let activation = push_test_frame(&mut vm, module);
+        let locator = StorageLocator::DataComponent {
+            owner,
+            component: component.clone(),
+            layout: layout_id,
+            physical_slot: 1,
+        };
+
+        assert!(vm.validate_storage_locator(&storage_identity, &locator).is_ok());
+
+        let mismatched_component = StorageLocator::DataComponent {
+            owner,
+            component: DataComponentId::new(declaration, 1),
+            layout: layout_id,
+            physical_slot: 1,
+        };
+        assert!(matches!(
+            vm.validate_storage_locator(&storage_identity, &mismatched_component),
+            Err(RuntimeError::NotAllowed(_))
+        ));
+
+        let mismatched_slot = StorageLocator::DataComponent {
+            owner,
+            component: component.clone(),
+            layout: layout_id,
+            physical_slot: 0,
+        };
+        assert!(matches!(
+            vm.validate_storage_locator(&storage_identity, &mismatched_slot),
+            Err(RuntimeError::NotAllowed(_))
+        ));
+
+        let exact_physical = crate::typing::reify::runtime_type_of_value(&mut vm, Value::int(17));
+        assert!(matches!(
+            vm.mint_storage_cell(
+                activation,
+                storage_identity.clone(),
+                Value::obj(behavior_class),
+                exact_physical,
+                locator.clone(),
+                CellAccess::LoadStore,
+            ),
+            Err(RuntimeError::NotAllowed(_))
+        ));
+
+        let payload = NativeStorageCell {
+            activation,
+            storage: storage_identity,
+            representation: Value::obj(behavior_class),
+            locator,
+            exact_physical,
+            access: CellAccess::LoadOnly,
+        };
+        let cell = Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(StorageCellObject {
+            class: behavior_class,
+            payload,
+        }))));
+
+        assert_eq!(vm.storage_cell_load(cell).unwrap(), Value::int(17));
+        assert!(matches!(vm.storage_cell_store(cell, Value::int(29)), Err(RuntimeError::NotAllowed(_))));
+        let product_layout = vm.heap.product_layouts.get(layout_id).expect("registered product layout");
+        assert_eq!(
+            vm.heap.data(owner).storage.load_component(product_layout, 1).unwrap(),
+            Value::int(17)
+        );
     }
 }
