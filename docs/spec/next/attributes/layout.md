@@ -44,8 +44,10 @@ published layout.
 
 ## 3. Hidden class state
 
-`reserve<T>(#key)` is admitted only when the exact target carries
-`StatefulLayoutTarget<R>`.
+The compiler issues the layout context for the exact nominal target. The
+declaration transaction checks whether that target can own hidden mutable
+state and whether a representation names existing logical storage. Generic
+intrinsic marker traits for these checks are deferred.
 
 A slot:
 

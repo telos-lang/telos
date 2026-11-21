@@ -11,6 +11,8 @@
 //! runtime value of a context type can exist.
 
 from universe.callable.dispatch import CallSite, Intercepted
+from universe.selector import Selector
+from universe.type.identity import DeclarationRef
 
 /// Marks a class or data type whose instances may be attached with `@Name`.
 export trait Attribute {}
@@ -292,6 +294,18 @@ impl<R> DynamicClassContext<R> {
   /// Aborts the declaration transaction with an attribute diagnostic.
   reject(_ message: String) -> Never { throw Error(message) }
 }
+
+/// Identity of an existing declaration arm published to a framework catalog.
+/// This value carries no invocation capability.
+export intrinsic data RegistrationTargetIdentity internal(
+  owner: DeclarationRef,
+  selector: Selector,
+  classSide: Bool,
+  arm: Int,
+)
+
+/// One published key and its metadata for an existing declaration.
+export type PublishedRegistration<K, M> = (key: K, target: RegistrationTargetIdentity, metadata: M)
 
 /// Registration-phase context.
 export data RegistrationContext<Target> internal()

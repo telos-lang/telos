@@ -9,9 +9,10 @@ from .reflect.module_identity import ModuleIdentity
 from .reflect.module_dependency import ModuleDependency
 from .reflect.module_metadata import ModuleMetadata
 from .reflect.export_table import ExportTable
+from .attribute import PublishedRegistration
 from .message import Message
 from .selector import Selector
-from .pack import Pack
+from .pack import Pack, PositionalPack
 from .package import Package
 
 /// Reflected runtime module object.
@@ -52,6 +53,10 @@ export primitive base class Module is Object {
   ///
   /// @returns The module's complete metadata attribute sequence.
   native metadata -> ModuleMetadata
+
+  /// Published registrations whose keys and metadata inhabit `K` and `M`.
+  /// Entries appear after successful initialization and retain duplicate keys.
+  native attributeRegistrations<K, M>() -> PositionalPack<PublishedRegistration<K, M>>
 
   /// Stream of runtime module dependencies declared by this module.
   native dependencies -> (*: ModuleDependency)

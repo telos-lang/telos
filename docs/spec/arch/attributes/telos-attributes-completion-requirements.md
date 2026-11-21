@@ -547,176 +547,28 @@ Choose and implement one model. The recommended resolution is to follow the norm
 
 The implementation cannot be considered complete while its public API and its normative docs describe materially different systems.
 
-## 6.1 Pending target types are specified but not implemented
+## 6.1 Pending target views
 
-Normative specs define:
+Resolved on `feat-attributes`. Universe declares
+`PendingCallableTarget<R,A,Out>` and `PendingGetterTarget<R,T>`.
+Semantic staging selects these views for declaration-only members, and the
+respective `provide` and `provideGetter` operations require them.
 
-```text
-PendingCallableTarget<R,A,Out>
-PendingGetterTarget<R,T>
-```
+## 6.2 Hidden-slot APIs
 
-Current Universe source does not define these types.
+The implementation-tier `LayoutSlot<R,T>` API is wired at `91170f770`.
+`LayoutContext.reserve` and `ImplementationContext.layout` produce capabilities
+keyed by their application and local symbol. The VM implements `get`, `set`,
+and `getOrInit`. The focused memoization test covers inherited and generic
+classes. The dynamic-tier slot and artifact persistence remain open.
 
-Current semantic `TargetViewKind` also has no pending variants. It currently contains:
+## 6.3 Physical storage protocol
 
-```text
-Class
-Data
-Callable
-Getter
-NullaryMethod
-UnaryMethod
-Setter
-Storage
-MutableProperty
-DataComponent
-```
-
-The current `ImplementationContext.provide` accepts an ordinary:
-
-```text
-CallableTarget<R,A,Out>
-```
-
-and plan validation later checks whether that target happens to be pending.
-
-That is weaker than the specified typed authority model.
-
-### Required decision
-
-Prefer implementing explicit pending target views.
-
-Why:
-
-- source typing then makes provider-only operations impossible on ordinary executable targets;
-- provider authority is explicit in the target type;
-- `ImplementationDerive` applicability can distinguish transformation from provision;
-- diagnostics become earlier and clearer;
-- compiler contexts expose less authority.
-
-If the implementation intentionally retains ordinary `CallableTarget` plus transaction validation instead, the spec must be amended consistently across `model.md`, `developer-api.md`, `layout.md`, `case-representation-and-provision.md`, and `syntax-and-migration.md`.
-
----
-
-## 6.2 `LayoutSlot` API differs from the spec
-
-Normative developer API:
-
-```telos
-native primitive class LayoutSlot<R,T> is Object {
-  native get(_ receiver: R) -> T
-  native set(_ receiver: R, _ value: T) -> Unit
-  native getOrInit(_ receiver: R, _ initializer: () -> T) -> T
-}
-```
-
-Current Universe source:
-
-```telos
-export data LayoutSlot<R,T> internal(_ key: Symbol)
-```
-
-The VM already has private hidden-slot resolution/read/write helpers, but no matching source-facing operations.
-
-### Required decision
-
-There are two coherent designs:
-
-**A. Slot capability owns access**
-```text
-slot.get(receiver)
-slot.set(receiver, value)
-```
-
-**B. Invocation capability owns access**
-```text
-invocation.layoutGet(slot)
-invocation.layoutSet(slot, value)
-```
-
-The specs currently use both patterns in different tiers: implementation slots via `LayoutSlot`, dynamic slots via `DeclarationInvocation`.
-
-That can be coherent, but the Universe implementation must expose the required primitives and carry enough application identity to prevent cross-application slot use.
-
-The key security invariant is:
-
-```text
-(application identity, local key, nominal host)
-```
-
-not merely textual key equality.
-
----
-
-## 6.3 Storage representation API is internally inconsistent
-
-Normative `layout.md` / `developer-api.md`:
-
-```telos
-trait StorageRepresentation<T> {
-  type Physical
-
-  initialize(_ logical: T) -> Self::Physical
-  read(_ cell: StorageCell<Self::Physical>) -> T
-  write(_ cell: StorageCell<Self::Physical>, _ value: T) -> Unit
-}
-```
-
-Current Universe source:
-
-```telos
-trait StorageRepresentation<T> {
-  type Physical
-  encode(_ logical: T) -> Self::Physical
-  decode(_ physical: Self::Physical) -> T
-}
-```
-
-Current compiler lowering explicitly projects witnesses for:
-
-```text
-encode(_)
-decode(_)
-```
-
-not `initialize/read/write`.
-
-This is not a cosmetic mismatch. The two APIs have different semantic power.
-
-### `encode/decode` model
-
-Good for:
-
-- pure representation transforms;
-- immutable/transparent codecs;
-- simple compact backing.
-
-Cannot naturally express:
-
-- cell-aware read/write;
-- atomic operations;
-- weak handles;
-- representation with mutation protocol independent of logical assignment;
-- storage requiring special initialization behavior.
-
-### `initialize/read/write` + `StorageCell` model
-
-Supports richer storage policy while retaining logical `T`.
-
-The specification currently describes richer representation semantics and explicitly mentions use cases that require more than pure encode/decode.
-
-### Required decision
-
-Before implementing representation lowering, settle this API.
-
-Given the current scoped decision that `@weak`, `@atomic`, and fixed-width built-ins are out of scope, a pure encode/decode model may be sufficient for the first implementation. If that is the intended scope, update the normative specs to say that `StorageRepresentation` is currently pure and defer cell-aware representations to a later protocol.
-
-Otherwise, implement `StorageCell`, `initialize/read/write`, and corresponding runtime storage hooks now.
-
-Do not implement physical layout against one protocol while leaving the public spec describing another.
-
----
+Universe and lowering agree on `StorageRepresentation<T>` with `initialize`,
+`read`, and `write` and the typed `StorageCell<P>` API. Runtime storage
+lowering still needs the approved cell lifetime, constructor initialization,
+logical projection, and GC behavior. The compiler rejects representation
+plans until that path is implemented.
 
 ## 6.4 Layout applicability marker traits are missing
 

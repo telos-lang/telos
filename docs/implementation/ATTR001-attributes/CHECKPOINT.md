@@ -27,6 +27,7 @@ authority in `telos-core/src/vm/attribute.rs`.
 | `ATTR001.C1.P1` | Milestone A: Spec/lifecycle reconciliation, static config (`13s` / module function calls), provider preflight | DONE | COMPLETE | FOCUSED_TESTED | `Token::NumericSuffix` span split (`parser.rs`) + module-fn static eval (`machine.rs`); `PHASE_ORDER` aligned to `Layout → Implementation → Registration → Dynamic → DynamicClass`; spec docs reconciled; `privileged_attribute_reduces_labeled_configuration` (1/1), `attribute_plan` (10/10), `elaboration` (3/3) passed. |
 | `ATTR001.C1.P2` | Milestone B: Implementation & provider chains (getters, methods, replacements, setters, providers, generic host/method, rest lanes) | DONE | COMPLETE | FOCUSED_TESTED | Lifted `AttributeChainLoweringUnimplemented` for fixed-shape and rest-lane instance chains/providers (`class_decl.rs`, `vm/attribute.rs`); fixed generic host staging (`session.rs`), staged conformance substitution (`machine.rs`), `TypeData::Pack` traversal (`associated.rs`), and runtime receiver type-env enrichment (`vm/attribute.rs`). `implementation_attributes_execute_chains_replacements_and_providers`, `implementation_attributes_preserve_generic_host_and_method_environments`, and `implementation_attributes_support_rest_lane_methods_and_replacements` passed. |
 | `ATTR001.C1.P4.1` | Milestone C (part 1): `LayoutSlot<R, T>` hidden-slot capability API (`reserve`, `layout`, `get`, `set`, `getOrInit`) | DONE | COMPLETE | FOCUSED_TESTED | Added `StaticValueData::LayoutSlot` (`static_value/store.rs`), wired `Op::Reserve` & `Op::ImplementationLayout` (`attribute_context.rs`), added `StaticConstantRuntimeDescriptor::LayoutSlot` & `Object::AttributeLayoutSlot`, seeded inherited/own hidden slot offsets with `Value::uninitialized_binding()` (`heap/class.rs`, `vm/api.rs`), added `ControlPhase::AttributeLayoutSlotInit` (`vm/control.rs`), and implemented `LayoutSlot.{get,set,getOrInit}` (`primitive/attribute_capability.rs`). `layout_slot_capabilities_support_lazy_memoization_inheritance_and_generics` passed. |
+| `ATTR001.C1.P4.2` | Public registration catalog | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Telos and VM callers can discover committed entries. Frameworks own duplicate policy. Focused tests cover typed filtering, imported modules, initializer failure, duplicate keys, and GC. Registration persistence remains in P7. |
 
 ## Established invariants
 
@@ -43,6 +44,14 @@ authority in `telos-core/src/vm/attribute.rs`.
 
 ## Next action
 
-1. Merge `codex/attributes-dynamic-slice-3` once fix round 1 lands and complete P3 (dynamic mediation).
-2. Expose public Registration catalog API (P4.2).
-3. Escalate P5 (`StorageCell<P>` physical storage lowering) and P7 (artifact format + semantic attribute products) design notes before implementation.
+1. Integrate Slice 3 on `feat-attributes` and finish fix round 1 there. The original worktree is preserved.
+2. Complete P3 (dynamic mediation), then implement physical storage and artifact closure using the approved designs below.
+
+## Design approvals
+
+- **P5.** The VM issues a receiver-and-slot `StorageCell<P>` scoped to the
+  checked `read` or `write` activation. `initialize` produces the physical
+  value before the slot becomes readable.
+- **P7.** Executable schema 14 retains bytecode ABI 7. A new versioned
+  module-owned semantic section preserves exact application and argument
+  identities.

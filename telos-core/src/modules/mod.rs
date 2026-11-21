@@ -30,6 +30,7 @@ mod telosc_dependency_plan;
 mod telosc_staging;
 pub mod universe_artifact_store;
 
+pub use crate::heap::RuntimeAttributeRegistration;
 pub use parity::{assert_compile_error_parity, assert_compiled_program_parity, assert_semantic_diagnostics_parity, compare_compiled_programs};
 
 pub use artifact::{ClassBlueprint, EnumBlueprint, ModuleMaterializationPlan, RuntimeDeclarationBlueprint, VariantBlueprint};

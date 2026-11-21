@@ -106,6 +106,114 @@ export Engine
 }
 
 #[test]
+fn attribute_registration_catalog_only_exposes_successfully_initialized_modules() {
+    let project = minimal_compile_project();
+    let source = project.path().join("src");
+    fs::write(source.join(".telos"), "expose .registered\nexpose .main\n").unwrap();
+    fs::write(
+        source.join("registered.telos"),
+        r#"
+from universe.attribute import Attribute, NullaryMethodTarget, RegistrationContext, RegistrationDerive
+from universe.module import Module
+
+export data Register(_ key: String, _ rank: Int)
+impl Attribute for Register {}
+
+impl<R> RegistrationDerive<NullaryMethodTarget<R, Int>> for Register {
+  register(_ target: NullaryMethodTarget<R, Int>, _ context: RegistrationContext<NullaryMethodTarget<R, Int>>) -> Unit {
+    context.publish(self.key, target, metadata: self.rank)
+  }
+}
+
+export class Registered<T> {
+  @Register("duplicate", 1)
+  first() -> Int = 10
+
+  @Register("duplicate", 2)
+  second() -> Int = 20
+}
+
+fn catalogSize(_ source: Module) -> Int = source.attributeRegistrations<String, Int>().size
+export let beforePublish = catalogSize(__module__)
+"#,
+    )
+    .unwrap();
+    fs::write(
+        source.join("main.telos"),
+        r#"
+from .registered import Register, Registered
+import .registered as catalogModule
+from universe.attribute import PublishedRegistration
+from universe.module import Module
+from universe.pack import PositionalPack
+
+class FailedRegistration {
+  @Register("unpublished", 3)
+  method() -> Int = 30
+}
+
+let registered = Registered<Int>()
+export let result = registered.first() + registered.second()
+fn catalog(_ source: Module) -> PositionalPack<PublishedRegistration<String, Int>> =
+  source.attributeRegistrations<String, Int>()
+fn wrongKeyCount(_ source: Module) -> Int = source.attributeRegistrations<Int, Int>().size
+fn wrongMetadataCount(_ source: Module) -> Int = source.attributeRegistrations<String, String>().size
+export let registrations = catalog(catalogModule)
+export let wrongKey = wrongKeyCount(catalogModule)
+export let wrongMetadata = wrongMetadataCount(catalogModule)
+throw Error("initializer failure")
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf())).expect("registrations compile");
+    let registered = program.modules.keys().find(|module| module.path.to_string() == "registered").unwrap();
+    let mut vm = VM::new();
+    vm.materialize_program(&program).expect("catalog modules materialize");
+    assert!(vm.attribute_registrations(registered).is_none());
+    assert!(vm.attribute_registrations(&program.entry).is_none());
+
+    let err = vm.run_compiled(&program).expect_err("entry initializer throws");
+    assert!(err.to_string().contains("initializer failure"), "{err:?}");
+    assert!(vm.attribute_registrations(&program.entry).is_none());
+    let entry_object = vm.module_registry.get(&program.entry).unwrap().object;
+    let result = vm.interner.intern("result");
+    assert_eq!(vm.heap.module(entry_object).get(result).and_then(Value::as_int), Some(30));
+    for name in ["wrongKey", "wrongMetadata"] {
+        let symbol = vm.interner.intern(name);
+        assert_eq!(vm.heap.module(entry_object).get(symbol).and_then(Value::as_int), Some(0));
+    }
+    let dep_object = vm.module_registry.get(registered).unwrap().object;
+    let before_publish = vm.interner.intern("beforePublish");
+    assert_eq!(vm.heap.module(dep_object).get(before_publish).and_then(Value::as_int), Some(0));
+
+    let registrations_symbol = vm.interner.intern("registrations");
+    let guest_registrations = vm.heap.module(entry_object).get(registrations_symbol).unwrap();
+    let rows = vm.pack_view_value(guest_registrations).unwrap().positionals();
+    let metadata_label = vm.interner.intern("metadata");
+    let target_label = vm.interner.intern("target");
+    assert_eq!(rows.len(), 2);
+    for (index, row) in rows.into_iter().enumerate() {
+        let tuple = vm.tuple_view_value(row).unwrap();
+        assert_eq!(tuple.get_label(metadata_label).and_then(Value::as_int), Some(index as i64 + 1));
+        let target = tuple.get_label(target_label).unwrap();
+        let owner = metadata_send(&mut vm, target, "owner", &[]);
+        let name = metadata_send(&mut vm, owner, "name", &[]);
+        assert_eq!(name, Value::symbol(vm.interner.intern("Registered")));
+    }
+
+    vm.initialize_single_module(&program, registered).expect("initialized dependency can be revisited");
+    vm.force_gc();
+    let registrations = vm.attribute_registrations(registered).expect("initialized dependency publishes its catalog");
+    assert_eq!(registrations.len(), 2, "frameworks receive both entries for a duplicate key");
+    for (registration, (selector, rank)) in registrations.iter().zip([("first()", 1), ("second()", 2)]) {
+        assert_eq!(registration.target.selector.encode(), selector);
+        assert_eq!(registration.application.name.as_ref(), "Register");
+        assert_eq!(vm.heap.string(registration.key.as_obj().unwrap()).as_str(), "duplicate");
+        assert_eq!(registration.metadata.as_int(), Some(rank));
+    }
+}
+
+#[test]
 fn runtime_attributes_require_canonical_marker_conformance() {
     let project = minimal_compile_project();
     fs::write(

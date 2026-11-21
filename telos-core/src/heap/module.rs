@@ -103,7 +103,7 @@ pub struct ModuleObject {
     /// Lowering semantics projected from formal analysis.
     pub lowering: Option<Arc<crate::modules::semantic_lowering::ModuleLoweringSemantics>>,
     /// Typed attribute registrations committed after successful initialization.
-    pub attribute_registrations: Vec<RuntimeAttributeRegistration>,
+    pub(crate) attribute_registrations: Vec<RuntimeAttributeRegistration>,
     /// Synthetic per-module concrete behavioral class (`Module⟨m⟩`).
     pub behavior_class: Option<crate::heap::ClassId>,
 }

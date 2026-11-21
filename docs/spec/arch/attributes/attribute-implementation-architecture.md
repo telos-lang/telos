@@ -7,9 +7,12 @@ The completion audit in
 [`telos-attributes-completion-requirements.md`](telos-attributes-completion-requirements.md)
 defines the implementation scope and acceptance gates. This file records the
 architecture established by the live checkout and the work now in progress.
-The audit names a later commit (`006a4b96...`) that is not in this checkout's
-object database, so its detailed implementation map is treated as guidance and
-must be checked against live source before applying.
+Merge `97e866519` retained the `AttributeInvocationObject` kernel as the
+single implementation and dynamic invocation ABI. The explicit witness
+isolation from `006a4b96c` is present in
+`materialize_single_conformance_slot_against`. It passes the selected
+caller type and conformance environments and the captured dispatch world
+through nested witness recipes.
 
 ## System shape
 
@@ -40,10 +43,10 @@ closed end to end.
 | Area | Established in the live checkout | Remaining boundary |
 |---|---|---|
 | Syntax and identity | Attribute arguments, source owners, application IDs, and derivation syntax exist. | Verify component identity survives every artifact path. |
-| Staging | Privileged hook evidence and typed effects are published through semantic lowering. Pending callable/getter target views now use canonical kinded type forms, and context effects require exact `CallableId` identity. | Source-level provider fixture is still blocked by unsupported static configuration reduction; verify component identity through artifacts. |
+| Staging | Privileged hook evidence and typed effects are published through semantic lowering. Pending callable/getter views use canonical types. Labeled static configuration and numeric suffix calls passed focused verification at `91170f770`. | Verify component identity through artifacts. |
 | Plan composition | Declaration transactions freeze slots, representations, chains, providers, and registrations with conflict checks. | Complete runtime consumers before lifting compiler barriers. |
-| Hidden layout | Class compilation reserves private physical slots; VM helpers validate owner/application and read/write slots. | Connect authorized source APIs to invocation frames and close artifact persistence. |
-| Executable chains | Frozen implementation chains enter from the exact selected method. VM-owned invocation objects retain witnesses, arguments, receiver, and call environments; `proceed` resumes the next implementation stage and survives forced GC. A source-owned pending method kind preserves bodyless declaration identity. Focused source tests now exercise a fixed-shape instance getter chain through repeated wrappers to its exact body. | Broader provider/generic behavior is unverified. Rest-lane calls, class-side chains, initializers/factories, and data declarations remain guarded. |
+| Hidden layout | `LayoutSlot` exposes implementation-tier state keyed by application and symbol. Focused source verification covers inherited and generic hosts. | Integrate dynamic-tier access and close artifact persistence. |
+| Executable chains | Frozen implementation chains enter from the exact selected method. At `91170f770`, focused source tests passed for instance wrappers, providers, replacements, rest lanes, and generic environments. | Class-side chains, initializers/factories, and data declarations remain guarded. |
 | Physical representation | Representation effects and lowering specs are projected. | Storage construction/read/write/decomposition paths are not lowered; compilation rejects representation plans. |
 | Dynamic mediation | Slice 3 implements the VM-owned `DeclarationInvocation`, fixed continuation, forwarding, and nil-safe hidden-slot initialization. Both focused source-to-VM tests and the targeted nil/unwind/GC VM regression pass. | Independent review found accepted-evidence and authority gaps: actual caller surface and exact proven Site are reconstructed or absent; slot handles lack application identity; forwarding omits target environment/result checks; `selector` is wider than `Site::Sel`. These are under fix on `codex/attributes-dynamic-slice-3`. Unsupported declaration shapes remain guarded. |
 | Registrations | Registration plans are published atomically at module initialization. | Public typed catalog consumption and artifact persistence remain open. |
@@ -100,9 +103,6 @@ The remaining API/runtime contract gaps are:
 - the feature API uses `intrinsic trait` target markers such as
   `StatefulLayoutTarget<R>` and `StorageLayoutTarget<R,T>`, but this branch has
   no `intrinsic trait` implementation;
-- implementation-tier `LayoutSlot.reserve/layout` staging fails closed until
-  an application-owned runtime capability recipe exists; the native slot
-  methods are not yet connected to the VM's hidden-slot operations;
 - `DeclarationInvocation` is being changed from a source closure product to a
   VM-owned primitive with a canonical Universe key; its runtime handlers and
   accepted call/cursor payload still need implementation.

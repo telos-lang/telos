@@ -1,6 +1,7 @@
 //! DAG Module Initializer with fail-fast startup and sticky failure propagation.
 
 use crate::error::{ModuleInitializationError, PhError, PhResult, RuntimeError, VmDriveError, VmDriveResult};
+use crate::heap::RuntimeAttributeRegistration;
 use crate::modules::compile::CompiledProgram;
 use crate::modules::registry::{ModuleFailure, ModuleFailureRef, ModuleState};
 use crate::vm::VM;
@@ -8,6 +9,17 @@ use telos_modules::ModuleId;
 use std::sync::Arc;
 
 impl VM {
+    /// Returns the committed registration catalog of an initialized module.
+    ///
+    /// Unknown and unfinished modules return `None`. An initialized module
+    /// with no registrations returns an empty slice. Entries retain canonical
+    /// application and declaration identity in publication order. Frameworks
+    /// own key equality, lookup and duplicate policy.
+    pub fn attribute_registrations(&self, id: &ModuleId) -> Option<&[RuntimeAttributeRegistration]> {
+        let record = self.module_registry.get(id)?;
+        (record.state == ModuleState::Initialized).then(|| self.heap.module(record.object).attribute_registrations.as_slice())
+    }
+
     /// Initializes all modules in `program` following its deterministic topological dependency-first order.
     pub fn initialize_program(&mut self, program: &CompiledProgram) -> VmDriveResult<()> {
         self.reject_if_terminal()?;
@@ -144,14 +156,14 @@ impl VM {
         }
 
         let root_depth = self.temp_root_depth();
-        let staged = (|| -> PhResult<Vec<crate::heap::RuntimeAttributeRegistration>> {
+        let staged = (|| -> PhResult<Vec<RuntimeAttributeRegistration>> {
             let mut registrations = Vec::new();
             registrations.try_reserve_exact(specs.len()).map_err(|_| RuntimeError::ResourceLimit)?;
             for spec in specs {
                 let owner = format!("attribute registration @{} for {}", spec.application.name, spec.target.selector.encode());
                 let key = self.materialize_runtime_descriptor(&spec.key, &owner)?;
                 let metadata = self.materialize_runtime_descriptor(&spec.metadata, &owner)?;
-                registrations.push(crate::heap::RuntimeAttributeRegistration {
+                registrations.push(RuntimeAttributeRegistration {
                     application: spec.application,
                     target: spec.target,
                     key,

@@ -50,15 +50,6 @@ surfaces.
 ## 3. Canonical declaration targets
 
 ```telos
-/// Compiler-derived permission for receiver-local hidden mutable state.
-/// Enforced by compiler-issued context and declaration-transaction validation
-/// (general `intrinsic trait` syntax is deferred).
-intrinsic trait StatefulLayoutTarget<R> {}
-
-/// Compiler-derived permission to replace physical backing of logical T.
-/// Enforced by compiler-issued context and declaration-transaction validation.
-intrinsic trait StorageLayoutTarget<R, T> {}
-
 intrinsic data DeclarationTarget<T> internal()
 intrinsic data ClassTarget<R> internal()
 intrinsic data DataTarget<D> internal()
@@ -225,14 +216,12 @@ The logical source type remains `T`. `Physical` is representation only.
 ```telos
 native primitive class LayoutContext<R, Target> is AttributeContext {
   native reserve<T>(_ key: Symbol) -> LayoutSlot<R, T>
-    where Target |= StatefulLayoutTarget<R>
 
   native represent<T, Rep>(
     _ storage: StorageTarget<R, T>,
     using representation: Rep,
   ) -> PhysicalStorage<R, T, Rep>
-    where Target |= StorageLayoutTarget<R, T>,
-          Rep |= StorageRepresentation<T>
+    where Rep |= StorageRepresentation<T>
 
 }
 
@@ -558,6 +547,32 @@ A framework that accepts every method may implement its attribute for
 `NullaryMethodTarget<R,Unit>`. An event bus can require
 `UnaryMethodTarget<R,E,Unit>`. The target itself retains the static shape
 evidence; no Pack equality or runtime signature guessing is needed.
+
+### Consuming published registrations
+
+Frameworks query an initialized `Module` through
+`attributeRegistrations<K, M>()`. The result is a positional Pack of
+`PublishedRegistration<K, M>` values. A query includes entries whose key and
+metadata satisfy both requested runtime types.
+
+```telos
+from universe.module import Module
+from universe.attribute import PublishedRegistration
+from universe.pack import PositionalPack
+
+fn routes(_ provider: Module) -> PositionalPack<PublishedRegistration<String, Int>>
+  = provider.attributeRegistrations<String, Int>()
+```
+
+Pass a module namespace as the argument to a framework function accepting
+`Module`. The catalog is empty during that module's initializer. After
+successful initialization it exposes every committed entry in publication
+order, including duplicate keys. Frameworks choose key equality, organize
+entries by key or target, and enforce their own duplicate policy.
+
+Each target identifies the original declaration by its owner, selector,
+dispatch side, and source arm number. Calling the target requires separate
+invocation authority.
 
 ## 14. Capability matrix
 
