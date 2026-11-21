@@ -110,7 +110,8 @@ pub(crate) fn publish_declared_route_rows(
     surface: &mut DeclarationSurface,
     signatures: &HashMap<CallableId, CallableSemanticSignature>,
     visibility: &HashMap<CallableId, MemberVisibility>,
-) {
+) -> Vec<Arc<DeclaredRouteSet>> {
+    let mut published = Vec::new();
     let mut groups = BTreeMap::<DispatchEntryId, Vec<&CallableSemanticSignature>>::new();
     for signature in signatures.values() {
         groups.entry(signature.callable.entry()).or_default().push(signature);
@@ -145,6 +146,7 @@ pub(crate) fn publish_declared_route_rows(
             Some(route) => {
                 let row = crate::routes::route_entry_signature(ctx.store, &route);
                 surface.add_callable_with_visibility(entry.side, row, primary_visibility);
+                published.push(route);
             }
             None => {
                 if let Some(signature) = signatures.get(&primary) {
@@ -153,6 +155,7 @@ pub(crate) fn publish_declared_route_rows(
             }
         }
     }
+    published
 }
 
 /// Certifies every multi-arm module-function entry among `signatures` and

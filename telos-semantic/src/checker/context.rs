@@ -5779,6 +5779,32 @@ impl<'a> CheckingContext<'a> {
         self.dispatch.make_mut().register_surface(decl, surface);
     }
 
+    /// Publishes the receiver-relative route product after the local surface
+    /// has been certified.  This is deliberately owned by the checking
+    /// context: route composition needs the canonical type store and hierarchy
+    /// and must not be reconstructed by dispatch consumers.
+    pub(crate) fn publish_effective_route(&mut self, receiver: DeclarationId, route: crate::routes::DeclaredRouteSet) {
+        let parent_route = self
+            .hierarchy
+            .superclass(&receiver)
+            .and_then(|parent| self.dispatch.get().effective_route(parent, route.entry.side, &route.entry.selector))
+            .cloned();
+        let mut env = crate::routes::RouteRelationEnv {
+            store: self.store,
+            hierarchy: &self.hierarchy,
+        };
+        if let Ok(effective) = crate::routes::compose_effective_route(
+            &mut env,
+            receiver,
+            route.entry.side,
+            route.entry.selector.clone(),
+            parent_route.as_deref(),
+            &route,
+        ) {
+            self.dispatch.make_mut().register_effective_route(effective);
+        }
+    }
+
     pub fn get_surface(&self, decl: &DeclarationId) -> Option<&crate::surface::DeclarationSurface> {
         record_declaration_surface_dependency(&self.semantic_dependencies, decl);
         self.dispatch.get().get_surface(decl)

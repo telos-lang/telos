@@ -724,6 +724,19 @@ impl SurfaceDispatchResolver {
         side: DispatchSide,
         selector: &Selector,
     ) -> Option<CallableId> {
+        if let Some(route) = self.effective_route(start_decl, side, selector)
+            && route.arms.len() == 1
+        {
+            let callable = match &route.arms[0].binding {
+                crate::routes::EffectiveRouteArmBinding::Local { callable } => callable.clone(),
+                crate::routes::EffectiveRouteArmBinding::Inherited { parent, parent_rank } => self
+                    .effective_route(&parent.receiver, parent.side, &parent.selector)
+                    .and_then(|parent_route| parent_route.arms.get(usize::from(*parent_rank)))
+                    .map(|arm| arm.arm.source_callable.clone())
+                    .unwrap_or_else(|| route.arms[0].arm.source_callable.clone()),
+            };
+            return Some(callable);
+        }
         for owner in self.dispatch_owners(hierarchy, start_decl, side) {
             if let Some(surface) = self.surfaces.get(&owner.declaration) {
                 if let Some(sig) = surface.get_callable(owner.side, selector) {
@@ -752,6 +765,42 @@ pub(crate) enum FrozenDispatchImportError {
 #[cfg(test)]
 mod parent_tests {
     use super::*;
+
+    #[test]
+    fn effective_route_is_the_authoritative_dispatch_row() {
+        use crate::routes::{EffectiveRouteArm, EffectiveRouteArmBinding, EffectiveRouteArmOrigin, EffectiveRouteKey, EffectiveRouteSet, RouteArm, RouteArmId, RouteArmProvenance, RouteBinder, RouteDomainId, RouteSlot, RouteSlotPredicate};
+        use crate::types::evidence::EvidenceOrigin;
+
+        let parent = DeclarationId::new(ModuleId::universe_root(), "RouteParent".into());
+        let child = DeclarationId::new(ModuleId::universe_root(), "RouteChild".into());
+        let selector = Selector::method("choose", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let callable = CallableId::new(parent.clone(), selector.clone(), DispatchSide::Instance);
+        let signature = CallableSignature::new(selector.clone(), vec![], TypeKnowledge::assumed(TypeId(1), EvidenceOrigin::CallableSignature));
+        let mut parent_surface = DeclarationSurface::new(Some(parent.clone()));
+        parent_surface.add_callable(DispatchSide::Instance, signature);
+
+        let arm = Arc::new(RouteArm {
+            id: RouteArmId { entry: callable.entry(), domain: RouteDomainId { binder: RouteBinder::EMPTY, parameters: Box::new([RouteSlot { label: None, rest: telos_ast::ast::RestMode::None, ty: TypeId(1) }]) } },
+            source_callable: callable.clone(),
+            signature: CallableSignature::new(selector.clone(), vec![], TypeKnowledge::assumed(TypeId(1), EvidenceOrigin::CallableSignature)),
+            result: TypeKnowledge::assumed(TypeId(1), EvidenceOrigin::CallableSignature),
+            is_final: false,
+            is_intrinsic: false,
+            predicates: Box::new([RouteSlotPredicate::Always]),
+            provenance: RouteArmProvenance { declaration_range: None },
+        });
+        let effective = EffectiveRouteSet {
+            key: EffectiveRouteKey { receiver: child.clone(), side: DispatchSide::Instance, selector: selector.clone() },
+            arms: Box::new([EffectiveRouteArm { rank: 0, arm, origin: EffectiveRouteArmOrigin::Inherited { from: parent.clone() }, binding: EffectiveRouteArmBinding::Local { callable: callable.clone() } }]),
+            discriminating_slots: Box::new([]),
+            expected_slots: Box::new([]),
+        };
+        let mut dispatch = SurfaceDispatchResolver::new();
+        dispatch.register_surface(parent, parent_surface);
+        dispatch.register_effective_route(effective);
+        let hierarchy = crate::types::relation::MapTypeHierarchy::new();
+        assert_eq!(dispatch.resolve_callable_id(&hierarchy, &child, DispatchSide::Instance, &selector), Some(callable));
+    }
 
     #[test]
     fn arm_return_updates_leave_selector_rows_they_do_not_own_unchanged() {

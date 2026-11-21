@@ -608,7 +608,10 @@ pub fn build_declared_class_surface(
 
     // Repeated callable declarations of one entry are typed route candidates:
     // certify them and replace the primary row with the route-aware row.
-    super::route_formation::publish_declared_route_rows(ctx, &mut surface, &signatures, &callable_visibility);
+    let effective_routes = super::route_formation::publish_declared_route_rows(ctx, &mut surface, &signatures, &callable_visibility);
+    for route in effective_routes {
+        ctx.publish_effective_route(decl_id.clone(), (*route).clone());
+    }
 
     // A delegation is source shorthand for one or two ordinary accessors.
     // Expand it after explicit members have been published so duplicate
