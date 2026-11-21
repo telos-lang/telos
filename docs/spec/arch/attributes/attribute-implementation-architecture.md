@@ -141,15 +141,76 @@ with ordinary VM call/control semantics before routing them through `read`.
 That control question remains open; no equality or hashing behavior is changed
 by this census.
 
-### Parallel implementation slices
+### DataComponent representation API conflict (INC-01)
 
-The active isolated branches own code only: T2 projects exact checked
-`StorageRepresentation<T>::Physical` evidence and remaps its type recipe; T3
-implements capability-owned native `StorageCell` mechanics using existing
-identity and activation authorities; the third slice projects an exact runtime
-P type to the existing `ProductSlotRepr`. The root agent owns this document and
-`CHECKPOINT.md`. These slices do not activate callbacks or retire the compiler
-guard while P3's call/control contract remains open.
+The P5 plan includes represented data components, but the live source API does
+not currently provide a coherent way for a `DataComponentTarget<D,T>` hook to
+issue that effect. `LayoutContext.represent` accepts a `StorageTarget<R,T>`;
+`DataComponentTarget<D,T>` exposes no storage accessor; and semantic context
+validation requires the target passed to `represent` to be the exact target
+issued to the hook. The attempted source-backed fixture therefore fails with
+`GenericInferenceConflict` and `AttributeHookNonStatic: physical storage
+result type is not closed`.
+
+The accepted materials disagree on scope: `layout.md` and
+`developer-api.md` describe representation through `StorageTarget`, while
+`verification.md` includes DataComponent representation. This is a public
+target/context contract conflict, not a product-layout helper defect. P5 has
+not changed the Universe API or either normative statement. DataComponent
+source representation remains stopped pending a principal-architect ruling
+that either extends compiler-issued target/context authority and reconciles
+the specs, or narrows P5 acceptance to StorageTarget-backed class properties.
+The independent exact-P projection, StorageCell raw-access, and pure physical
+layout slices are integrated and focused-tested within the pre-G0 boundary;
+they do not activate represented class/data execution.
+
+### Pre-G0 implementation slices
+
+Three isolated pre-G0 slices are integrated in the local `feat-attributes`
+branch. The root agent owns this specification and `CHECKPOINT.md`; the
+implementers owned code only. Their original worktrees were removed after
+integration at the user's direction, and their branch refs remain.
+
+T2 now projects the exact `StorageRepresentation<T>::Physical` type from
+staged conformance evidence. It cross-checks the associated binding against
+the instantiated `initialize(_)` result, rejects Dynamic or ambiguous proof
+shapes, and handles guarded generic rules by applying their certified
+substitution to both type templates. A P recipe is emitted only for a
+canonical type already present in the immutable semantic snapshot. The type
+is added to the runtime-root census and the recipe is remapped to the
+materialized module metadata pool. Focused helper tests pass. The
+source-backed DataComponent root fixture is blocked by INC-01. The class
+projection filter still fails 0/2 after replacing the property fixture with
+declared `_count: Int` storage fields: `context.represent(target, using:
+Packed())` reports `GenericInferenceConflict`, followed by
+`AttributeHookNonStatic` because the `PhysicalStorage` result type is not
+closed (INC-02). The generic `Physical = List<T>` template-root test is also
+unverified. T2 does not yet materialize the runtime representation registry
+or specialization-local slot mappings.
+
+T3 now has a private `StorageCell` heap payload that carries canonical storage
+identity, representation value, physical locator, exact P, access mode, and
+the issuing `FrameToken`. Raw load/store validates activation liveness,
+identity/locator agreement, P, and access mode; the data-component path is
+read-only. Heap tracing retains the cell class, owner, and representation.
+`cargo test -p telos-core storage_cell::tests -- --nocapture` passed 3/3 after
+the follow-up exact-P load, activation-generation reuse, forced-GC retention,
+and static raw-locator cases were integrated as `0752db27a`. The static case
+uses an internal capability and does not admit source-level static
+representation. Representation callback entry, explicit control-phase
+cleanup, and all-exit revocation remain gated on P3; the capability is not
+wired into source-visible execution.
+
+T2/T5 now maps exact runtime P to the existing product slot representation
+and composes per-component overrides into `ProductLayoutSpec`, preserving
+unrepresented components and rejecting duplicate or absent indexes. The
+`physical_slot_repr_tests` filter passed 9/9 after merge `37439c263`, covering
+packed widths, mismatch rejection, both physical GC directions, and distinct
+layout registration/round-trip. This proves the pure layout and raw-storage
+substrate; it does not build represented data objects or invoke callbacks.
+The DataComponent-root fixture is blocked by INC-01 and is not evidence for
+or against the product-layout helper. No slice activates callbacks or retires
+the compiler guard while P3's call/control contract remains open.
 
 ## Live implementation state
 
@@ -160,7 +221,7 @@ guard while P3's call/control contract remains open.
 | Plan composition | Declaration transactions freeze slots, representations, chains, providers, and registrations with conflict checks. | Complete runtime consumers before lifting compiler barriers. |
 | Hidden layout | `LayoutSlot` exposes implementation-tier state keyed by application and symbol. Focused source verification covers inherited and generic hosts. | Integrate dynamic-tier access and close artifact persistence. |
 | Executable chains | Frozen implementation chains enter from the exact selected method. At `91170f770`, focused source tests passed for instance wrappers, providers, replacements, rest lanes, and generic environments. | Class-side chains, initializers/factories, and data declarations remain guarded. |
-| Physical representation | Representation effects and lowering specs are projected. | Storage construction/read/write/decomposition paths are not lowered; compilation rejects representation plans. |
+| Physical representation | Exact checked P type recipes and runtime roots are projected; StorageCell raw-access mechanics and P-derived product-layout composition exist with focused tests. | Runtime representation registry, class/data gateways, data physicalization, logical observation, Eq/Hash and callback lifecycle are not integrated; compilation still rejects representation plans. |
 | Dynamic mediation | Slice 3 implements the VM-owned `DeclarationInvocation`, fixed continuation, forwarding, and nil-safe hidden-slot initialization. Both focused source-to-VM tests and the targeted nil/unwind/GC VM regression pass. | Independent review found accepted-evidence and authority gaps: actual caller surface and exact proven Site are reconstructed or absent; slot handles lack application identity; forwarding omits target environment/result checks; `selector` is wider than `Site::Sel`. These are under fix on `codex/attributes-dynamic-slice-3`. Unsupported declaration shapes remain guarded. |
 | Registrations | Registration plans are published atomically at module initialization. | Public typed catalog consumption and artifact persistence remain open. |
 | Reflection/artifacts | Ordinary attributes and partial semantic products have existing infrastructure. | Provenance projection and attribute semantic/runtime artifact closure remain incomplete. |
