@@ -1014,6 +1014,79 @@ export let siblingRest = Sibling().addMany(1, 2, 3)
 }
 
 #[test]
+fn class_wide_inherited_forward_preserves_reordered_generic_evidence() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, ClassTarget, DeclarationIntercept, DeclarationInvocation, DynamicClassBehavior, DynamicClassContext
+from universe.callable.dispatch import CallSite, Intercepted
+
+trait First { first -> Int }
+trait Second { second -> Int }
+
+impl First + Second for Int {
+  first -> Int = self + 2
+  second -> Int = self + 7
+}
+
+data RedirectInherited()
+impl Attribute for RedirectInherited {}
+
+impl DeclarationIntercept<Child> for RedirectInherited {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Child, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    let call: Dynamic = invocation
+    call.forward(to: Destination())
+  }
+}
+
+impl DynamicClassBehavior<Child> for RedirectInherited {
+  bindClass(_ target: ClassTarget<Child>, _ context: DynamicClassContext<Child>) -> Unit {
+    context.interceptAll(self)
+  }
+}
+
+base class Base {
+  compute<T>(_ value: T) -> Int where T |= First, T |= Second {
+    value.first + value.second
+  }
+}
+
+@RedirectInherited
+class Child is Base {
+  init Self() {}
+}
+
+class Destination is Base {
+  init Self() {}
+
+  compute<U>(_ value: U) -> Int where U |= Second, U |= First {
+    value.first * 10 + value.second
+  }
+}
+
+fn throughBase<T>(_ receiver: Base, _ value: T) -> Int
+  where T |= First, T |= Second
+  = receiver.compute<T>(value)
+
+export let result = throughBase<Int>(Child(), 5)
+"#,
+    )
+    .unwrap();
+
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("class-wide inherited constrained forward compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("class-wide inherited constrained forward executes");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let result = vm.interner.intern("result");
+    assert_eq!(vm.heap.module(object).get(result).unwrap().as_int(), Some(82));
+}
+
+#[test]
 fn dynamic_attribute_mediates_stateless_class_method() {
     let project = minimal_compile_project();
     fs::write(
