@@ -1323,6 +1323,51 @@ fn checked_attribute_physical_type(
     Ok(physical_type)
 }
 
+/// Applies the checked substitutions of a guarded conformance rule to both
+/// its associated-type template and the corresponding initialized-result
+/// template. The snapshot store is immutable here, so use a compatible clone
+/// for canonical substitution and retain the result only when that exact
+/// canonical form already belongs to the snapshot's type graph. That keeps
+/// runtime roots anchored to the semantic store rather than a projection-only
+/// type arena.
+fn instantiate_guarded_attribute_physical_types(
+    binding: &telos_semantic::impls::AssociatedTypeBindingValue,
+    initialize_result: Option<TypeId>,
+    impl_bindings: &telos_semantic::types::substitution::TypeSubstitution,
+    store: &TypeStore,
+) -> Result<(TypeId, TypeId), ProjectionError> {
+    let physical_template = match binding {
+        telos_semantic::impls::AssociatedTypeBindingValue::Type(ty) => *ty,
+        telos_semantic::impls::AssociatedTypeBindingValue::Dynamic => {
+            return Err(ProjectionError::GenericEvidenceLayout(
+                "guarded StorageRepresentation Physical associated type is Dynamic".into(),
+            ));
+        }
+    };
+    let initialize_template = initialize_result.ok_or_else(|| {
+        ProjectionError::GenericEvidenceLayout(
+            "guarded StorageRepresentation initialize(_) has no canonical result template".into(),
+        )
+    })?;
+
+    let mut substitution_store = store.clone();
+    let physical_type = impl_bindings
+        .try_apply(&mut substitution_store, physical_template)
+        .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("guarded Physical substitution failed: {error}")))?;
+    let initialize_result = impl_bindings
+        .try_apply(&mut substitution_store, initialize_template)
+        .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("guarded initialize(_) substitution failed: {error}")))?;
+
+    if physical_type.index() >= store.type_count() || initialize_result.index() >= store.type_count() {
+        return Err(ProjectionError::GenericEvidenceLayout(format!(
+            "guarded StorageRepresentation substitution produced a type outside the semantic snapshot: Physical template {}, initialize template {}",
+            store.format_type(physical_template),
+            store.format_type(initialize_template),
+        )));
+    }
+    Ok((physical_type, initialize_result))
+}
+
 /// Resolves the physical type from the checked StorageRepresentation proof.
 /// The associated binding is authoritative; the instantiated initialize
 /// result is an independent checked contract that must agree exactly.
@@ -1388,30 +1433,16 @@ fn attribute_storage_physical_type(
                 let binding = rule.associated_type_plan.bindings.get(&physical_requirement.requirement).ok_or_else(|| {
                     ProjectionError::GenericEvidenceLayout("guarded StorageRepresentation rule omits Physical".into())
                 })?;
-                let physical_type = match &binding.value_template {
-                    telos_semantic::impls::AssociatedTypeBindingValue::Type(ty)
-                        if !telos_semantic::checker::associated::contains_type_parameter_through_projections(snapshot.store(), *ty) =>
-                    {
-                        *ty
-                    }
-                    telos_semantic::impls::AssociatedTypeBindingValue::Type(_) => {
-                        return Err(ProjectionError::GenericEvidenceLayout(
-                            "guarded StorageRepresentation Physical type requires an unavailable runtime substitution".into(),
-                        ));
-                    }
-                    telos_semantic::impls::AssociatedTypeBindingValue::Dynamic => {
-                        return Err(ProjectionError::GenericEvidenceLayout(
-                            "guarded StorageRepresentation Physical associated type is Dynamic".into(),
-                        ));
-                    }
-                };
                 let view = derived.requirement_views().get(&initialize_requirement).ok_or_else(|| {
                     ProjectionError::MissingTraitRequirementSlot(initialize_requirement.clone())
                 })?;
-                (
-                    telos_semantic::impls::AssociatedTypeBindingValue::Type(physical_type),
+                let (physical_type, initialize_result) = instantiate_guarded_attribute_physical_types(
+                    &binding.value_template,
                     view.signature.declared_return.canonical_type(),
-                )
+                    &derived.impl_bindings,
+                    snapshot.store(),
+                )?;
+                (telos_semantic::impls::AssociatedTypeBindingValue::Type(physical_type), Some(initialize_result))
             }
         },
         GenericConformanceEvidence::Assumed(_) => {
@@ -8456,8 +8487,9 @@ pub(crate) fn caller_evidence_slot_for(
 #[cfg(test)]
 mod tests {
     use super::{
-        ProjectedAntecedentSlot, ProjectionError, checked_attribute_physical_type, classify_realization_prerequisite_projection, contains_exact_case,
-        project_derived_antecedent_slots, static_data_argument_mapping, static_value_children,
+        ProjectedAntecedentSlot, ProjectionError, attribute_protocol_conformance, checked_attribute_physical_type,
+        classify_realization_prerequisite_projection, contains_exact_case, instantiate_guarded_attribute_physical_types,
+        project_derived_antecedent_slots, runtime_type_recipe_for, static_data_argument_mapping, static_value_children,
     };
     use crate::typing::RuntimeTypeRef;
     use std::collections::BTreeMap;
@@ -8508,6 +8540,90 @@ mod tests {
             &store,
         )
         .is_err());
+    }
+
+    #[test]
+    fn guarded_attribute_physical_type_substitutes_to_a_runtime_template() {
+        use crate::typing::{MetadataPoolId, RuntimeTypeRecipe, RuntimeTypeRef};
+        use telos_type_meta::type_node::TypeNodeId;
+        use telos_semantic::impls::AssociatedTypeBindingValue;
+        use telos_semantic::types::parameter::TypeParameterData;
+        use telos_semantic::types::substitution::TypeSubstitution;
+
+        let module = ModuleId::universe_root();
+        let mut store = TypeStore::new();
+        let rule_owner = TypeParameterOwner::Declaration(DeclarationId::new(module.clone(), "StorageRule".into()));
+        let host_owner = TypeParameterOwner::Declaration(DeclarationId::new(module, "GenericHost".into()));
+        let rule_parameter = store.intern_type_parameter(TypeParameterData::new(rule_owner, 0, "R", KindId::TYPE));
+        let host_parameter = store.intern_type_parameter(TypeParameterData::new(host_owner, 0, "T", KindId::TYPE));
+        let rule_type = store.parameter_form(rule_parameter);
+        let host_type = store.parameter_form(host_parameter);
+        let bindings = TypeSubstitution::from_bindings(std::collections::HashMap::from([(rule_parameter, host_type)]));
+
+        let (physical_type, initialize_result) = instantiate_guarded_attribute_physical_types(
+            &AssociatedTypeBindingValue::Type(rule_type),
+            Some(rule_type),
+            &bindings,
+            &store,
+        )
+        .expect("checked guarded substitution preserves the generic physical parameter");
+        assert_eq!(physical_type, host_type);
+        assert_eq!(initialize_result, host_type);
+        assert_eq!(
+            runtime_type_recipe_for(
+                &store,
+                physical_type,
+                RuntimeTypeRef::Base {
+                    pool: MetadataPoolId(0),
+                    node: TypeNodeId(7),
+                },
+            ),
+            RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                pool: MetadataPoolId(0),
+                node: TypeNodeId(7),
+            }),
+        );
+        assert!(instantiate_guarded_attribute_physical_types(
+            &AssociatedTypeBindingValue::Dynamic,
+            Some(rule_type),
+            &bindings,
+            &store,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn attribute_protocol_conformance_rejects_ambiguous_staged_evidence() {
+        use telos_semantic::attribute_context::StagedCallEvidence;
+        use telos_semantic::generic_evidence::{
+            AssumedConformanceEvidence, AssumedConformanceOrigin, GenericConformanceEvidence, GenericConformanceKey,
+        };
+        use telos_semantic::identity::DispatchSide;
+        use telos_semantic::traits::{TraitRef, TraitRequirementId};
+
+        let module = ModuleId::universe_root();
+        let trait_owner = DeclarationId::new(module.clone(), "StorageRepresentation".into());
+        let caller_owner = TypeParameterOwner::Declaration(DeclarationId::new(module, "Caller".into()));
+        let trait_ref = TraitRef::new(trait_owner.clone(), Box::<[TypeId]>::default());
+        let first_key = GenericConformanceKey::new(TypeTerm::Canonical(TypeId(1)), trait_ref.clone());
+        let second_key = GenericConformanceKey::new(TypeTerm::Canonical(TypeId(2)), trait_ref);
+        let assumed = |key: GenericConformanceKey| {
+            GenericConformanceEvidence::Assumed(AssumedConformanceEvidence {
+                key,
+                origin: AssumedConformanceOrigin::GenericParameter { owner: caller_owner.clone() },
+            })
+        };
+        let evidence = StagedCallEvidence {
+            conformances: vec![(first_key.clone(), assumed(first_key)), (second_key.clone(), assumed(second_key))].into_boxed_slice(),
+            ..StagedCallEvidence::default()
+        };
+        let requirement = TraitRequirementId {
+            owner: trait_owner,
+            selector: Selector::try_decode_exact("initialize(_)").expect("canonical selector"),
+            side: DispatchSide::Instance,
+        };
+
+        assert!(attribute_protocol_conformance(&evidence, &requirement).is_err());
     }
 
     fn exact_conformance_evidence_with_requirements(
