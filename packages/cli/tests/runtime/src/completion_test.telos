@@ -2,29 +2,38 @@ from cli import (
   CliBuilder,
   CompletionKind,
   Decoder,
+  argument,
   completionItems,
-  flag
+  flag,
+  rest,
+  stringValue
 )
 from cli_tests.support import require
 from testkit import Suite
 
 let suite = Suite("cli.completion")
 
-suite.case("completion metadata includes built-ins and visible spellings") {
+suite.case("completion metadata includes built-ins visible spellings and positionals") {
   let verbose = flag(#verbose, "verbose").short("v").help("Show detail")
+  let input = argument(#input, "INPUT", stringValue()).help("Input file")
+  let trailing = rest(#args, "ARG", stringValue())
   let cli = CliBuilder("demo")
     .version("1.0")
     .option(verbose)
+    .argument(input)
+    .argument(trailing)
     .build(Decoder<Unit>(|_| { Result::Ok(()) }))
 
   let items = completionItems(cli.schema)
-  require(items.size == 5, "help, version, long, and short completion items")
+  require(items.size == 7, "help, version, option spellings, and two arguments")
   require(items.at(0).spelling == "--help", "help spelling")
   require(items.at(1).spelling == "-h", "short help spelling")
   require(items.at(2).spelling == "--version", "version spelling")
   require(items.at(3).spelling == "--verbose", "long spelling")
   require(items.at(4).spelling == "-v", "short spelling")
-  require(items.at(3).kind == CompletionKind::Option, "kind")
+  require(items.at(5).kind == CompletionKind::Argument, "argument kind")
+  require(items.at(5).required, "required positional")
+  require(items.at(6).repeatable, "rest positional")
 }
 
 export suite

@@ -5,6 +5,7 @@ from cli import (
   argument,
   flag,
   renderHelp,
+  requiredOption,
   stringValue
 )
 from cli_tests.support import require
@@ -14,17 +15,20 @@ let suite = Suite("cli.help")
 
 suite.case("help is rendered from the frozen schema") {
   let verbose = flag(#verbose, "verbose").short("v").help("Show detail")
+  let config = requiredOption(#config, "config", stringValue()).help("Config file")
   let input = argument(#input, "INPUT", stringValue()).help("Input file")
   let cli = CliBuilder("demo")
     .about("Demo application")
     .version("1.2.3")
     .option(verbose)
+    .option(config)
     .argument(input)
     .build(Decoder<Unit>(|_| { Result::Ok(()) }))
 
   let help = renderHelp(cli.schema, "demo")
-  require(help.contains("Usage: demo [OPTIONS] <INPUT>"), "usage")
+  require(help.contains("Usage: demo --config <TEXT> [OPTIONS] <INPUT>"), "required option in usage")
   require(help.contains("-v, --verbose"), "short and long option")
+  require(help.contains("--config <TEXT>  Config file  [required]"), "required option annotation")
   require(help.contains("Input file"), "argument help")
   require(help.contains("--version"), "version flag")
 }

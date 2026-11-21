@@ -19,11 +19,36 @@ fn positionalUsage(_ schema: CliSchema) -> String {
   out
 }
 
+fn optionValueSuffix(_ mode: OptionMode, _ valueName: String) -> String {
+  match mode {
+    OptionMode::Value => " <" + valueName + ">"
+    OptionMode::Flag => ""
+  }
+}
+
 fn optionSpelling(_ short: Option<String>, _ long: String) -> String {
   match short {
     Option::Some(shortName) => "-" + shortName + ", --" + long
     Option::None => "    --" + long
   }
+}
+
+fn optionUsage(_ schema: CliSchema) -> String {
+  let mut out = ""
+  let mut hasOptional = false
+
+  for option in schema.options {
+    if not option.hidden {
+      if option.isRequired {
+        out = out + " --" + option.long + optionValueSuffix(option.mode, option.valueName)
+      } else {
+        hasOptional = true
+      }
+    }
+  }
+
+  if hasOptional { out = out + " [OPTIONS]" }
+  out
 }
 
 export fn renderHelp(
@@ -46,7 +71,7 @@ export fn renderHelp(
     }
   } else {
     out = out + "\n\nUsage: " + path
-    if schema.options.size > 0 { out = out + " [OPTIONS]" }
+    out = out + optionUsage(schema)
     out = out + positionalUsage(schema)
   }
 
@@ -62,16 +87,15 @@ export fn renderHelp(
   for option in schema.options {
     if not option.hidden {
       out = out + "\n  " + optionSpelling(option.short, option.long)
-      match option.mode {
-        OptionMode::Value =>
-          out = out + " <" + option.valueName + ">"
-        OptionMode::Flag => ()
-      }
+      out = out + optionValueSuffix(option.mode, option.valueName)
       if option.help.size > 0 {
         out = out + "  " + option.help
       }
       if option.isRequired {
         out = out + "  [required]"
+      }
+      if option.repeatable {
+        out = out + "  [repeatable]"
       }
     }
   }
@@ -88,6 +112,11 @@ export fn renderHelp(
           out = out + "\n  " + positional.name
           if positional.help.size > 0 {
             out = out + "  " + positional.help
+          }
+          match positional.mode {
+            PositionalMode::Optional => out = out + "  [optional]"
+            PositionalMode::Rest => out = out + "  [repeatable]"
+            PositionalMode::Required => ()
           }
         }
       }

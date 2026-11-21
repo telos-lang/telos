@@ -46,8 +46,6 @@ suite.case("group constraints cover at-most-one and all-or-none") {
   require(scan(together, ["--user", "--password"]).isOk, "complete group is allowed")
 }
 
-export suite
-
 suite.case("constraint member lists are frozen with the schema") {
   let members = List<Symbol>()
   members.append(#json)
@@ -63,3 +61,5 @@ suite.case("constraint member lists are frozen with the schema") {
   members.append(#unknown)
   require(scan(schema, ["--json"]).isOk, "caller mutation cannot alter frozen constraints")
 }
+
+export suite

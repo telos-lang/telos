@@ -1,9 +1,10 @@
 @!documentation("Shell-independent completion metadata projected from CliSchema.")
 
-from .schema import CliSchema, OptionMode
+from .schema import CliSchema, OptionMode, PositionalMode
 
 data CompletionKind {
   Option
+  Argument
   Command
 }
 
@@ -12,6 +13,7 @@ data CompletionItem(
   kind: CompletionKind,
   valueName: Option<String>,
   required: Bool,
+  repeatable: Bool,
   help: String,
 )
 
@@ -25,6 +27,7 @@ export fn completionItems(
     kind: CompletionKind::Option,
     valueName: None,
     required: false,
+    repeatable: false,
     help: "Show help",
   ))
   out.append(CompletionItem(
@@ -32,6 +35,7 @@ export fn completionItems(
     kind: CompletionKind::Option,
     valueName: None,
     required: false,
+    repeatable: false,
     help: "Show help",
   ))
 
@@ -41,6 +45,7 @@ export fn completionItems(
       kind: CompletionKind::Option,
       valueName: None,
       required: false,
+      repeatable: false,
       help: "Show version",
     ))
     Option::None => ()
@@ -58,6 +63,7 @@ export fn completionItems(
         kind: CompletionKind::Option,
         valueName: valueName,
         required: option.isRequired,
+        repeatable: option.repeatable,
         help: option.help,
       ))
 
@@ -67,10 +73,32 @@ export fn completionItems(
           kind: CompletionKind::Option,
           valueName: valueName,
           required: option.isRequired,
+          repeatable: option.repeatable,
           help: option.help,
         ))
         Option::None => ()
       }
+    }
+  }
+
+  for positional in schema.positionals {
+    if not positional.hidden {
+      let required = match positional.mode {
+        PositionalMode::Required => true
+        _ => false
+      }
+      let repeatable = match positional.mode {
+        PositionalMode::Rest => true
+        _ => false
+      }
+      out.append(CompletionItem(
+        spelling: positional.name,
+        kind: CompletionKind::Argument,
+        valueName: Some(positional.name),
+        required: required,
+        repeatable: repeatable,
+        help: positional.help,
+      ))
     }
   }
 
@@ -80,6 +108,7 @@ export fn completionItems(
       kind: CompletionKind::Command,
       valueName: None,
       required: false,
+      repeatable: false,
       help: command.summary,
     ))
   }
