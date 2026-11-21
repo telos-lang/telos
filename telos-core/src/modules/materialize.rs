@@ -145,13 +145,17 @@ fn remap_static_constant_data_recipes(
                     remap(element, pool_id);
                 }
             }
-            D::Data { construction, components } => {
+            D::Data { construction, components, .. } => {
                 remap_data_construction(construction, pool_id);
                 for component in Arc::make_mut(components) {
                     remap(component, pool_id);
                 }
             }
-            D::LayoutSlot { .. } => {}
+            D::LayoutSlot { dynamic_type, .. } => {
+                if let Some(exact) = dynamic_type {
+                    *exact = remap_runtime_type_ref(*exact, pool_id);
+                }
+            }
         }
     }
 
@@ -362,7 +366,14 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
     // any other: its bundle-local base handle must name the program pool, or
     // portable capture would resolve it against Universe pool 0.
     for site in lowering.send_sites.values_mut() {
-        if let crate::chunk::ExecutableSendSite::Checked { caller_contract } = site {
+        match site {
+            crate::chunk::ExecutableSendSite::Proven { caller_surface }
+            | crate::chunk::ExecutableSendSite::Checked { caller_surface, .. } => {
+                *caller_surface = caller_surface.map(|recipe| remap_data_construction_type_recipe(recipe, pool_id));
+            }
+            crate::chunk::ExecutableSendSite::Unrecorded => {}
+        }
+        if let crate::chunk::ExecutableSendSite::Checked { caller_contract, .. } = site {
             let caller_contract = Arc::make_mut(caller_contract);
             remap_data_construction(&mut caller_contract.message_construction, pool_id);
             // Split indices of a source-lowered contract name its exact bundle

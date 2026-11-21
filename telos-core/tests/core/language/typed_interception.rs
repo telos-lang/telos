@@ -615,6 +615,7 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         type_arguments: Some(Vec::new()),
         surface,
         source_site: Some(telos_core::chunk::ExecutableSendSite::Checked {
+            caller_surface: None,
             caller_contract: Arc::new(telos_core::chunk::CheckedCallSiteSpec {
                 message_construction: contract,
                 arguments: RuntimeTypeRecipe::Closed(pack),

@@ -478,52 +478,14 @@ impl VM {
         send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         let layout = self.heap.method(method).signature.rest.clone().expect("rest lookup only returns rest methods");
-        let total = self.stack.len() - receiver_idx - 1;
-        let arguments = self.stack[receiver_idx + 1..receiver_idx + 1 + total].to_vec();
-        let fixed_pos = layout.fixed_positionals() as usize;
-        let fixed_labels = layout.fixed_labels().len();
-        debug_assert!(layout.accepts(positional_count, labels));
-        self.stack.truncate(receiver_idx + 1);
-        self.stack.extend_from_slice(&arguments[..fixed_pos]);
-        match layout.mode() {
-            crate::method::RestMode::Positional { .. } => {
-                let capture = self.capture_positional_rest_pack(&arguments[fixed_pos..positional_count])?;
-                self.stack.push(capture);
-                self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
-            }
-            crate::method::RestMode::Labeled { .. } => {
-                self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
-                let labeled: Vec<(Symbol, Value)> = labels[fixed_labels..]
-                    .iter()
-                    .copied()
-                    .zip(arguments[positional_count + fixed_labels..].iter().copied())
-                    .collect();
-                let capture = self.capture_labeled_rest_pack_owned(labeled)?;
-                self.stack.push(capture);
-            }
-            crate::method::RestMode::Split { .. } => {
-                let positional_capture = self.capture_positional_rest_pack(&arguments[fixed_pos..positional_count])?;
-                self.stack.push(positional_capture);
-                self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
-                let labeled: Vec<(Symbol, Value)> = labels[fixed_labels..]
-                    .iter()
-                    .copied()
-                    .zip(arguments[positional_count + fixed_labels..].iter().copied())
-                    .collect();
-                let labeled_capture = self.capture_labeled_rest_pack_owned(labeled)?;
-                self.stack.push(labeled_capture);
-            }
-            crate::method::RestMode::Complete { .. } => {
-                self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
-                let labeled: Vec<(Symbol, Value)> = labels[fixed_labels..]
-                    .iter()
-                    .copied()
-                    .zip(arguments[positional_count + fixed_labels..].iter().copied())
-                    .collect();
-                let capture = self.capture_rest_pack_owned(arguments[fixed_pos..positional_count].to_vec(), labeled)?;
-                self.stack.push(capture);
-            }
+        if self.heap.method(method).attribute_chain.is_some() {
+            let arity = self.stack.len() - receiver_idx - 1;
+            return self.call_method_with_selector_as_and_environments_at_site(
+                receiver, method, arity, caller_selector, None, source_range, caller_authority,
+                type_environment, conformance_environment, send_site,
+            );
         }
+        self.reshape_rest_method_arguments(receiver_idx, positional_count, labels, &layout)?;
         let local_arity = self.stack.len() - receiver_idx - 1;
         self.call_method_with_selector_as_and_environments_at_site(
             receiver,
@@ -537,6 +499,71 @@ impl VM {
             conformance_environment,
             send_site,
         )
+    }
+
+    pub(super) fn reshape_rest_method_arguments(
+        &mut self,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        layout: &crate::method::RestLayout,
+    ) -> VmDriveResult<()> {
+        let arguments = self.stack[receiver_idx + 1..].to_vec();
+        let depth = self.temp_root_depth();
+        for &argument in &arguments {
+            self.push_temp_root(argument);
+        }
+        let result = (|| {
+            let fixed_pos = layout.fixed_positionals() as usize;
+            let fixed_labels = layout.fixed_labels().len();
+            if !layout.accepts(positional_count, labels) {
+                return Err(RuntimeError::Message("replacement Pack does not match the rest declaration".into()).into());
+            }
+            self.stack.truncate(receiver_idx + 1);
+            self.stack.extend_from_slice(&arguments[..fixed_pos]);
+            match layout.mode() {
+                crate::method::RestMode::Positional { .. } => {
+                    let capture = self.capture_positional_rest_pack(&arguments[fixed_pos..positional_count])?;
+                    self.stack.push(capture);
+                    self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
+                }
+                crate::method::RestMode::Labeled { .. } => {
+                    self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
+                    let labeled: Vec<(Symbol, Value)> = labels[fixed_labels..]
+                        .iter()
+                        .copied()
+                        .zip(arguments[positional_count + fixed_labels..].iter().copied())
+                        .collect();
+                    let capture = self.capture_labeled_rest_pack_owned(labeled)?;
+                    self.stack.push(capture);
+                }
+                crate::method::RestMode::Split { .. } => {
+                    let positional_capture = self.capture_positional_rest_pack(&arguments[fixed_pos..positional_count])?;
+                    self.stack.push(positional_capture);
+                    self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
+                    let labeled: Vec<(Symbol, Value)> = labels[fixed_labels..]
+                        .iter()
+                        .copied()
+                        .zip(arguments[positional_count + fixed_labels..].iter().copied())
+                        .collect();
+                    let labeled_capture = self.capture_labeled_rest_pack_owned(labeled)?;
+                    self.stack.push(labeled_capture);
+                }
+                crate::method::RestMode::Complete { .. } => {
+                    self.stack.extend_from_slice(&arguments[positional_count..positional_count + fixed_labels]);
+                    let labeled: Vec<(Symbol, Value)> = labels[fixed_labels..]
+                        .iter()
+                        .copied()
+                        .zip(arguments[positional_count + fixed_labels..].iter().copied())
+                        .collect();
+                    let capture = self.capture_rest_pack_owned(arguments[fixed_pos..positional_count].to_vec(), labeled)?;
+                    self.stack.push(capture);
+                }
+            }
+            Ok(())
+        })();
+        self.truncate_temp_roots(depth);
+        result
     }
 
     /// Enters a rest-family method with the incoming shape intact for native
@@ -2468,7 +2495,7 @@ impl VM {
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, selected)?;
             }
-            self.call_method_with_selector_as_and_environments_at_site(
+            self.call_selected_method_at_site(
                 &receiver,
                 selected,
                 arity,
@@ -2479,6 +2506,7 @@ impl VM {
                 type_environment,
                 conformance_environment,
                 send_site,
+                Some(super::send::SelectedSend { binding: &binding, world: Some(&dispatch_world) }),
             )?;
             return Ok(());
         }
@@ -3634,7 +3662,7 @@ impl VM {
                         };
                         let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                         let frames_before = self.frames.len();
-                        self.call_method_with_selector_as_and_environments_at_site(
+                        self.call_selected_method_at_site(
                             &receiver,
                             method,
                             argc,
@@ -3645,6 +3673,7 @@ impl VM {
                             crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
                             crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
                             send_site,
+                            Some(super::send::SelectedSend { binding: &binding, world: Some(&dispatch_world) }),
                         )?;
                         if self.frames.len() > frames_before {
                             self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;

@@ -93,7 +93,7 @@ impl VM {
                 }
                 self.construct_data_from_spec(construction, arguments)?
             }
-            D::LayoutSlot { application, key } => self.materialize_attribute_layout_slot(application, key)?,
+            D::LayoutSlot { application, key, dynamic_type } => self.materialize_attribute_layout_slot(application, key, *dynamic_type)?,
         };
         self.push_temp_root(value);
         Ok(value)
@@ -113,11 +113,11 @@ impl VM {
             D::Variant { variant, payload } => {
                 self.adt_registry.variant_by_semantic(variant).is_some() && payload.iter().all(|field| self.runtime_descriptor_ready(field))
             }
-            D::Data { construction, components } => {
+            D::Data { construction, components, .. } => {
                 self.data_registry.behavior_class_for_declaration(&construction.constructor.owner).is_some()
                     && components.iter().all(|component| self.runtime_descriptor_ready(component))
             }
-            D::LayoutSlot { .. } => self.attribute_layout_slot_class_ready(),
+            D::LayoutSlot { dynamic_type, .. } => self.attribute_layout_slot_class_ready(dynamic_type.is_some()),
         }
     }
 

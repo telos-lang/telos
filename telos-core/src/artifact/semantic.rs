@@ -253,15 +253,27 @@ pub(crate) fn project_semantic_pool(
     let mut portable_send_sites = Vec::with_capacity(site_rows.len());
     for (&instruction, site) in site_rows {
         let kind = match site {
-            crate::chunk::ExecutableSendSite::Proven => PortableSendSiteKindV1::Proven,
-            crate::chunk::ExecutableSendSite::Checked { caller_contract } => PortableSendSiteKindV1::Checked {
+            crate::chunk::ExecutableSendSite::Proven { .. } => PortableSendSiteKindV1::Proven,
+            crate::chunk::ExecutableSendSite::Checked { caller_contract, .. } => PortableSendSiteKindV1::Checked {
                 construction: project.ensure_data_construction(&caller_contract.message_construction)?,
             },
             crate::chunk::ExecutableSendSite::Unrecorded => {
                 return fail("send_sites", "an unrecorded dispatch marker is never a persisted send-site row");
             }
         };
+        let caller_surface = if let Some(recipe) = site.caller_surface() {
+            let portable = project.runtime_type_recipe(recipe)?;
+            let index = u32::try_from(project.output.exact_value_types.len()).map_err(|_| SemanticProjectionError {
+                family: "send_sites",
+                reason: "caller surface index exceeds u32".into(),
+            })?;
+            project.output.exact_value_types.push(portable);
+            Some(index)
+        } else {
+            None
+        };
         portable_send_sites.push(PortableSendSiteV2 {
+            caller_surface,
             instruction: u32::try_from(instruction).map_err(|_| SemanticProjectionError {
                 family: "send_sites",
                 reason: format!("send-site instruction {instruction} exceeds u32"),

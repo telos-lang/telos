@@ -314,10 +314,7 @@ match TypeDescriptor(of: opt) {
         image.semantic_pools.iter().any(|pool| !pool.variant_constructions.is_empty()),
         "the artifact must persist variant-construction specializations"
     );
-    assert_eq!(
-        image.compatibility.executable_schema,
-        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V13
-    );
+    assert!(image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V13);
     assert_eq!(output, "true\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nSome(_)\n");
 }
 

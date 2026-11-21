@@ -4583,6 +4583,7 @@ fn record_explicit_method_type_arguments(ctx: &mut CheckingContext<'_>, call: &M
 
 fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, expected: &ExpectedType) -> TypedExpression {
     let recv_typed = analyze_expression(ctx, &call.object, &ExpectedType::None);
+    ctx.stage_caller_surface(recv_typed.knowledge.ty());
     record_explicit_method_type_arguments(ctx, call);
     if let Some(SemanticDenotation::ModuleDescriptor(target_module)) = recv_typed.denotation.clone() {
         let arguments = application_arguments(&call.args);
@@ -5665,7 +5666,11 @@ fn synthesize_implicit_self_getter(ctx: &mut CheckingContext<'_>, name: &str, ex
     }
 
     let premise = CallPremise::established(TypeKnowledge::established(receiver_ty, EvidenceOrigin::DeclarationSemantics));
-    match ctx.resolve_dispatch_target(receiver_ty, &selector, crate::dispatch::DispatchLookup::Normal) {
+    let resolution = ctx.resolve_dispatch_target(receiver_ty, &selector, crate::dispatch::DispatchLookup::Normal);
+    if !matches!(resolution, ResolvedDispatchResult::Missing { .. }) {
+        ctx.stage_caller_surface(Some(receiver_ty));
+    }
+    match resolution {
         ResolvedDispatchResult::Found(resolved) => {
             let target = CallableApplicationTarget::from_dispatch(resolved);
             Some(apply_resolved_callable(ctx, &target, &premise, &[], expected, range).into())
@@ -5878,6 +5883,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
         if let Ok(selector) = Selector::method(&call.name, slots) {
             match ctx.resolve_dispatch_target(class_ty, &selector, crate::dispatch::DispatchLookup::Normal) {
                 ResolvedDispatchResult::Found(resolved) => {
+                    ctx.stage_caller_surface(Some(class_ty));
                     if let Some(reason) = expansion_fallback
                         && super::call::bind_static_arguments(&arguments, &resolved.signature.parameters).is_err()
                     {
@@ -5898,6 +5904,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
                     return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::TraitTerminal(terminal)).into();
                 }
                 ResolvedDispatchResult::Dynamic => {
+                    ctx.stage_caller_surface(Some(class_ty));
                     return analyze_unresolved_application(
                         ctx,
                         &premise,
@@ -6910,6 +6917,7 @@ fn synthesize_unary_expr(ctx: &mut CheckingContext<'_>, unary: &UnaryExpr, expec
         &ExpectedType::None
     };
     let operand_typed = analyze_expression(ctx, &unary.expr, operand_expected);
+    ctx.stage_caller_surface(operand_typed.knowledge.ty());
     let premise = CallPremise::from_typed(ctx, &operand_typed);
 
     let op_name = match unary.op {
@@ -6954,6 +6962,7 @@ fn synthesize_unary_expr(ctx: &mut CheckingContext<'_>, unary: &UnaryExpr, expec
 
 fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr, expected: &ExpectedType) -> TypedExpression {
     let recv_typed = analyze_expression(ctx, &get.object, &ExpectedType::None);
+    ctx.stage_caller_surface(recv_typed.knowledge.ty());
     if let Some(SemanticDenotation::ModuleDescriptor(target_module)) = recv_typed.denotation.clone() {
         let selector = Selector::getter(&get.property).ok();
         let Some(selector) = selector else {
@@ -7221,6 +7230,7 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
 
 fn synthesize_set_property(ctx: &mut CheckingContext<'_>, set: &SetPropertyExpr) -> TypedExpression {
     let recv_typed = analyze_expression(ctx, &set.object, &ExpectedType::None);
+    ctx.stage_caller_surface(recv_typed.knowledge.ty());
     if let Some(SemanticDenotation::ModuleDescriptor(target_module)) = recv_typed.denotation.clone() {
         let selector = Selector::setter(&set.property).ok();
         let Some(selector) = selector else {
@@ -7510,6 +7520,7 @@ fn synthesize_set_property(ctx: &mut CheckingContext<'_>, set: &SetPropertyExpr)
 
 fn synthesize_index_expr(ctx: &mut CheckingContext<'_>, idx: &IndexExpr, expected: &ExpectedType) -> TypedExpression {
     let recv_typed = analyze_expression(ctx, &idx.object, &ExpectedType::None);
+    ctx.stage_caller_surface(recv_typed.knowledge.ty());
     if ctx.phase == super::context::EvaluationPhase::Static
         && let Some(SemanticDenotation::TypeForm(subject) | SemanticDenotation::StaticTerm(subject)) = recv_typed.denotation.as_ref()
         && let Some(indexed) = synthesize_static_tuple_type_index(ctx, *subject, &idx.args, idx.range)
@@ -7820,6 +7831,7 @@ fn is_array_replacement_callable(ctx: &CheckingContext<'_>, resolved: &crate::di
 
 fn synthesize_set_index_expr(ctx: &mut CheckingContext<'_>, set_idx: &SetIndexExpr) -> TypedExpression {
     let recv_typed = analyze_expression(ctx, &set_idx.object, &ExpectedType::None);
+    ctx.stage_caller_surface(recv_typed.knowledge.ty());
     let premise = CallPremise::from_typed(ctx, &recv_typed);
     let index_arguments = application_arguments(&set_idx.args);
     let mut all_arguments = index_arguments.clone();

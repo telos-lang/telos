@@ -754,6 +754,7 @@ mod send_site_attachment_tests {
         });
         let recipe = contract.type_recipe;
         ExecutableSendSite::Checked {
+            caller_surface: None,
             caller_contract: Arc::new(crate::chunk::CheckedCallSiteSpec {
                 message_construction: contract,
                 arguments: recipe,
@@ -782,7 +783,7 @@ mod send_site_attachment_tests {
             .insert(CallEnvironmentSite::source_range(specialized_range), sample_checked_site());
         lowering
             .send_sites
-            .insert(CallEnvironmentSite::source_range(proven_range), ExecutableSendSite::Proven);
+            .insert(CallEnvironmentSite::source_range(proven_range), ExecutableSendSite::Proven { caller_surface: None });
         lowering
             .send_sites
             .insert(CallEnvironmentSite::source_range(internal_range), sample_checked_site());

@@ -337,16 +337,6 @@ fn slot_logical(types: &TypeStore, ty: Option<TypeId>) -> Option<TypeId> {
     arguments.get(1).copied()
 }
 
-// Dynamic mediation retains its existing staged data reference until its
-// capability API is introduced with runtime invocation support.
-fn intern_dynamic_slot(values: &mut StaticValueStore, types: &TypeStore, ty: Option<TypeId>, key: StaticValueRef) -> Option<StaticValueRef> {
-    let ty = ty?;
-    let owner = types.nominal_origin_declaration(ty)?.clone();
-    values
-        .intern_data_reconstructed(owner.clone(), DataConstructorId::new(owner.clone()), ty, vec![(DataComponentId::new(owner, 0), key)])
-        .ok()
-}
-
 impl AttributeEffectHost for HookRecorder {
     fn apply(&mut self, call: ContextCall<'_>, values: &mut StaticValueStore, types: &TypeStore) -> Result<StaticValueRef, ContextCallFailure> {
         use AttributeContextOperation as Op;
@@ -368,12 +358,13 @@ impl AttributeEffectHost for HookRecorder {
                 };
                 return Err(ContextCallFailure::Rejected(text));
             }
-            Op::Reserve | Op::ImplementationLayout => {
+            Op::Reserve | Op::ImplementationLayout | Op::DynamicLayout => {
                 let key_value = argument(0)?;
                 let key = symbol_text(values, key_value).ok_or_else(|| misuse("slot key is not a static Symbol"))?;
                 let logical = slot_logical(types, call.result_type).ok_or_else(|| misuse("slot type is not closed"))?;
                 let result_type = call.result_type.ok_or_else(|| misuse("slot type is not closed"))?;
-                if types.nominal_origin_declaration(result_type) != Some(&attribute_declaration("LayoutSlot")) {
+                let class = if call.operation == Op::DynamicLayout { "DynamicLayoutSlot" } else { "LayoutSlot" };
+                if types.nominal_origin_declaration(result_type) != Some(&attribute_declaration(class)) {
                     return Err(misuse("invalid layout slot result type"));
                 }
                 let slot = values.intern_layout_slot(self.application_id.clone(), &key, result_type);
@@ -382,15 +373,6 @@ impl AttributeEffectHost for HookRecorder {
                     _ => StagedHookEffect::LayoutLookup { key, logical },
                 };
                 self.effects.push(effect);
-                return Ok(slot);
-            }
-            Op::DynamicLayout => {
-                let key_value = argument(0)?;
-                let key = symbol_text(values, key_value).ok_or_else(|| misuse("slot key is not a static Symbol"))?;
-                let logical = slot_logical(types, call.result_type).ok_or_else(|| misuse("slot type is not closed"))?;
-                let slot = intern_dynamic_slot(values, types, call.result_type, key_value)
-                    .ok_or_else(|| misuse("slot handle could not be formed"))?;
-                self.effects.push(StagedHookEffect::LayoutLookup { key, logical });
                 return Ok(slot);
             }
             Op::Represent => {

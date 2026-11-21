@@ -11,6 +11,8 @@
 //! runtime value of a context type can exist.
 
 from universe.callable.dispatch import CallSite, Intercepted
+from universe.pack import PositionalPack
+from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.type.identity import DeclarationRef
 
@@ -73,7 +75,7 @@ export primitive class LayoutSlot<R, T> is Object {
 /// Opaque dynamic-tier handle to one attribute-owned hidden slot of `R`. It
 /// has no receiver operations by itself; only a declaration invocation can
 /// access it, relative to its hidden receiver.
-export data DynamicLayoutSlot<R, T> internal(_ key: Symbol)
+export primitive class DynamicLayoutSlot<R, T> is Object {}
 
 /// VM-owned access to the physical backing of one logical storage location.
 export primitive class StorageCell<P> is Object {
@@ -164,30 +166,40 @@ export trait GetterImplementationBody<R, T> {
 
 /// Runtime frame of one declaration-mediation activation. Constructed only by
 /// the lowered mediator chain; it never reveals the hidden receiver.
-export data DeclarationInvocation<R, S, Site, Arm> internal(
-  _ arguments: Arm::Arguments,
-  _ resume: (Arm::Arguments) -> Arm::Result,
-  _ redirect: (S, Arm::Arguments) -> Arm::Result,
-)
-  where Site |= CallSite<S>,
-        Arm |= Intercepted<S>
-
-impl<R, S, Site, Arm> DeclarationInvocation<R, S, Site, Arm>
+export primitive class DeclarationInvocation<R, S, Site, Arm> is Object
   where Site |= CallSite<S>,
         Arm |= Intercepted<S>
 {
+  /// Checked view of the already-evaluated arguments at the selected arm's pack.
+  native arguments -> Arm::Arguments
+
+  /// Exact selector of the initiating call site.
+  native selector -> Site::Sel
+
+  /// Already-fixed generic arguments from the initiating call site.
+  native typeArguments -> PositionalPack<TypeDescriptor>
+
   /// Resumes at the next mediator, or at the effective implementation after
   /// the last one, with the captured arguments.
-  proceed() -> Arm::Result { resume(arguments) }
+  native proceed() -> Arm::Result
 
   /// Resumes the chain from the same cursor with replacement arguments.
-  proceed(with replacement: Arm::Arguments) -> Arm::Result { resume(replacement) }
+  native proceed(with arguments: Arm::Arguments) -> Arm::Result
 
   /// Starts a fresh ordinary send to `target` with the captured arguments.
-  forward(to target: S) -> Arm::Result { redirect(target, arguments) }
+  native forward(to target: S) -> Arm::Result
 
   /// Starts a fresh ordinary send to `target` with replacement arguments.
-  forward(to target: S, with replacement: Arm::Arguments) -> Arm::Result { redirect(target, replacement) }
+  native forward(to target: S, with arguments: Arm::Arguments) -> Arm::Result
+
+  /// Reads one dynamic hidden slot owned by this application on the hidden receiver.
+  native layoutGet<T>(_ slot: DynamicLayoutSlot<R, T>) -> T
+
+  /// Writes one dynamic hidden slot owned by this application on the hidden receiver.
+  native layoutSet<T>(_ slot: DynamicLayoutSlot<R, T>, _ value: T) -> Unit
+
+  /// Reads or lazily initializes one dynamic hidden slot owned by this application on the hidden receiver.
+  native layoutGetOrInit<T>(_ slot: DynamicLayoutSlot<R, T>, _ initializer: () -> T) -> T
 }
 
 /// Surface-polymorphic declaration interceptor. `S`/`Site`/`Arm` are supplied
@@ -267,7 +279,9 @@ export data DynamicContext<R, Target> internal()
 
 impl<R, Target> DynamicContext<R, Target> {
   /// Opaque handle to a slot reserved by this same application.
-  layout<T>(_ key: Symbol) -> DynamicLayoutSlot<R, T> { DynamicLayoutSlot<R, T>(key) }
+  layout<T>(_ key: Symbol) -> DynamicLayoutSlot<R, T> {
+    throw Error("DynamicContext.layout requires a compiler-issued context")
+  }
 
   /// Installs a declaration interceptor around the target.
   intercept<I>(_ interceptor: I) -> Unit
@@ -283,7 +297,9 @@ export data DynamicClassContext<R> internal()
 
 impl<R> DynamicClassContext<R> {
   /// Opaque handle to a slot reserved by this same application.
-  layout<T>(_ key: Symbol) -> DynamicLayoutSlot<R, T> { DynamicLayoutSlot<R, T>(key) }
+  layout<T>(_ key: Symbol) -> DynamicLayoutSlot<R, T> {
+    throw Error("DynamicClassContext.layout requires a compiler-issued context")
+  }
 
   /// Installs a declaration interceptor around every admitted interceptable
   /// declaration of the class.

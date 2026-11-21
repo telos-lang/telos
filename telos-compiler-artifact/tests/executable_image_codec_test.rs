@@ -174,6 +174,7 @@ fn checked_site(instruction: u32, construction: u32) -> PortableSendSiteV2 {
     PortableSendSiteV2 {
         instruction,
         kind: PortableSendSiteKindV1::Checked { construction },
+        caller_surface: None,
     }
 }
 
@@ -181,6 +182,7 @@ fn proven_site(instruction: u32) -> PortableSendSiteV2 {
     PortableSendSiteV2 {
         instruction,
         kind: PortableSendSiteKindV1::Proven,
+        caller_surface: None,
     }
 }
 
@@ -205,7 +207,7 @@ fn two_send_prototype() -> PortablePrototypeV1 {
 }
 
 #[test]
-fn prototype_send_sites_round_trip_proven_and_checked_rows_in_schema_ten() {
+fn prototype_send_sites_round_trip_proven_and_checked_rows() {
     let mut prototype = two_send_prototype();
     prototype.send_sites = vec![checked_site(0, 7), proven_site(1)];
     let bytes = prototype.encode().unwrap();
@@ -217,11 +219,9 @@ fn prototype_send_site_rejects_unknown_kind_tag() {
     let mut prototype = two_send_prototype();
     prototype.send_sites = vec![proven_site(1)];
     let mut bytes = prototype.encode().unwrap();
-    // The last send-site row is (u32 instruction, u8 tag) for a proven site.
-    // Schemas 11 through 13 append three empty u32-counted row families after
-    // it (proxy-creation sites, resolved call environments, variant
-    // constructions).
-    let tag = bytes.len() - 1 - 4 - 4 - 4;
+    // An absent surface takes one byte after the kind tag. Three empty
+    // u32-counted row families follow the send-site row.
+    let tag = bytes.len() - 2 - 3 * size_of::<u32>();
     assert_eq!(bytes[tag], 0);
     bytes[tag] = 2;
     assert!(matches!(
@@ -283,6 +283,47 @@ fn executable_schema_ten_round_trips_proven_send_site_rows() {
     let mut budget = AllocationBudget::new(64 * 1024 * 1024);
     let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
     assert_eq!(decoded, image);
+}
+
+fn caller_surface_image() -> ExecutableImageV1 {
+    use telos_compiler_artifact::executable::semantic::{PortableRuntimeTypeRecipeV1, PortableTypeRecipeId, PortableTypeRecipeV1};
+
+    let mut image = image();
+    image.compatibility = ExecutableCompatibilityV1::current_v14(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    image.prototypes[0] = two_send_prototype();
+    image.prototypes[0].send_sites = vec![PortableSendSiteV2 {
+        caller_surface: Some(0),
+        ..proven_site(0)
+    }];
+    let pool = &mut image.semantic_pools[0];
+    pool.type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
+    pool.exact_value_types.push(PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) });
+    image
+}
+
+#[test]
+fn executable_schema_fourteen_round_trips_caller_surface_and_reads_schema_thirteen() {
+    let mut image = caller_surface_image();
+    let bytes = image.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, image);
+
+    image.compatibility = ExecutableCompatibilityV1::current_v13(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(image.encode().is_err(), "schema 13 cannot encode caller surfaces");
+    image.prototypes[0].send_sites[0].caller_surface = None;
+    let bytes = image.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, image);
+}
+
+#[test]
+fn executable_schema_fourteen_rejects_out_of_range_caller_surface() {
+    let mut image = caller_surface_image();
+    image.prototypes[0].send_sites[0].caller_surface = Some(1);
+    let error = image.encode().expect_err("caller surface must index the prototype's semantic pool");
+    assert!(error.to_string().contains("references absent caller surface 1"), "{error}");
 }
 
 #[test]

@@ -167,11 +167,13 @@ impl CheckedCallSiteSpec {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExecutableSendSite {
     /// Statically proven site; no caller contract is enforced at runtime.
-    Proven,
+    Proven { caller_surface: Option<RuntimeTypeRecipe> },
     /// Checked site enforcing its caller contract at dispatch and return.
     Checked {
         /// The caller's split `Message<TSel, A, R>` contract.
         caller_contract: Arc<CheckedCallSiteSpec>,
+        /// Surface the checker established for the receiver at this send.
+        caller_surface: Option<RuntimeTypeRecipe>,
     },
     /// Dispatch-time marker for a send that has no row in a chunk whose rows
     /// are authoritative (see [`Chunk::send_sites_recorded`]). It is never
@@ -184,17 +186,24 @@ impl ExecutableSendSite {
     /// Static-versus-checked classification of this site.
     pub fn boundary(&self) -> SendBoundaryKind {
         match self {
-            Self::Proven => SendBoundaryKind::Proven,
+            Self::Proven { .. } => SendBoundaryKind::Proven,
             Self::Checked { .. } => SendBoundaryKind::Checked,
             Self::Unrecorded => SendBoundaryKind::Unrecorded,
+        }
+    }
+
+    pub fn caller_surface(&self) -> Option<RuntimeTypeRecipe> {
+        match self {
+            Self::Proven { caller_surface } | Self::Checked { caller_surface, .. } => *caller_surface,
+            Self::Unrecorded => None,
         }
     }
 
     /// The checked caller contract, or `None` for a proven or unrecorded site.
     pub fn checked_site(&self) -> Option<&Arc<CheckedCallSiteSpec>> {
         match self {
-            Self::Proven | Self::Unrecorded => None,
-            Self::Checked { caller_contract } => Some(caller_contract),
+            Self::Proven { .. } | Self::Unrecorded => None,
+            Self::Checked { caller_contract, .. } => Some(caller_contract),
         }
     }
 
@@ -1369,6 +1378,7 @@ mod tests {
         });
 
         let checked = ExecutableSendSite::Checked {
+            caller_surface: None,
             caller_contract: Arc::new(CheckedCallSiteSpec {
                 message_construction: Arc::clone(&contract),
                 arguments: contract.type_recipe,
@@ -1378,7 +1388,7 @@ mod tests {
         assert_eq!(checked.boundary(), SendBoundaryKind::Checked);
         assert!(checked.checked_contract().is_some());
 
-        let proven = ExecutableSendSite::Proven;
+        let proven = ExecutableSendSite::Proven { caller_surface: None };
         assert_eq!(proven.boundary(), SendBoundaryKind::Proven);
         assert!(proven.checked_contract().is_none());
 
@@ -1393,6 +1403,6 @@ mod tests {
         assert_eq!(chunk.dispatch_send_site_at(11), None, "a missing row is proven outside recorded chunks");
         chunk.send_sites_recorded = true;
         assert_eq!(chunk.dispatch_send_site_at(11), Some(ExecutableSendSite::Unrecorded));
-        assert_eq!(chunk.dispatch_send_site_at(7), Some(ExecutableSendSite::Proven));
+        assert_eq!(chunk.dispatch_send_site_at(7), Some(ExecutableSendSite::Proven { caller_surface: None }));
     }
 }

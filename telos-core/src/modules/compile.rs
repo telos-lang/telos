@@ -2813,6 +2813,7 @@ impl ProgramCompiler {
                 runtime_route_root_specs.push((id.clone(), ty, super::semantic_lowering::route_expected_runtime_root_key(ordinal)));
             }
             let mut type_test_targets = BTreeSet::new();
+            let mut caller_surfaces = BTreeSet::new();
             for (_, analysis) in analyzed.semantic.executable_analyses().filter(|(callable, _)| callable.owner.module() == id) {
                 for test in analysis.type_tests.values() {
                     type_test_targets.extend(super::semantic_lowering::collect_type_test_runtime_roots(&analyzed.semantic.store, test));
@@ -2827,6 +2828,11 @@ impl ProgramCompiler {
                 // mapped-result law with it, so its runtime form must exist
                 // on the send.
                 for expression in analysis.expressions.values() {
+                    if let Some(surface) = expression.caller_surface
+                        && telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&analyzed.semantic.store, surface)
+                    {
+                        caller_surfaces.insert(surface);
+                    }
                     if let Some(transform) = expression
                         .call_specialization
                         .as_ref()
@@ -2840,6 +2846,9 @@ impl ProgramCompiler {
                 for (_, ty) in super::semantic_lowering::block_literal_type_roots(id, &analyzed.semantic, &source.program) {
                     type_test_targets.insert(ty);
                 }
+            }
+            for (ordinal, surface) in caller_surfaces.into_iter().enumerate() {
+                runtime_route_root_specs.push((id.clone(), surface, format!("caller-surface-{ordinal}")));
             }
             for (ordinal, target) in type_test_targets.into_iter().enumerate() {
                 runtime_route_root_specs.push((id.clone(), target, format!("type-test-target-{ordinal}")));

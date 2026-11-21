@@ -11,7 +11,7 @@ use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, Prototy
 use super::semantic::*;
 use super::{
     EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6,
-    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10, EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
+    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10, EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
     PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6, PORTABLE_BYTECODE_ABI_V7, VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire};
@@ -97,6 +97,11 @@ pub struct ExecutableImageV1 {
 }
 
 impl ExecutableImageV1 {
+    /// Reports whether send-site receiver surfaces require schema 14.
+    pub fn requires_executable_schema_v14(&self) -> bool {
+        self.prototypes.iter().any(|prototype| prototype.send_sites.iter().any(|site| site.caller_surface.is_some()))
+    }
+
     /// Reports whether variant-construction specialization rows or generic
     /// trait-requirement call environments require schema 13.
     pub fn requires_executable_schema_v13(&self) -> bool {
@@ -317,7 +322,7 @@ impl ExecutableImageV1 {
             EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V4,
             EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V5,
             EXECUTABLE_SCHEMA_V8 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V6,
-            EXECUTABLE_SCHEMA_V9 | EXECUTABLE_SCHEMA_V10 | EXECUTABLE_SCHEMA_V11 | EXECUTABLE_SCHEMA_V12 | EXECUTABLE_SCHEMA_V13 => {
+            EXECUTABLE_SCHEMA_V9 | EXECUTABLE_SCHEMA_V10 | EXECUTABLE_SCHEMA_V11 | EXECUTABLE_SCHEMA_V12 | EXECUTABLE_SCHEMA_V13 | EXECUTABLE_SCHEMA_V14 => {
                 self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V7
             }
             _ => false,
@@ -365,6 +370,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V13 && self.requires_executable_schema_v13() {
             return Err(invalid("variant-construction specializations and generic trait-requirement call environments require executable schema 13"));
+        }
+        if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
+            return Err(invalid("caller surfaces require executable schema 14"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V8 && self.requires_executable_schema_v8() {
             return Err(invalid("reified type-test forms require schema 8 and portable bytecode ABI 6"));
@@ -509,6 +517,11 @@ impl ExecutableImageV1 {
             prototype.validate_structure(&caps.prototypes)?;
             self.source_map(prototype.source.0, "prototype source map")?;
             let semantic_pool = self.semantic_pool(prototype.semantics.0, "prototype semantic pool")?;
+            for surface in prototype.send_sites.iter().filter_map(|site| site.caller_surface) {
+                if semantic_pool.exact_value_types.get(surface as usize).is_none() {
+                    return Err(invalid(format!("prototype row {index} references absent caller surface {surface}")));
+                }
+            }
             for construction_index in prototype.send_sites.iter().filter_map(|site| site.kind.checked_construction()) {
                 let construction = semantic_pool.data_constructions.get(construction_index as usize).ok_or_else(|| {
                     invalid(format!(
@@ -959,6 +972,7 @@ fn decode_inner(
             | EXECUTABLE_SCHEMA_V11
             | EXECUTABLE_SCHEMA_V12
             | EXECUTABLE_SCHEMA_V13
+            | EXECUTABLE_SCHEMA_V14
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }

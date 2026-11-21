@@ -6261,6 +6261,7 @@ pub(super) fn import_callable_analysis_records(
                     // Imported callable bodies are already lowered; the
                     // call boundary is a lowering-only product.
                     call_boundary: None,
+                    caller_surface: None,
                 },
             ));
         }

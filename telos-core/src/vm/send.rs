@@ -23,6 +23,12 @@ pub(crate) struct DispatchWorldCapture {
     world: std::sync::Arc<super::dispatch_world::DispatchWorld>,
 }
 
+/// The route that admitted the exact selected method for this activation.
+pub(super) struct SelectedSend<'a> {
+    pub(super) binding: &'a super::dispatch_world::WorldMethodBinding,
+    pub(super) world: Option<&'a DispatchWorldCapture>,
+}
+
 impl DispatchWorldCapture {
     pub(crate) fn generation(&self) -> u64 {
         self.world.generation()
@@ -695,7 +701,7 @@ impl VM {
             WorldBindingResolution::Selected(method) => method,
             WorldBindingResolution::Consumed => return Ok(()),
         };
-        self.call_method_with_selector_as_and_environments_at_site(
+        self.call_selected_method_at_site(
             callee,
             method,
             arity,
@@ -706,6 +712,7 @@ impl VM {
             type_environment,
             conformance_environment,
             send_site,
+            Some(SelectedSend { binding, world: None }),
         )
     }
 
@@ -793,6 +800,26 @@ impl VM {
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
         send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
+        self.call_selected_method_at_site(
+            callee, method, arity, selector, layout, source_range, caller_authority, type_environment, conformance_environment, send_site, None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn call_selected_method_at_site(
+        &mut self,
+        callee: &Value,
+        method: ObjRef,
+        arity: usize,
+        selector: Symbol,
+        layout: Option<InvocationLayout>,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        type_environment: crate::typing::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        send_site: Option<crate::chunk::ExecutableSendSite>,
+        selected_send: Option<SelectedSend<'_>>,
+    ) -> VmDriveResult<()> {
         self.call_method_with_selector_as_and_environments_and_boundary(
             callee,
             method,
@@ -805,6 +832,7 @@ impl VM {
             conformance_environment,
             send_site,
             None,
+            selected_send,
         )
     }
 
@@ -817,7 +845,7 @@ impl VM {
         selector: Symbol,
         send_site: Option<&crate::chunk::ExecutableSendSite>,
     ) -> PhResult<Option<crate::frame::CheckedReturnBoundary>> {
-        let Some(crate::chunk::ExecutableSendSite::Checked { caller_contract }) = send_site else {
+        let Some(crate::chunk::ExecutableSendSite::Checked { caller_contract, .. }) = send_site else {
             return Ok(None);
         };
         let caller_environment = self
@@ -953,6 +981,7 @@ impl VM {
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
         send_site: Option<crate::chunk::ExecutableSendSite>,
         checked_return_override: Option<crate::frame::CheckedReturnBoundary>,
+        selected_send: Option<SelectedSend<'_>>,
     ) -> VmDriveResult<()> {
         let method = if matches!(self.heap.method(method).kind, MethodKind::RouteHead) {
             self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
@@ -1012,7 +1041,15 @@ impl VM {
         }
         if self.heap.method(method).attribute_chain.is_some() {
             return self.enter_method_attribute_chain(
-                method, receiver_idx, selector, source_range, type_environment, conformance_environment, checked_return,
+                method,
+                receiver_idx,
+                selector,
+                source_range,
+                type_environment,
+                conformance_environment,
+                send_site,
+                checked_return,
+                selected_send,
             );
         }
         match self.heap.method(method).kind {
@@ -1203,6 +1240,7 @@ impl VM {
                         conformance_environment,
                         send_site,
                         checked_return,
+                        None,
                     )
                 }
             },
@@ -2502,6 +2540,7 @@ impl VM {
                     crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
                     send_site,
                     checked_return,
+                    Some(SelectedSend { binding: &binding, world: Some(capture) }),
                 )
             }
             None => Err(RuntimeError::Internal("doesNotUnderstand(_) missing from captured dispatch world — kernel invariant violated".into()).into()),

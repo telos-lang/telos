@@ -974,12 +974,22 @@ impl<'vm> Compiler<'vm> {
                         Some((target, (has_body, can_provide)))
                     })
                     .collect();
+                let rest_callables: std::collections::HashSet<_> = class_def
+                    .members
+                    .iter()
+                    .zip(&attribute_callable_by_member)
+                    .filter_map(|(member, callable)| {
+                        matches!(member, ClassMember::Method(method) if method.params.iter().any(|param| param.is_rest()))
+                            .then_some(callable.as_ref())
+                            .flatten()
+                    })
+                    .collect();
                 if plan.chains().any(|(target, chain)| {
-                    chain.mediators.iter().any(|m| m.tier != MediationTier::Implementation)
+                    (rest_callables.contains(target) && chain.mediators.iter().any(|m| m.tier == MediationTier::Dynamic))
                         || !supported.get(target).is_some_and(|(has_body, can_provide)| match &chain.body {
-                            ChainBody::Declared => *has_body,
-                            ChainBody::Provided { .. } => !has_body && *can_provide,
-                        })
+                        ChainBody::Declared => *has_body,
+                        ChainBody::Provided { .. } => !has_body && *can_provide,
+                    })
                 }) {
                     return Err(CompilerError::AttributeChainLoweringUnimplemented(class_def.range));
                 }

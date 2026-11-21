@@ -498,7 +498,7 @@ impl<'a> ExecutableValidationContext<'a> {
 fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
     use telos_compiler_artifact::executable::{
         EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10,
-        EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13,
+        EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14,
     };
     if !matches!(
         image.compatibility.executable_schema,
@@ -511,6 +511,7 @@ fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), Executable
             | EXECUTABLE_SCHEMA_V11
             | EXECUTABLE_SCHEMA_V12
             | EXECUTABLE_SCHEMA_V13
+            | EXECUTABLE_SCHEMA_V14
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }

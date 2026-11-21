@@ -99,10 +99,10 @@ impl Compiler<'_> {
                     labeled: checked_product_count("attribute configuration Pack labels", labeled.len(), range)?,
                 }
             }
-            D::LayoutSlot { application, key } => {
+            D::LayoutSlot { application, key, dynamic_type } => {
                 let value = self
                     .vm
-                    .materialize_attribute_layout_slot(application, key)
+                    .materialize_attribute_layout_slot(application, key, *dynamic_type)
                     .map_err(|error| CompilerError::Message(format!("unable to materialize layout slot: {error}")))?;
                 let index = self.add_constant(value, range)?;
                 Bytecode::Constant(index)

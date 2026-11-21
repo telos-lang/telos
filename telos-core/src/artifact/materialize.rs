@@ -623,8 +623,13 @@ impl<'a> ExecutableMaterializer<'a> {
         // without one fails closed instead of being trusted as proven.
         chunk.send_sites_recorded = self.image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V10;
         for site in &row.send_sites {
+            let caller_surface = site.caller_surface.map(|surface| {
+                chunk.executable_semantics.exact_value_types.get(surface as usize).copied().ok_or_else(|| {
+                    internal(format!("artifact prototype {} references absent caller surface {surface}", id.0))
+                })
+            }).transpose()?;
             let send_site = match site.kind {
-                telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Proven => crate::chunk::ExecutableSendSite::Proven,
+                telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Proven => crate::chunk::ExecutableSendSite::Proven { caller_surface },
                 telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Checked { construction } => {
                     let caller_contract = chunk
                         .executable_semantics
@@ -641,6 +646,7 @@ impl<'a> ExecutableMaterializer<'a> {
                         .map_err(|error| internal(format!("artifact prototype {} send-site contract: {error}", id.0)))?;
                     crate::chunk::ExecutableSendSite::Checked {
                         caller_contract: std::sync::Arc::new(caller_contract),
+                        caller_surface,
                     }
                 }
             };

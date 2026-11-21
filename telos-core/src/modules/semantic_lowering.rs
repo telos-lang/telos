@@ -359,6 +359,7 @@ pub enum StaticConstantRuntimeDescriptor {
     LayoutSlot {
         application: telos_semantic::attribute_analysis::AttributeApplicationId,
         key: Arc<str>,
+        dynamic_type: Option<RuntimeTypeRef>,
     },
 }
 
@@ -3506,12 +3507,14 @@ fn project_send_site(
     checked_send_site_types: &mut BTreeMap<CallEnvironmentSite, TypeId>,
 ) -> Result<(), ProjectionError> {
     let site = CallEnvironmentSite::for_expression(expression);
+    let caller_surface = expression.caller_surface
+        .and_then(|surface| runtime_data_type_roots.get(&surface).map(|&root| runtime_type_recipe_for(&snapshot.store, surface, root)));
     match boundary {
         telos_semantic::caller_contract::CallBoundaryAnalysis::Proven => {
             if checked_send_site_types.contains_key(&site) {
                 return Err(ProjectionError::AmbiguousSendSite(site));
             }
-            send_sites.insert(site, crate::chunk::ExecutableSendSite::Proven);
+            send_sites.insert(site, crate::chunk::ExecutableSendSite::Proven { caller_surface });
             Ok(())
         }
         telos_semantic::caller_contract::CallBoundaryAnalysis::Checked(contract) => {
@@ -3519,7 +3522,7 @@ fn project_send_site(
                 Some(previous) if *previous == contract.message_type => return Ok(()),
                 Some(_) => return Err(ProjectionError::AmbiguousSendSite(site)),
                 None => {
-                    if matches!(send_sites.get(&site), Some(crate::chunk::ExecutableSendSite::Proven)) {
+                    if matches!(send_sites.get(&site), Some(crate::chunk::ExecutableSendSite::Proven { .. })) {
                         return Err(ProjectionError::AmbiguousSendSite(site));
                     }
                     checked_send_site_types.insert(site, contract.message_type);
@@ -3542,6 +3545,7 @@ fn project_send_site(
                 site,
                 crate::chunk::ExecutableSendSite::Checked {
                     caller_contract: Arc::new(caller_contract),
+                    caller_surface,
                 },
             );
             Ok(())
@@ -4963,9 +4967,19 @@ fn project_static_constant_runtime_descriptor(
         }
         StaticValueData::LayoutSlot(id) => {
             let slot = store.get_layout_slot(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let dynamic = snapshot.store.nominal_origin_declaration(slot.result_type)
+                == Some(&telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::DynamicLayoutSlot));
+            let dynamic_type = if dynamic {
+                Some(*runtime_data_type_roots.get(&slot.result_type).ok_or_else(|| {
+                    ProjectionError::StaticDataProjection("dynamic layout slot has no exact runtime type".into())
+                })?)
+            } else {
+                None
+            };
             StaticConstantRuntimeDescriptor::LayoutSlot {
                 application: slot.application.clone(),
                 key: Arc::from(slot.key.as_ref()),
+                dynamic_type,
             }
         }
         _ => {
@@ -6370,9 +6384,15 @@ fn collect_static_data_construction_roots(
     if !seen_values.insert(value.value_id()) {
         return Ok(());
     }
-    if let StaticValueData::Data(id) = values.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))? {
-        let data = values.get_data(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
-        push_data_construction_root(data.result_type, seen_types, roots);
+    let result_type = match values.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))? {
+        StaticValueData::Data(id) => Some(values.get_data(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?.result_type),
+        StaticValueData::LayoutSlot(id) => {
+            Some(values.get_layout_slot(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?.result_type)
+        }
+        _ => None,
+    };
+    if let Some(result_type) = result_type {
+        push_data_construction_root(result_type, seen_types, roots);
     }
     for child in static_value_children(values, value)? {
         collect_static_data_construction_roots(child, values, seen_values, seen_types, roots)?;

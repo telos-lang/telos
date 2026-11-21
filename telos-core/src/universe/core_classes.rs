@@ -805,7 +805,9 @@ impl CoreClasses {
             | UniverseKey::SetterImplementationInvocation
             | UniverseKey::DerivedInvocation
             | UniverseKey::DerivedGetterInvocation
+            | UniverseKey::DeclarationInvocation
             | UniverseKey::LayoutSlot
+            | UniverseKey::DynamicLayoutSlot
             | UniverseKey::StorageCell => {
                 panic!("source-owned Universe class {} has no primordial class slot", key.name())
             }

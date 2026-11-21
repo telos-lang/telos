@@ -2634,6 +2634,7 @@ fn hash_expression_analysis(
         binding_read,
         binding_write,
         call_boundary,
+        caller_surface,
     } = expression;
     expression_id.hash(hasher);
     match call_boundary {
@@ -2645,6 +2646,7 @@ fn hash_expression_analysis(
             identity.ty(contract.message_type).hash(hasher);
         }
     }
+    caller_surface.map(|surface| identity.ty(surface)).hash(hasher);
     bottom_intrinsic.hash(hasher);
     hash_bilateral_dispatch(bilateral_dispatch.as_deref(), identity, hasher);
     hash_type_knowledge(knowledge, false, identity, hasher);

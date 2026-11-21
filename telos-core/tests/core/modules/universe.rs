@@ -214,6 +214,287 @@ throw Error("initializer failure")
 }
 
 #[test]
+fn implementation_attributes_resume_the_same_next_wrapper_and_exact_body() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, GetterTarget, ImplementationContext, ImplementationDerive, GetterImplementationInvocation, GetterImplementationTransform
+
+data Repeat(_ times: Int)
+data Increment(_ by: Int)
+impl Attribute for Repeat {}
+impl Attribute for Increment {}
+
+impl GetterImplementationTransform<Counter, Int> for Repeat {
+  invoke(_ invocation: GetterImplementationInvocation<Counter, Int>) -> Int {
+    invocation.proceed() + invocation.proceed()
+  }
+}
+
+impl GetterImplementationTransform<Counter, Int> for Increment {
+  invoke(_ invocation: GetterImplementationInvocation<Counter, Int>) -> Int {
+    invocation.proceed() + by
+  }
+}
+
+impl ImplementationDerive<Counter, GetterTarget<Counter, Int>> for Repeat {
+  deriveImplementation(_ target: GetterTarget<Counter, Int>, _ context: ImplementationContext<Counter, GetterTarget<Counter, Int>>) -> Unit {
+    context.transformGetter(target, using: Repeat(2))
+  }
+}
+
+impl ImplementationDerive<Counter, GetterTarget<Counter, Int>> for Increment {
+  deriveImplementation(_ target: GetterTarget<Counter, Int>, _ context: ImplementationContext<Counter, GetterTarget<Counter, Int>>) -> Unit {
+    context.transformGetter(target, using: Increment(1))
+  }
+}
+
+class Counter {
+  init Self() {}
+  @Repeat(2)
+  @Increment(1)
+  count -> Int = 4
+}
+export let result = Counter().count
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("implementation-tier attributes compile");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("both retries enter the inner wrapper and declared getter");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let result = vm.interner.intern("result");
+    assert_eq!(vm.heap.module(object).get(result).unwrap().as_int(), Some(10));
+}
+
+#[test]
+fn dynamic_attribute_mediators_repeat_proceed_forward_and_mutate_hidden_slots() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext, DynamicLayoutSlot, GetterImplementationInvocation, GetterImplementationTransform, GetterTarget, ImplementationContext, ImplementationDerive, LayoutContext, LayoutDerive
+from universe.callable.dispatch import CallSite, Intercepted
+from universe.diagnostic.type_error import TypeError
+
+data DoubleCall()
+data CountCalls()
+data CountInterceptor(_ slot: DynamicLayoutSlot<Counter, Int>)
+data RedirectTo(_ fallback: Int)
+data RedirectAgain()
+data CheckSuperSite()
+data AddBonus(_ bonus: Int)
+
+impl Attribute for DoubleCall {}
+impl Attribute for CountCalls {}
+impl Attribute for RedirectTo {}
+impl Attribute for RedirectAgain {}
+impl Attribute for CheckSuperSite {}
+impl Attribute for AddBonus {}
+
+impl DeclarationIntercept<Counter> for DoubleCall {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Counter, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    invocation.proceed()
+    invocation.proceed()
+  }
+}
+
+impl DeclarationIntercept<Counter> for CountInterceptor {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Counter, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let current = invocation.layoutGetOrInit(slot, || { 0 })
+    invocation.layoutSet(slot, current + 1)
+    let verified = invocation.layoutGet(slot)
+    if verified != current + 1 {
+      throw Error("hidden slot read disagreed with write")
+    }
+    invocation.proceed()
+  }
+}
+
+impl DeclarationIntercept<Counter> for RedirectTo {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Counter, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let dynamicInvocation: Dynamic = invocation
+    dynamicInvocation.forward(to: ForwardTarget(fallback))
+  }
+}
+
+impl DeclarationIntercept<ForwardTarget> for RedirectAgain {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<ForwardTarget, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let dynamicInvocation: Dynamic = invocation
+    dynamicInvocation.forward(to: FinalCounter(40))
+  }
+}
+
+impl DeclarationIntercept<Counter> for CheckSuperSite {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Counter, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let text: Any = "text"
+    if text is not Site::Result {
+      throw Error("super Site must include the parent route's wider result")
+    }
+    if text is Arm::Result {
+      throw Error("super Arm must retain the selected arm's narrow result")
+    }
+    invocation.proceed()
+  }
+}
+
+impl GetterImplementationTransform<Counter, Int> for AddBonus {
+  invoke(_ invocation: GetterImplementationInvocation<Counter, Int>) -> Int {
+    invocation.proceed() + bonus
+  }
+}
+
+impl<Target> DynamicBehavior<Counter, Target> for DoubleCall {
+  bind(_ target: Target, _ context: DynamicContext<Counter, Target>) -> Unit {
+    context.intercept(DoubleCall())
+  }
+}
+
+impl<Target> LayoutDerive<Counter, Target> for CountCalls {
+  deriveLayout(_ target: Target, _ context: LayoutContext<Counter, Target>) -> Unit {
+    let reservation = context.reserve<Int>(#calls)
+  }
+}
+
+impl<Target> DynamicBehavior<Counter, Target> for CountCalls {
+  bind(_ target: Target, _ context: DynamicContext<Counter, Target>) -> Unit {
+    let slot = context.layout<Int>(#calls)
+    context.intercept(CountInterceptor(slot))
+  }
+}
+
+impl<Target> DynamicBehavior<Counter, Target> for RedirectTo {
+  bind(_ target: Target, _ context: DynamicContext<Counter, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+
+impl<Target> DynamicBehavior<ForwardTarget, Target> for RedirectAgain {
+  bind(_ target: Target, _ context: DynamicContext<ForwardTarget, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+
+impl<Target> DynamicBehavior<Counter, Target> for CheckSuperSite {
+  bind(_ target: Target, _ context: DynamicContext<Counter, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+
+impl ImplementationDerive<Counter, GetterTarget<Counter, Int>> for AddBonus {
+  deriveImplementation(_ target: GetterTarget<Counter, Int>, _ context: ImplementationContext<Counter, GetterTarget<Counter, Int>>) -> Unit {
+    context.transformGetter(target, using: AddBonus(10))
+  }
+}
+
+base class Counter {
+  mut _seed: Int
+  mut _bodyRuns: Int
+  init Self(_ seed: Int) {
+    _seed = seed
+    _bodyRuns = 0
+  }
+  seed -> Int = _seed
+  bodyRuns -> Int = _bodyRuns
+
+  @AddBonus(10)
+  @DoubleCall
+  @CountCalls
+  step -> Int {
+    _bodyRuns = _bodyRuns + 1
+    _seed + _bodyRuns
+  }
+
+  @RedirectTo(40)
+  redirected(_ delta: Int) -> Int = _seed + delta
+  incompatibleResult() -> Any = 0
+
+  viaImplicitSend() -> Int = redirected(4)
+
+  @CheckSuperSite
+  route(_ value: Int) -> Int = _seed + value
+  route(_ value: String) -> Int | String = value
+}
+
+class ForwardTarget is Counter {
+  init Self(_ seed: Int) { super(seed) }
+  @RedirectAgain
+  redirected(_ delta: Int) -> Int = self.seed + delta
+  @RedirectAgain
+  incompatibleResult() -> Int = 1
+  route(_ value: Any) -> Int = 100
+  viaSuper() -> Int = super.route(2)
+}
+
+class OtherCounter is Counter {
+  init Self(_ seed: Int) { super(seed) }
+}
+
+class FinalCounter is Counter {
+  init Self(_ seed: Int) { super(seed) }
+  redirected(_ delta: Int) -> Int = self.seed + delta
+  incompatibleResult() -> String = "different arm result"
+}
+
+fn throughBase(_ value: Counter) -> Int = value.redirected(3)
+fn incompatibleThroughBase(_ value: Counter) -> Any = value.incompatibleResult()
+
+let counter = Counter(5)
+export let stepped = counter.step
+export let runs = counter.bodyRuns
+export let forwarded = counter.redirected(2)
+export let forwardedThroughBase = throughBase(OtherCounter(12))
+export let superResult = ForwardTarget(8).viaSuper()
+export let forwardedThroughImplicitSelf = OtherCounter(12).viaImplicitSend()
+export let inherited = ForwardTarget(8).step
+let incompatible = (|| { incompatibleThroughBase(ForwardTarget(8)); 0 }).on(TypeError) |error| { 1 }
+export let rejectedForward = incompatible
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("dynamic and implementation attributes compile together");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("dynamic mediators repeat proceed, access hidden state, and forward");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let stepped = vm.interner.intern("stepped");
+    let runs = vm.interner.intern("runs");
+    let forwarded = vm.interner.intern("forwarded");
+    let forwarded_through_base = vm.interner.intern("forwardedThroughBase");
+    let forwarded_through_implicit_self = vm.interner.intern("forwardedThroughImplicitSelf");
+    let inherited = vm.interner.intern("inherited");
+    let super_result = vm.interner.intern("superResult");
+    let rejected_forward = vm.interner.intern("rejectedForward");
+    assert_eq!(vm.heap.module(object).get(stepped).unwrap().as_int(), Some(17));
+    assert_eq!(vm.heap.module(object).get(runs).unwrap().as_int(), Some(2));
+    assert_eq!(vm.heap.module(object).get(forwarded).unwrap().as_int(), Some(42));
+    assert_eq!(vm.heap.module(object).get(forwarded_through_base).unwrap().as_int(), Some(43));
+    assert_eq!(vm.heap.module(object).get(forwarded_through_implicit_self).unwrap().as_int(), Some(44));
+    assert_eq!(vm.heap.module(object).get(inherited).unwrap().as_int(), Some(20));
+    assert_eq!(vm.heap.module(object).get(super_result).unwrap().as_int(), Some(10));
+    assert_eq!(vm.heap.module(object).get(rejected_forward).unwrap().as_int(), Some(1));
+}
+
+#[test]
 fn runtime_attributes_require_canonical_marker_conformance() {
     let project = minimal_compile_project();
     fs::write(

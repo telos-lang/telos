@@ -44,13 +44,13 @@ pub struct InterceptionRequest {
     pub surface: RuntimeTypeRef,
     /// Executable boundary of the initiating call site against `S`.
     ///
-    /// `Some(ExecutableSendSite::Checked { caller_contract })` marks a checked
+    /// `Some(ExecutableSendSite::Checked { caller_contract, .. })` marks a checked
     /// boundary site (for example, a `Dynamic` send whose static contract comes
     /// from caller expectation `R`): the site satisfies `CallSite<S>` (never
     /// `Call<S>`), the outer boundary checks the final value against `Site::Result`,
     /// and no `Arm::Result <: R` fact is assumed.
     ///
-    /// `Some(ExecutableSendSite::Proven)` marks a statically bound site against
+    /// `Some(ExecutableSendSite::Proven { .. })` marks a statically bound site against
     /// `S`'s route (`Call<S>`).
     pub source_site: Option<crate::chunk::ExecutableSendSite>,
     /// Environment the caller contract is instantiated under. The stub passes
@@ -188,6 +188,8 @@ impl GenericSupply {
 /// A fresh target send resolved under fixed `G`, before activation.
 pub(super) struct ResolvedTarget {
     pub(super) arm: ObjRef,
+    pub(super) binding: super::dispatch_world::WorldMethodBinding,
+    pub(super) world: super::send::DispatchWorldCapture,
     generics: Box<[RuntimeTypeRef]>,
     pub(super) instantiated: InstantiatedArm,
     /// Every arm of the resolved route (the one method of a direct binding).
@@ -340,6 +342,8 @@ impl VM {
         let instantiated = instantiate_route_arm(self, &candidates, arm, &generics, arguments, context)?;
         Ok(ResolvedTarget {
             arm,
+            binding,
+            world: capture,
             generics,
             instantiated,
             candidates,
@@ -404,7 +408,7 @@ impl VM {
                 .collect::<Box<[_]>>();
             let arm_pack = self.selector_pack_type(request.selector, &lanes);
             let (site_pack, site_result, contract, site_mode) = match request.source_site.as_ref() {
-                Some(crate::chunk::ExecutableSendSite::Checked { caller_contract }) => {
+                Some(crate::chunk::ExecutableSendSite::Checked { caller_contract, .. }) => {
                     // A Checked send site was not statically proven against S:
                     // it exposes `CallSite<S>` (never `Call<S>`).
                     // INT-CHECKED-SITE-RESULT: no `Arm::Result <: Site::Result`
@@ -434,7 +438,7 @@ impl VM {
                 Some(crate::chunk::ExecutableSendSite::Unrecorded) => {
                     return Err(RuntimeError::Internal("interception send site has no recorded boundary row".into()).into());
                 }
-                Some(crate::chunk::ExecutableSendSite::Proven) | None => {
+                Some(crate::chunk::ExecutableSendSite::Proven { .. }) | None => {
                     let (site_pack, site_result) = self.surface_route_site(request.selector, &resolved, &lanes)?;
                     (site_pack, site_result, None, InterceptionSiteMode::Proven)
                 }
@@ -562,9 +566,13 @@ impl VM {
     }
 
     /// `Pack` type of `lanes` laid out by `selector`'s physical slots.
-    fn selector_pack_type(&mut self, selector: Symbol, lanes: &[RuntimeTypeRef]) -> RuntimeTypeRef {
+    pub(super) fn selector_pack_type(&mut self, selector: Symbol, lanes: &[RuntimeTypeRef]) -> RuntimeTypeRef {
         let selector = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
-        let elements = selector
+        let assigned = matches!(
+            selector.kind,
+            telos_common::selector::SelectorKind::Setter | telos_common::selector::SelectorKind::SubscriptSet
+        );
+        let mut elements = selector
             .slots
             .iter()
             .zip(lanes.iter())
@@ -575,10 +583,18 @@ impl VM {
                 },
                 ty: *ty,
             })
-            .collect::<Box<[_]>>();
+            .collect::<Vec<_>>();
+        if assigned && elements.len() < lanes.len() {
+            if let Some(ty) = lanes.get(selector.slots.len()) {
+                elements.push(crate::typing::overlay::RuntimeTupleElement {
+                    label: None,
+                    ty: *ty,
+                });
+            }
+        }
         self.runtime_typing_context
             .overlay
-            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements))
+            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice()))
     }
 
     /// The caller's already-fixed route `G`, read from the callee environment
@@ -693,7 +709,7 @@ impl VM {
     }
 
     /// Interns a ground runtime `CallKey<S, Sel, G, A>`.
-    fn call_key_type(
+    pub(super) fn call_key_type(
         &mut self,
         surface: RuntimeTypeRef,
         selector: Symbol,

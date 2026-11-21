@@ -156,7 +156,9 @@ pub enum UniverseKey {
     SetterImplementationInvocation,
     DerivedInvocation,
     DerivedGetterInvocation,
+    DeclarationInvocation,
     LayoutSlot,
+    DynamicLayoutSlot,
     StorageCell,
 }
 
@@ -584,7 +586,9 @@ impl UniverseKey {
             | Self::SetterImplementationInvocation
             | Self::DerivedInvocation
             | Self::DerivedGetterInvocation
+            | Self::DeclarationInvocation
             | Self::LayoutSlot
+            | Self::DynamicLayoutSlot
             | Self::StorageCell => &["attribute"],
         }
     }
@@ -701,7 +705,9 @@ impl UniverseKey {
             Self::SetterImplementationInvocation => "SetterImplementationInvocation",
             Self::DerivedInvocation => "DerivedInvocation",
             Self::DerivedGetterInvocation => "DerivedGetterInvocation",
+            Self::DeclarationInvocation => "DeclarationInvocation",
             Self::LayoutSlot => "LayoutSlot",
+            Self::DynamicLayoutSlot => "DynamicLayoutSlot",
             Self::StorageCell => "StorageCell",
         }
     }
@@ -818,7 +824,9 @@ impl UniverseKey {
             "SetterImplementationInvocation" => Some(Self::SetterImplementationInvocation),
             "DerivedInvocation" => Some(Self::DerivedInvocation),
             "DerivedGetterInvocation" => Some(Self::DerivedGetterInvocation),
+            "DeclarationInvocation" => Some(Self::DeclarationInvocation),
             "LayoutSlot" => Some(Self::LayoutSlot),
+            "DynamicLayoutSlot" => Some(Self::DynamicLayoutSlot),
             "StorageCell" => Some(Self::StorageCell),
             _ => None,
         }

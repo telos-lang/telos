@@ -302,7 +302,7 @@ impl VM {
         Ok(Some(pool))
     }
 
-    fn instantiate_in_environment(
+    pub(super) fn instantiate_in_environment(
         &mut self,
         recipe: crate::typing::RuntimeTypeRecipe,
         environment: crate::typing::environment::RuntimeTypeEnvironmentId,

@@ -94,6 +94,8 @@ pub struct PortableSendSiteV2 {
     pub instruction: u32,
     /// Proven or checked boundary of that send.
     pub kind: PortableSendSiteKindV1,
+    /// Index into the prototype semantic pool's exact type recipes.
+    pub caller_surface: Option<u32>,
 }
 
 /// One proxy-creation evidence row of a prototype.
@@ -300,7 +302,7 @@ impl PortablePrototypeV1 {
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
-        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V13)
+        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V14)
     }
 
     /// Reports whether any proven send-site row requires executable schema 10.
@@ -309,6 +311,9 @@ impl PortablePrototypeV1 {
     }
 
     pub(crate) fn encode_for_schema(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
+        if schema < super::EXECUTABLE_SCHEMA_V14 && self.send_sites.iter().any(|site| site.caller_surface.is_some()) {
+            return Err(invalid("caller surfaces require executable schema 14"));
+        }
         if schema < super::EXECUTABLE_SCHEMA_V4 && self.needs_intrinsic_context {
             return Err(invalid("intrinsic context metadata requires executable schema 4"));
         }
@@ -423,6 +428,15 @@ impl PortablePrototypeV1 {
                         out.write_u32(construction);
                     }
                 }
+                if schema >= super::EXECUTABLE_SCHEMA_V14 {
+                    match site.caller_surface {
+                        None => out.write_u8(0),
+                        Some(surface) => {
+                            out.write_u8(1);
+                            out.write_u32(surface);
+                        }
+                    }
+                }
             }
         } else if schema >= super::EXECUTABLE_SCHEMA_V7 {
             // Schemas 7 to 9 carry checked rows only, as (instruction, construction) pairs.
@@ -463,7 +477,7 @@ impl PortablePrototypeV1 {
     /// Decodes one standalone row transactionally. A containing image must
     /// still validate prototype/constant/source-map domains and capture edges.
     pub fn decode(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget) -> Result<Self, ArtifactError> {
-        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V13)
+        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V14)
     }
 
     pub(crate) fn decode_for_schema(
@@ -606,7 +620,16 @@ fn decode_inner(
                     .into());
                 }
             };
-            sites.push(PortableSendSiteV2 { instruction, kind });
+            let caller_surface = if schema >= super::EXECUTABLE_SCHEMA_V14 {
+                match input.reader.read_u8()? {
+                    0 => None,
+                    1 => Some(input.reader.read_u32()?),
+                    _ => return Err(invalid("invalid caller-surface presence tag")),
+                }
+            } else {
+                None
+            };
+            sites.push(PortableSendSiteV2 { instruction, kind, caller_surface });
         }
         sites
     } else if schema >= super::EXECUTABLE_SCHEMA_V7 {
@@ -619,6 +642,7 @@ fn decode_inner(
             sites.push(PortableSendSiteV2 {
                 instruction,
                 kind: PortableSendSiteKindV1::Checked { construction },
+                caller_surface: None,
             });
         }
         sites

@@ -94,6 +94,8 @@ pub struct ExpressionAnalysis {
     /// `Checked(CallerSendContract)`). A lowering-only product, like
     /// `alternate_conditional_capability`; it does not cross artifact boundaries.
     pub call_boundary: Option<crate::caller_contract::CallBoundaryAnalysis>,
+    /// The receiver surface proved at the source send, before runtime dispatch.
+    pub caller_surface: Option<TypeId>,
 }
 
 impl ExpressionAnalysis {
@@ -122,6 +124,7 @@ impl ExpressionAnalysis {
             binding_read: None,
             binding_write: None,
             call_boundary: None,
+            caller_surface: None,
         }
     }
 
@@ -150,6 +153,7 @@ impl ExpressionAnalysis {
             binding_read: None,
             binding_write: None,
             call_boundary: None,
+            caller_surface: None,
         }
     }
 

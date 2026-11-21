@@ -121,6 +121,22 @@ pub enum ControlPhase {
     },
     /// Lazy initializer evaluation for `LayoutSlot.getOrInit(receiver, initializer)`.
     AttributeLayoutSlotInit { slot: Value, receiver: Value },
+    /// Validates both result contracts before returning to the forwarding mediator.
+    AttributeForwardResult {
+        target_result: crate::frame::CheckedReturnBoundary,
+        invocation_result: crate::frame::CheckedReturnBoundary,
+    },
+    /// Lazy initialization of a dynamic attribute hidden slot (`layoutGetOrInit`).
+    AttributeHiddenSlotInit {
+        /// Hidden nominal receiver whose slot will be populated on return.
+        receiver: Value,
+        /// Owning attribute application identity.
+        application: telos_semantic::attribute_analysis::AttributeApplicationId,
+        /// Interned local key symbol.
+        key: Symbol,
+        /// Declared slot value type `T`, when available.
+        expected_type: Option<crate::typing::RuntimeTypeRef>,
+    },
 }
 
 impl ControlPhase {
@@ -199,6 +215,16 @@ impl ControlPhase {
                 }
                 if let Some(obj) = receiver.as_obj() {
                     push(obj);
+                }
+            }
+            ControlPhase::AttributeHiddenSlotInit { receiver, .. } => {
+                if let Some(obj) = receiver.as_obj() {
+                    push(obj);
+                }
+            }
+            ControlPhase::AttributeForwardResult { target_result, invocation_result } => {
+                for module in [target_result.viewer_module, invocation_result.viewer_module].into_iter().flatten() {
+                    push(module);
                 }
             }
         }
@@ -819,6 +845,13 @@ impl VM {
                         continue;
                     }
                 },
+                ControlPhase::AttributeForwardResult { target_result, invocation_result } => match transfer {
+                    Transfer::Returned(value) => match self.check_attribute_forward_result(*target_result, *invocation_result, value) {
+                        Ok(value) => return self.complete_control_activation(destination, checked_return, value, base_frames).map_err(Into::into),
+                        Err(error) => transfer = Transfer::Raise(error),
+                    },
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => continue,
+                },
                 ControlPhase::InterceptionHandler { call, expected } => match transfer {
                     Transfer::Returned(val) => {
                         let (call, expected) = (std::sync::Arc::clone(call), *expected);
@@ -866,6 +899,26 @@ impl VM {
                         return Ok(ControlStepOutcome::Continued);
                     }
                     _ => continue,
+                },
+                ControlPhase::AttributeHiddenSlotInit {
+                    receiver,
+                    application,
+                    key,
+                    expected_type,
+                } => match transfer {
+                    Transfer::Returned(val) => {
+                        let (receiver, application, key, expected_type) = (*receiver, application.clone(), *key, *expected_type);
+                        match self.finish_attribute_hidden_slot_init(receiver, &application, key, expected_type, val) {
+                            Ok(()) => return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into),
+                            Err(error) => {
+                                transfer = Transfer::Raise(error);
+                                continue;
+                            }
+                        }
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
                 },
             }
         }

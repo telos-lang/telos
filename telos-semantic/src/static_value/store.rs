@@ -1317,18 +1317,7 @@ impl StaticValueStore {
             result_type,
             components: ordered.into_boxed_slice(),
         };
-        let id = if let Some(&id) = self.data_value_ids.get(&node) {
-            id
-        } else if let Some(id) = self.frozen.as_ref().and_then(|f| f.find_data_value(&node)) {
-            id
-        } else {
-            let frozen_len = self.frozen.as_ref().map_or(0, |f| f.data_values.len());
-            let id = StaticDataValueId((frozen_len + self.data_values.len()) as u32);
-            self.data_values.push_back(node.clone());
-            self.data_value_ids.insert(node, id);
-            id
-        };
-        Ok(self.intern(StaticValueData::Data(id)))
+        Ok(self.intern_data_node(node))
     }
 
     /// Interns a value for one exact canonical enum variant identity.
@@ -1503,6 +1492,10 @@ impl StaticValueStore {
             result_type,
             components: components.into_boxed_slice(),
         };
+        Ok(self.intern_data_node(node))
+    }
+
+    fn intern_data_node(&mut self, node: StaticDataValue) -> StaticValueRef {
         let id = if let Some(&id) = self.data_value_ids.get(&node) {
             id
         } else if let Some(id) = self.frozen.as_ref().and_then(|f| f.find_data_value(&node)) {
@@ -1514,7 +1507,7 @@ impl StaticValueStore {
             self.data_value_ids.insert(node, id);
             id
         };
-        Ok(self.intern(StaticValueData::Data(id)))
+        self.intern(StaticValueData::Data(id))
     }
 
     /// Returns the Selector component and Pack needing a visible-lane copy.

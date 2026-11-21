@@ -84,6 +84,104 @@ pub fn setter_proceed_with(vm: &mut VM, receiver: Value, args: ArgumentView) -> 
     vm.resume_attribute_implementation(args.receiver_index(), receiver, Some(replacement))
 }
 
+fn declaration_lane(vm: &VM, args: &ArgumentView, index: usize) -> Option<Value> {
+    args.labeled_value(vm, index).or_else(|| args.positional(vm, index))
+}
+
+#[telos_native_macros::primitive(DeclarationInvocation, "arguments")]
+pub fn declaration_arguments(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.attribute_invocation_arguments(*receiver)
+}
+
+#[telos_native_macros::primitive(DeclarationInvocation, "selector")]
+pub fn declaration_selector(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.attribute_invocation_selector(*receiver)
+}
+
+#[telos_native_macros::primitive(DeclarationInvocation, "typeArguments")]
+pub fn declaration_type_arguments(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.attribute_invocation_type_arguments(*receiver)
+}
+
+#[telos_native_macros::primitive(DeclarationInvocation, "proceed()", abi = shape)]
+pub fn declaration_proceed(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    vm.resume_attribute_implementation(args.receiver_index(), receiver, None)
+}
+
+#[telos_native_macros::primitive(DeclarationInvocation, "proceed(with)", abi = shape)]
+pub fn declaration_proceed_with(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    let replacement = declaration_lane(vm, &args, 0).ok_or(RuntimeError::Arity {
+        signature: "DeclarationInvocation.proceed(with)",
+        expected: 1,
+        found: args.physical_arity(),
+    })?;
+    vm.resume_attribute_implementation(args.receiver_index(), receiver, Some(replacement))
+}
+
+#[telos_native_macros::primitive(DeclarationInvocation, "forward(to)", abi = shape)]
+pub fn declaration_forward(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    let target = declaration_lane(vm, &args, 0).ok_or(RuntimeError::Arity {
+        signature: "DeclarationInvocation.forward(to)",
+        expected: 1,
+        found: args.physical_arity(),
+    })?;
+    let authority = vm.current_native_caller_authority();
+    vm.forward_attribute_declaration(args.receiver_index(), receiver, target, None, authority)
+}
+
+#[telos_native_macros::primitive(DeclarationInvocation, "forward(to,with)", abi = shape)]
+pub fn declaration_forward_with(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    let (Some(target), Some(replacement)) = (declaration_lane(vm, &args, 0), declaration_lane(vm, &args, 1)) else {
+        return Err(RuntimeError::Arity {
+            signature: "DeclarationInvocation.forward(to,with)",
+            expected: 2,
+            found: args.physical_arity(),
+        }
+        .into());
+    };
+    let authority = vm.current_native_caller_authority();
+    vm.forward_attribute_declaration(args.receiver_index(), receiver, target, Some(replacement), authority)
+}
+
+#[telos_native_macros::primitive(DeclarationInvocation, "layoutGet(_)", types = "<T>(Unknown) -> T")]
+pub fn declaration_layout_get(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let [slot] = args else {
+        return Err(RuntimeError::Arity {
+            signature: "DeclarationInvocation.layoutGet(_)",
+            expected: 1,
+            found: args.len(),
+        }
+        .into());
+    };
+    vm.attribute_invocation_layout_get(*receiver, *slot)
+}
+
+#[telos_native_macros::primitive(DeclarationInvocation, "layoutSet(_,_)", types = "<T>(Unknown, T) -> Unknown")]
+pub fn declaration_layout_set(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let [slot, value] = args else {
+        return Err(RuntimeError::Arity {
+            signature: "DeclarationInvocation.layoutSet(_,_)",
+            expected: 2,
+            found: args.len(),
+        }
+        .into());
+    };
+    vm.attribute_invocation_layout_set(*receiver, *slot, *value)
+}
+
+#[telos_native_macros::primitive(DeclarationInvocation, "layoutGetOrInit(_,_)", abi = shape, types = "<T>(Unknown, Unknown) -> T")]
+pub fn declaration_layout_get_or_init(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
+    let (Some(slot), Some(initializer)) = (args.positional(vm, 0), args.positional(vm, 1)) else {
+        return Err(RuntimeError::Arity {
+            signature: "DeclarationInvocation.layoutGetOrInit(_,_)",
+            expected: 2,
+            found: args.physical_arity(),
+        }
+        .into());
+    };
+    vm.attribute_invocation_layout_get_or_init(args.receiver_index(), receiver, slot, initializer)
+}
+
 #[telos_native_macros::primitive(LayoutSlot, "get(_)")]
 pub fn layout_get(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let target = args.first().copied().ok_or(RuntimeError::Arity {

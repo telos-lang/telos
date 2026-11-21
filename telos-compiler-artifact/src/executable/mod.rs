@@ -47,6 +47,8 @@ pub const EXECUTABLE_SCHEMA_V12: u32 = 12;
 /// trait requirement invocations carry optional method-level call environments
 /// for generic trait methods.
 pub const EXECUTABLE_SCHEMA_V13: u32 = 13;
+/// Executable image schema 14. Send-site rows carry caller receiver surfaces.
+pub const EXECUTABLE_SCHEMA_V14: u32 = 14;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

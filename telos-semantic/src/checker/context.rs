@@ -1190,6 +1190,7 @@ pub struct CheckingContext<'a> {
     staged_call_boundaries: BTreeMap<ExpressionId, StagedCallBoundary>,
     /// Resolved boundary classifications formed for the next expression publication.
     call_boundaries: BTreeMap<ExpressionId, crate::caller_contract::CallBoundaryAnalysis>,
+    staged_caller_surfaces: BTreeMap<ExpressionId, TypeId>,
     pub(crate) consumed_proof_dependencies: RefCell<crate::proof_fact::ProofDependencySet>,
 }
 
@@ -1378,6 +1379,7 @@ impl<'a> CheckingContext<'a> {
             call_specializations: BTreeMap::new(),
             staged_call_boundaries: BTreeMap::new(),
             call_boundaries: BTreeMap::new(),
+            staged_caller_surfaces: BTreeMap::new(),
             consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
@@ -1519,6 +1521,7 @@ impl<'a> CheckingContext<'a> {
             call_specializations: BTreeMap::new(),
             staged_call_boundaries: BTreeMap::new(),
             call_boundaries: BTreeMap::new(),
+            staged_caller_surfaces: BTreeMap::new(),
             consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
@@ -1643,6 +1646,7 @@ impl<'a> CheckingContext<'a> {
             call_specializations: self.call_specializations.clone(),
             staged_call_boundaries: self.staged_call_boundaries.clone(),
             call_boundaries: self.call_boundaries.clone(),
+            staged_caller_surfaces: self.staged_caller_surfaces.clone(),
             consumed_proof_dependencies: RefCell::new(self.consumed_proof_dependencies.borrow().clone()),
         }
     }
@@ -3554,6 +3558,8 @@ impl<'a> CheckingContext<'a> {
         // accidentally inherit a specialization from an older solution.
         analysis.call_specialization = self.call_specializations.remove(&id);
         analysis.call_boundary = self.call_boundaries.remove(&id);
+        let caller_surface = self.staged_caller_surfaces.remove(&id);
+        analysis.caller_surface = analysis.call_boundary.and(caller_surface);
         analysis.conditional_dispatch = self.resolved_conditional_dispatches.get(&id).cloned();
         analysis.conditional_capability = self.resolved_conditional_capabilities.get(&id).cloned();
         analysis.alternate_conditional_capability = self.resolved_alternate_conditional_capabilities.get(&id).cloned();
@@ -3599,6 +3605,11 @@ impl<'a> CheckingContext<'a> {
             if let Some(boundary) = self.call_boundaries.remove(&id) {
                 analysis.call_boundary = Some(boundary);
             }
+            if let Some(surface) = self.staged_caller_surfaces.remove(&id)
+                && analysis.call_boundary.is_some()
+            {
+                analysis.caller_surface = Some(surface);
+            }
             analysis.conditional_dispatch = self.resolved_conditional_dispatches.get(&id).cloned();
             analysis.conditional_capability = self.resolved_conditional_capabilities.get(&id).cloned();
             analysis.alternate_conditional_capability = self.resolved_alternate_conditional_capabilities.get(&id).cloned();
@@ -3614,6 +3625,13 @@ impl<'a> CheckingContext<'a> {
             analysis.clone()
         };
         self.capture_static_iteration_expression(id, updated);
+    }
+
+    /// Records the checked receiver surface for the enclosing send.
+    pub(crate) fn stage_caller_surface(&mut self, surface: Option<TypeId>) {
+        if let (Some(site), Some(surface)) = (self.current_expression_id(), surface) {
+            self.staged_caller_surfaces.insert(site, surface);
+        }
     }
 
     /// Stages the caller argument facts of the unbound send being analyzed.
