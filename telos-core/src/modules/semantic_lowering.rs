@@ -1708,6 +1708,13 @@ pub struct ModuleLoweringSemantics {
     /// Frozen callable chains with every mediator/provider payload projected
     /// into runtime construction recipes.
     pub attribute_chains: BTreeMap<CallableId, AttributeExecutableChainLoweringSpec>,
+    /// Receiver-qualified class-wide publication chains for inherited
+    /// executables. These are distinct from source-callable chains so a child
+    /// publication cannot mutate an ancestor's MethodObject.
+    pub attribute_publication_chains: BTreeMap<(DeclarationId, CallableId), AttributeExecutableChainLoweringSpec>,
+    /// Ordinary inherited selectors that need descendant-local aliases solely
+    /// to host a publication-local class-wide chain.
+    pub inherited_direct_aliases: BTreeMap<DeclarationId, Box<[InheritedDirectAliasLoweringSpec]>>,
     /// Committed registration products with key/metadata payloads already
     /// projected for atomic publication after successful module initialization.
     pub attribute_registrations: Box<[AttributeRegistrationLoweringSpec]>,
@@ -2142,6 +2149,16 @@ pub struct InheritedRouteAliasLoweringSpec {
     pub parent_rank: u16,
 }
 
+/// Descendant-local alias for one ordinary inherited selector when a
+/// publication-local class-wide mediator must wrap the inherited behavior.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InheritedDirectAliasLoweringSpec {
+    pub receiver: DeclarationId,
+    pub side: telos_semantic::identity::DispatchSide,
+    pub selector: Selector,
+    pub source_callable: CallableId,
+}
+
 /// Certified lowering of one `is` / `is not` expression
 /// (`docs/specs/typing/type-tests.md` §29.1). The compiler evaluates the
 /// subject exactly once and then executes this operation; it never sends
@@ -2243,6 +2260,8 @@ impl ModuleLoweringSemantics {
             attribute_plans: Arc::default(),
             attribute_representations: BTreeMap::new(),
             attribute_chains: BTreeMap::new(),
+            attribute_publication_chains: BTreeMap::new(),
+            inherited_direct_aliases: BTreeMap::new(),
             attribute_registrations: Box::new([]),
             constructor_super_initializers: BTreeMap::new(),
             bindings: BTreeMap::new(),
@@ -3602,6 +3621,8 @@ pub(crate) fn project_module_lowering_with_source(
     let attribute_plans = Arc::new(crate::compiler::attribute_elaboration::elaborate_module(snapshot, module));
     let mut attribute_representations = BTreeMap::new();
     let mut attribute_chains = BTreeMap::new();
+    let mut attribute_publication_chains = BTreeMap::new();
+    let mut inherited_direct_aliases = BTreeMap::<DeclarationId, Vec<InheritedDirectAliasLoweringSpec>>::new();
     let mut attribute_registrations = Vec::new();
     for plan in attribute_plans.plans.values() {
         for (storage, application, representation, evidence) in plan.representations() {
@@ -3656,6 +3677,82 @@ pub(crate) fn project_module_lowering_with_source(
                 )));
             }
         }
+        if !plan.class_wide_mediators().is_empty() {
+            let publication_chain = crate::compiler::attribute_plan::ExecutableChain {
+                mediators: plan.class_wide_mediators().to_vec().into_boxed_slice(),
+                body: crate::compiler::attribute_plan::ChainBody::Declared,
+            };
+            let receiver = plan.owner();
+
+            for side in [
+                telos_semantic::identity::DispatchSide::Instance,
+                telos_semantic::identity::DispatchSide::Class,
+            ] {
+                for target in snapshot
+                    .dispatch
+                    .effective_direct_callables(snapshot.hierarchy.as_ref(), receiver, side)
+                {
+                    if target.try_declaration_owner() == Some(receiver) {
+                        continue;
+                    }
+                    let spec = project_attribute_chain(
+                        &target,
+                        &publication_chain,
+                        &attribute_values,
+                        snapshot,
+                        projects,
+                        runtime_data_type_roots,
+                    )?;
+                    if attribute_publication_chains
+                        .insert((receiver.clone(), target.clone()), spec)
+                        .is_some()
+                    {
+                        return Err(ProjectionError::StaticDataProjection(format!(
+                            "duplicate class-wide publication chain for {}::{}",
+                            receiver,
+                            target.selector.encode()
+                        )));
+                    }
+                    inherited_direct_aliases
+                        .entry(receiver.clone())
+                        .or_default()
+                        .push(InheritedDirectAliasLoweringSpec {
+                            receiver: receiver.clone(),
+                            side,
+                            selector: target.selector.clone(),
+                            source_callable: target,
+                        });
+                }
+
+                for route in snapshot.dispatch.effective_routes_for(receiver, side) {
+                    for arm in route.arms.iter() {
+                        let target = arm.arm.source_callable.clone();
+                        if target.try_declaration_owner() == Some(receiver) {
+                            continue;
+                        }
+                        let spec = project_attribute_chain(
+                            &target,
+                            &publication_chain,
+                            &attribute_values,
+                            snapshot,
+                            projects,
+                            runtime_data_type_roots,
+                        )?;
+                        if attribute_publication_chains
+                            .insert((receiver.clone(), target.clone()), spec)
+                            .is_some()
+                        {
+                            return Err(ProjectionError::StaticDataProjection(format!(
+                                "duplicate class-wide route publication chain for {}::{}",
+                                receiver,
+                                target.selector.encode()
+                            )));
+                        }
+                    }
+                }
+            }
+        }
+
         for registration in plan.registrations() {
             attribute_registrations.push(AttributeRegistrationLoweringSpec {
                 application: registration.application.id.clone(),
@@ -3666,6 +3763,17 @@ pub(crate) fn project_module_lowering_with_source(
             });
         }
     }
+
+    let inherited_direct_aliases = inherited_direct_aliases
+        .into_iter()
+        .map(|(receiver, mut aliases)| {
+            aliases.sort_by(|left, right| {
+                (left.side, &left.selector, &left.source_callable)
+                    .cmp(&(right.side, &right.selector, &right.source_callable))
+            });
+            (receiver, aliases.into_boxed_slice())
+        })
+        .collect();
 
     let (effective_route_arms, inherited_route_aliases) =
         project_effective_route_arms(snapshot, module, runtime_data_type_roots)?;
@@ -3688,6 +3796,8 @@ pub(crate) fn project_module_lowering_with_source(
         attribute_plans,
         attribute_representations,
         attribute_chains,
+        attribute_publication_chains,
+        inherited_direct_aliases,
         attribute_registrations: attribute_registrations.into_boxed_slice(),
         constructor_super_initializers,
         bindings,

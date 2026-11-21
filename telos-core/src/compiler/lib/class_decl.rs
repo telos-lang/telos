@@ -1499,6 +1499,7 @@ impl<'vm> Compiler<'vm> {
         // receiver's local route head. These generated aliases never own or
         // rebind the inherited executable body.
         self.emit_inherited_route_aliases(&target_decl, range)?;
+        self.emit_inherited_direct_aliases(&target_decl, range)?;
 
         // Inherent impl members are declarative contributions authorized by
         // semantic lowering. Install them while this target class remains on
@@ -1600,6 +1601,29 @@ impl<'vm> Compiler<'vm> {
         }
     }
 
+    /// Attaches a receiver-qualified publication-local class-wide chain to a
+    /// generated inherited alias without modifying the source MethodObject.
+    fn attach_attribute_publication_chain_plan(
+        &mut self,
+        method: crate::heap::ObjRef,
+        receiver: &telos_semantic::identity::DeclarationId,
+        callable: &telos_semantic::identity::CallableId,
+    ) {
+        let plan = self
+            .lowering()
+            .and_then(|lowering| {
+                lowering
+                    .attribute_publication_chains
+                    .get(&(receiver.clone(), callable.clone()))
+            })
+            .cloned()
+            .map(std::sync::Arc::new);
+        if let Some(plan) = plan {
+            self.vm.heap.method_mut(method).attribute_chain =
+                Some(crate::method::MethodAttributeChain::Pending(plan));
+        }
+    }
+
     /// Emits compiler-generated aliases for inherited arms of the canonical
     /// receiver-relative route product. Method installation resolves each
     /// alias against the immediate parent's already-published exact arm.
@@ -1641,10 +1665,51 @@ impl<'vm> Compiler<'vm> {
                 delegate: None,
             });
             let alias_method = self.alloc_source_method(alias_method);
+            self.attach_attribute_publication_chain_plan(alias_method, receiver, &alias.source_callable);
             let method_constant = self.add_constant(Value::obj(alias_method), range)?;
             self.emit(Bytecode::Constant(method_constant), range);
             self.emit_route_arm_marker(Some(&route), alias_method, method_constant, range)?;
 
+            let selector_constant = self.add_constant(Value::symbol(selector_symbol), range)?;
+            self.emit(
+                Bytecode::Method(
+                    selector_constant,
+                    alias.side == telos_semantic::identity::DispatchSide::Class,
+                ),
+                range,
+            );
+        }
+
+        Ok(())
+    }
+
+    /// Emits ordinary inherited aliases needed only to host class-wide
+    /// publication mediation. The runtime resolves Direct against the immediate
+    /// parent row and preserves the inherited source authority.
+    fn emit_inherited_direct_aliases(
+        &mut self,
+        receiver: &telos_semantic::identity::DeclarationId,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
+        let aliases = self
+            .lowering()
+            .and_then(|lowering| lowering.inherited_direct_aliases.get(receiver))
+            .map(|aliases| aliases.to_vec())
+            .unwrap_or_default();
+
+        for alias in aliases {
+            let selector_symbol = self.vm.interner.intern(&alias.selector.encode());
+            let signature = self.vm.signature_for_structural_selector(&alias.selector);
+            let mut alias_method = MethodObject::new_single(signature, MethodKind::InheritedAlias);
+            alias_method.inherited_alias = Some(crate::method::InheritedMethodAliasRuntime {
+                target: crate::method::InheritedMethodAliasTarget::Direct,
+                delegate: None,
+            });
+            let alias_method = self.alloc_source_method(alias_method);
+            self.attach_attribute_publication_chain_plan(alias_method, receiver, &alias.source_callable);
+
+            let method_constant = self.add_constant(Value::obj(alias_method), range)?;
+            self.emit(Bytecode::Constant(method_constant), range);
             let selector_constant = self.add_constant(Value::symbol(selector_symbol), range)?;
             self.emit(
                 Bytecode::Method(
