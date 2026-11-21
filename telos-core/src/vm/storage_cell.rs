@@ -1,0 +1,427 @@
+//! Native raw access for VM-issued `StorageCell<P>` capabilities.
+
+use crate::error::RuntimeError;
+use crate::frame::FrameToken;
+use crate::heap::{CellAccess, NativeStorageCell, Object, StorageCellObject, StorageLocator};
+use crate::typing::RuntimeTypeRef;
+use crate::value::Value;
+use crate::vm::VM;
+use telos_semantic::attribute_analysis::AttributeStorageId;
+use telos_semantic::identity::{DispatchSide, FieldId};
+
+fn rejected(reason: &str) -> RuntimeError {
+    RuntimeError::NotAllowed(format!("StorageCell capability rejected: {reason}"))
+}
+
+impl VM {
+    /// Mints an opaque cell for an already-selected physical storage location.
+    ///
+    /// This is crate-private VM plumbing; source code has no constructor. The
+    /// caller supplies the live callback activation token and compiler-selected
+    /// storage identity, exact physical type, and locator.
+    #[allow(dead_code)] // Callback entry is integrated after P3 control semantics are accepted.
+    pub(crate) fn mint_storage_cell(
+        &mut self,
+        activation: FrameToken,
+        storage: AttributeStorageId,
+        representation: Value,
+        exact_physical: RuntimeTypeRef,
+        locator: StorageLocator,
+        access: CellAccess,
+    ) -> Result<Value, RuntimeError> {
+        if !self.frame_token_is_live(activation) {
+            return Err(rejected("owning activation is no longer live"));
+        }
+        if representation
+            .as_obj()
+            .is_some_and(|object| self.heap.try_get(object).is_none())
+        {
+            return Err(rejected("representation value contains a stale object handle"));
+        }
+        self.validate_storage_locator(&storage, &locator)?;
+        if matches!(&locator, StorageLocator::DataComponent { .. }) && access != CellAccess::LoadOnly {
+            return Err(rejected("data component cells are read-only"));
+        }
+        let class = self
+            .resolve_builtin_class_name(telos_native_meta::UniverseKey::StorageCell.name())
+            .ok_or_else(|| RuntimeError::Internal("canonical StorageCell class is unavailable".into()))?;
+        let payload = NativeStorageCell {
+            activation,
+            storage,
+            representation,
+            locator,
+            exact_physical,
+            access,
+        };
+        let root_depth = self.stack.len();
+        self.stack.push(representation);
+        self.stack.push(Value::obj(Self::locator_owner(&payload.locator)));
+        let cell = self.heap.alloc(Object::StorageCell(Box::new(StorageCellObject { class, payload })));
+        self.stack.truncate(root_depth);
+        Ok(Value::obj(cell))
+    }
+
+    /// Implements `StorageCell.load` without entering logical field/component dispatch.
+    pub(crate) fn storage_cell_load(&mut self, cell: Value) -> Result<Value, RuntimeError> {
+        let root_depth = self.stack.len();
+        self.stack.push(cell);
+        let result = (|| {
+            let payload = self.native_storage_cell_payload(cell)?;
+            self.validate_storage_cell(&payload)?;
+            let value = self.load_physical_storage(&payload.locator)?;
+            self.stack.push(value);
+            let has_exact_type = self.value_has_exact_type(value, payload.exact_physical);
+            self.stack.truncate(root_depth + 1);
+            if !has_exact_type {
+                return Err(rejected("physical load did not produce the exact P type"));
+            }
+            Ok(value)
+        })();
+        self.stack.truncate(root_depth);
+        result
+    }
+
+    /// Implements `StorageCell.store(_)` with exact-P checking and a raw write.
+    pub(crate) fn storage_cell_store(&mut self, cell: Value, value: Value) -> Result<Value, RuntimeError> {
+        let root_depth = self.stack.len();
+        self.stack.extend([cell, value]);
+        let result = (|| {
+            let payload = self.native_storage_cell_payload(cell)?;
+            self.validate_storage_cell(&payload)?;
+            if payload.access != CellAccess::LoadStore {
+                return Err(rejected("cell was issued for load-only access"));
+            }
+            if !self.value_has_exact_type(value, payload.exact_physical) {
+                return Err(rejected("store value does not have the exact P type"));
+            }
+            self.store_physical_storage(&payload.locator, value)?;
+            Ok(Value::unit())
+        })();
+        self.stack.truncate(root_depth);
+        result
+    }
+
+    fn native_storage_cell_payload(&self, cell: Value) -> Result<NativeStorageCell, RuntimeError> {
+        let Some(object) = cell.as_obj().and_then(|object| self.heap.try_get(object)) else {
+            return Err(RuntimeError::Type {
+                expected: "StorageCell",
+                found: cell.type_name(),
+            });
+        };
+        match object {
+            Object::StorageCell(cell) => Ok(cell.payload.clone()),
+            _ => Err(RuntimeError::Type {
+                expected: "StorageCell",
+                found: cell.type_name(),
+            }),
+        }
+    }
+
+    fn validate_storage_cell(&self, cell: &NativeStorageCell) -> Result<(), RuntimeError> {
+        if !self.frame_token_is_live(cell.activation) {
+            return Err(rejected("owning activation is no longer live"));
+        }
+        if cell
+            .representation
+            .as_obj()
+            .is_some_and(|object| self.heap.try_get(object).is_none())
+        {
+            return Err(rejected("representation value contains a stale object handle"));
+        }
+        if matches!(&cell.locator, StorageLocator::DataComponent { .. }) && cell.access != CellAccess::LoadOnly {
+            return Err(rejected("data component cells are read-only"));
+        }
+        self.validate_storage_locator(&cell.storage, &cell.locator)
+    }
+
+    fn validate_storage_locator(&self, storage: &AttributeStorageId, locator: &StorageLocator) -> Result<(), RuntimeError> {
+        match (storage, locator) {
+            (AttributeStorageId::Field(field), StorageLocator::InstanceField { owner, slot }) if field.side == DispatchSide::Instance => {
+                let (declaring_class, expected_slot) = self.declared_field_layout(field)?;
+                let field_symbol = self
+                    .interner
+                    .find(&field.name)
+                    .ok_or_else(|| rejected("canonical FieldId name is not interned"))?;
+                if expected_slot != *slot {
+                    return Err(rejected("instance field slot does not match its canonical FieldId layout"));
+                }
+                match self.heap.try_get(*owner) {
+                    Some(Object::Instance(instance)
+                        if usize::from(*slot) < instance.slots.len()
+                            && self.heap.class(instance.class).field_slots.get(&field_symbol) == Some(slot)
+                            && self.class_is_or_inherits(instance.class, declaring_class) =>
+                    {
+                        Ok(())
+                    }
+                    _ => Err(rejected("instance field locator is stale or out of bounds")),
+                }
+            }
+            (AttributeStorageId::Field(field), StorageLocator::StaticField { class, slot }) if field.side == DispatchSide::Class => {
+                let (declaring_class, expected_slot) = self.declared_field_layout(field)?;
+                if expected_slot != *slot {
+                    return Err(rejected("static field slot does not match its canonical FieldId layout"));
+                }
+                match self.heap.try_get(*class) {
+                    Some(Object::Class(class_object)
+                        if usize::from(*slot) < class_object.static_slots.len()
+                            && self.class_is_or_inherits(*class, declaring_class) =>
+                    {
+                        Ok(())
+                    }
+                    _ => Err(rejected("static field locator is stale or out of bounds")),
+                }
+            }
+            (
+                AttributeStorageId::DataComponent(storage_component),
+                StorageLocator::DataComponent {
+                    owner,
+                    component,
+                    layout,
+                    physical_slot,
+                },
+            ) if storage_component == component => {
+                let Some(Object::Data(data)) = self.heap.try_get(*owner) else {
+                    return Err(rejected("data component owner is stale or has the wrong kind"));
+                };
+                let Some(descriptor) = self.data_registry.descriptor(data.descriptor) else {
+                    return Err(rejected("data component descriptor is unavailable"));
+                };
+                let expected_slot = descriptor
+                    .component_slots
+                    .as_ref()
+                    .and_then(|slots| slots.get(component.index as usize).copied())
+                    .unwrap_or(component.index);
+                let Some(product_layout) = self.heap.product_layouts.get(*layout) else {
+                    return Err(rejected("data component layout is unavailable"));
+                };
+                if descriptor.semantic_owner != component.owner
+                    || descriptor.layout != *layout
+                    || data.storage.layout_id() != *layout
+                    || expected_slot != *physical_slot
+                    || product_layout.component(*physical_slot).is_none()
+                {
+                    return Err(rejected("data component locator disagrees with its descriptor"));
+                }
+                Ok(())
+            }
+            _ => Err(rejected("storage identity and physical locator disagree")),
+        }
+    }
+
+    fn load_physical_storage(&self, locator: &StorageLocator) -> Result<Value, RuntimeError> {
+        match locator {
+            StorageLocator::InstanceField { owner, slot } => match self.heap.try_get(*owner) {
+                Some(Object::Instance(instance)) => instance
+                    .slots
+                    .get(usize::from(*slot))
+                    .copied()
+                    .ok_or_else(|| rejected("instance field slot is out of bounds")),
+                _ => Err(rejected("instance field owner is stale or has the wrong kind")),
+            },
+            StorageLocator::StaticField { class, slot } => match self.heap.try_get(*class) {
+                Some(Object::Class(class)) => class
+                    .static_slots
+                    .get(usize::from(*slot))
+                    .copied()
+                    .ok_or_else(|| rejected("static field slot is out of bounds")),
+                _ => Err(rejected("static field owner is stale or has the wrong kind")),
+            },
+            StorageLocator::DataComponent {
+                owner,
+                layout,
+                physical_slot,
+                ..
+            } => match self.heap.try_get(*owner) {
+                Some(Object::Data(data)) => {
+                    let layout = self
+                        .heap
+                        .product_layouts
+                        .get(*layout)
+                        .ok_or_else(|| rejected("data component layout is unavailable"))?;
+                    data.storage
+                        .load_component(layout, *physical_slot)
+                        .map_err(|_| rejected("data component raw load failed"))
+                }
+                _ => Err(rejected("data component owner is stale or has the wrong kind")),
+            },
+        }
+    }
+
+    fn store_physical_storage(&mut self, locator: &StorageLocator, value: Value) -> Result<(), RuntimeError> {
+        match locator {
+            StorageLocator::InstanceField { owner, slot } => {
+                if matches!(self.heap.try_get(*owner), Some(Object::Instance(_))) {
+                    let Some(slot) = self.heap.instance_mut(*owner).slots.get_mut(usize::from(*slot)) else {
+                        return Err(rejected("instance field slot is out of bounds"));
+                    };
+                    *slot = value;
+                    Ok(())
+                } else {
+                    Err(rejected("instance field owner is stale or has the wrong kind"))
+                }
+            }
+            StorageLocator::StaticField { class, slot } => {
+                if matches!(self.heap.try_get(*class), Some(Object::Class(_))) {
+                    let Some(slot) = self.heap.class_mut(*class).static_slots.get_mut(usize::from(*slot)) else {
+                        return Err(rejected("static field slot is out of bounds"));
+                    };
+                    *slot = value;
+                    Ok(())
+                } else {
+                    Err(rejected("static field owner is stale or has the wrong kind"))
+                }
+            }
+            StorageLocator::DataComponent {
+                owner,
+                layout,
+                physical_slot,
+                ..
+            } => {
+                let product_layout = self
+                    .heap
+                    .product_layouts
+                    .get(*layout)
+                    .cloned()
+                    .ok_or_else(|| rejected("data component layout is unavailable"))?;
+                if matches!(self.heap.try_get(*owner), Some(Object::Data(_))) {
+                    match self.heap.get_mut(*owner) {
+                        Object::Data(data) => data
+                            .storage
+                            .store_component(&product_layout, *physical_slot, value)
+                            .map_err(|_| rejected("data component raw store failed")),
+                        _ => unreachable!("data owner validated before raw store"),
+                    }
+                } else {
+                    Err(rejected("data component owner is stale or has the wrong kind"))
+                }
+            }
+        }
+    }
+
+    fn value_has_exact_type(&mut self, value: Value, expected: RuntimeTypeRef) -> bool {
+        let actual = crate::typing::reify::runtime_type_of_value(self, value);
+        crate::typing::inspect::equivalent(&self.runtime_typing_context, &self.typing_registry, actual, expected)
+    }
+
+    fn locator_owner(locator: &StorageLocator) -> crate::heap::ObjRef {
+        match locator {
+            StorageLocator::InstanceField { owner, .. } | StorageLocator::DataComponent { owner, .. } => *owner,
+            StorageLocator::StaticField { class, .. } => *class,
+        }
+    }
+
+    fn declared_field_layout(&self, field: &FieldId) -> Result<(crate::heap::ClassId, u16), RuntimeError> {
+        let declaration = telos_semantic::metadata::stable_identity::to_stable_declaration(&field.owner);
+        let declaring_class = self
+            .typing_registry
+            .resolve_nominal(&declaration)
+            .ok_or_else(|| rejected("canonical FieldId owner has no runtime class binding"))?;
+        let symbol = self
+            .interner
+            .find(&field.name)
+            .ok_or_else(|| rejected("canonical FieldId name is not interned"))?;
+        let layout_class = match field.side {
+            DispatchSide::Instance => declaring_class,
+            DispatchSide::Class => self.heap.class(declaring_class).class,
+        };
+        let slot = self
+            .heap
+            .class(layout_class)
+            .field_slots
+            .get(&symbol)
+            .copied()
+            .ok_or_else(|| rejected("canonical FieldId is absent from its declaring class layout"))?;
+        Ok((declaring_class, slot))
+    }
+
+    fn class_is_or_inherits(&self, mut class: crate::heap::ClassId, declaring: crate::heap::ClassId) -> bool {
+        loop {
+            if class == declaring {
+                return true;
+            }
+            let Some(superclass) = self.heap.class(class).superclass else {
+                return false;
+            };
+            class = superclass;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::callable::Callable;
+    use crate::frame::CallContext;
+    use crate::heap::{ClosureObject, InstanceObject};
+    use crate::parameters::ParameterShape;
+    use std::rc::Rc;
+    use telos_semantic::identity::DeclarationId;
+
+    #[test]
+    fn storage_cell_checks_exact_p_liveness_and_traces_roots() {
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("storage_cell_test", "storage_cell_test");
+        let object_class = vm.resolve_builtin_class_name("Object").expect("Object class");
+        let owner_class = vm.create_class(module, "StorageCellOwner", Some(object_class));
+        vm.heap.class_mut(owner_class).field_count = 1;
+        let owner = vm.heap.alloc(Object::Instance(InstanceObject::new(owner_class, 1)));
+        vm.heap.instance_mut(owner).slots[0] = Value::int(17);
+        let declaration = DeclarationId::new(vm.heap.module(module).id.clone(), "StorageCellOwner".into());
+        let field_name = vm.interner.intern("value");
+        vm.heap.class_mut(owner_class).field_slots.insert(field_name, 0);
+        vm.typing_registry.register_nominal_binding(
+            telos_semantic::metadata::stable_identity::to_stable_declaration(&declaration),
+            owner_class,
+        );
+
+        let callable = Rc::new(Callable {
+            chunk: crate::chunk::Chunk::new(),
+            max_slots: 1,
+            num_upvalues: 0,
+            upvalues: Vec::new(),
+            arity: 0,
+            parameter_shape: ParameterShape::closure(0, false),
+            name_sym: vm.interner.intern("storage_cell_test_frame"),
+            local_names: Vec::new(),
+        });
+        let closure = vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
+            callable,
+            module,
+            upvalues: Vec::new(),
+            lexical_class: None,
+            super_anchor: None,
+            foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
+        })));
+        let frame = vm.new_call_frame(closure, CallContext::Module { module }, 0, 0, None);
+        let activation = frame.token(vm.frames.len());
+        vm.frames.push(frame);
+
+        let exact_physical = crate::typing::reify::runtime_type_of_value(&mut vm, Value::int(17));
+        let payload = NativeStorageCell {
+            activation,
+            storage: AttributeStorageId::Field(FieldId::new(declaration, "value", DispatchSide::Instance)),
+            representation: Value::obj(object_class),
+            locator: StorageLocator::InstanceField { owner, slot: 0 },
+            exact_physical,
+            access: CellAccess::LoadStore,
+        };
+        let native = StorageCellObject { class: owner_class, payload };
+        let mut roots = Vec::new();
+        native.trace_handles(&mut |root| roots.push(root));
+        assert!(roots.contains(&owner));
+        assert!(roots.contains(&owner_class));
+        assert!(roots.contains(&object_class));
+
+        let cell = Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(native))));
+        assert_eq!(vm.storage_cell_load(cell).unwrap(), Value::int(17));
+        assert!(matches!(vm.storage_cell_store(cell, Value::bool(true)), Err(RuntimeError::NotAllowed(_))));
+        assert_eq!(vm.heap.instance(owner).slots[0], Value::int(17));
+        assert_eq!(vm.storage_cell_store(cell, Value::int(21)).unwrap(), Value::unit());
+        assert_eq!(vm.storage_cell_load(cell).unwrap(), Value::int(21));
+
+        vm.frames.clear();
+        assert!(matches!(vm.storage_cell_load(cell), Err(RuntimeError::NotAllowed(_))));
+    }
+}

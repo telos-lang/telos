@@ -211,11 +211,27 @@ pub fn layout_get_or_init(vm: &mut VM, receiver: Value, args: ArgumentView) -> V
 }
 
 #[telos_native_macros::primitive(StorageCell, "load")]
-pub fn storage_load(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unavailable().into())
+pub fn storage_load(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if !args.is_empty() {
+        return Err(RuntimeError::Arity {
+            signature: "StorageCell.load",
+            expected: 0,
+            found: args.len(),
+        }
+        .into());
+    }
+    vm.storage_cell_load(*receiver).map_err(Into::into)
 }
 
 #[telos_native_macros::primitive(StorageCell, "store(_)")]
-pub fn storage_store(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unavailable().into())
+pub fn storage_store(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if args.len() != 1 {
+        return Err(RuntimeError::Arity {
+            signature: "StorageCell.store(_)",
+            expected: 1,
+            found: args.len(),
+        }
+        .into());
+    }
+    vm.storage_cell_store(*receiver, args[0]).map_err(Into::into)
 }

@@ -227,6 +227,8 @@ pub enum Object {
     AttributeInvocation(Box<crate::vm::attribute::AttributeInvocationObject>),
     /// A compiler-issued handle to one attribute-owned hidden layout slot.
     AttributeLayoutSlot(Box<crate::vm::attribute::AttributeLayoutSlotObject>),
+    /// VM-issued authority to access one represented physical storage location.
+    StorageCell(Box<super::StorageCellObject>),
     /// ADT case object with immutable payload values.
     AdtCase(Box<super::adt::AdtCaseObject>),
     /// Materialized positive-arity data instance.

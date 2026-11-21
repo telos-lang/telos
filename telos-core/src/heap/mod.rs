@@ -60,6 +60,7 @@ pub mod reflection;
 pub(crate) mod selector_pattern;
 pub mod slice;
 mod string;
+mod storage_cell;
 mod keyed_iter;
 mod persistent_keyed;
 mod trace;
@@ -106,6 +107,7 @@ pub use reflection::{
 pub use selector_pattern::SelectorPatternObject;
 pub use slice::{SliceError, SliceObject};
 pub use string::StringObject;
+pub(crate) use storage_cell::{CellAccess, NativeStorageCell, StorageCellObject, StorageLocator};
 pub use trace::{trace_frame, trace_object};
 pub use tuple::TupleObject;
 pub use route_reflection::{DynamicRouteSnapshot, RouteReflectionObject, RouteReflectionPayload, RouteView};
@@ -702,6 +704,7 @@ impl Heap {
             Some(Object::Interception(_)) => "Interception",
             Some(Object::AttributeInvocation(_)) => "AttributeInvocation",
             Some(Object::AttributeLayoutSlot(_)) => "AttributeLayoutSlot",
+            Some(Object::StorageCell(_)) => "StorageCell",
             Some(Object::AdtCase(_)) => "AdtCase",
             Some(Object::AssociatedFamily(_)) => "AssociatedFamily",
             Some(Object::Data(_)) => "Data",
