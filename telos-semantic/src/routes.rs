@@ -128,6 +128,10 @@ pub struct RouteArm {
     pub signature: CallableSignature,
     /// Declared result contract; not part of arm identity.
     pub result: TypeKnowledge,
+    /// Finality of the originating declaration, retained across composition.
+    pub is_final: bool,
+    /// Whether the originating declaration is compiler-owned intrinsic behavior.
+    pub is_intrinsic: bool,
     /// Runtime predicates, one per selector slot, in slot order.
     pub predicates: Box<[RouteSlotPredicate]>,
     /// Non-identifying provenance for diagnostics.
@@ -257,6 +261,8 @@ pub enum RouteFormationError {
     RestMismatch,
     /// `final` is not uniform across the entry.
     FinalityMismatch,
+    /// A local contribution would replace a final or intrinsic superclass arm.
+    ProtectedInheritedArm { parent_rank: usize },
     /// Intrinsic selectors are singular.
     Intrinsic,
     /// An arm lacks a declared result contract.
@@ -532,7 +538,7 @@ pub fn form_declared_route_set(
     entry: DispatchEntryId,
     candidates: &[RouteCandidate],
 ) -> Result<DeclaredRouteSet, Vec<RouteFormationError>> {
-    certify_route_contract(env, entry, candidates, None)
+    certify_route_contract(env, entry, candidates, None).map(|(route, _)| route)
 }
 
 /// Certifies contracts without changing the identities of inherited arms.
@@ -541,7 +547,7 @@ fn certify_route_contract(
     entry: DispatchEntryId,
     candidates: &[RouteCandidate],
     identities: Option<&[RouteArmId]>,
-) -> Result<DeclaredRouteSet, Vec<RouteFormationError>> {
+) -> Result<(DeclaredRouteSet, Vec<usize>), Vec<RouteFormationError>> {
     debug_assert!(candidates.len() >= 2);
     let mut errors = Vec::new();
     if candidates.len() > ROUTE_ARM_LIMIT {
@@ -772,8 +778,8 @@ fn certify_route_contract(
     let mut predicates = predicates.into_iter().map(Some).collect::<Vec<_>>();
     let mut domains = domains.into_iter().map(Some).collect::<Vec<_>>();
     let arms = canonical
-        .into_iter()
-        .map(|index| {
+        .iter()
+        .map(|&index| {
             let candidate = &candidates[index];
             Arc::new(RouteArm {
                 id: match identities {
@@ -786,6 +792,8 @@ fn certify_route_contract(
                 source_callable: candidate.callable.clone(),
                 signature: candidate.signature.clone(),
                 result: candidate.signature.return_type.clone(),
+                is_final: candidate.is_final,
+                is_intrinsic: candidate.is_intrinsic,
                 predicates: predicates[index].take().expect("each predicate row is consumed once").into_boxed_slice(),
                 provenance: RouteArmProvenance {
                     declaration_range: candidate.range,
@@ -860,7 +868,7 @@ fn certify_route_contract(
             arm_always: arm_always.into_boxed_slice(),
         });
     }
-    Ok(DeclaredRouteSet {
+    Ok((DeclaredRouteSet {
         entry,
         binder: RouteBinder::EMPTY,
         arms: arms.into_boxed_slice(),
@@ -870,7 +878,7 @@ fn certify_route_contract(
             .collect::<Vec<_>>()
             .into_boxed_slice(),
         expected_slots: expected_slots.into_boxed_slice(),
-    })
+    }, canonical))
 }
 
 /// Composes one receiver-relative route from a superclass effective route and
@@ -889,13 +897,13 @@ pub fn compose_effective_route(
         side,
         selector: selector.clone(),
     };
-    let mut inherited = parent.map(|route| route.arms.iter().collect::<Vec<_>>()).unwrap_or_default();
+    let mut inherited = parent.map(|route| route.arms.iter().enumerate().collect::<Vec<_>>()).unwrap_or_default();
     let local_arms = local.arms.iter().collect::<Vec<_>>();
     let mut errors = Vec::new();
 
     // ROUTE-SHADOW: remove inherited arms whose domains are covered by a
     // local arm, while checking covariance against every removed result.
-    inherited.retain(|inherited_arm| {
+    inherited.retain(|(parent_rank, inherited_arm)| {
         let mut shadowed = false;
         for local_arm in &local_arms {
             let relation = match env.domain_order(&inherited_arm.arm.id.domain, &local_arm.id.domain) {
@@ -907,6 +915,10 @@ pub fn compose_effective_route(
             };
             if matches!(relation, DomainOrder::LeftMoreSpecific | DomainOrder::Equivalent) {
                 shadowed = true;
+                if inherited_arm.arm.is_final || inherited_arm.arm.is_intrinsic {
+                    errors.push(RouteFormationError::ProtectedInheritedArm { parent_rank: *parent_rank });
+                    continue;
+                }
                 match (local_arm.result.ty(), inherited_arm.arm.result.ty()) {
                     (Some(local_result), Some(inherited_result)) => match env.result_subtype(local_result, inherited_result) {
                         SubOutcome::Proven => {}
@@ -925,26 +937,26 @@ pub fn compose_effective_route(
 
     let candidates = inherited
         .iter()
-        .map(|arm| RouteCandidate {
+        .map(|(_, arm)| RouteCandidate {
             callable: arm.arm.source_callable.clone(),
             signature: arm.arm.signature.clone(),
-            is_final: false,
-            is_intrinsic: false,
+            is_final: arm.arm.is_final,
+            is_intrinsic: arm.arm.is_intrinsic,
             declared_result: arm.arm.result.ty().is_some(),
             range: arm.arm.provenance.declaration_range,
         })
         .chain(local_arms.iter().map(|arm| RouteCandidate {
             callable: arm.source_callable.clone(),
             signature: arm.signature.clone(),
-            is_final: false,
-            is_intrinsic: false,
+            is_final: arm.is_final,
+            is_intrinsic: arm.is_intrinsic,
             declared_result: arm.result.ty().is_some(),
             range: arm.provenance.declaration_range,
         }))
         .collect::<Vec<_>>();
     let identities = inherited
         .iter()
-        .map(|arm| arm.arm.id.clone())
+        .map(|(_, arm)| arm.arm.id.clone())
         .chain(local_arms.iter().map(|arm| arm.id.clone()))
         .collect::<Vec<_>>();
     let certified = if candidates.len() >= 2 {
@@ -954,22 +966,16 @@ pub fn compose_effective_route(
         None
     };
 
-    let mut source_arms = inherited
+    let source_arms = inherited
         .iter()
-        .map(|arm| (arm.arm.id.domain.clone(), arm.arm.clone(), false))
-        .chain(local_arms.iter().map(|arm| (arm.id.domain.clone(), (*arm).clone(), true)))
+        .map(|(parent_rank, arm)| (arm.arm.clone(), Some(*parent_rank)))
+        .chain(local_arms.iter().map(|arm| ((*arm).clone(), None)))
         .collect::<Vec<_>>();
-    let certified_arms = certified
-        .as_ref()
-        .map(|route| route.arms.to_vec())
-        .unwrap_or_else(|| source_arms.iter().map(|(_, arm, _)| arm.clone()).collect());
-    let mut effective_arms = Vec::with_capacity(certified_arms.len());
-    for (rank, certified_arm) in certified_arms.iter().enumerate() {
-        let Some(index) = source_arms.iter().position(|(domain, _, _)| domain == &certified_arm.id.domain) else {
-            return Err(vec![RouteFormationError::Undecided { left: rank, right: rank }]);
-        };
-        let (_, source, local_source) = source_arms.remove(index);
-        let (origin, binding) = if local_source {
+    let order = certified.as_ref().map(|(_, order)| order.clone()).unwrap_or_else(|| (0..source_arms.len()).collect());
+    let mut effective_arms = Vec::with_capacity(order.len());
+    for (rank, index) in order.into_iter().enumerate() {
+        let (source, inherited_rank) = &source_arms[index];
+        let (origin, binding) = if inherited_rank.is_none() {
             (
                 EffectiveRouteArmOrigin::Local,
                 EffectiveRouteArmBinding::Local {
@@ -978,11 +984,7 @@ pub fn compose_effective_route(
             )
         } else {
             let parent = parent.ok_or_else(|| vec![RouteFormationError::Undecided { left: rank, right: rank }])?;
-            let parent_rank = parent
-                .arms
-                .iter()
-                .position(|arm| arm.arm.id.domain == source.id.domain)
-                .ok_or_else(|| vec![RouteFormationError::Undecided { left: rank, right: rank }])?;
+            let parent_rank = inherited_rank.expect("inherited source retains its parent position");
             let from = source
                 .source_callable
                 .try_declaration_owner()
@@ -996,14 +998,7 @@ pub fn compose_effective_route(
                 },
             )
         };
-        let arm = Arc::new(RouteArm {
-            id: source.id.clone(),
-            source_callable: source.source_callable.clone(),
-            signature: source.signature.clone(),
-            result: source.result.clone(),
-            predicates: certified_arm.predicates.clone(),
-            provenance: source.provenance.clone(),
-        });
+        let arm = certified.as_ref().map_or_else(|| source.clone(), |(route, _)| route.arms[rank].clone());
         effective_arms.push(EffectiveRouteArm {
             rank: u16::try_from(rank).unwrap_or(u16::MAX),
             arm,
@@ -1014,8 +1009,8 @@ pub fn compose_effective_route(
     Ok(EffectiveRouteSet {
         key,
         arms: effective_arms.into_boxed_slice(),
-        discriminating_slots: certified.as_ref().map(|route| route.discriminating_slots.clone()).unwrap_or_default(),
-        expected_slots: certified.as_ref().map(|route| route.expected_slots.clone()).unwrap_or_default(),
+        discriminating_slots: certified.as_ref().map(|(route, _)| route.discriminating_slots.clone()).unwrap_or_default(),
+        expected_slots: certified.as_ref().map(|(route, _)| route.expected_slots.clone()).unwrap_or_default(),
     })
 }
 
@@ -1283,6 +1278,9 @@ pub fn describe_formation_error(store: &TypeStore, entry: &DispatchEntryId, cand
         RouteFormationError::GenericBinder => format!("typed arms of `{selector}` must share one non-generic binder"),
         RouteFormationError::RestMismatch => format!("typed arms of `{selector}` must have identical rest and label layout"),
         RouteFormationError::FinalityMismatch => format!("`final` must apply to every typed arm of `{selector}` or to none"),
+        RouteFormationError::ProtectedInheritedArm { parent_rank } => {
+            format!("typed route `{selector}` cannot shadow protected superclass arm {parent_rank}")
+        }
         RouteFormationError::Intrinsic => format!("intrinsic selector `{selector}` cannot have several typed arms"),
         RouteFormationError::MissingResult => format!("every typed arm of `{selector}` requires a declared result type"),
         RouteFormationError::IncompleteSlot => format!("a typed arm of `{selector}` has a parameter without a completed type"),
@@ -1329,6 +1327,7 @@ impl RouteFormationError {
             | Self::GenericBinder
             | Self::RestMismatch
             | Self::FinalityMismatch
+            | Self::ProtectedInheritedArm { .. }
             | Self::Intrinsic
             | Self::MissingResult
             | Self::IncompleteSlot

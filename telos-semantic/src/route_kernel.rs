@@ -1195,6 +1195,8 @@ mod typed_tests {
                         known(world.any),
                     ),
                     result: known(world.any),
+                    is_final: false,
+                    is_intrinsic: false,
                     predicates: vec![RouteSlotPredicate::Always; slots].into_boxed_slice(),
                     provenance: RouteArmProvenance { declaration_range: None },
                 })
@@ -1284,7 +1286,9 @@ mod typed_tests {
         let (dog, animal, any) = (w.dog, w.animal, w.any);
         let mut base = formed(&mut w, &[vec![dog], vec![animal]]);
         for arm in base.arms.iter_mut() {
-            Arc::make_mut(arm).result = known(dog);
+            let arm = Arc::make_mut(arm);
+            arm.result = known(dog);
+            arm.signature.return_type = known(dog);
         }
         let parent = crate::routes::EffectiveRouteSet {
             key: crate::routes::EffectiveRouteKey { receiver: w.owner.clone(), side: DispatchSide::Instance, selector: selector(1) },
