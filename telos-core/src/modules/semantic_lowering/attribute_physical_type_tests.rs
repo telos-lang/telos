@@ -42,7 +42,35 @@ data Packet(
 )
 "#;
 
-fn analyze_representation_source() -> (tempfile::TempDir, telos_core::modules::compile::AnalyzedProgram) {
+const INSTANCE_FIELD_REPRESENTATION_SOURCE: &str = r#"
+from universe.attribute import Attribute, LayoutDerive, LayoutContext, StorageTarget, StorageRepresentation, StorageCell
+
+data Packed()
+impl Attribute for Packed {}
+
+impl StorageRepresentation<Int> for Packed {
+  type Physical = String
+  initialize(_ logical: Int) -> String = "packed"
+  read(_ cell: StorageCell<String>) -> Int = 0
+  write(_ cell: StorageCell<String>, _ value: Int) -> Unit {}
+}
+
+impl<D> LayoutDerive<D, StorageTarget<D, Int>> for Packed {
+  deriveLayout(
+    _ target: StorageTarget<D, Int>,
+    _ context: LayoutContext<D, StorageTarget<D, Int>>
+  ) -> Unit {
+    context.represent(target, using: Packed());
+  }
+}
+
+class Vault {
+  @Packed
+  count -> Int = 0
+}
+"#;
+
+fn analyze_representation_source(source: &str) -> (tempfile::TempDir, telos_core::modules::compile::AnalyzedProgram) {
     use telos_core::modules::compile::{EntrySelection, ProgramAnalyzer};
 
     let project_dir = tempfile::TempDir::new().expect("temporary test project");
@@ -54,7 +82,7 @@ fn analyze_representation_source() -> (tempfile::TempDir, telos_core::modules::c
     )
     .expect("write project manifest");
     std::fs::write(source_dir.join(".telos"), "expose .main\n").expect("write package source index");
-    std::fs::write(source_dir.join("main.telos"), REPRESENTATION_SOURCE).expect("write source fixture");
+    std::fs::write(source_dir.join("main.telos"), source).expect("write source fixture");
 
     let mut analyzed = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Project(project_dir.path().to_path_buf()))
         .expect("source fixture analyzes");
@@ -100,7 +128,7 @@ fn fixture_runtime_source_roots(
 
 #[test]
 fn represented_data_component_projects_its_checked_physical_type_root() {
-    let (_project_dir, analyzed) = analyze_representation_source();
+    let (_project_dir, analyzed) = analyze_representation_source(REPRESENTATION_SOURCE);
     let module = analyzed.entry.clone();
     let snapshot = analyzed.semantic.as_ref();
     let entry_errors = snapshot
@@ -194,6 +222,111 @@ fn represented_data_component_projects_its_checked_physical_type_root() {
         .attribute_representations
         .get(&storage)
         .expect("lowering retains the represented DataComponentId");
+    assert_eq!(projected.storage, storage);
+    let physical_runtime_root = runtime_data_roots
+        .get(&physical_type)
+        .copied()
+        .expect("physical type has the runtime root supplied to projection");
+    assert_eq!(
+        projected.physical_type,
+        runtime_type_recipe_for(snapshot.store(), physical_type, physical_runtime_root),
+        "projected Physical recipe must use the checked Physical type's root",
+    );
+}
+
+#[test]
+fn represented_instance_field_projects_its_checked_physical_type_root() {
+    let (_project_dir, analyzed) = analyze_representation_source(INSTANCE_FIELD_REPRESENTATION_SOURCE);
+    let module = analyzed.entry.clone();
+    let snapshot = analyzed.semantic.as_ref();
+    let entry_errors = snapshot
+        .diagnostics
+        .get(&module)
+        .map(|diagnostics| {
+            diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.severity == telos_semantic::diagnostic::DiagnosticSeverity::Error)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    assert!(entry_errors.is_empty(), "fixture source errors: {entry_errors:#?}");
+
+    let applications = snapshot
+        .privileged_attributes
+        .values()
+        .filter(|application| application.id.module() == &module)
+        .collect::<Vec<_>>();
+    let [application] = applications.as_slice() else {
+        panic!("fixture should produce one privileged instance-field application");
+    };
+    assert!(application.is_admitted(), "instance-field application was not admitted: {application:#?}");
+
+    let storage = application.storage.clone().expect("instance-field application has canonical storage identity");
+    let AttributeStorageId::Field(field) = &storage else {
+        panic!("representation fixture must identify a FieldId, got {storage:?}");
+    };
+    assert_eq!(field.name.as_ref(), "count");
+    assert_eq!(field.side, telos_semantic::identity::DispatchSide::Instance);
+    assert!(matches!(
+        &application.id.owner,
+        AttributeOwnerId::Field(owner) if owner == field
+    ));
+    let field_info = snapshot.field_signatures.get(field).expect("canonical signature for represented instance field");
+    let logical_type = field_info.declared_type.canonical_type().expect("checked logical field type");
+
+    let layout = application
+        .protocols
+        .iter()
+        .find(|protocol| protocol.protocol == PrivilegedProtocol::Layout)
+        .expect("admitted layout protocol");
+    assert_eq!(layout.view.kind, telos_semantic::attribute_staging::TargetViewKind::Storage);
+    let hook = application
+        .hooks
+        .iter()
+        .find(|hook| hook.protocol == PrivilegedProtocol::Layout)
+        .expect("executed layout hook");
+    let HookOutcome::Completed(effects) = &hook.outcome else {
+        panic!("layout hook did not complete: {hook:#?}");
+    };
+    let [StagedHookEffect::Represent { evidence, .. }] = effects.as_ref() else {
+        panic!("layout hook did not stage exactly one representation effect: {effects:#?}");
+    };
+
+    let physical_type = attribute_storage_physical_type(evidence, snapshot).expect("checked Physical binding and initialize result agree");
+    assert_ne!(physical_type, logical_type, "fixture must distinguish logical T from physical P");
+
+    let attribute_roots = attribute_data_construction_type_roots(&module, snapshot).expect("attribute runtime-root census");
+    assert!(
+        attribute_roots.contains(&physical_type),
+        "checked Physical type {} must be rooted for this module; roots: {attribute_roots:?}",
+        snapshot.store().format_type(physical_type),
+    );
+
+    let runtime_data_roots = fixture_runtime_data_roots(&module, snapshot).expect("test runtime Data roots");
+    let runtime_source_roots = fixture_runtime_source_roots(
+        &module,
+        snapshot,
+        analyzed.sources.get(&module).expect("entry source is retained").program.as_ref(),
+    );
+    let call_environments = BTreeMap::<super::CallEnvironmentSite, Arc<crate::typing::RuntimeCallEnvironmentRecipe>>::new();
+    let conditional_call_environments =
+        BTreeMap::<(super::CallEnvironmentSite, telos_semantic::identity::CallableId), Arc<crate::typing::RuntimeCallEnvironmentRecipe>>::new();
+    let lowering = project_module_lowering_with_source(
+        &module,
+        snapshot,
+        &analyzed.project_universe,
+        &runtime_source_roots,
+        &runtime_data_roots,
+        &call_environments,
+        &conditional_call_environments,
+        analyzed.sources.get(&module).map(|source| source.program.as_ref()),
+    )
+    .expect("semantic lowering projection");
+
+    let projected = lowering
+        .attribute_representations
+        .get(&storage)
+        .expect("lowering retains the represented instance FieldId");
     assert_eq!(projected.storage, storage);
     let physical_runtime_root = runtime_data_roots
         .get(&physical_type)
