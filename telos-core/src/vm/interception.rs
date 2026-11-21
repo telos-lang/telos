@@ -1800,6 +1800,80 @@ mod tests {
         assert!(vm.interception_call(Value::int(1), true).is_err());
     }
 
+    #[test]
+    fn constrained_forward_candidate_with_no_certified_recipe_fails_closed() {
+        use crate::modules::compile::{EntrySelection, ProgramCompiler};
+        use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId};
+        use std::collections::BTreeMap;
+        use std::fs;
+        use std::sync::Arc;
+
+        let project = tempfile::tempdir().expect("temporary project");
+        fs::create_dir(project.path().join("src")).expect("source root");
+        fs::write(
+            project.path().join("Archon.toml"),
+            "[package]\nname = \"forward_evidence_negative\"\nnamespace = \"forward_evidence_negative\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"forward_evidence_negative\"\nentry = \"forward_evidence_negative.main\"\n",
+        )
+        .expect("manifest");
+        fs::write(project.path().join("src/.telos"), "expose .main\n").expect("module root");
+        fs::write(
+            project.path().join("src/main.telos"),
+            r#"
+class Target {
+  init Self() {}
+  value() -> Int = 1
+}
+export let target = Target()
+"#,
+        )
+        .expect("source");
+
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+            .expect("fixture compiles");
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("fixture executes");
+
+        let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+        let target_symbol = vm.get_or_intern("target");
+        let target = vm.heap.module(module).get(target_symbol).expect("target value");
+        let selector = selector(&mut vm, "value", &[], SignatureKind::Method(0));
+        let capture = vm.capture_dispatch_world();
+        let binding = capture
+            .world()
+            .lookup_method(&vm.heap, target.class(&vm), selector)
+            .expect("target method");
+        let candidate = binding.head();
+
+        vm.ensure_method_semantics(candidate).expect("candidate semantics");
+        let semantic = vm.typing_registry.method_semantics.get(candidate).expect("candidate semantic identity");
+        let callable = vm
+            .typing_registry
+            .get_pool(semantic.pool)
+            .and_then(|pool| pool.bundle.callables.get(semantic.record.0 as usize))
+            .expect("candidate metadata")
+            .callable
+            .clone();
+
+        let recipes = Arc::new(BTreeMap::from([(callable, Box::new([]))]));
+        let error = vm
+            .materialize_attribute_forward_candidate(
+                target,
+                candidate,
+                &[],
+                &recipes,
+                RuntimeTypeEnvironmentId::EMPTY,
+                RuntimeConformanceEnvironmentId::EMPTY,
+                &capture,
+            )
+            .expect_err("selected constrained candidate without certified recipe must fail before activation");
+
+        let rendered = format!("{error:?}");
+        assert!(
+            rendered.contains("no certified call environment"),
+            "unexpected fail-closed forwarding diagnostic: {rendered}"
+        );
+    }
+
     /// WORLD-PROOF-STABLE: while an escaped continuation's lease is alive, a
     /// publication on its target class (or an ancestor) whose result does not
     /// refine the retained bound is refused; once the lease is released the
