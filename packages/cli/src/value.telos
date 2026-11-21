@@ -29,6 +29,15 @@ class ValueParser<T> {
   }
 }
 
+export fn cliValue<T>() -> ValueParser<T>
+  where T |= CliValue
+{
+  ValueParser<T>(
+    T.cliValueName,
+    |source| { T.parseCli(source) },
+  )
+}
+
 export fn customValue<T>(
   _ metavar: String,
   _ parse: (String) -> Result<T, String>,
@@ -36,36 +45,10 @@ export fn customValue<T>(
   ValueParser<T>(metavar, parse)
 }
 
-export fn stringValue() -> ValueParser<String> {
-  ValueParser<String>("TEXT", |source| { Result::Ok(source) })
-}
-
-export fn intValue() -> ValueParser<Int> {
-  ValueParser<Int>("INT", |source| {
-    match Int.parse(source) {
-      Result::Ok(value) => Result::Ok(value)
-      Result::Error(error) => Result::Error(error.toString)
-    }
-  })
-}
-
-export fn floatValue() -> ValueParser<Float> {
-  ValueParser<Float>("NUMBER", |source| {
-    match Float.parse(source) {
-      Result::Ok(value) => Result::Ok(value)
-      Result::Error(error) => Result::Error(error.toString)
-    }
-  })
-}
-
-export fn boolValue() -> ValueParser<Bool> {
-  ValueParser<Bool>("BOOL", |source| {
-    match Bool.parse(source) {
-      Result::Ok(value) => Result::Ok(value)
-      Result::Error(error) => Result::Error(error.toString)
-    }
-  })
-}
+export fn stringValue() -> ValueParser<String> = cliValue<String>()
+export fn intValue() -> ValueParser<Int> = cliValue<Int>()
+export fn floatValue() -> ValueParser<Float> = cliValue<Float>()
+export fn boolValue() -> ValueParser<Bool> = cliValue<Bool>()
 
 impl CliValue for String {
   Self.parseCli(_ source: String) -> Result<String, String> = Result::Ok(source)
@@ -76,7 +59,7 @@ impl CliValue for Int {
   Self.parseCli(_ source: String) -> Result<Int, String> {
     match Int.parse(source) {
       Result::Ok(value) => Result::Ok(value)
-      Result::Error(error) => Result::Error(error.toString)
+      Result::Error(error) => Result::Error(error.message)
     }
   }
 
@@ -87,7 +70,7 @@ impl CliValue for Float {
   Self.parseCli(_ source: String) -> Result<Float, String> {
     match Float.parse(source) {
       Result::Ok(value) => Result::Ok(value)
-      Result::Error(error) => Result::Error(error.toString)
+      Result::Error(error) => Result::Error(error.message)
     }
   }
 
@@ -98,7 +81,7 @@ impl CliValue for Bool {
   Self.parseCli(_ source: String) -> Result<Bool, String> {
     match Bool.parse(source) {
       Result::Ok(value) => Result::Ok(value)
-      Result::Error(error) => Result::Error(error.toString)
+      Result::Error(error) => Result::Error(error.message)
     }
   }
 

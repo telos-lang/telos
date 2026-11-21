@@ -18,7 +18,7 @@ expose .command
 expose .catalog
 
 from .error import CliError
-from .value import ValueParser, CliValue, customValue, stringValue, intValue, floatValue, boolValue
+from .value import ValueParser, CliValue, cliValue, customValue, stringValue, intValue, floatValue, boolValue
 from .constraint import CliConstraint
 from .schema import OptionMode, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
 from .scanner import SpecialRequest, ScanResult, scan
@@ -45,7 +45,7 @@ from .command import command, CommandKey, CommandMetadata
 from .catalog import CommandDescriptor, CommandCatalog
 
 export CliError
-export ValueParser, CliValue, customValue, stringValue, intValue, floatValue, boolValue
+export ValueParser, CliValue, cliValue, customValue, stringValue, intValue, floatValue, boolValue
 export CliConstraint
 export OptionMode, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
 export SpecialRequest, ScanResult, scan

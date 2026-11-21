@@ -1,6 +1,21 @@
-from cli import boolValue, floatValue, intValue, stringValue
+from cli import CliValue, boolValue, cliValue, floatValue, intValue, stringValue
 from cli_tests.support import require
 from testkit import Suite
+
+data Mode {
+  Fast
+  Safe
+}
+
+impl CliValue for Mode {
+  Self.parseCli(_ source: String) -> Result<Mode, String> {
+    if source == "fast" { return Result::Ok(Mode::Fast) }
+    if source == "safe" { return Result::Ok(Mode::Safe) }
+    Result::Error("expected fast or safe")
+  }
+
+  Self.cliValueName -> String = "MODE"
+}
 
 let suite = Suite("cli.value")
 
@@ -9,6 +24,15 @@ suite.case("built-in value parsers preserve typed results") {
   require(intValue().parse("42").unwrap == 42, "int parser")
   require(floatValue().parse("1.5").unwrap == 1.5, "float parser")
   require(boolValue().parse("true").unwrap, "bool parser")
+}
+
+suite.case("CliValue conformances adapt to ValueParser") {
+  let parser = cliValue<Mode>()
+  require(parser.metavar == "MODE", "conformance metavar")
+  match parser.parse("safe").unwrap {
+    Mode::Safe => ()
+    _ => throw Error("expected safe mode")
+  }
 }
 
 suite.case("invalid scalar text remains a parse error") {

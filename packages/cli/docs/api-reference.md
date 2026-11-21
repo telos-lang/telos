@@ -2,18 +2,6 @@
 
 ## Values
 
-### `ValueParser<T>`
-
-Typed parser for one option/argument token.
-
-Public helpers:
-
-- `stringValue()`
-- `intValue()`
-- `floatValue()`
-- `boolValue()`
-- `customValue<T>(metavar, parser)`
-
 ### `CliValue`
 
 ```telos
@@ -24,6 +12,21 @@ trait CliValue {
 ```
 
 The package supplies conformances for `String`, `Int`, `Float`, and `Bool`.
+
+`cliValue<T>()` turns any `T |= CliValue` into a `ValueParser<T>`, so user-defined scalar/domain types participate in the manual builder without framework changes.
+
+### `ValueParser<T>`
+
+Typed parser for one option/argument token.
+
+Public helpers:
+
+- `cliValue<T>()`
+- `stringValue()`
+- `intValue()`
+- `floatValue()`
+- `boolValue()`
+- `customValue<T>(metavar, parser)`
 
 ## Bindings
 
