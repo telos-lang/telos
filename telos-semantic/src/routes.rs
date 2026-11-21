@@ -962,7 +962,10 @@ pub fn compose_effective_route(
         .map(|(_, arm)| arm.arm.id.clone())
         .chain(local_arms.iter().map(|arm| arm.id.clone()))
         .collect::<Vec<_>>();
-    let certified = if candidates.len() >= 2 {
+    // With no local contribution the parent's ordering and slot proofs still
+    // apply. Only the receiver key and immediate-parent bindings change.
+    let inherited_only = parent.filter(|_| local_arms.is_empty());
+    let certified = if inherited_only.is_none() && candidates.len() >= 2 {
         let entry = DispatchEntryId::new(receiver.clone(), selector.clone(), side);
         Some(certify_route_contract(env, entry, &candidates, Some(&identities))?)
     } else {
@@ -1012,8 +1015,16 @@ pub fn compose_effective_route(
     Ok(EffectiveRouteSet {
         key,
         arms: effective_arms.into_boxed_slice(),
-        discriminating_slots: certified.as_ref().map(|(route, _)| route.discriminating_slots.clone()).unwrap_or_default(),
-        expected_slots: certified.as_ref().map(|(route, _)| route.expected_slots.clone()).unwrap_or_default(),
+        discriminating_slots: certified
+            .as_ref()
+            .map(|(route, _)| route.discriminating_slots.clone())
+            .or_else(|| inherited_only.map(|route| route.discriminating_slots.clone()))
+            .unwrap_or_default(),
+        expected_slots: certified
+            .as_ref()
+            .map(|(route, _)| route.expected_slots.clone())
+            .or_else(|| inherited_only.map(|route| route.expected_slots.clone()))
+            .unwrap_or_default(),
     })
 }
 

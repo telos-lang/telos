@@ -1281,6 +1281,41 @@ mod typed_tests {
     }
 
     #[test]
+    fn effective_route_inherited_only_retains_certification_and_immediate_parent_ranks() {
+        use crate::routes::{EffectiveRouteArmBinding, compose_effective_route};
+
+        let mut w = world();
+        let (animal, any) = (w.animal, w.any);
+        let base = formed(&mut w, &[vec![animal], vec![any]]);
+        let mut env = RouteRelationEnv { store: &mut w.store, hierarchy: &w.hierarchy };
+        let selector = selector(1);
+        let side = DispatchSide::Instance;
+        let mut parent = compose_effective_route(&mut env, w.owner, side, selector.clone(), None, &base).unwrap();
+        let ancestor_arms = parent.arms.iter().map(|arm| arm.arm.clone()).collect::<Vec<_>>();
+
+        for name in ["KChild", "KGrandchild"] {
+            let receiver = decl(name);
+            let empty = DeclaredRouteSet {
+                entry: DispatchEntryId::new(receiver.clone(), selector.clone(), side),
+                binder: RouteBinder::EMPTY,
+                arms: Box::new([]),
+                discriminating_slots: Box::new([]),
+                expected_slots: Box::new([]),
+            };
+            let child = compose_effective_route(&mut env, receiver, side, selector.clone(), Some(&parent), &empty).unwrap();
+            assert_eq!(child.discriminating_slots, parent.discriminating_slots);
+            assert_eq!(child.expected_slots, parent.expected_slots);
+            assert_eq!(child.arms.len(), ancestor_arms.len());
+            for (rank, (arm, ancestor)) in child.arms.iter().zip(&ancestor_arms).enumerate() {
+                assert!(Arc::ptr_eq(&arm.arm, ancestor), "reuse the inherited arm's certification");
+                assert_eq!(usize::from(arm.rank), rank);
+                assert_eq!(arm.binding, EffectiveRouteArmBinding::Inherited { parent: parent.key.clone(), parent_rank: arm.rank });
+            }
+            parent = child;
+        }
+    }
+
+    #[test]
     fn effective_route_rejects_extension_of_a_final_selector() {
         let mut w = world();
         let (dog, animal) = (w.dog, w.animal);

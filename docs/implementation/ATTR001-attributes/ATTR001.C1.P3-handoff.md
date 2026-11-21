@@ -20,7 +20,11 @@ search over parameter domains. Two focused kernel tests passed. They do not
 prove source dispatch or execution. Next, admit singleton and inherent
 contributions, publish and invalidate effective routes with ordinary dispatch,
 and bind descendant exact-arm aliases before implementing `interceptAll` over
-the same frozen products. Neither G3 nor G4 has been met.
+the same frozen products. The kernel now has a two-generation inherited-only
+regression: descendants retain the parent's certified predicates and ranks,
+and each binding points to its immediate parent. The focused `effective_route`
+filter passed 5/5. This does not show that source compilation publishes
+inherited-only rows. Neither G3 nor G4 has been met.
 
 ## Established slice
 
