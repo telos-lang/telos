@@ -201,7 +201,8 @@ throw Error("initializer failure")
         assert_eq!(name, Value::symbol(vm.interner.intern("Registered")));
     }
 
-    vm.initialize_single_module(&program, registered).expect("initialized dependency can be revisited");
+    vm.initialize_single_module(&program, registered)
+        .expect("initialized dependency can be revisited");
     vm.force_gc();
     let registrations = vm.attribute_registrations(registered).expect("initialized dependency publishes its catalog");
     assert_eq!(registrations.len(), 2, "frameworks receive both entries for a duplicate key");
@@ -260,8 +261,8 @@ export let result = Counter().count
 "#,
     )
     .unwrap();
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
-        .expect("implementation-tier attributes compile");
+    let program =
+        ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf())).expect("implementation-tier attributes compile");
     let mut vm = VM::new();
     vm.run_compiled(&program).expect("both retries enter the inner wrapper and declared getter");
     let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
@@ -473,7 +474,8 @@ export let rejectedForward = incompatible
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
         .expect("dynamic and implementation attributes compile together");
     let mut vm = VM::new();
-    vm.run_compiled(&program).expect("dynamic mediators repeat proceed, access hidden state, and forward");
+    vm.run_compiled(&program)
+        .expect("dynamic mediators repeat proceed, access hidden state, and forward");
     let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
     let object = vm.module_registry.get(module).unwrap().object;
     let stepped = vm.interner.intern("stepped");
@@ -580,10 +582,11 @@ export let declinedResult = declining(DecliningLeft(), RuntimeRight())
 "#,
     )
     .unwrap();
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
-        .expect("bilateral dynamic surface fixture compiles");
+    let program =
+        ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf())).expect("bilateral dynamic surface fixture compiles");
     let mut vm = VM::new();
-    vm.run_compiled(&program).expect("bilateral dynamic mediation preserves the source caller surface");
+    vm.run_compiled(&program)
+        .expect("bilateral dynamic mediation preserves the source caller surface");
     let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
     let object = vm.module_registry.get(module).unwrap().object;
     let result = vm.interner.intern("result");
@@ -805,8 +808,8 @@ export let providedMethodResult = c.derivedMethod(3)
 "#,
     )
     .unwrap();
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
-        .expect("implementation and provider chains compile");
+    let program =
+        ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf())).expect("implementation and provider chains compile");
     let mut vm = VM::new();
     vm.run_compiled(&program).expect("implementation and provider chains execute");
     let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
@@ -878,8 +881,8 @@ export pairedFirst
 "#,
     )
     .unwrap();
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
-        .expect("generic implementation attributes compile");
+    let program =
+        ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf())).expect("generic implementation attributes compile");
     let mut vm = VM::new();
     vm.run_compiled(&program).expect("generic implementation attributes execute");
     let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
@@ -890,6 +893,92 @@ export pairedFirst
     };
     assert_eq!(get("got"), Some(21));
     assert_eq!(get("pairedFirst"), Some(21));
+}
+
+#[test]
+fn dynamic_attribute_mediates_stateless_class_method() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
+from universe.callable.dispatch import CallSite, Intercepted
+
+data ObserveClass()
+impl Attribute for ObserveClass {}
+impl DeclarationIntercept<Counter> for ObserveClass {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Counter, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    invocation.proceed()
+  }
+}
+impl<Target> DynamicBehavior<Counter, Target> for ObserveClass {
+  bind(_ target: Target, _ context: DynamicContext<Counter, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+class Counter {
+  @ObserveClass
+  Self.answer() -> Int = 42
+}
+export let result = Counter.answer()
+"#,
+    )
+    .unwrap();
+    let program =
+        ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf())).expect("class-side dynamic attribute compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("class-side dynamic attribute executes");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let result = vm.interner.intern("result");
+    assert_eq!(vm.heap.module(object).get(result).unwrap().as_int(), Some(42));
+}
+
+#[test]
+fn dynamic_attribute_mediates_positional_rest_with_empty_remainder() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
+from universe.callable.dispatch import CallSite, Intercepted
+
+data RepeatRest()
+impl Attribute for RepeatRest {}
+impl DeclarationIntercept<Summer> for RepeatRest {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Summer, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    invocation.proceed()
+    invocation.proceed()
+  }
+}
+impl<Target> DynamicBehavior<Summer, Target> for RepeatRest {
+  bind(_ target: Target, _ context: DynamicContext<Summer, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+class Summer {
+  init Self() {}
+  @RepeatRest
+  size(*values: Int) -> Int = values.size
+}
+export let empty = Summer().size()
+export let filled = Summer().size(1, 2)
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf())).expect("dynamic rest attribute compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("dynamic rest attribute executes");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let empty = vm.interner.intern("empty");
+    let filled = vm.interner.intern("filled");
+    assert_eq!(vm.heap.module(object).get(empty).unwrap().as_int(), Some(0));
+    assert_eq!(vm.heap.module(object).get(filled).unwrap().as_int(), Some(2));
 }
 
 #[test]
@@ -948,8 +1037,8 @@ export let replaced = s.replaced(1)
 "#,
     )
     .unwrap();
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
-        .expect("rest-lane implementation attributes compile");
+    let program =
+        ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf())).expect("rest-lane implementation attributes compile");
     let mut vm = VM::new();
     vm.run_compiled(&program).expect("rest-lane implementation attributes execute");
     let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
@@ -1054,8 +1143,7 @@ export let heldStrCalls = hs.calls
 "#,
     )
     .unwrap();
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
-        .expect("layout slot lazy attribute compiles");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf())).expect("layout slot lazy attribute compiles");
     let mut vm = VM::new();
     vm.run_compiled(&program).expect("layout slot lazy attribute executes");
     let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
@@ -1237,7 +1325,10 @@ fn slice_and_buffer_are_canonical_collection_classes() {
     assert_eq!(slice.class(&vm), classes.slice_class, "Slice values map to the canonical class");
     assert_eq!(slice_raw_at(&mut vm, &slice, &[Value::int(-1)]).expect("negative Slice index"), Value::int(47));
     let map = Value::obj(vm.heap.alloc_mut_map());
-    assert!(mut_map_insert(&mut vm, &map, &[Value::int(1), slice]).is_err(), "Slice is rejected as a Map key");
+    assert!(
+        mut_map_insert(&mut vm, &map, &[Value::int(1), slice]).is_err(),
+        "Slice is rejected as a Map key"
+    );
     let set = Value::obj(vm.heap.alloc_mut_set());
     assert!(mut_set_insert(&mut vm, &set, &[slice]).is_err(), "Slice is rejected as a Set key");
 
@@ -1353,8 +1444,7 @@ fn boot_01_bootstrap_measurement_separates_catalog_closure_and_execution() {
 
 #[test]
 fn universe_source_analyzes_without_error_diagnostics() {
-    let image = telos_semantic::canonical_image::canonical_universe_formal_image()
-        .expect("canonical Universe source graph parses, resolves, and analyzes");
+    let image = telos_semantic::canonical_image::canonical_universe_formal_image().expect("canonical Universe source graph parses, resolves, and analyzes");
     let sources = image.sources();
     let analyzed_sources = &image.snapshot().sources;
 
@@ -1386,10 +1476,7 @@ fn universe_source_analyzes_without_error_diagnostics() {
     let mut errors = Vec::new();
     let mut census = std::collections::BTreeMap::<(String, String), usize>::new();
     for (module, diagnostics) in image.snapshot().diagnostics.iter() {
-        for diagnostic in diagnostics
-            .iter()
-            .filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
-        {
+        for diagnostic in diagnostics.iter().filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error) {
             *census.entry((module.to_string(), diagnostic.code.as_str().to_owned())).or_default() += 1;
             let labels = diagnostic.labels.iter().map(|label| format!(" [{}]", label.message)).collect::<String>();
             errors.push(format!(
@@ -1478,11 +1565,7 @@ fn standalone_universe_transitive_import_closure() {
 fn standalone_universe_seeded_bytes_import_closure() {
     let tmp = TempDir::new().expect("temporary directory");
     let source = tmp.path().join("bytes.telos");
-    fs::write(
-        &source,
-        "from universe.collection.bytes import Bytes\nlet imported = 1\n",
-    )
-    .expect("standalone Bytes source");
+    fs::write(&source, "from universe.collection.bytes import Bytes\nlet imported = 1\n").expect("standalone Bytes source");
 
     let program = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Module(source)).expect("standalone Bytes analysis");
     for components in [["concurrency", "fiber"], ["diagnostic", "argument"], ["diagnostic", "error"]] {
@@ -1791,9 +1874,7 @@ fn metadata_pack_at(vm: &mut VM, pack: Value, index: i64) -> Value {
 }
 
 fn metadata_pack_size(vm: &mut VM, pack: Value) -> i64 {
-    metadata_send(vm, pack, "size", &[])
-        .as_int()
-        .expect("metadata pack size is an Int")
+    metadata_send(vm, pack, "size", &[]).as_int().expect("metadata pack size is an Int")
 }
 
 fn metadata_variant(vm: &VM, value: Value) -> (String, Vec<Value>) {
@@ -1845,11 +1926,19 @@ fn module_metadata_materializes_typed_attributes_and_literals() {
     let mut vm = VM::new();
     vm.run_compiled(&program).expect("unit_metadata runs");
 
-    let module_id = program.modules.keys().find(|id| id.path.to_string() == "child.module_a").expect("metadata module is compiled");
+    let module_id = program
+        .modules
+        .keys()
+        .find(|id| id.path.to_string() == "child.module_a")
+        .expect("metadata module is compiled");
     let module = Value::obj(vm.module_registry.get(module_id).expect("metadata module is materialized").object);
     let metadata = metadata_send(&mut vm, module, "metadata", &[]);
     let attributes = metadata_send(&mut vm, metadata, "attributes", &[]);
-    assert_eq!(metadata_pack_size(&mut vm, attributes), 2, "documentation and typed metadata are retained in source order");
+    assert_eq!(
+        metadata_pack_size(&mut vm, attributes),
+        2,
+        "documentation and typed metadata are retained in source order"
+    );
 
     let typed_attribute = metadata_pack_at(&mut vm, attributes, 1);
     let literal_class = typed_attribute.class(&vm);
@@ -1868,7 +1957,10 @@ fn module_metadata_materializes_typed_attributes_and_literals() {
 
     let (variant, payload) = metadata_variant_at(&mut vm, arguments, 1);
     assert_eq!(variant, "Int");
-    assert_eq!(vm.heap.string(payload[0].as_obj().expect("integer literal is retained as a String")).as_str(), "23");
+    assert_eq!(
+        vm.heap.string(payload[0].as_obj().expect("integer literal is retained as a String")).as_str(),
+        "23"
+    );
 
     let (variant, payload) = metadata_variant_at(&mut vm, arguments, 2);
     assert_eq!(variant, "Float");
@@ -1886,7 +1978,10 @@ fn module_metadata_materializes_typed_attributes_and_literals() {
     assert_eq!(nested_payload[0].as_bool(), Some(false));
     let (variant, nested_payload) = metadata_variant_at(&mut vm, nested, 1);
     assert_eq!(variant, "String");
-    assert_eq!(vm.heap.string(nested_payload[0].as_obj().expect("nested string literal is retained")).as_str(), "nested");
+    assert_eq!(
+        vm.heap.string(nested_payload[0].as_obj().expect("nested string literal is retained")).as_str(),
+        "nested"
+    );
 
     let (variant, payload) = metadata_variant_at(&mut vm, arguments, 5);
     assert_eq!(variant, "Record");
@@ -1944,8 +2039,5 @@ fn main_ph_does_not_create_package_identity() {
     fs::write(temp.path().join(".telos"), "").unwrap();
     let selection = EntrySelection::Module(main_file);
     let program = ProgramCompiler::compile_entry_selection(selection);
-    assert!(
-        program.is_ok(),
-        "with .telos, relative import in standalone package must succeed: {program:?}"
-    );
+    assert!(program.is_ok(), "with .telos, relative import in standalone package must succeed: {program:?}");
 }

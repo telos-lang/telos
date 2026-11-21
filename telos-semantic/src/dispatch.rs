@@ -382,6 +382,7 @@ pub trait DispatchResolver {
 #[derive(Clone, Debug, Default)]
 pub struct SurfaceDispatchResolver {
     surfaces: Arc<crate::parent_map::ParentMap<DeclarationId, DeclarationSurface>>,
+    effective_routes: Arc<crate::parent_map::ParentMap<crate::routes::EffectiveRouteKey, Arc<crate::routes::EffectiveRouteSet>>>,
     conditional_members: Arc<crate::parent_map::ParentMap<InherentImplTarget, Arc<ConditionalInherentMemberSet>>>,
     conditional_targets_by_owner: HashMap<DeclarationId, BTreeSet<InherentImplTarget>>,
     type_declarations: Arc<crate::parent_map::ParentMap<TypeId, DeclarationId>>,
@@ -413,6 +414,9 @@ impl SurfaceDispatchResolver {
             })?;
         Ok(Self {
             surfaces: allocations.arc(surfaces).map_err(FrozenDispatchImportError::Allocation)?,
+            effective_routes: allocations
+                .arc(crate::parent_map::ParentMap::default())
+                .map_err(FrozenDispatchImportError::Allocation)?,
             conditional_members: allocations
                 .arc(crate::parent_map::ParentMap::default())
                 .map_err(FrozenDispatchImportError::Allocation)?,
@@ -451,6 +455,7 @@ impl SurfaceDispatchResolver {
     pub fn with_parent(parent: Arc<Self>) -> Self {
         Self {
             surfaces: Arc::new(crate::parent_map::ParentMap::with_parent(parent.surfaces.clone())),
+            effective_routes: Arc::new(crate::parent_map::ParentMap::with_parent(parent.effective_routes.clone())),
             conditional_members: Arc::new(crate::parent_map::ParentMap::with_parent(parent.conditional_members.clone())),
             type_declarations: Arc::new(crate::parent_map::ParentMap::with_parent(parent.type_declarations.clone())),
             inherent_impl_domains: Arc::new(crate::parent_map::ParentMap::with_parent(parent.inherent_impl_domains.clone())),
@@ -507,6 +512,22 @@ impl SurfaceDispatchResolver {
     pub fn register_surface(&mut self, decl: DeclarationId, surface: DeclarationSurface) {
         self.module_surfaces.entry(decl.module.clone()).or_default().insert(decl.clone());
         Arc::make_mut(&mut self.surfaces).insert(decl, surface);
+    }
+
+    /// Publishes a receiver-relative route product owned by this dispatch
+    /// authority.  Consumers must not reconstruct inherited route order from
+    /// declaration surfaces once this product exists.
+    pub fn register_effective_route(&mut self, route: crate::routes::EffectiveRouteSet) {
+        let key = route.key.clone();
+        Arc::make_mut(&mut self.effective_routes).insert(key, Arc::new(route));
+    }
+
+    pub fn effective_route(&self, receiver: &DeclarationId, side: DispatchSide, selector: &Selector) -> Option<&Arc<crate::routes::EffectiveRouteSet>> {
+        self.effective_routes.get(&crate::routes::EffectiveRouteKey {
+            receiver: receiver.clone(),
+            side,
+            selector: selector.clone(),
+        })
     }
 
     pub fn register_type(&mut self, ty: TypeId, decl: DeclarationId) {

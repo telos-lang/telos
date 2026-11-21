@@ -947,7 +947,7 @@ impl<'vm> Compiler<'vm> {
             // length of this class's own fields.
             let plan = self.checked_attribute_plan(&target_decl, class_def.range, true)?;
             if let Some(plan) = plan {
-                use crate::compiler::attribute_plan::{ChainBody, MediationTier};
+                use crate::compiler::attribute_plan::ChainBody;
                 let supported: std::collections::HashMap<_, _> = class_def
                     .members
                     .iter()
@@ -955,38 +955,19 @@ impl<'vm> Compiler<'vm> {
                     .filter_map(|(index, member)| {
                         let target = attribute_callable_by_member[index].as_ref()?;
                         let (has_body, can_provide) = match member {
-                            ClassMember::Method(method)
-                                if method.side == telos_ast::ast::MemberSideSyntax::Instance
-                                    && !initializer_by_member.contains_key(&index)
-                                    && !factory_by_member.contains_key(&index) =>
-                            {
+                            ClassMember::Method(method) if !initializer_by_member.contains_key(&index) && !factory_by_member.contains_key(&index) => {
                                 (method.body.is_executable(), method.implementation == ImplementationKind::Telos)
                             }
-                            ClassMember::Getter(getter) if getter.side == telos_ast::ast::MemberSideSyntax::Instance => {
-                                (getter.body.is_executable(), getter.implementation == ImplementationKind::Telos)
-                            }
-                            ClassMember::Setter(setter) if setter.side == telos_ast::ast::MemberSideSyntax::Instance => (setter.body.is_executable(), false),
-                            ClassMember::Index(accessor) if accessor.side == telos_ast::ast::MemberSideSyntax::Instance => {
-                                (accessor.body.is_executable(), false)
-                            }
+                            ClassMember::Getter(getter) => (getter.body.is_executable(), getter.implementation == ImplementationKind::Telos),
+                            ClassMember::Setter(setter) => (setter.body.is_executable(), false),
+                            ClassMember::Index(accessor) => (accessor.body.is_executable(), false),
                             _ => return None,
                         };
                         Some((target, (has_body, can_provide)))
                     })
                     .collect();
-                let rest_callables: std::collections::HashSet<_> = class_def
-                    .members
-                    .iter()
-                    .zip(&attribute_callable_by_member)
-                    .filter_map(|(member, callable)| {
-                        matches!(member, ClassMember::Method(method) if method.params.iter().any(|param| param.is_rest()))
-                            .then_some(callable.as_ref())
-                            .flatten()
-                    })
-                    .collect();
                 if plan.chains().any(|(target, chain)| {
-                    (rest_callables.contains(target) && chain.mediators.iter().any(|m| m.tier == MediationTier::Dynamic))
-                        || !supported.get(target).is_some_and(|(has_body, can_provide)| match &chain.body {
+                    !supported.get(target).is_some_and(|(has_body, can_provide)| match &chain.body {
                         ChainBody::Declared => *has_body,
                         ChainBody::Provided { .. } => !has_body && *can_provide,
                     })
@@ -1677,9 +1658,11 @@ impl<'vm> Compiler<'vm> {
             if plan.has_representations() {
                 return Err(CompilerError::AttributeRepresentationLoweringUnimplemented(range));
             }
-            if !supports_source_chains && plan.chains().next().is_some() {
-                return Err(CompilerError::AttributeChainLoweringUnimplemented(range));
-            }
+            // Executable chains are projected onto the exact source method
+            // objects by the member compiler.  The remaining callers use this
+            // check for representation/layout validation only; rejecting a
+            // chain here would prevent dynamic rest mediation from reaching
+            // that projection path.
         }
         Ok(plan)
     }
