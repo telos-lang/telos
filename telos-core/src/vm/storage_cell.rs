@@ -146,7 +146,7 @@ impl VM {
                     return Err(rejected("instance field slot does not match its canonical FieldId layout"));
                 }
                 match self.heap.try_get(*owner) {
-                    Some(Object::Instance(instance)
+                    Some(Object::Instance(instance))
                         if usize::from(*slot) < instance.slots.len()
                             && self.heap.class(instance.class).field_slots.get(&field_symbol) == Some(slot)
                             && self.class_is_or_inherits(instance.class, declaring_class) =>
@@ -162,7 +162,7 @@ impl VM {
                     return Err(rejected("static field slot does not match its canonical FieldId layout"));
                 }
                 match self.heap.try_get(*class) {
-                    Some(Object::Class(class_object)
+                    Some(Object::Class(class_object))
                         if usize::from(*slot) < class_object.static_slots.len()
                             && self.class_is_or_inherits(*class, declaring_class) =>
                     {

@@ -8517,8 +8517,8 @@ mod tests {
 
     #[test]
     fn checked_attribute_physical_type_matches_initialize_and_rejects_dynamic() {
-        let mut store = TypeStore::new();
-        let physical = store.int();
+        let store = TypeStore::new();
+        let physical = store.never();
         assert_eq!(
             checked_attribute_physical_type(
                 &telos_semantic::impls::AssociatedTypeBindingValue::Type(physical),

@@ -199,6 +199,7 @@ impl Value {
                 Object::Interception(object) => object.class,
                 Object::AttributeInvocation(object) => object.class,
                 Object::AttributeLayoutSlot(object) => object.class,
+                Object::StorageCell(object) => object.class,
                 Object::AdtCase(case) => {
                     vm.adt_registry
                         .variant_descriptor(case.variant)
@@ -293,6 +294,7 @@ impl Value {
                 | Object::Interception(_)
                 | Object::AttributeInvocation(_)
                 | Object::AttributeLayoutSlot(_)
+                | Object::StorageCell(_)
                 | Object::AdtCase(_)
                 | Object::Data(_)
                 | Object::AssociatedFamily(_)

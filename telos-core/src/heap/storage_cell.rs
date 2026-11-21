@@ -50,7 +50,7 @@ pub(crate) struct NativeStorageCell {
 
 /// Heap object backing source-visible `StorageCell<P>`.
 #[derive(Clone, Debug)]
-pub(crate) struct StorageCellObject {
+pub struct StorageCellObject {
     pub(crate) class: ClassId,
     pub(crate) payload: NativeStorageCell,
 }
