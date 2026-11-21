@@ -957,31 +957,75 @@ impl<'vm> Compiler<'vm> {
             let plan = self.checked_attribute_plan(&target_decl, class_def.range, true)?;
             if let Some(plan) = plan {
                 use crate::compiler::attribute_plan::ChainBody;
-                let supported: std::collections::HashMap<_, _> = class_def
+
+                #[derive(Clone, Copy)]
+                enum SourceChainSupport {
+                    Supported { has_body: bool, can_provide: bool },
+                    Unsupported(&'static str),
+                }
+
+                let support: std::collections::HashMap<_, _> = class_def
                     .members
                     .iter()
                     .enumerate()
                     .filter_map(|(index, member)| {
                         let target = attribute_callable_by_member[index].as_ref()?;
-                        let (has_body, can_provide) = match member {
-                            ClassMember::Method(method) if !initializer_by_member.contains_key(&index) && !factory_by_member.contains_key(&index) => {
-                                (method.body.is_executable(), method.implementation == ImplementationKind::Telos)
+                        let support = match member {
+                            ClassMember::Method(_) if initializer_by_member.contains_key(&index) => {
+                                SourceChainSupport::Unsupported("initializer mediation is outside the ATTR001 P3 executable-chain surface")
                             }
-                            ClassMember::Getter(getter) => (getter.body.is_executable(), getter.implementation == ImplementationKind::Telos),
-                            ClassMember::Setter(setter) => (setter.body.is_executable(), false),
-                            ClassMember::Index(accessor) => (accessor.body.is_executable(), false),
-                            _ => return None,
+                            ClassMember::Method(_) if factory_by_member.contains_key(&index) => {
+                                SourceChainSupport::Unsupported("factory mediation is outside the ATTR001 P3 executable-chain surface")
+                            }
+                            ClassMember::Method(method) => SourceChainSupport::Supported {
+                                has_body: method.body.is_executable(),
+                                can_provide: method.implementation == ImplementationKind::Telos,
+                            },
+                            ClassMember::Getter(getter) => SourceChainSupport::Supported {
+                                has_body: getter.body.is_executable(),
+                                can_provide: getter.implementation == ImplementationKind::Telos,
+                            },
+                            ClassMember::Setter(setter) => SourceChainSupport::Supported {
+                                has_body: setter.body.is_executable(),
+                                can_provide: false,
+                            },
+                            ClassMember::Index(accessor) => SourceChainSupport::Supported {
+                                has_body: accessor.body.is_executable(),
+                                can_provide: false,
+                            },
+                            _ => SourceChainSupport::Unsupported("member kind has no ATTR001 P3 executable-chain lowering"),
                         };
-                        Some((target, (has_body, can_provide)))
+                        Some((target, support))
                     })
                     .collect();
-                if plan.chains().any(|(target, chain)| {
-                    !supported.get(target).is_some_and(|(has_body, can_provide)| match &chain.body {
-                        ChainBody::Declared => *has_body,
-                        ChainBody::Provided { .. } => !has_body && *can_provide,
-                    })
+
+                if let Some((target, reason)) = plan.chains().find_map(|(target, chain)| {
+                    let reason = match support.get(target).copied() {
+                        None => Some("callable has no source member installation site in this declaration"),
+                        Some(SourceChainSupport::Unsupported(reason)) => Some(reason),
+                        Some(SourceChainSupport::Supported { has_body, .. }) if matches!(chain.body, ChainBody::Declared) && !has_body => {
+                            Some("declared executable chain has no source body to resume")
+                        }
+                        Some(SourceChainSupport::Supported { has_body, .. }) if matches!(chain.body, ChainBody::Provided { .. }) && has_body => {
+                            Some("provider chain cannot replace an already executable body")
+                        }
+                        Some(SourceChainSupport::Supported { has_body: false, can_provide: false })
+                            if matches!(chain.body, ChainBody::Provided { .. }) =>
+                        {
+                            Some("provider lowering is not available for this member shape")
+                        }
+                        Some(SourceChainSupport::Supported { .. }) => None,
+                    };
+                    reason.map(|reason| (target, reason))
                 }) {
-                    return Err(CompilerError::AttributeChainLoweringUnimplemented(class_def.range));
+                    return Err(CompilerError::AttributePlanConflict {
+                        code: "attribute.executable-target-unsupported",
+                        message: format!(
+                            "executable attribute chain for {} cannot be installed: {reason}",
+                            target.selector.encode()
+                        ),
+                        range: class_def.range,
+                    });
                 }
             }
             let own_field_count = u16::try_from(own_instance_fields.len()).map_err(|_| CompilerError::AttributeHiddenLayoutOverflow(class_def.range))?;
@@ -1806,8 +1850,17 @@ impl<'vm> Compiler<'vm> {
             if plan.has_representations() {
                 return Err(CompilerError::AttributeRepresentationLoweringUnimplemented(range));
             }
-            if !supports_source_chains && plan.chains().next().is_some() {
-                return Err(CompilerError::AttributeChainLoweringUnimplemented(range));
+            if !supports_source_chains
+                && let Some((target, _)) = plan.chains().next()
+            {
+                return Err(CompilerError::AttributePlanConflict {
+                    code: "attribute.executable-target-unsupported",
+                    message: format!(
+                        "executable attribute chain for {} reached a declaration kind without ATTR001 P3 source-chain lowering",
+                        target.selector.encode()
+                    ),
+                    range,
+                });
             }
         }
         Ok(plan)

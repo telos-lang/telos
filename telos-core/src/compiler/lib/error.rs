@@ -328,11 +328,6 @@ pub enum CompilerError {
         first_col: usize,
     },
 
-    /// The declaration's frozen attribute plan wraps or provides a body, and
-    /// executable-chain lowering is not implemented yet. Compilation fails
-    /// closed instead of installing the undecorated body.
-    #[error("attribute.chain-lowering-unimplemented: executable attribute chains are not lowered yet")]
-    AttributeChainLoweringUnimplemented(SourceRange),
     #[error("attribute physical representation lowering is not implemented")]
     AttributeRepresentationLoweringUnimplemented(SourceRange),
 
