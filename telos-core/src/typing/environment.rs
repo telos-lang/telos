@@ -1614,7 +1614,9 @@ mod tests {
     };
     use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
     use telos_type_meta::kind::{KindNode, KindNodeEntry, KindNodeId};
-    use telos_type_meta::type_node::{RecordFieldRef, StaticArgumentRef, StructuralMemberPresenceRef, TypeNode, TypeNodeEntry, TypeNodeId};
+    use telos_type_meta::type_node::{
+        AnonymousTupleRemainderRef, PackTypeRef, RecordFieldRef, StaticArgumentRef, StructuralMemberPresenceRef, TypeNode, TypeNodeEntry, TypeNodeId,
+    };
 
     fn row_test_bundle() -> (SemanticMetadataBundle, StableTypeParameterRef, StableTypeParameterRef) {
         let module = StableModuleRef {
@@ -1800,6 +1802,54 @@ mod tests {
         let template_recipe = RuntimeTypeRecipe::Template(tuple_ty);
 
         assert_eq!(instantiate_type_recipe(template_recipe, &empty_env, &mut context, &registry), Some(tuple_ty));
+    }
+
+    #[test]
+    fn ground_recipe_specializes_open_pack_remainders() {
+        let (mut bundle, parameter, _) = row_test_bundle();
+        let mut types = bundle.types.to_vec();
+        let open_pack = TypeNodeId(types.len() as u32);
+        types.push(TypeNodeEntry {
+            kind: KindNodeId(0),
+            form: TypeNode::Pack(PackTypeRef {
+                elements: Box::new([]),
+                positional_remainder: AnonymousTupleRemainderRef::Typed(TypeNodeId(2)),
+                labeled_remainder: AnonymousTupleRemainderRef::None,
+            }),
+            structural_fingerprint: Fingerprint128::ZERO,
+        });
+        bundle.types = types.into_boxed_slice();
+
+        let registry = row_test_registry(bundle);
+        let mut context = TypingContextData::new(Box::new([]));
+        let int_type = RuntimeTypeRef::Base {
+            pool: MetadataPoolId(0),
+            node: TypeNodeId(0),
+        };
+        let env = RuntimeTypeEnvironment::new(vec![(parameter, int_type)]);
+
+        let specialized = instantiate_ground_type_recipe(
+            RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                pool: MetadataPoolId(0),
+                node: open_pack,
+            }),
+            &env,
+            &mut context,
+            &registry,
+        )
+        .expect("generic open Pack must ground after remainder substitution");
+
+        let RuntimeTypeRef::Overlay(id) = specialized else {
+            panic!("specialized open Pack must be represented in the runtime overlay");
+        };
+        assert!(matches!(
+            context.overlay.type_node(id),
+            Some(RuntimeOverlayTypeNode::OpenPack {
+                elements,
+                positional_remainder: crate::typing::overlay::RuntimePackRemainder::Typed(ty),
+                labeled_remainder: crate::typing::overlay::RuntimePackRemainder::None,
+            }) if elements.is_empty() && *ty == int_type
+        ));
     }
 
     #[test]

@@ -268,22 +268,28 @@ impl Comparison<'_> {
                         positional_remainder,
                         labeled_remainder,
                     } => {
-                        let mut remainder = |remainder| match remainder {
+                        let elements = elements
+                            .iter()
+                            .map(|element| TupleElementRef {
+                                label: element.label.clone(),
+                                ty: child(element.ty),
+                                presence: Default::default(),
+                            })
+                            .collect();
+                        let positional_remainder = match *positional_remainder {
+                            crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainderRef::None,
+                            crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainderRef::Unconstrained,
+                            crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainderRef::Typed(child(ty)),
+                        };
+                        let labeled_remainder = match *labeled_remainder {
                             crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainderRef::None,
                             crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainderRef::Unconstrained,
                             crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainderRef::Typed(child(ty)),
                         };
                         TypeNode::Pack(PackTypeRef {
-                            elements: elements
-                                .iter()
-                                .map(|element| TupleElementRef {
-                                    label: element.label.clone(),
-                                    ty: child(element.ty),
-                                    presence: Default::default(),
-                                })
-                                .collect(),
-                            positional_remainder: remainder(*positional_remainder),
-                            labeled_remainder: remainder(*labeled_remainder),
+                            elements,
+                            positional_remainder,
+                            labeled_remainder,
                         })
                     }
                     RuntimeOverlayTypeNode::Record(fields) => TypeNode::Record(
