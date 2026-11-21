@@ -47,3 +47,19 @@ suite.case("group constraints cover at-most-one and all-or-none") {
 }
 
 export suite
+
+suite.case("constraint member lists are frozen with the schema") {
+  let members = List<Symbol>()
+  members.append(#json)
+  members.append(#yaml)
+
+  let schema = CliSchema(
+    "demo", "", None,
+    [option(#json, "json"), option(#yaml, "yaml")],
+    [], [],
+    [CliConstraint::ExactlyOne(members)],
+  )
+
+  members.append(#unknown)
+  require(scan(schema, ["--json"]).isOk, "caller mutation cannot alter frozen constraints")
+}

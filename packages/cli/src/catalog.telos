@@ -21,9 +21,7 @@ fn collectRegistrations(
 
   while not done {
     match view {
-      PositionalPackView::Empty => {
-        done = true
-      }
+      PositionalPackView::Empty => { done = true }
       PositionalPackView::Entry(value, rest) => {
         let registration: PublishedRegistration<CommandKey, CommandMetadata> = value
         out.append(registration)
@@ -31,33 +29,25 @@ fn collectRegistrations(
       }
     }
   }
-
   out
 }
 
 /// Descriptive command registrations published by one initialized module.
 ///
 /// RegistrationTargetIdentity deliberately has no invocation capability. This
-/// catalog therefore performs discovery and conflict validation only; checked
-/// executable binding belongs to the general reflection/registration bridge.
+/// catalog therefore performs discovery and conflict validation only.
 class CommandCatalog {
   _descriptors: List<CommandDescriptor>
+  _byName: IndexedDict<String, CommandDescriptor>
 
   Self.discover(_ module: Module) -> CommandCatalog {
     let registrations =
       module.attributeRegistrations<CommandKey, CommandMetadata>()
-
-    let seen = IndexedDict<String, Bool>()
     let descriptors = List<CommandDescriptor>()
 
     for registration in collectRegistrations(registrations) {
-      let name = registration.key.name
-      if seen.hasKey(name) {
-        throw Error("cli: duplicate command registration " + name)
-      }
-      let _ = seen.insert(true, for: name)
       descriptors.append(CommandDescriptor(
-        name: name,
+        name: registration.key.name,
         summary: registration.metadata.summary,
         target: registration.target,
       ))
@@ -67,16 +57,34 @@ class CommandCatalog {
   }
 
   init Self(_ descriptors: List<CommandDescriptor>) {
-    _descriptors = descriptors
+    _descriptors = List<CommandDescriptor>()
+    _byName = IndexedDict<String, CommandDescriptor>()
+
+    for descriptor in descriptors {
+      if descriptor.name.size == 0 {
+        throw Error("cli: command registration name must not be empty")
+      }
+      if _byName.hasKey(descriptor.name) {
+        throw Error("cli: duplicate command registration " + descriptor.name)
+      }
+      _descriptors.append(descriptor)
+      let _ = _byName.insert(descriptor, for: descriptor.name)
+    }
   }
 
   size -> Int = _descriptors.size
+  contains(_ name: String) -> Bool = _byName.hasKey(name)
+  descriptor(named name: String) -> Option<CommandDescriptor> = _byName.get(name)
+
+  names -> List<String> {
+    let out = List<String>()
+    for descriptor in _descriptors { out.append(descriptor.name) }
+    out
+  }
 
   descriptors -> List<CommandDescriptor> {
     let out = List<CommandDescriptor>()
-    for descriptor in _descriptors {
-      out.append(descriptor)
-    }
+    for descriptor in _descriptors { out.append(descriptor) }
     out
   }
 }

@@ -73,9 +73,26 @@ fn copyCommands(_ source: List<CommandSpec>) -> List<CommandSpec> {
   out
 }
 
+fn copySymbols(_ source: List<Symbol>) -> List<Symbol> {
+  let out = List<Symbol>()
+  for value in source { out.append(value) }
+  out
+}
+
+fn copyConstraint(_ source: CliConstraint) -> CliConstraint {
+  match source {
+    CliConstraint::Requires(left, right) => CliConstraint::Requires(left, right)
+    CliConstraint::Conflicts(left, right) => CliConstraint::Conflicts(left, right)
+    CliConstraint::AtLeastOne(members) => CliConstraint::AtLeastOne(copySymbols(members))
+    CliConstraint::AtMostOne(members) => CliConstraint::AtMostOne(copySymbols(members))
+    CliConstraint::ExactlyOne(members) => CliConstraint::ExactlyOne(copySymbols(members))
+    CliConstraint::AllOrNone(members) => CliConstraint::AllOrNone(copySymbols(members))
+  }
+}
+
 fn copyConstraints(_ source: List<CliConstraint>) -> List<CliConstraint> {
   let out = List<CliConstraint>()
-  for value in source { out.append(value) }
+  for value in source { out.append(copyConstraint(value)) }
   out
 }
 

@@ -19,7 +19,7 @@ class Cli<T> {
   _decoder: Option<Decoder<T>>
   _children: List<Cli<T>>
 
-  init Self(
+  package init Self(
     _ schema: CliSchema,
     _ decoder: Option<Decoder<T>>,
     _ children: List<Cli<T>>,
