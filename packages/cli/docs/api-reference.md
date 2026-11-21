@@ -88,7 +88,7 @@ Supported forms include:
 - mixed short clusters such as `-vp8080`
 - `--` option termination
 - built-in `-h` / `--help`
-- `--version` only when the schema declares a version
+- built-in `--version` only when the schema declares a non-empty version; otherwise `--version` may be defined as an ordinary application option
 
 Required options and required positional arguments are schema facts and are checked before decoder execution.
 
