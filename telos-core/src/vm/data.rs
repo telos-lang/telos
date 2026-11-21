@@ -557,7 +557,7 @@ impl VM {
 #[cfg(test)]
 mod physical_slot_repr_tests {
     use super::*;
-    use crate::product::{ProductComponentSpec, ProductLayoutSpec, ProductSlotRepr};
+    use crate::product::{ProductComponentSpec, ProductLayoutId, ProductLayoutSpec, ProductSlotRepr, ProductStorage};
     use crate::typing::overlay::RuntimeOverlayTypeNode;
 
     fn exact_nominal(vm: &mut VM, class: ClassId) -> RuntimeTypeRef {
@@ -628,6 +628,59 @@ mod physical_slot_repr_tests {
         assert_eq!(layout.component(0).map(|component| component.word_offset), Some(0));
         assert_eq!(layout.component(1).map(|component| component.word_offset), Some(2));
         assert_eq!(layout.component(2).map(|component| component.word_offset), Some(3));
+    }
+
+    #[test]
+    fn composed_physical_layout_round_trips_packed_values_and_traced_value_slot() {
+        let mut vm = VM::new_kernel();
+        let float_class = vm.universe.classes.float_class;
+        let bool_class = vm.universe.classes.bool_class;
+        let symbol_class = vm.universe.classes.symbol_class;
+        let object_class = vm.universe.classes.object_class;
+        let float = exact_nominal(&mut vm, float_class);
+        let bool_ = exact_nominal(&mut vm, bool_class);
+        let symbol = exact_nominal(&mut vm, symbol_class);
+        let object = exact_nominal(&mut vm, object_class);
+        let logical_layout = ProductLayoutSpec::new(
+            (0..4)
+                .map(|logical_index| ProductComponentSpec {
+                    logical_index,
+                    repr: ProductSlotRepr::Value,
+                })
+                .collect(),
+        );
+
+        let physical_layout = vm
+            .compose_product_layout_with_physical_type_overrides(&logical_layout, [(0, float), (1, bool_), (2, symbol), (3, object)])
+            .expect("physical types compose with the logical product layout")
+            .build_layout()
+            .expect("composed physical layout is valid");
+
+        assert_eq!(
+            physical_layout.components.iter().map(|component| component.repr).collect::<Vec<_>>(),
+            [ProductSlotRepr::Float64, ProductSlotRepr::Bool, ProductSlotRepr::Symbol, ProductSlotRepr::Value],
+        );
+        assert_eq!(physical_layout.word_len, 5);
+        assert_eq!(physical_layout.value_slot_offsets(), &[3]);
+
+        let traced_value = vm.alloc_string_value("traced product component".to_owned());
+        let traced_ref = traced_value.as_obj().expect("string value is heap allocated");
+        let values = [
+            Value::float(3.5),
+            Value::bool(true),
+            Value::symbol(crate::interner::Symbol(41)),
+            traced_value,
+        ];
+        let storage = ProductStorage::from_values(ProductLayoutId(0), &physical_layout, &values).expect("values encode under the P-derived layout");
+
+        assert_eq!(storage.word_len(), 5);
+        assert_eq!(storage.load_component(&physical_layout, 0), Ok(values[0]));
+        assert_eq!(storage.load_component(&physical_layout, 1), Ok(values[1]));
+        assert_eq!(storage.load_component(&physical_layout, 2), Ok(values[2]));
+        assert_eq!(storage.load_component(&physical_layout, 3), Ok(values[3]));
+        let (payload, meta) = traced_value.raw_words();
+        assert_eq!(&storage.words()[3..5], &[payload, meta]);
+        assert_eq!(vm.heap.as_string(traced_ref).expect("traced object remains in the heap").value(), "traced product component");
     }
 
     #[test]
