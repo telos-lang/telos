@@ -1,0 +1,77 @@
+from universe.attribute import Attribute, MutablePropertyTarget, SetterImplementationInvocation, SetterImplementationTransform, ImplementationContext, ImplementationDerive
+from testkit import Suite
+from testkit.assertions import expectEqual(_, _)
+
+export data clamped(_ minimum: Int, _ maximum: Int)
+impl Attribute for clamped {}
+
+data clampSetter(_ minimum: Int, _ maximum: Int)
+
+impl<R>
+  SetterImplementationTransform<R, Int>
+  for clampSetter
+{
+  invoke(_ invocation: SetterImplementationInvocation<R, Int>) -> Unit {
+    let value = invocation.value
+
+    if value < self.minimum {
+      invocation.proceed(with: self.minimum)
+      return
+    }
+
+    if value > self.maximum {
+      invocation.proceed(with: self.maximum)
+      return
+    }
+
+    invocation.proceed()
+  }
+}
+
+impl<R>
+  ImplementationDerive<R, MutablePropertyTarget<R, Int>>
+  for clamped
+{
+  deriveImplementation(
+    _ target: MutablePropertyTarget<R, Int>,
+    _ context: ImplementationContext<R, MutablePropertyTarget<R, Int>>,
+  ) -> Unit {
+    if self.minimum > self.maximum {
+      context.reject("clamped minimum must not exceed maximum")
+    }
+
+    context.transformSetter(
+      target.setter,
+      using: clampSetter(
+        self.minimum,
+        self.maximum,
+      ),
+    )
+  }
+}
+
+class ClampFixture {
+  @get
+  @set
+  @clamped(0, 100)
+  mut _level: Int = 0
+
+  init Self() {}
+}
+
+let suite = Suite("attribute.clamped")
+
+suite.case("clamped rewrites setter input without changing the property type") {
+  let value = ClampFixture()
+
+  value.level = 150
+  expectEqual(value.level, 100)
+
+  value.level = -10
+  expectEqual(value.level, 0)
+
+  value.level = 55
+  expectEqual(value.level, 55)
+}
+
+export suite

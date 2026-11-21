@@ -1,0 +1,89 @@
+from universe.attribute import Attribute, CallableTarget, LayoutContext, LayoutDerive, LayoutSlot, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
+from universe.pack import CompletePack
+from testkit import Suite
+from testkit.assertions import expectEqual(_, _)
+
+let observedCounts = List<Int>()
+
+fn clearObservedCounts() -> Unit {
+  let _ = observedCounts.removeAll(where: |_| { true })
+}
+
+export data counted()
+impl Attribute for counted {}
+
+impl<R, A: CompletePack<Type>, Out>
+  LayoutDerive<R, CallableTarget<R, A, Out>>
+  for counted
+{
+  deriveLayout(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.reserve<Int>(#count)
+  }
+}
+
+data countedTransform<R>(_ count: LayoutSlot<R, Int>)
+
+impl<R, A: CompletePack<Type>, Out>
+  ImplementationTransform<R, A, Out>
+  for countedTransform<R>
+{
+  invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {
+    let previous = self.count.getOrInit(
+      invocation.receiver,
+      || { 0 },
+    )
+    let current = previous + 1
+    self.count.set(invocation.receiver, current)
+    observedCounts.append(current)
+    invocation.proceed()
+  }
+}
+
+impl<R, A: CompletePack<Type>, Out>
+  ImplementationDerive<R, CallableTarget<R, A, Out>>
+  for counted
+{
+  deriveImplementation(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: ImplementationContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.transform(
+      target,
+      using: countedTransform<R>(
+        context.layout<Int>(#count),
+      ),
+    )
+  }
+}
+
+class CountedFixture {
+  init Self() {}
+
+  @counted
+  ping() -> Int {
+    1
+  }
+}
+
+let suite = Suite("attribute.counted")
+
+suite.case("counted keeps private state per receiver") {
+  clearObservedCounts()
+
+  let first = CountedFixture()
+  let second = CountedFixture()
+
+  expectEqual(first.ping(), 1)
+  expectEqual(first.ping(), 1)
+  expectEqual(second.ping(), 1)
+
+  expectEqual(observedCounts.size, 3)
+  expectEqual(observedCounts[0], 1)
+  expectEqual(observedCounts[1], 2)
+  expectEqual(observedCounts[2], 1)
+}
+
+export suite

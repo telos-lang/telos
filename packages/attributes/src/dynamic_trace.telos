@@ -1,0 +1,66 @@
+from universe.attribute import Attribute, CallableTarget, DeclarationInvocation, DeclarationIntercept, DynamicContext, DynamicBehavior
+from universe.callable.dispatch import CallSite, Intercepted
+from universe.pack import CompletePack
+from testkit import Suite
+from testkit.assertions import expectEqual(_, _)
+
+let dynamicTraceEvents = List<String>()
+
+fn clearDynamicTraceEvents() -> Unit {
+  let _ = dynamicTraceEvents.removeAll(where: |_| { true })
+}
+
+/// Fixed-shape declaration mediation example.
+///
+/// ATTR001.C1.P3 is still closing constrained forwarding, full bilateral
+/// evidence, rest, class-side and class-wide dynamic cases.
+export data dynamicTrace()
+impl Attribute for dynamicTrace {}
+
+impl<R>
+  DeclarationIntercept<R>
+  for dynamicTrace
+{
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    dynamicTraceEvents.append("entered")
+    invocation.proceed()
+  }
+}
+
+impl<R, A: CompletePack<Type>, Out>
+  DynamicBehavior<R, CallableTarget<R, A, Out>>
+  for dynamicTrace
+{
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.intercept(self)
+  }
+}
+
+class DynamicTraceFixture {
+  init Self() {}
+
+  @dynamicTrace
+  double(_ value: Int) -> Int {
+    value * 2
+  }
+}
+
+let suite = Suite("attribute.dynamic-trace")
+
+suite.case("dynamicTrace mediates a fixed-shape instance method") {
+  clearDynamicTraceEvents()
+
+  expectEqual(DynamicTraceFixture().double(21), 42)
+  expectEqual(dynamicTraceEvents.size, 1)
+  expectEqual(dynamicTraceEvents[0], "entered")
+}
+
+export suite

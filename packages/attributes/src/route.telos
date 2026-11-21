@@ -1,0 +1,65 @@
+from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
+from universe.module import Module
+from universe.pack import CompletePack
+from testkit import Suite
+from testkit.assertions import expectEqual(_, _)
+
+export data route(_ method: String, _ path: String)
+impl Attribute for route {}
+
+export data routeKey(_ method: String, _ path: String)
+export data routeMetadata()
+
+impl<R, A: CompletePack<Type>, Out>
+  RegistrationDerive<CallableTarget<R, A, Out>>
+  for route
+{
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(
+      routeKey(self.method, self.path),
+      target,
+      metadata: routeMetadata(),
+    )
+  }
+}
+
+class RouteFixture {
+  init Self() {}
+
+  @route("GET", "/users")
+  list() -> String {
+    "users"
+  }
+
+  @route("POST", "/users")
+  create(_ body: String) -> String {
+    body
+  }
+
+  helper() -> Unit {}
+}
+
+/// Registration catalogs are intentionally empty during module initialization.
+/// The test runner passes this initialized module namespace back into the suite.
+export fn suiteFor(_ provider: Module) -> Suite {
+  let suite = Suite("attribute.route")
+
+  suite.case("route publishes one registration per attributed callable") {
+    let registrations =
+      provider.attributeRegistrations<routeKey, routeMetadata>()
+
+    expectEqual(registrations.size, 2)
+  }
+
+  suite.case("route catalog filtering remains type-directed") {
+    let unrelated =
+      provider.attributeRegistrations<String, Int>()
+
+    expectEqual(unrelated.size, 0)
+  }
+
+  suite
+}

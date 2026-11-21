@@ -1,0 +1,66 @@
+from universe.attribute import Attribute, CallableTarget, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
+from universe.pack import CompletePack
+from testkit import Suite
+from testkit.assertions import expectEqual(_, _)
+
+let traceEvents = List<String>()
+
+fn clearTraceEvents() -> Unit {
+  let _ = traceEvents.removeAll(where: |_| { true })
+}
+
+export data trace(_ label: String)
+impl Attribute for trace {}
+
+data traceTransform(_ label: String)
+
+impl<R, A: CompletePack<Type>, Out>
+  ImplementationTransform<R, A, Out>
+  for traceTransform
+{
+  invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {
+    traceEvents.append("enter:" + self.label)
+    let result = invocation.proceed()
+    traceEvents.append("exit:" + self.label)
+    result
+  }
+}
+
+impl<R, A: CompletePack<Type>, Out>
+  ImplementationDerive<R, CallableTarget<R, A, Out>>
+  for trace
+{
+  deriveImplementation(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: ImplementationContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.transform(
+      target,
+      using: traceTransform(self.label),
+    )
+  }
+}
+
+class TraceFixture {
+  init Self() {}
+
+  @trace("TraceFixture.run")
+  run(_ value: Int) -> Int {
+    value + 1
+  }
+}
+
+let suite = Suite("attribute.trace")
+
+suite.case("trace wraps an existing implementation and preserves the result") {
+  clearTraceEvents()
+
+  let result = TraceFixture().run(41)
+
+  expectEqual(result, 42)
+  expectEqual(traceEvents.size, 2)
+  expectEqual(traceEvents[0], "enter:TraceFixture.run")
+  expectEqual(traceEvents[1], "exit:TraceFixture.run")
+}
+
+export suite

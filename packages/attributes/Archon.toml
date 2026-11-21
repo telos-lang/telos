@@ -1,0 +1,18 @@
+[package]
+name = "attribute-ergonomics-demo"
+namespace = "attribute_ergonomics"
+version = "0.1.0"
+
+[dependencies]
+testkit = { path = "../testkit" }
+
+[lib]
+root = "attribute_ergonomics"
+
+[tests]
+namespace = "attribute_ergonomics_tests"
+path = "tests/runtime/src"
+
+[[test]]
+name = "runtime"
+entry = "attribute_ergonomics_tests.main"

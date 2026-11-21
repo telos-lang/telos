@@ -1,0 +1,53 @@
+from universe.attribute import Attribute, PendingGetterTarget, DerivedGetterInvocation, GetterImplementationBody, ImplementationContext, ImplementationDerive
+from testkit import Suite
+from testkit.assertions import expectEqual(_, _)
+
+export data defaultInt(_ value: Int)
+impl Attribute for defaultInt {}
+
+data defaultIntBody(_ value: Int)
+
+impl<R>
+  GetterImplementationBody<R, Int>
+  for defaultIntBody
+{
+  invoke(_ invocation: DerivedGetterInvocation<R, Int>) -> Int {
+    self.value
+  }
+}
+
+impl<R>
+  ImplementationDerive<R, PendingGetterTarget<R, Int>>
+  for defaultInt
+{
+  deriveImplementation(
+    _ target: PendingGetterTarget<R, Int>,
+    _ context: ImplementationContext<R, PendingGetterTarget<R, Int>>,
+  ) -> Unit {
+    context.provideGetter(
+      target,
+      using: defaultIntBody(self.value),
+    )
+  }
+}
+
+class DefaultIntFixture {
+  init Self() {}
+
+  @defaultInt(8080)
+  port -> Int
+
+  @defaultInt(3)
+  retries -> Int
+}
+
+let suite = Suite("attribute.default-int")
+
+suite.case("defaultInt provides bodies for already-declared pending getters") {
+  let settings = DefaultIntFixture()
+
+  expectEqual(settings.port, 8080)
+  expectEqual(settings.retries, 3)
+}
+
+export suite

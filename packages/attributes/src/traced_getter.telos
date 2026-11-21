@@ -1,0 +1,60 @@
+from universe.attribute import Attribute, GetterTarget, GetterImplementationInvocation, GetterImplementationTransform, ImplementationContext, ImplementationDerive
+from testkit import Suite
+from testkit.assertions import expectEqual(_, _)
+
+let getterEvents = List<String>()
+
+fn clearGetterEvents() -> Unit {
+  let _ = getterEvents.removeAll(where: |_| { true })
+}
+
+export data tracedGetter(_ label: String)
+impl Attribute for tracedGetter {}
+
+data getterTrace(_ label: String)
+
+impl<R, T>
+  GetterImplementationTransform<R, T>
+  for getterTrace
+{
+  invoke(_ invocation: GetterImplementationInvocation<R, T>) -> T {
+    getterEvents.append(self.label)
+    invocation.proceed()
+  }
+}
+
+impl<R, T>
+  ImplementationDerive<R, GetterTarget<R, T>>
+  for tracedGetter
+{
+  deriveImplementation(
+    _ target: GetterTarget<R, T>,
+    _ context: ImplementationContext<R, GetterTarget<R, T>>,
+  ) -> Unit {
+    context.transformGetter(
+      target,
+      using: getterTrace(self.label),
+    )
+  }
+}
+
+class GetterFixture {
+  init Self() {}
+
+  @tracedGetter("GetterFixture.answer")
+  answer -> Int {
+    42
+  }
+}
+
+let suite = Suite("attribute.traced-getter")
+
+suite.case("getter-specific transform preserves the getter contract") {
+  clearGetterEvents()
+
+  expectEqual(GetterFixture().answer, 42)
+  expectEqual(getterEvents.size, 1)
+  expectEqual(getterEvents[0], "GetterFixture.answer")
+}
+
+export suite

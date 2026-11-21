@@ -1,0 +1,11 @@
+@!documentation("Source-only demonstrations of ATTR001-powered developer ergonomics.")
+
+expose .trace
+expose .deprecated
+expose .counted
+expose .traced_getter
+expose .clamped
+expose .default_int
+expose .route
+expose .registered_test
+expose .dynamic_trace

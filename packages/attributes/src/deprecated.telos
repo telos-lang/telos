@@ -1,0 +1,84 @@
+from universe.attribute import Attribute, CallableTarget, ImplementationContext, ImplementationDerive, ImplementationInvocation, ImplementationTransform
+from universe.pack import CompletePack
+from testkit import Suite
+from testkit.assertions import expectEqual(_, _)
+
+let deprecationEvents = List<String>()
+
+fn clearDeprecationEvents() -> Unit {
+  let _ = deprecationEvents.removeAll(where: |_| { true })
+}
+
+/// Typed deprecation metadata plus an optional runtime notice.
+///
+/// This is intentionally a runtime implementation transform only. Compile-time
+/// use-site warnings require a future compiler advisory protocol.
+export data deprecated(_ message: String)
+impl Attribute for deprecated {}
+
+data deprecatedTransform(_ message: String)
+
+impl<R, A: CompletePack<Type>, Out>
+  ImplementationTransform<R, A, Out>
+  for deprecatedTransform
+{
+  invoke(_ invocation: ImplementationInvocation<R, A, Out>) -> Out {
+    // Warn only after the wrapped implementation completes successfully. That
+    // keeps a bilateral candidate that declines with unsupported() from
+    // reporting a warning for an implementation that did not win.
+    let result = invocation.proceed()
+    deprecationEvents.append("deprecated:" + self.message)
+    result
+  }
+}
+
+impl<R, A: CompletePack<Type>, Out>
+  ImplementationDerive<R, CallableTarget<R, A, Out>>
+  for deprecated
+{
+  deriveImplementation(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: ImplementationContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.transform(
+      target,
+      using: deprecatedTransform(self.message),
+    )
+  }
+}
+
+class DeprecatedFixture {
+  init Self() {}
+
+  @deprecated("use current instead")
+  legacy() -> Int {
+    deprecationEvents.append("body")
+    7
+  }
+
+  current() -> Int {
+    7
+  }
+}
+
+let suite = Suite("attribute.deprecated")
+
+suite.case("runtime deprecation notice executes after the wrapped body") {
+  clearDeprecationEvents()
+
+  let result = DeprecatedFixture().legacy()
+
+  expectEqual(result, 7)
+  expectEqual(deprecationEvents.size, 2)
+  expectEqual(deprecationEvents[0], "body")
+  expectEqual(deprecationEvents[1], "deprecated:use current instead")
+}
+
+suite.case("undecorated replacement has no deprecation effect") {
+  clearDeprecationEvents()
+
+  expectEqual(DeprecatedFixture().current(), 7)
+  expectEqual(deprecationEvents.size, 0)
+}
+
+export suite

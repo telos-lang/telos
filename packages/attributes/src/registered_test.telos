@@ -1,0 +1,60 @@
+from universe.attribute import Attribute, NullaryMethodTarget, RegistrationContext, RegistrationDerive
+from universe.module import Module
+from testkit import Suite
+from testkit.assertions import expectEqual(_, _)
+
+/// Demonstrates registration-based test discovery.
+///
+/// It is intentionally named `registeredTest` rather than `test` so it does
+/// not collide with the existing `testkit.test` marker.
+export data registeredTest(_ name: String)
+impl Attribute for registeredTest {}
+
+export data registeredTestKey(_ name: String)
+export data registeredTestMetadata()
+
+impl<R>
+  RegistrationDerive<NullaryMethodTarget<R, Unit>>
+  for registeredTest
+{
+  register(
+    _ target: NullaryMethodTarget<R, Unit>,
+    _ context: RegistrationContext<NullaryMethodTarget<R, Unit>>,
+  ) -> Unit {
+    context.publish(
+      registeredTestKey(self.name),
+      target,
+      metadata: registeredTestMetadata(),
+    )
+  }
+}
+
+class RegisteredTestFixture {
+  init Self() {}
+
+  @registeredTest("first")
+  first() -> Unit {}
+
+  @registeredTest("second")
+  second() -> Unit {}
+
+  helper(_ value: Int) -> Int {
+    value
+  }
+}
+
+export fn suiteFor(_ provider: Module) -> Suite {
+  let suite = Suite("attribute.registered-test")
+
+  suite.case("registeredTest publishes only attributed nullary Unit methods") {
+    let registrations =
+      provider.attributeRegistrations<
+        registeredTestKey,
+        registeredTestMetadata,
+      >()
+
+    expectEqual(registrations.size, 2)
+  }
+
+  suite
+}
