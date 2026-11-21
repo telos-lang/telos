@@ -1770,6 +1770,13 @@ pub struct ModuleLoweringSemantics {
     /// Certified typed route arms declared by this module, keyed by the exact
     /// source callable that realizes each arm.
     pub route_arms: BTreeMap<CallableId, RouteArmLoweringSpec>,
+    /// Receiver-relative effective route arm contracts. The publication
+    /// receiver is part of the key so one inherited source callable can occupy
+    /// different ranks in different descendants without mutating its declared
+    /// route metadata.
+    pub effective_route_arms: BTreeMap<(DeclarationId, CallableId), RouteArmLoweringSpec>,
+    /// Generated descendant-local aliases for surviving inherited route arms.
+    pub inherited_route_aliases: BTreeMap<DeclarationId, Box<[InheritedRouteAliasLoweringSpec]>>,
     /// Canonical effective abstractness of every class this module declares,
     /// taken from the snapshot's class-instantiation product. The class
     /// compiler consumes it instead of re-deriving abstractness from member
@@ -2120,6 +2127,21 @@ pub struct RouteArmLoweringSpec {
     pub expected: Arc<[RouteExpectedSlotLoweringSpec]>,
 }
 
+/// Descendant-local executable alias for one surviving inherited effective
+/// route arm. The source callable remains owned by its declaring ancestor;
+/// receiver is the publication owner whose local route head contains the
+/// alias. parent_rank names the exact arm of the immediate parent's effective
+/// route and is intentionally independent of the descendant rank.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InheritedRouteAliasLoweringSpec {
+    pub receiver: DeclarationId,
+    pub side: telos_semantic::identity::DispatchSide,
+    pub selector: Selector,
+    pub source_callable: CallableId,
+    pub parent: telos_semantic::routes::EffectiveRouteKey,
+    pub parent_rank: u16,
+}
+
 /// Certified lowering of one `is` / `is not` expression
 /// (`docs/specs/typing/type-tests.md` §29.1). The compiler evaluates the
 /// subject exactly once and then executes this operation; it never sends
@@ -2259,6 +2281,8 @@ impl ModuleLoweringSemantics {
             detached_methods: BTreeMap::new(),
             resolved_invocations: BTreeMap::new(),
             route_arms: BTreeMap::new(),
+            effective_route_arms: BTreeMap::new(),
+            inherited_route_aliases: BTreeMap::new(),
             abstract_classes: BTreeMap::new(),
             runtime_attributes: BTreeSet::new(),
             attribute_classes: BTreeSet::new(),
@@ -3643,6 +3667,9 @@ pub(crate) fn project_module_lowering_with_source(
         }
     }
 
+    let (effective_route_arms, inherited_route_aliases) =
+        project_effective_route_arms(snapshot, module, runtime_data_type_roots)?;
+
     if let Some(program) = source_program {
         for (range, ty) in block_literal_type_roots(module, snapshot, program) {
             if let Some(&runtime_type) = runtime_data_type_roots.get(&ty) {
@@ -3699,6 +3726,8 @@ pub(crate) fn project_module_lowering_with_source(
         detached_methods,
         resolved_invocations,
         route_arms: project_route_arms(snapshot, module, runtime_data_type_roots)?,
+        effective_route_arms,
+        inherited_route_aliases,
         runtime_attributes: snapshot
             .attribute_analyses
             .values()
@@ -3846,6 +3875,13 @@ pub(crate) fn project_route_arms(
                 if route.entry.module() != module {
                     continue;
                 }
+                // Receiver-relative effective rows can retain inherited source
+                // arm identities. Those belong in effective_route_arms; a
+                // descendant rank must never overwrite declaration-owned arm
+                // metadata keyed only by source callable.
+                if route.arms.iter().any(|arm| arm.id.entry != route.entry) {
+                    continue;
+                }
                 project_route_set(route, &mut arms, runtime_type_roots)?;
             }
         }
@@ -3856,6 +3892,95 @@ pub(crate) fn project_route_arms(
         }
     }
     Ok(arms)
+}
+
+/// Projects the canonical receiver-relative route authority used by ordinary
+/// runtime dispatch. Source identity and publication identity remain separate.
+pub(crate) fn project_effective_route_arms(
+    snapshot: &telos_semantic::snapshot::SemanticSnapshot,
+    module: &ModuleId,
+    runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> Result<
+    (
+        BTreeMap<(DeclarationId, CallableId), RouteArmLoweringSpec>,
+        BTreeMap<DeclarationId, Box<[InheritedRouteAliasLoweringSpec]>>,
+    ),
+    ProjectionError,
+> {
+    use telos_semantic::routes::EffectiveRouteArmBinding;
+
+    let mut projected = BTreeMap::new();
+    let mut aliases = BTreeMap::<DeclarationId, Vec<InheritedRouteAliasLoweringSpec>>::new();
+
+    for (receiver, _) in snapshot.surfaces.iter() {
+        if &receiver.module != module {
+            continue;
+        }
+        for side in [
+            telos_semantic::identity::DispatchSide::Instance,
+            telos_semantic::identity::DispatchSide::Class,
+        ] {
+            for effective in snapshot.dispatch.effective_routes_for(receiver, side) {
+                let route = effective.surface_route();
+                let mut route_specs = BTreeMap::new();
+                project_route_set(&route, &mut route_specs, runtime_type_roots)?;
+
+                for arm in effective.arms.iter() {
+                    let source_callable = arm.arm.source_callable.clone();
+                    let spec = route_specs.remove(&source_callable).ok_or_else(|| {
+                        ProjectionError::StaticDataProjection(format!(
+                            "effective typed route {} for {} lost lowering metadata for {:?}",
+                            effective.key.selector.encode(),
+                            receiver,
+                            source_callable
+                        ))
+                    })?;
+                    if projected
+                        .insert((receiver.clone(), source_callable.clone()), spec)
+                        .is_some()
+                    {
+                        return Err(ProjectionError::StaticDataProjection(format!(
+                            "duplicate effective typed-route publication for {}::{:?}",
+                            receiver, source_callable
+                        )));
+                    }
+
+                    if let EffectiveRouteArmBinding::Inherited { parent, parent_rank } = &arm.binding {
+                        if parent.side != side || parent.selector != effective.key.selector {
+                            return Err(ProjectionError::StaticDataProjection(format!(
+                                "inherited typed-route binding for {} has a mismatched parent key",
+                                effective.key.selector.encode()
+                            )));
+                        }
+                        aliases
+                            .entry(receiver.clone())
+                            .or_default()
+                            .push(InheritedRouteAliasLoweringSpec {
+                                receiver: receiver.clone(),
+                                side,
+                                selector: effective.key.selector.clone(),
+                                source_callable,
+                                parent: parent.clone(),
+                                parent_rank: *parent_rank,
+                            });
+                    }
+                }
+            }
+        }
+    }
+
+    let aliases = aliases
+        .into_iter()
+        .map(|(receiver, mut rows)| {
+            rows.sort_by(|left, right| {
+                (left.side, &left.selector, left.parent_rank, &left.source_callable)
+                    .cmp(&(right.side, &right.selector, right.parent_rank, &right.source_callable))
+            });
+            (receiver, rows.into_boxed_slice())
+        })
+        .collect();
+
+    Ok((projected, aliases))
 }
 
 /// Projects every arm of one certified route set into its lowering spec.
