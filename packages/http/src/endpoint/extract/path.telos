@@ -5,7 +5,7 @@
 //! protocol tooling that explicitly needs the encoded spelling.
 
 from http.model import Rejection
-from http.url import decodePathComponent
+from http.url import decodePathComponent(_)
 from http.endpoint.extractor import Extractor
 
 export fn rawPath(_ name: String) -> Extractor<String> {

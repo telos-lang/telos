@@ -3,7 +3,7 @@
 expose .percent
 expose .query
 
-from .percent import UrlDecodeError, encodePathComponent, decodePathComponent, decodeQueryComponent, decodeFormComponent
+from .percent import UrlDecodeError, encodePathComponent(_), decodePathComponent(_), decodeQueryComponent(_), decodeFormComponent(_)
 from .query import QueryParam, QueryParams
 
-export UrlDecodeError, encodePathComponent, decodePathComponent, decodeQueryComponent, decodeFormComponent, QueryParam, QueryParams
+export UrlDecodeError, encodePathComponent(_), decodePathComponent(_), decodeQueryComponent(_), decodeFormComponent(_), QueryParam, QueryParams

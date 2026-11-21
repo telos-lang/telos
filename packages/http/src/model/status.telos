@@ -21,7 +21,7 @@ export class Status {
   isServerError -> Bool = _code >= 500 and _code < 600
   isError -> Bool = isClientError or isServerError
 
-  Self.continue -> Status = Status.code(100)
+  Self.continueStatus -> Status = Status.code(100)
   Self.switchingProtocols -> Status = Status.code(101)
 
   Self.ok -> Status = Status.code(200)

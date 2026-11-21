@@ -6,14 +6,14 @@ expose .query
 expose .header
 expose .body
 
-from .request import request
-from .path import rawPath, path, pathAs
-from .query import query, queries, requiredQuery, queryAs, requiredQueryAs
-from .header import header, headers, requiredHeader, headerAs, requiredHeaderAs
-from .body import body, bodyLimited, nonEmptyBody, textBody, textBodyLimited
+from .request import request()
+from .path import rawPath(_), path(_), pathAs(_, using: _)
+from .query import query(_), queries(_), requiredQuery(_), queryAs(_, using: _), requiredQueryAs(_, using: _)
+from .header import header(_), headers(_), requiredHeader(_), headerAs(_, using: _), requiredHeaderAs(_, using: _)
+from .body import body(), bodyLimited(_), nonEmptyBody(), textBody(), textBodyLimited(_)
 
-export request
-export rawPath, path, pathAs
-export query, queries, requiredQuery, queryAs, requiredQueryAs
-export header, headers, requiredHeader, headerAs, requiredHeaderAs
-export body, bodyLimited, nonEmptyBody, textBody, textBodyLimited
+export request()
+export rawPath(_), path(_), pathAs(_, using: _)
+export query(_), queries(_), requiredQuery(_), queryAs(_, using: _), requiredQueryAs(_, using: _)
+export header(_), headers(_), requiredHeader(_), headerAs(_, using: _), requiredHeaderAs(_, using: _)
+export body(), bodyLimited(_), nonEmptyBody(), textBody(), textBodyLimited(_)

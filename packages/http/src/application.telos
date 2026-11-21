@@ -5,7 +5,8 @@
 
 from universe.concurrency import Future
 from http.model import Request, RequestContext, PathParams, Response, Status
-from http.endpoint import Handler, Middleware, stack
+from http.endpoint import Handler, Middleware
+from http.endpoint.middleware import stack(_, _)
 from http.routing import Router
 
 export class Application {

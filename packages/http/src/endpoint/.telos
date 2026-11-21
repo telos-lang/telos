@@ -12,6 +12,6 @@ from .extractor import Extractor
 from .responder import Responder
 from .handler import Handler
 from .endpoint import Endpoint
-from .middleware import Middleware, stack
+from .middleware import Middleware
 
-export Extractor, Responder, Handler, Endpoint, Middleware, stack
+export Extractor, Responder, Handler, Endpoint, Middleware

@@ -21,7 +21,7 @@ impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for route {
   }
 }
 
-export data get(path: String) |= Attribute
+export data get(path: String)
 export data post(path: String)
 export data put(path: String)
 export data patch(path: String)

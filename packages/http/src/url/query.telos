@@ -4,7 +4,7 @@
 //! a literal plus. HTML form decoding is a separate operation. Parameter order
 //! and duplicates are preserved.
 
-from .percent import UrlDecodeError, decodeQueryComponent
+from .percent import UrlDecodeError, decodeQueryComponent(_)
 
 export data QueryParam(name: String, value: Option<String>)
 

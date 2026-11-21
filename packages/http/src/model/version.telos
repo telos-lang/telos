@@ -9,10 +9,12 @@ export data HttpVersion {
 
 impl HttpVersion {
   Self.parse(_ source: String) -> Result<HttpVersion, VersionSyntaxError> {
-    match source {
-      "HTTP/1.0" => Result::Ok(HttpVersion::Http10)
-      "HTTP/1.1" => Result::Ok(HttpVersion::Http11)
-      _ => Result::Error(VersionSyntaxError("unsupported HTTP version: " + source))
+    if source == "HTTP/1.0" {
+      Result::Ok(HttpVersion::Http10)
+    } else if source == "HTTP/1.1" {
+      Result::Ok(HttpVersion::Http11)
+    } else {
+      Result::Error(VersionSyntaxError("unsupported HTTP version: " + source))
     }
   }
 

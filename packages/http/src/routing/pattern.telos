@@ -1,7 +1,7 @@
 //! Parsed HTTP path pattern and route matching.
 
 from http.model import PathParams
-from http.url import encodePathComponent
+from http.url import encodePathComponent(_)
 from .error import RouteGenerationError
 
 export class RoutePatternError is Error {}
