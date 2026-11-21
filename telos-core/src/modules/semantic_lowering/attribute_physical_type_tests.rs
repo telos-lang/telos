@@ -70,8 +70,8 @@ class Vault {
 }
 "#;
 
-fn analyze_representation_source(source: &str) -> (tempfile::TempDir, telos_core::modules::compile::AnalyzedProgram) {
-    use telos_core::modules::compile::{EntrySelection, ProgramAnalyzer};
+fn analyze_representation_source(source: &str) -> (tempfile::TempDir, crate::modules::compile::AnalyzedProgram) {
+    use crate::modules::compile::{EntrySelection, ProgramAnalyzer};
 
     let project_dir = tempfile::TempDir::new().expect("temporary test project");
     let source_dir = project_dir.path().join("src");
