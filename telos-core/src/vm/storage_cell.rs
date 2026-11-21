@@ -393,6 +393,7 @@ mod tests {
         let owner_class = vm.create_class(module, "StorageCellOwner", Some(object_class));
         vm.heap.class_mut(owner_class).field_count = 1;
         let owner = vm.heap.alloc(Object::Instance(InstanceObject::new(owner_class, 1)));
+        let representation_object = vm.heap.alloc_string("storage_cell_representation".into());
         vm.heap.instance_mut(owner).slots[0] = Value::int(17);
         let declaration = DeclarationId::new(vm.heap.module(module).id.clone(), "StorageCellOwner".into());
         let field_name = vm.interner.intern("value");
@@ -408,18 +409,12 @@ mod tests {
         let payload = NativeStorageCell {
             activation,
             storage: AttributeStorageId::Field(FieldId::new(declaration, "value", DispatchSide::Instance)),
-            representation: Value::obj(object_class),
+            representation: Value::obj(representation_object),
             locator: StorageLocator::InstanceField { owner, slot: 0 },
             exact_physical,
             access: CellAccess::LoadStore,
         };
         let native = StorageCellObject { class: owner_class, payload };
-        let mut roots = Vec::new();
-        native.trace_handles(&mut |root| roots.push(root));
-        assert!(roots.contains(&owner));
-        assert!(roots.contains(&owner_class));
-        assert!(roots.contains(&object_class));
-
         let cell = Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(native))));
         assert_eq!(vm.storage_cell_load(cell).unwrap(), Value::int(17));
         assert!(matches!(vm.storage_cell_store(cell, Value::bool(true)), Err(RuntimeError::NotAllowed(_))));
@@ -427,8 +422,30 @@ mod tests {
         assert_eq!(vm.storage_cell_store(cell, Value::int(21)).unwrap(), Value::unit());
         assert_eq!(vm.storage_cell_load(cell).unwrap(), Value::int(21));
 
+        let stale_activation = activation;
         vm.frames.clear();
+        let replacement_activation = push_test_frame(&mut vm, module);
+        assert_eq!(replacement_activation.frame_index, stale_activation.frame_index, "frame slot is reused");
+        assert_ne!(replacement_activation.generation, stale_activation.generation, "reused slot gets a new generation");
+        assert!(!vm.frame_token_is_live(stale_activation));
+        assert!(vm.frame_token_is_live(replacement_activation));
         assert!(matches!(vm.storage_cell_load(cell), Err(RuntimeError::NotAllowed(_))));
+        assert!(matches!(vm.storage_cell_store(cell, Value::int(34)), Err(RuntimeError::NotAllowed(_))));
+        assert_eq!(vm.heap.instance(owner).slots[0], Value::int(21));
+
+        let cell_handle = cell.as_obj().expect("cell is a heap object");
+        let root_depth = vm.stack.len();
+        vm.stack.push(cell);
+        vm.force_gc();
+        assert!(vm.heap.try_get(cell_handle).is_some(), "the explicit cell root keeps the cell alive");
+        assert!(vm.heap.try_get(owner).is_some(), "the live cell traces its physical storage owner");
+        assert!(vm.heap.try_get(representation_object).is_some(), "the live cell traces its representation object");
+
+        vm.stack.truncate(root_depth);
+        vm.force_gc();
+        assert!(vm.heap.try_get(cell_handle).is_none(), "the cell is collectible after dropping its root");
+        assert!(vm.heap.try_get(owner).is_none(), "the owner is collectible after the cell is swept");
+        assert!(vm.heap.try_get(representation_object).is_none(), "the representation is collectible after the cell is swept");
     }
 
     #[test]
@@ -511,7 +528,7 @@ mod tests {
             activation,
             storage: storage_identity,
             representation: Value::obj(behavior_class),
-            locator,
+            locator: locator.clone(),
             exact_physical,
             access: CellAccess::LoadOnly,
         };
@@ -527,5 +544,93 @@ mod tests {
             vm.heap.data(owner).storage.load_component(product_layout, 1).unwrap(),
             Value::int(17)
         );
+
+        let bool_physical = crate::typing::reify::runtime_type_of_value(&mut vm, Value::bool(true));
+        let mismatched_type_cell = Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(StorageCellObject {
+            class: behavior_class,
+            payload: NativeStorageCell {
+                activation,
+                storage: AttributeStorageId::DataComponent(component),
+                representation: Value::obj(behavior_class),
+                locator,
+                exact_physical: bool_physical,
+                access: CellAccess::LoadOnly,
+            },
+        }))));
+        assert!(matches!(vm.storage_cell_load(mismatched_type_cell), Err(RuntimeError::NotAllowed(_))));
+    }
+
+    #[test]
+    fn static_field_cells_load_store_and_reject_wrong_class_or_slot() {
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("storage_cell_static_test", "storage_cell_static_test");
+        let object_class = vm.resolve_builtin_class_name("Object").expect("Object class");
+        let owner_class = vm.create_class(module, "StorageCellStaticOwner", Some(object_class));
+        let unrelated_class = vm.create_class(module, "StorageCellUnrelated", Some(object_class));
+        let declaration = DeclarationId::new(vm.heap.module(module).id.clone(), "StorageCellStaticOwner".into());
+        let field_name = vm.interner.intern("sharedValue");
+        let metaclass = vm.heap.class(owner_class).class;
+        vm.heap.class_mut(metaclass).field_slots.insert(field_name, 0);
+        vm.heap.class_mut(owner_class).static_slots = vec![Value::int(17), Value::int(29)].into_boxed_slice();
+        vm.heap.class_mut(unrelated_class).static_slots = vec![Value::int(41)].into_boxed_slice();
+        vm.typing_registry.register_nominal_binding(
+            telos_semantic::metadata::stable_identity::to_stable_declaration(&declaration),
+            owner_class,
+        );
+
+        let activation = push_test_frame(&mut vm, module);
+        let storage = AttributeStorageId::Field(FieldId::new(declaration, "sharedValue", DispatchSide::Class));
+        let exact_physical = crate::typing::reify::runtime_type_of_value(&mut vm, Value::int(17));
+        // Construct this internal capability directly to exercise raw locator mechanics only.
+        let make_cell = |vm: &mut VM, locator: StorageLocator| {
+            let payload = NativeStorageCell {
+                activation,
+                storage: storage.clone(),
+                representation: Value::obj(object_class),
+                locator,
+                exact_physical,
+                access: CellAccess::LoadStore,
+            };
+            Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(StorageCellObject {
+                class: owner_class,
+                payload,
+            }))))
+        };
+
+        let cell = make_cell(
+            &mut vm,
+            StorageLocator::StaticField {
+                class: owner_class,
+                slot: 0,
+            },
+        );
+        assert_eq!(vm.storage_cell_load(cell).unwrap(), Value::int(17));
+        assert_eq!(vm.storage_cell_store(cell, Value::int(23)).unwrap(), Value::unit());
+        assert_eq!(vm.storage_cell_load(cell).unwrap(), Value::int(23));
+
+        assert_eq!(vm.heap.class(owner_class).static_slots.len(), 2, "wrong slot is in bounds");
+        let wrong_slot = make_cell(
+            &mut vm,
+            StorageLocator::StaticField {
+                class: owner_class,
+                slot: 1,
+            },
+        );
+        assert!(matches!(vm.storage_cell_load(wrong_slot), Err(RuntimeError::NotAllowed(_))));
+        assert!(matches!(vm.storage_cell_store(wrong_slot, Value::int(31)), Err(RuntimeError::NotAllowed(_))));
+        assert_eq!(vm.heap.class(owner_class).static_slots[0], Value::int(23));
+        assert_eq!(vm.heap.class(owner_class).static_slots[1], Value::int(29));
+
+        assert_eq!(vm.heap.class(unrelated_class).static_slots.len(), 1, "wrong class slot is in bounds");
+        let wrong_class = make_cell(
+            &mut vm,
+            StorageLocator::StaticField {
+                class: unrelated_class,
+                slot: 0,
+            },
+        );
+        assert!(matches!(vm.storage_cell_load(wrong_class), Err(RuntimeError::NotAllowed(_))));
+        assert!(matches!(vm.storage_cell_store(wrong_class, Value::int(43)), Err(RuntimeError::NotAllowed(_))));
+        assert_eq!(vm.heap.class(unrelated_class).static_slots[0], Value::int(41));
     }
 }
