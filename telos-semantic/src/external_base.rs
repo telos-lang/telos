@@ -535,6 +535,36 @@ impl ExternalSemanticSessionSeed {
             }
         }
 
+        // Receiver-relative inherited bindings are immediate-parent
+        // capabilities, not advisory provenance. Validate the composed base
+        // after every generation has contributed its receiver-owned routes so
+        // cross-generation parent references cannot dangle or drift in rank.
+        for (key, route) in dispatch.effective_routes().iter() {
+            for arm in route.arms.iter() {
+                let crate::routes::EffectiveRouteArmBinding::Inherited { parent, parent_rank } = &arm.binding else {
+                    continue;
+                };
+                let parent_route = dispatch
+                    .effective_route(&parent.receiver, parent.side, &parent.selector)
+                    .ok_or_else(|| {
+                        incomplete(format!(
+                            "effective dispatch route {key:?} references missing parent route {parent:?}"
+                        ))
+                    })?;
+                let parent_arm = parent_route.arms.get(usize::from(*parent_rank)).ok_or_else(|| {
+                    incomplete(format!(
+                        "effective dispatch route {key:?} references parent rank {parent_rank} outside {parent:?}"
+                    ))
+                })?;
+                if parent_arm.arm.id != arm.arm.id || parent_arm.arm.source_callable != arm.arm.source_callable {
+                    return Err(incomplete(format!(
+                        "effective dispatch route {key:?} inherited arm rank {} disagrees with parent route {parent:?}",
+                        arm.rank
+                    )));
+                }
+            }
+        }
+
         // Conditional dispatch sets are target-indexed derived aggregates. A
         // target can legitimately receive members from multiple source-owned
         // impl generations, so merge source-owned members first and publish one
