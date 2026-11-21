@@ -5550,15 +5550,35 @@ impl<'a> StaticEvaluator<'a> {
     /// published conformance evidence. Without conformance tables the type is
     /// returned unchanged and value interning validates it as before.
     fn normalize_specialized_type(&mut self, ty: TypeId) -> Result<TypeId, Stop> {
+        use crate::types::ProjectionNormalizationResult as Normalization;
+        match self.normalize_specialized_projection(ty, None)? {
+            Normalization::Normalized(normalized) => Ok(normalized),
+            Normalization::Cancelled => Err(Stop::Cancelled),
+            Normalization::BudgetExceeded(report) => Err(Stop::Budget(report)),
+            _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
+        }
+    }
+
+    fn normalize_specialized_projection(
+        &mut self,
+        ty: TypeId,
+        method_evidence: Option<&crate::generic_evidence::GenericEvidenceEnvironment>,
+    ) -> Result<crate::types::ProjectionNormalizationResult, Stop> {
+        use crate::types::ProjectionNormalizationMode;
         let (Some((conformance_index, witness_plans, trait_surfaces, declarations)), Some(hierarchy)) = (self.conformance, self.hierarchy) else {
-            return Ok(ty);
+            return Ok(crate::types::ProjectionNormalizationResult::Normalized(ty));
         };
-        // Condition witnesses must not affect published result types before
-        // proof-dependency escape tracking is available.
-        let proven_conformances = BTreeMap::new();
-        let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        let mut context = crate::types::ProjectionNormalizationContext::new(
-            crate::types::ProjectionNormalizationMode::Exact {
+        let mode = match method_evidence {
+            Some(evidence) => ProjectionNormalizationMode::Generic {
+                evidence,
+                conformance_index: Some(conformance_index),
+                witness_plans: Some(witness_plans),
+                trait_surfaces,
+                derived_rules: None,
+                declarations,
+                hierarchy,
+            },
+            None => ProjectionNormalizationMode::Exact {
                 conformance_index,
                 witness_plans,
                 trait_surfaces,
@@ -5566,15 +5586,11 @@ impl<'a> StaticEvaluator<'a> {
                 declarations,
                 hierarchy,
             },
-            &mut *self.budget,
-            self.cancellation,
-        ).with_proven_conformances(&proven_conformances);
-        match crate::types::normalize_type(types, ty, &mut context) {
-            crate::types::ProjectionNormalizationResult::Normalized(normalized) => Ok(normalized),
-            crate::types::ProjectionNormalizationResult::Cancelled => Err(Stop::Cancelled),
-            crate::types::ProjectionNormalizationResult::BudgetExceeded(report) => Err(Stop::Budget(report)),
-            _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
-        }
+        };
+        let types = evaluator_type_store_mut(&mut self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        // Branch-local condition witnesses cannot strengthen a published contract.
+        let mut context = crate::types::ProjectionNormalizationContext::new(mode, self.budget, self.cancellation);
+        Ok(crate::types::normalize_type(types, ty, &mut context))
     }
 
     /// Uses condition witnesses where available while preserving unrelated
@@ -6045,30 +6061,26 @@ impl<'a> StaticEvaluator<'a> {
         })
     }
 
-    /// Specializes every canonical type-bearing position in one staged
-    /// declaration fact through the active hook call environment.
-    ///
-    /// Exact conformance evidence is consumed after the static hook returns,
-    /// so retaining a hook-owned generic parameter here would make a checked
-    /// proof dependent on an activation frame that no longer exists.
-    fn substitute_staged_declared_type_fact(
+    /// A requirement's method quantifiers survive specialization of its
+    /// enclosing hook. Normalize under those checked constraints so
+    /// projections such as Arm::Result retain their symbolic contract.
+    fn specialize_staged_contract_type(
         &mut self,
-        fact: &mut crate::declaration_type::DeclaredTypeFact,
+        ty: TypeId,
         caller_environment: &StaticSpecializationEnvironmentKey,
-    ) -> Result<(), Stop> {
-        use crate::declaration_type::DeclaredTypeState;
-        use crate::types::parameter::TypeTerm;
+        method_evidence: Option<&crate::generic_evidence::GenericEvidenceEnvironment>,
+    ) -> Result<TypeId, Stop> {
+        use crate::types::ProjectionNormalizationResult as Normalization;
 
-        if let DeclaredTypeState::Known(TypeTerm::Canonical(ty)) = &mut fact.state {
-            let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
-            *ty = self.normalize_specialized_type(substituted)?;
+        let substituted = self.substitute_specialization_type(ty, caller_environment)?;
+        match self.normalize_specialized_projection(substituted, method_evidence)? {
+            Normalization::Normalized(ty) | Normalization::Symbolic(ty) => Ok(ty),
+            Normalization::Cancelled => Err(Stop::Cancelled),
+            Normalization::BudgetExceeded(report) => Err(Stop::Budget(report)),
+            _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
         }
-        Ok(())
     }
 
-    /// Specializes a canonical type term when it contains an ordinary type
-    /// handle. Self/inference terms retain their declaration/inference
-    /// identity; staging must never manufacture authority for either.
     fn substitute_staged_type_term(
         &mut self,
         term: &mut crate::types::parameter::TypeTerm,
@@ -6081,66 +6093,80 @@ impl<'a> StaticEvaluator<'a> {
         Ok(())
     }
 
-    /// Closes one instantiated trait requirement over the hook activation's
-    /// type environment while preserving the requirement/callable identities.
     fn substitute_staged_requirement_view(
         &mut self,
         view: &mut crate::traits::InstantiatedTraitRequirement,
         caller_environment: &StaticSpecializationEnvironmentKey,
     ) -> Result<(), Stop> {
+        use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
+        use crate::generic_evidence::GenericEvidenceEnvironment;
         use crate::signature::{ParameterContract, RestValueContract};
+        use crate::types::parameter::{GenericConstraint, TypeTerm};
 
-        for parameter in view.signature.parameters.iter_mut() {
-            self.substitute_staged_declared_type_fact(&mut parameter.declared_type, caller_environment)?;
-            match &mut parameter.contract {
-                ParameterContract::Fixed(fact) => {
-                    self.substitute_staged_declared_type_fact(fact, caller_environment)?;
+        let signature = &mut view.signature;
+        let method_evidence = if let Some(generics) = &mut signature.generics {
+            let substitute = |evaluator: &mut Self, term: &mut TypeTerm| -> Result<(), Stop> {
+                if let TypeTerm::Canonical(ty) = term {
+                    *ty = evaluator.substitute_specialization_type(*ty, caller_environment)?;
                 }
-                ParameterContract::Rest { contract, .. } => match contract {
-                    RestValueContract::Element(fact) => {
-                        self.substitute_staged_declared_type_fact(fact, caller_environment)?;
+                Ok(())
+            };
+            for constraint in generics.constraints.iter_mut() {
+                match constraint {
+                    GenericConstraint::Subtype { lower, upper } => {
+                        substitute(self, lower)?;
+                        substitute(self, upper)?;
                     }
+                    GenericConstraint::Equivalent { left, right } => {
+                        substitute(self, left)?;
+                        substitute(self, right)?;
+                    }
+                    GenericConstraint::Conforms { subject, trait_ref } => {
+                        substitute(self, subject)?;
+                        for argument in trait_ref.arguments.iter_mut() {
+                            *argument = self.substitute_specialization_type(*argument, caller_environment)?;
+                        }
+                    }
+                }
+            }
+            let (_, _, trait_surfaces, _) = self.conformance.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+            Some(
+                GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), trait_surfaces)
+                    .map_err(|_| Stop::invalid(StaticEvalError::UnsupportedExpression))?,
+            )
+        } else {
+            None
+        };
+
+        let specialize_fact = |evaluator: &mut Self, fact: &mut DeclaredTypeFact| -> Result<(), Stop> {
+            if let DeclaredTypeState::Known(TypeTerm::Canonical(ty)) = &mut fact.state {
+                *ty = evaluator.specialize_staged_contract_type(*ty, caller_environment, method_evidence.as_ref())?;
+            }
+            Ok(())
+        };
+
+        for parameter in signature.parameters.iter_mut() {
+            specialize_fact(self, &mut parameter.declared_type)?;
+            match &mut parameter.contract {
+                ParameterContract::Fixed(fact) => specialize_fact(self, fact)?,
+                ParameterContract::Rest { contract, .. } => match contract {
+                    RestValueContract::Element(fact) => specialize_fact(self, fact)?,
                     RestValueContract::Lane(ty) => {
-                        let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
-                        *ty = self.normalize_specialized_type(substituted)?;
+                        *ty = self.specialize_staged_contract_type(*ty, caller_environment, method_evidence.as_ref())?;
                     }
                     RestValueContract::Unconstrained | RestValueContract::Invalid(_) => {}
                 },
             }
             parameter.rest = parameter.contract.rest_mode();
         }
-        self.substitute_staged_declared_type_fact(&mut view.signature.declared_return, caller_environment)?;
+        specialize_fact(self, &mut signature.declared_return)?;
 
-        if let Some(inferred) = &mut view.signature.inferred_return
+        if let Some(inferred) = &mut signature.inferred_return
             && let Some(ty) = inferred.ty()
         {
-            let substituted = self.substitute_specialization_type(ty, caller_environment)?;
-            let specialized = self.normalize_specialized_type(substituted)?;
+            let specialized = self.specialize_staged_contract_type(ty, caller_environment, method_evidence.as_ref())?;
             let origin = inferred.origin().expect("known type evidence always has an origin");
             *inferred = inferred.derive_known_type(specialized, origin);
-        }
-
-        if let Some(generics) = &mut view.signature.generics {
-            for constraint in generics.constraints.iter_mut() {
-                use crate::types::parameter::GenericConstraint;
-                match constraint {
-                    GenericConstraint::Subtype { lower, upper } => {
-                        self.substitute_staged_type_term(lower, caller_environment)?;
-                        self.substitute_staged_type_term(upper, caller_environment)?;
-                    }
-                    GenericConstraint::Equivalent { left, right } => {
-                        self.substitute_staged_type_term(left, caller_environment)?;
-                        self.substitute_staged_type_term(right, caller_environment)?;
-                    }
-                    GenericConstraint::Conforms { subject, trait_ref } => {
-                        self.substitute_staged_type_term(subject, caller_environment)?;
-                        for argument in trait_ref.arguments.iter_mut() {
-                            let substituted = self.substitute_specialization_type(*argument, caller_environment)?;
-                            *argument = self.normalize_specialized_type(substituted)?;
-                        }
-                    }
-                }
-            }
         }
         Ok(())
     }

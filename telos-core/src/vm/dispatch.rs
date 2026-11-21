@@ -881,9 +881,9 @@ impl VM {
         Ok(Some(base))
     }
 
-    /// Resolves a generated inherited alias against the immediate parent's
-    /// already-published executable row. The delegate is selected by exact
-    /// parent rank and is never rediscovered by a send.
+    /// Freezes an inherited delegate at publication. An ordinary selector
+    /// looks up from the parent; a route arm binds the immediate parent's
+    /// certified rank.
     fn prepare_inherited_method_alias(
         &mut self,
         target_class: crate::heap::ClassId,
@@ -903,20 +903,23 @@ impl VM {
             .class(target_class)
             .superclass
             .ok_or_else(|| RuntimeError::Internal("inherited alias target has no immediate superclass".into()))?;
-        let parent_binding = self
-            .heap
-            .class(parent)
-            .get_method(selector)
-            .ok_or_else(|| RuntimeError::Internal("inherited alias selector is absent from the immediate parent".into()))?;
-
+        let missing_binding = || RuntimeError::Internal(format!(
+            "inherited alias selector {} is absent from the parent publication",
+            self.resolve_symbol(selector)
+        ));
         let delegate = match target {
             crate::method::InheritedMethodAliasTarget::Direct => {
+                let parent_binding = crate::heap::lookup_method_in_hierarchy(&self.heap, parent, selector).ok_or_else(missing_binding)?;
                 if matches!(self.heap.method(parent_binding).kind, crate::method::MethodKind::RouteHead) {
-                    return Err(RuntimeError::Internal("direct inherited alias resolved to a typed route head".into()).into());
+                    return Err(RuntimeError::Internal(format!(
+                        "direct inherited alias {} resolved to a typed route head",
+                        self.resolve_symbol(selector),
+                    )).into());
                 }
                 parent_binding
             }
             crate::method::InheritedMethodAliasTarget::RouteArm { parent_rank } => {
+                let parent_binding = self.heap.class(parent).get_method(selector).ok_or_else(missing_binding)?;
                 let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(parent_binding).route.as_deref() else {
                     return Err(RuntimeError::Internal("inherited route alias resolved to a non-route parent row".into()).into());
                 };

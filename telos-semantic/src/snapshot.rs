@@ -380,6 +380,8 @@ pub struct SemanticSnapshot {
     pub privileged_attributes: Arc<BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>>,
     /// Canonical declaration Pack contracts for attribute targets, by exact callable.
     pub attribute_argument_packs: Arc<BTreeMap<CallableId, TypeId>>,
+    /// Effective interceptable callables for each class-wide attribute host.
+    pub class_wide_attribute_targets: Arc<BTreeMap<DeclarationId, BTreeSet<CallableId>>>,
     /// Exact declaration-only callables deferred to implementation derivation.
     pub pending_attribute_providers: Arc<crate::attribute_staging::PendingAttributeProviders>,
     /// Internal analyzer incidents, kept separate from source diagnostics.
@@ -527,6 +529,7 @@ impl SemanticSnapshot {
             attribute_analyses: Arc::new(BTreeMap::new()),
             privileged_attributes: Arc::new(BTreeMap::new()),
             attribute_argument_packs: Arc::new(BTreeMap::new()),
+            class_wide_attribute_targets: Arc::default(),
             pending_attribute_providers: Arc::new(BTreeMap::new()),
             constructor_initializations: Arc::new(ConstructorInitializationTable::default()),
             callable_definitions: Arc::new(crate::parent_map::ParentMap::default()),
@@ -605,6 +608,7 @@ impl SemanticSnapshot {
             attribute_analyses: Arc::new(BTreeMap::new()),
             privileged_attributes: Arc::new(BTreeMap::new()),
             attribute_argument_packs: Arc::new(BTreeMap::new()),
+            class_wide_attribute_targets: Arc::default(),
             pending_attribute_providers: Arc::new(BTreeMap::new()),
             constructor_initializations: Arc::new(ConstructorInitializationTable::default()),
             callable_definitions: Arc::new(crate::parent_map::ParentMap::default()),

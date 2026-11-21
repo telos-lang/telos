@@ -30,7 +30,7 @@ use crate::identity::{CallableId, DeclarationId, DispatchSide};
 use crate::impls::{ConformanceEvidence, ConformanceIndex};
 use crate::types::id::TypeId;
 use crate::types::store::TypeStore;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_common::selector::SelectorKind;
@@ -248,6 +248,57 @@ pub fn host_declaration(id: &AttributeArgumentId) -> Option<DeclarationId> {
     id.owner.declaration().cloned()
 }
 
+/// Freezes the receiver-relative publication closure after class-wide hooks
+/// have issued effects and abstract member requirements have been resolved.
+pub(crate) fn class_wide_attribute_targets(
+    applications: &BTreeMap<AttributeArgumentId, Arc<PrivilegedAttributeApplication>>,
+    dispatch: &crate::dispatch::SurfaceDispatchResolver,
+    hierarchy: &dyn crate::types::relation::TypeHierarchy,
+    signatures: &crate::signature::CallableSignatureTable,
+    instantiation: &crate::class_instantiation::ClassInstantiationTable,
+    constructors: &crate::signature::ConstructorInitializationTable,
+) -> BTreeMap<DeclarationId, BTreeSet<CallableId>> {
+    use crate::attribute_context::{HookOutcome, StagedHookEffect};
+
+    let hosts = applications
+        .values()
+        .filter_map(|application| {
+            let AttributeOwnerId::Declaration(host) = &application.id.owner else { return None };
+            application.hooks.iter().any(|hook| {
+                matches!(&hook.outcome, HookOutcome::Completed(effects)
+                    if effects.iter().any(|effect| matches!(effect, StagedHookEffect::Intercept { class_wide: true, .. })))
+            }).then_some(host)
+        })
+        .collect::<BTreeSet<_>>();
+
+    if hosts.is_empty() {
+        return BTreeMap::new();
+    }
+    // Constructor factories and their paired initializers use the separate
+    // construction protocol, outside ordinary intercepted sends.
+    let constructor_callables = constructors
+        .iter()
+        .flat_map(|(factory, product)| [factory, &product.initializer])
+        .collect::<BTreeSet<_>>();
+
+    hosts.into_iter().map(|host| {
+        let class = instantiation.get(host);
+        let mut targets = BTreeSet::new();
+        for side in [DispatchSide::Instance, DispatchSide::Class] {
+            targets.extend(dispatch.effective_direct_callables(hierarchy, host, side));
+            for route in dispatch.effective_routes_for(host, side) {
+                targets.extend(route.arms.iter().map(|arm| arm.arm.source_callable.clone()));
+            }
+        }
+        targets.retain(|target| {
+            !constructor_callables.contains(target)
+                && signatures.get(target).is_some_and(|signature| !signature.is_intrinsic && signature.implementation.is_telos())
+                && !class.is_some_and(|class| class.unresolved.iter().any(|requirement| &requirement.callable == target))
+        });
+        (host.clone(), targets)
+    }).collect()
+}
+
 /// Diagnostic for a hook that rejected or could not execute.
 pub fn hook_failure(id: &AttributeArgumentId, protocol: PrivilegedProtocol, outcome: &crate::attribute_context::HookOutcome, range: SourceRange) -> Option<SemanticDiagnostic> {
     use crate::attribute_context::HookOutcome;
@@ -312,7 +363,7 @@ pub(crate) fn provider_eligible_callables(
 }
 
 pub(crate) fn provider_preflight(
-    applications: &std::collections::BTreeMap<AttributeArgumentId, Arc<PrivilegedAttributeApplication>>,
+    applications: &BTreeMap<AttributeArgumentId, Arc<PrivilegedAttributeApplication>>,
 ) -> PendingAttributeProviders {
     let mut pending = PendingAttributeProviders::new();
     for (id, application) in applications {

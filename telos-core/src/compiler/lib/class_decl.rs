@@ -178,13 +178,16 @@ pub(crate) fn rest_layout(params: &[telos_ast::ast::ParameterDef], interner: &mu
 }
 
 pub(crate) fn rest_selector(name: &str, params: &[telos_ast::ast::ParameterDef]) -> String {
-    let slots = params
-        .iter()
-        .map(|param| match param.rest_mode {
+    encode_rest_selector(name, params.iter().map(|param| (param.label.as_deref(), param.rest_mode)))
+}
+
+fn encode_rest_selector<'a>(name: &str, slots: impl Iterator<Item = (Option<&'a str>, RestMode)>) -> String {
+    let slots = slots
+        .map(|(label, rest)| match rest {
             RestMode::Positional => "*".to_string(),
             RestMode::Labeled => "**".to_string(),
             RestMode::Complete => "***".to_string(),
-            RestMode::None => param.label.as_deref().map(encode_label_component).unwrap_or_else(|| "_".to_string()),
+            RestMode::None => label.map(encode_label_component).unwrap_or_else(|| "_".to_string()),
         })
         .collect::<Vec<_>>()
         .join(",");
@@ -1698,7 +1701,18 @@ impl<'vm> Compiler<'vm> {
             .unwrap_or_default();
 
         for alias in aliases {
-            let selector_symbol = self.vm.interner.intern(&alias.selector.encode());
+            let selector = self
+                .lowering()
+                .and_then(|lowering| lowering.callable_signatures.get(&alias.source_callable))
+                .filter(|signature| signature.parameters.iter().any(|parameter| parameter.rest != RestMode::None))
+                .and_then(|signature| {
+                    let telos_common::selector::SelectorBase::Named(name) = &alias.selector.base else { return None };
+                    Some(encode_rest_selector(name, signature.parameters.iter().map(|parameter| {
+                        (parameter.external_label.as_deref(), parameter.rest)
+                    })))
+                })
+                .unwrap_or_else(|| alias.selector.encode());
+            let selector_symbol = self.vm.interner.intern(&selector);
             let signature = self.vm.signature_for_structural_selector(&alias.selector);
             let mut alias_method = MethodObject::new_single(signature, MethodKind::InheritedAlias);
             alias_method.inherited_alias = Some(crate::method::InheritedMethodAliasRuntime {

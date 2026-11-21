@@ -3092,6 +3092,14 @@ impl ProgramCompiler {
             {
                 runtime_route_root_specs.push((id.clone(), ty, super::semantic_lowering::route_expected_runtime_root_key(ordinal)));
             }
+            // Keep the source-only effective census separate from the
+            // declaration census reconstructed by executable artifact loads.
+            for (ordinal, ty) in super::semantic_lowering::effective_route_expected_type_roots(id, &analyzed.semantic)
+                .into_iter()
+                .enumerate()
+            {
+                runtime_route_root_specs.push((id.clone(), ty, format!("effective-route-expected-{ordinal}")));
+            }
             let mut type_test_targets = BTreeSet::new();
             let mut caller_surfaces = BTreeSet::new();
             for (_, analysis) in analyzed.semantic.executable_analyses().filter(|(callable, _)| callable.owner.module() == id) {

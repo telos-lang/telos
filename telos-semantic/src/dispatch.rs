@@ -522,6 +522,19 @@ impl SurfaceDispatchResolver {
         Arc::make_mut(&mut self.effective_routes).insert(key, Arc::new(route));
     }
 
+    pub(crate) fn replace_effective_routes(
+        &mut self,
+        owner: &DeclarationId,
+        routes: &[Arc<crate::routes::EffectiveRouteSet>],
+    ) {
+        let effective = Arc::make_mut(&mut self.effective_routes);
+        effective.retain(|key, _| &key.receiver != owner);
+        for route in routes {
+            debug_assert_eq!(&route.key.receiver, owner);
+            effective.insert(route.key.clone(), Arc::clone(route));
+        }
+    }
+
     pub fn effective_route(&self, receiver: &DeclarationId, side: DispatchSide, selector: &Selector) -> Option<&Arc<crate::routes::EffectiveRouteSet>> {
         self.effective_routes.get(&crate::routes::EffectiveRouteKey {
             receiver: receiver.clone(),
@@ -565,11 +578,13 @@ impl SurfaceDispatchResolver {
             let Some(surface) = self.surfaces.get(&owner.declaration) else {
                 continue;
             };
-            for selector in surface.surface(owner.side).callable_signatures.keys() {
+            for (selector, signature) in surface.surface(owner.side).callable_signatures.iter() {
                 if !seen.insert(selector.clone()) {
                     continue;
                 }
-                if self.effective_route(receiver, side, selector).is_some() {
+                // A compiler image can certify a declaration-local route
+                // without publishing its inherited effective bindings.
+                if signature.route.is_some() || self.effective_route(receiver, side, selector).is_some() {
                     continue;
                 }
                 if let Some(callable) = surface.get_callable_id(owner.side, selector) {

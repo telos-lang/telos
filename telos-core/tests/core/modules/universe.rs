@@ -945,11 +945,27 @@ impl DynamicClassBehavior<Child> for RepeatInherited {
   }
 }
 
-class Base {
+base class Base {
   mut _value: Int = 0
   init Self() {}
   bump() -> Int {
     _value = _value + 1
+    _value
+  }
+
+  add(_ amount: Int) -> Int {
+    _value = _value + amount
+    _value
+  }
+
+  add(_ value: Any) -> Int {
+    _value = _value + 10
+    _value
+  }
+
+  addMany(_ head: Int, *tail: Int) -> Int {
+    if tail.size != 2 { throw Error("inherited rest payload changed") }
+    _value = _value + head
     _value
   }
 }
@@ -966,6 +982,12 @@ class Sibling is Base {
 export let base = Base().bump()
 export let child = Child().bump()
 export let sibling = Sibling().bump()
+export let baseInt = Base().add(3)
+export let childInt = Child().add(3)
+export let childFallback = Child().add("fallback")
+export let siblingFallback = Sibling().add("fallback")
+export let childRest = Child().addMany(1, 2, 3)
+export let siblingRest = Sibling().addMany(1, 2, 3)
 "#,
     )
     .unwrap();
@@ -975,7 +997,17 @@ export let sibling = Sibling().bump()
     vm.run_compiled(&program).expect("class-wide inherited publication executes");
     let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
     let object = vm.module_registry.get(module).unwrap().object;
-    for (name, expected) in [("base", 1), ("child", 2), ("sibling", 1)] {
+    for (name, expected) in [
+        ("base", 1),
+        ("child", 2),
+        ("sibling", 1),
+        ("baseInt", 3),
+        ("childInt", 6),
+        ("childFallback", 20),
+        ("siblingFallback", 10),
+        ("childRest", 2),
+        ("siblingRest", 1),
+    ] {
         let symbol = vm.interner.intern(name);
         assert_eq!(vm.heap.module(object).get(symbol).unwrap().as_int(), Some(expected), "{name}");
     }

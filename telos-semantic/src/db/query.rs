@@ -2989,8 +2989,18 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
 
     // Semantic resolution is query-owned and only runs after the source-contract
     // cache lookup misses. Body-only source edits therefore avoid this branch.
-    let (computed_surface, mut computed_diagnostics, captured_dependencies, generated_signatures) = {
-        let mut context = crate::checker::context::CheckingContext::new(store, hierarchy, resolver, declarations, decl_id.module.clone());
+    let mut parent_dispatch = crate::dispatch::SurfaceDispatchResolver::new();
+    let parent_product = hierarchy.superclass(&decl_id).and_then(|parent| {
+        let product = db.product(&QueryKey::DeclarationSurface(parent.clone()))?.as_declaration_surface_product()?;
+        for route in product.effective_routes.iter() {
+            parent_dispatch.register_effective_route((**route).clone());
+        }
+        Some(parent.clone())
+    });
+    let (computed_surface, mut computed_diagnostics, mut captured_dependencies, generated_signatures, effective_routes) = {
+        let mut context = crate::checker::context::CheckingContext::new_with_dispatch_ref(
+            store, hierarchy, resolver, declarations, &parent_dispatch, decl_id.module.clone(),
+        );
         if let Some(field_signatures) = field_signatures {
             context.attach_field_signatures(field_signatures);
         }
@@ -3016,10 +3026,17 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
             context.register_surface(decl_id.clone(), DeclarationSurface::new(Some(decl_id.clone())));
         }
         let computed_surface = context.dispatch_ref().get_surface(&decl_id).cloned();
+        let effective_routes = [crate::identity::DispatchSide::Instance, crate::identity::DispatchSide::Class]
+            .into_iter()
+            .flat_map(|side| context.dispatch_ref().effective_routes_for(&decl_id, side))
+            .collect::<Vec<_>>();
         let captured_dependencies = context.semantic_dependencies_snapshot();
         let diagnostics = context.diagnostics;
-        (computed_surface, diagnostics, captured_dependencies, generated_signatures)
+        (computed_surface, diagnostics, captured_dependencies, generated_signatures, effective_routes)
     };
+    if let Some(parent) = parent_product {
+        captured_dependencies.insert(crate::checker::analysis::SemanticDependency::DeclarationSurface(parent));
+    }
     let Some(computed_surface) = computed_surface else {
         return query_failure(db, key, format!("declaration-surface query did not publish {decl_id:?}"));
     };
@@ -3057,13 +3074,16 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
     }
 
     let surface = Arc::new(computed_surface);
-    let product = DeclarationSurfaceProduct::new(surface.clone(), Arc::from(computed_diagnostics.into_boxed_slice()))
+    let mut product = DeclarationSurfaceProduct::new(surface.clone(), Arc::from(computed_diagnostics.into_boxed_slice()))
         .with_generated_callable_signatures(generated_signatures);
+    product.effective_routes = effective_routes.into();
     let product_fingerprint = crate::db::fingerprint::declaration_surface_with_generated_product_fingerprint(
         &surface,
         |callable| product.generated_callable_signatures.iter().find(|signature| &signature.callable == callable),
         store,
     );
+    let product_fingerprint =
+        crate::db::fingerprint::with_effective_route_fingerprint(product_fingerprint, &product.effective_routes, store);
     let product = Arc::new(product);
     let dependencies = recorder.finish();
     if let Err(error) = publish_current_product(

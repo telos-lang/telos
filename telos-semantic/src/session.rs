@@ -5712,6 +5712,7 @@ impl SemanticWorkspaceSession {
         let early_data_semantics = self.base_data_semantics.clone();
         let early_enum_semantics = self.base_enum_semantics.clone();
         let no_deferred_static_definitions = BTreeSet::new();
+        let mut class_surface_inputs = Vec::new();
         for module_id in &formal_declaration_modules {
             let Some(shard) = self.semantic_structure_shards.get(module_id) else {
                 continue;
@@ -5732,325 +5733,340 @@ impl SemanticWorkspaceSession {
                 if blocked_declarations.contains(&decl_id) || !formal_declarations.contains(&decl_id) {
                     continue;
                 }
-                for member in &class_def.members {
-                    if matches!(member, ClassMember::StoredProperty(property) if matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. })) {
-                        continue;
-                    }
-                    let Some(field_id) = crate::checker::declaration_signature::field_id_for_member(&decl_id, member) else {
-                        continue;
-                    };
-                    if previous_snapshot.is_some() && !field_signature_work.contains(&field_id) {
-                        continue;
-                    }
-                    let field_annotation = match member {
-                        ClassMember::Field(field) => field.annotation.as_ref(),
-                        ClassMember::StoredProperty(property) => property.annotation.as_ref(),
-                        _ => None,
-                    };
-                    let key_projections = if let Some(annotation) = field_annotation
-                        && !crate::static_key::type_record_key_expressions(annotation, 0).is_empty()
-                    {
-                        loop {
-                            let projection = {
-                                let mut driver = crate::static_constant_demand::StaticConstantDemandDriver {
-                                    db: &mut self.db,
-                                    store: Arc::make_mut(&mut self.store),
-                                    values: Arc::make_mut(&mut self.static_values),
-                                    constants: &mut static_constants_table,
-                                    imported_static_constants: imported_static_constants.as_deref(),
-                                    definitions: &static_definitions_table,
-                                    catalogs: &module_static_binding_catalogs,
-                                    sources: &retained_sources,
-                                    linked: input.linked.as_ref(),
-                                    topology: semantic_topology.as_ref(),
-                                    import_products: &input.import_products,
-                                    source_resolution_input,
-                                    linked_component_product,
-                                    hierarchy: &hierarchy,
-                                    resolver: &resolver,
-                                    declarations: &declarations,
-                                    type_aliases: &type_aliases,
-                                    dispatch: &dispatch,
-                                    field_signatures: &field_signatures,
-                                    callable_signatures: &callable_signatures,
-                                    data_semantics: &early_data_semantics,
-                                    enum_semantics: &early_enum_semantics,
-                                    associated_families: &associated_surfaces_table,
-                                    deferred_static_definitions: &no_deferred_static_definitions,
-                                    intrinsics: &static_intrinsics,
-                                    budget,
-                                    cancel,
-                                    active_constants: Vec::new(),
-                                };
-                                driver.project_annotation(QueryKey::FieldSignature(field_id.clone()), module_id, annotation)
-                            };
-                            match projection {
-                                crate::static_constant_demand::StaticDemandOutcome::Ready(projections) => break Some(projections),
-                                crate::static_constant_demand::StaticDemandOutcome::Awaiting(demands) => {
-                                    match service_type_member_demands(
-                                        &mut self.db,
-                                        Arc::make_mut(&mut self.store),
-                                        &resolver,
-                                        &demands,
-                                        &signature_graph,
-                                        &alias_sources,
-                                        &type_aliases,
-                                        &declarations,
-                                        &trait_headers,
-                                        &source_trait_header_ids,
-                                        &associated_surfaces_table,
-                                        &mut type_member_declarations_table,
-                                        &static_case_signatures_table,
-                                        &type_signature_cycle_members,
-                                        &member_definitions,
-                                        &retained_sources,
-                                        &mut diags_by_module,
-                                    )? {
-                                        TypeMemberDemandService::Current => continue,
-                                        TypeMemberDemandService::Cycle => break None,
-                                        TypeMemberDemandService::NoProgress => {
-                                            return Err(QueryOutcome::Failed(format!(
-                                                "type-member demand for field signature {field_id:?} could not progress: {demands:?}"
-                                            )));
-                                        }
-                                    }
-                                }
-                                crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-                                crate::static_constant_demand::StaticDemandOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                                crate::static_constant_demand::StaticDemandOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                                crate::static_constant_demand::StaticDemandOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-                            }
-                        }
-                    } else {
-                        None
-                    };
-                    match query_field_signature_with_inputs(
-                        &mut self.db,
-                        field_id,
-                        parsed_unit.clone(),
-                        SignatureQueryInputs {
-                            store: Arc::make_mut(&mut self.store),
-                            hierarchy: &hierarchy,
-                            resolver: &resolver,
-                            record_key_projections: key_projections.as_ref(),
-                            declarations: &declarations,
-                            linked: Some(input.linked.as_ref()),
-                            type_aliases: Some(&type_aliases),
-                            import_products: Some(&input.import_products),
-                            trait_surfaces: Some(&trait_surfaces),
-                        },
-                    ) {
-                        QueryOutcome::Ready(signature) => field_signatures.insert((*signature).clone()),
-                        QueryOutcome::Blocked(reason) => {
-                            return Err(QueryOutcome::Blocked(reason));
-                        }
-                        QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                        QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                        QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-                    }
+                class_surface_inputs.push((module_id, parsed_unit, Arc::clone(&linked_interface), class_def, decl_id));
+            }
+        }
+        class_surface_inputs.sort_by_cached_key(|(_, _, _, _, declaration)| {
+            let mut ancestors = BTreeSet::new();
+            let mut owner = declaration;
+            while let Some(parent) = crate::types::relation::TypeHierarchy::superclass(&hierarchy, owner) {
+                if !ancestors.insert(parent) {
+                    break;
                 }
-                // Publish declaration-owned callable signatures first. Dispatch
-                // surfaces are compatibility projections of these facts.
-                for member in &class_def.members {
-                    let Some(callable_id) = crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member) else {
-                        continue;
-                    };
-                    // A previous snapshot does not prove that this callable already
-                    // had a signature: newly imported or newly accepted owners
-                    // can enter the structural set during an incremental update.
-                    // Skip only when the current canonical projection actually
-                    // retains the signature; otherwise publish from source.
-                    if previous_snapshot.is_some() && !callable_signature_work.contains(&callable_id) && callable_signatures.get(&callable_id).is_some() {
-                        continue;
-                    }
-                    let annotations = callable_type_annotations(member);
-                    let key_projections = if annotations
-                        .iter()
-                        .any(|annotation| !crate::static_key::type_record_key_expressions(annotation, 0).is_empty())
-                    {
-                        loop {
-                            let projection = {
-                                let mut driver = crate::static_constant_demand::StaticConstantDemandDriver {
-                                    db: &mut self.db,
-                                    store: Arc::make_mut(&mut self.store),
-                                    values: Arc::make_mut(&mut self.static_values),
-                                    constants: &mut static_constants_table,
-                                    imported_static_constants: imported_static_constants.as_deref(),
-                                    definitions: &static_definitions_table,
-                                    catalogs: &module_static_binding_catalogs,
-                                    sources: &retained_sources,
-                                    linked: input.linked.as_ref(),
-                                    topology: semantic_topology.as_ref(),
-                                    import_products: &input.import_products,
-                                    source_resolution_input,
-                                    linked_component_product,
-                                    hierarchy: &hierarchy,
-                                    resolver: &resolver,
-                                    declarations: &declarations,
-                                    type_aliases: &type_aliases,
-                                    dispatch: &dispatch,
-                                    field_signatures: &field_signatures,
-                                    callable_signatures: &callable_signatures,
-                                    data_semantics: &early_data_semantics,
-                                    enum_semantics: &early_enum_semantics,
-                                    associated_families: &associated_surfaces_table,
-                                    deferred_static_definitions: &no_deferred_static_definitions,
-                                    intrinsics: &static_intrinsics,
-                                    budget,
-                                    cancel,
-                                    active_constants: Vec::new(),
-                                };
-                                driver.project_annotations(QueryKey::CallableSignature(callable_id.clone()), module_id, annotations.iter().copied())
-                            };
-                            match projection {
-                                crate::static_constant_demand::StaticDemandOutcome::Ready(projections) => break Some(projections),
-                                crate::static_constant_demand::StaticDemandOutcome::Awaiting(demands) => {
-                                    match service_type_member_demands(
-                                        &mut self.db,
-                                        Arc::make_mut(&mut self.store),
-                                        &resolver,
-                                        &demands,
-                                        &signature_graph,
-                                        &alias_sources,
-                                        &type_aliases,
-                                        &declarations,
-                                        &trait_headers,
-                                        &source_trait_header_ids,
-                                        &associated_surfaces_table,
-                                        &mut type_member_declarations_table,
-                                        &static_case_signatures_table,
-                                        &type_signature_cycle_members,
-                                        &member_definitions,
-                                        &retained_sources,
-                                        &mut diags_by_module,
-                                    )? {
-                                        TypeMemberDemandService::Current => continue,
-                                        TypeMemberDemandService::Cycle => break None,
-                                        TypeMemberDemandService::NoProgress => {
-                                            return Err(QueryOutcome::Failed(format!(
-                                                "type-member demand for callable signature {callable_id:?} could not progress: {demands:?}"
-                                            )));
-                                        }
-                                    }
-                                }
-                                crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-                                crate::static_constant_demand::StaticDemandOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                                crate::static_constant_demand::StaticDemandOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                                crate::static_constant_demand::StaticDemandOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-                            }
-                        }
-                    } else {
-                        None
-                    };
-                    match query_callable_signature_with_inputs(
-                        &mut self.db,
-                        callable_id.clone(),
-                        parsed_unit.clone(),
-                        SignatureQueryInputs {
-                            store: Arc::make_mut(&mut self.store),
-                            hierarchy: &hierarchy,
-                            resolver: &resolver,
-                            record_key_projections: key_projections.as_ref(),
-                            declarations: &declarations,
-                            linked: Some(input.linked.as_ref()),
-                            type_aliases: Some(&type_aliases),
-                            import_products: Some(&input.import_products),
-                            trait_surfaces: Some(&trait_surfaces),
-                        },
-                    ) {
-                        QueryOutcome::Ready(signature) => {
-                            let mut signature = (*signature).clone();
-                            if let Some(previous) = previous_callable_formal_states.get(&callable_id) {
-                                if previous.parameters == signature.parameters && previous.declared_return == signature.declared_return {
-                                    signature.return_validation = previous.return_validation;
-                                    signature.inferred_return = previous.inferred_return.clone();
-                                }
-                            }
-                            // Source-published native members carry no catalog
-                            // identity; the canonical baseline bound it (typed
-                            // arms included), as for module functions above.
-                            if signature.implementation == telos_common::modifier::ImplementationKind::Native && signature.native_id.is_none() {
-                                if let Some(base_sig) = self.base_callable_signatures.get(&callable_id) {
-                                    if base_sig.native_id.is_some() {
-                                        signature.native_id = base_sig.native_id;
-                                        signature.effects = base_sig.effects;
-                                        signature.raises = base_sig.raises;
-                                        signature.flow = base_sig.flow;
-                                        signature.lifecycle = base_sig.lifecycle;
-                                    }
-                                }
-                            }
-                            callable_signatures.insert(signature)
-                        }
-                        QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
-                        QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                        QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
-                        QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
-                    }
+                owner = parent;
+            }
+            ancestors.len()
+        });
+        for (module_id, parsed_unit, linked_interface, class_def, decl_id) in class_surface_inputs {
+            for member in &class_def.members {
+                if matches!(member, ClassMember::StoredProperty(property) if matches!(&property.backing, telos_ast::ast::PropertyBackingSyntax::Existing { .. })) {
+                    continue;
                 }
-
-                let surface = match query_declaration_surface(
+                let Some(field_id) = crate::checker::declaration_signature::field_id_for_member(&decl_id, member) else {
+                    continue;
+                };
+                if previous_snapshot.is_some() && !field_signature_work.contains(&field_id) {
+                    continue;
+                }
+                let field_annotation = match member {
+                    ClassMember::Field(field) => field.annotation.as_ref(),
+                    ClassMember::StoredProperty(property) => property.annotation.as_ref(),
+                    _ => None,
+                };
+                let key_projections = if let Some(annotation) = field_annotation
+                    && !crate::static_key::type_record_key_expressions(annotation, 0).is_empty()
+                {
+                    loop {
+                        let projection = {
+                            let mut driver = crate::static_constant_demand::StaticConstantDemandDriver {
+                                db: &mut self.db,
+                                store: Arc::make_mut(&mut self.store),
+                                values: Arc::make_mut(&mut self.static_values),
+                                constants: &mut static_constants_table,
+                                imported_static_constants: imported_static_constants.as_deref(),
+                                definitions: &static_definitions_table,
+                                catalogs: &module_static_binding_catalogs,
+                                sources: &retained_sources,
+                                linked: input.linked.as_ref(),
+                                topology: semantic_topology.as_ref(),
+                                import_products: &input.import_products,
+                                source_resolution_input,
+                                linked_component_product,
+                                hierarchy: &hierarchy,
+                                resolver: &resolver,
+                                declarations: &declarations,
+                                type_aliases: &type_aliases,
+                                dispatch: &dispatch,
+                                field_signatures: &field_signatures,
+                                callable_signatures: &callable_signatures,
+                                data_semantics: &early_data_semantics,
+                                enum_semantics: &early_enum_semantics,
+                                associated_families: &associated_surfaces_table,
+                                deferred_static_definitions: &no_deferred_static_definitions,
+                                intrinsics: &static_intrinsics,
+                                budget,
+                                cancel,
+                                active_constants: Vec::new(),
+                            };
+                            driver.project_annotation(QueryKey::FieldSignature(field_id.clone()), module_id, annotation)
+                        };
+                        match projection {
+                            crate::static_constant_demand::StaticDemandOutcome::Ready(projections) => break Some(projections),
+                            crate::static_constant_demand::StaticDemandOutcome::Awaiting(demands) => {
+                                match service_type_member_demands(
+                                    &mut self.db,
+                                    Arc::make_mut(&mut self.store),
+                                    &resolver,
+                                    &demands,
+                                    &signature_graph,
+                                    &alias_sources,
+                                    &type_aliases,
+                                    &declarations,
+                                    &trait_headers,
+                                    &source_trait_header_ids,
+                                    &associated_surfaces_table,
+                                    &mut type_member_declarations_table,
+                                    &static_case_signatures_table,
+                                    &type_signature_cycle_members,
+                                    &member_definitions,
+                                    &retained_sources,
+                                    &mut diags_by_module,
+                                )? {
+                                    TypeMemberDemandService::Current => continue,
+                                    TypeMemberDemandService::Cycle => break None,
+                                    TypeMemberDemandService::NoProgress => {
+                                        return Err(QueryOutcome::Failed(format!(
+                                            "type-member demand for field signature {field_id:?} could not progress: {demands:?}"
+                                        )));
+                                    }
+                                }
+                            }
+                            crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                            crate::static_constant_demand::StaticDemandOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                            crate::static_constant_demand::StaticDemandOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                            crate::static_constant_demand::StaticDemandOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                        }
+                    }
+                } else {
+                    None
+                };
+                match query_field_signature_with_inputs(
                     &mut self.db,
-                    DeclarationSurfaceQuery {
-                        decl_id: decl_id.clone(),
-                        unit: parsed_unit.clone(),
-                        linked_interface: linked_interface.clone(),
+                    field_id,
+                    parsed_unit.clone(),
+                    SignatureQueryInputs {
                         store: Arc::make_mut(&mut self.store),
                         hierarchy: &hierarchy,
                         resolver: &resolver,
+                        record_key_projections: key_projections.as_ref(),
                         declarations: &declarations,
-                        field_signatures: Some(&field_signatures),
-                        callable_signatures: Some(&callable_signatures),
-                        type_aliases: Some(&type_aliases),
                         linked: Some(input.linked.as_ref()),
+                        type_aliases: Some(&type_aliases),
                         import_products: Some(&input.import_products),
+                        trait_surfaces: Some(&trait_surfaces),
                     },
                 ) {
-                    QueryOutcome::Ready(surface) => surface,
-                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
-                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                    QueryOutcome::Ready(signature) => field_signatures.insert((*signature).clone()),
                     QueryOutcome::Blocked(reason) => {
                         return Err(QueryOutcome::Blocked(reason));
                     }
+                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
                     QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                }
+            }
+            // Publish declaration-owned callable signatures first. Dispatch
+            // surfaces are compatibility projections of these facts.
+            for member in &class_def.members {
+                let Some(callable_id) = crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member) else {
+                    continue;
                 };
-                if let Some(product) = self.db.product(&QueryKey::DeclarationSurface(decl_id.clone()))
-                    .and_then(|product| product.as_declaration_surface_product())
+                // A previous snapshot does not prove that this callable already
+                // had a signature: newly imported or newly accepted owners
+                // can enter the structural set during an incremental update.
+                // Skip only when the current canonical projection actually
+                // retains the signature; otherwise publish from source.
+                if previous_snapshot.is_some() && !callable_signature_work.contains(&callable_id) && callable_signatures.get(&callable_id).is_some() {
+                    continue;
+                }
+                let annotations = callable_type_annotations(member);
+                let key_projections = if annotations
+                    .iter()
+                    .any(|annotation| !crate::static_key::type_record_key_expressions(annotation, 0).is_empty())
                 {
-                    for signature in product.generated_callable_signatures.iter() {
-                        callable_signatures.insert(signature.clone());
+                    loop {
+                        let projection = {
+                            let mut driver = crate::static_constant_demand::StaticConstantDemandDriver {
+                                db: &mut self.db,
+                                store: Arc::make_mut(&mut self.store),
+                                values: Arc::make_mut(&mut self.static_values),
+                                constants: &mut static_constants_table,
+                                imported_static_constants: imported_static_constants.as_deref(),
+                                definitions: &static_definitions_table,
+                                catalogs: &module_static_binding_catalogs,
+                                sources: &retained_sources,
+                                linked: input.linked.as_ref(),
+                                topology: semantic_topology.as_ref(),
+                                import_products: &input.import_products,
+                                source_resolution_input,
+                                linked_component_product,
+                                hierarchy: &hierarchy,
+                                resolver: &resolver,
+                                declarations: &declarations,
+                                type_aliases: &type_aliases,
+                                dispatch: &dispatch,
+                                field_signatures: &field_signatures,
+                                callable_signatures: &callable_signatures,
+                                data_semantics: &early_data_semantics,
+                                enum_semantics: &early_enum_semantics,
+                                associated_families: &associated_surfaces_table,
+                                deferred_static_definitions: &no_deferred_static_definitions,
+                                intrinsics: &static_intrinsics,
+                                budget,
+                                cancel,
+                                active_constants: Vec::new(),
+                            };
+                            driver.project_annotations(QueryKey::CallableSignature(callable_id.clone()), module_id, annotations.iter().copied())
+                        };
+                        match projection {
+                            crate::static_constant_demand::StaticDemandOutcome::Ready(projections) => break Some(projections),
+                            crate::static_constant_demand::StaticDemandOutcome::Awaiting(demands) => {
+                                match service_type_member_demands(
+                                    &mut self.db,
+                                    Arc::make_mut(&mut self.store),
+                                    &resolver,
+                                    &demands,
+                                    &signature_graph,
+                                    &alias_sources,
+                                    &type_aliases,
+                                    &declarations,
+                                    &trait_headers,
+                                    &source_trait_header_ids,
+                                    &associated_surfaces_table,
+                                    &mut type_member_declarations_table,
+                                    &static_case_signatures_table,
+                                    &type_signature_cycle_members,
+                                    &member_definitions,
+                                    &retained_sources,
+                                    &mut diags_by_module,
+                                )? {
+                                    TypeMemberDemandService::Current => continue,
+                                    TypeMemberDemandService::Cycle => break None,
+                                    TypeMemberDemandService::NoProgress => {
+                                        return Err(QueryOutcome::Failed(format!(
+                                            "type-member demand for callable signature {callable_id:?} could not progress: {demands:?}"
+                                        )));
+                                    }
+                                }
+                            }
+                            crate::static_constant_demand::StaticDemandOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                            crate::static_constant_demand::StaticDemandOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                            crate::static_constant_demand::StaticDemandOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                            crate::static_constant_demand::StaticDemandOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                        }
                     }
+                } else {
+                    None
+                };
+                match query_callable_signature_with_inputs(
+                    &mut self.db,
+                    callable_id.clone(),
+                    parsed_unit.clone(),
+                    SignatureQueryInputs {
+                        store: Arc::make_mut(&mut self.store),
+                        hierarchy: &hierarchy,
+                        resolver: &resolver,
+                        record_key_projections: key_projections.as_ref(),
+                        declarations: &declarations,
+                        linked: Some(input.linked.as_ref()),
+                        type_aliases: Some(&type_aliases),
+                        import_products: Some(&input.import_products),
+                        trait_surfaces: Some(&trait_surfaces),
+                    },
+                ) {
+                    QueryOutcome::Ready(signature) => {
+                        let mut signature = (*signature).clone();
+                        if let Some(previous) = previous_callable_formal_states.get(&callable_id) {
+                            if previous.parameters == signature.parameters && previous.declared_return == signature.declared_return {
+                                signature.return_validation = previous.return_validation;
+                                signature.inferred_return = previous.inferred_return.clone();
+                            }
+                        }
+                        // Source-published native members carry no catalog
+                        // identity; the canonical baseline bound it (typed
+                        // arms included), as for module functions above.
+                        if signature.implementation == telos_common::modifier::ImplementationKind::Native && signature.native_id.is_none() {
+                            if let Some(base_sig) = self.base_callable_signatures.get(&callable_id) {
+                                if base_sig.native_id.is_some() {
+                                    signature.native_id = base_sig.native_id;
+                                    signature.effects = base_sig.effects;
+                                    signature.raises = base_sig.raises;
+                                    signature.flow = base_sig.flow;
+                                    signature.lifecycle = base_sig.lifecycle;
+                                }
+                            }
+                        }
+                        callable_signatures.insert(signature)
+                    }
+                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                 }
-                crate::db::query::publish_generated_declaration_callable_signatures(&mut self.db, &decl_id, &self.store)
-                    .map_err(QueryOutcome::Failed)?;
-                if let Some(diagnostics) = self
-                    .db
-                    .product(&QueryKey::DeclarationSurface(decl_id.clone()))
-                    .and_then(|product| product.as_declaration_surface_diagnostics())
-                {
-                    diags_by_module.entry(module_id.clone()).or_default().extend(diagnostics.iter().cloned());
-                }
+            }
 
-                dispatch.register_surface(decl_id.clone(), (*surface).clone());
-                if let Some(ty) = declarations.form(&decl_id) {
-                    dispatch.register_type(ty, decl_id.clone());
+            let surface = match query_declaration_surface(
+                &mut self.db,
+                DeclarationSurfaceQuery {
+                    decl_id: decl_id.clone(),
+                    unit: parsed_unit.clone(),
+                    linked_interface: linked_interface.clone(),
+                    store: Arc::make_mut(&mut self.store),
+                    hierarchy: &hierarchy,
+                    resolver: &resolver,
+                    declarations: &declarations,
+                    field_signatures: Some(&field_signatures),
+                    callable_signatures: Some(&callable_signatures),
+                    type_aliases: Some(&type_aliases),
+                    linked: Some(input.linked.as_ref()),
+                    import_products: Some(&input.import_products),
+                },
+            ) {
+                QueryOutcome::Ready(surface) => surface,
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(reason) => {
+                    return Err(QueryOutcome::Blocked(reason));
                 }
-                // A declaration-surface rebuild starts from source-formal
-                // evidence, which may be weaker than a retained callable
-                // signature that has already been validated by its body.
-                // Restore only this declaration's exact callable projections
-                // before body analysis so a structurally unrelated edit
-                // cannot make incremental callers observe a different
-                // evidence level from a cold session.
-                for member in &class_def.members {
-                    let Some(callable) = crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member) else {
-                        continue;
-                    };
-                    let Some(signature) = callable_signatures.get(&callable) else {
-                        continue;
-                    };
-                    dispatch.update_callable_return_type(&callable, signature.published_return_knowledge());
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+            };
+            if let Some(product) = self.db.product(&QueryKey::DeclarationSurface(decl_id.clone()))
+                .and_then(|product| product.as_declaration_surface_product())
+            {
+                dispatch.replace_effective_routes(&decl_id, &product.effective_routes);
+                for signature in product.generated_callable_signatures.iter() {
+                    callable_signatures.insert(signature.clone());
                 }
+            }
+            crate::db::query::publish_generated_declaration_callable_signatures(&mut self.db, &decl_id, &self.store)
+                .map_err(QueryOutcome::Failed)?;
+            if let Some(diagnostics) = self
+                .db
+                .product(&QueryKey::DeclarationSurface(decl_id.clone()))
+                .and_then(|product| product.as_declaration_surface_diagnostics())
+            {
+                diags_by_module.entry(module_id.clone()).or_default().extend(diagnostics.iter().cloned());
+            }
+
+            dispatch.register_surface(decl_id.clone(), (*surface).clone());
+            if let Some(ty) = declarations.form(&decl_id) {
+                dispatch.register_type(ty, decl_id.clone());
+            }
+            // A declaration-surface rebuild starts from source-formal
+            // evidence, which may be weaker than a retained callable
+            // signature that has already been validated by its body.
+            // Restore only this declaration's exact callable projections
+            // before body analysis so a structurally unrelated edit
+            // cannot make incremental callers observe a different
+            // evidence level from a cold session.
+            for member in &class_def.members {
+                let Some(callable) = crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member) else {
+                    continue;
+                };
+                let Some(signature) = callable_signatures.get(&callable) else {
+                    continue;
+                };
+                dispatch.update_callable_return_type(&callable, signature.published_return_knowledge());
             }
         }
 
@@ -6681,6 +6697,7 @@ impl SemanticWorkspaceSession {
                 QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
             };
             if let Some(product) = self.db.product(&key).and_then(|product| product.as_declaration_surface_product()) {
+                dispatch.replace_effective_routes(&owner, &product.effective_routes);
                 for signature in product.generated_callable_signatures.iter() {
                     callable_signatures.insert(signature.clone());
                 }
@@ -11441,23 +11458,6 @@ impl SemanticWorkspaceSession {
         }
 
         let pending_attribute_providers = crate::attribute_staging::provider_preflight(&privileged_attributes);
-        // Class-wide staging can select a rest arm with no member annotation.
-        let class_wide_hosts = privileged_attributes.values().filter_map(|application| {
-            use crate::attribute_analysis::AttributeOwnerId;
-            match &application.id.owner {
-                AttributeOwnerId::Declaration(host) if application.is_admitted() => Some(host),
-                _ => None,
-            }
-        }).collect::<BTreeSet<_>>();
-        for (callable, signature) in callable_signatures.iter() {
-            if callable.try_declaration_owner().is_some_and(|host| class_wide_hosts.contains(host))
-                && signature.parameters.iter().any(|parameter| parameter.rest != telos_ast::ast::RestMode::None)
-            {
-                attribute_argument_packs.entry(callable.clone()).or_insert_with(|| {
-                    crate::attribute_staging::declared_argument_pack(Arc::make_mut(&mut self.store), &signature.parameters)
-                });
-            }
-        }
 
         // Privileged hook execution (attribute_context.rs). Each hook is one
         // static application of the protocol witness under its own fresh
@@ -11688,6 +11688,27 @@ impl SemanticWorkspaceSession {
             &dispatch,
             &pending_attribute_providers,
         );
+        let mut class_wide_attribute_targets = crate::attribute_staging::class_wide_attribute_targets(
+            &privileged_attributes,
+            &dispatch,
+            &hierarchy,
+            &callable_signatures,
+            &class_instantiation,
+            &constructor_initializations,
+        );
+        for targets in class_wide_attribute_targets.values_mut() {
+            targets.retain(|target| {
+                let signature = callable_signatures.get(target).expect("publication targets have checked signatures");
+                if !signature.parameters.iter().any(|parameter| parameter.rest != telos_ast::ast::RestMode::None) {
+                    return true;
+                }
+                // A rest invocation needs a checked Pack contract. Dynamic
+                // boundary operations such as Any.send have no such contract.
+                attribute_argument_packs.entry(target.clone()).or_insert_with(|| {
+                    crate::attribute_staging::declared_argument_pack(Arc::make_mut(&mut self.store), &signature.parameters)
+                }).is_some()
+            });
+        }
         let mut snapshot_obj = SemanticSnapshot::new_with_callable_analyses(
             self.workspace,
             self.db.revision(),
@@ -11791,6 +11812,7 @@ impl SemanticWorkspaceSession {
         snapshot_obj.attribute_analyses = Arc::new(attribute_analyses);
         snapshot_obj.pending_attribute_providers = Arc::new(pending_attribute_providers);
         snapshot_obj.privileged_attributes = Arc::new(privileged_attributes);
+        snapshot_obj.class_wide_attribute_targets = Arc::new(class_wide_attribute_targets);
         snapshot_obj.attribute_argument_packs = Arc::new(attribute_argument_packs.into_iter().filter_map(|(callable, pack)| {
             Some((callable, pack?))
         }).collect());

@@ -65,6 +65,8 @@ pub struct DeclaredSurface {
     pub storage: BTreeSet<AttributeStorageId>,
     /// Existing callables with an executable (source/native/derived) body.
     pub executable: BTreeSet<CallableId>,
+    /// Exact effective identities eligible for class-wide mediation.
+    pub class_wide_targets: BTreeSet<CallableId>,
     /// Existing declaration-only callables whose missing-body check was
     /// deferred by provider preflight.
     pub pending: BTreeSet<CallableId>,
@@ -97,6 +99,7 @@ impl DeclaredSurface {
             kind: if data.is_some() { HostKind::Data } else { HostKind::Class },
             storage,
             executable,
+            class_wide_targets: snapshot.class_wide_attribute_targets.get(owner).cloned().unwrap_or_default(),
             pending,
         }
     }
@@ -683,7 +686,7 @@ impl DeclarationTransaction {
         let mut chains = BTreeMap::new();
         let all = surface.executable.iter().chain(surface.pending.iter()).collect::<BTreeSet<_>>();
         for callable in all {
-            let mut mediators = class_wide.clone();
+            let mut mediators = if surface.class_wide_targets.contains(callable) { class_wide.clone() } else { Vec::new() };
             mediators.extend(dynamic.remove(callable).unwrap_or_default());
             mediators.sort_by_key(|mediator| mediator.application.ordinal);
             let mut implementation = transforms.remove(callable).unwrap_or_default();
@@ -758,6 +761,7 @@ mod tests {
                 kind,
                 storage: [self.field("_count")].into_iter().collect(),
                 executable: ["count", "reset"].into_iter().map(|name| self.callable(name)).collect(),
+                class_wide_targets: ["count", "reset"].into_iter().map(|name| self.callable(name)).collect(),
                 pending: pending.iter().map(|name| self.callable(name)).collect(),
             })
         }

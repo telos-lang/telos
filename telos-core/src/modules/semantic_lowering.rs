@@ -3683,72 +3683,34 @@ pub(crate) fn project_module_lowering_with_source(
                 body: crate::compiler::attribute_plan::ChainBody::Declared,
             };
             let receiver = plan.owner();
+            let class_wide_targets = snapshot.class_wide_attribute_targets.get(receiver).ok_or_else(|| {
+                ProjectionError::StaticDataProjection(format!("missing class-wide publication closure for {receiver:?}"))
+            })?;
 
-            for side in [
-                telos_semantic::identity::DispatchSide::Instance,
-                telos_semantic::identity::DispatchSide::Class,
-            ] {
-                for target in snapshot
-                    .dispatch
-                    .effective_direct_callables(snapshot.hierarchy.as_ref(), receiver, side)
-                {
-                    if target.try_declaration_owner() == Some(receiver) {
-                        continue;
-                    }
-                    let spec = project_attribute_chain(
-                        &target,
-                        &publication_chain,
-                        &attribute_values,
-                        snapshot,
-                        projects,
-                        runtime_data_type_roots,
-                    )?;
-                    if attribute_publication_chains
-                        .insert((receiver.clone(), target.clone()), spec)
-                        .is_some()
-                    {
-                        return Err(ProjectionError::StaticDataProjection(format!(
-                            "duplicate class-wide publication chain for {:?}::{}",
-                            receiver,
-                            target.selector.encode()
-                        )));
-                    }
+            for target in class_wide_targets {
+                if target.try_declaration_owner() == Some(receiver) {
+                    continue;
+                }
+                let spec = project_attribute_chain(
+                    target,
+                    &publication_chain,
+                    &attribute_values,
+                    snapshot,
+                    projects,
+                    runtime_data_type_roots,
+                )?;
+                attribute_publication_chains.insert((receiver.clone(), target.clone()), spec);
+
+                if snapshot.dispatch.effective_route(receiver, target.side, &target.selector).is_none() {
                     inherited_direct_aliases
                         .entry(receiver.clone())
                         .or_default()
                         .push(InheritedDirectAliasLoweringSpec {
                             receiver: receiver.clone(),
-                            side,
+                            side: target.side,
                             selector: target.selector.clone(),
-                            source_callable: target,
+                            source_callable: target.clone(),
                         });
-                }
-
-                for route in snapshot.dispatch.effective_routes_for(receiver, side) {
-                    for arm in route.arms.iter() {
-                        let target = arm.arm.source_callable.clone();
-                        if target.try_declaration_owner() == Some(receiver) {
-                            continue;
-                        }
-                        let spec = project_attribute_chain(
-                            &target,
-                            &publication_chain,
-                            &attribute_values,
-                            snapshot,
-                            projects,
-                            runtime_data_type_roots,
-                        )?;
-                        if attribute_publication_chains
-                            .insert((receiver.clone(), target.clone()), spec)
-                            .is_some()
-                        {
-                            return Err(ProjectionError::StaticDataProjection(format!(
-                                "duplicate class-wide route publication chain for {:?}::{}",
-                                receiver,
-                                target.selector.encode()
-                            )));
-                        }
-                    }
                 }
             }
         }
@@ -3775,8 +3737,9 @@ pub(crate) fn project_module_lowering_with_source(
         })
         .collect();
 
+    let route_arms = project_route_arms(snapshot, module, runtime_data_type_roots)?;
     let (effective_route_arms, inherited_route_aliases) =
-        project_effective_route_arms(snapshot, module, runtime_data_type_roots)?;
+        project_effective_route_arms(snapshot, module, runtime_data_type_roots, &route_arms)?;
 
     if let Some(program) = source_program {
         for (range, ty) in block_literal_type_roots(module, snapshot, program) {
@@ -3835,7 +3798,7 @@ pub(crate) fn project_module_lowering_with_source(
         unreachable_statements,
         detached_methods,
         resolved_invocations,
-        route_arms: project_route_arms(snapshot, module, runtime_data_type_roots)?,
+        route_arms,
         effective_route_arms,
         inherited_route_aliases,
         runtime_attributes: snapshot
@@ -4010,6 +3973,7 @@ pub(crate) fn project_effective_route_arms(
     snapshot: &telos_semantic::snapshot::SemanticSnapshot,
     module: &ModuleId,
     runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    declared_arms: &BTreeMap<CallableId, RouteArmLoweringSpec>,
 ) -> Result<
     (
         BTreeMap<(DeclarationId, CallableId), RouteArmLoweringSpec>,
@@ -4020,6 +3984,14 @@ pub(crate) fn project_effective_route_arms(
     use telos_semantic::routes::EffectiveRouteArmBinding;
 
     let mut projected = BTreeMap::new();
+    // Imported compiler images recertify declaration-local routes on their
+    // surfaces. Use those certified arms when no effective publication exists.
+    for (callable, spec) in declared_arms {
+        let Some(receiver) = callable.try_declaration_owner() else { continue };
+        if snapshot.dispatch.effective_route(receiver, callable.side, &callable.selector).is_none() {
+            projected.insert((receiver.clone(), callable.clone()), spec.clone());
+        }
+    }
     let mut aliases = BTreeMap::<DeclarationId, Vec<InheritedRouteAliasLoweringSpec>>::new();
 
     for (receiver, _) in snapshot.surfaces.iter() {
@@ -6610,15 +6582,8 @@ fn collect_associated_data_construction_roots(
 pub fn route_expected_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Vec<TypeId> {
     let mut atoms = BTreeMap::<DeclarationId, TypeId>::new();
     let mut collect = |route: &telos_semantic::routes::DeclaredRouteSet| {
-        if route.entry.module() != module {
-            return;
-        }
-        for slot in route.expected_slots.iter() {
-            for atom in slot.atoms.iter() {
-                if let TypeData::Nominal { declaration } = snapshot.store.get(atom.ty) {
-                    atoms.insert(declaration.clone(), atom.ty);
-                }
-            }
+        if route.entry.module() == module {
+            collect_route_expected_atoms(&route.expected_slots, snapshot, &mut atoms);
         }
     };
     for (declaration, surface) in snapshot.surfaces.iter() {
@@ -6637,6 +6602,32 @@ pub fn route_expected_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot)
         collect(route);
     }
     atoms.into_values().collect()
+}
+
+/// Receiver-relative routes can need atoms from a parent module even when
+/// the receiver has no declared route row of its own.
+pub(crate) fn effective_route_expected_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Vec<TypeId> {
+    let mut atoms = BTreeMap::new();
+    for (receiver, _) in snapshot.surfaces.iter().filter(|(receiver, _)| &receiver.module == module) {
+        for side in [telos_semantic::identity::DispatchSide::Instance, telos_semantic::identity::DispatchSide::Class] {
+            for route in snapshot.dispatch.effective_routes_for(receiver, side) {
+                collect_route_expected_atoms(&route.expected_slots, snapshot, &mut atoms);
+            }
+        }
+    }
+    atoms.into_values().collect()
+}
+
+fn collect_route_expected_atoms(
+    slots: &[telos_semantic::routes::RouteExpectedSlot],
+    snapshot: &SemanticSnapshot,
+    atoms: &mut BTreeMap<DeclarationId, TypeId>,
+) {
+    for atom in slots.iter().flat_map(|slot| slot.atoms.iter()) {
+        if let TypeData::Nominal { declaration } = snapshot.store.get(atom.ty) {
+            atoms.insert(declaration.clone(), atom.ty);
+        }
+    }
 }
 
 /// Stable module-local key for a certified route expected-type atom.
@@ -6853,6 +6844,15 @@ pub(crate) fn attribute_data_construction_type_roots(module: &ModuleId, snapshot
     for (callable, &pack) in snapshot.attribute_argument_packs.iter() {
         if callable.module() == module && seen.insert(pack) {
             roots.push(pack);
+        }
+    }
+    for (_, targets) in snapshot.class_wide_attribute_targets.iter().filter(|(owner, _)| &owner.module == module) {
+        for target in targets {
+            if let Some(&pack) = snapshot.attribute_argument_packs.get(target)
+                && seen.insert(pack)
+            {
+                roots.push(pack);
+            }
         }
     }
     for value in privileged_attribute_static_values(module, snapshot) {

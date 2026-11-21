@@ -104,6 +104,8 @@ pub struct DeclarationSurfaceProduct {
     /// properties and delegations, sorted by `CallableId`. The surface only
     /// carries their dispatch projections; these are the signature authority.
     pub generated_callable_signatures: Arc<[CallableSemanticSignature]>,
+    /// Dispatch publications owned by the declaration, including exact inherited bindings.
+    pub effective_routes: Arc<[Arc<crate::routes::EffectiveRouteSet>]>,
 }
 
 impl DeclarationSurfaceProduct {
@@ -113,6 +115,7 @@ impl DeclarationSurfaceProduct {
             surface,
             diagnostics,
             generated_callable_signatures: Arc::from([]),
+            effective_routes: Arc::from([]),
         }
     }
 

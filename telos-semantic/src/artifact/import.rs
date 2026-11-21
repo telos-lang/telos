@@ -8395,6 +8395,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         attribute_analyses: Arc::new(BTreeMap::new()),
         privileged_attributes: Arc::new(BTreeMap::new()),
         attribute_argument_packs: Arc::new(BTreeMap::new()),
+        class_wide_attribute_targets: Arc::default(),
         pending_attribute_providers: Arc::new(BTreeMap::new()),
         internal_incidents: snap_internal_incidents,
         formal_projection,

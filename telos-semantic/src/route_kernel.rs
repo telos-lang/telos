@@ -1291,7 +1291,7 @@ mod typed_tests {
         let child_entry = DispatchEntryId::new(child.clone(), selector(1), DispatchSide::Instance);
         let candidate = RouteCandidate {
             callable: child_entry.primary_callable(),
-            signature: signature(selector(1), &[dog], known(dog)),
+            signature: CallableSignature::new(selector(1), vec![CallableParameter::new("x", known(dog))], known(dog)),
             is_final: false,
             is_intrinsic: false,
             declared_result: true,
@@ -1316,7 +1316,7 @@ mod typed_tests {
         assert_eq!(effective.arms[2].rank, 2);
 
         let surface = effective.surface_route();
-        assert_eq!(surface.entry.owner, CallableOwnerId::Declaration(effective.key.receiver.clone()));
+        assert_eq!(surface.entry, DispatchEntryId::new(effective.key.receiver.clone(), selector(1), DispatchSide::Instance));
         assert_eq!(surface.arms.len(), effective.arms.len());
         assert_eq!(surface.discriminating_slots, effective.discriminating_slots);
         assert_eq!(surface.expected_slots, effective.expected_slots);

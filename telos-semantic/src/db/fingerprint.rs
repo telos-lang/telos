@@ -2016,6 +2016,58 @@ pub fn declaration_surface_with_generated_product_fingerprint<'a>(
     finish_product(hasher)
 }
 
+/// Extends a declaration surface fingerprint with its receiver-relative routes.
+pub(crate) fn with_effective_route_fingerprint(
+    surface: ProductFingerprint,
+    routes: &[Arc<crate::routes::EffectiveRouteSet>],
+    store: &TypeStore,
+) -> ProductFingerprint {
+    use crate::routes::EffectiveRouteArmBinding;
+
+    if routes.is_empty() {
+        return surface;
+    }
+    let mut hasher = StableHasher::new();
+    let identity = PortableIdentity::new(store);
+    surface.hash(&mut hasher);
+    for route in routes {
+        route.key.hash(&mut hasher);
+        route.discriminating_slots.hash(&mut hasher);
+        route.expected_slots.len().hash(&mut hasher);
+        for slot in &route.expected_slots {
+            slot.slot.hash(&mut hasher);
+            slot.arm_atoms.hash(&mut hasher);
+            slot.arm_always.hash(&mut hasher);
+            slot.atoms.len().hash(&mut hasher);
+            for atom in &slot.atoms {
+                identity.type_term(&crate::types::parameter::TypeTerm::Canonical(atom.ty)).hash(&mut hasher);
+                atom.subtype_of.hash(&mut hasher);
+            }
+        }
+        route.arms.len().hash(&mut hasher);
+        for arm in &route.arms {
+            arm.rank.hash(&mut hasher);
+            arm.arm.source_callable.hash(&mut hasher);
+            arm.arm.is_final.hash(&mut hasher);
+            arm.arm.is_intrinsic.hash(&mut hasher);
+            arm.arm.predicates.hash(&mut hasher);
+            hash_dispatch_callable_signature(&arm.arm.signature, false, &identity, &mut hasher);
+            match &arm.binding {
+                EffectiveRouteArmBinding::Local { callable } => {
+                    0u8.hash(&mut hasher);
+                    callable.hash(&mut hasher);
+                }
+                EffectiveRouteArmBinding::Inherited { parent, parent_rank } => {
+                    1u8.hash(&mut hasher);
+                    parent.hash(&mut hasher);
+                    parent_rank.hash(&mut hasher);
+                }
+            }
+        }
+    }
+    finish_product(hasher)
+}
+
 /// Computes the source-sensitive input identity of a callable semantic signature.
 ///
 /// Types are digested by meaning through `store`, so the identity is
