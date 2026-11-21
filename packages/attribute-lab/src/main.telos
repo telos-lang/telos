@@ -14,7 +14,6 @@ from universe.attribute import (
   ImplementationTransform,
 )
 from universe.callable.dispatch import CallSite, Intercepted
-from .http_demo import runHttpDemo()
 from universe.pack import Pack, PositionalPackView
 
 /// Applies a bonus after reading the wrapped getter.
@@ -148,4 +147,3 @@ System.print("method argument replacement: \(scaledResult)")
 System.print("dynamic mediation result: \(mediatedResult)")
 System.print("final transformed balance: \(finalBalance)")
 System.print("method body executions: \(runCount)")
-runHttpDemo()

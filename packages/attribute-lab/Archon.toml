@@ -3,10 +3,6 @@ name = "attribute-lab"
 namespace = "attribute_lab"
 version = "0.1.0"
 
-[dependencies]
-http = { path = "../http" }
-weave = { path = "../weave" }
-
 [[bin]]
 name = "attribute-lab"
 entry = "attribute_lab.main"

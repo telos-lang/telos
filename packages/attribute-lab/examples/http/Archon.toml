@@ -1,0 +1,12 @@
+[package]
+name = "attribute-http-demo"
+namespace = "attribute_http_demo"
+version = "0.1.0"
+
+[dependencies]
+http = { path = "../../../http" }
+weave = { path = "../../../weave" }
+
+[[bin]]
+name = "attribute-http-demo"
+entry = "attribute_http_demo.main"

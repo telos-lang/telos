@@ -119,3 +119,5 @@ export fn runHttpDemo() -> Unit {
 }
 
 fn methodsCount(_ router: Router) -> Int = router.routes.size
+
+runHttpDemo()
