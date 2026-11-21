@@ -2659,6 +2659,26 @@ impl VM {
         self.materialize_type_bindings(&recipe.bindings)
     }
 
+    fn super_send_environments(
+        &mut self,
+        callable: &Callable,
+        ip: usize,
+        method: crate::heap::ObjRef,
+        world: &super::send::DispatchWorldCapture,
+    ) -> PhResult<(crate::typing::RuntimeTypeEnvironmentId, crate::typing::RuntimeConformanceEnvironmentId)> {
+        let Some(recipe) = callable.chunk.resolved_call_environment_at(ip) else {
+            return Ok((
+                crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            ));
+        };
+        self.validate_specialized_call(recipe, method)?;
+        Ok((
+            self.materialize_call_environment(recipe)?,
+            self.materialize_conformance_environment_in_world(recipe, world)?,
+        ))
+    }
+
     fn materialize_type_bindings(
         &mut self,
         bindings: &[(telos_type_meta::StableTypeParameterRef, crate::typing::RuntimeTypeRecipe)],
@@ -2671,7 +2691,7 @@ impl VM {
         self.materialize_type_bindings_against(bindings, parent_id)
     }
 
-    fn materialize_type_bindings_against(
+    pub(super) fn materialize_type_bindings_against(
         &mut self,
         bindings: &[(telos_type_meta::StableTypeParameterRef, crate::typing::RuntimeTypeRecipe)],
         parent_id: crate::typing::RuntimeTypeEnvironmentId,
@@ -3662,6 +3682,7 @@ impl VM {
                         };
                         let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                         let frames_before = self.frames.len();
+                        let (type_environment, conformance_environment) = self.super_send_environments(callable, ip, method, &dispatch_world)?;
                         self.call_selected_method_at_site(
                             &receiver,
                             method,
@@ -3670,14 +3691,16 @@ impl VM {
                             None,
                             source_range,
                             caller_authority,
-                            crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
-                            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                            type_environment,
+                            conformance_environment,
                             send_site,
                             Some(super::send::SelectedSend { binding: &binding, world: Some(&dispatch_world) }),
                         )?;
                         if self.frames.len() > frames_before {
                             self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                         }
+                    } else if callable.chunk.resolved_call_environment_at(ip).is_some() {
+                        return Err(RuntimeError::Internal("specialized super send could not find the selected parent initializer".into()).into());
                     } else {
                         let (name, slots, kind) = decode_selector(self.resolve_symbol(selector_sym));
                         let positional_count = slots.iter().filter(|slot| slot.is_none()).count();

@@ -13,8 +13,8 @@
 //!   by display name;
 //! * subtyping is proven by identity or the nominal superclass chain, refuted
 //!   only between two ground nominal classes, and undecided otherwise;
-//! * trait conformance and `any Tr` existentials have no runtime authority yet,
-//!   so trait bounds are undecided and a trait-bound fallback fails explicitly;
+//! * trait bounds use pre-certified forwarding recipes or compiler-derived
+//!   call-key evidence. Other trait bounds and existential inference are undecided;
 //! * higher-kinded binders are refused at construction instead of being
 //!   kind-checked approximately.
 
@@ -68,6 +68,7 @@ pub struct RuntimeGenericAlgebra<'a> {
     parameters: Vec<StableTypeParameterRef>,
     arm_binders: Vec<Vec<StableTypeParameterRef>>,
     constraints: Vec<GenericConstraintRef>,
+    certified_environment: Option<&'a RuntimeTypeEnvironment>,
 }
 
 impl<'a> RuntimeGenericAlgebra<'a> {
@@ -116,6 +117,7 @@ impl<'a> RuntimeGenericAlgebra<'a> {
             parameters,
             arm_binders: Vec::new(),
             constraints,
+            certified_environment: None,
         })
     }
 
@@ -128,6 +130,13 @@ impl<'a> RuntimeGenericAlgebra<'a> {
     pub fn with_arm_binders(mut self, binders: Vec<Vec<StableTypeParameterRef>>) -> Self {
         let arity = self.parameters.len();
         self.arm_binders = binders.into_iter().filter(|binder| binder.len() == arity).collect();
+        self
+    }
+
+    /// The caller has materialized the exact callable's compiler-certified
+    /// conformance recipes under the same fixed arguments being validated.
+    pub(crate) fn with_certified_environment(mut self, environment: Option<&'a RuntimeTypeEnvironment>) -> Self {
+        self.certified_environment = environment;
         self
     }
 
@@ -162,6 +171,9 @@ impl<'a> RuntimeGenericAlgebra<'a> {
     }
 
     fn substitute(&mut self, ty: RuntimeTypeRef, arguments: &[RuntimeTypeRef]) -> Option<RuntimeTypeRef> {
+        if let Some(environment) = self.certified_environment {
+            return instantiate_type_recipe(RuntimeTypeRecipe::Template(ty), environment, self.context, self.registry);
+        }
         let environment = RuntimeTypeEnvironment::new(self.parameters.iter().cloned().zip(arguments.iter().copied()).collect());
         instantiate_type_recipe(RuntimeTypeRecipe::Template(ty), &environment, self.context, self.registry)
     }
@@ -386,6 +398,9 @@ impl GenericAlgebra for RuntimeGenericAlgebra<'_> {
                 }
             }
             GenericConstraintRef::Conforms { subject, trait_application } => {
+                if self.certified_environment.is_some() {
+                    return Ok(Some(true));
+                }
                 let subject = self
                     .substitute(RuntimeTypeRef::Base { pool, node: subject }, arguments)
                     .ok_or_else(|| unsupported.clone())?;

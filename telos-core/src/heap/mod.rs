@@ -155,6 +155,7 @@ pub type ClassId = ObjRef;
 struct RetainedRuntimeType {
     exact_type: crate::typing::RuntimeTypeRef,
     class_roots: Box<[ObjRef]>,
+    constructor_evidence: crate::typing::RuntimeConformanceEnvironmentId,
 }
 
 pub struct Heap {
@@ -258,8 +259,25 @@ impl Heap {
     pub(crate) fn retain_runtime_type(&mut self, object: ObjRef, exact_type: crate::typing::RuntimeTypeRef, class_roots: Box<[ObjRef]>) {
         assert!(self.objects.contains_key(object), "runtime type attachment requires a live object");
         if !self.runtime_types.contains_key(object) {
-            self.runtime_types.insert(object, RetainedRuntimeType { exact_type, class_roots });
+            self.runtime_types.insert(
+                object,
+                RetainedRuntimeType {
+                    exact_type,
+                    class_roots,
+                    constructor_evidence: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                },
+            );
         }
+    }
+
+    pub(crate) fn retain_constructor_evidence(&mut self, object: ObjRef, environment: crate::typing::RuntimeConformanceEnvironmentId) {
+        if let Some(retained) = self.runtime_types.get_mut(object) {
+            retained.constructor_evidence = environment;
+        }
+    }
+
+    pub(crate) fn constructor_evidence(&self, object: ObjRef) -> Option<crate::typing::RuntimeConformanceEnvironmentId> {
+        Some(self.runtime_types.get(object)?.constructor_evidence)
     }
 
     /// Returns the currently tracked aggregate estimated live heap bytes.

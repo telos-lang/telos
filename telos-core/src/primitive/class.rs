@@ -186,10 +186,23 @@ pub fn class_new_(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Va
         }
         .into());
     }
-    let value = Value::obj(vm.allocate_class_instance(class_id));
-    let environment = vm.frames.last().map(|frame| frame.type_environment).unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+    let object = vm.allocate_class_instance(class_id);
+    let value = Value::obj(object);
+    let environment = vm
+        .frames
+        .last()
+        .map(|frame| frame.type_environment)
+        .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
     if environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
         vm.retain_class_runtime_type(value, class_id, environment)?;
+        // The generated factory is the compiler-internal caller. Its
+        // checked frame starts with the declaration's evidence layout.
+        if vm.compiler_internal_dispatch_depth != 0
+            && let Some(frame) = vm.frames.last()
+            && matches!(frame.context, crate::frame::CallContext::Class { class } if class == class_id)
+        {
+            vm.heap.retain_constructor_evidence(object, frame.conformance_environment);
+        }
     }
     Ok(value)
 }

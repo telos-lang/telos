@@ -22,6 +22,8 @@ mod native_adt_runtime;
 mod compiler_semantic_boundary;
 #[path = "modules/canonical_artifact.rs"]
 mod modules_canonical_artifact;
+#[path = "modules/attribute_forwarding.rs"]
+mod modules_attribute_forwarding;
 #[path = "modules/compile.rs"]
 mod modules_compile;
 #[path = "modules/executable_serialization.rs"]

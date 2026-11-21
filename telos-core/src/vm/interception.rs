@@ -16,8 +16,10 @@ use crate::heap::{
 };
 use crate::interner::Symbol;
 use crate::method::{ArgumentView, RuntimeAccessOrigin, SignatureKind};
-use crate::modules::semantic_lowering::InterceptionHandlerKind;
-use crate::primitive::route_reflection::{InstantiatedArm, ReflectedMembership, fix_route_generics, instantiate_route_arm, reflected_value_membership};
+use crate::modules::semantic_lowering::{AttributeForwardEvidence, AttributeForwardReceiver, AttributeForwardRecipes, InterceptionHandlerKind};
+use crate::primitive::route_reflection::{
+    InstantiatedArm, ReflectedMembership, fix_route_generics_with_evidence, instantiate_route_arm, instantiate_route_arm_against, reflected_value_membership,
+};
 use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
 use crate::vm::proxy::GeneratedProxyHandler;
@@ -174,15 +176,13 @@ pub(super) enum GenericSupply {
     Infer,
     /// Already-fixed `G`.
     Fixed(Vec<RuntimeTypeRef>),
-}
-
-impl GenericSupply {
-    fn arguments(self) -> Option<Vec<RuntimeTypeRef>> {
-        match self {
-            Self::Infer => None,
-            Self::Fixed(arguments) => Some(arguments),
-        }
-    }
+    /// Fixed `G` and the initiating declaration's compiler-certified edges.
+    AttributeForward {
+        arguments: Vec<RuntimeTypeRef>,
+        recipes: AttributeForwardRecipes,
+        type_environment: RuntimeTypeEnvironmentId,
+        conformance_environment: RuntimeConformanceEnvironmentId,
+    },
 }
 
 /// A fresh target send resolved under fixed `G`, before activation.
@@ -192,6 +192,7 @@ pub(super) struct ResolvedTarget {
     pub(super) world: super::send::DispatchWorldCapture,
     generics: Box<[RuntimeTypeRef]>,
     pub(super) instantiated: InstantiatedArm,
+    pub(super) conformance_environment: RuntimeConformanceEnvironmentId,
     /// Every arm of the resolved route (the one method of a direct binding).
     candidates: Vec<ObjRef>,
 }
@@ -206,6 +207,130 @@ pub(super) enum ArmSelection {
 }
 
 impl VM {
+    fn attribute_forward_receiver_environments(
+        &mut self,
+        receiver: Value,
+        recipe: &AttributeForwardReceiver,
+        caller_type: RuntimeTypeEnvironmentId,
+        caller_conformance: RuntimeConformanceEnvironmentId,
+    ) -> Option<(RuntimeTypeEnvironmentId, RuntimeConformanceEnvironmentId)> {
+        let receiver_type = crate::typing::reify::runtime_type_of_value(self, receiver);
+        let context = &self.runtime_typing_context;
+        let registry = &self.typing_registry;
+        let class = crate::typing::inspect::nominal_origin_class(context, registry, receiver_type)?;
+        if registry.declaration_for_nominal(class)? != &recipe.declaration {
+            return None;
+        }
+        let arguments = crate::typing::inspect::arguments(context, registry, receiver_type).unwrap_or_default();
+        if arguments.len() != recipe.parameters.len() {
+            return None;
+        }
+        let caller = self.runtime_type_environments.get(caller_type)?;
+        let mut bindings = caller.bindings.to_vec();
+        for (parameter, argument) in recipe.parameters.iter().zip(arguments) {
+            match bindings.binary_search_by(|(key, _)| key.cmp(parameter)) {
+                Ok(index) => {
+                    if recipe.matches_initiating && !crate::typing::inspect::equivalent(context, registry, bindings[index].1, argument) {
+                        return None;
+                    }
+                    bindings[index].1 = argument;
+                }
+                Err(_) if recipe.matches_initiating => return None,
+                Err(index) => bindings.insert(index, (parameter.clone(), argument)),
+            }
+        }
+        let receiver_evidence = receiver
+            .as_obj()
+            .and_then(|object| self.heap.constructor_evidence(object))
+            .unwrap_or(RuntimeConformanceEnvironmentId::EMPTY);
+        let slots = recipe
+            .evidence
+            .iter()
+            .map(|source| {
+                let witness = match *source {
+                    Some(AttributeForwardEvidence::Initiating(slot)) => self.runtime_conformance_environments.slot(caller_conformance, slot)?,
+                    Some(AttributeForwardEvidence::Receiver(slot)) => self.runtime_conformance_environments.slot(receiver_evidence, slot)?,
+                    None => return Some(None),
+                };
+                Some(Some(witness))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some((
+            self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(bindings)),
+            self.runtime_conformance_environments
+                .intern(crate::typing::RuntimeConformanceEnvironment::new(slots)),
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn materialize_attribute_forward_candidate(
+        &mut self,
+        receiver: Value,
+        candidate: ObjRef,
+        generics: &[RuntimeTypeRef],
+        recipes: &AttributeForwardRecipes,
+        caller_type: RuntimeTypeEnvironmentId,
+        caller_conformance: RuntimeConformanceEnvironmentId,
+        world: &super::send::DispatchWorldCapture,
+    ) -> PhResult<Option<(RuntimeTypeEnvironmentId, RuntimeConformanceEnvironmentId)>> {
+        self.ensure_method_semantics(candidate)?;
+        if recipes.is_empty() {
+            return Ok(None);
+        }
+        let Some(callable) = self.typing_registry.method_semantics.get(candidate) else {
+            return Ok(None);
+        };
+        let callable = self
+            .typing_registry
+            .get_pool(callable.pool)
+            .and_then(|pool| pool.bundle.callables.get(callable.record.0 as usize))
+            .ok_or_else(|| RuntimeError::Internal("forward candidate has invalid callable metadata".into()))?
+            .callable
+            .clone();
+        let Some(recipes) = recipes.get(&callable) else {
+            return Ok(None);
+        };
+        let (recipe, (caller_type, caller_conformance)) = recipes
+            .iter()
+            .find_map(|recipe| {
+                let environments = match &recipe.receiver {
+                    Some(proof) => self.attribute_forward_receiver_environments(receiver, proof, caller_type, caller_conformance)?,
+                    None => (caller_type, caller_conformance),
+                };
+                Some((&recipe.environment, environments))
+            })
+            .ok_or_else(|| RuntimeError::Message(format!("DeclarationInvocation.forward: no certified call environment for target {callable:?}")))?;
+        if recipe.callable != callable {
+            return Err(RuntimeError::Internal("forward recipe has the wrong callable identity".into()).into());
+        }
+        let type_environment = self.materialize_type_bindings_against(&recipe.bindings, caller_type)?;
+        let environment = self
+            .runtime_type_environments
+            .get(type_environment)
+            .ok_or_else(|| RuntimeError::Internal("forward candidate type environment is missing".into()))?;
+        let parameters = crate::primitive::route_reflection::method_binder_parameters(self, candidate).unwrap_or_default();
+        if parameters.len() != generics.len()
+            || parameters.iter().zip(generics).any(|(parameter, fixed)| {
+                !environment
+                    .get(parameter)
+                    .is_some_and(|bound| crate::typing::inspect::equivalent(&self.runtime_typing_context, &self.typing_registry, bound, *fixed))
+            })
+        {
+            return Err(RuntimeError::Internal("forward recipe disagrees with fixed route generics".into()).into());
+        }
+        let mut slots = Vec::with_capacity(recipe.conformance_slots.len());
+        for slot in recipe.conformance_slots.iter() {
+            let witness = self
+                .materialize_single_conformance_slot_against(slot, caller_type, caller_conformance, world)?
+                .ok_or_else(|| RuntimeError::Internal("forward candidate is missing a certified conformance witness".into()))?;
+            slots.push(Some(witness));
+        }
+        let conformance_environment = self
+            .runtime_conformance_environments
+            .intern(crate::typing::RuntimeConformanceEnvironment::new(slots));
+        Ok(Some((type_environment, conformance_environment)))
+    }
+
     fn interception_class(&mut self, key: telos_native_meta::UniverseKey) -> Result<ClassId, RuntimeError> {
         let module =
             Self::canonical_universe_module_id(key).map_err(|error| RuntimeError::Internal(format!("interception owner identity is invalid: {error:?}")))?;
@@ -328,8 +453,32 @@ impl VM {
         };
         // Generic-before-arm: G is fixed once over the route; no arm is tested
         // before it is (ROUTE-G-FIRST), and every arm sees the same G.
-        let supplied = supply.arguments();
-        let generics = fix_route_generics(self, &candidates, supplied, arguments, context)?;
+        let mut environments = Vec::new();
+        let supplied = match supply {
+            GenericSupply::Infer => None,
+            GenericSupply::Fixed(fixed) => Some(fixed),
+            GenericSupply::AttributeForward {
+                arguments: fixed,
+                recipes,
+                type_environment,
+                conformance_environment,
+            } => {
+                for &candidate in &candidates {
+                    if let Some(environment) =
+                        self.materialize_attribute_forward_candidate(target, candidate, &fixed, &recipes, type_environment, conformance_environment, &capture)?
+                    {
+                        environments.push((candidate, environment));
+                    }
+                }
+                Some(fixed)
+            }
+        };
+        let certified_environment = if environments.len() == candidates.len() {
+            environments.first().map(|(_, (types, _))| *types)
+        } else {
+            None
+        };
+        let generics = fix_route_generics_with_evidence(self, &candidates, supplied, arguments, certified_environment, context)?;
         let arm = match &binding {
             super::dispatch_world::WorldMethodBinding::Direct(method) => *method,
             super::dispatch_world::WorldMethodBinding::Route { head, arms } => match self.select_route_arms(*head, arms, arguments.len())? {
@@ -339,13 +488,20 @@ impl VM {
                 }
             },
         };
-        let instantiated = instantiate_route_arm(self, &candidates, arm, &generics, arguments, context)?;
+        let (instantiated, conformance_environment) = match environments.into_iter().find(|(candidate, _)| *candidate == arm) {
+            Some((_, (types, conformances))) => (instantiate_route_arm_against(self, arm, types, arguments, context)?, conformances),
+            None => (
+                instantiate_route_arm(self, &candidates, arm, &generics, arguments, context)?,
+                RuntimeConformanceEnvironmentId::EMPTY,
+            ),
+        };
         Ok(ResolvedTarget {
             arm,
             binding,
             world: capture,
             generics,
             instantiated,
+            conformance_environment,
             candidates,
         })
     }

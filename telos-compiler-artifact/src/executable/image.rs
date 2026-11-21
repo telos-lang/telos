@@ -97,9 +97,14 @@ pub struct ExecutableImageV1 {
 }
 
 impl ExecutableImageV1 {
-    /// Reports whether send-site receiver surfaces require schema 14.
+    /// Reports whether caller surfaces or specialized super sends require schema 14.
     pub fn requires_executable_schema_v14(&self) -> bool {
-        self.prototypes.iter().any(|prototype| prototype.send_sites.iter().any(|site| site.caller_surface.is_some()))
+        self.prototypes.iter().any(|prototype| {
+            prototype.send_sites.iter().any(|site| site.caller_surface.is_some())
+                || prototype.resolved_call_environments.iter().any(|site| {
+                    matches!(prototype.code.get(site.instruction as usize), Some(PortableInstructionV1::SuperSend { .. }))
+                })
+        })
     }
 
     /// Reports whether variant-construction specialization rows or generic
@@ -372,7 +377,7 @@ impl ExecutableImageV1 {
             return Err(invalid("variant-construction specializations and generic trait-requirement call environments require executable schema 13"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
-            return Err(invalid("caller surfaces require executable schema 14"));
+            return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V8 && self.requires_executable_schema_v8() {
             return Err(invalid("reified type-test forms require schema 8 and portable bytecode ABI 6"));

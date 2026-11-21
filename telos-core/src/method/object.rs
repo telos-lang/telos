@@ -642,6 +642,7 @@ pub struct RuntimeAttributeChain {
     pub target: telos_semantic::identity::CallableId,
     pub mediators: Box<[RuntimeAttributeMediator]>,
     pub body: RuntimeAttributeChainBody,
+    pub forward_recipes: crate::modules::semantic_lowering::AttributeForwardRecipes,
 }
 
 /// Installation state of one method's frozen attribute chain.

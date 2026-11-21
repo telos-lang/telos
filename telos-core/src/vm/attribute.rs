@@ -183,6 +183,7 @@ impl VM {
                 target: pending.target.clone(),
                 mediators: mediators.into_boxed_slice(),
                 body,
+                forward_recipes: Arc::clone(&pending.forward_recipes),
             })
         })();
 
@@ -232,6 +233,7 @@ struct AttributeImplementationCall {
     source_range: SourceRange,
     type_environment: RuntimeTypeEnvironmentId,
     conformance_environment: RuntimeConformanceEnvironmentId,
+    forward_recipes: crate::modules::semantic_lowering::AttributeForwardRecipes,
     dynamic: Option<AttributeDynamicCallEvidence>,
     mediators: Box<[AttributeImplementationStage]>,
     provider: Option<AttributeImplementationStage>,
@@ -429,6 +431,7 @@ impl VM {
             source_range,
             type_environment,
             conformance_environment,
+            forward_recipes: Arc::clone(&chain.forward_recipes),
             dynamic,
             mediators: mediators.into_boxed_slice(),
             provider,
@@ -1185,7 +1188,12 @@ impl VM {
             target,
             call.selector,
             &arguments,
-            super::interception::GenericSupply::Fixed(type_arguments),
+            super::interception::GenericSupply::AttributeForward {
+                arguments: type_arguments,
+                recipes: Arc::clone(&call.forward_recipes),
+                type_environment: call.type_environment,
+                conformance_environment: call.conformance_environment,
+            },
             authority.0,
             authority.1,
             "DeclarationInvocation.forward",
@@ -1225,9 +1233,14 @@ impl VM {
                 call.source_range,
                 authority,
                 resolved.instantiated.environment,
-                RuntimeConformanceEnvironmentId::EMPTY,
-                Some(crate::chunk::ExecutableSendSite::Proven { caller_surface: Some(RuntimeTypeRecipe::Closed(surface)) }),
-                Some(super::send::SelectedSend { binding: &resolved.binding, world: Some(&resolved.world) }),
+                resolved.conformance_environment,
+                Some(crate::chunk::ExecutableSendSite::Proven {
+                    caller_surface: Some(RuntimeTypeRecipe::Closed(surface)),
+                }),
+                Some(super::send::SelectedSend {
+                    binding: &resolved.binding,
+                    world: Some(&resolved.world),
+                }),
             )
             .map(|()| CallOutcome::EnteredFrame)
         } else {
@@ -1238,7 +1251,7 @@ impl VM {
                 view,
                 call.source_range,
                 resolved.instantiated.environment,
-                RuntimeConformanceEnvironmentId::EMPTY,
+                resolved.conformance_environment,
             )
         };
         match outcome {
@@ -1607,6 +1620,7 @@ mod tests {
             source_range: SourceRange::new(0, 0),
             type_environment: RuntimeTypeEnvironmentId::EMPTY,
             conformance_environment: RuntimeConformanceEnvironmentId::EMPTY,
+            forward_recipes: Arc::default(),
             dynamic: None,
             mediators: Box::new([outer, inner]),
             provider: Some(provider),
@@ -1716,6 +1730,7 @@ mod tests {
             source_range: SourceRange::new(0, 0),
             type_environment: RuntimeTypeEnvironmentId::EMPTY,
             conformance_environment: RuntimeConformanceEnvironmentId::EMPTY,
+            forward_recipes: Arc::default(),
             dynamic: Some(AttributeDynamicCallEvidence {
                 surface: int_type,
                 type_arguments: Box::new([]),

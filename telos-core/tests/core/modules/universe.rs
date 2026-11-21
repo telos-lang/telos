@@ -505,6 +505,8 @@ from universe.callable.dispatch import CallSite, Intercepted
 
 data CheckSurface()
 impl Attribute for CheckSurface {}
+data DeclineDirect()
+impl Attribute for DeclineDirect {}
 impl DeclarationIntercept<BaseLeft> for CheckSurface {
   intercept<S, Site, Arm>(around invocation: DeclarationInvocation<BaseLeft, S, Site, Arm>) -> Arm::Result
     where Site |= CallSite<S>, Arm |= Intercepted<S>
@@ -516,6 +518,18 @@ impl DeclarationIntercept<BaseLeft> for CheckSurface {
 }
 impl<Target> DynamicBehavior<BaseLeft, Target> for CheckSurface {
   bind(_ target: Target, _ context: DynamicContext<BaseLeft, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+impl DeclarationIntercept<DecliningLeft> for DeclineDirect {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<DecliningLeft, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    unsupported()
+  }
+}
+impl<Target> DynamicBehavior<DecliningLeft, Target> for DeclineDirect {
+  bind(_ target: Target, _ context: DynamicContext<DecliningLeft, Target>) -> Unit {
     context.intercept(self)
   }
 }
@@ -554,7 +568,8 @@ class RuntimeRight is Right { init Self() { super() } }
 class ReflectedLeft { init Self() {} }
 class DecliningLeft {
   init Self() {}
-  +(_ other: Right) -> Int { unsupported() }
+  @DeclineDirect
+  +(_ other: Right) -> Int { 99 }
 }
 fn apply(_ value: BaseLeft, _ other: Right) -> Int = value + other
 fn reflected(_ value: ReflectedLeft, _ other: Right) -> Int = value + other
@@ -577,6 +592,60 @@ export let declinedResult = declining(DecliningLeft(), RuntimeRight())
     assert_eq!(vm.heap.module(object).get(reflected).unwrap().as_int(), Some(42));
     let declined = vm.interner.intern("declinedResult");
     assert_eq!(vm.heap.module(object).get(declined).unwrap().as_int(), Some(43));
+}
+
+#[test]
+fn bilateral_dynamic_attribute_consumes_constrained_generic_witness() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
+from universe.callable.dispatch import CallSite, Intercepted
+
+trait Marker {
+  mark() -> Int
+}
+impl Marker for Int {
+  mark() -> Int { self }
+}
+data CheckGeneric()
+impl Attribute for CheckGeneric {}
+impl<T> DeclarationIntercept<GenericLeft<T>> for CheckGeneric {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<GenericLeft<T>, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    invocation.proceed()
+  }
+}
+impl<T, Target> DynamicBehavior<GenericLeft<T>, Target> for CheckGeneric {
+  bind(_ target: Target, _ context: DynamicContext<GenericLeft<T>, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+base class GenericLeft<T> where T |= Marker {
+  mut _value: T
+  init Self(_ value: T) { _value = value }
+  @CheckGeneric
+  +(_ other: Right) -> Int { _value.mark() + 1 }
+}
+base class Right {
+  init Self() {}
+  +(from other: GenericLeft<Int>) -> Int { 99 }
+}
+fn apply<T>(_ left: GenericLeft<T>, _ right: Right) -> Int where T |= Marker = left + right
+export let result = apply(GenericLeft<Int>(7), Right())
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("constrained generic bilateral fixture compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("constrained generic bilateral mediation executes");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let result = vm.interner.intern("result");
+    assert_eq!(vm.heap.module(object).get(result).unwrap().as_int(), Some(8));
 }
 
 #[test]

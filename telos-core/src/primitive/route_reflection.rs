@@ -2444,6 +2444,17 @@ pub(crate) fn fix_route_generics(
     arguments: &[Value],
     context: &str,
 ) -> PhResult<Box<[crate::typing::RuntimeTypeRef]>> {
+    fix_route_generics_with_evidence(vm, candidates, supplied, arguments, None, context)
+}
+
+pub(crate) fn fix_route_generics_with_evidence(
+    vm: &mut VM,
+    candidates: &[ObjRef],
+    supplied: Option<Vec<crate::typing::RuntimeTypeRef>>,
+    arguments: &[Value],
+    certified_environment: Option<crate::typing::RuntimeTypeEnvironmentId>,
+    context: &str,
+) -> PhResult<Box<[crate::typing::RuntimeTypeRef]>> {
     let binder = candidate_binder(vm, candidates)?;
     if binder.signature.is_none() {
         if supplied.as_ref().is_some_and(|arguments| !arguments.is_empty()) {
@@ -2459,7 +2470,7 @@ pub(crate) fn fix_route_generics(
     } else {
         Vec::new()
     };
-    match solve_route_generics(vm, candidates, binder, supplied, &actuals, context)? {
+    match solve_route_generics(vm, candidates, binder, supplied, &actuals, certified_environment, context)? {
         GenericPhase::Fixed(generics) => Ok(generics),
         GenericPhase::Instantiation(failure) => {
             Err(RuntimeError::Message(format!("{context}: supplied type arguments do not instantiate the route: {failure:?}")).into())
@@ -2508,6 +2519,22 @@ pub(crate) fn instantiate_route_arm(
         }
         crate::typing::RuntimeTypeEnvironment::new(parameters.into_iter().zip(generics.iter().copied()).collect())
     };
+    let environment = vm.runtime_type_environments.intern(environment);
+    instantiate_route_arm_against(vm, arm, environment, arguments, context)
+}
+
+pub(crate) fn instantiate_route_arm_against(
+    vm: &mut VM,
+    arm: ObjRef,
+    environment_id: crate::typing::RuntimeTypeEnvironmentId,
+    arguments: &[Value],
+    context: &str,
+) -> PhResult<InstantiatedArm> {
+    let environment = vm
+        .runtime_type_environments
+        .get(environment_id)
+        .cloned()
+        .ok_or_else(|| RuntimeError::Internal(format!("{context}: missing selected route type environment")))?;
     let mut argument_types = vec![None; arguments.len()];
     for (slot, template) in arm_templates(vm, arm) {
         let Some(argument) = arguments.get(slot).copied() else {
@@ -2551,7 +2578,7 @@ pub(crate) fn instantiate_route_arm(
         None => None,
     };
     Ok(InstantiatedArm {
-        environment: vm.runtime_type_environments.intern(environment),
+        environment: environment_id,
         argument_types: argument_types.into_boxed_slice(),
         result_type,
     })
@@ -3194,7 +3221,7 @@ fn fix_descriptor_route_generics(
     } else {
         Vec::new()
     };
-    solve_route_generics(vm, methods, binder, supplied, &actuals, context)
+    solve_route_generics(vm, methods, binder, supplied, &actuals, None, context)
 }
 
 /// Shared generic phase over exact runtime types: validates `supplied` when
@@ -3206,6 +3233,7 @@ fn solve_route_generics(
     binder: CandidateBinder,
     supplied: Option<Vec<crate::typing::RuntimeTypeRef>>,
     actuals: &[crate::typing::RuntimeTypeRef],
+    certified_environment: Option<crate::typing::RuntimeTypeEnvironmentId>,
     context: &str,
 ) -> Result<GenericPhase, RuntimeError> {
     use telos_semantic::route_kernel::{GenericInstantiationFailure, infer_generic_arguments, validate_generic_arguments};
@@ -3228,6 +3256,13 @@ fn solve_route_generics(
             }
         }
     }
+    let certified_environment = certified_environment
+        .map(|id| {
+            vm.runtime_type_environments
+                .get(id)
+                .ok_or_else(|| RuntimeError::Internal("missing certified route type environment".into()))
+        })
+        .transpose()?;
     let algebra = crate::typing::generic_inference::RuntimeGenericAlgebra::new(
         &mut vm.runtime_typing_context,
         &vm.typing_registry,
@@ -3236,7 +3271,7 @@ fn solve_route_generics(
         binder.signature,
     )
     .map_err(|error| RuntimeError::Message(format!("{context}: generic binder has no exact runtime algebra: {error:?}")))?;
-    let mut algebra = algebra.with_arm_binders(binder.arm_binders);
+    let mut algebra = algebra.with_arm_binders(binder.arm_binders).with_certified_environment(certified_environment);
     Ok(match supplied {
         Some(supplied) => match validate_generic_arguments(&mut algebra, &supplied) {
             Ok(()) => GenericPhase::Fixed(supplied.into_boxed_slice()),

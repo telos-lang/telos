@@ -397,6 +397,17 @@ impl<'vm> Compiler<'vm> {
         let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
         self.emit(Bytecode::SuperSend(argc, selector_idx), range);
         self.attach_send_site_at_range(range);
+        let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
+        let recipe = self
+            .lowering()
+            .filter(|lowering| lowering.constructor_super_initializers.contains_key(&range))
+            .and_then(|lowering| lowering.call_environment_recipes.get(&site))
+            .cloned();
+        if let Some(recipe) = recipe {
+            let chunk = &mut self.functions.last_mut().expect("active compiler function").chunk;
+            let index = chunk.executable_semantics.add_call_environment_recipe(recipe, range)?;
+            chunk.register_resolved_call_environment_at(chunk.code.len() - 1, index);
+        }
         Ok(())
     }
 

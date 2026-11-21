@@ -4533,7 +4533,7 @@ fn synthesize_constructor_super_call(
         return Some(TypedExpression::unknown(UnknownReason::UncheckedExpression));
     }
 
-    ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConstructorInitialization(parent));
+    ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConstructorInitialization(parent.clone()));
     ctx.record_explicit_callable_selection(&factory);
     let projected_signature = crate::checker::declaration_signature::project_semantic_signature(&semantic_signature);
     ctx.record_consumed_callable_signature(&factory, &projected_signature);
@@ -4541,7 +4541,18 @@ fn synthesize_constructor_super_call(
         call_range: call.range,
         initializer: product.initializer,
     });
-    let target = CallableApplicationTarget::exact(factory, projected_signature);
+    let mut target = CallableApplicationTarget::exact(factory, projected_signature);
+    // The parent factory's declaration parameters come from the inheritance
+    // edge. Only initializer-local parameters may be inferred from arguments.
+    if let Some(receiver) = premise.knowledge.ty() {
+        if let Some(parent_form) = crate::types::specialization::project_direct_supertype(ctx.store, &ctx.hierarchy, receiver)
+            && let Some(fixed_generics) = primary_constructor_fixed_generics(ctx, &parent, parent_form)
+        {
+            target = target.with_fixed_generics(fixed_generics);
+        }
+        // The paired initializer returns the original child receiver.
+        target.signature.return_type = target.signature.return_type.map_type(|_| receiver);
+    }
     Some(apply_resolved_callable(ctx, &target, premise, &arguments, expected, call.range).into())
 }
 

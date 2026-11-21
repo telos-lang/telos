@@ -763,7 +763,7 @@ pub struct Chunk {
     /// Specialization caches keyed by instruction index (`ip`).
     pub variant_construction_caches: HashMap<usize, Cell<Option<crate::adt::RuntimeSumSpecializationId>>>,
     /// Call-environment recipe pool indices keyed by instruction index (`ip`) for
-    /// resolved associated invocations.
+    /// resolved associated invocations and constructor super-sends.
     pub resolved_call_environments: HashMap<usize, u16>,
     /// Explicit boundary metadata keyed by the instruction index (`ip`) of a send.
     pub send_sites: HashMap<usize, ExecutableSendSite>,

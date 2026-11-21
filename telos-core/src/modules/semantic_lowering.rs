@@ -1187,6 +1187,34 @@ pub struct AttributeExecutableChainLoweringSpec {
     pub target: CallableId,
     pub mediators: Box<[AttributeMediatorLoweringSpec]>,
     pub body: AttributeChainBodyLoweringSpec,
+    pub forward_recipes: AttributeForwardRecipes,
+}
+
+/// A candidate may have one recipe independent of the receiver or recipes
+/// certified for exact receiver declarations. An empty list is unavailable.
+pub type AttributeForwardRecipes = Arc<BTreeMap<telos_type_meta::identity::StableCallableRef, Box<[AttributeForwardRecipe]>>>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AttributeForwardRecipe {
+    pub environment: Arc<RuntimeCallEnvironmentRecipe>,
+    pub receiver: Option<AttributeForwardReceiver>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AttributeForwardReceiver {
+    pub declaration: telos_type_meta::identity::StableDeclarationRef,
+    pub parameters: Box<[telos_type_meta::StableTypeParameterRef]>,
+    /// Required when the proof reused assumptions about these same parameters
+    /// from the initiating declaration.
+    pub matches_initiating: bool,
+    /// Layout consumed by Forwarded slots in the call environment recipe.
+    pub evidence: Box<[Option<AttributeForwardEvidence>]>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AttributeForwardEvidence {
+    Initiating(u16),
+    Receiver(u16),
 }
 
 fn attribute_runtime_value(
@@ -1459,6 +1487,7 @@ fn project_attribute_chain(
         target: target.clone(),
         mediators,
         body,
+        forward_recipes: Arc::default(),
     })
 }
 

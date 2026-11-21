@@ -1,7 +1,7 @@
 //! Program-level compiler seam for closed linked module plans.
 
 use super::artifact::ModuleMaterializationPlan;
-use super::semantic_lowering::CallEnvironmentSite;
+use super::semantic_lowering::{AttributeForwardEvidence, AttributeForwardReceiver, AttributeForwardRecipe, CallEnvironmentSite};
 use crate::compiler::attributes::CompileMode;
 use crate::typing::{MetadataPoolId, RuntimeCallEnvironmentRecipe, RuntimeConformanceSlotRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -35,6 +35,239 @@ type RuntimeTraitEnvironmentRootSpec = (
 
 type RuntimeCallRootSpec = (ModuleId, CallEnvironmentSite, CallableId, TypeParameterId, TypeId, String);
 
+struct AttributeForwardProof {
+    bindings: Vec<(TypeParameterId, TypeId)>,
+    slots: Vec<(GenericEvidenceSlotKey, GenericConformanceEvidence)>,
+    lexical_evidence: GenericEvidenceEnvironment,
+    receiver: Option<AttributeForwardReceiverProof>,
+}
+
+struct AttributeForwardReceiverProof {
+    declaration: telos_modules::DeclarationId,
+    parameters: Box<[TypeParameterId]>,
+    matches_initiating: bool,
+    evidence: Box<[Option<AttributeForwardEvidence>]>,
+}
+
+type AttributeForwardProofs = BTreeMap<CallableId, BTreeMap<CallableId, Vec<AttributeForwardProof>>>;
+
+fn attribute_forward_proofs(
+    analyzed: &AnalyzedProgram,
+    store: &mut telos_semantic::types::store::TypeStore,
+) -> Result<AttributeForwardProofs, ProgramCompileError> {
+    use crate::compiler::attribute_plan::MediationTier;
+    use telos_semantic::types::parameter::GenericConstraint;
+
+    let snapshot = analyzed.semantic.as_ref();
+    let mut proofs = BTreeMap::new();
+    for module in &analyzed.runtime_modules {
+        let plans = crate::compiler::attribute_elaboration::elaborate_module(snapshot, module);
+        for (caller, _) in plans
+            .plans
+            .values()
+            .flat_map(|plan| plan.chains())
+            .filter(|(_, chain)| chain.mediators.iter().any(|mediator| mediator.tier == MediationTier::Dynamic))
+        {
+            let caller_evidence = callable_generic_evidence(snapshot, caller)?;
+            let candidates = snapshot.callable_signatures.iter().filter(|(target, signature)| {
+                target.side == caller.side
+                    && (target.selector == caller.selector
+                        || (target.selector.kind == caller.selector.kind
+                            && target.selector.base == caller.selector.base
+                            && signature.parameters.iter().any(|parameter| parameter.rest != telos_ast::ast::RestMode::None)))
+            });
+            let mut edges = BTreeMap::new();
+            for (target, signature) in candidates {
+                let target_evidence = callable_generic_evidence(snapshot, target)?;
+                let receiver_owner = target.try_declaration_owner().filter(|owner| {
+                    target.side == telos_semantic::identity::DispatchSide::Instance
+                        && snapshot
+                            .declarations
+                            .generic_signature(owner)
+                            .is_some_and(|signature| !signature.parameters.is_empty())
+                });
+                let method_conformances = signature.generics.as_ref().is_some_and(|generics| {
+                    generics
+                        .constraints
+                        .iter()
+                        .any(|constraint| matches!(constraint, GenericConstraint::Conforms { .. }))
+                });
+                if !method_conformances && target_evidence.is_empty() && receiver_owner.is_none() {
+                    continue;
+                }
+                let candidates = if let Some(owner) = receiver_owner {
+                    prove_receiver_attribute_forwards(snapshot, store, caller, target, owner, &caller_evidence, &target_evidence)?
+                } else {
+                    prove_attribute_forward(snapshot, store, caller, target, &caller_evidence, &target_evidence, Vec::new())
+                        .into_iter()
+                        .collect()
+                };
+                edges.insert(target.clone(), candidates);
+            }
+            if !edges.is_empty() {
+                proofs.insert(caller.clone(), edges);
+            }
+        }
+    }
+    Ok(proofs)
+}
+
+fn prove_receiver_attribute_forwards(
+    snapshot: &telos_semantic::SemanticSnapshot,
+    store: &mut telos_semantic::types::store::TypeStore,
+    caller: &CallableId,
+    target: &CallableId,
+    owner: &telos_modules::DeclarationId,
+    caller_evidence: &GenericEvidenceEnvironment,
+    target_evidence: &GenericEvidenceEnvironment,
+) -> Result<Vec<AttributeForwardProof>, ProgramCompileError> {
+    use telos_semantic::checker::context::CheckerControl;
+    use telos_semantic::types::parameter::{GenericConstraint, TypeTerm};
+    use telos_semantic::types::relation::TypeHierarchy;
+    use telos_semantic::types::specialization::specialize_receiver_to_owner;
+
+    let layout_error = |error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}"));
+    let declarations = snapshot
+        .declarations
+        .iter()
+        .filter(|(id, info)| info.class_object_type.is_some() && (*id == owner || snapshot.hierarchy.is_subclass(id, owner)))
+        .collect::<BTreeMap<_, _>>();
+    let mut proofs = Vec::new();
+    for (declaration, info) in declarations {
+        let Ok(specialization) = specialize_receiver_to_owner(store, snapshot.hierarchy.as_ref(), info.form, owner, &CheckerControl::default()) else {
+            continue;
+        };
+        let bindings = specialization.environment.bindings.iter().map(|(&param, &ty)| (param, ty)).collect::<Vec<_>>();
+        let receiver_signature = info.generic_signature.as_ref();
+        let parameters = receiver_signature.map_or(&[][..], |signature| &signature.parameters);
+        let receiver_evidence = match receiver_signature {
+            Some(signature) => GenericEvidenceEnvironment::try_from_constraints(&signature.constraints, signature.owner.clone(), &snapshot.trait_surfaces)
+                .map_err(layout_error)?,
+            None => GenericEvidenceEnvironment::empty(),
+        };
+        // Two values of the same generic declaration share parameter identities
+        // but can have different arguments. Such initiating assumptions are
+        // usable only with a runtime equality guard on both specializations.
+        let mentions_receiver = |term: &TypeTerm| match term {
+            TypeTerm::Canonical(ty) => parameters.iter().any(|parameter| store.contains_type_parameter(*ty, *parameter)),
+            TypeTerm::SelfType(term) => &term.owner == declaration,
+            TypeTerm::Infer(_) => true,
+        };
+        let independent = caller_evidence
+            .constraints()
+            .iter()
+            .filter(|constraint| match constraint {
+                GenericConstraint::Conforms { subject, trait_ref } => {
+                    !mentions_receiver(subject) && !trait_ref.arguments.iter().any(|ty| mentions_receiver(&TypeTerm::Canonical(*ty)))
+                }
+                GenericConstraint::Equivalent { left, right } => !mentions_receiver(left) && !mentions_receiver(right),
+                GenericConstraint::Subtype { lower, upper } => !mentions_receiver(lower) && !mentions_receiver(upper),
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        let independent_evidence = GenericEvidenceEnvironment::try_from_constraints(
+            &independent,
+            telos_semantic::types::parameter::TypeParameterOwner::Callable(caller.clone()),
+            &snapshot.trait_surfaces,
+        )
+        .map_err(layout_error)?;
+        let alternatives = [(false, &independent_evidence), (true, caller_evidence)];
+        for (matches_initiating, lexical) in alternatives {
+            if matches_initiating && independent.len() == caller_evidence.constraints().len() {
+                continue;
+            }
+            let lexical = receiver_evidence.try_compose(lexical, &snapshot.trait_surfaces).map_err(layout_error)?;
+            let Some(mut proof) = prove_attribute_forward(snapshot, store, caller, target, &lexical, target_evidence, bindings.clone()) else {
+                continue;
+            };
+            let evidence = proof
+                .lexical_evidence
+                .layout()
+                .slots
+                .iter()
+                .map(|(key, _)| {
+                    let receiver = receiver_evidence.slot_for(key).map(AttributeForwardEvidence::Receiver);
+                    let initiating =
+                        super::semantic_lowering::caller_evidence_slot_for(caller_evidence, caller, key, snapshot).map(AttributeForwardEvidence::Initiating);
+                    if matches_initiating {
+                        initiating.or(receiver)
+                    } else {
+                        receiver.or(initiating)
+                    }
+                })
+                .collect();
+            proof.receiver = Some(AttributeForwardReceiverProof {
+                declaration: declaration.clone(),
+                parameters: parameters.into(),
+                matches_initiating,
+                evidence,
+            });
+            proofs.push(proof);
+        }
+    }
+    Ok(proofs)
+}
+
+/// Discharge obligations under the exact receiver projection and the fixed
+/// initiating method binder. The target layout supplies requirement identities.
+fn prove_attribute_forward(
+    snapshot: &telos_semantic::SemanticSnapshot,
+    store: &mut telos_semantic::types::store::TypeStore,
+    caller: &CallableId,
+    target: &CallableId,
+    lexical_evidence: &GenericEvidenceEnvironment,
+    target_evidence: &GenericEvidenceEnvironment,
+    mut bindings: Vec<(TypeParameterId, TypeId)>,
+) -> Option<AttributeForwardProof> {
+    use telos_semantic::generic_evidence::{ConformanceProofContext, GenericConformanceKey, GenericConformanceProof, GenericObligationProof, prove_constraint};
+    use telos_semantic::types::{parameter::GenericConstraint, substitution::TypeSubstitution};
+
+    let caller_signature = snapshot.callable_signatures.get(caller)?.generics.as_ref();
+    let target_signature = snapshot.callable_signatures.get(target)?.generics.as_ref();
+    let caller_parameters = caller_signature.map_or(&[][..], |sig| &sig.parameters);
+    let target_parameters = target_signature.map_or(&[][..], |sig| &sig.parameters);
+    if caller_parameters.len() != target_parameters.len() {
+        return None;
+    }
+    for (&caller_parameter, &target_parameter) in caller_parameters.iter().zip(target_parameters) {
+        bindings.push((target_parameter, store.find_parameter_form(caller_parameter)?));
+    }
+    let substitution = TypeSubstitution::from_bindings(bindings.iter().copied().collect());
+    let mut context = ConformanceProofContext::new(
+        Some(lexical_evidence),
+        Some(&snapshot.conformance_index),
+        Some(&snapshot.conformance_witness_plans),
+        Some(&snapshot.trait_surfaces),
+        Some(&snapshot.declarations),
+        Some(snapshot.hierarchy.as_ref()),
+        Some(store),
+    )
+    .with_derived_rules(Some(&snapshot.derived_conformance_rules));
+    // Marker traits can impose a bound without allocating a runtime slot.
+    let mut conformances = BTreeMap::new();
+    for constraint in target_evidence.constraints() {
+        let GenericConstraint::Conforms { subject, trait_ref } = constraint else {
+            continue;
+        };
+        let GenericObligationProof::Conformance(GenericConformanceProof::Proven(proof)) = prove_constraint(constraint, &substitution, &mut context) else {
+            return None;
+        };
+        conformances.insert(GenericConformanceKey::new(subject.clone(), trait_ref.clone()), proof);
+    }
+    let slots = target_evidence
+        .layout()
+        .slots
+        .iter()
+        .map(|(slot, _)| Some((slot.clone(), conformances.get(&slot.conformance)?.clone())))
+        .collect::<Option<Vec<_>>>()?;
+    Some(AttributeForwardProof {
+        bindings,
+        slots,
+        lexical_evidence: lexical_evidence.clone(),
+        receiver: None,
+    })
+}
+
 fn visit_conformance_bindings(evidence: &GenericConformanceEvidence, path: &str, visit: &mut impl FnMut(TypeParameterId, TypeId, &str)) {
     match evidence {
         GenericConformanceEvidence::Exact(exact) => {
@@ -53,6 +286,19 @@ fn visit_conformance_bindings(evidence: &GenericConformanceEvidence, path: &str,
             }
         }
         GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => {}
+    }
+}
+
+fn collect_forwarded_slots(recipe: &RuntimeConformanceSlotRecipe, used: &mut BTreeSet<u16>) {
+    match recipe {
+        RuntimeConformanceSlotRecipe::Forwarded(slot) => {
+            used.insert(*slot);
+        }
+        RuntimeConformanceSlotRecipe::Selection { nested_slots, .. } | RuntimeConformanceSlotRecipe::DerivedConditional { nested_slots, .. } => {
+            for (_, nested) in nested_slots {
+                collect_forwarded_slots(nested, used);
+            }
+        }
     }
 }
 
@@ -328,6 +574,21 @@ fn is_universe_conformance_source(path: &[&str]) -> bool {
                 | "unit"
         )
     )
+}
+
+/// A constructor super-call is checked against the factory, whose local
+/// binders remain canonical. Its executable recipe names the paired
+/// initializer published by body analysis.
+fn call_environment_target<'a>(
+    analysis: &'a telos_semantic::checker::analysis::CallableAnalysis,
+    range: telos_common::range::SourceRange,
+    specialization: &'a telos_semantic::checker::analysis::CallSpecialization,
+) -> &'a telos_semantic::identity::CallableId {
+    analysis
+        .constructor_super_initializer
+        .as_ref()
+        .filter(|resolution| resolution.call_range == range)
+        .map_or(&specialization.callable, |resolution| &resolution.initializer)
 }
 
 /// A covering impl body uses impl-owned parameters while its public call
@@ -2774,6 +3035,25 @@ impl ProgramCompiler {
         let mut runtime_call_root_specs = Vec::<RuntimeCallRootSpec>::new();
         let mut runtime_trait_root_specs = Vec::<RuntimeTraitEnvironmentRootSpec>::new();
         let mut runtime_trait_root_seen = BTreeSet::new();
+        let mut forward_type_store = (*analyzed.semantic.store).clone();
+        let forward_proofs = attribute_forward_proofs(analyzed, &mut forward_type_store)?;
+        let mut forward_types = BTreeSet::new();
+        for (caller, candidates) in &forward_proofs {
+            let module = caller.module();
+            for proof in candidates.values().flatten() {
+                forward_types.extend(proof.bindings.iter().map(|(_, ty)| (module.clone(), *ty)));
+                for (_, evidence) in &proof.slots {
+                    visit_conformance_bindings(evidence, "", &mut |_, ty, _| {
+                        forward_types.insert((module.clone(), ty));
+                    });
+                }
+            }
+        }
+        let forward_roots = forward_types
+            .into_iter()
+            .enumerate()
+            .map(|(index, key)| (key, format!("attribute-forward-type-{index}")))
+            .collect::<BTreeMap<_, _>>();
         for id in analyzed.linked.modules.keys() {
             if !analyzed.runtime_modules.contains(id) {
                 continue;
@@ -2872,6 +3152,7 @@ impl ProgramCompiler {
                         continue;
                     }
                     if let Some(specialization) = specialization {
+                        let callee = call_environment_target(analysis, expression.range, specialization);
                         let mut type_bindings = Vec::new();
                         for &(parameter, argument) in specialization.bindings.iter() {
                             // A proxy-creation surface is creation evidence on
@@ -2884,17 +3165,17 @@ impl ProgramCompiler {
                                 type_bindings.push((parameter, ty));
                             }
                         }
-                        for (parameter, ty) in close_covering_body_bindings(&analyzed.semantic, &specialization.callable, type_bindings)? {
+                        for (parameter, ty) in close_covering_body_bindings(&analyzed.semantic, callee, type_bindings)? {
                             runtime_call_root_specs.push((
                                 id.clone(),
                                 call_site,
-                                specialization.callable.clone(),
+                                callee.clone(),
                                 parameter,
                                 ty,
                                 format!(
                                     "call-environment-{}-{}-{}",
                                     call_site.stable_label(),
-                                    specialization.callable.selector,
+                                    callee.selector,
                                     parameter.index()
                                 ),
                             ));
@@ -2902,7 +3183,7 @@ impl ProgramCompiler {
                         for (index, conformance) in specialization.conformances.iter().enumerate() {
                             if let Some(evidence) = checked_call_conformance(&conformance.source) {
                                 add_call_conformance_roots(
-                                    &mut runtime_call_root_specs, id, call_site, &specialization.callable, &evidence, &format!("generic-{index}"),
+                                    &mut runtime_call_root_specs, id, call_site, callee, &evidence, &format!("generic-{index}"),
                                 );
                             }
                         }
@@ -3201,9 +3482,10 @@ impl ProgramCompiler {
             .chain(runtime_route_root_specs.iter().map(|(module, ty, key)| (module, key.as_str(), *ty)))
             .chain(runtime_call_root_specs.iter().map(|(module, _, _, _, ty, key)| (module, key.as_str(), *ty)))
             .chain(runtime_trait_root_specs.iter().map(|(module, _, _, _, _, ty, key)| (module, key.as_str(), *ty)))
+            .chain(forward_roots.iter().map(|((module, ty), key)| (module, key.as_str(), *ty)))
             .collect::<Vec<_>>();
         let exporter = telos_semantic::metadata::MetadataExporter::new(
-            analyzed.semantic.store(),
+            &forward_type_store,
             Some(analyzed.semantic.declarations()),
             Some(analyzed.semantic.callable_signatures().as_ref()),
             None,
@@ -3494,6 +3776,95 @@ impl ProgramCompiler {
             Ok(nested_slots.into_boxed_slice())
         };
 
+        let mut forward_type_recipes = BTreeMap::new();
+        for ((module, ty), root) in &forward_roots {
+            let root = runtime_root_ref(module, root)?;
+            let recipe = if telos_semantic::checker::associated::contains_type_parameter_through_projections(&forward_type_store, *ty) {
+                RuntimeTypeRecipe::Template(root)
+            } else {
+                RuntimeTypeRecipe::Closed(root)
+            };
+            forward_type_recipes.insert((module.clone(), *ty), recipe);
+        }
+        let mut forward_recipes = BTreeMap::new();
+        for (caller, candidates) in forward_proofs {
+            let type_binding = |parameter, ty| {
+                forward_type_recipes
+                    .get(&(caller.module().clone(), ty))
+                    .copied()
+                    .map(|recipe| (stable_parameter(parameter), recipe))
+            };
+            let mut entries = BTreeMap::new();
+            for (target, proofs) in candidates {
+                let callable = to_stable_callable_with_context(&target, &identity_context);
+                let recipes = proofs
+                    .into_iter()
+                    .filter_map(|proof| {
+                        let projection = CallProofProjection {
+                            snapshot: &analyzed.semantic,
+                            caller: &caller,
+                            caller_evidence: &proof.lexical_evidence,
+                            type_binding: &type_binding,
+                        };
+                        let bindings = proof
+                            .bindings
+                            .into_iter()
+                            .map(|(parameter, ty)| type_binding(parameter, ty))
+                            .collect::<Option<Box<[_]>>>()?;
+                        let mut conformance_slots = Vec::with_capacity(proof.slots.len());
+                        for (key, evidence) in proof.slots {
+                            let selection = match &evidence {
+                                GenericConformanceEvidence::Exact(exact) => exact.requirements.get(&key.requirement),
+                                GenericConformanceEvidence::Derived(derived) => derived.requirements().get(&key.requirement),
+                                _ => None,
+                            };
+                            let nested_slots = match selection {
+                                Some(telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable }) => populate_trait_default_nested_slots(
+                                    callable,
+                                    &key.conformance.trait_ref.declaration,
+                                    &evidence,
+                                    &caller,
+                                    &proof.lexical_evidence,
+                                )
+                                .ok()?
+                                .into_vec(),
+                                _ => Vec::new(),
+                            };
+                            conformance_slots.push(projection.selected_slot(&mut forward_type_store, &evidence, &key, nested_slots, false).ok()?);
+                        }
+                        let receiver = if let Some(receiver) = proof.receiver {
+                            let mut used = BTreeSet::new();
+                            for slot in &conformance_slots {
+                                collect_forwarded_slots(slot, &mut used);
+                            }
+                            let mut evidence = vec![None; used.last().map_or(0, |slot| usize::from(*slot) + 1)];
+                            for slot in used.into_iter().map(usize::from) {
+                                evidence[slot] = Some(receiver.evidence.get(slot).copied().flatten()?);
+                            }
+                            Some(AttributeForwardReceiver {
+                                declaration: to_stable_declaration_with_context(&receiver.declaration, &identity_context),
+                                parameters: receiver.parameters.iter().copied().map(stable_parameter).collect(),
+                                matches_initiating: receiver.matches_initiating,
+                                evidence: evidence.into_boxed_slice(),
+                            })
+                        } else {
+                            None
+                        };
+                        Some(AttributeForwardRecipe {
+                            environment: Arc::new(RuntimeCallEnvironmentRecipe {
+                                callable: callable.clone(),
+                                bindings,
+                                conformance_slots: conformance_slots.into_boxed_slice(),
+                            }),
+                            receiver,
+                        })
+                    })
+                    .collect::<Box<[_]>>();
+                entries.insert(callable, recipes);
+            }
+            forward_recipes.insert(caller, Arc::new(entries));
+        }
+
         for (callable, analysis) in analyzed.semantic.executable_analyses() {
             if !analyzed.runtime_modules.contains(callable.owner.module()) {
                 continue;
@@ -3549,7 +3920,7 @@ impl ProgramCompiler {
             for (expression, specialization, capability) in conditional_applications {
                 let call_site = CallEnvironmentSite::for_expression(expression);
                 let callee = specialization
-                    .map(|specialization| &specialization.callable)
+                    .map(|specialization| call_environment_target(analysis, expression.range, specialization))
                     .or_else(|| capability.map(|capability| &capability.selection.callable))
                     .expect("a specialization or conditional capability was checked above");
                 let is_trait_requirement_call = capability.is_none()
@@ -3902,6 +4273,11 @@ impl ProgramCompiler {
             .map_err(|e| ProgramCompileError::Io(format!("lowering projection error in {id}: {e}")))?;
             if let Some(environments) = runtime_trait_environment_bindings.get(id) {
                 super::semantic_lowering::attach_runtime_trait_environments(&mut lowering, environments);
+            }
+            for (callable, chain) in &mut lowering.attribute_chains {
+                if let Some(recipes) = forward_recipes.remove(callable) {
+                    chain.forward_recipes = recipes;
+                }
             }
             modules.insert(id.clone(), compile_module(id.clone(), linked_module, source, source_text, Arc::new(lowering)));
         }
