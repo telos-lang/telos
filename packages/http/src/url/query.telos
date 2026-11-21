@@ -1,0 +1,92 @@
+//! Duplicate-preserving query-string parser.
+//!
+//! `QueryParams` percent-decodes names and values once while preserving `+` as
+//! a literal plus. HTML form decoding is a separate operation. Parameter order
+//! and duplicates are preserved.
+
+from .percent import UrlDecodeError, decodeQueryComponent
+
+export data QueryParam(name: String, value: Option<String>)
+
+export class QueryParams {
+  _entries: List<QueryParam>
+
+  private init Self.entries(_ entries: List<QueryParam>) { _entries = entries }
+
+  Self.empty -> QueryParams = QueryParams.entries(List<QueryParam>())
+
+  Self.parse(_ raw: String) -> Result<QueryParams, UrlDecodeError> {
+    let entries = List<QueryParam>()
+    if raw.size == 0 { return Result::Ok(QueryParams.entries(entries)) }
+
+    for pair in raw.split("&") {
+      let separator = pair.indexOf("=")
+      let mut rawName = pair
+      let mut rawValue = Option<String>::None
+
+      if separator >= 0 {
+        rawName = pair.slice(0, separator).toString
+        rawValue = Option::Some(pair.slice(separator + 1, pair.size).toString)
+      }
+
+      let name = match decodeQueryComponent(rawName) {
+        Result::Ok(value) => value
+        Result::Error(error) => return Result::Error(error)
+      }
+
+      let value = match rawValue {
+        Option::None => Option<String>::None
+        Option::Some(encoded) => {
+          match decodeQueryComponent(encoded) {
+            Result::Ok(decoded) => Option::Some(decoded)
+            Result::Error(error) => return Result::Error(error)
+          }
+        }
+      }
+
+      entries.append(QueryParam(name: name, value: value))
+    }
+
+    Result::Ok(QueryParams.entries(entries))
+  }
+
+  size -> Int = _entries.size
+
+  contains(_ name: String) -> Bool {
+    for entry in _entries {
+      if entry.name == name { return true }
+    }
+    false
+  }
+
+  first(_ name: String) -> Option<String> {
+    for entry in _entries {
+      if entry.name == name {
+        match entry.value {
+          Option::Some(value) => return Option::Some(value)
+          Option::None => return Option::Some("")
+        }
+      }
+    }
+    Option<String>::None
+  }
+
+  all(_ name: String) -> List<String> {
+    let values = List<String>()
+    for entry in _entries {
+      if entry.name == name {
+        match entry.value {
+          Option::Some(value) => values.append(value)
+          Option::None => values.append("")
+        }
+      }
+    }
+    values
+  }
+
+  entries -> List<QueryParam> {
+    let copy = List<QueryParam>()
+    for entry in _entries { copy.append(entry) }
+    copy
+  }
+}

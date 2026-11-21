@@ -1,0 +1,13 @@
+
+//! One compiled HTTP route.
+
+from http.model import HttpMethod
+from http.endpoint import Handler
+from .pattern import RoutePattern
+
+export data Route(
+  method: HttpMethod,
+  pattern: RoutePattern,
+  handler: Handler,
+  name: Option<String>,
+)

@@ -1,0 +1,66 @@
+from http import Application, Handler, Response, Status
+from http.server import ServerConfig, ServerStartError
+from http.testing import MockServerDriver, RequestBuilder
+
+export fn testingSmoke() -> Unit {
+  let driver = MockServerDriver()
+  let app = Application(Handler.sync(|context| Response.text(Status.ok, "ok")))
+
+  let mut failedBeforeStart = false
+  try {
+    driver.deliver(RequestBuilder.get("/").build).await
+  } catch error {
+    failedBeforeStart = true
+  }
+  if not failedBeforeStart { throw Error("mock delivery before start must fail") }
+
+  let handle = match driver.start(app, ServerConfig.local(0)) {
+    Result::Ok(value) => value
+    Result::Error(error) => throw Error("mock driver failed to start")
+  }
+  if driver.starts != 1 or not driver.active { throw Error("mock start state failed") }
+
+  match driver.start(app, ServerConfig.local(0)) {
+    Result::Error(ServerStartError::AlreadyStarted) => ()
+    _ => throw Error("active mock driver must reject a second start")
+  }
+
+  if driver.deliver(RequestBuilder.get("/").build).await.status != Status.ok {
+    throw Error("mock delivery failed")
+  }
+
+  handle.close
+  handle.close
+  if not handle.isClosed or driver.active { throw Error("mock close state failed") }
+  match handle.finished.await {
+    Result::Ok(_) => ()
+    Result::Error(_) => throw Error("mock handle finished with error")
+  }
+
+  let mut failedAfterClose = false
+  try {
+    driver.deliver(RequestBuilder.get("/").build).await
+  } catch error {
+    failedAfterClose = true
+  }
+  if not failedAfterClose { throw Error("mock delivery after close must fail") }
+
+  // Closed drivers may be restarted with a fresh handle.
+  match driver.start(app, ServerConfig.local(0)) {
+    Result::Ok(next) => next.close
+    Result::Error(_) => throw Error("closed mock driver failed to restart")
+  }
+  if driver.starts != 2 { throw Error("mock restart count failed") }
+
+  let tiny = MockServerDriver()
+  let tinyHandle = match tiny.start(app, ServerConfig.local(0).withMaxRequestBytes(2)) {
+    Result::Ok(value) => value
+    Result::Error(_) => throw Error("small-body mock failed to start")
+  }
+  let oversized = tiny.deliver(RequestBuilder.post("/").withTextBody("abc").build).await
+  if oversized.status != Status.payloadTooLarge {
+    throw Error("mock driver did not enforce maxRequestBytes")
+  }
+  tinyHandle.close
+  ()
+}

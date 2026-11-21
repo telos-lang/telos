@@ -1,0 +1,42 @@
+from http import QueryParams, RequestTarget, decodePathComponent, decodeQueryComponent, decodeFormComponent
+
+export fn urlSmoke() -> Unit {
+  match decodePathComponent("hello%20world") {
+    Result::Ok(value) => if value != "hello world" { throw Error("path percent decoding failed") }
+    Result::Error(error) => throw error
+  }
+
+  match decodeQueryComponent("a+b") {
+    Result::Ok(value) => if value != "a+b" { throw Error("ordinary query decoding changed plus semantics") }
+    Result::Error(error) => throw error
+  }
+
+  match decodeFormComponent("a+b") {
+    Result::Ok(value) => if value != "a b" { throw Error("form component plus decoding failed") }
+    Result::Error(error) => throw error
+  }
+
+  match QueryParams.parse("tag=a&tag=b&q=a+b") {
+    Result::Ok(params) => {
+      let tags = params.all("tag")
+      if tags.size != 2 or tags[0] != "a" or tags[1] != "b" {
+        throw Error("duplicate query values were not preserved")
+      }
+      if params.first("q") != Option::Some("a+b") {
+        throw Error("query parser changed literal plus")
+      }
+    }
+    Result::Error(error) => throw error
+  }
+
+  match decodePathComponent("%ZZ") {
+    Result::Error(_) => ()
+    _ => throw Error("invalid percent escape accepted")
+  }
+
+  match RequestTarget.parse("/users/%ZZ") {
+    Result::Error(_) => ()
+    _ => throw Error("request target accepted malformed percent escape")
+  }
+  ()
+}

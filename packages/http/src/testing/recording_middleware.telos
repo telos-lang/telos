@@ -1,0 +1,27 @@
+//! Small middleware test double that records request/response traversal.
+
+from http.endpoint import Handler, Middleware
+
+export class RecordingMiddleware {
+  mut _events: List<String>
+
+  init Self() { _events = List<String>() }
+
+  events -> List<String> {
+    let copy = List<String>()
+    for event in _events { copy.append(event) }
+    copy
+  }
+
+  named(_ name: String) -> Middleware {
+    Middleware(|next| {
+      Handler.async(|context| {
+        _events.append(name + ".before")
+        next.call(context).map(|response| {
+          _events.append(name + ".after")
+          response
+        })
+      })
+    })
+  }
+}

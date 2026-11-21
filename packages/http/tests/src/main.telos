@@ -1,0 +1,18 @@
+//! Runtime smoke entry for the transport-independent http package.
+
+from .model_test import modelSmoke
+from .url_test import urlSmoke
+from .routing_test import routingSmoke
+from .endpoint_test import endpointSmoke
+from .application_test import applicationSmoke
+from .testing_test import testingSmoke
+
+export fn main() -> Unit {
+  modelSmoke()
+  urlSmoke()
+  routingSmoke()
+  endpointSmoke()
+  applicationSmoke()
+  testingSmoke()
+  ()
+}

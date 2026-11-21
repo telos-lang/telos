@@ -1,0 +1,36 @@
+//! Expected request-processing failures.
+//!
+//! Rejections are ordinary HTTP outcomes produced by extractors/endpoints. They
+//! are distinct from raised `Error`, which represents unexpected application
+//! failure and is handled by the Application error boundary.
+
+from .status import Status
+from .response import Response
+
+export data Rejection {
+  BadRequest(_ message: String),
+  Unauthorized(_ message: String),
+  Forbidden(_ message: String),
+  NotFound(_ message: String),
+  Conflict(_ message: String),
+  UnsupportedMediaType,
+  PayloadTooLarge,
+  Unprocessable(_ message: String),
+  TooManyRequests(_ message: String),
+}
+
+impl Rejection {
+  toResponse -> Response {
+    match self {
+      Rejection::BadRequest(message) => Response.text(Status.badRequest, message)
+      Rejection::Unauthorized(message) => Response.text(Status.unauthorized, message)
+      Rejection::Forbidden(message) => Response.text(Status.forbidden, message)
+      Rejection::NotFound(message) => Response.text(Status.notFound, message)
+      Rejection::Conflict(message) => Response.text(Status.conflict, message)
+      Rejection::UnsupportedMediaType => Response.text(Status.unsupportedMediaType, "Unsupported Media Type")
+      Rejection::PayloadTooLarge => Response.text(Status.payloadTooLarge, "Payload Too Large")
+      Rejection::Unprocessable(message) => Response.text(Status.unprocessableContent, message)
+      Rejection::TooManyRequests(message) => Response.text(Status.tooManyRequests, message)
+    }
+  }
+}

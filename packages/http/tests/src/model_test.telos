@@ -1,0 +1,47 @@
+from http import HttpMethod, HttpVersion, Status, Header, Headers, RequestTarget, Response
+
+export fn modelSmoke() -> Unit {
+  match HttpMethod.parse("GET") {
+    Result::Ok(HttpMethod::Get) => ()
+    _ => throw Error("method parse failed")
+  }
+
+  match HttpMethod.parse("get") {
+    Result::Ok(HttpMethod::Other(name)) => if name != "get" { throw Error("extension method changed spelling") }
+    _ => throw Error("lowercase extension method parse failed")
+  }
+
+  match HttpMethod.parse("BAD METHOD") {
+    Result::Error(_) => ()
+    _ => throw Error("invalid method token accepted")
+  }
+
+  match HttpVersion.parse("HTTP/1.1") {
+    Result::Ok(HttpVersion::Http11) => ()
+    _ => throw Error("HTTP version parse failed")
+  }
+
+  if Status.ok.code != 200 or Status.conflict.code != 409 { throw Error("status surface failed") }
+  if Headers().adding("x-test", "a").first("X-Test") != Option::Some("a") { throw Error("header lookup failed") }
+
+  let mut rejectedHeaderInjection = false
+  try { Header.make("x-test", "safe\r\ninjected: value") } catch error { rejectedHeaderInjection = true }
+  if not rejectedHeaderInjection { throw Error("header injection accepted") }
+
+
+
+  match RequestTarget.parse("/users?active=true") {
+    Result::Ok(target) => if target.path != "/users" { throw Error("target parse failed") }
+    Result::Error(error) => throw error
+  }
+
+  match RequestTarget.parse("/users#fragment") {
+    Result::Error(_) => ()
+    _ => throw Error("request-target fragment accepted")
+  }
+
+  if Response.temporaryRedirect("/next").headers.first("location") != Option::Some("/next") {
+    throw Error("redirect response helper failed")
+  }
+  ()
+}

@@ -1,0 +1,29 @@
+//! In-memory HTTP application example.
+
+from http import Application, HttpMethod, PathParams, Router, Endpoint, Responder, Status
+from http.endpoint.extract import path, query
+from http.testing import TestClient
+
+export fn basic() -> Unit {
+  let show = Endpoint.sync(
+    path("id").zip(query("expand")),
+    |input| "user:" + input[0] + " expand=" + input[1].unwrapOr("none"),
+    respondingWith: Responder.text(Status.ok),
+  )
+
+  let router = Router.builder
+    .namedEndpoint("user.show", method: HttpMethod::Get, pattern: "/users/:id", endpoint: show)
+    .build
+
+  let app = Application.fromRouter(router)
+  let response = TestClient(app).get("/users/Ada%20Lovelace?expand=posts")
+
+  System.print(response.status.toString)
+  System.print(response.body.utf8.unwrapOr(""))
+
+  match router.pathFor("user.show", PathParams().adding("id", "Grace Hopper")) {
+    Result::Ok(path) => System.print(path)
+    Result::Error(error) => throw error
+  }
+  ()
+}

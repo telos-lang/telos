@@ -1,0 +1,13 @@
+
+//! Backend abstraction between Application and transport.
+
+from http.application import Application
+from .config import ServerConfig
+from .error import ServerStartError
+from .handle import ServerHandle
+
+export base class ServerDriver {
+  start(_ application: Application, _ config: ServerConfig) -> Result<ServerHandle, ServerStartError> {
+    Result::Error(ServerStartError::TransportUnavailable("ServerDriver.start must be implemented by a backend"))
+  }
+}

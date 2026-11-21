@@ -1,0 +1,7 @@
+
+from http.model import Request, RequestContext
+from http.endpoint.extractor import Extractor
+
+export fn request() -> Extractor<Request> {
+  Extractor<Request>(|context| Result::Ok(context.request))
+}

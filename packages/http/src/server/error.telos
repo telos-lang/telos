@@ -1,0 +1,14 @@
+//! Server startup and lifecycle failures.
+
+export data ServerStartError {
+  InvalidConfig(_ message: String),
+  AlreadyStarted,
+  TransportUnavailable(_ message: String),
+  BindFailed(_ message: String),
+}
+
+export data ServerRuntimeError {
+  Closed,
+  Transport(_ message: String),
+  Protocol(_ message: String),
+}

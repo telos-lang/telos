@@ -1,0 +1,25 @@
+//! HTTP protocol versions supported by the v0 model.
+
+export class VersionSyntaxError is Error {}
+
+export data HttpVersion {
+  Http10,
+  Http11,
+}
+
+impl HttpVersion {
+  Self.parse(_ source: String) -> Result<HttpVersion, VersionSyntaxError> {
+    match source {
+      "HTTP/1.0" => Result::Ok(HttpVersion::Http10)
+      "HTTP/1.1" => Result::Ok(HttpVersion::Http11)
+      _ => Result::Error(VersionSyntaxError("unsupported HTTP version: " + source))
+    }
+  }
+
+  toString -> String {
+    match self {
+      HttpVersion::Http10 => "HTTP/1.0"
+      HttpVersion::Http11 => "HTTP/1.1"
+    }
+  }
+}

@@ -1,0 +1,76 @@
+//! Convenient immutable-style request builder for tests.
+
+from http.model import HttpMethod, HttpVersion, RequestTarget, Headers, Body, Request
+
+export class RequestBuilder {
+  _method: HttpMethod
+  _version: HttpVersion
+  _target: RequestTarget
+  _headers: Headers
+  _body: Body
+
+  private init Self.state(
+    _ method: HttpMethod,
+    _ version: HttpVersion,
+    _ target: RequestTarget,
+    _ headers: Headers,
+    _ body: Body,
+  ) {
+    _method = method
+    _version = version
+    _target = target
+    _headers = headers
+    _body = body
+  }
+
+  Self.method(_ method: HttpMethod, _ target: String) -> RequestBuilder = RequestBuilder.make(method, target)
+  Self.get(_ target: String) -> RequestBuilder = RequestBuilder.make(HttpMethod::Get, target)
+  Self.head(_ target: String) -> RequestBuilder = RequestBuilder.make(HttpMethod::Head, target)
+  Self.post(_ target: String) -> RequestBuilder = RequestBuilder.make(HttpMethod::Post, target)
+  Self.put(_ target: String) -> RequestBuilder = RequestBuilder.make(HttpMethod::Put, target)
+  Self.patch(_ target: String) -> RequestBuilder = RequestBuilder.make(HttpMethod::Patch, target)
+  Self.delete(_ target: String) -> RequestBuilder = RequestBuilder.make(HttpMethod::Delete, target)
+  Self.options(_ target: String) -> RequestBuilder = RequestBuilder.make(HttpMethod::Options, target)
+
+  private Self.make(_ method: HttpMethod, _ target: String) -> RequestBuilder {
+    let parsed = match RequestTarget.parse(target) {
+      Result::Ok(value) => value
+      Result::Error(error) => throw error
+    }
+    RequestBuilder.state(method, HttpVersion::Http11, parsed, Headers(), Body.empty)
+  }
+
+  withVersion(_ version: HttpVersion) -> RequestBuilder {
+    RequestBuilder.state(_method, version, _target, _headers, _body)
+  }
+
+  withHeader(_ name: String, _ value: String) -> RequestBuilder {
+    RequestBuilder.state(_method, _version, _target, _headers.adding(name, value), _body)
+  }
+
+  replacingHeader(_ name: String, _ value: String) -> RequestBuilder {
+    RequestBuilder.state(_method, _version, _target, _headers.replacing(name, value), _body)
+  }
+
+  removingHeader(_ name: String) -> RequestBuilder {
+    RequestBuilder.state(_method, _version, _target, _headers.removing(name), _body)
+  }
+
+  withBody(_ value: Body) -> RequestBuilder {
+    RequestBuilder.state(_method, _version, _target, _headers, value)
+  }
+
+  withTextBody(_ value: String) -> RequestBuilder {
+    withBody(Body.fromText(value))
+  }
+
+  build -> Request {
+    Request(
+      method: _method,
+      version: _version,
+      target: _target,
+      headers: _headers,
+      body: _body,
+    )
+  }
+}

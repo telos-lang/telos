@@ -1,0 +1,22 @@
+//! Mock server lifecycle example without sockets.
+
+from http import Application, Handler, Response, Status, ServerConfig
+from http.testing import MockServerDriver, RequestBuilder
+
+export fn mockServer() -> Unit {
+  let app = Application(
+    Handler.sync(|context| Response.text(Status.ok, "hello"))
+  )
+
+  let driver = MockServerDriver()
+  let handle = match driver.start(app, ServerConfig.local(0)) {
+    Result::Ok(value) => value
+    Result::Error(_) => throw Error("mock server failed to start")
+  }
+
+  let response = driver.deliver(RequestBuilder.get("/").build).await
+  System.print(response.status.toString)
+  System.print(response.body.utf8.unwrapOr(""))
+  handle.close
+  ()
+}

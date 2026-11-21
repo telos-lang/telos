@@ -1,0 +1,5 @@
+//! Route construction and reverse-routing failures.
+
+export class RouteConflictError is Error {}
+export class RouteNameConflictError is Error {}
+export class RouteGenerationError is Error {}

@@ -1,0 +1,107 @@
+//! HTTP request methods.
+//!
+//! Method tokens are case-sensitive. Known methods use their canonical uppercase
+//! spelling; extension methods preserve the exact source token.
+
+export class MethodSyntaxError is Error {}
+
+export data HttpMethod {
+  Get,
+  Head,
+  Post,
+  Put,
+  Patch,
+  Delete,
+  Options,
+  Connect,
+  Trace,
+  Other(_ name: String),
+}
+
+impl HttpMethod {
+  private Self.isTokenByte(_ byte: Int) -> Bool {
+    if byte >= 48 and byte <= 57 { return true }
+    if byte >= 65 and byte <= 90 { return true }
+    if byte >= 97 and byte <= 122 { return true }
+    match byte {
+      33 => true
+      35 => true
+      36 => true
+      37 => true
+      38 => true
+      39 => true
+      42 => true
+      43 => true
+      45 => true
+      46 => true
+      94 => true
+      95 => true
+      96 => true
+      124 => true
+      126 => true
+      _ => false
+    }
+  }
+
+  private Self.validateToken(_ source: String) -> Result<Unit, MethodSyntaxError> {
+    if source.byteCount == 0 {
+      return Result::Error(MethodSyntaxError("HTTP method token cannot be empty"))
+    }
+
+    let mut index = 0
+    while index < source.byteCount {
+      match source.byte(at: index) {
+        Option::Some(byte) => {
+          if not HttpMethod.isTokenByte(byte) {
+            return Result::Error(MethodSyntaxError("invalid HTTP method token: " + source))
+          }
+        }
+        Option::None => {
+          return Result::Error(MethodSyntaxError("invalid HTTP method token: " + source))
+        }
+      }
+      index = index + 1
+    }
+
+    Result::Ok(())
+  }
+
+  Self.parse(_ source: String) -> Result<HttpMethod, MethodSyntaxError> {
+    match HttpMethod.validateToken(source) {
+      Result::Error(error) => return Result::Error(error)
+      Result::Ok(_) => ()
+    }
+
+    let method = match source {
+      "GET" => HttpMethod::Get
+      "HEAD" => HttpMethod::Head
+      "POST" => HttpMethod::Post
+      "PUT" => HttpMethod::Put
+      "PATCH" => HttpMethod::Patch
+      "DELETE" => HttpMethod::Delete
+      "OPTIONS" => HttpMethod::Options
+      "CONNECT" => HttpMethod::Connect
+      "TRACE" => HttpMethod::Trace
+      _ => HttpMethod::Other(source)
+    }
+
+    Result::Ok(method)
+  }
+
+  name -> String {
+    match self {
+      HttpMethod::Get => "GET"
+      HttpMethod::Head => "HEAD"
+      HttpMethod::Post => "POST"
+      HttpMethod::Put => "PUT"
+      HttpMethod::Patch => "PATCH"
+      HttpMethod::Delete => "DELETE"
+      HttpMethod::Options => "OPTIONS"
+      HttpMethod::Connect => "CONNECT"
+      HttpMethod::Trace => "TRACE"
+      HttpMethod::Other(name) => name
+    }
+  }
+
+  toString -> String = name
+}

@@ -1,0 +1,71 @@
+//! Runnable transport-independent HTTP application.
+//!
+//! `Application` is an immutable-style composition root. Middleware added in
+//! source order executes in that same outer-to-inner order.
+
+from universe.concurrency import Future
+from http.model import Request, RequestContext, PathParams, Response, Status
+from http.endpoint import Handler, Middleware, stack
+from http.routing import Router
+
+export class Application {
+  _base: Handler
+  _middleware: List<Middleware>
+  _root: Handler
+  _onError: (Error) -> Response
+
+  init Self(_ root: Handler) {
+    _base = root
+    _middleware = List<Middleware>()
+    _root = root
+    _onError = |error| Response.text(Status.internalServerError, "Internal Server Error")
+  }
+
+  private init Self.configured(
+    _ base: Handler,
+    _ middleware: List<Middleware>,
+    _ onError: (Error) -> Response,
+  ) {
+    _base = base
+    _middleware = Application.copyMiddleware(middleware)
+    _root = stack(base, _middleware)
+    _onError = onError
+  }
+
+  private Self.copyMiddleware(_ source: List<Middleware>) -> List<Middleware> {
+    let copy = List<Middleware>()
+    for middleware in source { copy.append(middleware) }
+    copy
+  }
+
+  Self.fromRouter(_ router: Router) -> Application = Application(router.handler)
+
+  withErrorHandler(_ onError: (Error) -> Response) -> Application {
+    Application.configured(_base, _middleware, onError)
+  }
+
+  with(_ middleware: Middleware) -> Application {
+    let next = Application.copyMiddleware(_middleware)
+    next.append(middleware)
+    Application.configured(_base, next, _onError)
+  }
+
+  withAll(_ middleware: List<Middleware>) -> Application {
+    let next = Application.copyMiddleware(_middleware)
+    for item in middleware { next.append(item) }
+    Application.configured(_base, next, _onError)
+  }
+
+  handle(_ request: Request) -> Future<Response> {
+    let context = RequestContext(request: request, params: PathParams())
+    let mut operation: Future<Response>
+
+    try {
+      operation = _root.call(context)
+    } catch error {
+      return Future.value(_onError.call(error))
+    }
+
+    operation.catch(|error| _onError.call(error))
+  }
+}

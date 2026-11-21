@@ -1,0 +1,69 @@
+//! Typed conversion from endpoint output to HTTP response.
+
+from universe.collection import Bytes
+from http.model import Rejection, Response, Status
+
+export class Responder<T> {
+  _respond: (T) -> Response
+
+  init Self(_ respond: (T) -> Response) { _respond = respond }
+  respond(_ value: T) -> Response = _respond.call(value)
+
+  contramap<U>(_ transform: (U) -> T) -> Responder<U> {
+    Responder<U>(|value| self.respond(transform.call(value)))
+  }
+
+  Self.response -> Responder<Response> = Responder<Response>(|response| response)
+  Self.rejection -> Responder<Rejection> = Responder<Rejection>(|rejection| rejection.toResponse)
+
+  Self.empty(_ status: Status) -> Responder<Unit> {
+    Responder<Unit>(|value| Response.empty(status))
+  }
+
+  Self.text(_ status: Status) -> Responder<String> {
+    Responder<String>(|text| Response.text(status, text))
+  }
+
+  Self.okText -> Responder<String> = Responder.text(Status.ok)
+
+  Self.bytes(_ status: Status) -> Responder<Bytes> {
+    Responder<Bytes>(|bytes| Response.bytes(status, bytes))
+  }
+
+  Self.jsonWithStatus<J>(_ status: Status, _ encode: (J) -> String) -> Responder<J> {
+    Responder<J>(|value| {
+      Response
+        .text(status, encode.call(value))
+        .withHeader("content-type", "application/json; charset=utf-8")
+    })
+  }
+
+  Self.json<J>(_ encode: (J) -> String) -> Responder<J> {
+    Responder.jsonWithStatus(Status.ok, encode)
+  }
+
+  Self.option<U>(_ inner: Responder<U>, none: Response) -> Responder<Option<U>> {
+    Responder<Option<U>>(|value| {
+      match value {
+        Option::Some(item) => inner.respond(item)
+        Option::None => none
+      }
+    })
+  }
+
+  Self.optionNotFound<U>(_ inner: Responder<U>) -> Responder<Option<U>> {
+    Responder.option(inner, none: Response.text(Status.notFound, "Not Found"))
+  }
+
+  Self.result<U, E>(
+    _ success: Responder<U>,
+    error: (E) -> Response,
+  ) -> Responder<Result<U, E>> {
+    Responder<Result<U, E>>(|value| {
+      match value {
+        Result::Ok(item) => success.respond(item)
+        Result::Error(problem) => error.call(problem)
+      }
+    })
+  }
+}

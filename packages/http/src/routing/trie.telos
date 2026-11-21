@@ -1,0 +1,143 @@
+//! Frozen structural route index.
+//!
+//! Router construction inserts compiled patterns into this trie. Request
+//! dispatch selects the most-specific *path shape first* (literal > parameter >
+//! rest, exact end > empty rest) and only then chooses an HTTP method. This
+//! prevents a less-specific route from bypassing a more-specific path merely
+//! because it has the requested method.
+
+from http.model import HttpMethod
+from .pattern import RoutePattern, RouteSegment
+from .route import Route
+
+class LiteralEdge {
+  _value: String
+  _child: RouteTrieNode
+
+  init Self(_ value: String, _ child: RouteTrieNode) {
+    _value = value
+    _child = child
+  }
+
+  value -> String = _value
+  child -> RouteTrieNode = _child
+}
+
+class RouteTrieNode {
+  mut _literals: List<LiteralEdge>
+  mut _parameter: Option<RouteTrieNode>
+  mut _exactRoutes: List<Route>
+  mut _restRoutes: List<Route>
+
+  init Self() {
+    _literals = List<LiteralEdge>()
+    _parameter = Option<RouteTrieNode>::None
+    _exactRoutes = List<Route>()
+    _restRoutes = List<Route>()
+  }
+
+  private literal(_ value: String) -> Option<RouteTrieNode> {
+    for edge in _literals {
+      if edge.value == value { return Option::Some(edge.child) }
+    }
+    Option<RouteTrieNode>::None
+  }
+
+  private literalOrCreate(_ value: String) -> RouteTrieNode {
+    match literal(value) {
+      Option::Some(child) => return child
+      Option::None => ()
+    }
+    let child = RouteTrieNode()
+    _literals.append(LiteralEdge(value, child))
+    child
+  }
+
+  private parameterOrCreate -> RouteTrieNode {
+    match _parameter {
+      Option::Some(child) => return child
+      Option::None => ()
+    }
+    let child = RouteTrieNode()
+    _parameter = Option::Some(child)
+    child
+  }
+
+  insert(_ route: Route, _ segments: List<RouteSegment>, _ index: Int) -> Unit {
+    if index >= segments.size {
+      _exactRoutes.append(route)
+      return ()
+    }
+
+    match segments[index] {
+      RouteSegment::Literal(value) => {
+        literalOrCreate(value).insert(route, segments, index + 1)
+      }
+      RouteSegment::Parameter(_) => {
+        parameterOrCreate.insert(route, segments, index + 1)
+      }
+      RouteSegment::Rest(_) => {
+        // Rest is required to be terminal by RoutePattern.parse.
+        _restRoutes.append(route)
+      }
+    }
+    ()
+  }
+
+  private copyRoutes(_ source: List<Route>) -> List<Route> {
+    let copy = List<Route>()
+    for route in source { copy.append(route) }
+    copy
+  }
+
+  matchSegments(_ input: List<String>, _ index: Int) -> Option<List<Route>> {
+    if index >= input.size {
+      // Exact end wins over an empty trailing rest capture.
+      if _exactRoutes.size > 0 { return Option::Some(copyRoutes(_exactRoutes)) }
+      if _restRoutes.size > 0 { return Option::Some(copyRoutes(_restRoutes)) }
+      return Option<List<Route>>::None
+    }
+
+    match literal(input[index]) {
+      Option::Some(child) => {
+        match child.matchSegments(input, index + 1) {
+          Option::Some(routes) => return Option::Some(routes)
+          Option::None => ()
+        }
+      }
+      Option::None => ()
+    }
+
+    match _parameter {
+      Option::Some(child) => {
+        match child.matchSegments(input, index + 1) {
+          Option::Some(routes) => return Option::Some(routes)
+          Option::None => ()
+        }
+      }
+      Option::None => ()
+    }
+
+    if _restRoutes.size > 0 { return Option::Some(copyRoutes(_restRoutes)) }
+    Option<List<Route>>::None
+  }
+}
+
+export class RouteTrie {
+  _root: RouteTrieNode
+
+  init Self(_ routes: List<Route>) {
+    _root = RouteTrieNode()
+    for route in routes {
+      _root.insert(route, route.pattern.segments, 0)
+    }
+  }
+
+  matchPath(_ path: String) -> Option<List<Route>> {
+    if path.size == 0 or not path.startsWith("/") { return Option<List<Route>>::None }
+    if path != "/" and (path.contains("//") or path.endsWith("/")) {
+      return Option<List<Route>>::None
+    }
+    _root.matchSegments(RoutePattern.pathSegments(path), 0)
+  }
+}

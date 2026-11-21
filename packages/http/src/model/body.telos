@@ -1,0 +1,21 @@
+
+//! Buffered HTTP entity body.
+
+from universe.collection import Bytes
+
+export class Body {
+  mut _bytes: Bytes
+
+  private init Self.owned(_ bytes: Bytes) {
+    _bytes = bytes.slice(0, bytes.size)
+  }
+
+  Self.empty -> Body = Body.owned(Bytes(0))
+  Self.fromBytes(_ bytes: Bytes) -> Body = Body.owned(bytes)
+  Self.fromText(_ text: String) -> Body = Body.owned(Bytes.fromString(text))
+
+  size -> Int = _bytes.size
+  isEmpty -> Bool = _bytes.size == 0
+  bytes -> Bytes = _bytes.slice(0, _bytes.size)
+  utf8 -> Option<String> = _bytes.utf8
+}

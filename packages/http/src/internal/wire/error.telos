@@ -1,0 +1,14 @@
+//! Internal HTTP/1.x wire failures.
+//!
+//! These values are intentionally internal to the package. Application code
+//! observes protocol failures only after the server backend maps them to an
+//! HTTP response or a server-runtime failure.
+
+export data WireError {
+  Unsupported(_ message: String),
+  MalformedRequest(_ message: String),
+  Framing(_ message: String),
+  RequestTooLarge,
+  Encode(_ message: String),
+  Transport(_ message: String),
+}

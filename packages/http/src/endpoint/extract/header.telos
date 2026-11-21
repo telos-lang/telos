@@ -1,0 +1,54 @@
+//! HTTP header extraction.
+
+from http.model import Rejection
+from http.endpoint.extractor import Extractor
+
+export fn header(_ name: String) -> Extractor<Option<String>> {
+  Extractor<Option<String>>(|context| Result::Ok(context.request.headers.first(name)))
+}
+
+export fn headers(_ name: String) -> Extractor<List<String>> {
+  Extractor<List<String>>(|context| Result::Ok(context.request.headers.all(name)))
+}
+
+export fn requiredHeader(_ name: String) -> Extractor<String> {
+  Extractor<String>(|context| {
+    match context.request.headers.first(name) {
+      Option::Some(value) => Result::Ok(value)
+      Option::None => Result::Error(Rejection::BadRequest("missing required header: " + name))
+    }
+  })
+}
+
+export fn headerAs<T>(
+  _ name: String,
+  using parse: (String) -> Result<T, String>,
+) -> Extractor<Option<T>> {
+  header(name).flatMap<Option<T>>(|value| {
+    match value {
+      Option::None => Result::Ok(Option<T>::None)
+      Option::Some(source) => {
+        match parse.call(source) {
+          Result::Ok(parsed) => Result::Ok(Option::Some(parsed))
+          Result::Error(message) => Result::Error(
+            Rejection::BadRequest("invalid header " + name + ": " + message)
+          )
+        }
+      }
+    }
+  })
+}
+
+export fn requiredHeaderAs<T>(
+  _ name: String,
+  using parse: (String) -> Result<T, String>,
+) -> Extractor<T> {
+  requiredHeader(name).flatMap<T>(|source| {
+    match parse.call(source) {
+      Result::Ok(parsed) => Result::Ok(parsed)
+      Result::Error(message) => Result::Error(
+        Rejection::BadRequest("invalid header " + name + ": " + message)
+      )
+    }
+  })
+}

@@ -1,0 +1,86 @@
+//! Typed endpoint that erases to a Handler only after input/output agreement.
+
+from universe.concurrency import Future
+from http.model import Rejection
+from .extractor import Extractor
+from .responder import Responder
+from .handler import Handler
+
+export class Endpoint<I, O> {
+  _handler: Handler
+
+  private init Self.handler(_ handler: Handler) { _handler = handler }
+  handler -> Handler = _handler
+
+  Self.sync(
+    _ input: Extractor<I>,
+    _ action: (I) -> O,
+    respondingWith responder: Responder<O>,
+  ) -> Endpoint<I, O> {
+    Endpoint.handler(
+      Handler.sync(|context| {
+        match input.extract(context) {
+          Result::Error(rejection) => rejection.toResponse
+          Result::Ok(value) => responder.respond(action.call(value))
+        }
+      })
+    )
+  }
+
+  Self.async(
+    _ input: Extractor<I>,
+    _ action: (I) -> Future<O>,
+    respondingWith responder: Responder<O>,
+  ) -> Endpoint<I, O> {
+    Endpoint.handler(
+      Handler.async(|context| {
+        match input.extract(context) {
+          Result::Error(rejection) => Future.value(rejection.toResponse)
+          Result::Ok(value) => action.call(value).map(|output| responder.respond(output))
+        }
+      })
+    )
+  }
+
+  Self.syncResult(
+    _ input: Extractor<I>,
+    _ action: (I) -> Result<O, Rejection>,
+    respondingWith responder: Responder<O>,
+  ) -> Endpoint<I, O> {
+    Endpoint.handler(
+      Handler.sync(|context| {
+        match input.extract(context) {
+          Result::Error(rejection) => rejection.toResponse
+          Result::Ok(value) => {
+            match action.call(value) {
+              Result::Ok(output) => responder.respond(output)
+              Result::Error(rejection) => rejection.toResponse
+            }
+          }
+        }
+      })
+    )
+  }
+
+  Self.asyncResult(
+    _ input: Extractor<I>,
+    _ action: (I) -> Future<Result<O, Rejection>>,
+    respondingWith responder: Responder<O>,
+  ) -> Endpoint<I, O> {
+    Endpoint.handler(
+      Handler.async(|context| {
+        match input.extract(context) {
+          Result::Error(rejection) => Future.value(rejection.toResponse)
+          Result::Ok(value) => {
+            action.call(value).map(|outcome| {
+              match outcome {
+                Result::Ok(output) => responder.respond(output)
+                Result::Error(rejection) => rejection.toResponse
+              }
+            })
+          }
+        }
+      })
+    )
+  }
+}

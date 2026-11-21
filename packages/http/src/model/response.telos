@@ -1,0 +1,74 @@
+//! HTTP response value and common constructors.
+
+from universe.collection import Bytes
+from .status import Status
+from .headers import Headers
+from .body import Body
+
+export data Response(
+  status: Status,
+  headers: Headers,
+  body: Body,
+)
+
+impl Response {
+  Self.empty(_ status: Status) -> Response {
+    Response(status: status, headers: Headers(), body: Body.empty)
+  }
+
+  Self.ok -> Response = Response.empty(Status.ok)
+  Self.noContent -> Response = Response.empty(Status.noContent)
+
+  Self.text(_ status: Status, _ text: String) -> Response {
+    Response(
+      status: status,
+      headers: Headers().replacing("content-type", "text/plain; charset=utf-8"),
+      body: Body.fromText(text),
+    )
+  }
+
+  Self.okText(_ text: String) -> Response = Response.text(Status.ok, text)
+
+  Self.bytes(_ status: Status, _ bytes: Bytes) -> Response {
+    Response(status: status, headers: Headers(), body: Body.fromBytes(bytes))
+  }
+
+  Self.redirect(_ status: Status, to location: String) -> Response {
+    if not status.isRedirection {
+      throw Error("redirect response requires a 3xx status")
+    }
+    Response.empty(status).withHeader("location", location)
+  }
+
+  Self.temporaryRedirect(_ location: String) -> Response {
+    Response.redirect(Status.temporaryRedirect, to: location)
+  }
+
+  Self.permanentRedirect(_ location: String) -> Response {
+    Response.redirect(Status.permanentRedirect, to: location)
+  }
+
+  withStatus(_ value: Status) -> Response {
+    Response(status: value, headers: headers, body: body)
+  }
+
+  withHeader(_ name: String, _ value: String) -> Response {
+    Response(status: status, headers: headers.replacing(name, value), body: body)
+  }
+
+  addingHeader(_ name: String, _ value: String) -> Response {
+    Response(status: status, headers: headers.adding(name, value), body: body)
+  }
+
+  removingHeader(_ name: String) -> Response {
+    Response(status: status, headers: headers.removing(name), body: body)
+  }
+
+  withBody(_ value: Body) -> Response {
+    Response(status: status, headers: headers, body: value)
+  }
+
+  withoutBody -> Response {
+    Response(status: status, headers: headers, body: Body.empty)
+  }
+}

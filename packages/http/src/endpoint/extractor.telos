@@ -1,0 +1,66 @@
+//! Typed request extractor combinators.
+//!
+//! Extractors are immutable request-decoding strategies. They produce expected
+//! request failures as `Rejection`; unexpected failures remain ordinary errors
+//! and are handled by the Application boundary.
+
+from http.model import RequestContext, Rejection
+
+export class Extractor<T> {
+  _extract: (RequestContext) -> Result<T, Rejection>
+
+  init Self(_ extract: (RequestContext) -> Result<T, Rejection>) {
+    _extract = extract
+  }
+
+  Self.pure(_ value: T) -> Extractor<T> {
+    Extractor<T>(|context| Result::Ok(value))
+  }
+
+  extract(_ context: RequestContext) -> Result<T, Rejection> = _extract.call(context)
+
+  map<U>(_ transform: (T) -> U) -> Extractor<U> {
+    Extractor<U>(|context| {
+      match self.extract(context) {
+        Result::Ok(value) => Result::Ok(transform.call(value))
+        Result::Error(error) => Result::Error(error)
+      }
+    })
+  }
+
+  flatMap<U>(_ transform: (T) -> Result<U, Rejection>) -> Extractor<U> {
+    Extractor<U>(|context| {
+      match self.extract(context) {
+        Result::Ok(value) => transform.call(value)
+        Result::Error(error) => Result::Error(error)
+      }
+    })
+  }
+
+  validate(
+    _ predicate: (T) -> Bool,
+    rejectingWith rejection: (T) -> Rejection,
+  ) -> Extractor<T> {
+    flatMap<T>(|value| {
+      if predicate.call(value) {
+        Result::Ok(value)
+      } else {
+        Result::Error(rejection.call(value))
+      }
+    })
+  }
+
+  zip<U>(_ other: Extractor<U>) -> Extractor<(T, U)> {
+    Extractor<(T, U)>(|context| {
+      match self.extract(context) {
+        Result::Error(error) => Result::Error(error)
+        Result::Ok(left) => {
+          match other.extract(context) {
+            Result::Error(error) => Result::Error(error)
+            Result::Ok(right) => Result::Ok((left, right))
+          }
+        }
+      }
+    })
+  }
+}

@@ -1,0 +1,78 @@
+//! Mock server backend for lifecycle and integration tests.
+
+from universe.concurrency import Future
+from http.application import Application
+from http.model import Request, Response, Status
+from http.server import ServerConfig, ServerStartError, ServerHandle, ServerDriver
+
+export class MockServerHandle is ServerHandle {
+  init Self() { super() }
+}
+
+export class MockServerDriver is ServerDriver {
+  mut _application: Option<Application>
+  mut _config: Option<ServerConfig>
+  mut _handle: Option<MockServerHandle>
+  mut _starts: Int
+
+  init Self() {
+    super()
+    _application = Option<Application>::None
+    _config = Option<ServerConfig>::None
+    _handle = Option<MockServerHandle>::None
+    _starts = 0
+  }
+
+  starts -> Int = _starts
+  config -> Option<ServerConfig> = _config
+
+  active -> Bool {
+    match _handle {
+      Option::Some(handle) => not handle.isClosed
+      Option::None => false
+    }
+  }
+
+  start(_ application: Application, _ config: ServerConfig) -> Result<ServerHandle, ServerStartError> {
+    match config.validate {
+      Result::Error(error) => return Result::Error(ServerStartError::InvalidConfig(error.toString))
+      Result::Ok(_) => ()
+    }
+
+    if active { return Result::Error(ServerStartError::AlreadyStarted) }
+
+    let handle = MockServerHandle()
+    _application = Option::Some(application)
+    _config = Option::Some(config)
+    _handle = Option::Some(handle)
+    _starts = _starts + 1
+
+    let erased: ServerHandle = handle
+    Result::Ok(erased)
+  }
+
+  deliver(_ request: Request) -> Future<Response> {
+    match _handle {
+      Option::Some(handle) => {
+        if handle.isClosed { return Future.error(Error("mock HTTP server is closed")) }
+      }
+      Option::None => return Future.error(Error("mock HTTP server has not been started"))
+    }
+
+    match _config {
+      Option::Some(config) => {
+        if request.body.size > config.maxRequestBytes {
+          return Future.value(
+            Response.text(Status.payloadTooLarge, "Payload Too Large")
+          )
+        }
+      }
+      Option::None => return Future.error(Error("mock HTTP server has no configuration"))
+    }
+
+    match _application {
+      Option::Some(application) => application.handle(request)
+      Option::None => Future.error(Error("mock HTTP server has no application"))
+    }
+  }
+}

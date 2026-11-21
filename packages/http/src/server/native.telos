@@ -1,0 +1,27 @@
+//! Native transport boundary.
+//!
+//! The public server architecture is complete, but this package deliberately
+//! does not fabricate a TCP backend. Once the canonical `std.net` listener and
+//! stream surface is available, this driver will bind, start an accept fiber,
+//! and delegate each connection to `http.internal.wire.Connection`.
+
+from http.application import Application
+from .config import ServerConfig
+from .error import ServerStartError
+from .handle import ServerHandle
+from .driver import ServerDriver
+
+export class NativeServerDriver is ServerDriver {
+  init Self() { super() }
+
+  start(_ application: Application, _ config: ServerConfig) -> Result<ServerHandle, ServerStartError> {
+    match config.validate {
+      Result::Error(error) => return Result::Error(ServerStartError::InvalidConfig(error.toString))
+      Result::Ok(_) => ()
+    }
+
+    Result::Error(
+      ServerStartError::TransportUnavailable("native HTTP transport requires the canonical std.net backend")
+    )
+  }
+}

@@ -1,0 +1,27 @@
+
+[package]
+name = "http"
+namespace = "http"
+version = "0.1.0"
+
+[lib]
+
+[tests]
+namespace = "http_tests"
+path = "tests/src"
+
+[[test]]
+name = "runtime"
+entry = "http_tests.main"
+
+[examples]
+namespace = "http_examples"
+path = "examples/src"
+
+[[example]]
+name = "basic"
+entry = "http_examples.basic"
+
+[[example]]
+name = "mock_server"
+entry = "http_examples.mock_server"

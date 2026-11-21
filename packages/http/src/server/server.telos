@@ -1,0 +1,12 @@
+
+//! Public server startup convenience.
+
+from http.application import Application
+from .config import ServerConfig
+from .error import ServerStartError
+from .handle import ServerHandle
+from .native import NativeServerDriver
+
+export fn serve(_ application: Application, _ config: ServerConfig) -> Result<ServerHandle, ServerStartError> {
+  NativeServerDriver().start(application, config)
+}

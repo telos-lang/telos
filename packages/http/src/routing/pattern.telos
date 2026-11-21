@@ -1,0 +1,158 @@
+//! Parsed HTTP path pattern and route matching.
+
+from http.model import PathParams
+from http.url import encodePathComponent
+from .error import RouteGenerationError
+
+export class RoutePatternError is Error {}
+
+export data RouteSegment {
+  Literal(_ value: String),
+  Parameter(_ name: String),
+  Rest(_ name: String),
+}
+
+export class RoutePattern {
+  _source: String
+  _segments: List<RouteSegment>
+
+  private init Self.compiled(_ source: String, _ segments: List<RouteSegment>) {
+    _source = source
+    _segments = segments
+  }
+
+  Self.parse(_ source: String) -> Result<RoutePattern, RoutePatternError> {
+    if source.size == 0 or not source.startsWith("/") {
+      return Result::Error(RoutePatternError("route pattern must begin with /"))
+    }
+    if source != "/" and (source.contains("//") or source.endsWith("/")) {
+      return Result::Error(RoutePatternError("route pattern must use canonical slash-separated segments"))
+    }
+    if source.contains("?") or source.contains("#") {
+      return Result::Error(RoutePatternError("route patterns contain paths only, not query or fragment syntax"))
+    }
+
+    let segments = List<RouteSegment>()
+    let parameterNames = List<String>()
+    let parts = RoutePattern.pathSegments(source)
+    let mut index = 0
+
+    while index < parts.size {
+      let part = parts[index]
+      if part.startsWith(":") {
+        let name = part.slice(1, part.size).toString
+        if name.size == 0 { return Result::Error(RoutePatternError("route parameter cannot be empty")) }
+        if parameterNames.includes(name) { return Result::Error(RoutePatternError("route parameter names must be unique")) }
+        parameterNames.append(name)
+        segments.append(RouteSegment::Parameter(name))
+      } else if part.startsWith("*") {
+        let name = part.slice(1, part.size).toString
+        if name.size == 0 { return Result::Error(RoutePatternError("rest parameter cannot be empty")) }
+        if parameterNames.includes(name) { return Result::Error(RoutePatternError("route parameter names must be unique")) }
+        if index != parts.size - 1 { return Result::Error(RoutePatternError("rest parameter must be final")) }
+        parameterNames.append(name)
+        segments.append(RouteSegment::Rest(name))
+      } else {
+        segments.append(RouteSegment::Literal(part))
+      }
+      index = index + 1
+    }
+
+    Result::Ok(RoutePattern.compiled(source, segments))
+  }
+
+  internal Self.pathSegments(_ path: String) -> List<String> {
+    let result = List<String>()
+    for segment in path.split("/") {
+      if segment.size > 0 { result.append(segment) }
+    }
+    result
+  }
+
+  source -> String = _source
+
+  internal segments -> List<RouteSegment> {
+    let copy = List<RouteSegment>()
+    for segment in _segments { copy.append(segment) }
+    copy
+  }
+
+  internal structuralKey -> String {
+    let pieces = List<String>()
+    for segment in _segments {
+      match segment {
+        RouteSegment::Literal(value) => pieces.append("L:" + value)
+        RouteSegment::Parameter(_) => pieces.append("P")
+        RouteSegment::Rest(_) => pieces.append("R")
+      }
+    }
+    pieces.join("/")
+  }
+
+  render(_ params: PathParams) -> Result<String, RouteGenerationError> {
+    if _segments.size == 0 { return Result::Ok("/") }
+    let pieces = List<String>()
+
+    for segment in _segments {
+      match segment {
+        RouteSegment::Literal(value) => pieces.append(value)
+        RouteSegment::Parameter(name) => {
+          match params.get(name) {
+            Option::Some(value) => pieces.append(encodePathComponent(value))
+            Option::None => return Result::Error(RouteGenerationError("missing route parameter: " + name))
+          }
+        }
+        RouteSegment::Rest(name) => {
+          let value = match params.get(name) {
+            Option::Some(found) => found
+            Option::None => return Result::Error(RouteGenerationError("missing route parameter: " + name))
+          }
+          if value.size > 0 {
+            let encoded = List<String>()
+            for piece in value.split("/") { encoded.append(encodePathComponent(piece)) }
+            pieces.append(encoded.join("/"))
+          }
+        }
+      }
+    }
+
+    Result::Ok("/" + pieces.join("/"))
+  }
+
+  matchPath(_ path: String) -> Option<PathParams> {
+    if path != "/" and (path.contains("//") or path.endsWith("/")) {
+      return Option<PathParams>::None
+    }
+    let input = RoutePattern.pathSegments(path)
+    let mut patternIndex = 0
+    let mut inputIndex = 0
+    let mut params = PathParams()
+
+    while patternIndex < _segments.size {
+      let segment = _segments[patternIndex]
+      match segment {
+        RouteSegment::Literal(expected) => {
+          if inputIndex >= input.size or input[inputIndex] != expected { return Option<PathParams>::None }
+          inputIndex = inputIndex + 1
+        }
+        RouteSegment::Parameter(name) => {
+          if inputIndex >= input.size { return Option<PathParams>::None }
+          params = params.adding(name, input[inputIndex])
+          inputIndex = inputIndex + 1
+        }
+        RouteSegment::Rest(name) => {
+          let remaining = List<String>()
+          while inputIndex < input.size {
+            remaining.append(input[inputIndex])
+            inputIndex = inputIndex + 1
+          }
+          params = params.adding(name, remaining.join("/"))
+        }
+      }
+      patternIndex = patternIndex + 1
+    }
+
+    if inputIndex != input.size { return Option<PathParams>::None }
+    Option::Some(params)
+  }
+}

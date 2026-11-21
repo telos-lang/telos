@@ -1,0 +1,75 @@
+from http import Endpoint, Responder, Response, Rejection, Status
+from http.endpoint import Extractor
+from http.endpoint.extract import bodyLimited, headers, path, queries, requiredQuery
+from http.testing import RequestBuilder
+from http.model import RequestContext, PathParams
+
+private fn context(_ target: String, _ params: PathParams) -> RequestContext {
+  RequestContext(request: RequestBuilder.get(target).build, params: params)
+}
+
+export fn endpointSmoke() -> Unit {
+  let endpoint = Endpoint.sync(
+    path("id"),
+    |id| "user:" + id,
+    respondingWith: Responder.text(Status.ok),
+  )
+  let response = endpoint.handler.call(
+    context("/users/Ada%20Lovelace", PathParams().adding("id", "Ada%20Lovelace"))
+  ).await
+  if response.body.utf8 != Option::Some("user:Ada Lovelace") { throw Error("typed/decoded endpoint failed") }
+
+  let combined = path("id").zip(requiredQuery("expand"))
+  match combined.extract(context("/users/7?expand=posts", PathParams().adding("id", "7"))) {
+    Result::Ok(values) => {
+      if values[0] != "7" or values[1] != "posts" { throw Error("extractor zip failed") }
+    }
+    Result::Error(_) => throw Error("extractor zip unexpectedly rejected")
+  }
+
+  let repeated = queries("tag")
+  match repeated.extract(context("/?tag=a&tag=b", PathParams())) {
+    Result::Ok(values) => if values.size != 2 { throw Error("query multi-value extraction failed") }
+    Result::Error(error) => throw Error("query multi-value extraction rejected")
+  }
+
+  let positive = Extractor<Int>.pure(2).validate(
+    |value| value > 0,
+    rejectingWith: |value| Rejection::BadRequest("expected positive"),
+  )
+  match positive.extract(context("/", PathParams())) {
+    Result::Ok(value) => if value != 2 { throw Error("extractor validation changed value") }
+    Result::Error(_) => throw Error("extractor validation rejected valid value")
+  }
+
+  let missing = Endpoint.syncResult(
+    Extractor<String>.pure("missing"),
+    |value| Result::Error(Rejection::NotFound("user not found")),
+    respondingWith: Responder.okText,
+  )
+  if missing.handler.call(context("/", PathParams())).await.status != Status.notFound {
+    throw Error("endpoint Result<_,Rejection> handling failed")
+  }
+
+  let maybeText = Responder.optionNotFound<String>(Responder.text(Status.ok))
+  if maybeText.respond(Option<String>::None).status != Status.notFound { throw Error("option responder failed") }
+
+  let headerContext = RequestContext(
+    request: RequestBuilder.get("/").withHeader("set-cookie", "a=1").withHeader("set-cookie", "b=2").build,
+    params: PathParams(),
+  )
+  match headers("set-cookie").extract(headerContext) {
+    Result::Ok(values) => if values.size != 2 { throw Error("header multi-value extraction failed") }
+    Result::Error(_) => throw Error("header multi-value extraction rejected")
+  }
+
+  let oversizedContext = RequestContext(
+    request: RequestBuilder.post("/").withTextBody("abc").build,
+    params: PathParams(),
+  )
+  match bodyLimited(2).extract(oversizedContext) {
+    Result::Error(Rejection::PayloadTooLarge) => ()
+    _ => throw Error("endpoint-local body limit failed")
+  }
+  ()
+}

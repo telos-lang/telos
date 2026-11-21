@@ -1,0 +1,47 @@
+//! HTTP handler decorators.
+
+from universe.concurrency import Future
+from http.model import RequestContext, Response
+from .handler import Handler
+
+export class Middleware {
+  _wrap: (Handler) -> Handler
+
+  init Self(_ wrap: (Handler) -> Handler) { _wrap = wrap }
+  apply(_ next: Handler) -> Handler = _wrap.call(next)
+
+  Self.before(_ action: (RequestContext) -> Unit) -> Middleware {
+    Middleware(|next| {
+      Handler.async(|context| {
+        action.call(context)
+        next.call(context)
+      })
+    })
+  }
+
+  Self.after(_ action: (RequestContext, Response) -> Response) -> Middleware {
+    Middleware(|next| {
+      Handler.async(|context| {
+        next.call(context).map(|response| action.call(context, response))
+      })
+    })
+  }
+
+  Self.around(_ action: (RequestContext, Handler) -> Future<Response>) -> Middleware {
+    Middleware(|next| Handler.async(|context| action.call(context, next)))
+  }
+
+  Self.respond(_ response: Response) -> Middleware {
+    Middleware(|next| Handler.async(|context| Future.value(response)))
+  }
+}
+
+export fn stack(_ handler: Handler, _ middleware: List<Middleware>) -> Handler {
+  let mut result = handler
+  let mut index = middleware.size - 1
+  while index >= 0 {
+    result = middleware[index].apply(result)
+    index = index - 1
+  }
+  result
+}

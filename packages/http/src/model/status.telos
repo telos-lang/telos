@@ -1,0 +1,65 @@
+//! Validated HTTP response status.
+
+export class Status {
+  _code: Int
+
+  private init Self.code(_ code: Int) { _code = code }
+
+  Self.of(_ code: Int) -> Status {
+    if code < 100 or code > 599 {
+      throw Error("HTTP status code must be in 100..599")
+    }
+    Status.code(code)
+  }
+
+  code -> Int = _code
+
+  isInformational -> Bool = _code >= 100 and _code < 200
+  isSuccessful -> Bool = _code >= 200 and _code < 300
+  isRedirection -> Bool = _code >= 300 and _code < 400
+  isClientError -> Bool = _code >= 400 and _code < 500
+  isServerError -> Bool = _code >= 500 and _code < 600
+  isError -> Bool = isClientError or isServerError
+
+  Self.continue -> Status = Status.code(100)
+  Self.switchingProtocols -> Status = Status.code(101)
+
+  Self.ok -> Status = Status.code(200)
+  Self.created -> Status = Status.code(201)
+  Self.accepted -> Status = Status.code(202)
+  Self.noContent -> Status = Status.code(204)
+  Self.partialContent -> Status = Status.code(206)
+
+  Self.movedPermanently -> Status = Status.code(301)
+  Self.found -> Status = Status.code(302)
+  Self.seeOther -> Status = Status.code(303)
+  Self.notModified -> Status = Status.code(304)
+  Self.temporaryRedirect -> Status = Status.code(307)
+  Self.permanentRedirect -> Status = Status.code(308)
+
+  Self.badRequest -> Status = Status.code(400)
+  Self.unauthorized -> Status = Status.code(401)
+  Self.forbidden -> Status = Status.code(403)
+  Self.notFound -> Status = Status.code(404)
+  Self.methodNotAllowed -> Status = Status.code(405)
+  Self.conflict -> Status = Status.code(409)
+  Self.gone -> Status = Status.code(410)
+  Self.preconditionFailed -> Status = Status.code(412)
+  Self.payloadTooLarge -> Status = Status.code(413)
+  Self.unsupportedMediaType -> Status = Status.code(415)
+  Self.unprocessableContent -> Status = Status.code(422)
+  Self.tooManyRequests -> Status = Status.code(429)
+
+  Self.internalServerError -> Status = Status.code(500)
+  Self.notImplemented -> Status = Status.code(501)
+  Self.badGateway -> Status = Status.code(502)
+  Self.serviceUnavailable -> Status = Status.code(503)
+  Self.gatewayTimeout -> Status = Status.code(504)
+
+  ==(_ other: Any) -> Bool {
+    Status.hasInstance(other) and _code == other.code
+  }
+
+  !=(_ other: Any) -> Bool = not (self == other)
+  toString -> String = _code.toString
+}

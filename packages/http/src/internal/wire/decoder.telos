@@ -1,0 +1,17 @@
+//! Incremental HTTP/1.x request decoder boundary.
+//!
+//! `feed` may eventually return zero, one, or several complete requests for a
+//! byte chunk. TCP read boundaries are never treated as HTTP message boundaries.
+//! The parser implementation is deliberately deferred; this stub fails closed.
+
+from universe.collection import Bytes
+from http.model import Request
+from .error import WireError
+
+export class RequestDecoder {
+  init Self() {}
+
+  feed(_ input: Bytes) -> Result<List<Request>, WireError> {
+    Result::Error(WireError::Unsupported("HTTP request decoding is not implemented"))
+  }
+}

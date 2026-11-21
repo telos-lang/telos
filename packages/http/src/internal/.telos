@@ -1,0 +1,4 @@
+
+//! Internal implementation modules. Not part of the public root facade.
+
+expose .wire

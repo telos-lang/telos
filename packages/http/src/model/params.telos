@@ -1,0 +1,34 @@
+
+//! Matched route path parameters.
+
+export data PathParam(name: String, value: String)
+
+export class PathParams {
+  mut _entries: List<PathParam>
+
+  init Self() { _entries = List<PathParam>() }
+
+  private init Self.entries(_ entries: List<PathParam>) { _entries = entries }
+
+  adding(_ name: String, _ value: String) -> PathParams {
+    let copy = List<PathParam>()
+    for entry in _entries { copy.append(entry) }
+    copy.append(PathParam(name: name, value: value))
+    PathParams.entries(copy)
+  }
+
+  get(_ name: String) -> Option<String> {
+    for entry in _entries {
+      if entry.name == name { return Option::Some(entry.value) }
+    }
+    Option<String>::None
+  }
+
+  contains(_ name: String) -> Bool = get(name).isSome
+
+  entries -> List<PathParam> {
+    let copy = List<PathParam>()
+    for entry in _entries { copy.append(entry) }
+    copy
+  }
+}

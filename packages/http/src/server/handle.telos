@@ -1,0 +1,34 @@
+//! Explicit server lifecycle handle.
+//!
+//! Collection does not close a server. Backends must close explicitly and
+//! settle `finished` exactly once.
+
+from universe.concurrency import Future
+from .error import ServerRuntimeError
+
+export base class ServerHandle {
+  mut _closed: Bool
+  mut _finished: Future<Result<Unit, ServerRuntimeError>>
+
+  init Self() {
+    _closed = false
+    _finished = Future<Result<Unit, ServerRuntimeError>>()
+  }
+
+  isClosed -> Bool = _closed
+
+  internal finish(_ result: Result<Unit, ServerRuntimeError>) -> Unit {
+    _finished.settleValue(result)
+    ()
+  }
+
+  close -> Result<Unit, Error> {
+    if _closed { return Result::Ok(()) }
+    _closed = true
+    let finishedResult: Result<Unit, ServerRuntimeError> = Result::Ok(())
+    finish(finishedResult)
+    Result::Ok(())
+  }
+
+  finished -> Future<Result<Unit, ServerRuntimeError>> = _finished
+}

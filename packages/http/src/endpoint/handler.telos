@@ -1,0 +1,23 @@
+//! Type-erased runnable HTTP handler.
+
+from universe.concurrency import Future
+from http.model import RequestContext, Response
+
+export class Handler {
+  _call: (RequestContext) -> Future<Response>
+
+  init Self(_ call: (RequestContext) -> Future<Response>) { _call = call }
+  call(_ context: RequestContext) -> Future<Response> = _call.call(context)
+
+  Self.sync(_ action: (RequestContext) -> Response) -> Handler {
+    Handler(|context| Future.value(action.call(context)))
+  }
+
+  Self.async(_ action: (RequestContext) -> Future<Response>) -> Handler {
+    Handler(action)
+  }
+
+  mapResponse(_ transform: (Response) -> Response) -> Handler {
+    Handler.async(|context| self.call(context).map(transform))
+  }
+}

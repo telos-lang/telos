@@ -1,0 +1,32 @@
+//! Direct in-memory application test client.
+
+from universe.concurrency import Future
+from http.application import Application
+from http.model import Body, HttpMethod, Request, Response
+from .request_builder import RequestBuilder
+
+export class TestClient {
+  _application: Application
+
+  init Self(_ application: Application) { _application = application }
+
+  request(_ method: HttpMethod, _ target: String) -> RequestBuilder {
+    RequestBuilder.method(method, target)
+  }
+
+  sendAsync(_ request: Request) -> Future<Response> = _application.handle(request)
+  send(_ request: Request) -> Response = sendAsync(request).await
+
+  get(_ target: String) -> Response = send(RequestBuilder.get(target).build)
+  head(_ target: String) -> Response = send(RequestBuilder.head(target).build)
+  delete(_ target: String) -> Response = send(RequestBuilder.delete(target).build)
+  options(_ target: String) -> Response = send(RequestBuilder.options(target).build)
+
+  post(_ target: String, _ body: Body) -> Response = send(RequestBuilder.post(target).withBody(body).build)
+  put(_ target: String, _ body: Body) -> Response = send(RequestBuilder.put(target).withBody(body).build)
+  patch(_ target: String, _ body: Body) -> Response = send(RequestBuilder.patch(target).withBody(body).build)
+
+  postText(_ target: String, _ text: String) -> Response = send(RequestBuilder.post(target).withTextBody(text).build)
+  putText(_ target: String, _ text: String) -> Response = send(RequestBuilder.put(target).withTextBody(text).build)
+  patchText(_ target: String, _ text: String) -> Response = send(RequestBuilder.patch(target).withTextBody(text).build)
+}

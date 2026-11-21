@@ -1,0 +1,21 @@
+//! Future per-connection HTTP lifecycle owner.
+//!
+//! The final implementation will compose a stream, RequestDecoder,
+//! Application, and ResponseEncoder while enforcing sequential HTTP/1.x
+//! request/response framing and explicit connection shutdown.
+
+from universe.concurrency import Future
+from http.application import Application
+from .error import WireError
+
+export class Connection {
+  _application: Application
+
+  init Self(_ application: Application) { _application = application }
+
+  run -> Future<Result<Unit, WireError>> {
+    Future.value(
+      Result::Error(WireError::Unsupported("native HTTP connection handling is not implemented"))
+    )
+  }
+}

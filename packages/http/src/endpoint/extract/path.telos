@@ -1,0 +1,43 @@
+//! Path-parameter extraction.
+//!
+//! Router captures remain raw request-target segments. Public path extraction
+//! performs the one canonical percent-decode step; `rawPath` is available for
+//! protocol tooling that explicitly needs the encoded spelling.
+
+from http.model import Rejection
+from http.url import decodePathComponent
+from http.endpoint.extractor import Extractor
+
+export fn rawPath(_ name: String) -> Extractor<String> {
+  Extractor<String>(|context| {
+    match context.params.get(name) {
+      Option::Some(value) => Result::Ok(value)
+      Option::None => Result::Error(Rejection::BadRequest("missing route parameter: " + name))
+    }
+  })
+}
+
+export fn path(_ name: String) -> Extractor<String> {
+  rawPath(name).flatMap<String>(|source| {
+    match decodePathComponent(source) {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(error) => Result::Error(
+        Rejection::BadRequest("invalid encoded route parameter " + name + ": " + error.message)
+      )
+    }
+  })
+}
+
+export fn pathAs<T>(
+  _ name: String,
+  using parse: (String) -> Result<T, String>,
+) -> Extractor<T> {
+  path(name).flatMap<T>(|source| {
+    match parse.call(source) {
+      Result::Ok(value) => Result::Ok(value)
+      Result::Error(message) => Result::Error(
+        Rejection::BadRequest("invalid route parameter " + name + ": " + message)
+      )
+    }
+  })
+}

@@ -1,0 +1,71 @@
+//! Query-string extraction over the canonical duplicate-preserving parser.
+
+from http.model import Rejection
+from http.url import QueryParams
+from http.endpoint.extractor import Extractor
+
+fn params() -> Extractor<QueryParams> {
+  Extractor<QueryParams>(|context| {
+    match context.request.target.query {
+      Option::None => Result::Ok(QueryParams.empty)
+      Option::Some(raw) => {
+        match QueryParams.parse(raw) {
+          Result::Ok(value) => Result::Ok(value)
+          Result::Error(error) => Result::Error(
+            Rejection::BadRequest("invalid query string: " + error.message)
+          )
+        }
+      }
+    }
+  })
+}
+
+export fn query(_ name: String) -> Extractor<Option<String>> {
+  params().map<Option<String>>(|queryParams| queryParams.first(name))
+}
+
+export fn queries(_ name: String) -> Extractor<List<String>> {
+  params().map<List<String>>(|queryParams| queryParams.all(name))
+}
+
+export fn requiredQuery(_ name: String) -> Extractor<String> {
+  query(name).flatMap<String>(|value| {
+    match value {
+      Option::Some(source) => Result::Ok(source)
+      Option::None => Result::Error(Rejection::BadRequest("missing required query parameter: " + name))
+    }
+  })
+}
+
+export fn queryAs<T>(
+  _ name: String,
+  using parse: (String) -> Result<T, String>,
+) -> Extractor<Option<T>> {
+  query(name).flatMap<Option<T>>(|value| {
+    match value {
+      Option::None => Result::Ok(Option<T>::None)
+      Option::Some(source) => {
+        match parse.call(source) {
+          Result::Ok(parsed) => Result::Ok(Option::Some(parsed))
+          Result::Error(message) => Result::Error(
+            Rejection::BadRequest("invalid query parameter " + name + ": " + message)
+          )
+        }
+      }
+    }
+  })
+}
+
+export fn requiredQueryAs<T>(
+  _ name: String,
+  using parse: (String) -> Result<T, String>,
+) -> Extractor<T> {
+  requiredQuery(name).flatMap<T>(|source| {
+    match parse.call(source) {
+      Result::Ok(parsed) => Result::Ok(parsed)
+      Result::Error(message) => Result::Error(
+        Rejection::BadRequest("invalid query parameter " + name + ": " + message)
+      )
+    }
+  })
+}

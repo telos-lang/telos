@@ -1,0 +1,144 @@
+//! Ordered, duplicate-preserving HTTP headers.
+
+export class HeaderName {
+  _value: String
+
+  init Self(_ source: String) {
+    if source.size == 0 { throw Error("HTTP header name cannot be empty") }
+    let normalized = source.lowercase()
+    let mut index = 0
+    while index < normalized.byteCount {
+      match normalized.byte(at: index) {
+        Option::Some(byte) => {
+          if not HeaderName.isTokenByte(byte) {
+            throw Error("invalid HTTP header name: " + source)
+          }
+        }
+        Option::None => throw Error("invalid HTTP header name: " + source)
+      }
+      index = index + 1
+    }
+    _value = normalized
+  }
+
+  private Self.isTokenByte(_ byte: Int) -> Bool {
+    if byte >= 48 and byte <= 57 { return true }
+    if byte >= 97 and byte <= 122 { return true }
+    match byte {
+      33 => true
+      35 => true
+      36 => true
+      37 => true
+      38 => true
+      39 => true
+      42 => true
+      43 => true
+      45 => true
+      46 => true
+      94 => true
+      95 => true
+      96 => true
+      124 => true
+      126 => true
+      _ => false
+    }
+  }
+
+  value -> String = _value
+
+  ==(_ other: Any) -> Bool {
+    HeaderName.hasInstance(other) and _value == other.value
+  }
+
+  !=(_ other: Any) -> Bool = not (self == other)
+  toString -> String = _value
+}
+
+export data Header(name: HeaderName, value: String)
+
+impl Header {
+  private Self.validValueByte(_ byte: Int) -> Bool {
+    // HTAB and visible/obs-text bytes are admitted. Other CTLs and DEL are not.
+    if byte == 9 { return true }
+    if byte >= 32 and byte != 127 { return true }
+    false
+  }
+
+  Self.make(_ name: String, _ value: String) -> Header {
+    let mut index = 0
+    while index < value.byteCount {
+      match value.byte(at: index) {
+        Option::Some(byte) => {
+          if not Header.validValueByte(byte) {
+            throw Error("HTTP header value contains a forbidden control byte")
+          }
+        }
+        Option::None => throw Error("invalid HTTP header value")
+      }
+      index = index + 1
+    }
+    Header(name: HeaderName(name), value: value)
+  }
+}
+
+export class Headers {
+  mut _entries: List<Header>
+
+  init Self() { _entries = List<Header>() }
+
+  private init Self.entries(_ entries: List<Header>) { _entries = entries }
+
+  size -> Int = _entries.size
+  isEmpty -> Bool = _entries.size == 0
+
+  adding(_ name: String, _ value: String) -> Headers {
+    let copy = List<Header>()
+    for entry in _entries { copy.append(entry) }
+    copy.append(Header.make(name, value))
+    Headers.entries(copy)
+  }
+
+  replacing(_ name: String, _ value: String) -> Headers {
+    let key = HeaderName(name)
+    let copy = List<Header>()
+    for entry in _entries {
+      if entry.name != key { copy.append(entry) }
+    }
+    copy.append(Header.make(name, value))
+    Headers.entries(copy)
+  }
+
+  removing(_ name: String) -> Headers {
+    let key = HeaderName(name)
+    let copy = List<Header>()
+    for entry in _entries {
+      if entry.name != key { copy.append(entry) }
+    }
+    Headers.entries(copy)
+  }
+
+  first(_ name: String) -> Option<String> {
+    let key = HeaderName(name)
+    for entry in _entries {
+      if entry.name == key { return Option::Some(entry.value) }
+    }
+    Option<String>::None
+  }
+
+  all(_ name: String) -> List<String> {
+    let key = HeaderName(name)
+    let values = List<String>()
+    for entry in _entries {
+      if entry.name == key { values.append(entry.value) }
+    }
+    values
+  }
+
+  contains(_ name: String) -> Bool = first(name).isSome
+
+  entries -> List<Header> {
+    let copy = List<Header>()
+    for entry in _entries { copy.append(entry) }
+    copy
+  }
+}

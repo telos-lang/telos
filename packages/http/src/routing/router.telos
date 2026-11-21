@@ -1,0 +1,213 @@
+//! Router construction, composition, reverse routing and request dispatch.
+
+from universe.concurrency import Future
+from http.model import HttpMethod, PathParams, Request, RequestContext, Response, Status
+from http.endpoint import Endpoint, Handler
+from .error import RouteConflictError, RouteNameConflictError, RouteGenerationError
+from .pattern import RoutePattern, RouteSegment
+from .route import Route
+from .trie import RouteTrie
+
+export class RouterBuilder {
+  mut _routes: List<Route>
+
+  init Self() { _routes = List<Route>() }
+
+  private compile(_ source: String) -> RoutePattern {
+    match RoutePattern.parse(source) {
+      Result::Ok(pattern) => pattern
+      Result::Error(error) => throw error
+    }
+  }
+
+  private appendRoute(
+    _ method: HttpMethod,
+    _ pattern: String,
+    _ handler: Handler,
+    _ name: Option<String>,
+  ) -> RouterBuilder {
+    let compiled = compile(pattern)
+
+    for existing in _routes {
+      if existing.method == method and existing.pattern.structuralKey == compiled.structuralKey {
+        throw RouteConflictError("conflicting HTTP route: " + method.name + " " + pattern)
+      }
+      match name {
+        Option::Some(routeName) => {
+          match existing.name {
+            Option::Some(existingName) => {
+              if existingName == routeName {
+                throw RouteNameConflictError("duplicate HTTP route name: " + routeName)
+              }
+            }
+            Option::None => ()
+          }
+        }
+        Option::None => ()
+      }
+    }
+
+    _routes.append(Route(method: method, pattern: compiled, handler: handler, name: name))
+    self
+  }
+
+  route(_ method: HttpMethod, _ pattern: String, _ handler: Handler) -> RouterBuilder {
+    appendRoute(method, pattern, handler, Option<String>::None)
+  }
+
+  routeEndpoint<I, O>(_ method: HttpMethod, _ pattern: String, _ endpoint: Endpoint<I, O>) -> RouterBuilder {
+    route(method, pattern, endpoint.handler)
+  }
+
+  named(_ name: String, method: HttpMethod, pattern: String, handler: Handler) -> RouterBuilder {
+    if name.size == 0 { throw RouteNameConflictError("HTTP route name cannot be empty") }
+    appendRoute(method, pattern, handler, Option::Some(name))
+  }
+
+  namedEndpoint<I, O>(
+    _ name: String,
+    method: HttpMethod,
+    pattern: String,
+    endpoint: Endpoint<I, O>,
+  ) -> RouterBuilder {
+    named(name, method: method, pattern: pattern, handler: endpoint.handler)
+  }
+
+  get(_ pattern: String, _ handler: Handler) -> RouterBuilder = route(HttpMethod::Get, pattern, handler)
+  post(_ pattern: String, _ handler: Handler) -> RouterBuilder = route(HttpMethod::Post, pattern, handler)
+  put(_ pattern: String, _ handler: Handler) -> RouterBuilder = route(HttpMethod::Put, pattern, handler)
+  patch(_ pattern: String, _ handler: Handler) -> RouterBuilder = route(HttpMethod::Patch, pattern, handler)
+  delete(_ pattern: String, _ handler: Handler) -> RouterBuilder = route(HttpMethod::Delete, pattern, handler)
+  head(_ pattern: String, _ handler: Handler) -> RouterBuilder = route(HttpMethod::Head, pattern, handler)
+  options(_ pattern: String, _ handler: Handler) -> RouterBuilder = route(HttpMethod::Options, pattern, handler)
+
+  getEndpoint<I, O>(_ pattern: String, _ endpoint: Endpoint<I, O>) -> RouterBuilder = routeEndpoint(HttpMethod::Get, pattern, endpoint)
+  postEndpoint<I, O>(_ pattern: String, _ endpoint: Endpoint<I, O>) -> RouterBuilder = routeEndpoint(HttpMethod::Post, pattern, endpoint)
+  putEndpoint<I, O>(_ pattern: String, _ endpoint: Endpoint<I, O>) -> RouterBuilder = routeEndpoint(HttpMethod::Put, pattern, endpoint)
+  patchEndpoint<I, O>(_ pattern: String, _ endpoint: Endpoint<I, O>) -> RouterBuilder = routeEndpoint(HttpMethod::Patch, pattern, endpoint)
+  deleteEndpoint<I, O>(_ pattern: String, _ endpoint: Endpoint<I, O>) -> RouterBuilder = routeEndpoint(HttpMethod::Delete, pattern, endpoint)
+
+  include(_ router: Router) -> RouterBuilder {
+    for route in router.routes {
+      appendRoute(route.method, route.pattern.source, route.handler, route.name)
+    }
+    self
+  }
+
+  mount(_ prefix: String, _ router: Router) -> RouterBuilder {
+    let compiledPrefix = compile(prefix)
+    for segment in compiledPrefix.segments {
+      match segment {
+        RouteSegment::Literal(_) => ()
+        _ => throw RouteConflictError("router mount prefix must contain literal segments only")
+      }
+    }
+
+    for route in router.routes {
+      let child = route.pattern.source
+      let mounted = if prefix == "/" {
+        child
+      } else if child == "/" {
+        prefix
+      } else {
+        prefix + child
+      }
+      appendRoute(route.method, mounted, route.handler, route.name)
+    }
+    self
+  }
+
+  build -> Router = Router(_routes)
+}
+
+export class Router {
+  _routes: List<Route>
+  _trie: RouteTrie
+
+  init Self(_ source: List<Route>) {
+    _routes = List<Route>()
+    for route in source { _routes.append(route) }
+    _trie = RouteTrie(_routes)
+  }
+
+  Self.builder -> RouterBuilder = RouterBuilder()
+
+  routes -> List<Route> {
+    let copy = List<Route>()
+    for route in _routes { copy.append(route) }
+    copy
+  }
+
+  pathFor(_ name: String, _ params: PathParams) -> Result<String, RouteGenerationError> {
+    for route in _routes {
+      match route.name {
+        Option::Some(routeName) => {
+          if routeName == name { return route.pattern.render(params) }
+        }
+        Option::None => ()
+      }
+    }
+    Result::Error(RouteGenerationError("unknown HTTP route name: " + name))
+  }
+
+  private routeFor(_ method: HttpMethod, _ routes: List<Route>) -> Option<Route> {
+    for route in routes {
+      if route.method == method { return Option::Some(route) }
+    }
+    Option<Route>::None
+  }
+
+  private allowedFor(_ routes: List<Route>) -> List<HttpMethod> {
+    let allowed = List<HttpMethod>()
+    for route in routes {
+      if not allowed.includes(route.method) { allowed.append(route.method) }
+    }
+    if allowed.includes(HttpMethod::Get) and not allowed.includes(HttpMethod::Head) {
+      allowed.append(HttpMethod::Head)
+    }
+    allowed
+  }
+
+  private invoke(_ route: Route, _ request: Request, suppressBody: Bool) -> Future<Response> {
+    match route.pattern.matchPath(request.target.path) {
+      Option::Some(params) => {
+        let operation = route.handler.call(RequestContext(request: request, params: params))
+        if suppressBody { return operation.map(|response| response.withoutBody) }
+        operation
+      }
+      Option::None => Future.error(Error("HTTP route index and route pattern matcher disagreed"))
+    }
+  }
+
+  handle(_ request: Request) -> Future<Response> {
+    let candidates = match _trie.matchPath(request.target.path) {
+      Option::Some(routes) => routes
+      Option::None => return Future.value(Response.text(Status.notFound, "Not Found"))
+    }
+
+    match routeFor(request.method, candidates) {
+      Option::Some(route) => return invoke(route, request, suppressBody: request.method == HttpMethod::Head)
+      Option::None => ()
+    }
+
+    if request.method == HttpMethod::Head {
+      match routeFor(HttpMethod::Get, candidates) {
+        Option::Some(route) => return invoke(route, request, suppressBody: true)
+        Option::None => ()
+      }
+    }
+
+    let allowed = allowedFor(candidates)
+    let names = List<String>()
+    for method in allowed { names.append(method.name) }
+    Future.value(
+      Response
+        .text(Status.methodNotAllowed, "Method Not Allowed")
+        .withHeader("allow", names.join(", "))
+    )
+  }
+
+  handler -> Handler {
+    Handler.async(|context| self.handle(context.request))
+  }
+}

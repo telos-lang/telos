@@ -1,0 +1,113 @@
+//! Percent-encoding helpers shared by path and query extraction.
+//!
+//! Decoding is byte-oriented and validates UTF-8 after percent expansion. The
+//! path and query entry points differ only in whether `+` maps to SP.
+
+from universe.collection import Bytes
+
+export class UrlDecodeError is Error {}
+
+fn hexNibble(_ byte: Int) -> Option<Int> {
+  if byte >= 48 and byte <= 57 { return Option::Some(byte - 48) }
+  if byte >= 65 and byte <= 70 { return Option::Some(byte - 55) }
+  if byte >= 97 and byte <= 102 { return Option::Some(byte - 87) }
+  Option<Int>::None
+}
+
+fn hexDigit(_ nibble: Int) -> Int {
+  if nibble < 10 { return 48 + nibble }
+  55 + nibble
+}
+
+fn isUnreserved(_ byte: Int) -> Bool {
+  if byte >= 48 and byte <= 57 { return true }
+  if byte >= 65 and byte <= 90 { return true }
+  if byte >= 97 and byte <= 122 { return true }
+  byte == 45 or byte == 46 or byte == 95 or byte == 126
+}
+
+fn decode(_ source: String, plusAsSpace: Bool) -> Result<String, UrlDecodeError> {
+  let bytes = List<Int>()
+  let mut index = 0
+
+  while index < source.byteCount {
+    let byte = match source.byte(at: index) {
+      Option::Some(value) => value
+      Option::None => return Result::Error(UrlDecodeError("invalid encoded component"))
+    }
+
+    if byte == 37 {
+      if index + 2 >= source.byteCount {
+        return Result::Error(UrlDecodeError("truncated percent escape"))
+      }
+
+      let highByte = match source.byte(at: index + 1) {
+        Option::Some(value) => value
+        Option::None => return Result::Error(UrlDecodeError("truncated percent escape"))
+      }
+      let lowByte = match source.byte(at: index + 2) {
+        Option::Some(value) => value
+        Option::None => return Result::Error(UrlDecodeError("truncated percent escape"))
+      }
+
+      let high = match hexNibble(highByte) {
+        Option::Some(value) => value
+        Option::None => return Result::Error(UrlDecodeError("invalid percent escape"))
+      }
+      let low = match hexNibble(lowByte) {
+        Option::Some(value) => value
+        Option::None => return Result::Error(UrlDecodeError("invalid percent escape"))
+      }
+
+      bytes.append(high * 16 + low)
+      index = index + 3
+    } else {
+      if plusAsSpace and byte == 43 {
+        bytes.append(32)
+      } else {
+        bytes.append(byte)
+      }
+      index = index + 1
+    }
+  }
+
+  match Bytes.fromList(bytes).utf8 {
+    Option::Some(value) => Result::Ok(value)
+    Option::None => Result::Error(UrlDecodeError("decoded component is not valid UTF-8"))
+  }
+}
+
+export fn encodePathComponent(_ source: String) -> String {
+  let input = Bytes.fromString(source)
+  let output = List<Int>()
+  let mut index = 0
+
+  while index < input.size {
+    let byte = input.at(index)
+    if isUnreserved(byte) {
+      output.append(byte)
+    } else {
+      output.append(37)
+      output.append(hexDigit(byte ~/ 16))
+      output.append(hexDigit(byte % 16))
+    }
+    index = index + 1
+  }
+
+  // ASCII percent output is always valid UTF-8.
+  Bytes.fromList(output).utf8Lossy
+}
+
+export fn decodePathComponent(_ source: String) -> Result<String, UrlDecodeError> {
+  decode(source, plusAsSpace: false)
+}
+
+export fn decodeQueryComponent(_ source: String) -> Result<String, UrlDecodeError> {
+  decode(source, plusAsSpace: false)
+}
+
+/// Decodes one application/x-www-form-urlencoded component. Unlike ordinary
+/// URI query decoding, this form-specific operation maps `+` to SP.
+export fn decodeFormComponent(_ source: String) -> Result<String, UrlDecodeError> {
+  decode(source, plusAsSpace: true)
+}

@@ -1,0 +1,28 @@
+//! HTTP server configuration.
+
+export data ServerConfig(
+  address: String,
+  port: Int,
+  maxRequestBytes: Int,
+)
+
+impl ServerConfig {
+  Self.local(_ port: Int) -> ServerConfig {
+    ServerConfig(address: "127.0.0.1", port: port, maxRequestBytes: 8 * 1024 * 1024)
+  }
+
+  Self.bind(_ address: String, port: Int) -> ServerConfig {
+    ServerConfig(address: address, port: port, maxRequestBytes: 8 * 1024 * 1024)
+  }
+
+  withMaxRequestBytes(_ limit: Int) -> ServerConfig {
+    ServerConfig(address: address, port: port, maxRequestBytes: limit)
+  }
+
+  validate -> Result<Unit, Error> {
+    if address.size == 0 { return Result::Error(Error("HTTP server address cannot be empty")) }
+    if port < 0 or port > 65535 { return Result::Error(Error("HTTP server port must be in 0..65535")) }
+    if maxRequestBytes < 1 { return Result::Error(Error("maxRequestBytes must be positive")) }
+    Result::Ok(())
+  }
+}

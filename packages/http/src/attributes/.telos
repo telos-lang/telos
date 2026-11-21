@@ -1,0 +1,9 @@
+//! Optional ATTR001 route-registration metadata.
+//!
+//! The router remains canonical. These attributes only publish declaration
+//! metadata; automatic catalog consumption is deferred to the finalized
+//! ATTR001 registration/reflection query surface.
+
+expose .route
+from .route import RouteRegistration, route, get, post, put, patch, delete, head, options
+export RouteRegistration, route, get, post, put, patch, delete, head, options

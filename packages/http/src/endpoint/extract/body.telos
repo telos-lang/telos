@@ -1,0 +1,49 @@
+//! Buffered request-body extraction.
+
+from universe.collection import Bytes
+from http.model import Rejection
+from http.endpoint.extractor import Extractor
+
+export fn body() -> Extractor<Bytes> {
+  Extractor<Bytes>(|context| Result::Ok(context.request.body.bytes))
+}
+
+export fn bodyLimited(_ maximumBytes: Int) -> Extractor<Bytes> {
+  Extractor<Bytes>(|context| {
+    if maximumBytes < 0 {
+      return Result::Error(Rejection::BadRequest("body extractor limit cannot be negative"))
+    }
+    if context.request.body.size > maximumBytes {
+      return Result::Error(Rejection::PayloadTooLarge)
+    }
+    Result::Ok(context.request.body.bytes)
+  })
+}
+
+export fn nonEmptyBody() -> Extractor<Bytes> {
+  body().flatMap<Bytes>(|value| {
+    if value.size == 0 {
+      Result::Error(Rejection::BadRequest("request body cannot be empty"))
+    } else {
+      Result::Ok(value)
+    }
+  })
+}
+
+export fn textBody() -> Extractor<String> {
+  Extractor<String>(|context| {
+    match context.request.body.utf8 {
+      Option::Some(text) => Result::Ok(text)
+      Option::None => Result::Error(Rejection::BadRequest("request body is not valid UTF-8"))
+    }
+  })
+}
+
+export fn textBodyLimited(_ maximumBytes: Int) -> Extractor<String> {
+  bodyLimited(maximumBytes).flatMap<String>(|value| {
+    match value.utf8 {
+      Option::Some(text) => Result::Ok(text)
+      Option::None => Result::Error(Rejection::BadRequest("request body is not valid UTF-8"))
+    }
+  })
+}

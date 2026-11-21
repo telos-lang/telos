@@ -1,0 +1,44 @@
+from universe.concurrency import Future
+from http import Application, Handler, Response, Status
+from http.testing import TestClient, RecordingMiddleware
+
+export fn applicationSmoke() -> Unit {
+  let recorder = RecordingMiddleware()
+  let first = recorder.named("first")
+  let second = recorder.named("second")
+
+  let app = Application(
+    Handler.sync(|context| Response.text(Status.ok, "ok"))
+  ).with(first).with(second)
+
+  if TestClient(app).get("/").status != Status.ok {
+    throw Error("application smoke failed")
+  }
+
+  let events = recorder.events
+  if events.size != 4
+      or events[0] != "first.before"
+      or events[1] != "second.before"
+      or events[2] != "second.after"
+      or events[3] != "first.after"
+  {
+    throw Error("middleware ordering failed")
+  }
+
+  let syncFailure = Application(
+    Handler.sync(|context| { throw Error("boom") })
+  ).withErrorHandler(|error| Response.text(Status.serviceUnavailable, "handled"))
+
+  if TestClient(syncFailure).get("/").status != Status.serviceUnavailable {
+    throw Error("synchronous application error boundary failed")
+  }
+
+  let asyncFailure = Application(
+    Handler.async(|context| Future.error(Error("boom later")))
+  ).withErrorHandler(|error| Response.text(Status.serviceUnavailable, "handled"))
+
+  if TestClient(asyncFailure).get("/").status != Status.serviceUnavailable {
+    throw Error("asynchronous application error boundary failed")
+  }
+  ()
+}

@@ -1,0 +1,80 @@
+//! Route-registration attribute metadata.
+//!
+//! These attributes publish typed declaration metadata only. Router
+//! construction remains canonical; consuming registrations waits for the final
+//! ATTR001 registration/reflection query surface.
+
+from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
+from http.model import HttpMethod
+
+export data RouteRegistration(method: HttpMethod, path: String)
+
+export data route(method: HttpMethod, path: String)
+impl Attribute for route {}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for route {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(RouteRegistration(method: method, path: path), target, metadata: ())
+  }
+}
+
+export data get(path: String)
+export data post(path: String)
+export data put(path: String)
+export data patch(path: String)
+export data delete(path: String)
+export data head(path: String)
+export data options(path: String)
+
+impl Attribute for get {}
+impl Attribute for post {}
+impl Attribute for put {}
+impl Attribute for patch {}
+impl Attribute for delete {}
+impl Attribute for head {}
+impl Attribute for options {}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for get {
+  register(_ target: CallableTarget<R, A, Out>, _ context: RegistrationContext<CallableTarget<R, A, Out>>) -> Unit {
+    context.publish(RouteRegistration(method: HttpMethod::Get, path: path), target, metadata: ())
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for post {
+  register(_ target: CallableTarget<R, A, Out>, _ context: RegistrationContext<CallableTarget<R, A, Out>>) -> Unit {
+    context.publish(RouteRegistration(method: HttpMethod::Post, path: path), target, metadata: ())
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for put {
+  register(_ target: CallableTarget<R, A, Out>, _ context: RegistrationContext<CallableTarget<R, A, Out>>) -> Unit {
+    context.publish(RouteRegistration(method: HttpMethod::Put, path: path), target, metadata: ())
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for patch {
+  register(_ target: CallableTarget<R, A, Out>, _ context: RegistrationContext<CallableTarget<R, A, Out>>) -> Unit {
+    context.publish(RouteRegistration(method: HttpMethod::Patch, path: path), target, metadata: ())
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for delete {
+  register(_ target: CallableTarget<R, A, Out>, _ context: RegistrationContext<CallableTarget<R, A, Out>>) -> Unit {
+    context.publish(RouteRegistration(method: HttpMethod::Delete, path: path), target, metadata: ())
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for head {
+  register(_ target: CallableTarget<R, A, Out>, _ context: RegistrationContext<CallableTarget<R, A, Out>>) -> Unit {
+    context.publish(RouteRegistration(method: HttpMethod::Head, path: path), target, metadata: ())
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for options {
+  register(_ target: CallableTarget<R, A, Out>, _ context: RegistrationContext<CallableTarget<R, A, Out>>) -> Unit {
+    context.publish(RouteRegistration(method: HttpMethod::Options, path: path), target, metadata: ())
+  }
+}

@@ -1,0 +1,16 @@
+//! HTTP/1.x response serializer boundary.
+//!
+//! The encoder will eventually own status-line, header, Content-Length/chunked
+//! framing and HEAD/body suppression rules. This stub fails closed.
+
+from universe.collection import Bytes
+from http.model import Response
+from .error import WireError
+
+export class ResponseEncoder {
+  init Self() {}
+
+  encode(_ response: Response) -> Result<Bytes, WireError> {
+    Result::Error(WireError::Unsupported("HTTP response encoding is not implemented"))
+  }
+}

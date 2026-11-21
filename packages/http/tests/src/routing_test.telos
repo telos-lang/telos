@@ -1,0 +1,62 @@
+from http import HttpMethod, PathParams, Router, Handler, Response, Status, Application, Body
+from http.testing import TestClient, RequestBuilder
+
+private fn text(_ value: String) -> Handler {
+  Handler.sync(|context| Response.text(Status.ok, value))
+}
+
+export fn routingSmoke() -> Unit {
+  let router = Router.builder
+    .get("/users/new", text("new"))
+    .get("/users/:id", Handler.sync(|context| Response.text(Status.ok, context.params.get("id").unwrapOr("missing"))))
+    .get("/assets", text("assets-root"))
+    .get("/assets/*path", Handler.sync(|context| Response.text(Status.ok, "rest:" + context.params.get("path").unwrapOr("missing"))))
+    .post("/users/:id", text("posted"))
+    .post("/literal-only", text("literal-post"))
+    .get("/:fallback", text("fallback-get"))
+    .named("user.show", method: HttpMethod::Get, pattern: "/named/:id", handler: text("named"))
+    .named("assets.rest", method: HttpMethod::Get, pattern: "/named-assets/*path", handler: text("assets"))
+    .build
+
+  let client = TestClient(Application.fromRouter(router))
+
+  if client.get("/users/new").body.utf8 != Option::Some("new") { throw Error("literal precedence failed") }
+  if client.get("/users/42").body.utf8 != Option::Some("42") { throw Error("parameter route failed") }
+  if client.get("/assets").body.utf8 != Option::Some("assets-root") { throw Error("exact route must beat empty trailing rest") }
+  if client.get("/assets/css/site.css").body.utf8 != Option::Some("rest:css/site.css") { throw Error("rest route failed") }
+  if client.get("/missing/deep").status != Status.notFound { throw Error("404 failed") }
+
+  let wrongMethod = client.send(RequestBuilder.put("/users/42").withBody(Body.empty).build)
+  if wrongMethod.status != Status.methodNotAllowed { throw Error("405 failed") }
+  let allow = wrongMethod.headers.first("allow").unwrapOr("")
+  if not allow.contains("GET") or not allow.contains("HEAD") or not allow.contains("POST") {
+    throw Error("Allow header missing admitted methods")
+  }
+
+  let head = client.head("/users/42")
+  if head.status != Status.ok or not head.body.isEmpty { throw Error("HEAD fallback failed") }
+
+  let shadowed = client.get("/literal-only")
+  if shadowed.status != Status.methodNotAllowed { throw Error("method filtering bypassed structural path precedence") }
+  let shadowedAllow = shadowed.headers.first("allow").unwrapOr("")
+  if not shadowedAllow.contains("POST") or shadowedAllow.contains("GET") {
+    throw Error("405 Allow must describe the selected structural path")
+  }
+
+  match router.pathFor("user.show", PathParams().adding("id", "Ada Lovelace")) {
+    Result::Ok(path) => if path != "/named/Ada%20Lovelace" { throw Error("reverse route encoding failed") }
+    Result::Error(error) => throw error
+  }
+
+  match router.pathFor("assets.rest", PathParams().adding("path", "")) {
+    Result::Ok(path) => if path != "/named-assets" { throw Error("empty rest reverse route generated a trailing slash") }
+    Result::Error(error) => throw error
+  }
+
+  let api = Router.builder.get("/health", text("healthy")).build
+  let mounted = Router.builder.mount("/api", api).build
+  if TestClient(Application.fromRouter(mounted)).get("/api/health").body.utf8 != Option::Some("healthy") {
+    throw Error("router mount failed")
+  }
+  ()
+}

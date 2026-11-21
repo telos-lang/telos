@@ -1,0 +1,34 @@
+
+//! Incoming HTTP request and route context.
+
+from .method import HttpMethod
+from .version import HttpVersion
+from .target import RequestTarget
+from .headers import Headers
+from .body import Body
+from .params import PathParams
+
+export data Request(
+  method: HttpMethod,
+  version: HttpVersion,
+  target: RequestTarget,
+  headers: Headers,
+  body: Body,
+)
+
+impl Request {
+  Self.get(_ target: RequestTarget) -> Request {
+    Request(
+      method: HttpMethod::Get,
+      version: HttpVersion::Http11,
+      target: target,
+      headers: Headers(),
+      body: Body.empty,
+    )
+  }
+}
+
+export data RequestContext(
+  request: Request,
+  params: PathParams,
+)
