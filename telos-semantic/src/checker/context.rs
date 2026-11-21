@@ -5793,7 +5793,7 @@ impl<'a> CheckingContext<'a> {
             store: self.store,
             hierarchy: &self.hierarchy,
         };
-        if let Ok(effective) = crate::routes::compose_effective_route(
+        match crate::routes::compose_effective_route(
             &mut env,
             receiver,
             route.entry.side,
@@ -5801,7 +5801,35 @@ impl<'a> CheckingContext<'a> {
             parent_route.as_deref(),
             &route,
         ) {
-            self.dispatch.make_mut().register_effective_route(effective);
+            Ok(effective) => self.dispatch.make_mut().register_effective_route(effective),
+            Err(errors) => {
+                let candidates = route
+                    .arms
+                    .iter()
+                    .map(|arm| crate::routes::RouteCandidate {
+                        callable: arm.source_callable.clone(),
+                        signature: arm.signature.clone(),
+                        is_final: arm.is_final,
+                        is_intrinsic: arm.is_intrinsic,
+                        declared_result: arm.result.ty().is_some(),
+                        range: arm.provenance.declaration_range,
+                    })
+                    .collect::<Vec<_>>();
+                for error in errors {
+                    let message = crate::routes::describe_formation_error(self.store, &route.entry, &candidates, &error);
+                    let range = candidates
+                        .get(error.primary_candidate())
+                        .and_then(|candidate| candidate.range)
+                        .or_else(|| candidates.iter().find_map(|candidate| candidate.range))
+                        .unwrap_or_default();
+                    self.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+                        self.current_module.clone(),
+                        error.diagnostic_code(),
+                        message,
+                        range,
+                    ));
+                }
+            }
         }
     }
 

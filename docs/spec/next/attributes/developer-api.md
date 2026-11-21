@@ -111,10 +111,8 @@ intrinsic data MutablePropertyTarget<R, T> internal(
   storage: Option<StorageTarget<R, T>>,
 )
 
-/// One declared data component and its physical backing.
-intrinsic data DataComponentTarget<D, T> internal(
-  storage: StorageTarget<D, T>,
-)
+/// One compiler-issued declared data component.
+intrinsic data DataComponentTarget<D, T> internal()
 
 /// Existing declaration-only callable whose missing-body check was deferred by
 /// provider preflight.
@@ -219,6 +217,12 @@ native primitive class LayoutContext<R, Target> is AttributeContext {
 
   native represent<T, Rep>(
     _ storage: StorageTarget<R, T>,
+    using representation: Rep,
+  ) -> PhysicalStorage<R, T, Rep>
+    where Rep |= StorageRepresentation<T>
+
+  native representComponent<T, Rep>(
+    _ component: DataComponentTarget<R, T>,
     using representation: Rep,
   ) -> PhysicalStorage<R, T, Rep>
     where Rep |= StorageRepresentation<T>

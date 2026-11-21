@@ -183,6 +183,8 @@ pub enum TargetShape {
         kind: SelectorKind,
         /// Canonical caller-facing parameter contracts, in declaration order.
         parameters: Box<[crate::signature::CallableParameterSemantic]>,
+        /// Canonical argument contract, computed from the declaration.
+        argument_pack: Option<TypeId>,
         /// Declared result type.
         result: TypeId,
         /// Whether this bodyless declaration is eligible for provider preflight.
@@ -364,7 +366,7 @@ pub fn target_views(store: &mut TypeStore, declarations: &DeclarationTypeTable, 
             }
             views.extend(apply_view(store, declarations, TargetViewKind::Storage, &[host, *logical]));
         }
-        TargetShape::Callable { kind, parameters, result, provider_eligible } => {
+        TargetShape::Callable { kind, parameters, argument_pack, result, provider_eligible } => {
             let specialized = match (kind, parameters.as_ref()) {
                 (SelectorKind::Getter, []) => apply_view(store, declarations, TargetViewKind::Getter, &[host, *result]),
                 (SelectorKind::Method, []) => apply_view(store, declarations, TargetViewKind::NullaryMethod, &[host, *result]),
@@ -384,7 +386,7 @@ pub fn target_views(store: &mut TypeStore, declarations: &DeclarationTypeTable, 
                 views.extend(apply_view(store, declarations, TargetViewKind::PendingGetter, &[host, *result]));
             }
             views.extend(specialized);
-            if let Some(pack) = declared_argument_pack(store, parameters) {
+            if let Some(pack) = *argument_pack {
                 if *provider_eligible {
                     views.extend(apply_view(store, declarations, TargetViewKind::PendingCallable, &[host, pack, *result]));
                 }
@@ -397,7 +399,7 @@ pub fn target_views(store: &mut TypeStore, declarations: &DeclarationTypeTable, 
 
 /// Forms the proper Pack type accepted by the callable, including the fixed
 /// prefix and declared rest contract of each lane.
-fn declared_argument_pack(store: &mut TypeStore, parameters: &[crate::signature::CallableParameterSemantic]) -> Option<TypeId> {
+pub(crate) fn declared_argument_pack(store: &mut TypeStore, parameters: &[crate::signature::CallableParameterSemantic]) -> Option<TypeId> {
     use crate::signature::{ParameterContract, RestValueContract};
     use crate::types::store::{AnonymousTupleRemainder, LabeledTypePackElement, PackTypeElement};
     use telos_ast::ast::RestMode;
@@ -621,6 +623,7 @@ mod tests {
         let pending = TargetShape::Callable {
             kind: SelectorKind::Getter,
             parameters: Box::new([]),
+            argument_pack: declared_argument_pack(&mut store, &[]),
             result,
             provider_eligible: true,
         };

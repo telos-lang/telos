@@ -1,0 +1,57 @@
+from .attributes import BoundedPercent, Memoized, RunTwice
+
+class Invoice {
+  _subtotal: Int
+  mut _discount: Int = 0
+  mut calculations: Int = 0
+  mut sent: Int = 0
+
+  init Self(_ subtotal: Int) { _subtotal = subtotal }
+
+  @BoundedPercent(25)
+  discount = (_ value: Int) -> Unit { _discount = value }
+
+  @BoundedPercent(10)
+  restrictedDiscount = (_ value: Int) -> Unit { _discount = value }
+
+  discountValue -> Int = _discount
+
+  @RunTwice
+  sendReminder() -> Int {
+    sent = sent + 1
+    sent
+  }
+
+  // A finalized invoice intentionally retains its first calculated total.
+  @Memoized
+  total -> Int {
+    calculations = calculations + 1
+    _subtotal * (100 - _discount) ~/ 100
+  }
+}
+
+let first = Invoice(100)
+first.discount = 10
+export let inRangeDiscount = first.discountValue
+first.discount = 80
+export let firstDiscount = first.discountValue
+export let firstTotal = first.total
+first.discount = 10
+export let firstCachedTotal = first.total
+export let firstCalculations = first.calculations
+export let firstReminderResult = first.sendReminder()
+export let firstRemindersSent = first.sent
+
+let second = Invoice(200)
+second.discount = -5
+export let secondDiscount = second.discountValue
+export let secondTotal = second.total
+second.discount = 25
+export let secondCachedTotal = second.total
+export let secondCalculations = second.calculations
+export let secondReminderResult = second.sendReminder()
+export let secondRemindersSent = second.sent
+
+let restricted = Invoice(100)
+restricted.restrictedDiscount = 20
+export let restrictedLimit = restricted.discountValue

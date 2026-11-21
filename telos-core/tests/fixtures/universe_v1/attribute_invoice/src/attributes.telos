@@ -1,0 +1,70 @@
+from universe.attribute import Attribute, GetterImplementationInvocation, GetterImplementationTransform, GetterTarget, ImplementationContext, ImplementationDerive, LayoutContext, LayoutDerive, LayoutSlot, SetterImplementationInvocation, SetterImplementationTransform, SetterTarget
+from universe.attribute import DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
+from universe.callable.dispatch import CallSite, Intercepted
+
+// Cache each receiver's first successful getter result in its own hidden slot.
+export data Memoized()
+impl Attribute for Memoized {}
+
+data MemoizedRead<R, T>(_ slot: LayoutSlot<R, T>)
+
+impl<R, T> LayoutDerive<R, GetterTarget<R, T>> for Memoized {
+  deriveLayout(_ target: GetterTarget<R, T>, _ context: LayoutContext<R, GetterTarget<R, T>>) -> Unit {
+    let slot: LayoutSlot<R, T> = context.reserve(#cached)
+  }
+}
+
+impl<R, T> GetterImplementationTransform<R, T> for MemoizedRead<R, T> {
+  invoke(_ invocation: GetterImplementationInvocation<R, T>) -> T {
+    slot.getOrInit(invocation.receiver, || { invocation.proceed() })
+  }
+}
+
+impl<R, T> ImplementationDerive<R, GetterTarget<R, T>> for Memoized {
+  deriveImplementation(_ target: GetterTarget<R, T>, _ context: ImplementationContext<R, GetterTarget<R, T>>) -> Unit {
+    let slot: LayoutSlot<R, T> = context.layout(#cached)
+    context.transformGetter(target, using: MemoizedRead(slot))
+  }
+}
+
+// Constrain a percentage setter before it reaches the declared implementation.
+export data BoundedPercent(_ max: Int)
+impl Attribute for BoundedPercent {}
+
+impl<R> SetterImplementationTransform<R, Int> for BoundedPercent {
+  invoke(_ invocation: SetterImplementationInvocation<R, Int>) -> Unit {
+    let value = invocation.value
+    if value < 0 {
+      invocation.proceed(with: 0)
+    } else if value > max {
+      invocation.proceed(with: max)
+    } else {
+      invocation.proceed()
+    }
+  }
+}
+
+impl<R> ImplementationDerive<R, SetterTarget<R, Int>> for BoundedPercent {
+  deriveImplementation(_ target: SetterTarget<R, Int>, _ context: ImplementationContext<R, SetterTarget<R, Int>>) -> Unit {
+    context.transformSetter(target, using: BoundedPercent(self.max))
+  }
+}
+
+// Run the selected declaration twice and return the second result.
+export data RunTwice()
+impl Attribute for RunTwice {}
+
+impl<R> DeclarationIntercept<R> for RunTwice {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<R, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    invocation.proceed()
+    invocation.proceed()
+  }
+}
+
+impl<R, Target> DynamicBehavior<R, Target> for RunTwice {
+  bind(_ target: Target, _ context: DynamicContext<R, Target>) -> Unit {
+    context.intercept(self)
+  }
+}

@@ -272,6 +272,7 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
         remap_runtime_conformance_slot(&mut spec.write_witness.recipe, pool_id);
     }
     for chain in lowering.attribute_chains.values_mut() {
+        chain.rest_arm_pack = chain.rest_arm_pack.map(|recipe| remap_runtime_type_recipe(recipe, pool_id));
         for recipe in Arc::make_mut(&mut chain.forward_recipes).values_mut().flat_map(|recipes| recipes.iter_mut()) {
             remap_call_environment_recipe(&mut recipe.environment, pool_id);
         }

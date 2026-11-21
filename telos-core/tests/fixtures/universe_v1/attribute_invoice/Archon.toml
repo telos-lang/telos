@@ -1,0 +1,10 @@
+[package]
+name = "attribute_invoice"
+namespace = "attribute_invoice"
+version = "0.1.0"
+
+[lib]
+
+[[bin]]
+name = "attribute_invoice"
+entry = "attribute_invoice.main"

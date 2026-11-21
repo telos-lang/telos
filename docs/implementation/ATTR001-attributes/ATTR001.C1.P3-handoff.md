@@ -71,10 +71,12 @@ removed. Executable schema and bytecode operands were unchanged.
 
 The bilateral CV-04..CV-07 slice is focused-tested. T2 target-certified
 forwarding, T4 dynamic rest, T5 class-side mediation, and T6 frozen effective
-publication closure remain open. T2 still requires a compiler-certified target
-recipe at route admission; T4 still requires an open Pack contract rather than
-the current closed overlay approximation; T6 still requires descendant-local
-effective publication ownership. No unsupported-shape guard was removed.
+publication closure remain open. INC-04 now fixes the architecture for the
+remaining work: T2 consumes compiler-certified target recipes before route
+admission; T4 keeps the logical `Arm::Arguments` Pack authoritative over the
+physical `InvocationLayout`; and T6 projects semantic `EffectiveRouteSet`
+products into descendant-local installation rows. No unsupported-shape guard
+was removed.
 The checkpoint records pre-existing architectural stops for T2, T4, and T6;
 resolve those under the consultation protocol before changing their authority
 boundaries. P5 must wait for P3 acceptance.
@@ -101,17 +103,16 @@ telos-core/src/vm/attribute.rs
     → target activation
 ```
 
-The selected target activation currently passes
-`RuntimeConformanceEnvironmentId::EMPTY` in the constrained path. The known
-reproducer reaches `BoundUndecided { constraint: 0 }` during target route
-resolution, before a selected target recipe is available to the consumer.
+The earlier constrained reproducer failed with `BoundUndecided { constraint: 0 }`.
+The live compiler now attaches recipes keyed by exact target callable to the
+initiating chain. The VM materializes them for target candidates; the direct
+and nested reordered-bound regression passes. Admission when required
+certified evidence is missing remains a separate negative case to verify.
 
-**Decision required:** define where the semantic/compiler product publishes the
-candidate/target `RuntimeCallEnvironmentRecipe` and how route admission consumes
-that recipe before exact target activation. The solution must support reordered
-target requirements through semantic `Forwarded(slot)` or selected/derived
-recipes; it must not copy witness slots by ordinal or perform runtime trait
-search.
+**INC-04 decision:** consume the target callable's `RuntimeCallEnvironmentRecipe`
+before admission. Support reordered target requirements through semantic
+`Forwarded(slot)` or selected/derived recipes; do not copy witness slots by
+ordinal or perform runtime trait search.
 
 **Do not:** fill the empty environment, search traits at runtime, match proof
 meaning by selector text, or copy the initiating environment positionally.
@@ -139,22 +140,30 @@ telos-core/src/vm/attribute.rs
   selector_pack_arguments
 ```
 
-Implementation-tier rest tests pass, but dynamic rest remains guarded. The
-current runtime overlay Pack representation is closed at the point where the
-dynamic declaration contract must remain open; fixed argument-type arrays are
-not sufficient authority for open lanes.
+Implementation-tier rest tests pass, and positional and labeled dynamic rest
+have same-shape repeated-`proceed` evidence. The canonical declared Pack is
+now transported as a compiler root and grounded for concrete dynamic rest
+arms. The focused tests cover positional same-shape reuse and a labeled
+changed-shape replacement followed by plain `proceed()`.
+Split/complete lanes and rest forwarding remain unverified. Generic
+substitution that must preserve an open Pack is a separate runtime typing
+boundary: current strict grounding cannot rebuild an open Base Pack when a
+remainder child changes handles.
 
-**Decision required:** establish the Pack contract and the bridge from logical
-Arm membership to ordinary rest capture/materialization without introducing a
-second rest ABI. Preserve fixed lanes, remainder lanes, labels, ordering,
-replacement validation, and repeated cursor behavior.
+**INC-04 decision:** use the selected arm's declared Pack for membership and
+the ordinary `InvocationLayout` path for physical activation. The exact
+callable's Pack is rooted and carried on the in-memory attribute chain; the VM
+grounds it under the selected arm environment. Preserve fixed and remainder
+lanes, labels, ordering, replacement validation, and repeated cursor behavior
+without introducing a second rest ABI.
 
 **Do not:** treat the entire Pack as one raw positional argument, flatten
 labels, validate only against the initial concrete arguments, or remove the
 dynamic-rest guard early.
 
 **Next evidence:** CV-08..CV-11 covering positional, labeled, split/complete,
-replacement, repeated `proceed()`, and forwarding with replacement Pack.
+invalid replacements, generic-open grounding, and forwarding with replacement
+Pack. Positional changed-shape replacement still needs its own assertion.
 
 ### T5 — stateless class-side mediation
 
@@ -212,11 +221,11 @@ surface available to that transaction. Adding inherited `CallableId` values to
 an owner-local closure is insufficient if chain installation mutates the
 inherited base `MethodObject`.
 
-**Decision required:** establish the semantic publication product that owns the
-descendant-local effective closure, then project/install descendant-local
-chains from that product. The compiler must consume the product; it must not
-rebuild inheritance from local AST members, and runtime must not enumerate
-members on first call.
+**INC-04 decision:** ordinary sends and `interceptAll` consume the same
+receiver-relative semantic `EffectiveRouteSet`. Compiler installation rows
+retain the exact callable and, for inherited arms, the parent route key and
+rank. The compiler must not rebuild inheritance from local AST members, and
+runtime must not enumerate members on first call.
 
 **Do not:** mutate inherited base methods, deduplicate by selector text, scan
 the runtime method dictionary at first call, or subscribe to later publication.
@@ -226,8 +235,8 @@ inherited behavior, effective override exactly once, and no-late publication.
 
 ## Takeover sequence
 
-1. Obtain the narrow architectural decisions for T2, T4, and T6 under
-   `docs/workflow/shared-consultation-escalation-protocol.md`.
+1. Apply INC-04's target-recipe, logical-Pack, and effective-publication
+   contracts in dependency order: T2, T4, then T6.
 2. Implement T5 only within the stateless/no-hidden-storage boundary above.
 3. Run the smallest new reproducer after each decision-driven slice; keep Cargo
    commands serial and use `RUSTFLAGS=''`.

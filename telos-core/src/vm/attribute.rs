@@ -181,6 +181,7 @@ impl VM {
             };
             Ok(RuntimeAttributeChain {
                 target: pending.target.clone(),
+                rest_arm_pack: pending.rest_arm_pack,
                 mediators: mediators.into_boxed_slice(),
                 body,
                 forward_recipes: Arc::clone(&pending.forward_recipes),
@@ -362,6 +363,7 @@ impl VM {
                 caller_environment,
                 send_site.as_ref(),
                 selected_send.as_ref().map(|selected| selected.binding),
+                chain.rest_arm_pack,
             )?;
             (effective_env, Some(evidence))
         } else {
@@ -491,6 +493,7 @@ impl VM {
         caller_environment: RuntimeTypeEnvironmentId,
         send_site: Option<&crate::chunk::ExecutableSendSite>,
         binding: Option<&super::dispatch_world::WorldMethodBinding>,
+        rest_arm_pack: Option<RuntimeTypeRecipe>,
     ) -> PhResult<(RuntimeTypeEnvironmentId, AttributeDynamicCallEvidence)> {
         self.ensure_method_semantics(method)?;
         let surface = match send_site.and_then(crate::chunk::ExecutableSendSite::caller_surface) {
@@ -551,7 +554,14 @@ impl VM {
             .zip(arguments.iter())
             .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
             .collect::<Box<[_]>>();
-        let arm_pack = self.selector_pack_type(selector, &lanes);
+        let observed_pack_type = self.selector_pack_type(selector, &lanes);
+        let arm_pack = if self.heap.method(method).signature.rest.is_some() {
+            let recipe = rest_arm_pack.ok_or_else(|| RuntimeError::Internal("dynamic rest arm has no declared argument Pack".into()))?;
+            crate::typing::instantiate_ground_type_recipe(recipe, &environment, &mut self.runtime_typing_context, &self.typing_registry)
+                .ok_or_else(|| RuntimeError::Message("dynamic rest arm's declared argument Pack could not be grounded".into()))?
+        } else {
+            observed_pack_type
+        };
         let result_type = crate::primitive::route_reflection::arm_result_template(self, method)
             .and_then(|template| {
                 crate::typing::instantiate_type_recipe(
@@ -598,7 +608,7 @@ impl VM {
                     method,
                     &type_arguments,
                     &lanes,
-                    arm_pack,
+                    observed_pack_type,
                     result_type,
                     binding,
                 )?;
@@ -865,11 +875,12 @@ impl VM {
                 .as_ref()
                 .map(|dynamic| dynamic.arm_pack)
                 .ok_or_else(|| RuntimeError::Internal("dynamic attribute call has no arm pack evidence".into()))?;
-            (
-                Some(self.message_argument_pack(call.selector, &arguments)?),
-                WrapperFrame::Callable,
-                Some(arm_pack),
-            )
+            let exposed = if self.heap.method(call.method).signature.rest.is_some() {
+                arguments[0]
+            } else {
+                self.message_argument_pack(call.selector, &arguments)?
+            };
+            (Some(exposed), WrapperFrame::Callable, Some(arm_pack))
         } else {
             let exposed_arguments = match stage.frame {
                 WrapperFrame::Callable if self.heap.method(call.method).signature.rest.is_some() => Some(arguments[0]),

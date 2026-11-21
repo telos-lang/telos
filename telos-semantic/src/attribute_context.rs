@@ -93,6 +93,7 @@ const ROWS: &[(&str, &str, AttributeContextOperation)] = {
     &[
         ("LayoutContext", "reserve(_)", Op::Reserve),
         ("LayoutContext", "represent(_,using)", Op::Represent),
+        ("LayoutContext", "representComponent(_,using)", Op::Represent),
         ("LayoutContext", "reject(_)", Op::Reject),
         ("ImplementationContext", "layout(_)", Op::ImplementationLayout),
         ("ImplementationContext", "transform(_,using)", Op::Transform),
@@ -490,5 +491,45 @@ mod tests {
         let user = DeclarationId::new(crate::core_surface::universe_module(&["other"]), "LayoutContext".into());
         let callable = CallableId::method(user, Selector::try_decode_exact("reserve(_)").unwrap(), DispatchSide::Instance);
         assert!(context_operation(&callable).is_none());
+    }
+
+    #[test]
+    fn component_representation_rejects_a_different_target() {
+        let owner = DeclarationId::new(crate::core_surface::universe_module(&["test"]), "Packet".into());
+        let application = crate::attribute_analysis::AttributeApplicationId {
+            owner: crate::attribute_analysis::AttributeOwnerId::DataComponent(DataComponentId::new(owner.clone(), 0)),
+            declaration: owner,
+            name: "Packed".into(),
+            occurrence: 0,
+        };
+        let mut values = StaticValueStore::new();
+        let context = values.intern_int(1);
+        let issued = values.intern_int(2);
+        let other = values.intern_int(3);
+        let representation = values.intern_int(4);
+        let mut recorder = HookRecorder::new(application, PrivilegedProtocol::Layout, context, issued, TargetViewKind::DataComponent);
+        let callable = CallableId::method(
+            attribute_declaration("LayoutContext"),
+            Selector::try_decode_exact("representComponent(_,using)").unwrap(),
+            DispatchSide::Instance,
+        );
+        let (protocol, operation) = context_operation(&callable).expect("component operation is registered");
+        let evidence = StagedCallEvidence::default();
+        let result = recorder.apply(
+            ContextCall {
+                callable: &callable,
+                protocol,
+                operation,
+                receiver: Some(context),
+                arguments: &[other, representation],
+                result_type: None,
+                evidence: &evidence,
+                range: SourceRange::default(),
+            },
+            &mut values,
+            &TypeStore::new(),
+        );
+        assert_eq!(result, Err(ContextCallFailure::Misuse("target is not this hook's declaration".into())));
+        assert!(recorder.into_effects().is_empty());
     }
 }

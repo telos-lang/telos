@@ -378,6 +378,8 @@ pub struct SemanticSnapshot {
     pub attribute_analyses: Arc<BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_analysis::AttributeArgumentAnalysis>>>,
     /// Staging products of privileged attribute applications (ATTR-STATIC-CONFIG).
     pub privileged_attributes: Arc<BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>>,
+    /// Canonical declaration Pack contracts for attribute targets, by exact callable.
+    pub attribute_argument_packs: Arc<BTreeMap<CallableId, TypeId>>,
     /// Exact declaration-only callables deferred to implementation derivation.
     pub pending_attribute_providers: Arc<crate::attribute_staging::PendingAttributeProviders>,
     /// Internal analyzer incidents, kept separate from source diagnostics.
@@ -524,6 +526,7 @@ impl SemanticSnapshot {
             callable_signatures,
             attribute_analyses: Arc::new(BTreeMap::new()),
             privileged_attributes: Arc::new(BTreeMap::new()),
+            attribute_argument_packs: Arc::new(BTreeMap::new()),
             pending_attribute_providers: Arc::new(BTreeMap::new()),
             constructor_initializations: Arc::new(ConstructorInitializationTable::default()),
             callable_definitions: Arc::new(crate::parent_map::ParentMap::default()),
@@ -601,6 +604,7 @@ impl SemanticSnapshot {
             callable_signatures,
             attribute_analyses: Arc::new(BTreeMap::new()),
             privileged_attributes: Arc::new(BTreeMap::new()),
+            attribute_argument_packs: Arc::new(BTreeMap::new()),
             pending_attribute_providers: Arc::new(BTreeMap::new()),
             constructor_initializations: Arc::new(ConstructorInitializationTable::default()),
             callable_definitions: Arc::new(crate::parent_map::ParentMap::default()),

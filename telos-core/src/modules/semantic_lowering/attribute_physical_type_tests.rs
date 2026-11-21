@@ -15,7 +15,7 @@ use telos_semantic::types::id::TypeId;
 use telos_type_meta::type_node::TypeNodeId;
 
 const REPRESENTATION_SOURCE: &str = r#"
-from universe.attribute import Attribute, LayoutDerive, LayoutContext, StorageTarget, StorageRepresentation, StorageCell
+from universe.attribute import Attribute, DataComponentTarget, LayoutDerive, LayoutContext, StorageRepresentation, StorageCell
 
 data Packed()
 impl Attribute for Packed {}
@@ -27,12 +27,12 @@ impl StorageRepresentation<Int> for Packed {
   write(_ cell: StorageCell<String>, _ value: Int) -> Unit {}
 }
 
-impl<D> LayoutDerive<D, StorageTarget<D, Int>> for Packed {
+impl<D> LayoutDerive<D, DataComponentTarget<D, Int>> for Packed {
   deriveLayout(
-    _ target: StorageTarget<D, Int>,
-    _ context: LayoutContext<D, StorageTarget<D, Int>>
+    _ target: DataComponentTarget<D, Int>,
+    _ context: LayoutContext<D, DataComponentTarget<D, Int>>
   ) -> Unit {
-    context.represent(target, using: Packed());
+    let representation = context.representComponent(target, using: Packed())
   }
 }
 
@@ -60,7 +60,7 @@ impl LayoutDerive<Vault, StorageTarget<Vault, Int>> for Packed {
     _ target: StorageTarget<Vault, Int>,
     _ context: LayoutContext<Vault, StorageTarget<Vault, Int>>
   ) -> Unit {
-    context.represent(target, using: Packed());
+    let representation = context.represent(target, using: Packed())
   }
 }
 
@@ -90,7 +90,7 @@ impl<T> LayoutDerive<Vault<T>, StorageTarget<Vault<T>, Int>> for Packed {
     _ target: StorageTarget<Vault<T>, Int>,
     _ context: LayoutContext<Vault<T>, StorageTarget<Vault<T>, Int>>
   ) -> Unit {
-    context.represent(target, using: Packed());
+    let representation = context.represent(target, using: Packed())
   }
 }
 
@@ -122,7 +122,7 @@ impl<T> LayoutDerive<Vault<T>, StorageTarget<Vault<T>, T>> for Packed {
     _ target: StorageTarget<Vault<T>, T>,
     _ context: LayoutContext<Vault<T>, StorageTarget<Vault<T>, T>>
   ) -> Unit {
-    context.represent(target, using: Packed());
+    let representation = context.represent(target, using: Packed())
   }
 }
 
@@ -282,7 +282,7 @@ fn represented_data_component_projects_its_checked_physical_type_root() {
         .iter()
         .find(|protocol| protocol.protocol == PrivilegedProtocol::Layout)
         .expect("admitted layout protocol");
-    assert_eq!(layout.view.kind, telos_semantic::attribute_staging::TargetViewKind::Storage);
+    assert_eq!(layout.view.kind, telos_semantic::attribute_staging::TargetViewKind::DataComponent);
     let hook = application
         .hooks
         .iter()
@@ -619,7 +619,17 @@ fn represented_generic_physical_type_template_root_survives_projection() {
         .applied_nominal_parts(physical_type)
         .expect("generic Physical is an applied nominal List type");
     assert_eq!(physical_declaration.name.as_ref(), "List");
-    assert_eq!(physical_arguments.as_slice(), &[logical_type], "checked List<T> Physical retains the field's generic T");
+    let parameter = |ty| match snapshot.store().get(ty) {
+        telos_semantic::types::store::TypeData::Parameter(id) => Some(snapshot.store().type_parameter(*id)),
+        _ => None,
+    };
+    assert_eq!(
+        physical_arguments.as_slice(),
+        &[logical_type],
+        "checked List<T> Physical retains the field's generic T; physical parameter: {:?}; logical parameter: {:?}; evidence: {evidence:#?}",
+        physical_arguments.first().and_then(|ty| parameter(*ty)),
+        parameter(logical_type),
+    );
     assert_ne!(physical_type, logical_type, "fixture must distinguish logical T from physical List<T>");
 
     let attribute_roots = attribute_data_construction_type_roots(&module, snapshot).expect("attribute runtime-root census");

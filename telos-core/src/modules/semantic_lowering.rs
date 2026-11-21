@@ -1189,6 +1189,8 @@ pub enum AttributeChainBodyLoweringSpec {
 #[derive(Clone, Debug, PartialEq)]
 pub struct AttributeExecutableChainLoweringSpec {
     pub target: CallableId,
+    /// Declared logical argument contract for a dynamic rest arm.
+    pub rest_arm_pack: Option<RuntimeTypeRecipe>,
     pub mediators: Box<[AttributeMediatorLoweringSpec]>,
     pub body: AttributeChainBodyLoweringSpec,
     pub forward_recipes: AttributeForwardRecipes,
@@ -1660,6 +1662,21 @@ fn project_attribute_chain(
     };
     Ok(AttributeExecutableChainLoweringSpec {
         target: target.clone(),
+        rest_arm_pack: if chain.mediators.iter().any(|mediator| mediator.tier == crate::compiler::attribute_plan::MediationTier::Dynamic)
+            && snapshot.callable_signatures.get(target).is_some_and(|signature| {
+                signature.parameters.iter().any(|parameter| parameter.rest != telos_ast::ast::RestMode::None)
+            })
+        {
+            let ty = snapshot.attribute_argument_packs.get(target).copied().ok_or_else(|| {
+                ProjectionError::StaticDataProjection(format!("missing declared argument Pack for {target:?}"))
+            })?;
+            let root = runtime_type_roots.get(&ty).copied().ok_or_else(|| {
+                ProjectionError::StaticDataProjection(format!("missing runtime argument Pack root for {target:?}"))
+            })?;
+            Some(runtime_type_recipe_for(&snapshot.store, ty, root))
+        } else {
+            None
+        },
         mediators,
         body,
         forward_recipes: Arc::default(),
@@ -6598,6 +6615,11 @@ pub(crate) fn attribute_data_construction_type_roots(module: &ModuleId, snapshot
     let mut seen_values = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let mut roots = Vec::new();
+    for (callable, &pack) in snapshot.attribute_argument_packs.iter() {
+        if callable.module() == module && seen.insert(pack) {
+            roots.push(pack);
+        }
+    }
     for value in privileged_attribute_static_values(module, snapshot) {
         collect_static_data_construction_roots(value, values, &mut seen_values, &mut seen, &mut roots)?;
     }

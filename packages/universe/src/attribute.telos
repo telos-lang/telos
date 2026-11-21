@@ -231,6 +231,13 @@ impl<R, Target> LayoutContext<R, Target> {
     throw Error("LayoutContext.represent requires a compiler-issued context")
   }
 
+  /// Gives the attributed data component a physical representation.
+  representComponent<T, Rep>(_ component: DataComponentTarget<R, T>, using representation: Rep) -> PhysicalStorage<R, T, Rep>
+    where Rep |= StorageRepresentation<T>
+  {
+    throw Error("LayoutContext.representComponent requires a compiler-issued context")
+  }
+
   /// Aborts the declaration transaction with an attribute diagnostic.
   reject(_ message: String) -> Never { throw Error(message) }
 }

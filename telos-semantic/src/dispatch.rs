@@ -559,6 +559,11 @@ impl SurfaceDispatchResolver {
     /// Removes one declaration surface and only the type registrations owned
     /// by that declaration.
     pub fn remove_surface(&mut self, declaration: &DeclarationId) {
+        // Effective routes are receiver-relative publication products. Remove
+        // the local products owned by a replaced declaration together with its
+        // surface; otherwise an incremental rebuild can retain stale inherited
+        // rows even after the declaration no longer exists.
+        Arc::make_mut(&mut self.effective_routes).retain(|key, _| &key.receiver != declaration);
         if let Some(targets) = self.conditional_targets_by_owner.remove(declaration) {
             for target in targets {
                 Arc::make_mut(&mut self.conditional_members).remove(&target);
@@ -812,6 +817,24 @@ mod parent_tests {
         dispatch.register_effective_route(effective);
         let hierarchy = crate::types::relation::MapTypeHierarchy::new();
         assert_eq!(dispatch.resolve_callable_id(&hierarchy, &child, DispatchSide::Instance, &selector), Some(callable));
+    }
+
+    #[test]
+    fn removing_a_surface_removes_its_effective_route_products() {
+        let owner = DeclarationId::new(ModuleId::universe_root(), "RouteOwner".into());
+        let selector = Selector::method("choose", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let mut dispatch = SurfaceDispatchResolver::new();
+        dispatch.register_surface(owner.clone(), DeclarationSurface::new(Some(owner.clone())));
+        dispatch.register_effective_route(crate::routes::EffectiveRouteSet {
+            key: crate::routes::EffectiveRouteKey { receiver: owner.clone(), side: DispatchSide::Instance, selector: selector.clone() },
+            arms: Box::new([]),
+            discriminating_slots: Box::new([]),
+            expected_slots: Box::new([]),
+        });
+
+        assert!(dispatch.effective_route(&owner, DispatchSide::Instance, &selector).is_some());
+        dispatch.remove_surface(&owner);
+        assert!(dispatch.effective_route(&owner, DispatchSide::Instance, &selector).is_none());
     }
 
     #[test]

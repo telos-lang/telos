@@ -11216,6 +11216,7 @@ impl SemanticWorkspaceSession {
         let source_classes = crate::class_instantiation::collect_source_classes(retained_sources.iter().map(|(module, unit)| (module, &*unit.program)));
         let provider_eligible_callables = crate::attribute_staging::provider_eligible_callables(&source_classes);
         let mut privileged_attributes = BTreeMap::new();
+        let mut attribute_argument_packs = BTreeMap::new();
         // Module scopes of reduced privileged configurations; each hook runs in
         // its application's scope.
         let mut hook_scopes = BTreeMap::new();
@@ -11252,7 +11253,7 @@ impl SemanticWorkspaceSession {
             let mut diagnostics = Vec::new();
             // Target shape and storage identity from canonical declaration products.
             use crate::attribute_analysis::{AttributeOwnerId as Owner, AttributeStorageId as Storage};
-            use crate::attribute_staging::{TargetShape, TargetViewKind, known_declared_type};
+            use crate::attribute_staging::{TargetShape, TargetViewKind, declared_argument_pack, known_declared_type};
             let Some(host_declaration) = id.owner.declaration() else { continue };
             let (shape, storage) = match &id.owner {
                 Owner::Declaration(declaration) => (Some(TargetShape::Nominal {
@@ -11262,6 +11263,9 @@ impl SemanticWorkspaceSession {
                     Some(TargetShape::Callable {
                         kind: signature.selector.kind,
                         parameters: signature.parameters.clone(),
+                        argument_pack: *attribute_argument_packs.entry(callable.clone()).or_insert_with(|| {
+                            declared_argument_pack(Arc::make_mut(&mut self.store), &signature.parameters)
+                        }),
                         result: known_declared_type(&signature.declared_return)?,
                         provider_eligible: provider_eligible_callables.contains(callable),
                     })
@@ -11437,6 +11441,23 @@ impl SemanticWorkspaceSession {
         }
 
         let pending_attribute_providers = crate::attribute_staging::provider_preflight(&privileged_attributes);
+        // Class-wide staging can select a rest arm with no member annotation.
+        let class_wide_hosts = privileged_attributes.values().filter_map(|application| {
+            use crate::attribute_analysis::AttributeOwnerId;
+            match &application.id.owner {
+                AttributeOwnerId::Declaration(host) if application.is_admitted() => Some(host),
+                _ => None,
+            }
+        }).collect::<BTreeSet<_>>();
+        for (callable, signature) in callable_signatures.iter() {
+            if callable.try_declaration_owner().is_some_and(|host| class_wide_hosts.contains(host))
+                && signature.parameters.iter().any(|parameter| parameter.rest != telos_ast::ast::RestMode::None)
+            {
+                attribute_argument_packs.entry(callable.clone()).or_insert_with(|| {
+                    crate::attribute_staging::declared_argument_pack(Arc::make_mut(&mut self.store), &signature.parameters)
+                });
+            }
+        }
 
         // Privileged hook execution (attribute_context.rs). Each hook is one
         // static application of the protocol witness under its own fresh
@@ -11770,6 +11791,9 @@ impl SemanticWorkspaceSession {
         snapshot_obj.attribute_analyses = Arc::new(attribute_analyses);
         snapshot_obj.pending_attribute_providers = Arc::new(pending_attribute_providers);
         snapshot_obj.privileged_attributes = Arc::new(privileged_attributes);
+        snapshot_obj.attribute_argument_packs = Arc::new(attribute_argument_packs.into_iter().filter_map(|(callable, pack)| {
+            Some((callable, pack?))
+        }).collect());
         let snapshot = Arc::new(snapshot_obj);
 
         // These are observational counters. The current snapshot builder

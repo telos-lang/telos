@@ -22,6 +22,34 @@ fn fixture_path(sub: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/universe_v1").join(sub)
 }
 
+#[test]
+fn invoice_attributes_bound_discounts_cache_totals_and_repeat_calls() {
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(fixture_path("attribute_invoice")))
+        .expect("attribute invoice example compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("attribute invoice example executes");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let mut get = |name: &str| {
+        let sym = vm.interner.intern(name);
+        vm.heap.module(object).get(sym).unwrap().as_int()
+    };
+    assert_eq!(get("inRangeDiscount"), Some(10));
+    assert_eq!(get("firstDiscount"), Some(25));
+    assert_eq!(get("firstTotal"), Some(75));
+    assert_eq!(get("firstCachedTotal"), Some(75));
+    assert_eq!(get("firstCalculations"), Some(1));
+    assert_eq!(get("firstReminderResult"), Some(2));
+    assert_eq!(get("firstRemindersSent"), Some(2));
+    assert_eq!(get("secondDiscount"), Some(0));
+    assert_eq!(get("secondTotal"), Some(200));
+    assert_eq!(get("secondCachedTotal"), Some(200));
+    assert_eq!(get("secondCalculations"), Some(1));
+    assert_eq!(get("secondReminderResult"), Some(2));
+    assert_eq!(get("secondRemindersSent"), Some(2));
+    assert_eq!(get("restrictedLimit"), Some(10));
+}
+
 fn minimal_compile_project() -> TempDir {
     let temp = TempDir::new().expect("temporary project");
     let source = temp.path().join("src");
@@ -908,6 +936,7 @@ impl DeclarationIntercept<Counter> for ObserveClass {
     where Site |= CallSite<S>, Arm |= Intercepted<S>
   {
     invocation.proceed()
+    invocation.proceed()
   }
 }
 impl<Target> DynamicBehavior<Counter, Target> for ObserveClass {
@@ -916,10 +945,16 @@ impl<Target> DynamicBehavior<Counter, Target> for ObserveClass {
   }
 }
 class Counter {
+  mut Self._calls: Int = 0
   @ObserveClass
-  Self.answer() -> Int = 42
+  Self.answer() -> Int {
+    _calls = _calls + 1
+    _calls
+  }
+  Self.calls() -> Int = _calls
 }
 export let result = Counter.answer()
+export let calls = Counter.calls()
 "#,
     )
     .unwrap();
@@ -930,7 +965,149 @@ export let result = Counter.answer()
     let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
     let object = vm.module_registry.get(module).unwrap().object;
     let result = vm.interner.intern("result");
+    assert_eq!(vm.heap.module(object).get(result).unwrap().as_int(), Some(2));
+    let calls = vm.interner.intern("calls");
+    assert_eq!(vm.heap.module(object).get(calls).unwrap().as_int(), Some(2));
+}
+
+#[test]
+fn implementation_attribute_transforms_stateless_class_getter() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, GetterImplementationInvocation, GetterImplementationTransform, GetterTarget, ImplementationContext, ImplementationDerive
+
+data AddBonus(_ amount: Int)
+impl Attribute for AddBonus {}
+impl GetterImplementationTransform<Counter, Int> for AddBonus {
+  invoke(_ invocation: GetterImplementationInvocation<Counter, Int>) -> Int {
+    invocation.proceed() + amount
+  }
+}
+impl ImplementationDerive<Counter, GetterTarget<Counter, Int>> for AddBonus {
+  deriveImplementation(_ target: GetterTarget<Counter, Int>, _ context: ImplementationContext<Counter, GetterTarget<Counter, Int>>) -> Unit {
+    context.transformGetter(target, using: self)
+  }
+}
+class Counter {
+  @AddBonus(5)
+  Self.answer -> Int = 37
+}
+export let result = Counter.answer
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("class-side getter transform compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("class-side getter transform executes");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let result = vm.interner.intern("result");
     assert_eq!(vm.heap.module(object).get(result).unwrap().as_int(), Some(42));
+}
+
+#[test]
+fn class_side_attribute_rejects_hidden_instance_state_before_execution() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext, DynamicLayoutSlot, LayoutContext, LayoutDerive
+from universe.callable.dispatch import CallSite, Intercepted
+
+data ClassState()
+data CountCalls(_ slot: DynamicLayoutSlot<Counter, Int>)
+impl Attribute for ClassState {}
+impl DeclarationIntercept<Counter> for CountCalls {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Counter, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    invocation.layoutGetOrInit(slot, || { 0 })
+    invocation.proceed()
+  }
+}
+impl<Target> LayoutDerive<Counter, Target> for ClassState {
+  deriveLayout(_ target: Target, _ context: LayoutContext<Counter, Target>) -> Unit {
+    let slot = context.reserve<Int>(#calls)
+  }
+}
+impl<Target> DynamicBehavior<Counter, Target> for ClassState {
+  bind(_ target: Target, _ context: DynamicContext<Counter, Target>) -> Unit {
+    let slot = context.layout<Int>(#calls)
+    context.intercept(CountCalls(slot))
+  }
+}
+class Counter {
+  @ClassState
+  Self.answer() -> Int = 42
+}
+export let result = Counter.answer()
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("program analysis reaches module compilation");
+    let error = VM::new().run_compiled(&program).expect_err("module compilation must reject class-side hidden instance state");
+    let diagnostic = format!("{error:?}");
+    assert!(diagnostic.contains("cannot reserve hidden instance state"), "unexpected error: {diagnostic}");
+}
+
+#[test]
+fn dynamic_rest_repeated_proceed_accepts_observed_arguments() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
+from universe.callable.dispatch import CallSite, Intercepted
+
+data RepeatObserved()
+impl Attribute for RepeatObserved {}
+impl DeclarationIntercept<Counter> for RepeatObserved {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Counter, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    let observed = invocation.arguments
+    invocation.proceed(with: observed)
+    invocation.proceed(with: observed)
+  }
+}
+impl<Target> DynamicBehavior<Counter, Target> for RepeatObserved {
+  bind(_ target: Target, _ context: DynamicContext<Counter, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+class Counter {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  @RepeatObserved
+  count(*values: Int) -> Number {
+    _calls = _calls + 1
+    _calls * 10 + values.size
+  }
+  calls -> Int = _calls
+}
+let counter = Counter()
+export let result = counter.count(1, 2)
+export let empty = counter.count()
+export let calls = counter.calls
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("dynamic rest attribute compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("dynamic rest attribute executes");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let result = vm.interner.intern("result");
+    assert_eq!(vm.heap.module(object).get(result).unwrap().as_int(), Some(22));
+    let empty = vm.interner.intern("empty");
+    assert_eq!(vm.heap.module(object).get(empty).unwrap().as_int(), Some(40));
+    let calls = vm.interner.intern("calls");
+    assert_eq!(vm.heap.module(object).get(calls).unwrap().as_int(), Some(4));
 }
 
 #[test]
@@ -976,6 +1153,58 @@ export let filled = Summer().size(1, 2)
     let filled = vm.interner.intern("filled");
     assert_eq!(vm.heap.module(object).get(empty).unwrap().as_int(), Some(0));
     assert_eq!(vm.heap.module(object).get(filled).unwrap().as_int(), Some(2));
+}
+
+#[test]
+fn dynamic_rest_repeated_proceed_preserves_labeled_open_pack() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
+from universe.callable.dispatch import CallSite, Intercepted
+from universe.pack import LabeledPack
+
+data RepeatLabeled()
+impl Attribute for RepeatLabeled {}
+impl DeclarationIntercept<Labeler> for RepeatLabeled {
+  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<Labeler, S, Site, Arm>) -> Arm::Result
+    where Site |= CallSite<S>, Arm |= Intercepted<S>
+  {
+    let observed = invocation.arguments
+    let replacement: LabeledPack<Int> = Pack(left: 9)
+    let replaced: Any = invocation.proceed(with: replacement)
+    if replaced != 11 { throw Error("replacement did not reach the body as a one-entry Pack") }
+    invocation.proceed(with: observed)
+    invocation.proceed()
+  }
+}
+impl<Target> DynamicBehavior<Labeler, Target> for RepeatLabeled {
+  bind(_ target: Target, _ context: DynamicContext<Labeler, Target>) -> Unit {
+    context.intercept(self)
+  }
+}
+class Labeler {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  @RepeatLabeled
+  collect(**values: Int) -> Number {
+    _calls = _calls + 1
+    _calls * 10 + values.size
+  }
+}
+export let result = Labeler().collect(right: 2, left: 1)
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("dynamic labeled rest attribute compiles");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("dynamic labeled rest attribute executes");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let object = vm.module_registry.get(module).unwrap().object;
+    let result = vm.interner.intern("result");
+    assert_eq!(vm.heap.module(object).get(result).unwrap().as_int(), Some(32));
 }
 
 #[test]

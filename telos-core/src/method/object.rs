@@ -640,6 +640,8 @@ pub enum RuntimeAttributeChainBody {
 #[derive(Debug, Clone)]
 pub struct RuntimeAttributeChain {
     pub target: telos_semantic::identity::CallableId,
+    /// Declared logical argument contract for a dynamic rest arm.
+    pub rest_arm_pack: Option<crate::typing::RuntimeTypeRecipe>,
     pub mediators: Box<[RuntimeAttributeMediator]>,
     pub body: RuntimeAttributeChainBody,
     pub forward_recipes: crate::modules::semantic_lowering::AttributeForwardRecipes,

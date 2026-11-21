@@ -113,7 +113,11 @@ Typical uses include:
 - transparent compressed/encrypted representations whose logical projection is
   exact.
 
-One exact `StorageTarget<R,T>` has at most one representation owner.
+One exact `StorageTarget<R,T>` or `DataComponentTarget<R,T>` has at most one
+representation owner. A component hook passes its issued component target to
+`LayoutContext.representComponent`; it does not convert the component to a
+class-field storage target. Both operations require the target issued to the
+current hook.
 
 ## 6. Implementation derivation
 

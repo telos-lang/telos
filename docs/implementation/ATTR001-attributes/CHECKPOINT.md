@@ -29,7 +29,7 @@ authority in `telos-core/src/vm/attribute.rs`.
 | `ATTR001.C1.P3` | Milestone C source-runtime closure: forwarding target evidence, bilateral caller/admission evidence, dynamic rest, class-side mediation, frozen class-wide publication closure | IN_PROGRESS | PARTIAL | UNVERIFIED | Bilateral CV-04/05/06/07 now have durable source coverage: direct/reflected caller surfaces, mediated-first decline, and a constrained generic arm that consumes `T |= Marker` through `_value.mark()` all pass. T2 constrained forwarding, T4 open-rest Pack authority, T5 class-side mediation, and T6 descendant-local effective publication remain open; guards remain in place. |
 | `ATTR001.C1.P4.1` | Milestone C (part 1): `LayoutSlot<R, T>` hidden-slot capability API (`reserve`, `layout`, `get`, `set`, `getOrInit`) | DONE | COMPLETE | FOCUSED_TESTED | Added `StaticValueData::LayoutSlot` (`static_value/store.rs`), wired `Op::Reserve` & `Op::ImplementationLayout` (`attribute_context.rs`), added `StaticConstantRuntimeDescriptor::LayoutSlot` & `Object::AttributeLayoutSlot`, seeded inherited/own hidden slot offsets with `Value::uninitialized_binding()` (`heap/class.rs`, `vm/api.rs`), added `ControlPhase::AttributeLayoutSlotInit` (`vm/control.rs`), and implemented `LayoutSlot.{get,set,getOrInit}` (`primitive/attribute_capability.rs`). `layout_slot_capabilities_support_lazy_memoization_inheritance_and_generics` passed. |
 | `ATTR001.C1.P4.2` | Public registration catalog | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Telos and VM callers can discover committed entries. Frameworks own duplicate policy. Focused tests cover typed filtering, imported modules, initializer failure, duplicate keys, and GC. Registration persistence remains in P7. |
-| `ATTR001.C1.P5` | Milestone D: physical `StorageRepresentation<T>`, scoped `StorageCell<P>`, logical class/data observation, Eq/Hash and GC | IN_PROGRESS | PARTIAL | UNVERIFIED | Pre-G0 projection/cell/layout slices are integrated locally: checked `Physical` recipe/remapping (`c8108133a`, `0a79c90c9`), native StorageCell raw access (`e46a4fffb`, `980c4c266`), and P-derived layout composition/mask (`7bd71c64d`, `6d9b66637`, `5c4dbbddc`). Cell follow-ups merged as `0752db27a`; `cargo test -p telos-core storage_cell::tests -- --nocapture` passed 3/3. Layout follow-ups merged as `37439c263`; `cargo test -p telos-core physical_slot_repr_tests -- --nocapture` passed 9/9. Class projection filter `instance_field_projects` still fails 0/2 after changing the fixtures to declared `_count: Int` fields: `context.represent(target, using: Packed())` reports `GenericInferenceConflict`, then `AttributeHookNonStatic` because the `PhysicalStorage` result type is not closed (INC-02). The generic `Physical=List<T>` template test remains pending. DataComponent source representation is blocked by INC-01. Earlier `cargo check -p telos-core` and three focused T2 helper tests passed. G1/G2/G4 remain incomplete; callbacks, gateways, logical observation/Eq/Hash and guard retirement remain gated on P3. Artifacts remain deferred to P7. |
+| `ATTR001.C1.P5` | Milestone D: physical `StorageRepresentation<T>`, scoped `StorageCell<P>`, logical class/data observation, Eq/Hash and GC | IN_PROGRESS | PARTIAL | UNVERIFIED | Pre-G0 projection/cell/layout slices are integrated locally: checked `Physical` recipe/remapping (`c8108133a`, `0a79c90c9`), native StorageCell raw access (`e46a4fffb`, `980c4c266`), and P-derived layout composition/mask (`7bd71c64d`, `6d9b66637`, `5c4dbbddc`). Cell follow-ups merged as `0752db27a`; `cargo test -p telos-core storage_cell::tests -- --nocapture` passed 3/3. Layout follow-ups merged as `37439c263`; `cargo test -p telos-core physical_slot_repr_tests -- --nocapture` passed 9/9. Class projection filter `instance_field_projects` passes 2/2 after the hooks bind the `PhysicalStorage` result instead of using it as the `Unit`-returning tail expression (INC-02). The generic `Physical=List<T>` template test fails on parameter identity (INC-03). DataComponent source representation is blocked by INC-01. Earlier `cargo check -p telos-core` and three focused T2 helper tests passed. G1/G2/G4 remain incomplete; callbacks, gateways, logical observation/Eq/Hash and guard retirement remain gated on P3. Artifacts remain deferred to P7. |
 | `ATTR001.C1.P7` | Milestone E/release closure: provenance reflection, semantic/executable artifact persistence, incremental fingerprints, differential equivalence, determinism and certification | PROPOSED | NOT_STARTED | UNVERIFIED | Luna patch-grade plan depends on P3/P5. Persists normalized recipes rather than live VM state, replays registration publication atomically, preserves schema 14/ABI 7, and owns final source/incremental/artifact equivalence. |
 
 ## P5 concurrent-start ledger
@@ -42,13 +42,13 @@ preliminary until it is rechecked against accepted P3 interfaces.
 
 | Branch | Scope | Status |
 |---|---|---|
-| `codex/attr001-p5-class-census` | T2: exact `Physical` projection, guarded generic substitution and recipe remapping; integrated as `c8108133a`/`0a79c90c9`; original worktree removed | After fixture corrections through `51a989402`, `instance_field_projects` still fails 0/2 at `LayoutContext.represent` with GenericInferenceConflict and no closed PhysicalStorage result (INC-02); generic `Physical=List<T>` template test remains unverified; fixtures consolidated on `feat-attributes` |
+| `codex/attr001-p5-class-census` | T2: exact `Physical` projection, guarded generic substitution and recipe remapping; integrated as `c8108133a`/`0a79c90c9`; original worktree removed | After correcting the hook result usage, `instance_field_projects` passes 2/2 (INC-02); generic `Physical=List<T>` template test fails on parameter identity (INC-03); fixtures consolidated on `feat-attributes` |
 | `codex/attr001-p5-data-census` | T3: private StorageCell payload, raw access validation and tracing; base integrated as `e46a4fffb`/`980c4c266`; follow-ups merged as `0752db27a`, focused-tested 3/3, worktree removed; branch ref retained | Cell slice complete; callback entry/control cleanup remains gated on P3 |
 | `codex/attr001-p5-logical-census` | T2/T5: P-derived slot mapping, layout composition, GC-mask coverage and DataComponent root fixture; base integrated as `7bd71c64d`/`6d9b66637`/`5c4dbbddc`/`8f128821e`; follow-ups merged as `37439c263`, focused-tested 9/9, worktree removed; branch ref retained | Layout helper is focused-tested; runtime data physicalization remains blocked by INC-01 and P3 G0 |
 
 The active work is consolidated on `feat-attributes`. The P3 handoff was
 merged as WIP (`a8413efa6`), not as completed T6. The P5 class projection
-reproducers were merged as `e5866c8ca` and still fail. Both source worktrees
+reproducers were merged as `e5866c8ca` and now pass with corrected hooks. Both source worktrees
 were removed after their commits were preserved.
 
 P3 T6 owns receiver-relative composition in the semantic layer. Ordinary
@@ -69,7 +69,14 @@ Do not expand class-wide mediation until that parity is proven.
 - **Expected:** the P5 data path needs a compiler-certified `StorageRepresentation<T>` for the issued data component and a P-derived specialization layout.
 - **Observed:** `packages/universe/src/attribute.telos` declares `LayoutContext.represent` with a `StorageTarget<R,T>` argument and declares `DataComponentTarget<D,T> internal()` without a storage accessor. `telos-semantic/src/attribute_context.rs` also requires the argument to equal the hook's issued target. The source-backed fixture calls `context.represent(target, using: Packed())` from a `LayoutDerive<D, DataComponentTarget<D, Int>>` hook and fails with `GenericInferenceConflict` plus `AttributeHookNonStatic: physical storage result type is not closed`. `docs/spec/next/attributes/layout.md` and `developer-api.md` define the StorageTarget operation; `verification.md` separately describes DataComponent representation.
 - **Ruling:** Keep represented data components in P5 scope. Add a typed operation for the compiler-issued `DataComponentTarget`, with the same exact issued-target check and canonical `DataComponentId` as staging. Do not expose a cast to a class field target or offer a fallback based on matching logical types.
-- **Status:** API and source fixture remain open. No Universe API or artifact has changed; callback work still waits for P3 G0.
+- **Status:** The typed `LayoutContext.representComponent` operation is now
+  available for the issued `DataComponentTarget`; staging uses the same exact
+  target check and checked representation evidence as the field operation.
+  `represented_data_component_projects_its_checked_physical_type_root` passes
+  through semantic analysis and compiler recipe projection. The focused
+  semantic context tests also reject a different target. Runtime component
+  physicalization and callbacks remain gated on P3 G0; the representation
+  compiler guard remains in place.
 
 ### Consultation INC-02 — closed class PhysicalStorage result inference
 
@@ -80,7 +87,45 @@ Do not expand class-wide mediation until that parity is proven.
 - **Observed:** with `StorageRepresentation<Int> for Packed` declaring `Physical = String`, and a declared `@Packed _count: Int` field, `RUSTFLAGS='' cargo test -p telos-core instance_field_projects -- --nocapture` fails 0/2. The diagnostics report `GenericInferenceConflict` at `context.represent(target, using: Packed())`, then `AttributeHookNonStatic: ... physical storage result type is not closed`. The earlier property-target diagnosis was removed by switching both fixtures to declared fields; the semantic result failure remains. No production semantic code was changed.
 - **Evidence/code path:** `packages/universe/src/attribute.telos` declares `LayoutContext.represent` and `PhysicalStorage<R,T,Rep>`; `telos-semantic/src/attribute_context.rs::HookRecorder::apply(Op::Represent)` rejects absent `call.result_type`; `telos-core/src/modules/semantic_lowering/attribute_physical_type_tests.rs` contains the minimized closed and generic fixtures.
 - **Ruling:** The existing class `StorageTarget` call is legal when receiver and representation evidence are valid. Diagnose and fix ordinary generic-call inference under that API. Do not synthesize `PhysicalStorage` in staging or weaken its closure check.
-- **Status:** Reproduced 0/2 on `feat-attributes` with `cargo test -p telos-core --lib instance_field_projects -- --nocapture` and worktree-local Universe paths. The nested call fails before staging receives a result type; the unresolved question is which receiver/argument inference constraint conflicts. No inference fix or guard relaxation has been made.
+- **Resolution:** The conflicting constraint was `PhysicalStorage<Vault, Int, Packed> <: Unit`, introduced by using `represent` as the final expression of a `Unit` hook. Binding the result and allowing an implicit `Unit` return removes that expectation. Both `instance_field_projects` tests pass with a temporary Universe artifact. No inference or staging guard was changed. An explicit `()` tail instead fails static-call preflight as an unsupported tuple; that separate limitation remains open.
+
+### Consultation INC-03 — generic Physical parameter identity
+
+- **Plan/task:** P5 T2, generic physical-type template projection.
+- **Trigger:** canonical generic identity and substitution across staged semantic evidence and compiler projection require review.
+- **Observed:** `represented_generic_physical_type_template_root_survives_projection` fails because `List<T>` retains the `LayoutDerive` impl's `T`, while the field and checked conformance key use `Vault`'s `T`. The exact proof's environment binds representation impl parameters to the field type; its associated binding still contains the hook impl parameter.
+- **Decision:** Pending. See [the incident packet](ATTR001.C1.P5-generic-physical-identity-incident.md). Preserve the identity assertion and the representation runtime guard.
+- **Status:** BLOCKED / UNVERIFIED for this generic path. Concrete and generic-owner `Physical = String` projection tests pass.
+
+### Consultation INC-04 — P3 target evidence, open Packs, and effective publication
+
+- **Plan/task:** `ATTR001.C1.P3`, T2/T4/T6.
+- **Trigger:** workflow RED triggers 3, 4, 7, 8, 14, and 16: forwarding,
+  dynamic Pack membership, and descendant-wide publication cross semantic,
+  compiler, and VM authority boundaries.
+- **Observed:** forwarded target activation can fall back to an empty
+  conformance environment; dynamic mediation now exposes the captured Pack
+  directly but its runtime state still records primarily physical selector
+  arguments; class-wide compiler assembly remains owner-local while semantic
+  effective routes are receiver-relative.
+- **Decision:** publish compiler-certified target-callable
+  `RuntimeCallEnvironmentRecipe` evidence and consume it before target route
+  admission; keep the logical `Arm::Arguments` Pack authoritative and treat
+  `InvocationLayout` as its physical projection; publish frozen descendant-
+  local installation rows from semantic `EffectiveRouteSet` without mutating
+  inherited method objects or enumerating runtime members on first call.
+- **Architecture impact:** material publication/consumption contracts are
+  required for P3 T2, T4, and T6. `Forwarded(slot)` is certified semantic
+  correspondence, not ordinal witness copying. Unsupported Pack shapes and
+  existing lowering guards remain until their complete matrices pass.
+- **Plan amendment:** YES — P3 plan acceptance and task interfaces must carry
+  target-specific recipes, logical Pack authority, and descendant-local
+  effective-route projection.
+- **Verification required:** CV-01..CV-03, CV-08..CV-11, and CV-14..CV-16,
+  including reordered-bound witness consumption, open-lane replacement and
+  forwarding, and no-late-publication/sibling-isolation coverage.
+- **Status:** ADOPTED; implementer may resume in order T2, T4, T6, with T5
+  limited to the accepted stateless class-side boundary.
 
 The integrated T2 projection obtains `Physical` from checked staged
 conformance evidence, applies the guarded rule's certified substitutions to
@@ -100,6 +145,13 @@ until P3 revalidation; no callback gateway has been activated and no compiler
 guard has been retired.
 
 ## Established invariants
+
+- P3 T5 source evidence now covers a stateless class-side interceptor that
+  proceeds twice, a class-side getter implementation transform, and a
+  class-side hidden-instance-state request rejected during module bytecode
+  compilation before initialization. The earlier handoff's
+  unconditional class-receiver rejection no longer matches the live VM. This
+  focused evidence does not close P3 or the other T5 supported shapes.
 
 - P3 bilateral source regression `bilateral_dynamic_attribute_preserves_declared_caller_surface` passes for direct, reflected-only, and direct-decline/reflected-fallback sends with subclass receivers. Bilateral send-site handles must participate in the existing program metadata-pool relocation loop. The focused dynamic continuation/provider tests and all 19 `language::native_decline::` tests also pass. G2 remains incomplete pending constrained generic bilateral coverage.
 - Bilateral direct/reflected orientations retain independent instruction-indexed `ExecutableSendSite` rows in schema 14; `TryInvokeExact` preserves the selected binding/world and consumes the existing instruction-indexed `RuntimeCallEnvironmentRecipe` when present.
@@ -133,13 +185,54 @@ Continue the dependency-ordered Luna patch-grade plans:
    dynamic rest, class-side mediation and frozen class-wide publication closure.
 2. `ATTR001.C1.P5` — pre-G0 class, cell, and layout slices are under focused
    validation. Cell and pure ProductLayout tests are integrated and focused
-   tested. Diagnose the failing class inference constraint (INC-02) and align
+   tested. Resolve the generic Physical identity incident (INC-03) and align
    the DataComponent API with its issued-target authority (INC-01). Keep callback/control work gated
    until P3 G0 turns green; then revalidate the census and resume T4–T9.
 3. `ATTR001.C1.P7` — reconcile provenance reflection, persist/import semantic
    and executable attribute recipes, add precise incremental fingerprints, run
    four-path source/incremental/artifact equivalence, determinism and final
    certification.
+
+### T6 completion slice — effective-route error and invalidation ownership
+
+The current implementation now makes two receiver-relative product invariants
+explicit:
+
+- `CheckingContext::publish_effective_route` converts composition failures into
+  normal semantic diagnostics instead of silently dropping the product.
+- `SurfaceDispatchResolver::remove_surface` removes effective-route rows whose
+  receiver is the replaced declaration, preventing stale incremental products.
+
+Focused evidence:
+
+- `RUSTFLAGS='' cargo check -p telos-semantic` passed.
+- `RUSTFLAGS='' cargo test -p telos-semantic --lib dispatch::parent_tests::removing_a_surface_removes_its_effective_route_products -- --nocapture` passed (1/1).
+
+The remaining T6 interface stop is confirmed: `CallableSignature.route` and
+`project_route_arms` still accept `DeclaredRouteSet`, while inherited effective
+bindings require `EffectiveRouteSet` plus `parent_rank`. A conversion back to a
+declared route would lose descendant publication ownership and is therefore not
+an acceptable implementation. T6 needs a route-publication/lowering product
+that carries the effective arm and inherited binding together before ordinary
+dispatch can consume it.
+
+### P3 T4 slice — expose the captured rest arguments
+
+Dynamic mediation repackaged the already captured rest-argument Pack as one
+positional element. Passing `invocation.arguments` to `proceed(with:)` then
+failed the selected arm's membership check. Dynamic stages now expose the
+captured Pack directly, as implementation stages already do. The regression
+`dynamic_rest_repeated_proceed_accepts_observed_arguments` passed for empty and
+populated positional rest calls, each proceeding twice. The existing
+`dynamic_attribute_mediates_` filter also passed both selected tests.
+
+Before the T4 correction, a labeled fixture calling `collect(**values: Int)`
+with `right: 2, left: 1` compiled, but `proceed(with: Pack(left: 9))` failed
+membership because the VM built `arm_pack` from the incoming call's concrete
+lanes. The INC-04 follow-up chose to root the canonical semantic Pack and carry
+its recipe on the in-memory chain. This reuses Base Pack membership without
+changing the overlay or artifact schema. Current grounding cannot rebuild an
+open Base Pack when substituting a remainder changes its type handle.
 
 P5's independent compiler-recipe, native-capability, and physical-slot
 projection slices proceeded in parallel with P3 at the user's direction.
@@ -187,6 +280,22 @@ stabilize artifact schemas before P5's logical/physical semantics are accepted.
 
 ## P3 continuation evidence
 
+- `constrained_forward_rekeys_requirements_and_preserves_both_result_boundaries`
+  passed. The existing target-callable recipe path runs direct and nested
+  forwards that consume both reordered witnesses and rejects a result that
+  satisfies the leaf contract but not the middle invocation's contract.
+  Missing target evidence was not tested in this run.
+- `dynamic_rest_repeated_proceed_preserves_labeled_open_pack` passed with the
+  existing VM code. A labeled-rest call can pass its observed Pack to
+  `proceed(with:)` twice and execute the body twice. This is same-shape
+  coverage; it does not establish different-shaped replacement or forwarding.
+- The T4 canonical Pack correction now roots the exact callable's declared
+  semantic Pack, carries it through the in-memory lowering/materialization
+  chain, and grounds it for dynamic arm evidence. The `dynamic_rest_` filter
+  passes (2/2), including a labeled replacement with a
+  different shape followed by plain `proceed()`. No overlay or schema change
+  was required. Generic open Pack substitution and rest forwarding remain
+  open.
 - `RUSTFLAGS='' cargo check -p telos-core` passes at the current checkout.
 - `modules_universe::bilateral_dynamic_attribute_preserves_declared_caller_surface`
   passes with direct, reflected-only, and mediated-first direct-decline fallback
@@ -211,3 +320,12 @@ stabilize artifact schemas before P5's logical/physical semantics are accepted.
 - **P7.** Executable schema 14 retains bytecode ABI 7. A new versioned
   module-owned semantic section preserves exact application and argument
   identities.
+
+## Executable attribute example
+
+The `attribute_invoice` project imports `Memoized`, `BoundedPercent`, and
+`RunTwice` from a separate module. Its integration test compiles and runs the project, checking
+configured setter bounds, per-instance hidden-slot caching, and repeated
+dynamic interception. The focused test
+passed with a temporary regenerated Universe artifact. This example does not
+close the remaining P3, P5, or P7 acceptance gates.

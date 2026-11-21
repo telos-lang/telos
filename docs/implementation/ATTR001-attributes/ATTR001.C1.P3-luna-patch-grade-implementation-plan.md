@@ -896,6 +896,14 @@ activate selected target with both
 
 The same target-correct environment must be used whether the target itself has an attribute chain or enters its body directly.
 
+**INC-04 amendment.** The compiler publishes candidate recipes on the
+initiating chain, keyed by exact target callable identity. Runtime forwarding
+materializes the applicable recipe in the captured dispatch world before
+admitting a candidate that requires certified evidence. Missing required
+evidence must prevent activation. The target environment does not replace the
+initiating fixed `G` or result boundary. `Forwarded(slot)` records certified
+requirement correspondence, not equal slot positions in the two layouts.
+
 ### Forbidden
 
 - `RuntimeConformanceEnvironmentId::EMPTY` for a constrained target;
@@ -1078,6 +1086,14 @@ Retain enough invocation-layout information to:
 
 `argument_types: Option<RuntimeTypeRef>` may still help for fixed lanes but is not authority for open lanes.
 
+**INC-04 amendment.** Capture, observation, replacement, and repeated
+continuation use the selected arm's logical Pack contract. `InvocationLayout`
+projects an admitted Pack into ordinary activation operands; it does not define
+membership. Forwarding validates the replacement at the initiating boundary,
+then admits and projects it for the fresh target. The live compiler already
+admits the focused positional-rest case; this is not acceptance of the open
+lane matrix or grounds for removing any remaining guards.
+
 ### Forbidden
 
 - treating the whole rest Pack as one raw positional argument unless ordinary rest activation explicitly does so;
@@ -1194,6 +1210,13 @@ ClassWideMediationClosure<R>
 ```
 
 containing an ordered exact `CallableId` set.
+
+**INC-04 amendment.** Both ordinary dispatch and `interceptAll` consume the
+same receiver-relative semantic `EffectiveRouteSet`. Compiler installation
+rows preserve the descendant receiver and exact callable identity, plus the
+parent route key and parent rank for inherited arms. Lowering installs
+descendant-local entries without modifying the base executable or rebuilding
+inheritance. A later publication cannot modify an already-frozen closure.
 
 ### Expected files
 

@@ -1,1306 +1,1920 @@
+# ATTR001.C1.P7 — Luna Patch-Grade Implementation Plan
+
+**Program:** ATTR001 — Attributes  
+**Cycle:** C1  
+**Plan:** P7  
+**Title:** Attribute Reflection, Artifact Persistence, Incremental Equivalence, Determinism, and Certification Closure  
+**Status:** PROPOSED / NOT EXECUTABLE  
+**Prepared against branch:** `feat-attributes`  
+**Prepared against revision:** `bd3a8250c04a1add674a6403e83ce35147cf211c`  
+**Execution dependency:** P3 and P5 must be completed, focused-tested, and handed off before this plan may enter implementation.  
+**Primary outcome:** Close ATTR001 across reflection, semantic artifacts, executable artifacts, incremental compilation, determinism, compatibility, and final certification without reopening already-settled source/runtime semantics.
+
 ---
-id: ATTR001.C1.P7
-category: LANG
-program: ATTR001
-checkpoint: ATTR001.C1
-kind: implementation-plan
-status: PROPOSED
-completion: NOT_STARTED
-verification: UNVERIFIED
-depends_on:
-  - ATTR001.C1.P3
-  - ATTR001.C1.P5
-  - ATTR001.C1.P4.2
-follows: ATTR001.C1.P5
-supersedes: null
+
+## 0. Executive summary
+
+P7 is the durability and certification phase of ATTR001. It must not redesign attribute semantics that belong to P3, P4, P4.2, or P5. Its job is to take the already-correct source/runtime attribute model and make that model equally true across:
+
+1. ordinary reflection;
+2. semantic snapshot persistence and source-free semantic import;
+3. executable artifact capture and relocation;
+4. incremental query reuse and invalidation;
+5. deterministic artifact encoding;
+6. backward/forward compatibility boundaries;
+7. final ATTR001 release certification.
+
+The implementation must preserve one semantic ontology:
+
+```text
+source attribute application
+    ↓
+compiler-certified declaration transaction
+    ↓
+FrozenAttributePlan / normalized publication
+    ↓
+canonical AttributePublication product
+    ├── reflection projection
+    ├── incremental product + fingerprint
+    ├── semantic artifact projection
+    └── executable artifact recipes
+            ↓
+        validate + relocate
+            ↓
+        existing runtime installers
+```
+
+P7 must persist **semantic publication and pending runtime recipes**, never live runtime consequences. In particular:
+
+- do not persist `RuntimeAttributeChain::Ready`;
+- do not persist `StorageCell`, runtime representation IDs, activation tokens, invocation frames, or live heap handles;
+- do not trust serialized physical offsets;
+- do not replay privileged attribute hooks on artifact import;
+- do not reconstruct semantic provenance by inspecting runtime objects;
+- do not contaminate route/type/callable structural identity with behavior-only attribute configuration.
+
+The preferred persistence architecture is a new independently versioned `.telosc` section:
+
+```text
+SectionKind::Attributes
+TAG_ATTRIBUTES = 9
+ATTRIBUTE_SECTION_SCHEMA_V1 = 1
+```
+
+Attribute-bearing artifacts must mark this section `REQUIRED`, so older readers fail closed instead of silently ignoring semantics. A dedicated capability bit should be added to permit new readers to require the section when attribute authority is present.
+
+The executable image may therefore remain executable schema 14 and portable bytecode ABI 7 **if** the new section fully carries P7 authority without changing the executable-image wire layout. The semantic artifact ABI decision remains VERIFY-FIRST: retain V3 only if independently versioned required extension sections are already within that ABI contract; otherwise introduce V4 explicitly.
+
+---
+
+# 1. Repository baseline and execution gate
+
+## 1.1 Baseline
+
+```text
 repository: telos-lang/telos
 branch: feat-attributes
-prepared: 2026-11-21
-prepared_against_revision: 0604df3fcc879ffbab5afb84d280b0a2f3c218a4
-title: "Attribute Reflection, Artifact, Incremental and Certification Closure — Luna Patch-Grade Implementation Plan"
----
+prepared revision: bd3a8250c04a1add674a6403e83ce35147cf211c
+```
 
-# ATTR001.C1.P7 — Attribute Reflection, Artifact, Incremental and Certification Closure
-## Luna Patch-Grade Implementation Plan
+At plan authoring time:
 
-## 0. Executor contract
+| Plan | Status | Completion | Verification |
+|---|---|---:|---|
+| `ATTR001.C1.P3` | IN_PROGRESS | PARTIAL | UNVERIFIED |
+| `ATTR001.C1.P5` | PROPOSED | NOT STARTED | UNVERIFIED |
+| `ATTR001.C1.P7` | PROPOSED | NOT STARTED | UNVERIFIED |
 
-P7 is the ATTR001 **Milestone E and promotion/release closure plan**. P3 and P5 establish source-runtime behavior; P7 makes that behavior descriptive, durable, importable, incrementally stable and certifiable.
+P7 is therefore **plan-ready but implementation-blocked**.
 
-The implementer works under strict ownership rules:
+## 1.2 Hard execution preconditions
 
-- attribute reflection enriches existing canonical declaration/method/type identities; it does not create decorated identities or executable capabilities;
-- artifacts persist normalized semantic/runtime recipes, never live VM \`Value\` graphs, continuation cursors, \`StorageCell\` activations or raw hidden offsets;
-- semantic artifact import must restore enough normalized attribute authority for downstream source-free compilation to produce the same lowering as a clean source build;
-- executable artifact materialization restores hidden-layout identities, pending chain/representation recipes and registration publication inputs, then uses the same runtime installation/publication paths as source compilation;
-- the approved executable compatibility remains schema 14 / portable bytecode ABI 7 unless an unavoidable incompatibility is proven and escalated;
-- structural type/surface/route/callable identity fingerprints are not polluted by behavior-only attribute metadata; attribute publication receives its own normalized durable identity;
-- source, incremental, semantic-artifact and executable-artifact execution are differential oracles for one another;
-- undecorated dispatch must remain free of runtime attribute scans.
+Implementation must not begin until all of the following are true:
 
-P7 is intentionally broad because splitting persistence from incremental identity or reflection would allow one of those surfaces to stabilize against an incomplete serialized ontology. The tasks below stage the work so the public descriptor model is fixed before codecs/fingerprints are committed.
+```text
+[ ] P3 = IMPLEMENTED / FOCUSED_TESTED
+[ ] P3 walkthrough exists
+[ ] P3 handoff exists
+[ ] P3 executable chain recipe is frozen
+[ ] P3 class-wide publication-closure semantics are frozen
+[ ] P3 generic/rest/open-Pack mediation rules are frozen
 
-### 0.1 Architectural rulings adopted by P7
+[ ] P5 = IMPLEMENTED / FOCUSED_TESTED
+[ ] P5 walkthrough exists
+[ ] P5 handoff exists
+[ ] P5 pending representation recipe is frozen
+[ ] P5 exact Physical=P specialization rules are frozen
+[ ] P5 logical-reflection boundary is frozen
 
-**P7-R1 — one reflection ontology.**
+[ ] P4.2 registration publication lifecycle is frozen
+[ ] feat-attributes HEAD is re-pinned at implementation start
+[ ] this plan is rebased against any intervening architecture changes
+```
 
-Existing \`TypeConstructor\`, \`Behavior\`, \`Method\`/method descriptor, structural surface, route, product and variant identities remain canonical. Attributes add immutable descriptive metadata keyed to those identities. There is no \`DecoratedMethod\`, \`AttributeSurface\`, alternate route identity or executable reflection handle.
-
-**P7-R2 — preserve existing callable attribute querying while adding provenance.**
-
-The live Universe currently exposes typed \`Method.attributes<T>() -> PositionalPack<T>\`. P7 does not remove a functioning ratified/current method API merely because the candidate attribute reflection document discusses a descriptor-Pack alternative. P7 first reconciles the specs to the live accepted callable reflection owner. Passive values remain available through the existing method attribute query; new provenance descriptors are additive and observational.
-
-If the accepted reflection owner at P7 execution time has moved to a different canonical method descriptor API, adapt mechanically but preserve the rule: one existing callable identity plus additive provenance.
-
-**P7-R3 — decomposed provenance descriptors, not a universal effect bag.**
-
-Use immutable descriptive products with one application descriptor and effect-specific descriptors:
-
-\`\`\`text
-AttributeApplicationDescriptor
-HiddenSlotDescriptor
-StorageRepresentationDescriptor
-MediationDescriptor
-RegistrationDescriptor (if public registration provenance is exposed)
-\`\`\`
-
-An application descriptor identifies the source application/value/target/protocols. Effect descriptors reference that application. This avoids a growing untyped \`effects: Any\` bag while preserving zero-or-many effects per application.
-
-**P7-R4 — reflection exposes logical facts only.**
-
-Ordinary reflection may expose:
-
-- application order/value;
-- canonical target;
-- privileged protocol categories;
-- hidden-state key + logical type;
-- representation target + representation type identity;
-- mediation tier/order;
-- registration target/key/metadata where visibility permits.
-
-Ordinary reflection may not expose:
-
-- raw hidden/physical offset;
-- hidden receiver;
-- \`LayoutSlot\`, \`DynamicLayoutSlot\`, \`StorageCell\`;
-- continuation cursor;
-- selected Site/Arm capability;
-- runtime conformance environment;
-- compiler-issued staging context;
-- mutable live policy state.
-
-**P7-R5 — persist recipes, not activated runtime state.**
-
-Artifacts serialize canonical identities and lowering recipes:
-
-\`\`\`text
-AttributeApplicationId / argument identity
-hidden slot reservations
-executable chain descriptors + witness recipes
-representation descriptors + witness recipes
-registration descriptors
-semantic applicability/provider products
-\`\`\`
-
-Artifact load reconstructs runtime pending plans and lets existing source-runtime materialization make live values.
-
-**P7-R6 — physical offsets are recomputed/validated.**
-
-Artifacts persist hidden/storage identities and logical layout order, not trusted raw offsets. The loader rebuilds the layout under the same inherited-prefix/product-layout rules and rejects mismatches.
-
-**P7-R7 — semantic artifacts are downstream compilation authority.**
-
-Imported \`SemanticSnapshot\` must no longer initialize attribute analyses, privileged attributes and pending providers to empty when the artifact contains them. The normalized imported product must be sufficient to reproduce target applicability, provider obligations and lowering without source hook re-execution.
-
-**P7-R8 — raw static evaluator traces are not durable products.**
-
-Do not serialize evaluator machine state, budgets, stack traces or compiler-issued context objects. Persist accepted results: reduced static values/identities, selected protocols/targets, normalized staged effects, plans and witness evidence/recipes.
-
-**P7-R9 — registrations replay through the same atomic publication path.**
-
-Artifact-loaded registration recipes feed \`VM::publish_module_attribute_registrations\` (or its live equivalent) after successful module initialization. Do not deserialize directly into the public runtime catalog.
-
-**P7-R10 — attribute publication has a separate stable fingerprint.**
-
-Structural declaration/surface/callable fingerprints remain based on structural/type semantics. A normalized attribute-publication fingerprint covers publication-affecting applications/effects/witnesses. Incremental dependencies consume that fingerprint where behavior/metadata publication depends on it.
-
-**P7-R11 — executable schema 14 and bytecode ABI 7 remain fixed.**
-
-Attribute persistence is added through versioned module-owned semantic/executable sections and existing semantic pools/recipes. If the current artifact container cannot carry the required section without changing top-level executable schema, STOP AND CONSULT before bumping compatibility.
-
-**P7-R12 — source/artifact equivalence is the final oracle.**
-
-For each representative attribute family compare:
-
-\`\`\`text
-A clean source build
-B second incremental build
-C semantic artifact reconstruction
-D executable artifact materialization
-\`\`\`
-
-Observable declaration identity, runtime behavior, reflection/provenance and registration results must match.
+If any dependency changes the durable identity or pending-runtime recipe shape after P7 begins, stop and reconcile before adding artifact compatibility code.
 
 ---
 
-## 1. Goal
+# 2. Scope
 
-Complete ATTR001 by reconciling and implementing public provenance reflection, persisting/importing normalized attribute semantic and executable products, integrating precise incremental fingerprints, proving clean/incremental/artifact equivalence, and running the scoped release certification and performance gates.
+## 2.1 In scope
 
-## 2. Checkpoint acceptance objective
+P7 owns:
 
-P7 is the **Milestone E + ATTR001 promotion closure**.
+- final public attribute reflection/provenance integration;
+- declaration-scoped canonical `AttributePublication` semantic product;
+- incremental query ownership for attribute publication;
+- publication input/product fingerprints and dependency edges;
+- portable attribute application/target/storage identities;
+- semantic artifact persistence sufficient for source-free downstream compilation;
+- executable persistence for:
+  - hidden attribute slot schema;
+  - P3 implementation/dynamic chains;
+  - P5 storage representation recipes;
+  - P4.2 registration recipes;
+- artifact validation, allocation accounting, relocation, and materialization;
+- compatibility treatment for attribute-bearing artifacts;
+- four-path equivalence:
+  - clean source;
+  - incremental;
+  - semantic artifact;
+  - executable artifact;
+- deterministic serialization and digest stability;
+- no-scan/hot-path proof;
+- final ATTR001 certification bookkeeping;
+- final P7 walkthrough and handoff.
 
-P7 is complete only when:
+## 2.2 Out of scope
 
-1. the public reflection descriptor model is singular, typed and authority-safe;
-2. method/declaration/storage/component/variant attribute metadata observes frozen application/provenance order;
-3. semantic artifacts reconstruct attribute analysis/privilege/provider/publication products instead of dropping them;
-4. executable artifacts restore hidden layout, method chains, representations and registrations without serializing live VM authority;
-5. stale or malicious attribute artifact identities/witnesses are rejected;
-6. incremental fingerprints invalidate exactly when normalized attribute publication changes;
-7. clean, incremental, semantic-artifact and executable-artifact behavior is equivalent for the reference matrix;
-8. artifact determinism passes;
-9. the undecorated-send no-scan invariant is proven;
-10. remaining broad failures are classified truthfully and the checkpoint records release status accurately.
+P7 must not redesign:
 
-## 3. Repository grounding
+- declaration transaction semantics;
+- attribute applicability rules;
+- static reduction semantics;
+- layout hook semantics;
+- P3 mediation/proceed/forward rules;
+- P3 generic call-environment construction;
+- P4 hidden slot runtime access semantics;
+- P4.2 registration policy semantics;
+- P5 physical/logical storage semantics;
+- P5 `StorageCell<P>` behavior;
+- unrelated callable-reflection architecture beyond the minimum seam needed to expose normative attribute descriptors;
+- unrelated artifact modernization;
+- unrelated workspace failures.
 
-Prepared against the pre-P3/P5 planning revision:
+---
 
-\`\`\`text
-repository: telos-lang/telos
-branch: feat-attributes
-planning revision: 0604df3fcc879ffbab5afb84d280b0a2f3c218a4
-execution predecessors:
-  ATTR001.C1.P3
-  ATTR001.C1.P5
-\`\`\`
+# 3. Normative semantic owners
 
-Verified persistence/reflection gaps at that revision:
+P7 must treat the following as architectural owners rather than infer behavior from implementation accidents.
 
-- \`telos-core/src/artifact/capture.rs\` rejects any \`ClassLayout\` with hidden attribute slots via \`UnsupportedAttributeLayout\`.
-- method constant capture rejects any method with \`attribute_chain.is_some()\` as unsupported \`"attribute executable chain"\`.
-- retained passive method attribute values themselves are already serializable through ordinary constant capture.
-- semantic artifact import constructs snapshots with \`attribute_analyses\`, \`privileged_attributes\` and \`pending_attribute_providers\` as empty maps.
-- executable schema 14 already persists caller receiver surfaces; portable bytecode ABI 7 is current.
-- semantic world artifacts already have versioned aggregate sections and portable call-environment recipes.
-- module registration publication already occurs atomically after successful initializer execution; artifact persistence is the missing part.
-- \`packages/universe/src/callable/method.telos\` currently provides \`Method.attributes<T>()\`.
-- \`packages/universe/src/reflect/metadata_attribute.telos\` describes source/module metadata literals and must not be overloaded as the new privileged-attribute provenance ontology.
-- candidate \`docs/spec/next/attributes/reflection.md\` and the later verification decision differ in exact descriptor shape and must be reconciled before public implementation.
-- the completion requirements explicitly require source/incremental/semantic-artifact/executable-artifact equivalence, negative artifact validation, artifact determinism and no attribute scan on undecorated sends.
-- the checkpoint records an earlier broader Universe run with nine failures whose predecessor/baseline status remains unclassified.
+## 3.1 Attribute reflection
 
-P7 execution must re-ground all paths against the P3/P5 completion SHA before editing codecs.
+Normative owner:
 
-## 4. Required reads before implementation
-
-\`\`\`text
-AGENTS.md
-docs/workflow/implementation-record-lifecycle-convention.md
-docs/workflow/luna-patch-grade-plan-schema.md
-docs/workflow/shared-consultation-escalation-protocol.md
-docs/workflow/commit-and-push-discipline.md
-
-docs/implementation/ATTR001-attributes/CHECKPOINT.md
-docs/implementation/ATTR001-attributes/ATTR001.C1.P3-walkthrough.md
-docs/implementation/ATTR001-attributes/ATTR001.C1.P3-handoff.md
-docs/implementation/ATTR001-attributes/ATTR001.C1.P5-walkthrough.md
-docs/implementation/ATTR001-attributes/ATTR001.C1.P5-handoff.md
-
+```text
 docs/spec/next/attributes/reflection.md
-docs/spec/next/attributes/model.md
-docs/spec/next/attributes/lifecycle.md
-docs/spec/next/attributes/composition-and-materialization.md
-docs/spec/next/attributes/case-metadata-registration.md
-docs/spec/next/attributes/case-representation-and-provision.md
-docs/spec/arch/attributes/telos-attributes-completion-requirements.md
-docs/spec/lang/reflection/README.md
-docs/spec/lang/reflection/runtime-typing.md
-docs/spec/lang/reflection/metadata.md
+```
+
+Required rules:
+
+- one reflection ontology;
+- canonical existing method/type/declaration identities;
+- `MethodDescriptor` is observation, not executable authority;
+- attribute provenance augments existing descriptors;
+- structural surface/route/callable identities exclude attribute effects;
+- hidden and represented physical details remain private;
+- reflected logical type remains logical `T`;
+- snapshots/world authority remain immutable and viewer-safe.
+
+## 3.2 Callable reflection
+
+Normative accepted owner:
+
+```text
 docs/spec/lang/dispatch/callable-reflection.md
-docs/spec/lang/dispatch/surfaces.md
-docs/spec/lang/structural/reflection.md
+```
 
-packages/universe/src/callable/method.telos
-packages/universe/src/object/behavior.telos
-packages/universe/src/reflect/type_descriptor.telos
-packages/universe/src/reflect/metadata_attribute.telos
-packages/universe/src/attribute.telos
+Important accepted conceptual surface:
 
-telos-semantic/src/attribute_analysis.rs
-telos-semantic/src/attribute_staging.rs
-telos-semantic/src/attribute_context.rs
-telos-semantic/src/snapshot.rs
-telos-semantic/src/artifact/projection.rs
-telos-semantic/src/artifact/import.rs
-telos-semantic/src/db/fingerprint.rs
-
-telos-core/src/compiler/attribute_plan.rs
-telos-core/src/modules/semantic_lowering.rs
-telos-core/src/modules/initialize.rs
-telos-core/src/modules/materialize.rs
-telos-core/src/artifact/capture.rs
-telos-core/src/artifact/project.rs
-telos-core/src/artifact/semantic.rs
-telos-core/src/artifact/semantic_materialize.rs
-telos-core/src/method/object.rs
-telos-core/src/primitive/attribute.rs
-telos-core/src/primitive/reflection.rs
-telos-core/src/heap/trace.rs
-
-telos-compiler-artifact/src/semantic/**
-telos-compiler-artifact/src/executable/**
-telos-type-meta/src/** identity/fingerprint/metadata owners
-
-artifact determinism tests
-semantic artifact import/export tests
-module registration tests
-reflection tests
-\`\`\`
-
-## 5. Normative authority
-
-| Authority | P7 dependency |
-|---|---|
-| accepted reflection specs | existing canonical identities, viewer/access authority, immutable descriptors |
-| attribute reflection candidate after T1 reconciliation | application/effect provenance, no live authority |
-| attribute lifecycle | frozen publication/snapshot semantics |
-| artifact architecture/specs | versioned validated portable products, stable identities |
-| incremental semantic DB rules | portable product fingerprints and dependency-driven invalidation |
-| P3/P5 walkthroughs | source-runtime oracle for chains, slots, representations and registrations |
-| checkpoint P7 approval | schema 14 / ABI 7; versioned module-owned semantic section |
-
-Where a candidate attribute spec conflicts with an accepted reflection owner or landed public API, T1 resolves it explicitly and records the amendment before production code.
-
-## 6. Takeover state
-
-After P3/P5, the following interfaces must be treated as stable inputs:
-
-| Concept | Expected P3/P5 symbol/owner | P7 invariant |
-|---|---|---|
-| application identity | \`AttributeApplicationId\` | stable owner/declaration/name/occurrence |
-| frozen plan | \`FrozenAttributePlan\` | normalized pre-publication semantic effects |
-| executable chain | \`AttributeExecutableChainLoweringSpec\` | exact callable + mediators/provider recipes |
-| runtime method chain | \`MethodAttributeChain::Pending/Ready\` | artifact restores Pending, not Ready live values |
-| hidden slot | \`HiddenSlot\` / ClassLayout mapping | artifact stores identity/order, recomputes offset |
-| representation plan | \`AttributeRepresentationLoweringSpec\` | artifact stores descriptor/witness recipe, not cell |
-| runtime representation | P5 registry | materialized live state rebuilt from pending recipe |
-| registration | \`AttributeRegistrationLoweringSpec\` | replay through atomic publication |
-| passive method attrs | \`MethodObject.attributes\` | remain ordinary reflected values |
-| call environment recipe | \`RuntimeCallEnvironmentRecipe\` | artifact portable proof authority |
-| source runtime oracle | P3/P5 focused tests | artifact paths must be observationally equal |
-
-## 7. Architecture
-
-### 7.1 Canonical provenance model
-
-T1 should ratify an additive Universe model equivalent to:
-
-\`\`\`telos
-intrinsic data AttributeApplicationDescriptor internal(
-  sourceOrdinal: Int,
-  value: Any,
-  target: AttributeTargetDescriptor,
-  protocols: PositionalPack<TypeConstructor>,
+```telos
+intrinsic data MethodDescriptor internal(
+  route: DispatchRoute,
+  selector: Option<Selector>,
+  holder: TypeDescriptor,
+  signature: CallableSignature,
+  kind: ImplementationKind,
+  isConditional: Bool,
+  isFinal: Bool,
+  isConst: Bool,
+  attributes: PositionalPack<Any>,
 )
+```
 
-intrinsic data HiddenSlotDescriptor internal(
-  application: AttributeApplicationDescriptor,
-  key: Symbol,
-  logicalType: TypeDescriptor,
-)
+Current Universe executable APIs such as `Method.attributes<T>()` and `DynamicMethod.attributes<T>()` are implementation facts, not automatic architectural authority.
 
-intrinsic data StorageRepresentationDescriptor internal(
-  application: AttributeApplicationDescriptor,
-  storage: AttributeTargetDescriptor,
-  representation: TypeDescriptor,
-)
+## 3.3 Attribute publication and incremental identity
 
-intrinsic data MediationTier {
-  Dynamic
-  Implementation
+Normative owners:
+
+```text
+docs/spec/next/attributes/composition-and-materialization.md
+docs/spec/next/attributes/lifecycle.md
+```
+
+Required properties:
+
+```text
+source expression
+→ StaticValue
+→ canonical materialization descriptor
+→ runtime immutable payload
+```
+
+and:
+
+```text
+cold
+==
+incremental
+==
+artifact-loaded
+```
+
+for equivalent semantic inputs.
+
+## 3.4 Completion architecture
+
+Cross-cutting audit owner:
+
+```text
+docs/spec/arch/attributes/telos-attributes-completion-requirements.md
+```
+
+P7 closes the known artifact/reflection/incremental gaps described there.
+
+---
+
+# 4. Current implementation gaps P7 must close
+
+## 4.1 Semantic artifact import drops attribute authority
+
+Current imported snapshots reconstruct attribute semantic maps as empty.
+
+P7 must ensure an attribute-bearing imported semantic snapshot retains sufficient authority for downstream compilation without source access and without hook replay.
+
+The implementation may either reconstruct the current internal maps exactly or make downstream consumers use a new canonical publication product. What is non-negotiable is source-free semantic equivalence.
+
+## 4.2 Executable capture rejects hidden attribute layout
+
+Current executable capture rejects classes containing hidden attribute slots.
+
+P7 must replace that barrier with durable identity-based hidden-layout recipes.
+
+Offsets must be recomputed on load.
+
+## 4.3 Executable capture rejects executable attribute chains
+
+Current executable capture records passive method attributes but rejects methods whose executable attribute chain is present.
+
+P7 must persist P3 chain recipes and restore `Pending` chain state.
+
+## 4.4 Executable materialization assumes hidden attribute map is empty
+
+Current artifact materialization explicitly reconstructs `hidden_attribute_slots` as empty because capture rejects them.
+
+P7 must remove that assumption only after portable validation is complete.
+
+## 4.5 Artifact materialization reconstructs only partial module lowering
+
+The executable materializer currently reconstructs selected lowering products such as static constants and route arms.
+
+P7 must extend that same module-lowering seam to restore:
+
+- attribute chains;
+- P5 representation recipes;
+- registration recipes;
+- any attribute-owned runtime initialization products.
+
+Do not create an artifact-only runtime side channel.
+
+## 4.6 Reflection implementation is behind normative spec
+
+Current Universe runtime reflection exposes executable-method typed attribute queries, while the accepted callable-reflection specification defines `MethodDescriptor` as the canonical observational descriptor.
+
+P7 must reconcile this seam before finalizing public provenance implementation.
+
+---
+
+# 5. Architectural decision: canonical declaration-scoped publication product
+
+## 5.1 Required semantic owner
+
+Create one normalized semantic product conceptually equivalent to:
+
+```rust
+AttributePublicationProduct {
+    owner: DeclarationId,
+
+    applications: Arc<[AttributeApplicationPublication]>,
+
+    hidden_slots: Arc<[HiddenSlotPublication]>,
+    representations: Arc<[RepresentationPublication]>,
+    chains: Arc<[ChainPublication]>,
+    registrations: Arc<[RegistrationPublication]>,
+
+    pending_providers: Arc<[PendingProviderPublication]>,
+    provenance: AttributePublicationProvenance,
 }
+```
 
-intrinsic data MediationDescriptor internal(
-  application: AttributeApplicationDescriptor,
-  tier: MediationTier,
-  ordinal: Int,
-)
+Exact fields and names may differ. The required ownership does not.
 
-intrinsic data RegistrationDescriptor internal(
-  application: AttributeApplicationDescriptor,
-  target: RegistrationTargetIdentity,
-  key: Any,
-  metadata: Any,
-)
-\`\`\`
+## 5.2 Granularity
 
-Exact target enum/product structure may reuse existing declaration descriptors rather than inventing a parallel type constructor hierarchy. The important shape is application identity separated from effect-specific facts.
+The product is declaration-scoped.
 
-Declaration metadata then exposes immutable Packs of these descriptors as applicable. Method reflection should expose the application/effect descriptors for that exact arm while retaining existing \`attributes<T>()\`.
+Rationale:
 
-### 7.2 Semantic durable attribute section
+- `DeclarationTransaction` is declaration-scoped;
+- `FrozenAttributePlan` is declaration-scoped;
+- publication conflict validation is declaration-scoped;
+- ordering across multiple applications in one declaration is semantically observable;
+- atomic publication belongs to the entire declaration transaction.
 
-Add one versioned semantic artifact family owned by the module, conceptually:
+Preferred incremental key:
 
-\`\`\`rust
-AttributeSemanticSectionV1 {
+```rust
+QueryKey::AttributePublication(DeclarationId)
+```
+
+Preferred semantic product variant:
+
+```rust
+SemanticProduct::AttributePublication(Arc<AttributePublicationProduct>)
+```
+
+## 5.3 Child identity
+
+`AttributeApplicationId` remains the canonical child identity.
+
+It already contains span-independent identity:
+
+```rust
+owner
+declaration
+name
+occurrence
+```
+
+Do not replace it with a source offset or AST node identity.
+
+## 5.4 Composition order is separate
+
+`ApplicationRef.ordinal` remains the composition-order fact.
+
+Artifact/fingerprint models must preserve the distinction:
+
+```text
+stable application identity
+!=
+composition ordinal
+```
+
+---
+
+# 6. Reflection architecture
+
+## 6.1 Canonical public ontology
+
+P7 should implement the normative descriptive ontology from `reflection.md`, including the equivalent of:
+
+```telos
+DeclarationMetadata
+StorageMemberDescriptor
+DataComponentDescriptor
+DataVariantDescriptor
+AttributeApplicationDescriptor
+AttributeTargetDescriptor
+AttributeEffectDescriptor
+AttributeStage
+```
+
+For methods, provenance augments the canonical existing method descriptor identity.
+
+## 6.2 Safe effect categories
+
+Ordinary runtime reflection may expose effect categories such as:
+
+```text
+HiddenState
+StorageRepresentation
+ImplementationTransform
+ImplementationProvider
+Registration
+RuntimeMediation
+```
+
+It must not expose:
+
+```text
+hidden slot logical implementation type
+physical P
+physical slot representation
+raw offsets
+VM slot indexes
+StorageCell
+LayoutSlot
+runtime representation ID
+continuation cursor
+Invocation internals
+compiler context capability
+live runtime policy state
+```
+
+## 6.3 Logical type rule
+
+P5 representations never replace reflected logical `T` with physical `P`.
+
+Example:
+
+```text
+storage member:
+    logicalType = Timestamp
+
+attribute application:
+    effects = [StorageRepresentation]
+```
+
+not:
+
+```text
+storage member:
+    logicalType = Int64
+```
+
+## 6.4 Viewer/access rules
+
+Attribute metadata must obey the same viewer/world/access authority as adjacent reflection.
+
+Attribute provenance must not become a private-member side channel.
+
+## 6.5 Snapshot rules
+
+Captured descriptor metadata belongs to the same frozen world/snapshot as its owner.
+
+Later publication must not mutate previously captured descriptors.
+
+## 6.6 Reflection migration boundary
+
+If implementing the normative attribute descriptors requires completing a broad unrelated migration from current executable `DynamicMethod` tables to accepted `MethodDescriptor` tables, stop and classify that dependency.
+
+P7 may add the minimum adapter/projection needed for normative attribute reflection, but may not silently absorb the entire reflection program.
+
+---
+
+# 7. Preferred artifact envelope
+
+## 7.1 New section
+
+Preferred design:
+
+```rust
+SectionKind::Attributes
+```
+
+with:
+
+```rust
+TAG_ATTRIBUTES: u32 = 9;
+ATTRIBUTE_SECTION_SCHEMA_V1: u32 = 1;
+```
+
+## 7.2 New capability
+
+Add an explicit capability bit conceptually equivalent to:
+
+```rust
+TeloscCapabilities::ATTRIBUTE_PUBLICATION
+```
+
+## 7.3 Required-section behavior
+
+For an artifact whose semantics depend on attribute publication:
+
+```text
+ATTRIBUTE_PUBLICATION capability = true
+ATTRIBUTES section = present
+ATTRIBUTES section flags include REQUIRED
+```
+
+This provides:
+
+```text
+old reader + unknown required section
+→ reject
+```
+
+instead of silently dropping semantics.
+
+## 7.4 Missing-section rules
+
+New reader behavior:
+
+```text
+capability absent + section absent
+→ normalize to empty attribute publication
+
+capability present + section absent
+→ reject
+
+section present + unsupported required schema
+→ reject
+
+section present + capability inconsistent
+→ reject unless compatibility policy explicitly permits it
+```
+
+## 7.5 Executable schema
+
+Preferred outcome:
+
+```text
+EXECUTABLE_SCHEMA_V14 remains unchanged
+PORTABLE_BYTECODE_ABI_V7 remains unchanged
+```
+
+because P7 adds no bytecode instruction and does not mutate the executable-image wire shape.
+
+If implementation discovers the dedicated section cannot safely carry required executable attribute authority, STOP before modifying schema 14 in place.
+
+## 7.6 Semantic artifact ABI
+
+VERIFY-FIRST decision:
+
+```text
+Option A:
+    semantic_artifact_abi remains V3
+    because independently versioned required extension sections are within V3 policy
+
+Option B:
+    introduce SEMANTIC_ARTIFACT_ABI_V4
+    because authoritative compiler semantic capability has changed
+```
+
+Do not guess. Resolve against artifact compatibility policy in T3.
+
+---
+
+# 8. Attribute section conceptual schema
+
+A concrete portable shape may be:
+
+```rust
+AttributeArtifactSectionV1 {
+    modules: Vec<PortableModuleAttributePublicationV1>,
+}
+```
+
+Each module row may contain:
+
+```rust
+PortableModuleAttributePublicationV1 {
+    module: StableModuleRef,
+
+    publications: Vec<PortableDeclarationAttributePublicationV1>,
+
+    // module-owned executable publication records that do not naturally
+    // belong to one declaration row may live here if required.
+}
+```
+
+Declaration publication:
+
+```rust
+PortableDeclarationAttributePublicationV1 {
+    owner: StableDeclarationRef,
+
     applications: Vec<PortableAttributeApplicationV1>,
-    analyses: Vec<PortableAttributeAnalysisV1>,
-    privileged: Vec<PortablePrivilegedAttributeV1>,
+    hidden_slots: Vec<PortableHiddenSlotV1>,
+    chains: Vec<PortableAttributeChainV1>,
+    representations: Vec<PortableRepresentationV1>,
+    registrations: Vec<PortableRegistrationV1>,
     pending_providers: Vec<PortablePendingProviderV1>,
-    plans: Vec<PortableFrozenAttributePlanV1>,
 }
-\`\`\`
+```
 
-Do not copy Rust internal structs blindly. Portable rows use stable module/declaration/callable/storage/parameter identities and portable static values/type references.
+This is conceptual. The implementer must follow existing codec conventions and avoid redundant rows.
 
-Required contents must be sufficient to reconstruct:
+---
 
-- application/source occurrence identity and static arguments/value reference;
-- exact target view and selected privileged protocols;
-- pending-provider status;
-- normalized effects/plan;
-- witness/evidence fingerprints or portable proof recipes needed by lowering;
-- provenance spans only where durable diagnostics/reflection require them.
+# 9. Portable identity requirements
 
-### 7.3 Executable attribute section
+Use stable portable identity types wherever already available.
 
-The executable image needs module-owned installation recipes, conceptually:
+## 9.1 Existing stable identity coverage
 
-\`\`\`rust
-ExecutableAttributeSectionV1 {
-    hidden_slots: Vec<PortableHiddenSlotRecipeV1>,
-    chains: Vec<PortableAttributeChainRecipeV1>,
-    representations: Vec<PortableAttributeRepresentationRecipeV1>,
-    registrations: Vec<PortableAttributeRegistrationRecipeV1>,
+Relevant existing identities include:
+
+```text
+StableModuleRef
+StableDeclarationRef
+StableCallableRef
+StableFieldRef
+StableDataComponentRef
+```
+
+## 9.2 Portable attribute application identity
+
+Conceptually:
+
+```rust
+PortableAttributeApplicationIdV1 {
+    owner: PortableAttributeOwnerV1,
+    declaration: StableDeclarationRef,
+    name: Box<str>,
+    occurrence: u32,
 }
-\`\`\`
+```
 
-This may live in the existing semantic pools/module recipe structure rather than a literal new top-level type. Preserve schema 14 by adding a versioned optional/module-owned section inside a compatibility envelope that already supports semantic pool extension.
+Owner variants should project from:
 
-### 7.4 Materialization order
+```text
+Module
+Declaration
+Callable
+Field
+StoredProperty
+DataComponent
+```
 
-Artifact loading must mirror source publication order:
+using stable identities.
 
-\`\`\`text
-decode + validate portable identities
-    ↓
-import semantic attribute products
-    ↓
-materialize declaration/class/data layouts
-    ↓
-recompute hidden/represented physical mappings
-    ↓
-install MethodAttributeChain::Pending recipes
-    ↓
-install P5 representation Pending recipes
-    ↓
-run module initializer
-    ↓ success
-publish registration recipes atomically
-    ↓
-freeze public reflection snapshot/provenance
-\`\`\`
+## 9.3 Storage identity
 
-No registration publishes before initializer success.
+Portable `AttributeStorageId` must map exactly to:
 
-### 7.5 Fingerprint architecture
+```text
+StableFieldRef
+StableDataComponentRef
+```
 
-Keep structural fingerprints separate:
+No selector-text-only fallback.
 
-\`\`\`text
-DeclarationSurfaceFingerprint
-CallableSignatureFingerprint
-Route/Type identity
-    ← unchanged by behavior-only publication
-\`\`\`
+## 9.4 Forbidden durable identities
 
-Add/extend an attribute-publication product fingerprint:
+Never serialize as semantic authority:
 
-\`\`\`text
+```text
+TypeId
+Callable arena indexes
+ObjRef
+heap addresses
+RuntimeTypeEnvironmentId
+RepresentationRuntimeId
+HashMap iteration position
+AST address
+filesystem path
+debug-formatted identity
+```
+
+---
+
+# 10. Semantic artifact authority
+
+## 10.1 Import requirement
+
+An attribute-bearing semantic artifact must be source-free complete for downstream attribute-aware compilation.
+
+## 10.2 No hook replay
+
+Artifact import must never invoke privileged hooks to rediscover accepted plans.
+
+Forbidden:
+
+```text
+deserialize @Foo
+→ invoke Foo.layout(...)
+→ invoke Foo.implementation(...)
+→ reconstruct plan
+```
+
+Required:
+
+```text
+decode accepted normalized publication
+→ validate identities
+→ reconstruct semantic authority
+```
+
+## 10.3 Internal table reconstruction decision
+
+T5 must perform a focused consumer census for:
+
+```text
+attribute_analyses
+privileged_attributes
+pending_attribute_providers
+```
+
+For each consumer determine whether it requires:
+
+1. exact current map reconstruction; or
+2. the new normalized publication product.
+
+Avoid persisting redundant compiler internals if downstream compilation can consume the normalized canonical product.
+
+## 10.4 Passive metadata
+
+Applications with no privileged effect are still semantic publication:
+
+```text
+effects = []
+```
+
+They must survive semantic artifact import and reflection.
+
+---
+
+# 11. Hidden-slot artifact persistence
+
+Persist identity/schema, not offsets.
+
+Required portable information:
+
+```text
 owner declaration
-ordered AttributeApplicationId
-reduced static value identity
-selected target view
-privileged protocol identity
+AttributeApplicationId
+application-local key
+logical type recipe
+reservation/composition order
+```
+
+Load behavior:
+
+```text
+validate owner/application/key
+→ reconstruct declaration-local hidden schema
+→ combine with inherited layout rules
+→ allocate/recompute physical slots
+→ validate final mapping
+```
+
+Forbidden:
+
+```text
+serialized physical offset is trusted as authority
+```
+
+---
+
+# 12. P3 chain artifact persistence
+
+P7 consumes the final P3 chain recipe.
+
+Portable shape must retain enough to reconstruct `Pending` state:
+
+```text
+exact stable CallableId
+
+ordered mediators:
+    application
+    mediation tier
+    composition ordinal
+    wrapper frame
+    canonical static runtime descriptor
+    protocol/call evidence recipe
+
+effective body:
+    Declared
+or
+    Provided {
+        application
+        frame
+        static provider descriptor
+        evidence recipe
+    }
+```
+
+Restore:
+
+```text
+portable chain recipe
+→ validate/relocate
+→ MethodAttributeChain::Pending
+→ existing P3 ready-materialization path
+```
+
+Do not serialize:
+
+```text
+RuntimeAttributeChain::Ready
+materialized wrapper Values
+live method ObjRefs
+active invocation state
+```
+
+---
+
+# 13. P3 class-wide publication closure
+
+P7 must consume the final P3 class-wide closure semantics.
+
+The durable form must preserve the frozen publication result, including whichever final P3 identity is selected for:
+
+```text
+class owner
+application
+effective callable closure
+per-callable mediation order
+descendant publication boundaries
+rest/open callable publication
+```
+
+Artifact loading must not recompute class-wide targets from a mutable runtime hierarchy.
+
+If P3 lands a parametric deterministic closure recipe instead of an explicit callable list, P7 may persist that recipe only if it provably reconstructs the exact same publication world without source/hook replay.
+
+---
+
+# 14. P5 representation artifact persistence
+
+P7 must consume the final P5 pending representation recipe.
+
+Portable representation rows require at least:
+
+```text
+AttributeApplicationId
+AttributeStorageId
+static representation descriptor
+logical type recipe
+Physical=P type recipe/evidence
+initialize witness recipe
+read witness recipe
+write witness recipe
+```
+
+For generic represented data:
+
+```text
+exact logical specialization T
+→ exact Rep::Physical P
+→ ProductSlotRepr(P)
+→ exact physical ProductLayout
+```
+
+must be derivable after artifact load.
+
+Do not serialize one declaration-global physical layout if P5 permits specialization-dependent `P`.
+
+---
+
+# 15. Registration artifact persistence
+
+Persist registration publication inputs:
+
+```text
+application
+exact stable target CallableId
+static key recipe
+static metadata recipe
+checked specialization/evidence
+```
+
+Restore them into:
+
+```text
+ModuleLoweringSemantics.attribute_registrations
+```
+
+before initializer execution.
+
+Then reuse the existing source-runtime path:
+
+```text
+module initializer succeeds
+→ publish_module_attribute_registrations(...)
+→ ModuleState::Initialized
+```
+
+Initializer or publication failure must leave no partial registration catalog.
+
+Do not deserialize directly into the public runtime registration catalog.
+
+---
+
+# 16. Runtime materialization order
+
+Required artifact load/materialization order:
+
+```text
+decode .telosc
+    ↓
+validate container compatibility
+    ↓
+decode + validate ATTRIBUTES section
+    ↓
+import canonical semantic attribute publication
+    ↓
+validate stable application/target/storage identities
+    ↓
+relocate static values / types / witness recipes
+    ↓
+reconstruct hidden-layout schemas
+    ↓
+materialize class/data physical layouts
+    ↓
+restore P3 MethodAttributeChain::Pending
+    ↓
+restore P5 representation pending recipes / registry inputs
+    ↓
+restore module registration lowering specs
+    ↓
+install module initializer
+    ↓
+run initializer
+    ↓ success
+publish registrations through existing source path
+    ↓
+ModuleState::Initialized
+```
+
+No registration becomes visible before initializer success.
+
+---
+
+# 17. Incremental architecture
+
+## 17.1 First-class query
+
+Add a declaration-scoped semantic query:
+
+```rust
+QueryKey::AttributePublication(DeclarationId)
+```
+
+and product:
+
+```rust
+SemanticProduct::AttributePublication(...)
+```
+
+if repository conventions support this cleanly.
+
+If an equivalent existing product owner already exists by implementation time, use it instead of adding a duplicate.
+
+## 17.2 Dependencies
+
+The publication query should record dependencies on existing semantic queries where possible:
+
+```text
+AttributeArgument
+StaticConstant
+DeclarationSurface
+CallableSignature
+FieldSignature
+HierarchyEdge
+privileged conformance/dispatch products
+provider availability
+generic witness/evidence products
+derivation products
+class-wide publication closure inputs
+```
+
+## 17.3 Query-image persistence
+
+Because attribute publication becomes a first-class incremental product, T8 must close its query-image/canonical semantic persistence story.
+
+Audit:
+
+```text
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-compiler-artifact/src/query/**
+semantic artifact query reconstruction
+```
+
+Do not leave attribute publication as an incremental-only in-memory product that disappears across semantic artifact import.
+
+---
+
+# 18. Fingerprint model
+
+## 18.1 Product fingerprint
+
+Hash normalized semantic publication, including as applicable:
+
+```text
+owner declaration
+stable application identities
+composition ordinals
+canonical static attribute value identity
+canonical target view
+selected privileged protocol
 normalized effect sequence
-hidden slot key + logical type
-representation storage + representation/witness identities
-chain target + tier/order + provider
-registration key/metadata identities
-relevant witness/proof fingerprints
-\`\`\`
-
-Source ranges/comments are input/provenance fingerprints where needed but not semantic product identity unless observable.
-
-### 7.6 Differential equivalence harness
-
-Build one reusable test helper that compiles/runs the same package through four paths:
-
-\`\`\`text
-source-clean
-incremental-second
-semantic-artifact dependency reconstruction
-executable-artifact materialization
-\`\`\`
-
-Capture a normalized observable result:
-
-- program output/result;
-- reflected attribute/provenance metadata;
-- registration catalog;
-- selected declaration/type identities where exposed.
-
-Compare these rather than creating four unrelated tests.
-
-## 8. Ownership boundaries
-
-### Owns
-
-- public attribute provenance descriptor reconciliation/implementation;
-- semantic attribute artifact projection/import;
-- executable attribute recipe capture/materialization;
-- hidden slot/chain/representation/registration persistence;
-- negative artifact validation;
-- attribute publication fingerprints/incremental invalidation;
-- differential equivalence harness;
-- artifact determinism;
-- performance no-scan proof;
-- final ATTR001 checkpoint certification/status.
-
-### Does not own
-
-- changing P3 dynamic semantics;
-- changing P5 logical/physical representation laws;
-- new late decoration;
-- changing structural type identity to include attribute effects;
-- public live-state debugger APIs;
-- optimizer/JIT-specific attribute lowering;
-- broad unrelated compiler cleanup.
-
-### Source-of-truth table
-
-| Fact | Canonical owner | Consumers | Forbidden duplicate |
-|---|---|---|---|
-| attribute source application | semantic attribute analysis | reflection/artifact/fingerprint | reconstruct from retained runtime value class |
-| privileged applicability | semantic staging | frozen plan/import | rediscover during artifact load |
-| normalized effects | FrozenAttributePlan | lowering/artifact/provenance | rerun hooks from artifact |
-| physical offset | live layout reconstruction | VM | trusted serialized offset |
-| chain target/order | lowering spec | MethodAttributeChain Pending | derive from Method.attributes |
-| representation physical type/witness | lowering spec/P5 plan | runtime registry | infer from stored P |
-| registration publication timing | module initializer lifecycle | source/artifact runtime | direct catalog deserialize |
-| reflection visibility | existing reflection authority/viewer | provenance queries | attribute-specific bypass |
-| attribute publication fingerprint | semantic DB normalized product | incremental deps/artifacts | whole-source hash as semantic identity |
-
-## 9. Global invariants
-
-- **INV-01 — ONE-ONTOLOGY.** Attribute metadata annotates existing canonical declaration/method/type identities.
-- **INV-02 — OBSERVATIONAL.** Reflection grants no execution, continuation, hidden receiver or compiler context authority.
-- **INV-03 — LOGICAL-REFLECTION.** Representation provenance never replaces reflected logical \`T\` with physical \`P\`.
-- **INV-04 — NO-OFFSETS.** Ordinary reflection and portable semantic provenance expose no raw hidden/physical offsets.
-- **INV-05 — SNAPSHOT.** Reflected attribute metadata follows the same publication-world/snapshot immutability rules as its owning descriptor.
-- **INV-06 — VIEWER.** Private/internal storage/member provenance obeys existing reflection viewer/access filtering.
-- **INV-07 — PORTABLE-IDENTITY.** Artifacts use stable canonical identities, never raw arena IDs or heap handles.
-- **INV-08 — RECIPE-NOT-LIVE.** Artifacts persist pending recipes/plans, never Ready chains, live cells, invocation frames or runtime Values without portable constant recipes.
-- **INV-09 — REBUILD-OFFSETS.** Hidden/physical layout offsets are recomputed and validated from identities/order.
-- **INV-10 — INIT-ATOMIC-REG.** Artifact registrations publish only after successful module initialization through the normal publication path.
-- **INV-11 — SEMANTIC-IMPORT.** Imported snapshots retain attribute analyses/privilege/provider authority sufficient for downstream lowering.
-- **INV-12 — NO-HOOK-REPLAY.** Artifact import does not re-execute privileged hook source to recover accepted effects.
-- **INV-13 — FINGERPRINT-SEPARATION.** Behavior/provenance attributes do not perturb unrelated structural type/surface identity.
-- **INV-14 — ATTRIBUTE-FINGERPRINT.** Any semantic publication change that affects runtime/reflection/registration changes the attribute publication fingerprint.
-- **INV-15 — DETERMINISTIC.** Equal normalized attribute products serialize/fingerprint byte-for-byte independent of process/checkout path/allocation order.
-- **INV-16 — SOURCE-ARTIFACT-EQUIVALENT.** Source/incremental/semantic-artifact/executable-artifact observable behavior matches.
-- **INV-17 — VALIDATE-FAIL-CLOSED.** Stale target/witness/storage/application identities are rejected during artifact validation/materialization.
-- **INV-18 — ABI-STABLE.** Executable schema 14 and portable bytecode ABI 7 remain unchanged under P7-R11.
-- **INV-19 — FAST-UNDECORATED.** Undecorated calls never scan \`Method.attributes\` or provenance tables.
-- **INV-20 — PASSIVE-COMPAT.** Existing passive method attribute queries remain valid and preserve attachment order.
-
-## 10. Non-goals
-
-- Debugger-only live hidden state.
-- Serialized continuation/invocation state.
-- Late dynamic redecorating.
-- New distributed artifact cache protocol.
-- Reworking generic artifact architecture unrelated to attributes.
-- Replacing existing method reflection APIs wholesale.
-- New framework duplicate-registration policy.
-- Performance optimization beyond protecting the undecorated fast path.
-
-## 11. Expected impact map
-
-### Specs/Universe
-
-- \`docs/spec/next/attributes/reflection.md\` and verification companion — descriptor convergence.
-- \`packages/universe/src/**\` reflection declarations — additive descriptors/accessors.
-- native metadata catalog/generated Universe artifact if required.
-
-### Semantic artifacts
-
-- \`telos-semantic/src/artifact/projection.rs\`
-- \`telos-semantic/src/artifact/import.rs\`
-- \`telos-semantic/src/snapshot.rs\`
-- \`telos-semantic/src/db/fingerprint.rs\`
-- \`telos-compiler-artifact/src/semantic/**\`
-
-### Executable artifacts
 
-- \`telos-core/src/artifact/capture.rs\`
-- \`telos-core/src/artifact/semantic.rs\`
-- \`telos-core/src/artifact/semantic_materialize.rs\`
-- \`telos-core/src/modules/materialize.rs\`
-- \`telos-core/src/modules/initialize.rs\`
-- \`telos-compiler-artifact/src/executable/**\`
-
-### Runtime reflection
-
-- method/declaration/behavior reflection primitives;
-- immutable descriptor construction/packing;
-- viewer filtering;
-- P5 registry descriptive projection.
-
-### Tests
-
-- semantic artifact round trips;
-- executable artifact capture/materialization;
-- negative validation;
-- registration artifact load;
-- reflection provenance;
-- incremental invalidation;
-- determinism;
-- four-path differential matrix;
-- focused performance/path inspection.
-
-### Unexpected-touch rule
-
-STOP AND CONSULT before changing top-level executable compatibility, generic stable identity formats, unrelated semantic world schemas globally, or P3/P5 runtime semantics.
-
-## 12. Implementer decision authority
-
-### 12.1 FIXED
-
-- additive existing-identity reflection;
-- decomposed provenance descriptors;
-- no authority leakage;
-- persist normalized recipes;
-- no hook replay;
-- recompute offsets;
-- same registration publication path;
-- fingerprint separation;
-- schema 14 / ABI 7 unless escalated;
-- differential equivalence requirement.
-
-### 12.2 MECHANICALLY FLEXIBLE
-
-- exact portable row names;
-- whether attribute section is physically a dedicated aggregate or module semantic-pool table;
-- descriptor packing representation;
-- internal reflection primitive helper decomposition;
-- fingerprint function naming;
-- equivalence harness module placement.
-
-### 12.3 VERIFY-FIRST
-
-| Assumption | Verify | If false |
-|---|---|---|
-| accepted callable reflection still permits current \`Method.attributes<T>()\` | live accepted spec + Universe | reconcile spec; STOP only if removal is normative and migration is material |
-| artifact container can add a versioned module-owned section without executable schema bump | compiler-artifact executable/module format | use supported extension; STOP before compatibility bump |
-| stable identities exist for all \`AttributeStorageId\` variants | type-meta/semantic stable identity exporters | add portable stable representation; STOP if source-local identity has no durable form |
-| static attribute values already have portable constant recipes | static constant/artifact projection | reuse; add narrowly missing immutable product support |
-| semantic snapshot artifact aggregate can carry attribute rows | semantic world aggregates | add versioned family |
-| P5 representation runtime can be restored from Pending lowering recipe | P5 handoff | preserve its interface; do not serialize Ready |
-| class-wide closure identity is durable | P3 semantic product | persist exact callable list/plan |
-| existing module registration publication is callable after artifact materialization | \`modules/initialize.rs\` | route through same function; do not duplicate |
-| current determinism harness has package/source-artifact modes suitable for extension | artifact tests | extend mechanically |
-
-## 13. Global STOP / CONSULT triggers
-
-Stop if:
-
-1. public provenance would require a parallel method/type identity;
-2. a descriptor needs to expose hidden receiver/offset/live capability to be useful;
-3. semantic import cannot reconstruct downstream lowering without replaying hook bodies;
-4. a stable identity for storage/application/target cannot be represented without changing global identity policy;
-5. attribute persistence requires serializing live VM \`Value\` identity rather than portable constant recipes;
-6. top-level executable schema or bytecode ABI must change;
-7. artifact load would have to publish registrations before initializer success;
-8. physical offsets must be trusted from serialized bytes rather than reconstructed;
-9. behavior-only attributes would need to change structural route/type fingerprints;
-10. deterministic serialization depends on arena/allocation order;
-11. source and artifact behavior diverge after one serious corrective attempt;
-12. a broad release failure is soundness-related and cannot be classified without architecture work;
-13. two fixes have materially different compatibility/identity semantics;
-14. an invariant above must be weakened.
-
-## 14. Debugging budget
-
-Mechanical codec/version errors: up to three coherent correction cycles.
-
-Semantic/artifact equivalence failures: record Observed/Hypothesis/Evidence/Prediction/Test, one serious correction per root cause, then consult if persistent.
-
-Architectural compatibility issue: zero speculative schema/identity redesigns.
-
-Never "fix" determinism by sorting on unstable debug strings or filesystem paths.
-
-## 15. Testing surface analysis
-
-| Coverage ID | Dimension | Invariant(s) | Required case |
-|---|---|---|---|
-| CV-01 | method passive attrs | INV-20 | existing typed attribute query order unchanged |
-| CV-02 | application provenance | INV-01/02/05 | exact source order/value/target reflected |
-| CV-03 | hidden slot provenance | INV-02/03/04 | key/logical T visible; offset/capability absent |
-| CV-04 | representation provenance | INV-03/04 | logical storage/T + representation type; no P value/offset |
-| CV-05 | mediation provenance | INV-01/02 | tier/order/application reflected; no cursor/Arm |
-| CV-06 | component/variant metadata | INV-01/03/06 | data metadata preserves logical shapes and access |
-| CV-07 | viewer filtering | INV-06 | private storage metadata filtered consistently |
-| CV-08 | snapshot immutability | INV-05 | captured descriptor does not mutate after later publication |
-| CV-09 | semantic attr roundtrip | INV-07/11/12 | analyses/privilege/providers/plans import equal |
-| CV-10 | hidden slot executable roundtrip | INV-08/09/16 | source/artifact hidden state behavior equal |
-| CV-11 | chain executable roundtrip | INV-08/16 | implementation/dynamic/provision chain equal |
-| CV-12 | representation roundtrip | INV-03/08/16 | P5 represented storage behavior equal |
-| CV-13 | registration roundtrip | INV-10/16 | artifact-loaded registration publishes after success |
-| CV-14 | initializer failure | INV-10 | failed artifact-loaded module publishes no registrations |
-| CV-15 | stale target negative | INV-17 | chain/registration target mismatch rejected |
-| CV-16 | stale witness negative | INV-17 | witness fingerprint/recipe mismatch rejected |
-| CV-17 | hidden identity mismatch | INV-09/17 | wrong app/key/order rejected |
-| CV-18 | representation storage mismatch | INV-17 | wrong storage/logical target rejected |
-| CV-19 | invalid relocation | INV-07/17 | bad semantic pool/type/constant relocation rejected |
-| CV-20 | passive metadata fingerprint | INV-13/14 | relevant metadata change affects attribute product, not structural identity |
-| CV-21 | dynamic config invalidation | INV-14 | \`@retry(maximum:3)\`→4 invalidates publication product |
-| CV-22 | unrelated edit stability | INV-13/15 | comment/source movement does not perturb semantic product |
-| CV-23 | witness invalidation | INV-14 | privileged conformance/protocol implementation change invalidates dependent plan |
-| CV-24 | incremental equivalence | INV-16 | clean vs second build match |
-| CV-25 | four-path lazy/config | INV-16 | implementation/provider/slot family |
-| CV-26 | four-path retry/trace | INV-16 | dynamic family |
-| CV-27 | four-path representation | INV-16 | P5 family |
-| CV-28 | four-path registration | INV-16 | catalog family |
-| CV-29 | artifact determinism | INV-15 | fresh processes/checkouts produce equal attribute sections/digests |
-| CV-30 | undecorated dispatch | INV-19 | no attribute/provenance scan |
-| CV-31 | decorated cost shape | INV-19 | one/two mediator costs use frozen chain, not metadata discovery |
-| CV-32 | legacy schema read | INV-18 | schema 13/older compatible artifacts still decode per existing policy |
-| CV-33 | current schema | INV-18 | schema 14 remains current |
-
-## 16. Verification execution budget
-
-### BUILD MODE
-
-- exact codec/roundtrip test for the family being added;
-- \`cargo check\` only for cross-crate schema/signature propagation;
-- no workspace test loops.
-
-### STABILIZE MODE
-
-- semantic artifact import/export filters;
-- executable capture/materialization attribute filters;
-- reflection attribute filters;
-- incremental fingerprint filters;
-- module registration artifact filters.
-
-### CERTIFY MODE
-
-P7 owns the first broad ATTR001 certification after all focused gates pass.
-
-Verification ladder:
-
-\`\`\`text
-T0 — exact descriptor/codec regression
-T1 — attribute artifact/reflection family
-T2 — semantic/executable artifact owning suite
-T3 — incremental + module integration
-T4 — telos-core/telos-semantic affected crate gates
-T5 — workspace/Universe certification only at final named gate
-\`\`\`
-
-### During BUILD explicitly defer
-
-\`\`\`text
-cargo test --workspace
-full clippy
-full corpus
-performance suite
-unrelated package tests
-\`\`\`
-
-## 17. Baseline / unrelated failure policy
-
-Use A/B/C/D classification.
-
-The checkpoint's nine earlier broad Universe failures start as **C: predecessor status unknown**. At final certification, perform one bounded classification pass against the branch baseline/control. P7 does not automatically fix D failures. A release gate may be \`BASELINE_BLOCKED\` rather than falsely marked failed/green.
-
-# 18. Tasks
-
-## T1 — Reconcile and freeze the public provenance descriptor model
+hidden slots:
+    application
+    key
+    logical type
+
+chains:
+    exact callable
+    mediator tier/order
+    provider identity
+    evidence/witness semantic identity
+
+representations:
+    exact storage identity
+    representation descriptor
+    logical/physical type semantic identity
+    witness semantic identity
+
+registrations:
+    exact target
+    normalized key
+    normalized metadata
+
+safe public provenance
+```
+
+## 18.2 Input fingerprint / dependency graph
+
+Changes that force recomputation include:
+
+```text
+attribute constructor definition
+imported constant used in configuration
+numeric suffix binding
+privileged protocol conformance
+selected hook body
+target signature
+storage/member shape
+superclass/publication closure
+other application in same declaration transaction
+provider availability
+generic/conformance witness plan
+logical component set
+derivation dependencies
+registration key/metadata
+reflection publication inputs where separately cached
+```
+
+## 18.3 Important separation
+
+Do not blindly hash every dependency fingerprint into product identity.
+
+Correct behavior:
+
+```text
+dependency changes
+→ recompute publication
+
+normalized publication unchanged
+→ product fingerprint may remain unchanged
+→ downstream consumers may reuse
+```
+
+This preserves the existing `InputFingerprint` vs `ProductFingerprint` architecture.
+
+## 18.4 Source ranges
+
+Source ranges belong to input/diagnostic/presentation identity unless they are directly observable semantics.
+
+A range-only edit must not change runtime publication product identity.
+
+A composition-order edit must.
+
+---
+
+# 19. Deterministic ordering
+
+Attribute rows must be encoded canonically.
+
+Preferred ordering:
+
+```text
+module stable identity
+→ owner stable declaration
+→ application stable occurrence
+→ effect category
+→ target stable identity
+→ effect-local canonical key/order
+```
+
+Never depend on:
+
+```text
+HashMap iteration order
+heap allocation order
+arena index order
+process-local IDs
+checkout path
+debug formatting
+```
+
+Container section ordering remains canonical by `SectionKind`.
+
+---
+
+# 20. Validation requirements
+
+The attribute section must fail closed before granting semantic/runtime authority.
+
+## 20.1 Application validation
+
+Validate:
+
+```text
+owner exists
+attribute declaration exists
+owner/declaration relationship is legal
+application occurrence uniqueness
+composition ordinal uniqueness/order where required
+```
+
+## 20.2 Hidden slot validation
+
+Validate:
+
+```text
+owner declaration exists
+application belongs to owner publication
+key uniqueness
+logical type recipe resolves
+reservation order is canonical
+```
+
+## 20.3 Chain validation
+
+Validate:
+
+```text
+callable exists
+callable belongs to owning declaration/publication
+application belongs to publication
+tier/order agrees with normalized publication
+provider target is exact
+witness/call-environment recipes resolve
+```
+
+## 20.4 Representation validation
+
+Validate:
+
+```text
+storage exists
+storage belongs to owning declaration
+logical type agrees with canonical declaration
+P5 representation recipe is coherent
+Physical=P evidence resolves
+read/write/init witnesses resolve
+```
+
+## 20.5 Registration validation
+
+Validate:
+
+```text
+target exists
+application owns registration effect
+key/metadata static recipes resolve
+checked specialization/evidence resolves
+```
+
+## 20.6 Cross-section consistency
+
+Attribute authority must agree with canonical semantic identity and executable ownership.
+
+Do not accept a self-consistent attribute section that references semantic entities not admitted by the loaded semantic world.
+
+---
+
+# 21. Allocation-budget requirements
+
+Add explicit bounded counts for:
+
+```text
+attribute modules
+declaration publications
+applications
+effects per application
+hidden slots
+chains
+mediators per chain
+representations
+registrations
+pending providers
+portable type recipes/references
+portable static value references
+witness/evidence references
+provenance rows
+```
+
+Decoding pattern:
+
+```text
+child allocation transaction
+→ decode
+→ structural validate
+→ referential validate
+→ commit allocation ledger on success
+```
+
+Failure must not partially charge or publish authority.
+
+---
+
+# 22. Performance requirements
+
+P7 metadata must remain off ordinary hot paths.
+
+## 22.1 Undecorated send
+
+Must remain:
+
+```text
+dispatch
+→ selected method
+→ body
+```
+
+No:
+
+```text
+scan Method.attributes
+scan provenance
+lookup publication table
+discover no middleware
+```
+
+## 22.2 Decorated send
+
+Must use the P3 frozen chain entry directly.
+
+## 22.3 Unrepresented storage
+
+Ordinary field/data access must not query representation provenance when no P5 representation applies.
+
+## 22.4 Reflection query cost
+
+Where publication-owned immutable Packs/views exist, do not clone whole metadata vectors on every reflection query.
+
+---
+
+# 23. Global invariants
+
+| ID | Rule |
+|---|---|
+| **INV-01 ONE-ONTOLOGY** | Attribute metadata enriches canonical existing identities. |
+| **INV-02 DESCRIPTOR-NOT-AUTHORITY** | Reflection descriptors grant no execution or compiler-elaboration authority. |
+| **INV-03 LOGICAL-REFLECTION** | P5 physical `P` never replaces logical `T` in ordinary reflection. |
+| **INV-04 SAFE-PROVENANCE** | Ordinary reflection exposes effect categories, not hidden/physical runtime implementation details. |
+| **INV-05 DECLARATION-TRANSACTION** | One normalized publication product corresponds to one declaration transaction. |
+| **INV-06 APPLICATION-STABLE** | `AttributeApplicationId` remains span-independent durable application identity. |
+| **INV-07 ORDER-SEPARATE** | Stable application identity and composition ordinal are separate facts. |
+| **INV-08 PUBLICATION-CANONICAL** | Reflection, artifacts and fingerprints consume one normalized publication product. |
+| **INV-09 NO-RUNTIME-RECONSTRUCTION** | Runtime objects are not the source of semantic provenance. |
+| **INV-10 NO-HOOK-REPLAY** | Artifact import never reruns privileged hooks. |
+| **INV-11 PORTABLE-IDENTITY** | No process-local semantic/heap IDs become durable authority. |
+| **INV-12 RECIPE-NOT-LIVE** | Artifacts persist compiler/Pending recipes, not live Ready runtime state. |
+| **INV-13 OFFSET-REBUILT** | Hidden/physical offsets are reconstructed from semantic identity/order. |
+| **INV-14 REQUIRED-ATTRIBUTE-AUTHORITY** | Attribute-dependent artifacts cannot be accepted without their authoritative attribute section. |
+| **INV-15 OLD-READER-FAIL-CLOSED** | Unsupported readers reject authoritative attribute-bearing artifacts. |
+| **INV-16 EXECUTABLE-ABI-STABLE** | No new bytecode instruction is introduced merely for persistence. |
+| **INV-17 P3-PENDING-RESTORE** | Artifact chains re-enter the normal P3 Pending→Ready path. |
+| **INV-18 P5-PENDING-RESTORE** | Artifact representations re-enter the normal P5 installation path. |
+| **INV-19 REGISTRATION-ATOMIC** | Registrations publish only through the normal post-initializer source path. |
+| **INV-20 PRODUCT-FINGERPRINT** | Normalized publication meaning has a dedicated semantic product fingerprint. |
+| **INV-21 DEPENDENCY-PRECISE** | Dependency changes cause recomputation without gratuitously changing equal semantic products. |
+| **INV-22 STRUCTURAL-IDENTITY-SEPARATE** | Behavior attributes do not contaminate type/route/callable structural identity. |
+| **INV-23 SOURCE-PROVENANCE-SEPARATE** | Source ranges/presentation facts are not runtime publication identity. |
+| **INV-24 DETERMINISTIC** | Portable rows serialize independent of process/path/allocation order. |
+| **INV-25 VALIDATE-FAIL-CLOSED** | Stale/corrupt attribute identities or witnesses are rejected before authority is granted. |
+| **INV-26 BUDGETED** | Attribute artifact decoding participates in transactional allocation budgets. |
+| **INV-27 FOUR-PATH-EQUIVALENT** | Cold, incremental, semantic-artifact and executable-artifact semantics agree. |
+| **INV-28 PASSIVE-COMPATIBLE** | Existing passive attribute values survive without duplication or semantic drift. |
+| **INV-29 HOTPATH-NO-SCAN** | Ordinary execution does not rediscover policy by scanning attribute metadata. |
+| **INV-30 SNAPSHOT** | Reflected provenance follows owning descriptor publication-world semantics. |
+
+---
+
+# 24. Work packages
+
+---
+
+## T0 — Dependency takeover and live-state reconciliation
 
 ### Purpose
 
-Resolve candidate-spec/live-reflection inconsistencies before codec/public API work.
+Pin final upstream attribute semantics before P7 writes durable formats.
 
 ### Preconditions
 
-- P3/P5 source-runtime semantics complete.
+P3 and P5 satisfy the hard execution gate.
 
-### Consumes
+### Required actions
 
-- accepted reflection owners;
-- candidate attribute reflection doc;
-- live \`Method.attributes<T>()\`;
-- P3/P5 provenance facts.
+1. Record live `feat-attributes` SHA.
+2. Read:
+   - P3 walkthrough;
+   - P3 handoff;
+   - P5 walkthrough;
+   - P5 handoff;
+   - current `CHECKPOINT.md`.
+3. Diff current symbols against this plan.
+4. Confirm final owners for:
+   - P3 pending chain;
+   - P3 class-wide closure;
+   - P5 pending representation recipe;
+   - P5 representation registry;
+   - registration lowering/publication.
+5. Update this plan's exact symbol map if names moved.
+6. Mark P7 active in checkpoint metadata.
 
-### Produces
+### Acceptance
 
-One authoritative reflection model and synchronized specs.
+No durable P7 type is authored against a guessed P3/P5 interface.
 
-### Files and symbols
+### STOP
 
-Modify \`docs/spec/next/attributes/reflection.md\`, verification companion and README references as necessary. Do not edit accepted reflection owners unless the attribute candidate requires an explicit additive amendment.
+Stop if P3/P5 semantics materially conflict with any invariant above.
 
-### Required implementation shape
+---
+
+## T1 — Reconcile reflection authority and freeze the public attribute descriptor API
+
+### Purpose
+
+Resolve normative `MethodDescriptor`/declaration metadata architecture against the current Universe implementation before reflection or artifact schemas are frozen.
+
+### Read first
+
+```text
+docs/spec/lang/dispatch/callable-reflection.md
+docs/spec/next/attributes/reflection.md
+packages/universe/src/callable/method.telos
+packages/universe/src/reflect/dynamic_route.telos
+packages/universe/src/reflect/routes.telos
+```
+
+### Required decisions
 
 Ratify:
 
-- existing passive method attribute query remains canonical for values;
-- additive immutable application/effect descriptors;
-- declaration/storage/component/variant descriptive homes;
-- viewer filtering;
-- snapshot behavior;
-- no authority/live state.
+- canonical descriptive method identity;
+- passive attribute value owner;
+- `attributeApplications` or equivalent provenance accessor;
+- declaration metadata owner;
+- storage-member metadata owner;
+- data component/variant metadata owner;
+- viewer/access/world behavior;
+- safe effect categories.
 
-Specify exact fields and names used by T2/T3; remove contradictory alternate examples.
+### Required implementation boundary
 
-### Forbidden approaches
+P7 may add adapters/projections needed to expose normative descriptors.
 
-- leaving two descriptor APIs "both possible";
-- replacing callable reflection identity;
-- exposing hidden offsets or runtime capabilities.
+P7 must not silently complete unrelated broad callable-reflection migration.
 
-### Tests to run now
+### Tests
 
-None.
-
-### Acceptance
-
-One implementable public descriptor model with no conflict against accepted reflection identity rules.
-
-### Checkpoint update
-
-Record P7 reflection ruling.
-
----
-
-## T2 — Publish canonical semantic provenance products
-
-### Purpose
-
-Create one normalized semantic source for runtime reflection, artifact projection and fingerprints.
-
-### Preconditions
-
-- T1 model ratified.
-
-### Consumes
-
-- \`attribute_analyses\`;
-- \`privileged_attributes\`;
-- pending providers;
-- frozen plans;
-- P3 class-wide closure;
-- P5 representations.
-
-### Produces
-
-A semantic \`AttributePublicationMetadata\`-equivalent table keyed by existing declaration/callable/storage/component identities.
-
-### Files and symbols
-
-Modify semantic attribute/snapshot modules. Add immutable product structs only where existing products cannot expose the needed normalized view.
-
-### Required implementation shape
-
-For each application publish:
-
-- exact \`AttributeApplicationId\`;
-- source ordinal;
-- static/runtime-retained value identity/reference;
-- canonical target;
-- selected protocol heads;
-- normalized effects with exact targets/order.
-
-Do not duplicate live runtime method attributes; passive retained values and publication provenance may reference the same application/value identity.
-
-### Forbidden approaches
-
-- derive provenance by inspecting runtime \`MethodObject.attribute_chain\`;
-- store raw compiler context handles;
-- stringify target identity.
-
-### Tests to run now
-
-Semantic product unit tests: order, multiple effects, no-effect passive application, class-wide expanded target provenance.
+Focused reflection type/API tests only.
 
 ### Acceptance
 
-Reflection/artifact/fingerprint consumers can read one normalized semantic product without re-running staging.
-
-### Checkpoint update
-
-Record semantic provenance owner.
+One implementable reflection model exists with no second decorated identity hierarchy.
 
 ---
 
-## T3 — Implement public reflection descriptors and viewer-safe queries
+## T2 — Publish canonical declaration-scoped AttributePublication semantic product
 
 ### Purpose
 
-Expose T2 metadata through existing reflection identities.
+Create one normalized semantic source for reflection, artifacts, and fingerprints.
 
-### Preconditions
+### Inputs
 
-- semantic provenance product stable.
+```text
+attribute applications/analyses
+privileged staging
+pending providers
+FrozenAttributePlan
+P3 class-wide closure
+P5 representations
+```
 
-### Consumes
+### Required product
 
-- T1 descriptor API;
-- existing method/type/behavior reflection;
-- P5 logical type metadata.
+Add a declaration-scoped product equivalent to:
 
-### Produces
+```rust
+AttributePublicationProduct
+```
 
-Universe declarations, native primitives/materializers and tests for CV-01..08.
+and, preferably:
 
-### Files and symbols
+```rust
+QueryKey::AttributePublication(DeclarationId)
+SemanticProduct::AttributePublication(...)
+```
 
-Modify/add an appropriate \`packages/universe/src/reflect/attribute*.telos\` module, method/behavior/type descriptor accessors, native primitive registration, runtime descriptor construction helpers.
+### Required content
 
-Do not overload \`metadata_attribute.telos\` if it remains the source-literal metadata concept.
+For every application:
 
-### Required implementation shape
+```text
+stable AttributeApplicationId
+composition/source ordinal
+retained passive value/static materialization reference
+target view
+stage
+selected privileged protocol heads
+safe normalized effect categories
+```
 
-Use immutable Data/Product values where possible. Queries take/derive the same viewer authority as neighboring reflection APIs. Construct Packs/views from frozen publication-owned metadata; avoid cloning large vectors on every query when a stable immutable view already exists.
+For privileged effects include canonical compiler-owned semantic facts required by downstream artifact projection.
 
-Method-specific provenance filters T2 rows by exact \`CallableId\`, including typed route-arm identity.
+### Required dependency integration
 
-### Forbidden approaches
+Publication query must record existing semantic dependencies rather than manually re-hashing source.
 
-- \`DynamicMethod\` acquisition from provenance;
-- converting application descriptors into executable handles;
-- physical P/offset/cell exposure;
-- viewer bypass.
+### Tests
 
-### Tests to run now
-
-CV-01..08 exact reflection tests.
+- multiple applications;
+- passive-only application;
+- transaction conflict;
+- source-order composition;
+- class-wide P3 result;
+- P5 representation result;
+- registration result.
 
 ### Acceptance
 
-All descriptor queries are observational, ordered, immutable and viewer-safe.
-
-### Checkpoint update
-
-Record public reflection completion.
+Reflection/artifact/fingerprint code no longer needs to reopen compiler transactions or inspect runtime objects.
 
 ---
 
-## T4 — Add semantic artifact encoding/import for attribute products
+## T3 — Add attribute artifact envelope, compatibility policy, codec skeleton, and allocation limits
 
 ### Purpose
 
-Make source-free semantic reconstruction preserve attribute authority.
+Establish the durable persistence envelope before semantic/executable rows are added.
 
-### Preconditions
+### Preferred implementation
 
-- T2 normalized product stable;
-- portable identities for all target/storage categories verified.
+Add:
 
-### Consumes
+```rust
+SectionKind::Attributes
+TAG_ATTRIBUTES = 9
+ATTRIBUTE_SECTION_SCHEMA_V1 = 1
+TeloscCapabilities::ATTRIBUTE_PUBLICATION
+```
 
-- semantic artifact aggregate/versioning framework;
-- stable identity exporters/importers;
-- static value/type/proof portable representations.
+### Required behavior
 
-### Produces
+- canonical section ordering;
+- required-section old-reader rejection;
+- capability/section consistency validation;
+- schema validation;
+- allocation budget;
+- section digest participation;
+- artifact digest participation.
 
-A versioned attribute semantic artifact family plus projection/import.
+### VERIFY-FIRST
 
-### Files and symbols
+Determine whether:
 
-Modify \`telos-compiler-artifact/src/semantic/**\`, \`telos-semantic/src/artifact/projection.rs\`, \`import.rs\`, validation limits, allocation accounting if required.
+```text
+SEMANTIC_ARTIFACT_ABI_V3
+```
 
-### Required implementation shape
+remains valid or must become V4.
 
-Portable rows must validate:
+### Compatibility rule
 
-- owner/application occurrence uniqueness;
-- target belongs to declared owner/category;
-- referenced callable/storage/component exists;
-- protocol heads are canonical privileged heads;
-- pending provider targets are declaration-only where required;
-- normalized effect order is deterministic;
-- proof/witness references resolve;
-- allocation counts obey limits.
+Do not mutate the executable schema-14 wire shape while continuing to call it schema 14.
 
-On import, populate real snapshot attribute maps/products instead of empty defaults.
+### Tests
 
-Legacy artifacts without the section normalize to empty attribute products, preserving compatibility.
-
-### Forbidden approaches
-
-- re-run hooks during import;
-- store raw \`TypeId\`/arena indexes as durable identity;
-- silently drop unrecognized effect rows.
-
-### Tests to run now
-
-CV-09 plus negative referential-integrity cases.
+- unknown required section rejection;
+- new capability with missing section rejection;
+- old artifact without section accepted as empty publication;
+- unsupported attribute schema rejection;
+- allocation-limit failure;
+- deterministic empty/minimal section roundtrip.
 
 ### Acceptance
 
-Source snapshot and imported snapshot expose equivalent normalized attribute products.
-
-### Checkpoint update
-
-Record semantic artifact schema/version.
+A safe, independently versioned attribute authority envelope exists.
 
 ---
 
-## T5 — Persist hidden layouts and executable chains
+## T4 — Implement public viewer-safe attribute reflection
 
 ### Purpose
 
-Remove the first two explicit executable capture barriers.
+Expose T2 publication metadata through the normative reflection ontology.
 
-### Preconditions
+### Required API families
 
-- semantic attribute import works;
-- P3 runtime Pending chain installation interface stable.
+Equivalent to:
 
-### Consumes
+```text
+MethodDescriptor.attributeApplications
+TypeConstructor.declarationMetadata(...)
+Behavior.declarationMetadata
+StorageMemberDescriptor
+DataComponentDescriptor
+DataVariantDescriptor
+AttributeApplicationDescriptor
+AttributeTargetDescriptor
+AttributeEffectDescriptor
+AttributeStage
+```
 
-- hidden slot reservations/application identities;
-- \`AttributeExecutableChainLoweringSpec\`;
-- portable static constants/types/witness recipes.
+Exact names follow final spec reconciliation.
 
-### Produces
+### Required rules
 
-Executable hidden-slot and chain recipes; materializer restoring class layout and \`MethodAttributeChain::Pending\`.
+- immutable observational data;
+- no executable capability;
+- no hidden/physical implementation details;
+- logical type remains `T`;
+- source order preserved where specified;
+- private members filtered by existing viewer authority;
+- snapshot immutability preserved.
 
-### Files and symbols
+### Runtime representation
 
-Modify \`artifact/capture.rs\`, compiler-artifact executable/module/semantic-pool structures, \`artifact/semantic.rs\`, \`semantic_materialize.rs\`, \`modules/materialize.rs\`.
+Prefer publication-owned immutable Packs/views.
 
-### Required implementation shape
+Avoid repeated large vector cloning.
 
-Hidden slots persist:
+### Tests
 
-\`\`\`text
-owner declaration
-AttributeApplicationId
-key
-logical type
-reservation/canonical order
-\`\`\`
-
-not raw offset.
-
-Chains persist:
-
-\`\`\`text
-exact CallableId
-ordered mediators:
-  application
-  tier
-  frame
-  static descriptor
-  protocol witness recipe
-body:
-  Declared
-  or Provided(application/frame/descriptor/witness)
-\`\`\`
-
-At materialization recompute layout offsets, validate every identity, then attach \`Pending\` plans to exact MethodObjects.
-
-Only after roundtrip tests pass remove/narrow:
-
-- \`UnsupportedAttributeLayout\`;
-- unsupported \`"attribute executable chain"\`.
-
-### Forbidden approaches
-
-- capture \`RuntimeAttributeChain::Ready\`;
-- serialize heap \`Value\` handles;
-- trust serialized offsets;
-- attach by selector text alone.
-
-### Tests to run now
-
-CV-10/11 and CV-15/17/19.
+Coverage CV-01..08 plus passive-only application reflection.
 
 ### Acceptance
 
-Hidden state and P3 chains execute identically from source and executable artifact.
-
-### Checkpoint update
-
-Record barriers retired.
+Reflection is descriptive, safe, ordered, viewer-correct, and independent of runtime installation topology.
 
 ---
 
-## T6 — Persist P5 representations and registrations
+## T5 — Implement semantic attribute artifact projection/import
 
 ### Purpose
 
-Close remaining executable publication products.
+Make source-free semantic snapshots preserve attribute compilation authority.
 
-### Preconditions
+### Required work
 
-- P5 Pending representation interface stable;
-- T5 executable attribute section established.
+1. Encode T2 canonical publication products in the attribute section.
+2. Encode any additional semantic authority genuinely required by downstream lowering.
+3. Perform a focused consumer census for:
+   - `attribute_analyses`;
+   - `privileged_attributes`;
+   - `pending_attribute_providers`.
+4. On import:
+   - validate stable identities;
+   - relocate static/type/evidence recipes;
+   - reconstruct required semantic maps/products;
+   - do not replay hooks.
+5. Integrate with canonical semantic world/query-image ownership as required.
 
-### Consumes
+### Validation
 
-- \`AttributeRepresentationLoweringSpec\`;
-- \`AttributeRegistrationLoweringSpec\`;
-- module initialization lifecycle.
+Reject:
 
-### Produces
+- missing owner/declaration;
+- duplicate occurrence;
+- invalid target category;
+- stale protocol/witness references;
+- inconsistent pending-provider identity;
+- non-canonical ordering.
 
-Representation recipes restored into P5 runtime registry and registration recipes replayed after initializer success.
+### Tests
 
-### Required implementation shape
-
-Representation recipe includes:
-
-- exact \`AttributeStorageId\`;
-- application;
-- static representation descriptor;
-- initialize/read/write witness recipes;
-- logical/physical type dependencies required by P5.
-
-Materializer validates storage identity/layout then registers the Pending plan. It never serializes a live \`StorageCell\`.
-
-Registration recipe includes application, exact target CallableId, key, metadata and checked specialization evidence. After successful module initializer call the existing publication function.
-
-### Tests to run now
-
-CV-12..14 and CV-18.
+- source-free downstream compile using imported attribute publication;
+- passive-only application;
+- privileged chain publication;
+- registration publication;
+- corrupted semantic rows;
+- no-hook-replay instrumentation.
 
 ### Acceptance
 
-P5 representation and registration observable behavior survives executable artifact loading; initializer failure remains atomic.
-
-### Checkpoint update
-
-Record executable attribute section complete.
+Imported semantic state is attribute-complete for downstream compilation.
 
 ---
 
-## T7 — Implement attribute publication fingerprints and incremental dependencies
+## T6 — Persist hidden layout and P3 executable chains
 
 ### Purpose
 
-Make incremental compilation precise without contaminating structural identity.
+Remove the two current executable capture barriers.
 
-### Preconditions
+### Hidden layout
 
-- normalized semantic product and artifact rows stable.
+Persist:
 
-### Consumes
-
-- semantic DB fingerprint utilities;
-- normalized attribute publication metadata;
-- witness/proof portable fingerprints.
-
-### Produces
-
-- attribute publication product fingerprint;
-- source-sensitive input fingerprint where appropriate;
-- dependency edges from lowering/reflection/artifact products;
-- invalidation tests CV-20..24.
-
-### Files and symbols
-
-Modify \`telos-semantic/src/db/fingerprint.rs\`, query/product owners that publish attribute data, artifact package digest integration as required.
-
-### Required implementation shape
-
-Hash semantic identity, not incidental allocation/source position. Use existing \`PortableIdentity\` for types/conformances.
-
-Canonical ordering is:
-
-\`\`\`text
+```text
 owner
-→ application occurrence/source ordinal
-→ protocol/effect category
-→ target stable identity
-→ normalized payload/witness fingerprint
-\`\`\`
+application
+key
+logical type recipe
+reservation order
+```
 
-Source spans may contribute to input fingerprint/diagnostic refresh but not product fingerprint unless publicly observable.
+Never raw offset.
 
-Structural declaration/callable/surface fingerprints remain unchanged when only runtime mediation configuration changes.
+### P3 chains
 
-### Forbidden approaches
+Persist exact final P3 Pending recipe.
 
-- hash Debug output;
-- hash raw \`TypeId\` slots;
-- hash filesystem paths;
-- fold all attribute source text into structural interface fingerprint;
-- skip witness dependencies.
+### Capture
 
-### Tests to run now
+Replace current explicit unsupported failures only after validation/materialization support exists.
 
-CV-20..24.
+### Validation
+
+Cross-check hidden-slot/application ownership and exact callable identities.
+
+### Materialization
+
+Rebuild hidden slot layout and attach `MethodAttributeChain::Pending`.
+
+### Tests
+
+- hidden slot roundtrip;
+- inherited hidden layout;
+- generic hidden logical type if supported by P3/P4;
+- implementation transform;
+- provider;
+- dynamic mediator;
+- multiple same-tier wrappers;
+- P3 class-wide closure;
+- corrupted target/witness/application cases.
 
 ### Acceptance
 
-Relevant changes invalidate; unrelated movement does not; cold and incremental normalized products match.
-
-### Checkpoint update
-
-Record fingerprint owner/algorithm.
+Source and executable-artifact hidden state and mediation behavior match.
 
 ---
 
-## T8 — Build four-path differential equivalence and negative artifact matrix
+## T7 — Persist P5 representation and registration recipes
 
 ### Purpose
 
-Use source behavior as the oracle for all persistence paths.
+Close the remaining executable attribute publication products.
 
-### Preconditions
+### P5 representation
 
-- T3–T7 focused family tests green.
+Persist the final P5 pending recipe, including exact logical/physical specialization inputs and witnesses.
 
-### Consumes
+Restore through the normal P5 installation path.
 
-- source compiler;
-- incremental compiler;
-- semantic artifact reconstruction;
-- executable artifact materializer.
+### Registration
 
-### Produces
+Persist registration lowering inputs.
 
-Reusable harness and reference cases:
+Restore into:
 
-\`\`\`text
-@lazy / hidden slot + transform
-@config / provider
-@trace or @retry / dynamic
-representation attribute / P5
-registration attribute / catalog
-\`\`\`
+```text
+ModuleLoweringSemantics.attribute_registrations
+```
 
-For each compare normalized observable result across A/B/C/D.
+before initialization.
 
-Add negative mutations for stale target, witness, hidden identity, representation storage and relocation.
+Reuse:
 
-### Required implementation shape
+```text
+publish_module_attribute_registrations(...)
+```
 
-Avoid snapshot tests that compare unstable pointer/debug text. Normalize canonical IDs/descriptors and program-visible output.
+after successful initializer execution.
 
-### Tests to run now
+### Tests
 
-CV-25..28 and CV-15..19.
+- represented class field;
+- represented data component;
+- generic represented data with specialization-specific `P`;
+- logical reflection remains `T`;
+- initializer success publishes registrations;
+- initializer failure publishes none;
+- malformed representation/witness/storage rows rejected.
 
 ### Acceptance
 
-All four execution modes agree for every reference family; all corrupted artifacts fail closed.
-
-### Checkpoint update
-
-Record differential matrix.
+P5 and P4.2 observable behavior survives executable artifact loading without a second runtime kernel.
 
 ---
 
-## T9 — Artifact determinism and compatibility certification
+## T8 — Complete attribute publication fingerprints, dependency edges, and query-image persistence
 
 ### Purpose
 
-Prove durable bytes/digests do not depend on process/checkout/allocation order and compatibility remains truthful.
+Make incremental attribute compilation precise.
 
-### Preconditions
+### Required additions
 
-- differential matrix green.
+Implement:
 
-### Consumes
+```text
+attribute publication input fingerprint
+attribute publication product fingerprint
+dependency recording
+query-image persistence/reconstruction
+```
 
-- existing artifact determinism harness;
-- schema 13/14 compatibility readers;
-- package/universe artifact builders.
+### Product fingerprint rules
 
-### Produces
+Hash normalized semantic output.
 
-CV-29, CV-32, CV-33 evidence.
+Do not hash incidental source location or process-local identity.
 
-### Required implementation shape
+### Dependency rules
 
-Run fresh-process and checkout-path determinism tests for artifacts containing attributes. If metadata/source digests differ, localize which normalized attribute row contains unstable provenance.
+Record changes in:
 
-Do not weaken deterministic digest assertions.
+```text
+attribute constructor
+constants
+suffix binding
+conformance
+hook body
+target signature
+storage shape
+hierarchy/publication closure
+other declaration-local application
+provider availability
+witness plan
+logical derivation inputs
+registration key/metadata
+```
 
-### Tests to run now
+### Required invalidation behavior
 
-Named determinism/codec compatibility suites only.
+```text
+dependency changed + publication unchanged
+→ recompute
+→ same product fingerprint
+→ downstream reuse allowed
+```
+
+### Tests
+
+- argument change invalidates;
+- witness change invalidates;
+- provider availability invalidates;
+- class hierarchy closure invalidates;
+- same semantic value from different spelling stays semantically equal;
+- range-only movement does not change product fingerprint;
+- same-tier order change does change product fingerprint.
 
 ### Acceptance
 
-Attribute-containing artifacts are byte/digest deterministic according to existing artifact policy; old supported schemas still decode.
-
-### Checkpoint update
-
-Record exact determinism evidence.
+Incremental reuse is precise and does not contaminate structural identity.
 
 ---
 
-## T10 — Performance/no-scan proof and focused stabilization
+## T9 — Build four-path differential equivalence and hostile artifact matrix
 
 ### Purpose
 
-Protect the runtime architecture while closing the feature.
+Use source semantics as the oracle for all persistence paths.
 
-### Preconditions
+### Four paths
 
-- source/artifact equivalence green.
+For every reference program:
 
-### Consumes
+```text
+A. clean source
+B. incremental second build
+C. semantic-artifact dependency reconstruction
+D. executable-artifact load
+```
 
-- ordinary send path;
-- MethodAttributeChain;
-- representation fast path.
+### Reference cases
 
-### Produces
+At minimum:
 
-CV-30/31 evidence and focused affected-crate gates.
+```text
+passive metadata
+hidden state
+implementation transform
+implementation provider
+dynamic mediation
+multiple wrapper composition
+class-wide P3 mediation
+P5 field representation
+P5 data representation
+P5 generic specialization
+registration
+generic evidence/call environment
+```
 
-### Required implementation shape
+### Normalize observables
 
-Code inspection plus existing performance/instrumentation test if available must prove:
+Compare:
 
-\`\`\`text
-undecorated method:
-  no Method.attributes scan
-  no provenance-table scan
-  no attribute-plan lookup
+```text
+program result/output
+safe reflection descriptors
+registration catalog
+canonical stable declaration identities
+logical represented values
+```
 
-decorated method:
-  direct MethodAttributeChain check
-  frozen mediator vector/cursor
-\`\`\`
+Do not compare:
 
-Representation-unaffected field/data paths similarly avoid representation registry materialization.
+```text
+ObjRef
+heap addresses
+runtime environment IDs
+physical offsets
+debug text
+```
 
-### Tests to run now
+### Hostile artifact mutations
 
-Focused dispatch/attribute tests and any existing no-allocation/path counter suitable for this invariant. Do not invent a large benchmark framework.
+Mutate and reject:
+
+```text
+stale application
+wrong owner
+wrong callable
+wrong storage
+wrong witness
+wrong provider
+duplicate hidden key
+bad order
+missing capability section
+invalid schema
+allocation overflow
+non-canonical row order
+```
 
 ### Acceptance
 
-No runtime discovery loop introduced by P7.
+All reference families agree A=B=C=D; corrupted artifacts fail closed.
 
-### Checkpoint update
+---
 
-Record performance invariant.
+## T10 — Determinism, compatibility, and runtime no-scan proof
+
+### Purpose
+
+Certify durable bytes and protect runtime architecture.
+
+### Determinism
+
+Run fresh-process and checkout-path tests for attribute-bearing artifacts.
+
+Assert stable:
+
+```text
+attribute section bytes/digest
+semantic digest as required
+artifact digest
+normalized publication fingerprints
+```
+
+### Compatibility
+
+Verify:
+
+```text
+old artifact without attributes → accepted as empty publication
+new required attribute artifact → old reader fails closed
+unsupported attribute section schema → rejected
+executable schema 14 compatibility preserved if T3 selected that path
+portable bytecode ABI 7 preserved
+semantic artifact ABI policy matches T3 decision
+```
+
+### Runtime no-scan proof
+
+Prove:
+
+```text
+undecorated method send:
+    no attribute vector scan
+    no provenance scan
+    no publication lookup
+
+unrepresented storage access:
+    no representation provenance lookup
+```
+
+Use existing instrumentation/path counters if available. Do not create a large benchmark framework solely for P7.
+
+### Acceptance
+
+Attribute durability is deterministic and ordinary hot paths remain unchanged in architecture.
 
 ---
 
@@ -1308,189 +1922,778 @@ Record performance invariant.
 
 ### Purpose
 
-Run the bounded broad gates necessary to state the truthful final status.
+Run bounded broad gates and state final status truthfully.
 
 ### Preconditions
 
-- all focused P7 gates pass;
-- P3/P5 walkthroughs and P7 records current.
+T1–T10 focused gates pass.
 
-### Consumes
+### Required work
 
-- checkpoint completion checklist;
-- earlier nine broad Universe failures;
-- affected crate suites;
-- workspace/release commands prescribed by repository workflow.
+1. Run affected-crate suites.
+2. Run required Universe/attribute integration suites.
+3. Run bounded workspace/release gates prescribed by repository workflow.
+4. Classify every failure:
+   - ATTR001-owned regression;
+   - adjacent architecture issue;
+   - pre-existing baseline;
+   - infrastructure/flaky.
+5. Fix ATTR001-owned failures.
+6. Do not absorb unrelated baseline cleanup into P7.
+7. Update:
+   - `CHECKPOINT.md`;
+   - P7 walkthrough;
+   - P7 handoff;
+   - stale attribute completion docs if necessary.
 
-### Produces
+### Completion status rules
 
-- classified broad results;
-- final ATTR001 checklist;
-- P7 walkthrough/handoff;
-- promotion recommendation/status.
+Only claim:
 
-### Required implementation shape
+```text
+RELEASE_COMPLETE
+```
 
-Run broad gates once, not repeatedly. Diff failures against known baseline/control when possible.
+if required broad gates pass with no unclassified blockers.
 
-Classification:
+Otherwise use an explicit status such as:
 
-- A/B: fix within ATTR001 if causal;
-- C: one bounded diagnosis;
-- D: record as baseline and do not launder.
+```text
+ATTR001_IMPLEMENTATION_COMPLETE / BASELINE_BLOCKED
+```
 
-If broad release gates are blocked by D failures, report \`BASELINE_BLOCKED\`, not \`RELEASE_COMPLETE\`.
+with named external blockers.
 
-Update stale attribute verification/completion documents so they no longer claim dynamic/chains are absent.
+---
 
-### Acceptance
+# 25. Coverage matrix
 
-Every applicable definition-of-done checkbox is either:
+The plan must preserve or create concrete tests covering all IDs below.
 
-\`\`\`text
-PASS with evidence
-or
-explicitly blocked by named external baseline issue
-\`\`\`
+| ID | Coverage |
+|---|---|
+| CV-01 | Method-level attribute applications reflect in source order. |
+| CV-02 | Passive attribute values remain observable through canonical reflection. |
+| CV-03 | Implementation transform provenance is descriptive only. |
+| CV-04 | Provider provenance is descriptive only. |
+| CV-05 | Runtime mediation provenance is descriptive only. |
+| CV-06 | Storage representation provenance does not expose physical `P` or offsets. |
+| CV-07 | Viewer filtering hides inaccessible storage/component metadata. |
+| CV-08 | Captured descriptor provenance obeys publication-world snapshot semantics. |
+| CV-09 | Semantic artifact roundtrip preserves normalized attribute publication. |
+| CV-10 | Hidden-slot executable artifact roundtrip succeeds. |
+| CV-11 | P3 executable chain artifact roundtrip succeeds. |
+| CV-12 | P5 represented field artifact roundtrip succeeds. |
+| CV-13 | P5 represented data component artifact roundtrip succeeds. |
+| CV-14 | Registration artifact roundtrip succeeds. |
+| CV-15 | Stale exact callable identity is rejected. |
+| CV-16 | Stale/invalid storage identity is rejected. |
+| CV-17 | Invalid P3 witness/evidence recipe is rejected. |
+| CV-18 | Invalid P5 representation witness/evidence recipe is rejected. |
+| CV-19 | Hidden-slot application/key ownership mismatch is rejected. |
+| CV-20 | Attribute configuration change invalidates publication product. |
+| CV-21 | Imported constant dependency change invalidates publication. |
+| CV-22 | Privileged conformance/witness change invalidates publication. |
+| CV-23 | Target declaration/storage shape change invalidates publication. |
+| CV-24 | Unrelated source movement does not perturb semantic publication identity. |
+| CV-25 | Clean source and incremental second build are observably equivalent. |
+| CV-26 | Clean source and semantic-artifact downstream compile are equivalent. |
+| CV-27 | Clean source and executable-artifact runtime are equivalent. |
+| CV-28 | All four paths produce equivalent safe reflection and registration observables. |
+| CV-29 | Attribute-bearing artifact bytes/digests are deterministic. |
+| CV-30 | Undecorated send performs no attribute/provenance discovery scan. |
+| CV-31 | Unrepresented storage access performs no representation discovery scan. |
+| CV-32 | Old supported artifacts without attribute section still load under policy. |
+| CV-33 | Executable/semantic compatibility versions remain truthful. |
+| CV-34 | `AttributePublication` is declaration-transaction scoped. |
+| CV-35 | Range-only source movement preserves publication product fingerprint. |
+| CV-36 | Same-tier application reorder changes publication fingerprint and runtime order. |
+| CV-37 | Semantic artifact import restores authority without invoking privileged hooks. |
+| CV-38 | Imported snapshots no longer blindly empty required attribute semantic authority. |
+| CV-39 | Hidden-slot load recomputes offsets from identity/order. |
+| CV-40 | Old reader rejects unknown required ATTRIBUTES section. |
+| CV-41 | New reader accepts old artifact with no attribute capability/section as empty publication. |
+| CV-42 | Attribute capability with missing section is rejected. |
+| CV-43 | Unsupported attribute section schema is rejected. |
+| CV-44 | Attribute section allocation-limit violation fails transactionally. |
+| CV-45 | Passive application with zero privileged effects survives artifact roundtrip. |
+| CV-46 | Passive value and provenance refer to the same logical application/target after load. |
+| CV-47 | Witness/conformance change invalidates publication with unchanged source arguments. |
+| CV-48 | P3 class-wide frozen publication closure survives semantic artifact load. |
+| CV-49 | P3 class-wide executable mediation survives executable artifact load. |
+| CV-50 | P5 generic representation load re-derives specialization-specific physical layout from exact `P`. |
+| CV-51 | Artifact-loaded registrations publish only after initializer success. |
+| CV-52 | Initializer failure leaves artifact-loaded registration catalog unchanged. |
+| CV-53 | Attribute section is fresh-process and checkout-path deterministic. |
+| CV-54 | Ordinary un-decorated/unrepresented runtime paths do not consult publication metadata. |
 
-No unknown attribute-owned gap remains.
+---
 
-## 19. Verification gates
+# 26. Verification gates
 
-### G1 — Reflection
+## G0 — Dependency gate
 
-CV-01..08 PASS.
+Pass only when P3/P5 final handoffs are pinned and incorporated.
 
-### G2 — Semantic artifact
-
-CV-09 + referential negatives PASS.
-
-### G3 — Executable hidden/chains
-
-CV-10/11/15/17/19 PASS.
-
-### G4 — Representation/registration artifacts
-
-CV-12..14/18 PASS.
-
-### G5 — Incremental
-
-CV-20..24 PASS.
-
-### G6 — Differential oracle
-
-CV-25..28 PASS.
-
-### G7 — Determinism/compatibility
-
-CV-29/32/33 PASS.
-
-### G8 — Runtime path
-
-CV-30/31 PASS.
-
-### G9 — Final certification
-
-Affected crate/workspace/Universe gates required by current project workflow. Record exact commands and classifications.
-
-## 20. Final focused acceptance
-
-The P7 walkthrough must include a table mapping all CV-01..33 to concrete tests/results.
-
-Do not declare \`RELEASE_COMPLETE\` unless the repository's required broad gates pass without unclassified failures.
-
-## 21. Performance/resource evidence
+## G1 — Reflection authority
 
 Required:
 
-- no attribute scan on undecorated send;
-- no provenance clone proportional to all declaration metadata on each query when an immutable Pack/view can be reused;
-- artifact import respects allocation limits for new sections;
-- no per-access rematerialization of P5 representation static values;
-- deterministic sorted/ordered serialization without unnecessary global resort in hot runtime paths.
+```text
+CV-01..08
+CV-45
+CV-46
+```
 
-## 22. Checkpoint bookkeeping
+## G2 — Canonical publication product
 
-### At plan start
+Required:
 
-- mark P7 active;
-- pin P3/P5 completion revisions;
-- record live artifact schema versions.
+```text
+CV-34
+CV-35
+CV-36
+CV-47
+```
 
-### During
+plus declaration transaction semantic unit tests.
 
-Update after descriptor ratification, semantic artifact schema, executable barrier retirement, fingerprint integration, differential matrix and determinism gate.
+## G3 — Artifact envelope and compatibility
 
-### Completion
+Required:
 
-Set exact:
+```text
+CV-40
+CV-41
+CV-42
+CV-43
+CV-44
+```
 
-\`\`\`text
+## G4 — Semantic artifact closure
+
+Required:
+
+```text
+CV-09
+CV-26
+CV-37
+CV-38
+CV-45
+CV-48
+```
+
+## G5 — Hidden layout + P3 chains
+
+Required:
+
+```text
+CV-10
+CV-11
+CV-15
+CV-17
+CV-19
+CV-39
+CV-49
+```
+
+## G6 — P5 representation + registration
+
+Required:
+
+```text
+CV-12
+CV-13
+CV-14
+CV-16
+CV-18
+CV-50
+CV-51
+CV-52
+```
+
+## G7 — Incremental precision
+
+Required:
+
+```text
+CV-20..24
+CV-35
+CV-36
+CV-47
+```
+
+## G8 — Four-path differential oracle
+
+Required:
+
+```text
+CV-25..28
+```
+
+plus every reference family listed in T9.
+
+## G9 — Determinism / compatibility / runtime path
+
+Required:
+
+```text
+CV-29
+CV-30
+CV-31
+CV-32
+CV-33
+CV-53
+CV-54
+```
+
+## G10 — Final certification
+
+Run bounded affected-crate and repository-required broad gates.
+
+No unclassified ATTR001-owned failure may remain.
+
+---
+
+# 27. Exact repository impact map
+
+The implementation agent must revalidate exact symbols at T0, but the expected impact map is:
+
+## 27.1 Specs / implementation bookkeeping
+
+```text
+docs/spec/next/attributes/reflection.md
+docs/spec/next/attributes/composition-and-materialization.md
+docs/spec/next/attributes/lifecycle.md
+docs/spec/lang/dispatch/callable-reflection.md            # normative authority; edit only if reconciliation requires
+docs/implementation/ATTR001-attributes/CHECKPOINT.md
+```
+
+## 27.2 Universe reflection
+
+```text
+packages/universe/src/callable/method.telos
+packages/universe/src/reflect/dynamic_route.telos
+packages/universe/src/reflect/routes.telos
+packages/universe/src/reflect/.telos
+packages/universe/src/.telos
+```
+
+Potential new attribute reflection module:
+
+```text
+packages/universe/src/reflect/attribute.telos
+```
+
+if consistent with package organization.
+
+## 27.3 Semantic identity/publication
+
+```text
+telos-semantic/src/attribute_analysis.rs
+telos-semantic/src/attribute_staging.rs
+telos-semantic/src/snapshot.rs
+telos-core/src/compiler/attribute_plan.rs
+telos-core/src/compiler/attribute_elaboration.rs
+```
+
+## 27.4 Semantic DB / incremental
+
+```text
+telos-semantic/src/db/key.rs
+telos-semantic/src/db/product.rs
+telos-semantic/src/db/query.rs
+telos-semantic/src/db/fingerprint.rs
+telos-semantic/src/db/dependency.rs
+```
+
+## 27.5 Artifact container
+
+```text
+telos-compiler-artifact/src/section.rs
+telos-compiler-artifact/src/header.rs
+telos-compiler-artifact/src/container.rs
+telos-compiler-artifact/src/lib.rs
+telos-compiler-artifact/src/payload.rs
+```
+
+Likely new:
+
+```text
+telos-compiler-artifact/src/attribute.rs
+```
+
+or equivalent module hierarchy.
+
+## 27.6 Artifact build/staging
+
+```text
+telos-core/src/modules/canonical_artifact.rs
+telos-core/src/modules/telosc_staging.rs
+```
+
+## 27.7 Semantic artifact projection/import
+
+```text
+telos-semantic/src/artifact/import.rs
+telos-core/src/artifact/semantic.rs
+telos-core/src/artifact/semantic_materialize.rs
+```
+
+plus the actual semantic projection owner discovered at T0.
+
+## 27.8 Executable capture/validation/materialization
+
+```text
+telos-core/src/artifact/capture.rs
+telos-core/src/artifact/validate.rs
+telos-core/src/artifact/materialize.rs
+telos-core/src/artifact/canonicalize.rs
+```
+
+## 27.9 Runtime lowering/install
+
+```text
+telos-core/src/modules/semantic_lowering.rs
+telos-core/src/modules/initialize.rs
+telos-core/src/vm/attribute.rs
+```
+
+plus final P5 runtime owners.
+
+## 27.10 Query-image persistence
+
+```text
+telos-compiler-artifact/src/query/**
+```
+
+and semantic canonical-image import/export owners discovered at T8.
+
+---
+
+# 28. Focused test impact map
+
+Likely test extension points:
+
+```text
+telos-compiler-artifact/tests/container_test.rs
+telos-compiler-artifact/tests/hostile_matrix_test.rs
+telos-compiler-artifact/tests/round_trip_test.rs
+telos-compiler-artifact/tests/executable_image_codec_test.rs
+telos-compiler-artifact/tests/query_portable_fingerprint_test.rs
+
+telos-semantic/tests/semantic/artifact_allocation.rs
+telos-semantic/tests/semantic/incremental/*
+
+telos-core/tests/core/modules/canonical_artifact.rs
+telos-core/tests/core/modules/package_artifact.rs
+telos-core/tests/core/execution/artifact_side_tables.rs
+telos-core/tests/incremental.rs
+
+attribute-focused telos-core language/integration fixtures
+```
+
+Use existing source-free/fresh-process/determinism harnesses rather than building parallel infrastructure.
+
+---
+
+# 29. STOP / CONSULT triggers
+
+Stop and consult rather than improvising if implementation appears to require any of the following:
+
+1. using runtime VM objects as the source of attribute provenance;
+2. replaying privileged attribute hooks during artifact import;
+3. serializing `RuntimeAttributeChain::Ready`;
+4. serializing P5 `StorageCell`, activation tokens, runtime representation IDs, or live heap values as authority;
+5. trusting serialized hidden/physical offsets;
+6. exposing physical `P` through ordinary runtime reflection;
+7. treating executable `DynamicMethod` identity as the normative replacement for accepted `MethodDescriptor` without reconciliation;
+8. completing the entire unrelated callable-reflection migration inside P7;
+9. changing executable schema-14 wire records while still labeling them schema 14;
+10. adding new bytecode solely for attribute persistence;
+11. permitting old readers to silently ignore attribute semantics;
+12. hashing raw `TypeId`, `ObjRef`, runtime environment IDs, filesystem paths, or debug strings;
+13. folding behavior attributes into structural callable/route/type identity;
+14. making source spans part of runtime publication semantic identity without a real observable requirement;
+15. duplicating registration publication instead of using the existing source lifecycle;
+16. introducing a second artifact-only chain execution kernel;
+17. introducing a second artifact-only representation execution kernel;
+18. accepting a stale target/witness because text names happen to match;
+19. bypassing allocation accounting;
+20. weakening determinism assertions;
+21. weakening P3/P5 invariants to make serialization easier;
+22. requiring a semantic artifact ABI bump without documenting old/new compatibility behavior;
+23. requiring a new stable identity category that cannot be represented without changing global identity policy;
+24. finding source/artifact behavioral divergence after one bounded corrective attempt where two fixes imply materially different semantics.
+
+---
+
+# 30. VERIFY-FIRST questions
+
+These questions are intentionally deferred to implementation start because they depend on final P3/P5 and repository compatibility state.
+
+## VF-01 — Semantic artifact ABI
+
+Does authoritative required `ATTRIBUTES` section support remain within semantic artifact ABI V3, or require V4?
+
+## VF-02 — Reflection migration seam
+
+Can normative `MethodDescriptor` attribute provenance be implemented through an existing internal descriptor/materializer, or does the accepted reflection architecture remain too incomplete?
+
+## VF-03 — Publication product storage
+
+Preferred:
+
+```text
+DB product = incremental owner
+snapshot index = immutable published projection
+```
+
+Confirm repository conventions before choosing exact storage.
+
+## VF-04 — Legacy internal semantic maps
+
+Which current maps must be exactly reconstructed after artifact import:
+
+```text
+attribute_analyses
+privileged_attributes
+pending_attribute_providers
+```
+
+versus which can become consumers of canonical publication?
+
+## VF-05 — P3 class-wide portable shape
+
+Use final P3 handoff.
+
+## VF-06 — P5 representation portable shape
+
+Use final P5 handoff.
+
+---
+
+# 31. Commit slicing guidance
+
+The implementation should use coherent large commits, each leaving the repository type-checkable and focused tests green.
+
+Recommended slices:
+
+```text
+Commit A:
+reflection authority reconciliation + canonical AttributePublication product
+
+Commit B:
+ATTRIBUTES section envelope + compatibility + codec + limits
+
+Commit C:
+public attribute reflection
+
+Commit D:
+semantic artifact projection/import + query-image closure
+
+Commit E:
+hidden-layout + P3 chain executable persistence
+
+Commit F:
+P5 representation + registration executable persistence
+
+Commit G:
+incremental fingerprints/dependencies
+
+Commit H:
+four-path equivalence + hostile validation
+
+Commit I:
+determinism/no-scan/certification docs
+```
+
+Do not combine unresolved artifact compatibility changes with runtime semantics changes in one patch.
+
+---
+
+# 32. Development verification discipline
+
+During implementation:
+
+1. run focused tests for the current task;
+2. use `cargo check` or equivalent affected-crate compile checks between structural changes;
+3. do not repeatedly run broad workspace suites during early development;
+4. after each durable artifact format change, run:
+   - codec roundtrip;
+   - hostile validation;
+   - allocation limit tests;
+   - deterministic encoding test;
+5. after each runtime materialization change, run the exact source/artifact differential case;
+6. after fingerprint changes, run incremental recomputation metrics/case tests;
+7. reserve broad certification for T11.
+
+---
+
+# 33. Checkpoint bookkeeping
+
+## At P7 start
+
+Record:
+
+```text
+P7 status = IN_PROGRESS
+P3 completion revision
+P5 completion revision
+live feat-attributes revision
+semantic artifact ABI
+executable schema
+portable bytecode ABI
+attribute section schema
+```
+
+## During implementation
+
+Update checkpoint after:
+
+1. reflection authority freeze;
+2. canonical publication product;
+3. artifact envelope decision;
+4. semantic artifact closure;
+5. hidden/P3 executable barrier retirement;
+6. P5/registration executable closure;
+7. incremental fingerprint integration;
+8. differential matrix;
+9. determinism/compatibility certification.
+
+## At completion
+
+Record exact:
+
+```text
 Status
 Completion
 Verification
-\`\`\`
+Commits
+Focused gate evidence
+Broad gate evidence
+Baseline blockers
+Remaining non-ATTR001 issues
+Next action
+```
 
-Record commits, broad gate results, baseline classifications, remaining non-ATTR001 issues and next action.
+---
 
-## 23. Walkthrough deliverable
+# 34. Walkthrough deliverable
 
 Create:
 
-\`\`\`text
+```text
 docs/implementation/ATTR001-attributes/ATTR001.C1.P7-walkthrough.md
-\`\`\`
+```
 
-Must include:
+It must contain:
 
+- final reflection authority ruling;
 - final public descriptor API;
-- semantic/executable artifact row diagrams;
-- import/materialization order;
-- barriers removed;
-- fingerprint rules;
-- differential matrix;
-- negative validation;
-- determinism;
-- performance/no-scan evidence;
-- broad verification classifications.
+- canonical `AttributePublication` product diagram;
+- declaration transaction → publication flow;
+- attribute artifact section schema;
+- compatibility capability/required-section behavior;
+- semantic artifact import flow;
+- hidden-slot reconstruction flow;
+- P3 chain pending restoration flow;
+- P5 representation pending restoration flow;
+- registration post-init publication flow;
+- fingerprint/input/product rules;
+- query-image integration;
+- hostile validation matrix;
+- four-path differential matrix;
+- determinism evidence;
+- no-scan evidence;
+- exact CV-01..54 results;
+- broad verification classification.
 
-## 24. Handoff deliverable
+---
+
+# 35. Handoff deliverable
 
 Create:
 
-\`\`\`text
+```text
 docs/implementation/ATTR001-attributes/ATTR001.C1.P7-handoff.md
-\`\`\`
+```
 
-If ATTR001 is fully release-complete, this becomes a maintenance/promotion handoff. If baseline-blocked, it must identify only the external blockers and make clear that attribute implementation itself is complete/focused-tested.
+If ATTR001 is fully complete, this becomes a promotion/maintenance handoff.
 
-## 25. Completion truth table
+If broad repository gates are blocked by unrelated baseline failures, the handoff must state:
 
-\`\`\`text
-public descriptor source written            != reflection tests passed
-semantic rows encode/decode                  != imported snapshot equivalent
-executable rows captured                     != runtime materialization equivalent
-focused differential matrix green            != artifact deterministic
-artifact deterministic                        != workspace certified
-workspace baseline-blocked by unrelated issue != ATTR001 implementation failure
-\`\`\`
+```text
+ATTR001 implementation status
+focused verification status
+named external baseline blockers
+why those blockers are not attribute-owned
+```
 
-Use metadata truthfully.
+Do not use vague “mostly complete” language.
 
-## 26. Plan self-review
+---
 
-Before execution/delivery confirm:
+# 36. Completion truth table
 
-- public provenance has one ontology;
-- live authority is never reflected/serialized;
-- semantic import no longer drops attribute products;
-- hooks are never replayed from artifacts;
-- offsets are rebuilt;
-- Pending runtime recipes are restored rather than Ready heap state;
-- registration timing remains atomic;
-- structural fingerprints remain separate;
-- attribute fingerprint covers every publication-affecting semantic fact;
-- artifact determinism uses stable identities;
-- four-path equivalence covers each capability family;
-- schema 14/ABI 7 are preserved or an escalation is recorded;
-- final broad verification is one named certification phase, not build-loop noise.
+```text
+public descriptor structs exist
+!=
+reflection semantics verified
+
+attribute section encodes/decodes
+!=
+semantic source-free authority restored
+
+hidden slots serialize
+!=
+physical offsets correctly rebuilt
+
+chains serialize
+!=
+P3 runtime behavior equivalent
+
+representations serialize
+!=
+P5 exact-P specialization equivalent
+
+registrations serialize
+!=
+initializer failure atomicity preserved
+
+publication fingerprint exists
+!=
+dependency graph is precise
+
+four-path focused matrix green
+!=
+artifact deterministic
+
+artifact deterministic
+!=
+workspace certified
+
+workspace blocked by unrelated baseline
+!=
+ATTR001 implementation failure
+```
+
+Use status metadata accordingly.
+
+---
+
+# 37. Definition of Done
+
+P7 is complete only when all applicable statements are true:
+
+```text
+[ ] one normative reflection ontology is implemented or correctly bridged
+[ ] declaration-scoped canonical AttributePublication product exists
+[ ] attribute publication is a first-class incremental semantic product
+[ ] authoritative attribute artifact envelope exists
+[ ] old readers fail closed on new required attribute authority
+[ ] semantic artifact import restores attribute compilation authority
+[ ] privileged hooks are not replayed
+[ ] hidden layout survives executable artifact loading
+[ ] P3 chains survive executable artifact loading through Pending restoration
+[ ] P5 representations survive executable artifact loading through Pending restoration
+[ ] registration recipes restore into normal module lowering
+[ ] registration publication remains post-initializer and atomic
+[ ] logical reflection remains logical T
+[ ] structural type/route/callable identity remains attribute-independent
+[ ] publication fingerprints are semantic and deterministic
+[ ] dependency invalidation is precise
+[ ] query-image/source-free incremental state is complete
+[ ] hostile artifacts fail closed
+[ ] allocation limits cover new section
+[ ] clean/incremental/semantic-artifact/executable-artifact behavior agrees
+[ ] attribute artifact bytes/digests are process/path deterministic
+[ ] undecorated/unrepresented hot paths remain scan-free
+[ ] CV-01..54 are mapped to concrete tests/results
+[ ] final broad gates are run and classified
+[ ] checkpoint, walkthrough, and handoff are current
+```
+
+---
+
+# 38. Plan self-review checklist
+
+Before implementation begins, confirm this plan still satisfies:
+
+```text
+[ ] P3/P5 interfaces are final
+[ ] no runtime object is treated as semantic provenance authority
+[ ] no privileged hook replay is required
+[ ] no raw offset is durable semantic truth
+[ ] physical P stays private to implementation/artifact authority
+[ ] reflection stays observational
+[ ] structural identity remains independent
+[ ] application identity remains span-independent
+[ ] composition order remains separately preserved
+[ ] artifact extension fails closed for old readers
+[ ] executable schema 14 is not silently mutated
+[ ] bytecode ABI is unchanged unless independently justified
+[ ] semantic artifact ABI policy is explicit
+[ ] incremental product/input fingerprints are separated
+[ ] allocation accounting is transactional
+[ ] deterministic ordering is explicit
+[ ] common source/runtime installers are reused
+[ ] four-path differential verification is the primary behavioral oracle
+```
+
+---
+
+# 39. Final architectural summary
+
+P7 must leave ATTR001 with one coherent end-to-end model:
+
+```text
+                         SOURCE SEMANTICS
+                              │
+                              ▼
+                declaration attribute transaction
+                              │
+                              ▼
+                     FrozenAttributePlan
+                              │
+                              ▼
+                 AttributePublicationProduct
+                     /        |         \
+                    /         |          \
+                   ▼          ▼           ▼
+             Reflection   Incremental   Artifact
+                              │           │
+                              │           ▼
+                              │    ATTRIBUTES section
+                              │           │
+                              │           ▼
+                              │    validate + relocate
+                              │           │
+                              └──────┬────┘
+                                     ▼
+                          common runtime installers
+                         /          |          \
+                        ▼           ▼           ▼
+                  hidden layout   P3 chain   P5 representation
+                                               |
+                                               ▼
+                                     registration lowering
+                                               |
+                                               ▼
+                                      module initializer
+                                               |
+                                               ▼
+                                  atomic registration publish
+```
+
+The final governing rule is:
+
+> **Persist frozen semantic publication and compiler-certified pending runtime recipes; never persist the mutable/runtime consequences of having installed them.**
+
+That rule preserves the architecture established by the preceding ATTR001 phases:
+
+- **P3:** mediation executes compiler-certified frozen evidence rather than rediscovering dispatch authority;
+- **P5:** the semantic world remains logical `T`, while physical storage is actually `P`;
+- **P7:** every persisted and incremental representation reconstructs those same semantics without source replay, runtime inference, identity drift, or compatibility ambiguity.
+
+Once P7 passes its focused gates and bounded final certification, ATTR001 can truthfully move from an implementation program to a completed, artifact-closed language feature.

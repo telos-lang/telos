@@ -143,6 +143,14 @@ by this census.
 
 ### DataComponent representation API conflict (INC-01)
 
+**Current status:** The ruling retained data-component representation and
+introduced `LayoutContext.representComponent` for the exact issued
+`DataComponentTarget<D,T>`. Staging records the same checked representation
+effect used for fields; the source-backed component test now reaches the
+physical-type root and compiler recipe. Runtime physicalization and callback
+execution remain gated on P3. The following paragraphs describe the incident
+before that ruling and implementation.
+
 The P5 plan includes represented data components, but the live source API does
 not currently provide a coherent way for a `DataComponentTarget<D,T>` hook to
 issue that effect. `LayoutContext.represent` accepts a `StorageTarget<R,T>`;
