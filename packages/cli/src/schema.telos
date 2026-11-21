@@ -181,6 +181,12 @@ class CliSchema {
     if _name.size == 0 {
       throw Error("cli: command name must not be empty")
     }
+    match _version {
+      Option::Some(version) => {
+        if version.size == 0 { throw Error("cli: version must not be empty") }
+      }
+      Option::None => ()
+    }
 
     let mut optionalSeen = false
     let mut restSeen = false
@@ -199,8 +205,11 @@ class CliSchema {
          spec.long.contains("\t") or spec.long.contains("\n") or spec.long.contains("\r") {
         throw Error("cli: invalid long option name --" + spec.long)
       }
-      if spec.long == "help" or spec.long == "version" {
-        throw Error("cli: --" + spec.long + " is reserved")
+      if spec.long == "help" {
+        throw Error("cli: --help is reserved")
+      }
+      if spec.long == "version" and _version.isSome {
+        throw Error("cli: --version is reserved when the schema declares a version")
       }
 
       match spec.mode {

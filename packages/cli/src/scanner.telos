@@ -79,9 +79,10 @@ export fn scan(
       return Result::Ok(ScanResult::Special(SpecialRequest::Help))
     }
     if optionsEnabled and token == "--version" {
-      return match schema.version {
-        Option::Some(_) => Result::Ok(ScanResult::Special(SpecialRequest::Version))
-        Option::None => Result::Error(CliError::UnknownOption(token))
+      match schema.version {
+        Option::Some(_) =>
+          return Result::Ok(ScanResult::Special(SpecialRequest::Version))
+        Option::None => ()
       }
     }
     if optionsEnabled and token == "--" {
