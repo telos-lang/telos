@@ -5908,6 +5908,61 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
+    fn inherited_direct_alias_keeps_frozen_delegate_after_parent_republication() {
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("alias_freeze", "alias_freeze");
+        let parent = vm.heap.alloc_class(ClassObject::bare("FreezeParent"));
+        let child = vm.heap.alloc_class(ClassObject::bare("FreezeChild"));
+        vm.heap.class_mut(child).set_superclass(Some(parent));
+
+        let selector = vm.get_or_intern("value()");
+        let signature = Signature::new(selector, SignatureKind::Method(0), 0);
+
+        let old_body = vm.compile_closure(module, "1\n").expect("old parent body");
+        let old = vm.heap.alloc(Object::Method(Box::new(MethodObject::new(
+            signature.clone(),
+            MethodKind::Closure(old_body),
+            Some(parent),
+        ))));
+        vm.install_method_binding(parent, selector, old)
+            .expect("old parent publication");
+
+        let mut alias = MethodObject::new_single(signature.clone(), MethodKind::InheritedAlias);
+        alias.inherited_alias = Some(crate::method::InheritedMethodAliasRuntime {
+            target: crate::method::InheritedMethodAliasTarget::Direct,
+            delegate: None,
+        });
+        let alias = vm.heap.alloc(Object::Method(Box::new(alias)));
+        vm.prepare_inherited_method_alias(child, selector, alias)
+            .expect("child freezes inherited delegate");
+        vm.install_method_binding(child, selector, alias)
+            .expect("child publication");
+
+        let new_body = vm.compile_closure(module, "2\n").expect("replacement parent body");
+        let replacement = vm.heap.alloc(Object::Method(Box::new(MethodObject::new(
+            signature,
+            MethodKind::Closure(new_body),
+            Some(parent),
+        ))));
+        vm.install_method_binding(parent, selector, replacement)
+            .expect("later parent republication");
+
+        assert_eq!(
+            vm.heap.method(alias).inherited_alias.as_ref().and_then(|alias| alias.delegate),
+            Some(old),
+            "the child publication must retain the exact delegate frozen before the parent changed"
+        );
+        assert_eq!(
+            vm.capture_dispatch_world()
+                .world()
+                .lookup_method(&vm.heap, child, selector)
+                .map(|binding| binding.head()),
+            Some(alias),
+            "later parent publication must not replace the descendant-local publication alias"
+        );
+    }
+
+    #[test]
     fn inherited_route_alias_relocates_descendant_rank_without_rebinding_source_closure() {
         let mut vm = VM::new_kernel();
         let module = vm.create_module("alias_test", "alias_test");
