@@ -35,6 +35,19 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
             }
             RuntimeOverlayTypeNode::Union(members) => Some(members.to_vec()),
             RuntimeOverlayTypeNode::Tuple(elements) | RuntimeOverlayTypeNode::Pack(elements) => Some(elements.iter().map(|element| element.ty).collect()),
+            RuntimeOverlayTypeNode::OpenPack {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            } => {
+                let mut children = elements.iter().map(|element| element.ty).collect::<Vec<_>>();
+                for remainder in [positional_remainder, labeled_remainder] {
+                    if let crate::typing::overlay::RuntimePackRemainder::Typed(ty) = remainder {
+                        children.push(*ty);
+                    }
+                }
+                Some(children)
+            }
             RuntimeOverlayTypeNode::Record(fields) => Some(fields.iter().map(|f| f.ty).collect()),
             RuntimeOverlayTypeNode::Callable { parameters, return_type } => {
                 let mut children = parameters.iter().map(|parameter| parameter.ty).collect::<Vec<_>>();
@@ -159,6 +172,19 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
             RuntimeOverlayTypeNode::Union(members) => Some(members.to_vec()),
             RuntimeOverlayTypeNode::Nominal { .. } => Some(Vec::new()),
             RuntimeOverlayTypeNode::Tuple(elements) | RuntimeOverlayTypeNode::Pack(elements) => Some(elements.iter().map(|element| element.ty).collect()),
+            RuntimeOverlayTypeNode::OpenPack {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            } => {
+                let mut arguments = elements.iter().map(|element| element.ty).collect::<Vec<_>>();
+                for remainder in [positional_remainder, labeled_remainder] {
+                    if let crate::typing::overlay::RuntimePackRemainder::Typed(ty) = remainder {
+                        arguments.push(*ty);
+                    }
+                }
+                Some(arguments)
+            }
             RuntimeOverlayTypeNode::Record(fields) => Some(fields.iter().map(|f| f.ty).collect()),
             RuntimeOverlayTypeNode::Callable { parameters, .. } => Some(parameters.iter().map(|parameter| parameter.ty).collect()),
             RuntimeOverlayTypeNode::TypeLambda { .. }
@@ -230,6 +256,7 @@ pub fn remaining_parameter_count(context: &TypingContextData, registry: &Runtime
             Some(RuntimeOverlayTypeNode::Union(_))
             | Some(RuntimeOverlayTypeNode::Tuple(_))
             | Some(RuntimeOverlayTypeNode::Pack(_))
+            | Some(RuntimeOverlayTypeNode::OpenPack { .. })
             | Some(RuntimeOverlayTypeNode::Record(_))
             | Some(RuntimeOverlayTypeNode::Callable { .. })
             | Some(RuntimeOverlayTypeNode::TypeLambda { .. })
@@ -326,6 +353,34 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                     element.label.as_ref().map_or(ty.clone(), |label| format!("{label}: {ty}"))
                 }).collect::<Vec<_>>().join(", ")
             ),
+            Some(RuntimeOverlayTypeNode::OpenPack {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            }) => {
+                let mut parts = elements
+                    .iter()
+                    .map(|element| {
+                        let ty = display_inner(context, registry, heap, element.ty, depth + 1);
+                        element.label.as_ref().map_or(ty.clone(), |label| format!("{label}: {ty}"))
+                    })
+                    .collect::<Vec<_>>();
+                match positional_remainder {
+                    crate::typing::overlay::RuntimePackRemainder::None => {}
+                    crate::typing::overlay::RuntimePackRemainder::Unconstrained => parts.push("*...".to_string()),
+                    crate::typing::overlay::RuntimePackRemainder::Typed(ty) => {
+                        parts.push(format!("*: {}", display_inner(context, registry, heap, *ty, depth + 1)));
+                    }
+                }
+                match labeled_remainder {
+                    crate::typing::overlay::RuntimePackRemainder::None => {}
+                    crate::typing::overlay::RuntimePackRemainder::Unconstrained => parts.push("**...".to_string()),
+                    crate::typing::overlay::RuntimePackRemainder::Typed(ty) => {
+                        parts.push(format!("**: {}", display_inner(context, registry, heap, *ty, depth + 1)));
+                    }
+                }
+                format!("Pack<{}>", parts.join(", "))
+            }
             Some(RuntimeOverlayTypeNode::Record(fields)) => format!(
                 "{{{}}}",
                 fields

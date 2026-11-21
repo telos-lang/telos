@@ -1553,6 +1553,9 @@ impl SemanticPoolProjector<'_> {
                         }
                         PortableTypeRecipeV1::Pack { positionals, labels, labeled }
                     }
+                    crate::typing::overlay::RuntimeOverlayTypeNode::OpenPack { .. } => {
+                        return fail("type_recipes", "open runtime argument packs are not portable");
+                    }
                     crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements) => PortableTypeRecipeV1::TupleLabeled {
                         elements: elements
                             .iter()

@@ -948,6 +948,27 @@ pub(crate) fn reflected_value_membership_with_viewer(
                         |vm, v, ty| reflected_value_membership_with_viewer(vm, v, *ty, viewer),
                     )
                 }
+                RuntimeOverlayTypeNode::OpenPack {
+                    elements,
+                    positional_remainder,
+                    labeled_remainder,
+                } => {
+                    let expected: Vec<(Option<Box<str>>, RuntimeTypeRef)> = elements.iter().map(|e| (e.label.clone(), e.ty)).collect();
+                    let remainder = |remainder| match remainder {
+                        crate::typing::overlay::RuntimePackRemainder::None => ProductRemainder::None,
+                        crate::typing::overlay::RuntimePackRemainder::Unconstrained => ProductRemainder::Unconstrained,
+                        crate::typing::overlay::RuntimePackRemainder::Typed(ty) => ProductRemainder::Typed(ty),
+                    };
+                    check_structural_product(
+                        vm,
+                        value,
+                        ProductKind::Pack,
+                        &expected,
+                        remainder(positional_remainder),
+                        remainder(labeled_remainder),
+                        |vm, v, ty| reflected_value_membership_with_viewer(vm, v, *ty, viewer),
+                    )
+                }
                 RuntimeOverlayTypeNode::Record(fields) => {
                     let expected: Vec<(FieldKey, RuntimeTypeRef, bool)> = fields.iter().map(|f| (f.key.clone(), f.ty, false)).collect();
                     check_structural_record(vm, value, &expected, RecordTailCheck::Closed, |vm, v, ty| {

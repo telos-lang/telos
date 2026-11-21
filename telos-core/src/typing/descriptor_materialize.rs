@@ -534,7 +534,7 @@ fn runtime_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<Runtim
                         .collect::<Outcome<Vec<_>>>()
                         .map(RuntimePlan::Tuple)
                 }
-                RuntimeOverlayTypeNode::Pack(_) => Err(MaterializeError::UnsupportedRuntimeType(
+                RuntimeOverlayTypeNode::Pack(_) | RuntimeOverlayTypeNode::OpenPack { .. } => Err(MaterializeError::UnsupportedRuntimeType(
                     "argument packs have no canonical TypeDescriptor case".into(),
                 )),
                 RuntimeOverlayTypeNode::Record(fields) => {

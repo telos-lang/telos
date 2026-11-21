@@ -1722,6 +1722,32 @@ impl<'a> RuntimeTypes<'a> {
                             .collect::<Option<Box<[_]>>>()?;
                         self.store.pack(elements).ok()
                     }
+                    RuntimeOverlayTypeNode::OpenPack {
+                        elements,
+                        positional_remainder,
+                        labeled_remainder,
+                    } => {
+                        let elements = elements
+                            .iter()
+                            .map(|element| {
+                                Some(TupleTypeElement {
+                                    label: element.label.clone(),
+                                    ty: self.ty(element.ty)?,
+                                })
+                            })
+                            .collect::<Option<Box<[_]>>>()?;
+                        let positional_remainder = match positional_remainder {
+                            crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainder::None,
+                            crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainder::Unconstrained,
+                            crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainder::Typed(self.ty(ty)?),
+                        };
+                        let labeled_remainder = match labeled_remainder {
+                            crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainder::None,
+                            crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainder::Unconstrained,
+                            crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainder::Typed(self.ty(ty)?),
+                        };
+                        self.store.open_pack(elements, positional_remainder, labeled_remainder).ok()
+                    }
                     RuntimeOverlayTypeNode::Callable { parameters, return_type } => {
                         let parameters = parameters
                             .iter()

@@ -11,7 +11,10 @@ use crate::typing::registry::RuntimeTypingRegistry;
 use telos_type_meta::kind::{KindNode, KindNodeId};
 use telos_type_meta::scoped_type::{ScopedTypeNode, ScopedTypeNodeId};
 use telos_type_meta::static_value::{StaticValueNode, StaticValueNodeId};
-use telos_type_meta::type_node::{CallableParamRef, CallableTypeRef, PackTypeRef, RecordFieldRef, RecordRowRef, StaticArgumentRef, TupleElementRef, TypeNode, TypeNodeId};
+use telos_type_meta::type_node::{
+    AnonymousTupleRemainderRef, CallableParamRef, CallableTypeRef, PackTypeRef, RecordFieldRef, RecordRowRef, StaticArgumentRef, TupleElementRef, TypeNode,
+    TypeNodeId,
+};
 use std::collections::{HashMap, HashSet};
 
 /// Exact identity of two type terms in the same runtime typing context.
@@ -260,6 +263,29 @@ impl Comparison<'_> {
                         positional_remainder: Default::default(),
                         labeled_remainder: Default::default(),
                     }),
+                    RuntimeOverlayTypeNode::OpenPack {
+                        elements,
+                        positional_remainder,
+                        labeled_remainder,
+                    } => {
+                        let mut remainder = |remainder| match remainder {
+                            crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainderRef::None,
+                            crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainderRef::Unconstrained,
+                            crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainderRef::Typed(child(ty)),
+                        };
+                        TypeNode::Pack(PackTypeRef {
+                            elements: elements
+                                .iter()
+                                .map(|element| TupleElementRef {
+                                    label: element.label.clone(),
+                                    ty: child(element.ty),
+                                    presence: Default::default(),
+                                })
+                                .collect(),
+                            positional_remainder: remainder(*positional_remainder),
+                            labeled_remainder: remainder(*labeled_remainder),
+                        })
+                    }
                     RuntimeOverlayTypeNode::Record(fields) => TypeNode::Record(
                         fields
                             .iter()

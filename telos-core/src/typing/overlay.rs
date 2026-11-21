@@ -27,6 +27,13 @@ pub enum RuntimeOverlayTypeNode {
     Tuple(Box<[RuntimeTupleElement]>),
     /// Closed argument pack with positional order and canonical labeled entries.
     Pack(Box<[RuntimeTupleElement]>),
+    /// Ground open argument Pack. Fixed elements retain selector order while
+    /// typed remainders carry their substituted runtime element contracts.
+    OpenPack {
+        elements: Box<[RuntimeTupleElement]>,
+        positional_remainder: RuntimePackRemainder,
+        labeled_remainder: RuntimePackRemainder,
+    },
     Record(Box<[RuntimeRecordField]>),
     Callable {
         parameters: Box<[RuntimeCallableParameter]>,
@@ -80,6 +87,13 @@ pub struct RuntimeSurfaceRow {
 }
 
 /// Argument pack carried by a runtime call key.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum RuntimePackRemainder {
+    None,
+    Unconstrained,
+    Typed(RuntimeTypeRef),
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum RuntimeCallKeyPack {
     /// The initiating caller's static complete pack `A` (a `Site` key).
@@ -187,8 +201,11 @@ impl RuntimeTypingOverlay {
     }
 
     pub fn intern_type(&mut self, mut node: RuntimeOverlayTypeNode) -> RuntimeOverlayTypeId {
-        if let RuntimeOverlayTypeNode::Pack(elements) = &mut node {
-            elements.sort_by(|left, right| left.label.cmp(&right.label));
+        match &mut node {
+            RuntimeOverlayTypeNode::Pack(elements) | RuntimeOverlayTypeNode::OpenPack { elements, .. } => {
+                elements.sort_by(|left, right| left.label.cmp(&right.label));
+            }
+            _ => {}
         }
         if let Some(&id) = self.type_interner.get(&node) {
             return id;

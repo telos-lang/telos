@@ -520,6 +520,39 @@ fn instantiate_type_ref(
                             .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(instantiated.into_boxed_slice())),
                     )
                 }
+                crate::typing::overlay::RuntimeOverlayTypeNode::OpenPack {
+                    elements,
+                    positional_remainder,
+                    labeled_remainder,
+                } => {
+                    use crate::typing::overlay::RuntimePackRemainder;
+                    let mut instantiated = Vec::with_capacity(elements.len());
+                    for element in elements.iter() {
+                        instantiated.push(crate::typing::overlay::RuntimeTupleElement {
+                            label: element.label.clone(),
+                            ty: instantiate_type_ref(element.ty, env, context, registry, mode, depth + 1)?,
+                        });
+                    }
+                    let positional_remainder = match positional_remainder {
+                        RuntimePackRemainder::None => RuntimePackRemainder::None,
+                        RuntimePackRemainder::Unconstrained => RuntimePackRemainder::Unconstrained,
+                        RuntimePackRemainder::Typed(ty) => {
+                            RuntimePackRemainder::Typed(instantiate_type_ref(ty, env, context, registry, mode, depth + 1)?)
+                        }
+                    };
+                    let labeled_remainder = match labeled_remainder {
+                        RuntimePackRemainder::None => RuntimePackRemainder::None,
+                        RuntimePackRemainder::Unconstrained => RuntimePackRemainder::Unconstrained,
+                        RuntimePackRemainder::Typed(ty) => {
+                            RuntimePackRemainder::Typed(instantiate_type_ref(ty, env, context, registry, mode, depth + 1)?)
+                        }
+                    };
+                    Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::OpenPack {
+                        elements: instantiated.into_boxed_slice(),
+                        positional_remainder,
+                        labeled_remainder,
+                    }))
+                }
                 crate::typing::overlay::RuntimeOverlayTypeNode::Record(fields) => {
                     let mut new_fields = Vec::with_capacity(fields.len());
                     for f in fields.iter() {
@@ -802,12 +835,12 @@ fn instantiate_type_ref(
                     }
                 }
                 telos_type_meta::type_node::TypeNode::Pack(pack) => {
-                    if pack.positional_remainder != telos_type_meta::type_node::AnonymousTupleRemainderRef::None
-                        || pack.labeled_remainder != telos_type_meta::type_node::AnonymousTupleRemainderRef::None
-                        || pack
-                            .elements
-                            .iter()
-                            .any(|element| element.presence != telos_type_meta::type_node::StructuralMemberPresenceRef::Required)
+                    use crate::typing::overlay::RuntimePackRemainder;
+
+                    if pack
+                        .elements
+                        .iter()
+                        .any(|element| element.presence != telos_type_meta::type_node::StructuralMemberPresenceRef::Required)
                     {
                         let mut children: Vec<_> = pack.elements.iter().map(|el| el.ty).collect();
                         if let telos_type_meta::type_node::AnonymousTupleRemainderRef::Typed(r) = pack.positional_remainder {
@@ -822,6 +855,7 @@ fn instantiate_type_ref(
                             None
                         };
                     }
+
                     let mut elements = Vec::with_capacity(pack.elements.len());
                     for element in pack.elements.iter() {
                         elements.push(crate::typing::overlay::RuntimeTupleElement {
@@ -829,11 +863,47 @@ fn instantiate_type_ref(
                             ty: instantiate_type_ref(RuntimeTypeRef::Base { pool, node: element.ty }, env, context, registry, mode, depth + 1)?,
                         });
                     }
-                    Some(
-                        context
-                            .overlay
-                            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice())),
-                    )
+
+                    let positional_remainder = match pack.positional_remainder {
+                        telos_type_meta::type_node::AnonymousTupleRemainderRef::None => RuntimePackRemainder::None,
+                        telos_type_meta::type_node::AnonymousTupleRemainderRef::Unconstrained => RuntimePackRemainder::Unconstrained,
+                        telos_type_meta::type_node::AnonymousTupleRemainderRef::Typed(node) => RuntimePackRemainder::Typed(instantiate_type_ref(
+                            RuntimeTypeRef::Base { pool, node },
+                            env,
+                            context,
+                            registry,
+                            mode,
+                            depth + 1,
+                        )?),
+                    };
+                    let labeled_remainder = match pack.labeled_remainder {
+                        telos_type_meta::type_node::AnonymousTupleRemainderRef::None => RuntimePackRemainder::None,
+                        telos_type_meta::type_node::AnonymousTupleRemainderRef::Unconstrained => RuntimePackRemainder::Unconstrained,
+                        telos_type_meta::type_node::AnonymousTupleRemainderRef::Typed(node) => RuntimePackRemainder::Typed(instantiate_type_ref(
+                            RuntimeTypeRef::Base { pool, node },
+                            env,
+                            context,
+                            registry,
+                            mode,
+                            depth + 1,
+                        )?),
+                    };
+
+                    if matches!(positional_remainder, RuntimePackRemainder::None)
+                        && matches!(labeled_remainder, RuntimePackRemainder::None)
+                    {
+                        Some(
+                            context
+                                .overlay
+                                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice())),
+                        )
+                    } else {
+                        Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::OpenPack {
+                            elements: elements.into_boxed_slice(),
+                            positional_remainder,
+                            labeled_remainder,
+                        }))
+                    }
                 }
                 telos_type_meta::type_node::TypeNode::Record(fields) => {
                     if fields
