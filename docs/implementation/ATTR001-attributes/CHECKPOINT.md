@@ -35,6 +35,8 @@ authority in `telos-core/src/vm/attribute.rs`.
 
 ## Established invariants
 
+- Bilateral direct/reflected orientations retain independent instruction-indexed `ExecutableSendSite` rows in schema 14; `TryInvokeExact` preserves the selected binding/world and consumes the existing instruction-indexed `RuntimeCallEnvironmentRecipe` when present.
+
 - `AttributeInvocationObject` (`telos-core/src/vm/attribute.rs`) is the single canonical VM-owned invocation frame ABI for both implementation-tier and dynamic-tier (`DeclarationInvocation`) frames.
 - `materialize_single_conformance_slot_against` (`telos-core/src/vm/dispatch.rs`) binds witness recipes against explicit caller `RuntimeTypeEnvironmentId`, `RuntimeConformanceEnvironmentId`, and `DispatchWorldCapture`.
 - Checker-owned caller surfaces reach executable send sites through schema 14
