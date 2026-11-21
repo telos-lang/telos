@@ -11,100 +11,118 @@ trait CliValue {
 }
 ```
 
-The package supplies conformances for `String`, `Int`, `Float`, and `Bool`.
-
-`cliValue<T>()` turns any `T |= CliValue` into a `ValueParser<T>`, so user-defined scalar/domain types participate in the manual builder without framework changes.
+Built-in conformances exist for `String`, `Int`, `Float`, and `Bool`. `cliValue<T>()` adapts any conformance to `ValueParser<T>`.
 
 ### `ValueParser<T>`
 
-Typed parser for one option/argument token.
+A typed parser for one argv token.
 
-Public helpers:
+Composition:
+
+- `map<U>(metavar, using:)`
+- `tryMap<U>(metavar, using:)`
+- `validated(message, using:)`
+
+Factories:
 
 - `cliValue<T>()`
-- `stringValue()`
-- `intValue()`
-- `floatValue()`
-- `boolValue()`
+- `choiceValue(choices)`
+- `stringValue()`, `intValue()`, `floatValue()`, `boolValue()`
 - `customValue<T>(metavar, parser)`
+
+`choiceValue` snapshots and validates its choice set and rejects duplicate choices.
+
+## Raw matches
+
+`RawMatches` is root-exported because it is part of the public `Decoder<T>` callback contract. Its `values(key)` operation returns a snapshot; a decoder cannot mutate the scanner's backing occurrences through an observed list.
 
 ## Bindings
 
-- `flag` → `OptionBinding<Bool>`
-- `countFlag` → `OptionBinding<Int>`
-- `requiredOption<T>` → `OptionBinding<T>`
-- `optionalOption<T>` → `OptionBinding<Option<T>>`
-- `defaultOption<T>` → `OptionBinding<T>`
-- `repeatedOption<T>` → `OptionBinding<List<T>>`
-- `argument<T>` → `ArgumentBinding<T>`
-- `optionalArgument<T>` → `ArgumentBinding<Option<T>>`
-- `rest<T>` → `ArgumentBinding<List<T>>`
+| Constructor | Result |
+|---|---|
+| `flag` | `OptionBinding<Bool>` |
+| `countFlag` | `OptionBinding<Int>` |
+| `requiredOption<T>` | `OptionBinding<T>` |
+| `optionalOption<T>` | `OptionBinding<Option<T>>` |
+| `defaultOption<T>` | `OptionBinding<T>` |
+| `repeatedOption<T>` | `OptionBinding<List<T>>` |
+| `requiredRepeatedOption<T>` | required `OptionBinding<List<T>>` |
+| `argument<T>` | `ArgumentBinding<T>` |
+| `optionalArgument<T>` | `ArgumentBinding<Option<T>>` |
+| `rest<T>` | `ArgumentBinding<List<T>>` |
 
-Bindings combine erased schema metadata with a typed `Decoder<T>`. Short option spellings are exactly one byte in v1.
+`OptionBinding<T>` exposes `key`, `longName`, `shortName`, `decoder`, and `spec`. `ArgumentBinding<T>` exposes `key`, `name`, `decoder`, and `spec`.
+
+Value-taking options require a non-empty metavar. Flag specs must not carry one. Short spellings are exactly one byte.
 
 ## Decoder
 
-```telos
-class Decoder<T> {
-  run(_ matches: RawMatches) -> Result<T, CliError>
-  map<U>(_ transform: (T) -> U) -> Decoder<U>
-}
-```
+`Decoder<T>` exposes `run`, `map`, `tryMap`, and aggregate `validated`. `constantDecoder` supports commands without parsed fields.
 
-The initial fixed-arity composition surface is `decode2` through `decode5`.
+Fixed-arity typed composition is available through `decode2` … `decode8`.
 
-## CliBuilder
+## Builders
 
-A mutable construction helper that freezes into immutable `Cli<T>`.
+`CliBuilder` supports:
 
-Supported configuration:
+- `about`, `version`;
+- `option`, `argument`;
+- raw `constraint`;
+- `requires`, `conflicts`, `atLeastOne`, `atMostOne`, `exactlyOne`, `allOrNone`;
+- `build`, `buildValue`, and `build2` … `build8`.
 
-- `about`
-- `version`
-- `option`
-- `argument`
-- `constraint`
-- `build`
+`CliGroupBuilder<T>` supports `about`, `version`, `command`, and `build`. Empty command groups are rejected.
+
+Direct `Cli<T>` construction is package-owned so callers cannot create contradictory leaf/group states.
 
 ## Scanner semantics
 
-Supported:
+Supported forms include:
 
 - `--name value`
 - `--name=value`
 - `-x value`
-- flags and count flags;
-- repeatable value options;
-- required, optional, and rest positionals;
-- `--` option termination;
-- built-in `-h` / `--help`;
-- built-in `--version`.
+- `-xVALUE`
+- `-x=VALUE`
+- clustered flags such as `-vvv`
+- mixed short clusters such as `-vp8080`
+- `--` option termination
+- built-in `-h` / `--help`
+- `--version` only when the schema declares a version
 
-Short-option clusters are deliberately not part of the current v1 parser.
-
-## CliOutcome
-
-```telos
-data CliOutcome<T> {
-  Value(_ value: T)
-  Help(_ text: String)
-  Version(_ text: String)
-}
-```
-
-Help and version are successful control outcomes rather than parse failures.
+Required options and required positional arguments are schema facts and are checked before decoder execution.
 
 ## Constraints
 
-```telos
+`CliConstraint` supports:
+
+```text
 Requires
 Conflicts
 AtLeastOne
+AtMostOne
 ExactlyOne
+AllOrNone
 ```
 
-Each operates on canonical `Symbol` binding keys.
+Constraints use canonical `Symbol` keys; diagnostics project those keys back to user-facing option/argument names. Group member lists are deep-copied into a frozen `CliSchema`.
 
-## Completion
+## Help and completion
 
-`completionItems(schema)` projects shell-independent static completion entries. Shell script rendering belongs to Archon/tooling rather than this package.
+Help is a deterministic projection of `CliSchema`. Required options are explicit in usage and option metadata; repeatable/optional annotations are retained.
+
+`completionItems(schema)` emits shell-independent entries for options, positional arguments, and subcommands with required/repeatable metadata.
+
+`Cli.help` and `Cli.completions` provide root-path convenience projections.
+
+## Command catalog
+
+`CommandCatalog` validates and copies descriptors on every construction path and indexes them by name. Observation includes:
+
+- `size`
+- `contains(name)`
+- `descriptor(named:)`
+- `names`
+- `descriptors`
+
+The catalog deliberately cannot execute its `RegistrationTargetIdentity` values.

@@ -2,17 +2,15 @@
 
 Typed command-line construction for Telos.
 
-`cli` keeps parsing and application values statically typed while leaving process and terminal concerns outside the package. Its semantic foundation is `Cli<T>`: a frozen `CliSchema` plus a `Decoder<T>`.
+`cli` separates a descriptive, frozen `CliSchema` from typed decoding. The result of a successful parse is an application value `T`, not a string-keyed match bag.
 
 ## Manual builder
 
 ```telos
 from cli import (
   CliBuilder,
-  CliOutcome,
   argument,
   defaultOption,
-  decode3,
   flag,
   intValue,
   stringValue,
@@ -43,23 +41,39 @@ let cli =
     .option(release)
     .option(jobs)
     .argument(package)
-    .build(
-      decode3(
-        release.decoder,
-        jobs.decoder,
-        package.decoder,
-        using: |releaseValue, jobCount, packageName| {
-          BuildOptions(releaseValue, jobCount, packageName)
-        },
-      )
+    .build3(
+      release.decoder,
+      jobs.decoder,
+      package.decoder,
+      using: |releaseValue, jobCount, packageName| {
+        BuildOptions(releaseValue, jobCount, packageName)
+      },
     )
 ```
 
-Successful parsing yields `BuildOptions`, not a string-keyed match bag.
+Bindings expose their canonical `.key`, so constraints do not need a second copy of those symbols:
+
+```telos
+let json = flag(#json, "json")
+let yaml = flag(#yaml, "yaml")
+
+let cli =
+  CliBuilder("render")
+    .option(json)
+    .option(yaml)
+    .exactlyOne([json.key, yaml.key])
+    .buildValue(())
+```
+
+## Parsing surface
+
+The scanner supports long options, `--name=value`, short options, clustered flags such as `-vvv`, attached short values such as `-p8080` / `-p=8080`, required/repeated options, required/optional/rest positionals, and `--` termination.
+
+`ValueParser<T>` supports `map`, `tryMap`, and `validated`; `choiceValue` covers small closed textual choices, while `CliValue` is the extension point for domain types.
 
 ## Subcommands
 
-Map leaf result types into a common sum and group them:
+Map leaf result types into a common sum and group them, or incrementally build a group with `CliGroupBuilder<T>`.
 
 ```telos
 data Action {
@@ -67,15 +81,15 @@ data Action {
   Test(_ options: TestOptions)
 }
 
-let app = group<Action>(
-  "tool",
-  "Project tooling",
-  [
-    buildCli.map(|value| { Action::Build(value) }),
-    testCli.map(|value| { Action::Test(value) }),
-  ],
-)
+let app =
+  CliGroupBuilder<Action>("tool")
+    .about("Project tooling")
+    .command(buildCli.map(|value| { Action::Build(value) }))
+    .command(testCli.map(|value| { Action::Test(value) }))
+    .build
 ```
+
+Command groups must contain at least one child; this keeps schema-only help/completion projections unambiguous.
 
 ## ATTR001 integration
 
@@ -84,8 +98,10 @@ The package exposes:
 - `CliArguments`: ordinary type-to-parser contract;
 - passive metadata under `cli.attributes`;
 - `@command`: typed ATTR001 registration for unary `Unit` handlers;
-- `CommandCatalog`: descriptor-only command registration discovery.
+- `CommandCatalog`: validated, indexed, descriptor-only command discovery.
 
-Compiler-owned `deriving CliArguments`, argv transport, executable registration binding, artifact schema projection, and Archon integration are external integration work. The package does not fake those capabilities.
+`@command` rejects malformed static command names during registration. `RegistrationTargetIdentity` remains descriptive and capability-free.
+
+Compiler-owned `deriving CliArguments`, argv transport, executable registration binding, artifact schema projection, and Archon integration remain external toolchain work.
 
 See `docs/` for architecture and reference details.

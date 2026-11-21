@@ -1,37 +1,42 @@
 # Implementation status
 
-## Implemented in this package
+## Package-owned surface implemented
 
-- typed `ValueParser<T>` and `CliValue`;
-- frozen indexed `CliSchema`;
+- typed `CliValue` and composable `ValueParser<T>`;
+- closed textual choices with duplicate validation;
+- frozen, indexed `CliSchema` with explicit requiredness and deep-frozen constraint groups;
 - host-independent argv scanner;
-- flags, count flags, scalar/default/repeated options;
-- required/optional/rest positional arguments;
-- typed `Decoder<T>` composition;
-- `CliBuilder` and `Cli<T>`;
-- nested subcommand grouping through typed mapping;
-- schema constraints;
-- help rendering;
-- static completion metadata;
+- long options, short clusters, attached short values, and `--` termination;
+- flags, count flags, typed defaults, optional/repeated/required-repeated options;
+- required/optional/rest positionals;
+- typed `Decoder<T>` mapping, fallible mapping, validation, and `decode2` … `decode8`;
+- `CliBuilder` fixed-arity helpers and fluent constraint helpers;
+- `CliGroupBuilder<T>` and non-empty nested command groups;
+- `Requires`, `Conflicts`, `AtLeastOne`, `AtMostOne`, `ExactlyOne`, and `AllOrNone`;
+- truthful help projection including required/repeatable metadata;
+- option, positional, and subcommand completion metadata;
+- immutable/snapshot observation across schema and raw-match boundaries;
 - ordinary `CliArguments` contract;
-- passive ATTR001 CLI metadata;
-- typed `@command` registration;
-- descriptor-only `CommandCatalog`;
-- source-level runtime test suites covering the package-owned behavior.
+- passive ATTR001 field metadata;
+- typed `@command` registration with static command-name validation;
+- invariant-preserving indexed `CommandCatalog`;
+- source-level runtime suites for the package-owned behavior.
 
-## External integration intentionally not fabricated here
+## Intentionally external integration
+
+The package does not fabricate capabilities owned by the compiler/runtime/toolchain:
 
 - compiler-owned `deriving CliArguments`;
-- automatic sum-type/subcommand derivation;
-- `System.args` native implementation;
+- automatic data/sum-type command derivation;
+- `System.args` / byte-argv native surfaces;
 - Archon program-argument transport;
 - process exit propagation;
 - executable binding from `RegistrationTargetIdentity`;
 - artifact persistence of derived CLI schemas;
-- LSP/Phaldoc/Archon consumers.
+- LSP, Phaldoc, and shell-script generators.
 
-Those are separate compiler/runtime/toolchain responsibilities and are documented so they can be implemented without changing the package's semantic core.
+These can layer on the existing descriptive schema and typed parser without changing its semantic core.
 
-## Verification policy for the implementation turn
+## Verification status
 
-The implementation was reviewed statically against live Telos package conventions and Universe APIs. Tests were authored but intentionally not executed in this turn.
+This improvement pass was statically audited against the live Telos, Universe, collection, callable, and ATTR001 surfaces. Test source was expanded alongside the implementation; no build/test execution was used as evidence in this pass.
