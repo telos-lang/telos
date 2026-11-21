@@ -2642,6 +2642,16 @@ impl VM {
     /// still missing: `impl` blocks attach members after `FinalizeClass`
     /// bound the declaration, so the first specialized call rebinds it.
     pub(crate) fn ensure_method_semantics(&mut self, method: crate::heap::ObjRef) -> Result<(), RuntimeError> {
+        let mut method = method;
+        while matches!(self.heap.method(method).kind, crate::method::MethodKind::InheritedAlias) {
+            method = self
+                .heap
+                .method(method)
+                .inherited_alias
+                .as_ref()
+                .and_then(|alias| alias.delegate)
+                .ok_or_else(|| RuntimeError::Internal("inherited alias has no exact delegate".into()))?;
+        }
         if self.typing_registry.method_semantics.get(method).is_some() {
             return Ok(());
         }
@@ -2672,10 +2682,19 @@ impl VM {
         recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
         method: crate::heap::ObjRef,
     ) -> Result<(), RuntimeError> {
-        let method = match self.heap.method(method).kind {
+        let mut method = match self.heap.method(method).kind {
             crate::method::MethodKind::ModuleProjection(crate::method::ModuleProjection::ForwardMethod { target_method, .. }) => target_method,
             _ => method,
         };
+        while matches!(self.heap.method(method).kind, crate::method::MethodKind::InheritedAlias) {
+            method = self
+                .heap
+                .method(method)
+                .inherited_alias
+                .as_ref()
+                .and_then(|alias| alias.delegate)
+                .ok_or_else(|| RuntimeError::Internal("specialized call inherited alias has no exact delegate".into()))?;
+        }
         self.ensure_method_semantics(method)?;
         let selected_selector = self.resolve_symbol(self.heap.method(method).signature.selector);
         // A rest declaration legitimately serves a fixed-arity call site: its

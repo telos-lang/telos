@@ -228,7 +228,12 @@ struct AttributeDynamicCallEvidence {
 /// this immutable call and the index at which its continuation starts.
 #[derive(Debug)]
 struct AttributeImplementationCall {
+    /// Exact method selected by ordinary dispatch. Dynamic call evidence and
+    /// invocation shape are captured against this publication-local entry.
     method: ObjRef,
+    /// Leaf source/provider method beneath any inherited publication aliases.
+    /// Continuation reaches this body directly and never selector-redispatches.
+    body_method: ObjRef,
     receiver: Value,
     selector: Symbol,
     source_range: SourceRange,
@@ -270,6 +275,9 @@ impl AttributeInvocationObject {
     pub(crate) fn trace_handles(&self, push: &mut impl FnMut(ObjRef)) {
         push(self.class);
         push(self.call.method);
+        if self.call.body_method != self.call.method {
+            push(self.call.body_method);
+        }
         if let Some(receiver) = self.call.receiver.gc_obj_ref() {
             push(receiver);
         }
@@ -311,6 +319,125 @@ impl VM {
         }
     }
 
+    /// Flattens publication-local inherited aliases and the source declaration
+    /// chain into one immutable activation. This guarantees one route
+    /// selection and one dynamic evidence capture for the whole wrapper stack.
+    fn flatten_method_attribute_chain(
+        &mut self,
+        selected: ObjRef,
+    ) -> PhResult<(
+        ObjRef,
+        Option<RuntimeTypeRecipe>,
+        Box<[crate::method::RuntimeAttributeMediator]>,
+        RuntimeAttributeChainBody,
+        crate::modules::semantic_lowering::AttributeForwardRecipes,
+    )> {
+        use crate::method::RuntimeAttributeChainBody;
+
+        let mut current = selected;
+        let mut mediators = Vec::new();
+        let mut rest_arm_pack = None;
+        let mut body = RuntimeAttributeChainBody::Declared;
+        let mut forward_recipes = std::collections::BTreeMap::new();
+
+        loop {
+            let kind = self.heap.method(current).kind;
+            let chain = self.ensure_method_attribute_chain_ready(current)?;
+            if let Some(chain) = chain {
+                if let Some(pack) = chain.rest_arm_pack {
+                    match rest_arm_pack {
+                        None => rest_arm_pack = Some(pack),
+                        Some(existing) if existing == pack => {}
+                        Some(_) => {
+                            return Err(RuntimeError::Internal(
+                                "flattened attribute aliases disagree on the declared rest argument Pack".into(),
+                            )
+                            .into());
+                        }
+                    }
+                }
+                mediators.extend(chain.mediators.iter().cloned());
+                for (callable, recipes) in chain.forward_recipes.iter() {
+                    if let Some(existing) = forward_recipes.get(callable) {
+                        if existing != recipes {
+                            return Err(RuntimeError::Internal(
+                                "flattened attribute aliases disagree on forwarding recipes".into(),
+                            )
+                            .into());
+                        }
+                    } else {
+                        forward_recipes.insert(callable.clone(), recipes.clone());
+                    }
+                }
+
+                match (&kind, &chain.body) {
+                    (MethodKind::InheritedAlias, RuntimeAttributeChainBody::Provided { .. }) => {
+                        return Err(RuntimeError::Internal(
+                            "publication-local inherited alias cannot provide a source body".into(),
+                        )
+                        .into());
+                    }
+                    (MethodKind::InheritedAlias, RuntimeAttributeChainBody::Declared) => {}
+                    (_, RuntimeAttributeChainBody::Provided { .. }) => {
+                        body = chain.body.clone();
+                    }
+                    (_, RuntimeAttributeChainBody::Declared) => {}
+                }
+            }
+
+            match kind {
+                MethodKind::InheritedAlias => {
+                    current = self
+                        .heap
+                        .method(current)
+                        .inherited_alias
+                        .as_ref()
+                        .and_then(|alias| alias.delegate)
+                        .ok_or_else(|| RuntimeError::Internal("inherited attribute alias has no exact delegate".into()))?;
+                }
+                MethodKind::Closure(_) => {
+                    if matches!(body, RuntimeAttributeChainBody::Provided { .. }) {
+                        return Err(RuntimeError::Internal(
+                            "attribute chain provides a body for a source method that already has one".into(),
+                        )
+                        .into());
+                    }
+                    return Ok((
+                        current,
+                        rest_arm_pack,
+                        mediators.into_boxed_slice(),
+                        body,
+                        std::sync::Arc::new(forward_recipes),
+                    ));
+                }
+                MethodKind::AttributeProvided => {
+                    if !matches!(body, RuntimeAttributeChainBody::Provided { .. }) {
+                        return Err(RuntimeError::Internal(
+                            "attribute-provided source method has no flattened provider body".into(),
+                        )
+                        .into());
+                    }
+                    return Ok((
+                        current,
+                        rest_arm_pack,
+                        mediators.into_boxed_slice(),
+                        body,
+                        std::sync::Arc::new(forward_recipes),
+                    ));
+                }
+                MethodKind::Primitive(_)
+                | MethodKind::ModuleProjection(_)
+                | MethodKind::RouteHead
+                | MethodKind::ProxyStub => {
+                    return Err(RuntimeError::Internal(
+                        "attribute chain does not terminate in a source/provider method".into(),
+                    )
+                    .into());
+                }
+            }
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn enter_method_attribute_chain(
         &mut self,
@@ -327,16 +454,16 @@ impl VM {
         use crate::compiler::attribute_plan::MediationTier;
 
         let receiver = self.stack[receiver_index];
-        let target = self.heap.method(method);
-        if !matches!(target.kind, MethodKind::Closure(_) | MethodKind::AttributeProvided) {
-            return Err(RuntimeError::Internal("attribute chain requires a source method".into()).into());
+        if !matches!(
+            self.heap.method(method).kind,
+            MethodKind::Closure(_) | MethodKind::AttributeProvided | MethodKind::InheritedAlias
+        ) {
+            return Err(RuntimeError::Internal("attribute chain requires a source method or inherited publication alias".into()).into());
         }
-        let rest = target.signature.rest.is_some();
+        let rest = self.heap.method(method).signature.rest.is_some();
         if !self.method_receiver_nominally_compatible(method, receiver) {
             return Err(RuntimeError::NotAllowed("an attributed method requires its nominal receiver".into()).into());
         }
-
-        let provider_backed = matches!(target.kind, MethodKind::AttributeProvided);
         let caller_environment = self
             .frames
             .last()
@@ -344,15 +471,11 @@ impl VM {
             .unwrap_or(RuntimeTypeEnvironmentId::EMPTY);
         let current_world = self.capture_dispatch_world_for_send_site(source_range);
         let capture = selected_send.as_ref().and_then(|selected| selected.world).unwrap_or(&current_world);
-        let chain = self
-            .ensure_method_attribute_chain_ready(method)?
-            .ok_or_else(|| RuntimeError::Internal("selected method has no attribute chain".into()))?;
-        if provider_backed != matches!(chain.body, RuntimeAttributeChainBody::Provided { .. }) {
-            return Err(RuntimeError::Internal("attribute chain body disagrees with its selected source method".into()).into());
-        }
+        let (body_method, rest_arm_pack, flattened_mediators, flattened_body, forward_recipes) =
+            self.flatten_method_attribute_chain(method)?;
         let type_environment = self.attribute_call_type_environment(receiver, type_environment);
         let arguments: Arc<[Value]> = Arc::from(&self.stack[receiver_index + 1..]);
-        let has_dynamic = chain.mediators.iter().any(|mediator| mediator.tier == MediationTier::Dynamic);
+        let has_dynamic = flattened_mediators.iter().any(|mediator| mediator.tier == MediationTier::Dynamic);
         let (type_environment, dynamic) = if has_dynamic {
             let (effective_env, evidence) = self.capture_attribute_dynamic_call_evidence(
                 method,
@@ -363,15 +486,15 @@ impl VM {
                 caller_environment,
                 send_site.as_ref(),
                 selected_send.as_ref().map(|selected| selected.binding),
-                chain.rest_arm_pack,
+                rest_arm_pack,
             )?;
             (effective_env, Some(evidence))
         } else {
             (type_environment, None)
         };
         let mut seen_implementation = false;
-        let mut mediators = Vec::with_capacity(chain.mediators.len());
-        for mediator in &chain.mediators {
+        let mut mediators = Vec::with_capacity(flattened_mediators.len());
+        for mediator in flattened_mediators.iter() {
             match mediator.tier {
                 MediationTier::Dynamic => {
                     if seen_implementation {
@@ -405,7 +528,7 @@ impl VM {
                 }
             }
         }
-        let provider = match &chain.body {
+        let provider = match &flattened_body {
             RuntimeAttributeChainBody::Declared => None,
             RuntimeAttributeChainBody::Provided {
                 application,
@@ -425,12 +548,13 @@ impl VM {
         };
         let call = Arc::new(AttributeImplementationCall {
             method,
+            body_method,
             receiver,
             selector,
             source_range,
             type_environment,
             conformance_environment,
-            forward_recipes: Arc::clone(&chain.forward_recipes),
+            forward_recipes,
             dynamic,
             mediators: mediators.into_boxed_slice(),
             provider,
@@ -822,12 +946,12 @@ impl VM {
             None => match &call.provider {
                 Some(stage) => (stage, true),
                 None => {
-                    let MethodKind::Closure(closure) = self.heap.method(call.method).kind else {
+                    let MethodKind::Closure(closure) = self.heap.method(call.body_method).kind else {
                         return Err(RuntimeError::Internal("attribute base body is not a source method".into()).into());
                     };
                     self.stack.truncate(receiver_index);
                     self.stack.push(call.receiver);
-                    if let Some(rest) = self.heap.method(call.method).signature.rest.clone() {
+                    if let Some(rest) = self.heap.method(call.body_method).signature.rest.clone() {
                         let pack = self.pack_view_value(arguments[0]).ok_or_else(|| RuntimeError::Internal("rest attribute invocation has no argument Pack".into()))?;
                         let positionals = pack.positionals();
                         let positional_count = positionals.len();

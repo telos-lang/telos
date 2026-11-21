@@ -3090,7 +3090,25 @@ enum GenericPhase {
     Inference(telos_semantic::route_kernel::GenericInferenceFailure),
 }
 
+fn inherited_alias_leaf(vm: &VM, mut method: ObjRef) -> Option<ObjRef> {
+    let mut depth = 0usize;
+    while matches!(vm.heap.method(method).kind, crate::method::MethodKind::InheritedAlias) {
+        method = vm
+            .heap
+            .method(method)
+            .inherited_alias
+            .as_ref()
+            .and_then(|alias| alias.delegate)?;
+        depth += 1;
+        if depth > 1024 {
+            return None;
+        }
+    }
+    Some(method)
+}
+
 fn method_generic_signature(vm: &VM, method: ObjRef) -> Option<crate::typing::handle::RuntimeGenericSignatureRef> {
+    let method = inherited_alias_leaf(vm, method)?;
     let callable = vm.typing_registry.method_semantics.get(method)?;
     let record = vm.typing_registry.get_pool(callable.pool)?.bundle.callables.get(callable.record.0 as usize)?;
     Some(crate::typing::handle::RuntimeGenericSignatureRef {
@@ -3138,6 +3156,7 @@ fn candidate_binder(vm: &VM, methods: &[ObjRef]) -> Result<CandidateBinder, Runt
 /// requirement (schema 18) wins; older bundles fall back to the published
 /// result, which is never wider than the declared one.
 pub(crate) fn arm_result_template(vm: &VM, method: ObjRef) -> Option<crate::typing::RuntimeTypeRef> {
+    let method = inherited_alias_leaf(vm, method)?;
     if let Some(override_ret) = vm.typing_registry.method_semantics.result_override(method) {
         return Some(override_ret);
     }
@@ -3156,15 +3175,8 @@ pub(crate) fn arm_result_template(vm: &VM, method: ObjRef) -> Option<crate::typi
 /// Uninstantiated parameter templates of one arm, by selector slot, up to its
 /// first rest lane (rest slots never observe).
 pub(crate) fn arm_templates(vm: &VM, method: ObjRef) -> Vec<(usize, crate::typing::RuntimeTypeRef)> {
-    let method = if matches!(vm.heap.method(method).kind, crate::method::MethodKind::InheritedAlias) {
-        vm.heap
-            .method(method)
-            .inherited_alias
-            .as_ref()
-            .and_then(|alias| alias.delegate)
-            .unwrap_or(method)
-    } else {
-        method
+    let Some(method) = inherited_alias_leaf(vm, method) else {
+        return Vec::new();
     };
     let Some(callable) = vm.typing_registry.method_semantics.get(method) else {
         return Vec::new();
