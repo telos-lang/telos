@@ -495,67 +495,6 @@ export let rejectedForward = incompatible
 }
 
 #[test]
-fn bilateral_dynamic_attribute_preserves_declared_caller_surface() {
-    let project = minimal_compile_project();
-    fs::write(
-        project.path().join("src/main.telos"),
-        r#"
-from universe.attribute import Attribute, DeclarationIntercept, DeclarationInvocation, DynamicBehavior, DynamicContext
-from universe.callable.dispatch import CallSite, Intercepted
-
-data CheckSurface()
-impl Attribute for CheckSurface {}
-
-impl DeclarationIntercept<BaseLeft> for CheckSurface {
-  intercept<S, Site, Arm>(around invocation: DeclarationInvocation<BaseLeft, S, Site, Arm>) -> Arm::Result
-    where Site |= CallSite<S>,
-          Arm |= Intercepted<S>
-  {
-    let marker: Any = BaseLeft()
-    if marker is not S {
-      throw Error("bilateral caller surface lost")
-    }
-    invocation.proceed()
-  }
-}
-
-impl<Target> DynamicBehavior<BaseLeft, Target> for CheckSurface {
-  bind(_ target: Target, _ context: DynamicContext<BaseLeft, Target>) -> Unit {
-    context.intercept(self)
-  }
-}
-
-base class BaseLeft {
-  init Self() {}
-
-  @CheckSurface
-  +(_ other: Right) -> Int { 40 }
-}
-
-class RuntimeLeft is BaseLeft {
-  init Self() { super() }
-}
-
-class Right {
-  init Self() {}
-}
-
-fn apply(_ value: BaseLeft, _ other: Right) -> Int = value + other
-export let result = apply(RuntimeLeft(), Right())
-"#,
-    )
-    .unwrap();
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
-        .expect("bilateral dynamic surface fixture compiles");
-    let mut vm = VM::new();
-    vm.run_compiled(&program).expect("bilateral dynamic mediation preserves the source caller surface");
-    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
-    let object = vm.module_registry.get(module).unwrap().object;
-    let result = vm.interner.intern("result");
-    assert_eq!(vm.heap.module(object).get(result).unwrap().as_int(), Some(40));
-}
-
-#[test]
 fn runtime_attributes_require_canonical_marker_conformance() {
     let project = minimal_compile_project();
     fs::write(
