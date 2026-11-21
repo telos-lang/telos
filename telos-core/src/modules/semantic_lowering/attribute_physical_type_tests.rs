@@ -66,7 +66,9 @@ impl LayoutDerive<Vault, StorageTarget<Vault, Int>> for Packed {
 
 class Vault {
   @Packed
-  count -> Int = 0
+  _count: Int
+
+  init Self() { _count = 0 }
 }
 "#;
 
@@ -94,7 +96,9 @@ impl<T> LayoutDerive<Vault<T>, StorageTarget<Vault<T>, Int>> for Packed {
 
 class Vault<T> {
   @Packed
-  count -> Int = 0
+  _count: Int
+
+  init Self() { _count = 0 }
 }
 
 let concrete: Vault<Int> = Vault<Int>()
@@ -369,7 +373,7 @@ fn represented_instance_field_projects_its_checked_physical_type_root() {
     let AttributeStorageId::Field(field) = &storage else {
         panic!("representation fixture must identify a FieldId, got {storage:?}");
     };
-    assert_eq!(field.name.as_ref(), "count");
+    assert_eq!(field.name.as_ref(), "_count");
     assert_eq!(field.side, telos_semantic::identity::DispatchSide::Instance);
     assert!(matches!(
         &application.id.owner,
@@ -475,7 +479,7 @@ fn represented_generic_instance_field_projects_physical_root_for_concrete_owner_
         panic!("generic representation fixture must identify a FieldId, got {storage:?}");
     };
     assert_eq!(field.owner.name.as_ref(), "Vault");
-    assert_eq!(field.name.as_ref(), "count");
+    assert_eq!(field.name.as_ref(), "_count");
     assert_eq!(field.side, telos_semantic::identity::DispatchSide::Instance);
     assert!(matches!(
         &application.id.owner,
