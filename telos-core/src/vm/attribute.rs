@@ -1293,6 +1293,16 @@ impl VM {
 
         self.check_interception_value(target, surface)?;
         let arguments = match replacement {
+            None if self.heap.method(call.method).signature.rest.is_some() => {
+                let [pack] = original_arguments.as_ref() else {
+                    return Err(RuntimeError::Internal("rest declaration invocation did not retain one logical argument Pack".into()).into());
+                };
+                let unpacked = self.selector_pack_arguments(call.selector, *pack)?;
+                if unpacked.len() != argument_types.len() {
+                    return Err(RuntimeError::Internal("accepted rest declaration Pack no longer matches its captured physical argument shape".into()).into());
+                }
+                unpacked
+            }
             None => original_arguments.to_vec(),
             Some(pack) => {
                 let module = self.heap.method(call.method).origin.module.map(|module| self.heap.module(module).id.clone());
