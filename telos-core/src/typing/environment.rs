@@ -1360,8 +1360,10 @@ fn instantiate_positional_pack(
                     Some(out)
                 }
                 TypeNode::Pack(pack) => {
+                    // Project only the positional lane. An open labeled tail is
+                    // orthogonal and must not make a closed positional lane
+                    // unrepresentable.
                     if pack.positional_remainder != AnonymousTupleRemainderRef::None
-                        || pack.labeled_remainder != AnonymousTupleRemainderRef::None
                         || pack.elements.iter().any(|el| el.presence != StructuralMemberPresenceRef::Required)
                     {
                         return None;
@@ -1385,6 +1387,17 @@ fn instantiate_positional_pack(
         RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)?.clone() {
             crate::typing::overlay::RuntimeOverlayTypeNode::Special(name) if &*name == "Unit" => Some(Vec::new()),
             crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements) | crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements) => {
+                let mut out = Vec::new();
+                for el in elements.iter().filter(|el| el.label.is_none()) {
+                    out.push(instantiate_type_ref(el.ty, env, context, registry, mode, depth + 1)?);
+                }
+                Some(out)
+            }
+            crate::typing::overlay::RuntimeOverlayTypeNode::OpenPack {
+                elements,
+                positional_remainder: crate::typing::overlay::RuntimePackRemainder::None,
+                ..
+            } => {
                 let mut out = Vec::new();
                 for el in elements.iter().filter(|el| el.label.is_none()) {
                     out.push(instantiate_type_ref(el.ty, env, context, registry, mode, depth + 1)?);
@@ -1472,8 +1485,10 @@ fn instantiate_labeled_pack(
                     Some(out)
                 }
                 TypeNode::Pack(pack) => {
-                    if pack.positional_remainder != AnonymousTupleRemainderRef::None
-                        || pack.labeled_remainder != AnonymousTupleRemainderRef::None
+                    // Project only the labeled lane. An open positional tail is
+                    // orthogonal and must not make a closed labeled lane
+                    // unrepresentable.
+                    if pack.labeled_remainder != AnonymousTupleRemainderRef::None
                         || pack.elements.iter().any(|el| el.presence != StructuralMemberPresenceRef::Required)
                     {
                         return None;
@@ -1495,6 +1510,19 @@ fn instantiate_labeled_pack(
         RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)?.clone() {
             crate::typing::overlay::RuntimeOverlayTypeNode::Special(name) if &*name == "Unit" => Some(Vec::new()),
             crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements) | crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements) => {
+                let mut out = Vec::new();
+                for el in elements.iter() {
+                    if let Some(label) = &el.label {
+                        out.push((label.clone(), instantiate_type_ref(el.ty, env, context, registry, mode, depth + 1)?));
+                    }
+                }
+                Some(out)
+            }
+            crate::typing::overlay::RuntimeOverlayTypeNode::OpenPack {
+                elements,
+                labeled_remainder: crate::typing::overlay::RuntimePackRemainder::None,
+                ..
+            } => {
                 let mut out = Vec::new();
                 for el in elements.iter() {
                     if let Some(label) = &el.label {
