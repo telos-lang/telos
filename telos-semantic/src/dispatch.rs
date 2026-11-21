@@ -530,6 +530,18 @@ impl SurfaceDispatchResolver {
         })
     }
 
+    /// Returns all frozen effective routes for one receiver and dispatch side
+    /// in key order. This is the only enumeration surface for consumers that
+    /// need to derive receiver-relative closures; they must not reconstruct
+    /// inherited routes from declaration members.
+    pub fn effective_routes_for(&self, receiver: &DeclarationId, side: DispatchSide) -> Vec<Arc<crate::routes::EffectiveRouteSet>> {
+        self.effective_routes
+            .iter()
+            .filter(|(key, _)| &key.receiver == receiver && key.side == side)
+            .map(|(_, route)| Arc::clone(route))
+            .collect()
+    }
+
     pub fn register_type(&mut self, ty: TypeId, decl: DeclarationId) {
         self.declaration_types.entry(decl.clone()).or_default().insert(ty);
         Arc::make_mut(&mut self.type_declarations).insert(ty, decl);

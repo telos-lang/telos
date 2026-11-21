@@ -22,9 +22,12 @@ contributions, publish and invalidate effective routes with ordinary dispatch,
 and bind descendant exact-arm aliases before implementing `interceptAll` over
 the same frozen products. The kernel now has a two-generation inherited-only
 regression: descendants retain the parent's certified predicates and ranks,
-and each binding points to its immediate parent. The focused `effective_route`
-filter passed 5/5. This does not show that source compilation publishes
-inherited-only rows. Neither G3 nor G4 has been met.
+and each binding points to its immediate parent. Checker class registration
+now enumerates the parent's frozen effective rows for both dispatch sides and
+publishes empty-local receiver products when the child has no local selector
+row. The focused `effective_route` filter passed 5/5 and
+`cargo check -p telos-semantic` passed. This does not yet establish checker
+ordering, incremental invalidation, source/runtime parity, or G3/G4.
 
 ## Established slice
 

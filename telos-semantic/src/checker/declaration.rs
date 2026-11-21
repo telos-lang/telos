@@ -9,6 +9,7 @@ use crate::signature::CallableSemanticSignature;
 use crate::surface::{DeclarationSurface, MemberVisibility};
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
 use crate::types::substitution::TypeSubstitution;
+use crate::types::relation::TypeHierarchy;
 use telos_ast::ast::{ClassDef, ClassMember, ParameterDef, Statement};
 use std::collections::HashMap;
 
@@ -611,6 +612,28 @@ pub fn build_declared_class_surface(
     let effective_routes = super::route_formation::publish_declared_route_rows(ctx, &mut surface, &signatures, &callable_visibility);
     for route in effective_routes {
         ctx.publish_effective_route(decl_id.clone(), (*route).clone());
+    }
+
+    // A class with no local contribution to an inherited route still needs a
+    // receiver-relative product. Publish that product from the parent's
+    // frozen route rather than making downstream consumers walk the hierarchy.
+    if let Some(parent) = ctx.hierarchy.superclass(&decl_id).cloned() {
+        for side in [crate::identity::DispatchSide::Instance, crate::identity::DispatchSide::Class] {
+            for parent_route in ctx.dispatch.get().effective_routes_for(&parent, side) {
+                let selector = parent_route.key.selector.clone();
+                if surface.surface(side).callables_by_selector.get(&selector).is_some() {
+                    continue;
+                }
+                let route = crate::routes::DeclaredRouteSet {
+                    entry: crate::identity::DispatchEntryId::new(decl_id.clone(), selector, side),
+                    binder: crate::routes::RouteBinder::EMPTY,
+                    arms: Box::new([]),
+                    discriminating_slots: Box::new([]),
+                    expected_slots: Box::new([]),
+                };
+                ctx.publish_effective_route(decl_id.clone(), route);
+            }
+        }
     }
 
     // A delegation is source shorthand for one or two ordinary accessors.
