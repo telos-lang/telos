@@ -38,6 +38,119 @@ source attributes
 The latter runtime, reflection, artifact, and incremental stages are not yet
 closed end to end.
 
+## P5 architecture evidence (preliminary, 2026-11-21)
+
+The following is a live-source census for P5 implementation planning, not a
+signed T1 exit or a change to accepted language rules. P3 remains
+`IN_PROGRESS / PARTIAL / UNVERIFIED`; recheck shared call/control seams after
+P3 acceptance. At the user's direction, isolated P5 code slices are progressing
+while P3 continues. Callback execution, frame-bound revocation, class/data
+gateway integration, and guard retirement remain gated on the accepted P3
+interfaces. P5 must preserve logical `T`, store exact `P`, and keep P7 artifact
+work out of scope.
+
+### Class storage
+
+`AttributeStorageId::Field(FieldId)` retains the field's dispatch side. Current
+staging forms `TargetShape::Storage` for attributed fields and stored-property
+backing fields, and maps that view to `StorageTarget<R,T>` without an observed
+class-side exclusion. This is evidence that a class-side field may reach the
+same staging view when the hook conforms; it does not establish that static
+representation is legal. Keep CV-08 open until the accepted target rules and a
+focused admission case settle it.
+
+`ClassLayout` owns field offsets. Instance layout construction copies inherited
+instance slots and appends own fields. Static field offsets include the
+superclass metaclass prefix, while each `ClassObject` currently owns its own
+`static_slots` vector; the runtime does not copy base class-object static
+values into subclass vectors. Preserve base `FieldId` ownership and offsets
+for inherited instance fields. Do not assume static storage inherits values.
+
+Class source reads lower to `GetField` or `GetFieldChecked`; generated
+stored-property accessors use those same bytecodes, and assignments use
+`SetField`. Their current handlers read/write raw `InstanceObject.slots` or
+`ClassObject.static_slots`. Checked reads reject the uninitialized-binding
+sentinel before mapping nil to logical absence. Instance allocation seeds
+immutable fields with that sentinel; class creation does likewise for immutable
+static fields, while mutable unset fields and valid logical `None` both use the
+nil-facing path. `trace_object` traces every class slot as a `Value`. No
+representation-aware class gateway is installed; the compiler guard remains.
+
+The planned class gateway keeps `FieldId`, logical `T`, and existing offsets
+authoritative. Represented first assignment must run checked `initialize(T) ->
+P` and publish only after success; later access must use the logical gateway.
+First-assignment detection must not infer initialized state from a nil value.
+Static admission, initialization sentinel behavior, and class-side inheritance
+remain unresolved inputs, not settled class-representation behavior.
+
+### Data physical layout and construction
+
+`DataConstructionLoweringSpec` carries a closed or template type recipe,
+`ProductLayoutSpec`, and argument/component mappings. `ConstructData` currently
+fills a logical component vector and encodes it with
+`ProductStorage::from_values` before allocating `DataObject`. Static constants
+and associated-family constructors share this helper. Runtime-owned data can
+also call the construction helper directly. `product_opt::build_virtual_shape`
+and `emit_virtual_projection` can keep construction virtual and project
+components without either data opcode; represented virtual projections must
+preserve any required `initialize` and `read` effects.
+
+Declared component reads resolve `DataComponentId` to a descriptor slot and
+call `ProductStorage::load_component`. Expansion-field reads lower to the
+source-visible `GetDataProductSlot` opcode and read an exact
+specialization-local index. Both paths currently load raw product storage.
+Expansion-only fields have no stable `DataComponentId`, so their exact
+specialization mapping must be retained. There is no single-opcode-only
+assumption for logical data observation.
+
+`ProductLayout` and `ProductStorage` are the existing physical encoding
+authority. Current layout projection derives `ProductSlotRepr` from logical
+component `T`: `Float`, `Bool`, and `Symbol` use packed slots; arbitrary
+precision `Int` and other unsupported representations use `Value`. Product GC
+traces the `value_slot_offsets()` from the installed layout. Therefore a P5
+layout must be derived from exact `P`, and a wrong P slot mask is a heap safety
+defect. `RuntimeTypeRecipe::Template` binds a descriptor per active type
+environment; closed recipes use a descriptor cache. Runtime data identity is
+interned by semantic owner and exact type, while product layouts are interned
+separately. The current descriptor does not carry a P schema, and the exact
+associated `Physical` recipe is not yet installed. Do not share a descriptor or
+layout across specializations with incompatible P layouts.
+
+### Logical observation and value laws
+
+The accepted data-object rule keeps `===` as exact applied-type plus recursive
+component sameness, independent of storage representation. This is distinct
+from data `==`, derived `Eq`, and `Hash`, which follow their accepted logical
+component contracts. Current runtime paths nevertheless read raw data slots:
+`VM::semantic_same` implements `===`; `primitive/object.rs::data_eq` handles
+`==`, `!=`, and `matches(_)`; `object_hash` sends component hashes;
+`Value::value_eq` has a direct data comparison; and route reflection's
+`structural_value_eq` and data-component handling include raw-slot reads.
+Derived data hashing expands to declaration-ordered component reads and
+`.hash`. Product view reads and ADT sum-payload reads are separate storage
+paths; current `DataComponentId` staging is product-data-specific, so do not
+silently widen representation to sum payloads.
+
+The public `StorageRepresentation.read` declaration has no purity/effect
+qualifier. A Telos implementation may raise or yield in a permitted call
+context. `VM::semantic_same` and route-reflection equality helpers are
+synchronous; `Bytecode::Same` also expects an immediate boolean. The logical
+law cannot be replaced with comparison of physical `P`, and the callback
+cannot be assumed effect-free. P5 must reconcile these synchronous consumers
+with ordinary VM call/control semantics before routing them through `read`.
+That control question remains open; no equality or hashing behavior is changed
+by this census.
+
+### Parallel implementation slices
+
+The active isolated branches own code only: T2 projects exact checked
+`StorageRepresentation<T>::Physical` evidence and remaps its type recipe; T3
+implements capability-owned native `StorageCell` mechanics using existing
+identity and activation authorities; the third slice projects an exact runtime
+P type to the existing `ProductSlotRepr`. The root agent owns this document and
+`CHECKPOINT.md`. These slices do not activate callbacks or retire the compiler
+guard while P3's call/control contract remains open.
+
 ## Live implementation state
 
 | Area | Established in the live checkout | Remaining boundary |

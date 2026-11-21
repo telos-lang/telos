@@ -5,7 +5,7 @@ program: ATTR001
 checkpoint: ATTR001.C1
 kind: implementation-plan
 status: IN_PROGRESS
-completion: NOT_STARTED
+completion: PARTIAL
 verification: UNVERIFIED
 depends_on:
   - ATTR001.C1.P0
@@ -17,8 +17,8 @@ supersedes: null
 repository: telos-lang/telos
 branch: feat-attributes
 prepared: 2026-11-21
-prepared_against_revision: 77478bd2ab80efda50bd2ae7df6f4dda29847f45
-code_baseline_revision: 0604df3fcc879ffbab5afb84d280b0a2f3c218a4
+prepared_against_revision: e3dcdd9675f0d13623fff929f5476e14edcde100
+code_baseline_revision: e3dcdd9675f0d13623fff929f5476e14edcde100
 title: "Dynamic Attribute Runtime Closure — Luna Patch-Grade Implementation Plan"
 ---
 
@@ -72,16 +72,21 @@ Testing is evidence gathering. It is not a substitute for architectural reasonin
 ```text
 repository: telos-lang/telos
 branch: feat-attributes
-current head: 77478bd2ab80efda50bd2ae7df6f4dda29847f45
-P3 code baseline: 0604df3fcc879ffbab5afb84d280b0a2f3c218a4
+current implementation baseline: e3dcdd9675f0d13623fff929f5476e14edcde100
+origin contains unrelated post-baseline testing-spec and CLI documentation changes;
+they are not part of this P3 work unit.
 ```
 
-The current branch is one commit ahead of the P3 code baseline. That commit adds/updates implementation planning documentation only. No runtime/compiler source changed between the code baseline and the current branch head.
+The bilateral fixed-shape implementation and its source regression are already
+present at the implementation baseline. The current work unit adds durable
+mediated-decline and constrained-generic bilateral coverage. This plan remains
+active because T2, T4, T5, and T6 are not closed.
 
 Therefore:
 
-- P3's source-code diagnoses remain current;
-- implementation should begin from the current `feat-attributes` head;
+- bilateral orientation lowering, selected-send activation, and metadata-pool
+  relocation are established predecessor work;
+- implementation should continue from the current `feat-attributes` head;
 - if live source differs from the source facts below, verify whether the difference is mechanical or architectural before proceeding.
 
 ---

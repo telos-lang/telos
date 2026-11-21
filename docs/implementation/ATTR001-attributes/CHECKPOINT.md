@@ -26,12 +26,25 @@ authority in `telos-core/src/vm/attribute.rs`.
 | `ATTR001.C1.P0` | Reconcile origin and land Dynamic Slice 3 | IN_PROGRESS | PARTIAL | FOCUSED_TESTED | Origin reconciliation landed at `97e866519`. Slice 3 is integrated through the merge of `512fb3357` into `2337ce8da`. Git integration is complete and the corrected fixed-shape path is verified. Forwarding witness authority and caller evidence for bilateral sends remain open acceptance items. |
 | `ATTR001.C1.P1` | Milestone A: Spec/lifecycle reconciliation, static config (`13s` / module function calls), provider preflight | DONE | COMPLETE | FOCUSED_TESTED | `Token::NumericSuffix` span split (`parser.rs`) + module-fn static eval (`machine.rs`); `PHASE_ORDER` aligned to `Layout → Implementation → Registration → Dynamic → DynamicClass`; spec docs reconciled; `privileged_attribute_reduces_labeled_configuration` (1/1), `attribute_plan` (10/10), `elaboration` (3/3) passed. |
 | `ATTR001.C1.P2` | Milestone B: Implementation & provider chains (getters, methods, replacements, setters, providers, generic host/method, rest lanes) | DONE | COMPLETE | FOCUSED_TESTED | Lifted `AttributeChainLoweringUnimplemented` for fixed-shape and rest-lane instance chains/providers (`class_decl.rs`, `vm/attribute.rs`); fixed generic host staging (`session.rs`), staged conformance substitution (`machine.rs`), `TypeData::Pack` traversal (`associated.rs`), and runtime receiver type-env enrichment (`vm/attribute.rs`). `implementation_attributes_execute_chains_replacements_and_providers`, `implementation_attributes_preserve_generic_host_and_method_environments`, and `implementation_attributes_support_rest_lane_methods_and_replacements` passed. |
-| `ATTR001.C1.P3` | Milestone C source-runtime closure: forwarding target evidence, bilateral caller/admission evidence, dynamic rest, class-side mediation, frozen class-wide publication closure | IN_PROGRESS | PARTIAL | UNVERIFIED | Started at `50a76699a` (documentation-only commit rebased onto `origin/feat-attributes`). T1 regressions reproduce: CV-01 forward fails with `BoundUndecided { constraint: 0 }` while resolving the target route; CV-04/06 loses the `BaseLeft` caller surface and falls back to dynamic `RuntimeLeft`. The P3 plan retains canonical call-environment recipes, schema 14/ABI 7, and all guards until focused source-runtime acceptance. |
+| `ATTR001.C1.P3` | Milestone C source-runtime closure: forwarding target evidence, bilateral caller/admission evidence, dynamic rest, class-side mediation, frozen class-wide publication closure | IN_PROGRESS | PARTIAL | UNVERIFIED | Bilateral CV-04/05/06/07 now have durable source coverage: direct/reflected caller surfaces, mediated-first decline, and a constrained generic arm that consumes `T |= Marker` through `_value.mark()` all pass. T2 constrained forwarding, T4 open-rest Pack authority, T5 class-side mediation, and T6 descendant-local effective publication remain open; guards remain in place. |
 | `ATTR001.C1.P4.1` | Milestone C (part 1): `LayoutSlot<R, T>` hidden-slot capability API (`reserve`, `layout`, `get`, `set`, `getOrInit`) | DONE | COMPLETE | FOCUSED_TESTED | Added `StaticValueData::LayoutSlot` (`static_value/store.rs`), wired `Op::Reserve` & `Op::ImplementationLayout` (`attribute_context.rs`), added `StaticConstantRuntimeDescriptor::LayoutSlot` & `Object::AttributeLayoutSlot`, seeded inherited/own hidden slot offsets with `Value::uninitialized_binding()` (`heap/class.rs`, `vm/api.rs`), added `ControlPhase::AttributeLayoutSlotInit` (`vm/control.rs`), and implemented `LayoutSlot.{get,set,getOrInit}` (`primitive/attribute_capability.rs`). `layout_slot_capabilities_support_lazy_memoization_inheritance_and_generics` passed. |
 | `ATTR001.C1.P4.2` | Public registration catalog | COMPLETE | IMPLEMENTED | FOCUSED_TESTED | Telos and VM callers can discover committed entries. Frameworks own duplicate policy. Focused tests cover typed filtering, imported modules, initializer failure, duplicate keys, and GC. Registration persistence remains in P7. |
-| `ATTR001.C1.P5` | Milestone D: physical `StorageRepresentation<T>`, scoped `StorageCell<P>`, logical class/data observation, Eq/Hash and GC | PROPOSED | NOT_STARTED | UNVERIFIED | Luna patch-grade plan depends on P3. Physical `P` remains private; source/reflection/Eq/Hash observe logical `T`; artifacts remain deferred to P7. |
+| `ATTR001.C1.P5` | Milestone D: physical `StorageRepresentation<T>`, scoped `StorageCell<P>`, logical class/data observation, Eq/Hash and GC | IN_PROGRESS | PARTIAL | UNVERIFIED | User-directed concurrent implementation while P3 progresses. Three isolated branches own code-only slices: exact checked `Physical` recipe/remapping (T2), scoped native `StorageCell` capability mechanics (T3), and P-derived `ProductSlotRepr` projection (T2/T5). P3 remains the gate for callback/control integration and guard retirement; all source observations must remain logical `T`; artifacts remain deferred to P7. Root owns checkpoint and architecture documentation. |
 | `ATTR001.C1.P7` | Milestone E/release closure: provenance reflection, semantic/executable artifact persistence, incremental fingerprints, differential equivalence, determinism and certification | PROPOSED | NOT_STARTED | UNVERIFIED | Luna patch-grade plan depends on P3/P5. Persists normalized recipes rather than live VM state, replays registration publication atomically, preserves schema 14/ABI 7, and owns final source/incremental/artifact equivalence. |
-| `ATTR001.C1.P3` | Milestone C source-runtime closure: forwarding evidence, bilateral sends, dynamic rest, class-side and class-wide mediation | IN_PROGRESS | PARTIAL | UNVERIFIED | Started from `0604df3fcc879ffbab5afb84d280b0a2f3c218a4`. T1 regressions reproduce: CV-01 forward fails with `BoundUndecided { constraint: 0 }` while resolving the target route; CV-04/06 loses the `BaseLeft` caller surface and falls back to dynamic `RuntimeLeft`. T2 is stopped because no selected-target recipe is available at route admission; T4 is stopped because runtime overlay Packs are closed and cannot express the open rest contract; T6 is stopped because inherited-callable closure has no runtime projection that preserves descendant ownership. |
+
+## P5 concurrent-start ledger
+
+P5 code slices proceed at the user's direction while P3 continues. They are
+isolated from unfinished P3 call/control contracts; any code path that enters
+representation callbacks or depends on those contracts remains gated. The root
+agent owns all checkpoint and architecture-document edits. The census remains
+preliminary until it is rechecked against accepted P3 interfaces.
+
+| Branch | Scope | Status |
+|---|---|---|
+| `codex/attr001-p5-class-census` | T2: exact checked `Physical` projection and runtime type-recipe remapping | IMPLEMENTING |
+| `codex/attr001-p5-data-census` | T3: scoped `StorageCell<P>` native capability mechanics | IMPLEMENTING |
+| `codex/attr001-p5-logical-census` | T2/T5: derive physical product-slot representation from exact P | IMPLEMENTING |
 
 ## Established invariants
 
@@ -65,16 +78,21 @@ Continue the three dependency-ordered Luna patch-grade plans:
 1. `ATTR001.C1.P3` — close dynamic runtime correctness and supported shapes:
    target-correct forwarding evidence, bilateral per-orientation evidence,
    dynamic rest, class-side mediation and frozen class-wide publication closure.
-2. `ATTR001.C1.P5` — implement physical storage representation and the
-   logical-observation funnel, including scoped `StorageCell<P>`, data
-   decomposition, Eq/Hash and GC.
+2. `ATTR001.C1.P5` — continue the three isolated implementation slices in
+   parallel with P3. Recheck the T1 census against accepted P3 interfaces, then
+   integrate represented callback/control paths, class/data gateways, logical
+   observation, Eq/Hash and GC. Keep the representation guard until P5 gates
+   pass.
 3. `ATTR001.C1.P7` — reconcile provenance reflection, persist/import semantic
    and executable attribute recipes, add precise incremental fingerprints, run
    four-path source/incremental/artifact equivalence, determinism and final
    certification.
 
-Do not begin P5 before P3's Milestone C gates pass, and do not stabilize artifact
-schemas before P5's logical/physical semantics are accepted.
+P5's independent compiler-recipe, native-capability, and physical-slot
+projection slices may proceed in parallel with P3 at the user's direction.
+Changes that execute representation callbacks or depend on unfinished P3
+call/control behavior remain gated on P3 Milestone C acceptance. Do not
+stabilize artifact schemas before P5's logical/physical semantics are accepted.
 
 ## Slice 3 review
 
@@ -113,6 +131,24 @@ schemas before P5's logical/physical semantics are accepted.
 - All three `vm::attribute::tests` passed. The native-surface check validated
   528 declarations against the Universe source.
 - Artifact determinism and workspace certification remain open.
+
+## P3 continuation evidence
+
+- `RUSTFLAGS='' cargo check -p telos-core` passes at the current checkout.
+- `modules_universe::bilateral_dynamic_attribute_preserves_declared_caller_surface`
+  passes with direct, reflected-only, and mediated-first direct-decline fallback
+  assertions. The direct candidate is itself dynamically mediated and calls
+  `unsupported()` before the reflected candidate runs.
+- `modules_universe::bilateral_dynamic_attribute_consumes_constrained_generic_witness`
+  passes. The direct bilateral candidate is a constrained generic declaration
+  under `T |= Marker`; its body invokes `_value.mark()`, so the required witness
+  is consumed rather than merely being present in metadata.
+- The directly affected continuation/provider, implementation-chain, and
+  `language::native_decline::` filters pass (the latter: 19 tests).
+- This evidence closes the focused bilateral CV-04..CV-07 slice. It does not
+  close Milestone C: T2 target-certified forwarding, T4 open-rest Pack
+  authority, T5 class-side mediation, and T6 descendant-local publication
+  closure remain open. No guard was removed.
 
 ## Design approvals
 

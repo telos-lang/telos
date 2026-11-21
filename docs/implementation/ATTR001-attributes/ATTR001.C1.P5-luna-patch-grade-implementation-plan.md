@@ -4,1253 +4,511 @@ category: LANG
 program: ATTR001
 checkpoint: ATTR001.C1
 kind: implementation-plan
-status: PROPOSED
-completion: NOT_STARTED
+status: IN_PROGRESS
+completion: PARTIAL
 verification: UNVERIFIED
 depends_on:
   - ATTR001.C1.P3
   - ATTR001.C1.P4.1
   - ATTR001.C1.P4.2
 follows: ATTR001.C1.P3
-supersedes: null
+supersedes: prior P5 draft upon adoption
 repository: telos-lang/telos
 branch: feat-attributes
 prepared: 2026-11-21
-prepared_against_revision: 0604df3fcc879ffbab5afb84d280b0a2f3c218a4
+prepared_against_revision: bd3a8250c04a1add674a6403e83ce35147cf211c
 title: "Physical Storage Representation and Logical Observation — Luna Patch-Grade Implementation Plan"
 ---
 
 # ATTR001.C1.P5 — Physical Storage Representation and Logical Observation
-## Luna Patch-Grade Implementation Plan
+## Luna patch-grade implementation plan · Milestone D
 
 ## 0. Executor contract
 
-This is the ATTR001 **Milestone D** implementation plan. It turns the already-staged \`StorageRepresentation<T>\` products into real physical storage while preserving Telos's logical declaration semantics.
+**This is the implementation contract.** Gate G0 remains **RED** because the checkpoint reports P3 `IN_PROGRESS / PARTIAL / UNVERIFIED`; the P3 handoff still lists forwarding evidence, dynamic rest, class-side mediation, and frozen class-wide publication work. At the user's direction, P5 production work proceeds in parallel with P3 where its implementation uses already-established contracts and does not change or depend on those unresolved P3 behaviors. This is a sequencing override only: preserve P5's architecture, stop on any P3 interface conflict, and keep `AttributeRepresentationLoweringUnimplemented` until G6. Do not change compiler schema 14 or bytecode ABI 7. Revalidate each shared call/control seam against the accepted P3 handoff before integration.
 
-The architecture is constrained:
+**Concurrent-start record (2026-11-21):** At the user's direction, P5 implementation proceeds while P3 progresses. Preliminary T1 evidence and isolated P5-owned implementation slices may advance in parallel. The T1 census remains unsigned until rechecked against accepted P3 interfaces. No P5 patch may redesign forwarding, dynamic rest, class-side mediation, frozen publication, or another unresolved P3 contract; retain the P5 guard until the full representation and logical-observation gates pass.
 
-- source declarations, semantic signatures, structural reflection, equality, hashing and decomposition continue to describe the logical type \`T\`;
-- the representation protocol may change only the physical backing \`P\`;
-- \`StorageCell<P>\` is a VM-issued capability scoped to one validated storage activation, never a durable raw pointer or public receiver/offset handle;
-- all represented logical reads/writes pass through one runtime representation gateway;
-- data values remain allocation-identity-free and component-complete in logical semantics;
-- the compiler's existing \`AttributeRepresentationLoweringSpec\` and its initialize/read/write witness recipes are the source of executable authority;
-- the \`AttributeRepresentationLoweringUnimplemented\` guard is removed only after class/data construction, logical observation, GC and focused laws are complete;
-- no reflection/artifact persistence work is pulled forward from P7.
+The implementation agent is to deliver source/runtime physical representation for existing storage, preserve semantic logical types, prove physical GC correctness, and close all logical observation routes. Do not implement P7 artifact persistence or provenance. **Do not change compiler schema 14 or bytecode ABI 7 as a shortcut.** Before any patch, re-read head SHA and compare against this document. Re-ground any moved code symbols. The current plan is grounded in direct GitHub connector reads at `bd3a8250c04a1add674a6403e83ce35147cf211c`; no local compilation or tests were performed during plan authoring.
 
-The implementer may adapt internal representations, control-phase naming and helper decomposition. It must STOP AND CONSULT rather than weaken logical-state semantics, add an ambient side table keyed only by receiver identity, or let physical \`P\` leak into source/reflection identity.
+### 0.1 Live grounding and drift
 
-### 0.1 Architectural rulings adopted by P5
-
-**P5-R1 — one logical storage identity, one physical representation plan.**
-
-The semantic \`AttributeStorageId\` remains the canonical logical storage identity. A committed representation attaches one executable plan to that identity; physical offsets are layout/runtime details.
-
-**P5-R2 — representation is a physical layer, not a source type rewrite.**
-
-If source declares \`T\` and representation chooses \`P\`, then:
-
-\`\`\`text
-source type                    = T
-field/component reflection     = T
-constructor/decomposition      = T
-Eq/Hash semantics              = T
-physical slot                  = P
-GC traces                       P's runtime references
-\`\`\`
-
-No semantic signature becomes \`P\`.
-
-**P5-R3 — initialize owns the first logical-to-physical transition.**
-
-Represented storage begins in the private uninitialized sentinel state. The first canonical initialization performs:
-
-\`\`\`text
-T --Rep.initialize--> P --checked raw store--> slot
-\`\`\`
-
-The slot becomes readable only after successful initialization. A failed/abrupt initialize does not publish a readable physical value.
-
-**P5-R4 — read/write are ordinary Telos calls behind a VM capability.**
-
-A logical read performs \`Rep.read(StorageCell<P>) -> T\`. A logical mutation performs \`Rep.write(StorageCell<P>, T) -> Unit\`. These calls may enter Telos frames, raise, yield or otherwise use ordinary call/control semantics, so bytecode handlers must use VM control continuations rather than assuming synchronous native-only execution.
-
-**P5-R5 — \`StorageCell<P>\` is activation-scoped authority.**
-
-A cell carries an opaque activation identity and exact storage locator. \`load\` / \`store\` validate that the cell is used inside the live representation activation that issued it. Escaped cells remain inert after the activation ends. No source code can construct a valid cell.
-
-**P5-R6 — raw access is separate from logical access.**
-
-The runtime has explicit raw physical load/store helpers used only by a validated \`StorageCell\` or the initialization completion path. Source \`GetField\`, \`SetField\`, data component loads, decomposition and derived logical operations use representation-aware logical access. This prevents recursive \`Rep.read -> StorageCell.load -> Rep.read\`.
-
-**P5-R7 — data component representation is immutable in logical semantics.**
-
-Data construction may initialize a physical \`P\`; later data component observation invokes \`read\`. Data values never invoke \`StorageRepresentation.write\` because source data components are immutable. A data-issued read cell is load-only: \`StorageCell.store\` fails closed for that activation. If accepted specifications are found to require mutating physical data state during read, STOP AND CONSULT because it conflicts with the current value/identity model.
-
-**P5-R8 — represented class/static storage may allow read-time physical maintenance only through the scoped cell.**
-
-For identity-bearing class storage, \`read\` may call \`cell.store(P)\` if the representation chooses to maintain physical state. Such mutation remains hidden physical state and must not change the logical \`T\` observed by Eq/reflection.
-
-**P5-R9 — runtime representation descriptors are cached/rooted, not rematerialized per access.**
-
-Static representation values and witness capabilities are materialized once per committed representation plan (or lazily once) and retained in an explicitly GC-traced runtime registry/owner. Per-read materialization of static descriptors is forbidden.
-
-**P5-R10 — logical observation is centralized before guard removal.**
-
-Every compiler/runtime path that observes a represented field/component must be audited and routed through the logical representation layer before \`AttributeRepresentationLoweringUnimplemented\` is retired. No direct physical read may remain in Eq/Hash/decomposition/reflection-visible paths.
-
----
-
-## 1. Goal
-
-Implement \`StorageRepresentation<T>\` end to end for legal class storage and data components: physical layout installation, VM-scoped \`StorageCell<P>\`, initialization/read/write control, logical observation, data decomposition, Eq/Hash correctness, GC safety and focused representation acceptance.
-
-## 2. Checkpoint acceptance objective
-
-P5 is the **Milestone D closure plan**.
-
-P5 completes when:
-
-1. committed \`AttributeRepresentationLoweringSpec\` values are installed as runtime representation plans;
-2. represented storage holds physical \`P\`, not logical \`T\`;
-3. construction initializes via the exact checked \`initialize\` witness;
-4. logical reads execute exact checked \`read\`;
-5. legal logical writes execute exact checked \`write\`;
-6. \`StorageCell<P>\` load/store authority is scoped to one VM activation and cannot escape usefully;
-7. data decomposition, pattern/component access, Eq and Hash observe logical values;
-8. reflection continues to report logical types (public provenance itself belongs to P7);
-9. GC traces physical references and transient cells safely;
-10. the representation compiler guard is removed only for completely supported targets.
-
-P5 does not persist representations across artifacts; source execution is the acceptance boundary.
-
-## 3. Repository grounding
-
-Prepared against:
-
-\`\`\`text
-repository: telos-lang/telos
-branch: feat-attributes
-revision: 0604df3fcc879ffbab5afb84d280b0a2f3c218a4
-predecessor: ATTR001.C1.P3
-\`\`\`
-
-Verified facts at the planning revision:
-
-- \`packages/universe/src/attribute.telos\` already declares \`StorageCell<P>\`, \`StorageRepresentation<T>\` with \`Physical\`, \`initialize\`, \`read\`, \`write\`, and \`PhysicalStorage<R,T,Rep>\`.
-- semantic attribute contexts already stage \`LayoutContext.represent(storage,using:)\`.
-- \`FrozenAttributePlan\` enforces one representation owner per exact \`AttributeStorageId\`.
-- \`ModuleLoweringSemantics.attribute_representations\` already maps \`AttributeStorageId\` to \`AttributeRepresentationLoweringSpec\`.
-- each lowering spec already contains the static representation descriptor plus exact initialize/read/write \`AttributeProtocolWitnessLoweringSpec\` values.
-- \`checked_attribute_plan\` currently rejects every plan with representations via \`AttributeRepresentationLoweringUnimplemented\`.
-- \`StorageCell.load\` and \`StorageCell.store\` primitives currently return \`unavailable()\`.
-- class field bytecodes currently load/store raw \`InstanceObject.slots\` / \`ClassObject.static_slots\`.
-- data construction currently builds \`ProductStorage\` directly from logical constructor values.
-- \`VM::get_data_component\` and \`get_data_product_slot\` currently load raw product storage synchronously.
-- the data runtime already separates declaration component identity from specialization-local physical component slots, providing a useful representation seam.
-- hidden attribute-slot initialization already demonstrates a VM control continuation that publishes a value only after an initializer completes; P5 should reuse that control style rather than inventing ad hoc nested-drive semantics.
-
-> Re-read these paths after P3 lands. P3 may move helper signatures but must not change the representation architecture.
-
-## 4. Required reads before implementation
-
-\`\`\`text
-AGENTS.md
-docs/workflow/implementation-record-lifecycle-convention.md
-docs/workflow/luna-patch-grade-plan-schema.md
-docs/workflow/shared-consultation-escalation-protocol.md
-
-docs/implementation/ATTR001-attributes/CHECKPOINT.md
-docs/implementation/ATTR001-attributes/ATTR001.C1.P3-walkthrough.md
-docs/implementation/ATTR001-attributes/ATTR001.C1.P3-handoff.md
-
-docs/spec/next/attributes/layout.md
-docs/spec/next/attributes/model.md
-docs/spec/next/attributes/reflection.md
-docs/spec/next/attributes/composition-and-materialization.md
-docs/spec/next/attributes/case-representation-and-provision.md
-docs/spec/arch/attributes/telos-attributes-completion-requirements.md
-docs/spec/lang/objects/data-objects.md
-docs/spec/lang/traits/equality.md
-docs/spec/lang/traits/hashing.md
-
-packages/universe/src/attribute.telos
-
-telos-core/src/compiler/attribute_plan.rs
-telos-core/src/compiler/lib/class_decl.rs
-telos-core/src/compiler/lib/data_decl.rs
-telos-core/src/modules/semantic_lowering.rs
-telos-core/src/vm/attribute.rs
-telos-core/src/vm/dispatch.rs
-telos-core/src/vm/data.rs
-telos-core/src/vm/control.rs
-telos-core/src/primitive/attribute_capability.rs
-telos-core/src/heap/instance.rs
-telos-core/src/heap/class.rs
-telos-core/src/heap/trace.rs
-telos-core/src/data.rs
-telos-core/src/product.rs
-telos-core/src/bytecode.rs
-
-semantic/runtime implementations of data Eq/Hash/decomposition identified by T1
-focused data/attribute integration tests
-\`\`\`
-
-## 5. Normative authority
-
-| Authority | P5 dependency |
+| Fact | Live evidence / decision |
 |---|---|
-| \`layout.md\` | representation changes physical backing only; logical type remains T; data state remains component-complete |
-| \`model.md\` | nominal hosts, logical-vs-physical state separation |
-| data-object spec | data values have complete logical component state and no identity-sensitive hidden mutation |
-| equality spec | Eq observes logical values/laws |
-| hashing spec | Hash is consistent with logical Eq/key equivalence |
-| \`attribute.telos\` | exact public StorageRepresentation/StorageCell signatures |
-| P5 checkpoint approval | VM-issued receiver+slot cell scoped to one checked activation; initialize before readable storage |
+| Investigated ref | `feat-attributes` → `bd3a8250c04a1add674a6403e83ce35147cf211c` (GitHub branch API, 2026-11-21) |
+| Requirements-analysis ref | `bf9c7dd949f58f828846e452606dc34188b24a20`; branch advanced since that analysis |
+| Prior P5-plan ref | `0604df3fcc879ffbab5afb84d280b0a2f3c218a4`; stale |
+| P3 | Checkpoint remains partial; `ATTR001.C1.P3-handoff.md` documents live partial evidence and remaining gaps |
+| Representation staging | `AttributeRepresentationLoweringSpec` at `telos-core/src/modules/semantic_lowering.rs:1143` and projection near `:3374` |
+| Compiler blocker | `telos-core/src/compiler/lib/class_decl.rs:1677–1679` invokes `AttributeRepresentationLoweringUnimplemented` |
+| Primitive blocker | `telos-core/src/primitive/attribute_capability.rs:213–221` has unavailable `StorageCell` native methods |
+| Data lowering | `telos-core/src/modules/semantic_lowering.rs:2331–2342` projects product slots from logical `component` type |
+| Data execution | `telos-core/src/vm/dispatch.rs:4355–4387` constructs directly and synchronously reads data slots |
+| Physical product substrate | `telos-core/src/product/layout.rs` has `ProductSlotRepr`; `product/storage.rs` uses raw words and layout-dependent encoding |
+| Physical GC | `telos-core/src/heap/trace.rs` visits `layout.value_slot_offsets()`; physical `ProductLayout` must describe actual `P` |
+| Further logical observation | `VM::semantic_same` in `telos-core/src/vm/mod.rs:646–765` directly reads product slots for data equality |
 
-Current raw field/data bytecode is implementation evidence and may change internally.
+The observed changes after the requirements-analysis SHA do not, by themselves, establish a new P3 completion status. **The checkpoint remains the authoritative gate.** If the branch advances again, the executor must compare it before taking over.
 
-## 6. Takeover state
+### 0.2 Accepted rulings
 
-| Concept | Current symbol/path | Owner | P5 invariant |
-|---|---|---|---|
-| representation effect | \`AttributeEffect::Represent\` | attribute transaction | exact existing storage only |
-| representation exclusivity | \`FrozenAttributePlan.representations\` | compiler plan | one representation per storage |
-| executable spec | \`AttributeRepresentationLoweringSpec\` | semantic lowering | static descriptor + exact three witnesses |
-| storage identity | \`AttributeStorageId::{Field,DataComponent,...}\` | semantic attribute analysis | logical source identity |
-| class layout | \`ClassLayout.field_slots/static_field_slots\` | compiler/runtime layout | sole physical offset authority |
-| instance physical storage | \`InstanceObject.slots\` | heap | traces stored Values |
-| static physical storage | \`ClassObject.static_slots\` | heap | traces stored Values |
-| data physical storage | \`ProductStorage\` + runtime descriptor component slots | product/data runtime | specialization-local physical layout |
-| hidden-slot control precedent | \`ControlPhase::AttributeHiddenSlotInit\` | VM control | commit only after successful nested call |
-| protocol witness materialization | attribute runtime witness machinery | VM | no runtime conformance search |
+**R1** `AttributeStorageId` is semantic storage identity; runtime offsets are physical coordinates. **R2** source/reflection/decomposition/Eq/Hash operate on logical `T`; backing stores exact `P = Rep::Physical`. **R3** physical product layout and GC tracing derive from **P**, not T. **R4** generic data may have different physical layouts for different exact specializations. **R5** `StorageCell<P>` is VM-minted, typed, activation-scoped, revocable, with raw access that never loops through logical dispatch. **R6** representation callbacks enter the standard VM call/control machinery, consuming compiler-certified witnesses. **R7** data reads issue load-only cells, and data objects remain fully built before publication. **R8** no receiver-keyed ambient side table or second VM interpreter. **R9** physical representation objects and witness states are cached and GC-rooted. **R10** the compiler guard stays until all claimed target types and observation operations are certified.
 
-## 7. Architecture
+## 1. Goal and result
 
-### 7.1 Representation installation
+Implement the existing Universe contract (verified at `packages/universe/src/attribute.telos:81–97`):
 
-Introduce one runtime representation registry owned by the VM (exact name mechanically flexible):
+```telos
+export primitive class StorageCell<P> is Object {
+  native load -> P
+  native store(_ value: P) -> Unit
+}
 
-\`\`\`rust
-AttributeRepresentationRuntimeRegistry {
+export trait StorageRepresentation<T> {
+  type Physical
+  initialize(_ logical: T) -> Self::Physical
+  read(_ cell: StorageCell<Self::Physical>) -> T
+  write(_ cell: StorageCell<Self::Physical>, _ value: T) -> Unit
+}
+```
+
+For every supported represented **class field**, first assignment executes `initialize(T) -> P`, later reads execute `read(StorageCell<P>) -> T`, and later legal mutations execute `write(StorageCell<P>,T) -> Unit`. For every supported represented **data component**, construction produces `P` and physically lays out P; logical reads, patterns, comparison, hashing and observation return or use T. `P` and `StorageCell` are not exposed through ordinary reflection. Unrepresented storage remains direct.
+
+## 2. Completion boundary / Milestone D
+
+P5 owns semantic-to-runtime installation, physical layout, scoped cell authority, class and data gateway operations, logical data laws, runtime GC roots and focused source-execution acceptance. Milestone D is **not** achieved by merely invoking `initialize` while retaining a T-derived `ProductLayout`. It requires actual correct P physicalization and P-aware tracing. It excludes serialized semantic/executable attribute recipes, relocation, incremental hashes, provenance reflection and four-path equivalence, all P7-owned.
+
+## 3. Mandatory reads and ordered research
+
+1. `AGENTS.md`; `docs/workflow/implementation-record-lifecycle-convention.md`; `docs/workflow/luna-patch-grade-plan-schema.md`; `docs/workflow/shared-consultation-escalation-protocol.md`.
+2. `docs/implementation/ATTR001-attributes/{PROGRAM.md,CHECKPOINT.md,ATTR001.C1.P3-luna-patch-grade-implementation-plan.md,ATTR001.C1.P3-handoff.md}` and P3 walkthrough **once created**; current and prior P5 plan.
+3. `docs/spec/next/attributes/{layout.md,model.md,lifecycle.md,reflection.md,composition-and-materialization.md,case-representation-and-provision.md}`; `docs/spec/arch/attributes/telos-attributes-completion-requirements.md`; data/Eq/Hash specs.
+4. `packages/universe/src/attribute.telos`; semantic staging/context/analysis; compiler elaboration, attribute plan, semantic lowering; VM attribute/control/dispatch/data; heap/class/instance/trace; product layout/storage/registry; runtime data descriptor and tests.
+5. Use repository-wide source search for `AttributeRepresentationLoweringUnimplemented`, `has_representations`, `GetField`, `SetField`, `GetDataComponent`, `GetDataProductSlot`, `semantic_same`, `load_component`, data hash/derived Eq, patterns, reflection, product layout roots; produce the T1 inventory before patches.
+
+## 4. Normative authority hierarchy
+
+| Priority | Authority | Interpretation |
+|---|---|---|
+| 1 | Accepted Telos language and attribute specs | Logical field/component state, data value semantics, equality/hash laws, representation scope |
+| 2 | Universe public declarations | Exact `StorageRepresentation<T>`, `StorageCell<P>`, `PhysicalStorage<R,T,Rep>`, selectors and types |
+| 3 | Compiler-certified semantic staging | Single representation per `AttributeStorageId`; exact declared `T` and checked witnesses |
+| 4 | Frozen P3 contract | Ordinary invocation, caller/target evidence, continuations and nonlocal cleanup |
+| 5 | Current compiler, VM, heap/product source | Mechanical seams, control phases, data descriptors, storage and GC behavior |
+| 6 | Prior P5 draft / requirements analysis | Planning guidance subject to live source and higher authorities |
+
+Where sources disagree, do **not** silently change language contracts: record a consultation and stop the conflicting patch.
+
+## 5. Takeover state and unresolved questions
+
+**Already built:** `AttributeEffect::Represent`; `FrozenAttributePlan` single-representation enforcement; `AttributeStorageId::{Field,DataComponent}`; committed `ModuleLoweringSemantics.attribute_representations`; three witness projections; `ClassLayout` with instance/static slot maps; `ProductLayoutRegistry` and `ProductStorage` raw-word encoding; data constructor specialization handling; attribute runtime control-phase precedents. **Not built:** P-specific runtime representation registry; exact runtime P extraction / recipe as a confirmed executable path; represented slot maps; scoped StorageCell payload and primitives; represented class/data callback continuations; representation-aware data physical layout; logical Eq/Hash/data observation funnel; P-derived GC certification. **Guarded:** class lowering rejects representation plans.
+
+Research decisions that must be answered in T0–T2 (not guessed):
+
+- Whether staged conformance evidence projects the exact `Physical` associated type for both closed and generic applications. The current `AttributeRepresentationLoweringSpec` contains `evidence` and three witness recipes but **does not expose an explicit physical type recipe field**. Determine how to extend it without runtime proof search.
+- Whether class-side storage is legal under current `StorageTarget` construction and semantic staging. Field identity includes dispatch side, but this does not prove static target admissibility.
+- Whether `GetDataProductSlot` is always physical or has source-visible consumers. Its opcode is live at `vm/dispatch.rs:4383`, so audit callers and lowerings.
+- Whether native `semantic_same` is intended to stay synchronous for all data values: currently it directly reads product slots. A user-defined Telos `Rep.read` can yield/raise; if the equality contract cannot tolerate VM suspension, **STOP/CONSULT**, rather than silently compare P.
+- Which data hashing implementation(s) share product raw reads; locate in T1 rather than invent a symbol.
+
+## 6. Architecture: explicit dual schema
+
+```text
+logical declaration: FieldId / DataComponentId + logical T + source order
+                      │ compiler-checked representation / witness
+                      ▼
+          RepresentationRuntimeId + exact T/P + static Rep + three witnesses
+                      │                         │
+             class physical Value slot      data exact specialization
+             (+ optional rep ID)            [T0, P1, T2] physical types
+                      │                         │
+                      │                  ProductLayout([T0, P1, T2])
+                      │                  ProductStorage(words, layout ID)
+                      └───────────┬─────────────┘
+                                  ▼
+                  representation-aware logical gateway
+                  initialize(T)→P / read(cell)→T / write(cell,T)→Unit
+                                  │
+                                  ▼
+                  capability-checked **raw physical** access
+```
+
+For data, **logical schema `[T0,T1,T2]` is not the physical schema `[T0,P1,T2]`**. Use `DataComponentId` to bind semantics to runtime specialization; keep the logical component order and type accessible to reflection and patterns. Compute `ProductSlotRepr(P)` from the exact specialized P, including packed word width and reference-capable `Value` slots. Keep the existing `ProductLayoutRegistry` and `ProductStorage` as physical authorities; do not add a parallel encoding layer.
+
+### 6.1 Exact runtime representation owner
+
+Recommended shape (illustrative Rust; adapt names to existing runtime types):
+
+```rust
+struct RepresentationRuntimeRegistry {
     by_storage: Map<AttributeStorageId, RepresentationRuntimeId>,
-    entries: Vec<RepresentationRuntimeState>,
+    entries: Vec<RuntimeRepresentationEntry>,
 }
-
-enum RepresentationRuntimeState {
-    Pending(Arc<AttributeRepresentationLoweringSpec>),
-    Ready(Arc<RuntimeAttributeRepresentation>),
-}
-
-struct RuntimeAttributeRepresentation {
+struct RuntimeRepresentationEntry {
     application: AttributeApplicationId,
     storage: AttributeStorageId,
-    value: Value,
-    initialize_witness: RuntimeConformanceSlot,
-    read_witness: RuntimeConformanceSlot,
-    write_witness: RuntimeConformanceSlot,
-    logical_type: RuntimeTypeRef,
-    physical_type: RuntimeTypeRef,
+    representation: Value,      // explicitly GC rooted
+    logical: RuntimeTypeRef,    // exact specialized T
+    physical: RuntimeTypeRef,   // exact associated Physical = P
+    initialize: RuntimeWitness,
+    read: RuntimeWitness,
+    write: RuntimeWitness,
 }
-\`\`\`
+```
 
-Exact fields may differ. The required properties are:
+The preferred owner is existing **VM-owned attribute runtime state** (`telos-core/src/vm/attribute.rs`), with per-declaration/materialization or specialization subcaches where exact type applications require it. This avoids a second owner for callable witness materialization and follows existing `trace_handles`. Class/descriptor metadata contains compact optional IDs and must preserve `AttributeStorageId` for diagnostics and structural checks. Cache static descriptor and witnesses once per exact committed/specialized plan; never materialize on every access. Explicitly trace every retained heap `Value`.
 
-- exact logical storage identity;
-- static representation value rooted by a GC-traced owner;
-- exact associated \`Physical\` type reified from checked conformance evidence;
-- exact protocol witnesses;
-- lazy-once or eager-once materialization;
-- no repeated static descriptor materialization per field access.
+### 6.2 Physical class mapping
 
-Class/data layouts hold compact representation IDs or a deterministic mapping from physical/logical slot to the registry entry. They do not duplicate the representation object.
+`ClassLayout` currently defines `field_slots`, `static_field_slots`, counts, hidden slots and immutable metadata (`telos-core/src/vm/mod.rs:146+`). Keep existing field offsets and inheritance. Add deterministic `instance slot → Option<RepresentationRuntimeId>` and `static slot → Option<RepresentationRuntimeId>` metadata in the class runtime layout/descriptor owner. The raw class instance storage remains one `Value` per field; represented values become P. The absence of a representation must branch to the current direct read/write path without allocating a cell or scanning attributes. Inherited base-field slots carry their base representation ID to subclass instances.
 
-### 7.2 Storage locator and cell capability
+### 6.3 Scoped StorageCell authority
 
-A cell needs a private locator, not a public offset:
-
-\`\`\`rust
-enum AttributeStorageLocator {
-    InstanceField { object: ObjRef, slot: u16 },
-    StaticField   { class: ClassId, slot: u16 },
-    DataComponent { object: ObjRef, slot: u32 },
+```rust
+enum StorageLocator {
+    InstanceField { owner: ObjRef, slot: u16 },
+    StaticField { class: ClassId, slot: u16 },
+    DataComponent { owner: ObjRef, logical_component: DataComponentId, physical_slot: u32 },
 }
-
-enum StorageCellAccess {
-    LoadOnly,
-    LoadStore,
-}
-
-struct StorageCellObject {
-    class: ClassId,
-    activation: StorageActivationToken,
+enum CellAccess { LoadOnly, LoadStore }
+struct NativeStorageCell {
+    activation: StorageActivationToken, // generation-bearing, VM-issued
     representation: RepresentationRuntimeId,
-    locator: AttributeStorageLocator,
-    physical_type: RuntimeTypeRef,
-    access: StorageCellAccess,
+    locator: StorageLocator,
+    exact_physical: RuntimeTypeRef,
+    access: CellAccess,
 }
-\`\`\`
+```
 
-\`StorageActivationToken\` must be VM-minted and validated against an active control/native representation scope. A generation-bearing control/frame token is preferable to a global boolean.
+Implement with the existing native object/capability infrastructure; do not expose constructors. Token scope must outlive callback suspension while that same activation is live, but revoke deterministically on normal return, raise, nonlocal exit, cancellation and abandoned continuation. Nested callbacks receive distinct tokens. A stale escaped cell can stay allocated but must fail closed. `StorageCell.load` verifies native kind, token ownership/liveness, representation, locator and exact P membership, then performs **raw** load. `StorageCell.store` additionally requires `LoadStore` and exact P membership. Data reads issue `LoadOnly`; represented class read/write may issue `LoadStore` where contract allows hidden physical maintenance. No global `vm.in_representation_callback` boolean. Root the owner object/class, representation object and transient values for the active scope. Never call `GetField` or `GetDataComponent` inside `cell.load`.
 
-Cell operations:
+### 6.4 Callback control/lifecycle
 
-\`\`\`text
-load:
-  validate class/native payload
-  validate live activation token
-  validate representation id and P
-  raw_load(locator)
-  membership-check raw value : P
-  return P
+Use ordinary P3-certified method selection, call-environment/witness recipes and control stack. Add P5 control phases equivalent to `RepresentationInitialize`, `RepresentationRead`, `RepresentationWrite`, `RepresentedDataBuild`, with discriminated result expectations and explicit cleanup. `ControlPhase::AttributeHiddenSlotInit` (`vm/control.rs`) and current attribute invocation execution are precedents, not a separate interpreter. Record locator, logical T, P, representation ID, active token, pending callback result, suspended data-build index and rooted transient values. On callback completion validate `P` for initialize, `T` for read and `Unit` for write. On any abrupt exit revoke capabilities, discard unpublished build state, and preserve existing exception semantics.
 
-store(P):
-  same validation
-  require LoadStore
-  membership-check new value : P
-  raw_store(locator,new)
-  return Unit
-\`\`\`
+### 6.5 Class read/write/first initialization
 
-### 7.3 Logical class field flow
+`GetField` and `GetFieldChecked` currently read raw instance/static slots; `SetField` writes raw slots (`vm/dispatch.rs:3789–3900`). Branch using optional representation metadata. First represented assignment must call `initialize(T)` and **only after successful exact P check** commit physical P and mark initialized. If conversion raises, maintain unreadable/uninitialized sentinel. Subsequent logical assignment calls `write(cell<P>, T)`, checks Unit and preserves assignment-expression result conventions. Read of represented uninitialized storage must preserve current checked-uninitialized diagnostics rather than call `read` on an invalid cell. The class path must work through inherited base fields. Static storage follows this flow **only if** semantic admission allows static targets; otherwise document and retain the rejection.
 
-Construction/initial assignment:
+### 6.6 Data specialization, construction, read
 
-\`\`\`text
-SetField(logical T)
-    ↓ representation? yes
-slot is uninitialized?
-    yes:
-      invoke Rep.initialize(T)
-      ↓ completion control
-      check returned P
-      raw_store(P)
-      return assignment semantics
-    no:
-      invoke Rep.write(cell,T)
-      ↓ completion control
-      require Unit
-\`\`\`
+`ConstructData` currently drains logical args and invokes `construct_data_value_with_mapping` synchronously (`vm/dispatch.rs:4355–4377`). Preserve current evaluation/mapping contract; after argument evaluation, stage `initialize` in **canonical declaration-component order** for represented components. Retain descriptor, exact generic specialization, logical values, physical output values, next component index and pending call state in a rooted VM control record. For unrepresented components transfer T directly. For represented components validate `initialize` result as exact P. Once all complete, allocate `ProductStorage::from_values` with a **P-derived exact ProductLayout**, then publish one fully formed `DataObject`. Failed intermediate initialization must not publish any partially built object. No post-construction logical write.
 
-Read:
+The existing type recipe/template handling in `ConstructData` avoids reusing one descriptor across distinct generic invocations. Preserve and extend this: cache physical layout by **exact data specialization + exact physical representations** (or an equivalent canonical exact descriptor key), not declaration name. Resolve P from certified associated-type evidence, never from a returned runtime value. If an exact physical P requires `Value` representation, ensure GC traces it; if P is primitive, use the primitive packing policy. Audit `ProductSlotRepr::{Int64,Float64,Bool,Symbol,Value}` and the actual type projection (`semantic_lowering.rs:6597+`).
 
-\`\`\`text
-GetField
-    ↓ representation? yes
-validate raw slot initialized
-issue scoped StorageCell<P>
-invoke Rep.read(cell)
-    ↓ completion control
-check T
-deliver logical T
-\`\`\`
+A represented logical component read resolves `DataComponentId`, specialization-local physical slot and optional representation ID. Unrepresented components retain direct `ProductStorage::load_component`; represented components issue `LoadOnly StorageCell<P>` and invoke `Rep.read`, validate logical T, then return it via ordinary VM continuation. `GetDataProductSlot` and any other opcode or helper that is source-visible must use this funnel, even if its name sounds low-level. Raw product access is private to GC and validated capability operations.
 
-Nonrepresented fields keep the current fast raw path.
+### 6.7 Logical Eq/Hash/pattern/reflection
 
-### 7.4 Static field flow
+The live `VM::semantic_same` path in `vm/mod.rs:746–763` compares `DataObject` components by direct `ProductStorage::load_component`; it would compare **P**, violating Telos logical laws. Do not leave it untouched. Audit exact callers of `semantic_same` and distinguish intrinsic identity/semantic sameness from language-level Eq. Where a legal equality route requires `read(T)` and can suspend/raise, route through the ordinary VM continuation or seek architectural review if a synchronous API makes that impossible. Data Hash must use the **same logical T projection** as Eq; hash/equality consistency is acceptance-critical. Pattern matching, destructuring, generated component accessors, `GetDataProductSlot` and value reflection must be enumerated and switched to logical observation. Descriptor-only reflection that already reads semantic T may remain unchanged. No public reflection of P, layout offsets or representation registry IDs in P5.
 
-Use the same logical representation gateway with \`StaticField\` locator and \`ClassObject.static_slots\`. Do not special-case the protocol or create a second representation registry.
+### 6.8 GC and memory safety
 
-If semantic target legality currently excludes static fields, keep them excluded and record that fact; do not widen target categories silently. If static \`AttributeStorageId::Field\` is already legal, P5 must support it.
+`heap/trace.rs` walks `ProductLayout.value_slot_offsets()` for raw-word products: this is **physical trace authority**. Never allow T-derived slot repr to label stored P. Verify the `Object::Data` trace branch and all product variants using the same substrate. Class slots are traced as `Value`s; registry-held values, native cells and pending callback control frames need explicit roots. GC correctness must be proven both ways: nonreference T → reference P (reference retained) and reference-like T → numeric P (numeric bits never traced as a Value). Verify replacement, transient callback suspension, nested reentry and stale escaped cells. A layout mismatch is a memory-safety defect, not merely wrong output.
 
-### 7.5 Data construction flow
+## 7. Ownership table
 
-Because \`initialize\` may execute Telos code, \`ConstructData\` cannot synchronously convert all represented components.
+| Concern | Canonical owner | P5 change |
+|---|---|---|
+| Storage identity and target view | `telos-semantic/src/attribute_analysis.rs`, `attribute_staging.rs`, `attribute_context.rs` | preserve FieldId/DataComponentId and T; if necessary publish checked P recipe |
+| Composition/conflict | `telos-core/src/compiler/attribute_plan.rs` | reuse uniqueness check, no new conflict policy |
+| Executable representation recipe | `telos-core/src/modules/semantic_lowering.rs` | extend exact P evidence, physical layout recipe, no runtime trait search |
+| Compiler installation/guard | `compiler/lib/class_decl.rs`, `compiler/lib/data_decl.rs`, `compiler/attribute_elaboration.rs` | connect plan only after gates; narrow guard last |
+| VM representation state/witness | `vm/attribute.rs`, `vm/control.rs` | registry, rooting, continuation and cleanup |
+| Cell native methods | `primitive/attribute_capability.rs`, native heap object owner | load/store scoped capability and validation |
+| Class slots | `vm/mod.rs`, `vm/dispatch.rs`, `heap/class.rs`, `heap/instance.rs` | compact slot→rep map, gateway, inheritance |
+| Data descriptor/construction | `data.rs`, `vm/data.rs`, `vm/dispatch.rs` | P specialization and staged build |
+| Physical product storage | `product/layout.rs`, `product/storage.rs`, `product/registry.rs` | P-derived layout and same existing word-packing engine |
+| GC | `heap/trace.rs`, VM root management | P-based tracing, registry/cell/control roots |
+| Logical comparison | `vm/mod.rs::semantic_same` plus T1-discovered Eq/Hash owners | logical T only; no synchronous bypass |
+| Reflection/pattern | T1-discovered lowering/runtime consumers | preserve T; remove any P leak |
 
-Use a staged control record:
+## 8. Source of truth and runtime lookup
 
-\`\`\`text
-AttributeDataRepresentationBuild {
-  descriptor/spec
-  logical components
-  next component index
-  physical components/output slots
-}
-\`\`\`
-
-Algorithm:
-
-\`\`\`text
-for each declaration component in canonical order:
-  if unrepresented:
-      physical[i] = logical[i]
-  if represented:
-      call Rep.initialize(logical[i])
-      suspend
-      on return:
-        check P
-        physical[i] = P
-        continue
-after all:
-  ProductStorage::from_values(physical)
-  allocate DataObject
-  deliver
-\`\`\`
-
-Evaluation order of constructor arguments is already complete before this phase; representation initialization order is canonical declaration-component order and must be documented/tested.
-
-For generic/specialized data, representation mapping is by \`DataComponentId\`, then relocated to the specialization's component slot. Never key solely by raw slot number.
-
-### 7.6 Data logical read flow
-
-Existing synchronous \`get_data_component\` must be split into raw and logical responsibilities.
-
-Conceptual API:
-
-\`\`\`rust
-fn raw_data_product_slot(...) -> Result<Value,...>
-fn begin_logical_data_component_read(...) -> VmDriveResult<CallOutcome>
-\`\`\`
-
-A represented logical component:
-
-1. resolves exact \`DataComponentId\`;
-2. resolves specialization physical slot;
-3. issues a load-only \`StorageCell<P>\`;
-4. invokes \`Rep.read\`;
-5. checks returned \`T\`;
-6. delivers \`T\`.
-
-\`GetDataProductSlot\` is a low-level exact product-slot operation. T1 must classify its semantic callers. If any source-visible decomposition/reflection/Eq/Hash path uses it, those consumers must switch to the logical component operation. Keep a raw product-slot operation only for implementation paths that explicitly require physical representation.
-
-### 7.7 Logical observation funnel
-
-Before guard removal, audit all component/field consumers and establish one rule:
-
-\`\`\`text
-source getter/field read
-constructor projections
-pattern/data decomposition
-derived Eq
-derived Hash
-descriptive reflection values
-framework logical component APIs
-    ↓
-logical storage read gateway
-\`\`\`
-
-Only:
-
-\`\`\`text
-StorageCell.load/store
-GC tracing
-artifact physical reconstruction (P7)
-low-level debugger implementation view (future)
-\`\`\`
-
-may observe physical \`P\`.
-
-## 8. Ownership boundaries
-
-### Owns
-
-- physical representation installation for legal storage targets;
-- runtime representation registry/lifetime/rooting;
-- class/static/data logical initialize/read/write gateways;
-- \`StorageCell<P>\` native payload and validation;
-- data component logical observation;
-- Eq/Hash/decomposition integration;
-- representation GC tests;
-- removing the representation compiler guard for supported targets.
-
-### Does not own
-
-- new storage target categories;
-- aggregate/bitfield multi-component layout protocol;
-- public physical storage reflection;
-- artifact persistence;
-- optimizer-specific unboxed layouts;
-- FFI/endian specialized storage semantics;
-- late attribute mutation.
-
-### Source-of-truth table
-
-| Fact | Canonical owner | Consumers | Forbidden duplicate |
-|---|---|---|---|
-| logical storage identity/type | semantic field/data component signature | attribute plan, reflection, Eq/Hash | physical slot metadata redefining T |
-| representation selection | FrozenAttributePlan / lowering spec | runtime registry | per-access attribute lookup |
-| physical slot offset | ClassLayout/ProductLayout | raw storage locator | serialized/public attribute offset |
-| Physical associated type | checked StorageRepresentation evidence | runtime representation | infer from first returned value |
-| representation object | static runtime descriptor | runtime registry | reconstruct on every read |
-| logical read semantics | representation gateway | source/data/Eq/Hash | direct raw slot reads |
-| cell authority | VM activation token | StorageCell primitives | receiver+offset alone |
+| Question | Sole authority | Forbidden substitute |
+|---|---|---|
+| What logical storage? | exact `AttributeStorageId` | field name / offset |
+| What logical type? | semantic declaration/component T | runtime P |
+| Which representation applies? | frozen plan and runtime registry mapping | attribute scan per access |
+| What exact P? | compiler-certified `StorageRepresentation<T>::Physical` evidence under exact specialization | type of first returned value |
+| Which callback? | staged `AttributeProtocolWitnessLoweringSpec` materialized per accepted runtime call model | runtime trait proof search |
+| Which physical data offset/trace mask? | P-derived `ProductLayout` keyed by exact specialization | T-derived layout |
+| Who may access P? | live VM-issued `StorageCell<P>` / initializing commit | user-created pointer |
+| How Eq/Hash behave? | logical T and accepted law | raw P words |
 
 ## 9. Global invariants
 
-- **INV-01 — LOGICAL-TYPE.** Representation never changes source/reflected logical type \`T\`.
-- **INV-02 — PHYSICAL-PRIVATE.** Physical type \`P\`, offsets and cell locators are not ordinary source/reflection state.
-- **INV-03 — UNIQUE-REP.** One exact logical storage identity has at most one committed representation owner.
-- **INV-04 — INIT-FIRST.** A represented slot is unreadable until \`initialize(T)\` returns a valid \`P\`.
-- **INV-05 — INIT-ATOMIC.** Failed/abrupt initialization publishes no readable physical value.
-- **INV-06 — READ-LOGICAL.** Every source-visible read returns a checked \`T\` produced by \`Rep.read\`.
-- **INV-07 — WRITE-LOGICAL.** Every legal source mutation passes logical \`T\` to \`Rep.write\`.
-- **INV-08 — RAW-NONRECURSIVE.** \`StorageCell.load/store\` perform raw physical access and never re-enter representation dispatch.
-- **INV-09 — CELL-SCOPED.** An escaped/stale \`StorageCell\` cannot load/store after its issuing activation ends.
-- **INV-10 — CELL-TYPED.** Raw loads/stores satisfy the exact associated \`P\`.
-- **INV-11 — DATA-IMMUTABLE.** Data component storage is initialized once; no logical write path exists after construction.
-- **INV-12 — DATA-READONLY-CELL.** A cell issued to data \`read\` cannot store.
-- **INV-13 — DATA-LOGICAL-DECOMPOSITION.** Data pattern/decomposition observes \`T\`, never \`P\`.
-- **INV-14 — EQ-LOGICAL.** Derived/structural equality compares logical component values.
-- **INV-15 — HASH-LOGICAL.** Hashing hashes logical values and remains consistent with Eq.
-- **INV-16 — GC-PHYSICAL.** GC traces actual physical stored references and live representation/cell values.
-- **INV-17 — REPRESENTATION-CACHED.** Runtime descriptor/witness materialization is once per representation plan, not per access.
-- **INV-18 — UNREPRESENTED-FAST.** Unrepresented storage retains the current direct fast path.
-- **INV-19 — NO-AMBIENT-SIDETABLE.** Receiver-local representation state remains in declared physical storage, not a global receiver-keyed dictionary.
-- **INV-20 — SOURCE-ORDER.** Representation initialization preserves the defined canonical component/field initialization order.
+| ID | Invariant | Mechanical acceptance |
+|---|---|---|
+| INV-01 LOGICAL-TYPE | source signatures and reflection remain T | semantic descriptors unchanged |
+| INV-02 PHYSICAL-PRIVATE | P never leaks through ordinary observation | all observation routes censused |
+| INV-03 UNIQUE-REPRESENTATION | one rep per exact storage identity | frozen-plan conflict test |
+| INV-04 INIT-FIRST | first class storage value produced by initialize | one callback before publish |
+| INV-05 INIT-ATOMIC | failed initialize leaves unreadable state | error/rollback test |
+| INV-06 READ-LOGICAL | represented reads call read and validate T | field/data read tests |
+| INV-07 WRITE-LOGICAL | legal later writes call write and validate Unit | field mutation tests |
+| INV-08 RAW-NONRECURSIVE | cell.load/store bypass logical gateway | recursion adversarial test |
+| INV-09 CELL-SCOPED | cell is activation-scoped and revocable | escaped cell test |
+| INV-10 CELL-TYPED | stored/returned physical value satisfies exact P | wrong-P test |
+| INV-11 DATA-IMMUTABLE | no logical data mutation after publication | negative compiler/runtime test |
+| INV-12 DATA-READONLY-CELL | data read cannot store P | load-only rejection |
+| INV-13 DATA-LOGICAL-DECOMPOSITION | patterns/accessors see T | destructuring tests |
+| INV-14 EQ-LOGICAL | equality uses T | equivalent T/different P cases |
+| INV-15 HASH-LOGICAL | logical Eq implies equal hash | map key/hash test |
+| INV-16 PHYSICAL-LAYOUT-FROM-P | ProductSlotRepr is derived from P | primitive/reference layout check |
+| INV-17 GENERIC-LAYOUT-SPECIALIZED | exact specializations cannot share incompatible layouts | two specialization test |
+| INV-18 GC-PHYSICAL | GC traces actual P slots | both tracing directions |
+| INV-19 REPRESENTATION-CACHED | static Rep/witnesses materialized once | instrumentation/assertions |
+| INV-20 UNREPRESENTED-FAST | common path has no cell/callback/allocation | structural call path inspection |
+| INV-21 NO-AMBIENT-SIDETABLE | storage stays in class/data backing | ownership audit |
+| INV-22 SOURCE-ORDER | data args evaluated normally, physicalization canonical order | observable callback-order test |
+| INV-23 ARTIFACT-DEFERRED | P5 adds no durable encoding/relocation | diff and scope review |
+| INV-24 GC-ACTIVATION-ROOTS | live owner/Rep/control values survive GC | forced-GC tests |
+| INV-25 NO-RUNTIME-PROOF | all callbacks use compiler-selected evidence | runtime call tracing |
+| INV-26 P3-CALL-CORRECT | forwarding/caller surfaces obey P3 | constrained/reentrant calls |
+| INV-27 GUARDED-UNTIL-CLOSED | no unsupported represented source path admitted | guard audit |
+| INV-28 INHERITANCE-IDENTITY | base represented slot remains base-owned on subclass | subclass test |
+| INV-29 NO-PARTIAL-DATA | no half-built data object published | throwing component test |
+| INV-30 STALE-REJECTS | invalid token fails deterministically on all exits | raise/yield/cancel/reuse tests |
 
 ## 10. Non-goals
 
-- Aggregate representation spanning several logical fields/components.
-- New packed-bit layout syntax.
-- Representation-specific compiler intrinsics.
-- Unboxing/JIT optimization.
-- Public physical-value reflection.
-- Persisting representation plans in artifacts (P7).
-- General transactional memory/atomicity semantics beyond the representation protocol.
-- Changing data Eq/Hash laws.
+No layout attributes changing multiple logical storage identities, bitfields, multi-field compression, public physical introspection, user-defined cell constructors, new lifetime syntax, runtime trait search, second control kernel, global receiver side tables, P7 persistence/relocation/fingerprints, or widening currently illegal static or other targets. Do not redesign data object value identity or packed storage internals unless an unavoidable P representation makes it unsafe; that condition is a consultation stop.
 
-## 11. Expected impact map
+## 11. Expected impact and change boundaries
 
-### Expected source areas
+**Likely:** `telos-core/src/modules/semantic_lowering.rs`, `compiler/lib/class_decl.rs`, `vm/{attribute.rs,control.rs,dispatch.rs,data.rs,mod.rs}`, `primitive/attribute_capability.rs`, heap object registration/trace/class, `data.rs`, `product/{layout.rs,storage.rs,registry.rs}` and semantic staging only where exact P evidence is missing. **Discovery-dependent:** Eq/Hash, pattern, reflection and generated accessor lowering owners. **Avoid unnecessary changes:** Universe public contract, bytecode ABI, artifact serializers, semantic source T declarations, unrelated interpreter paths. Verify actual test filenames first; do not invent a test owner.
 
-- \`telos-core/src/vm/attribute.rs\` — runtime representation registry/materialization helpers.
-- \`telos-core/src/primitive/attribute_capability.rs\` — StorageCell load/store.
-- \`telos-core/src/vm/control.rs\` — representation call continuations.
-- \`telos-core/src/vm/dispatch.rs\` — field bytecode logical gateway.
-- \`telos-core/src/vm/data.rs\` — represented data construction and logical component reads.
-- \`telos-core/src/data.rs\`, \`product.rs\` — representation IDs/component mapping if needed.
-- \`telos-core/src/compiler/lib/class_decl.rs\` — represented slot layout metadata and guard retirement.
-- \`telos-core/src/compiler/lib/data_decl.rs\` / semantic lowering — data component representation mapping.
-- \`telos-core/src/heap/trace.rs\` — runtime registry/cell references if heap rooted.
-- Eq/Hash/decomposition runtime owners identified in T1.
-- focused tests.
+## 12. Implementer authority
 
-### Expected documentation/state
+May choose internal Rust type names, compact tables vs sparse maps, reuse current root and control infrastructure, add focused non-public runtime helpers and tests, and refine task boundaries so long as no invariant is weakened. Must not redefine semantics, broaden accepted targets, assume P from dynamic values, alter schema/ABI, or remove compiler guards ahead of gate G6. All architectural changes affecting P3 or data value laws require consultation.
 
-- checkpoint
-- P5 walkthrough
-- P5 handoff
+## 13. STOP / CONSULT triggers
 
-### Unexpected-touch rule
+Stop before the affected patch when: (1) T would need to be rewritten to P; (2) exact P cannot be obtained from checked associated-type evidence; (3) generic layout must guess P; (4) `semantic_same`/Hash law cannot accommodate ordinary `read` control; (5) immutable data needs hidden mutable identity or read-time P writes; (6) cell revocation needs public lifetime syntax; (7) representation callback needs a nested interpreter; (8) trait proof search would happen at runtime; (9) multiple storage identities need one aggregate representation; (10) a receiver-keyed side table is necessary; (11) source execution requires persisted artifact schema changes; (12) GC would trace T rather than physical P; (13) ProductStorage cannot safely encode chosen P; (14) P3 Milestone C remains incomplete for any callback/control-dependent integration (the three isolated pre-gate slices recorded in G0 remain authorized); (15) static representation needs new semantic target admission; (16) any invariant must be weakened to make a test pass. Record a concise evidence-rich consultation request with affected files and alternatives.
 
-STOP AND CONSULT before changing the public StorageRepresentation signatures, data identity model, type-system equality laws, or artifact schemas.
+## 14. Debugging and iteration budget
 
-## 12. Implementer decision authority
+Use bounded, owning-layer loops. For a failing case: reproduce with one command, inspect the lowest failing owner (staging → recipe → descriptor → VM phase → layout → GC), instrument only targeted metadata/control state, fix one causal defect, rerun the same case, then nearest neighboring tests. If three consecutive local patches or two contradictory architectural theories fail to converge, stop and document a focused escalation. Do not interpret preexisting unrelated failures as P5 regressions without a comparison baseline. Keep production guard closed until full logical observation census is signed off.
 
-### 12.1 FIXED
+## 15. Coverage matrix (retained CV-01..CV-28)
 
-- logical/physical separation;
-- scoped cell capability;
-- no per-access descriptor materialization;
-- initialize-before-readable;
-- data immutable logical semantics;
-- Eq/Hash logical semantics;
-- one runtime representation gateway;
-- no public physical offsets;
-- no ambient receiver side table.
+| CV | Case / expected result | Task | Gate | Principal invariants |
+|---|---|---|---|---|
+| CV-01 | class first assignment runs initialize once | T4 | G3 | 04,05 |
+| CV-02 | represented class read returns T | T4 | G3 | 01,06 |
+| CV-03 | subsequent class write runs write | T4 | G3 | 07 |
+| CV-04 | throwing initialize leaves slot unreadable | T4 | G3 | 05 |
+| CV-05 | throwing read unwinds and revokes cell | T3,T4 | G2,G3 | 09,30 |
+| CV-06 | escaped StorageCell is stale after return | T3 | G2 | 09,30 |
+| CV-07 | cell.store rejects incorrect P | T3 | G2 | 10 |
+| CV-08 | static storage works if already semantically legal | T1,T4 | G3 | 01,07 |
+| CV-09 | data initialize canonical component order | T5 | G4 | 22 |
+| CV-10 | data read returns T, cell load-only | T3,T6 | G2,G5 | 06,12 |
+| CV-11 | patterns/decomposition see T | T6 | G5 | 13 |
+| CV-12 | data equality compares T | T7 | G5 | 14 |
+| CV-13 | data Hash agrees with logical Eq | T7 | G5 | 15 |
+| CV-14 | mixed represented/unrepresented keeps logical order | T5,T6 | G4,G5 | 13,22 |
+| CV-15 | generic representation resolves exact P | T2,T5 | G1,G4 | 16,17 |
+| CV-16 | base represented field on subclass receiver | T4 | G3 | 28 |
+| CV-17 | heap reference reachable only via P survives GC | T8 | G6 | 18 |
+| CV-18 | representation runtime Value survives GC | T2,T8 | G1,G6 | 19,24 |
+| CV-19 | unrepresented storage stays fast | T4,T6 | G6 | 20 |
+| CV-20 | reflection reports T | T7 | G5 | 01,02 |
+| CV-21 | duplicate representation rejected | T2,T9 | G5 | 03 |
+| CV-22 | no post-construction logical data write | T5,T7 | G5 | 11 |
+| CV-23 | physical ProductSlotRepr derives from P not T | T2,T5 | G4 | 16 |
+| CV-24 | generic specializations with differing P/layout do not share layout | T5 | G4 | 17 |
+| CV-25 | GC follows physical P-based layout | T5,T8 | G4,G6 | 18 |
+| CV-26 | GetDataProductSlot never source-leaks raw P | T1,T6 | G5 | 02,13 |
+| CV-27 | throwing represented data initialize publishes no DataObject | T5 | G4 | 29 |
+| CV-28 | nested represented reentry keeps independent tokens | T3,T8 | G6 | 09,24,30 |
+| CV-29 | reference-like T / primitive P does not trace primitive bits | T8 | G6 | 18 |
+| CV-30 | equal logical T with different valid P encodings has consistent Eq/Hash | T7 | G5 | 14,15 |
+| CV-31 | constructor arg side effects precede canonical conversion side effects | T5 | G4 | 22 |
+| CV-32 | uninitialized checked field diagnostic preserved | T4 | G3 | 05,27 |
+| CV-33 | yielding / nonlocal exit closes or suspends cell correctly | T3,T8 | G6 | 24,30 |
+| CV-34 | represented callback consumes compiler-certified generic evidence | T2,T8 | G6 | 25,26 |
+| CV-35 | GC during staged data build retains transient P and T | T5,T8 | G6 | 24,29 |
+| CV-36 | all discovered value-reflection/accessor paths return T | T1,T7 | G5 | 02,13 |
 
-### 12.2 MECHANICALLY FLEXIBLE
+Test fixtures must use supported actual Telos syntax, legal representation implementations and existing test harness conventions. Negative tests must distinguish semantic rejection from runtime capability rejection. Treat CV-08 as `N/A—semantically illegal` only with a cited staging audit and a regression proving rejection.
 
-- registry struct/module location;
-- compact runtime ID type;
-- exact storage locator enum fields;
-- control-phase names;
-- eager vs lazy-once representation descriptor materialization;
-- whether logical field gateway is in \`dispatch.rs\` or \`attribute.rs\`;
-- private raw helper names.
+## 16. Focused verification budget
 
-### 12.3 VERIFY-FIRST
-
-| Assumption | Verify | If false |
+| Level | When | Suggested command / evidence |
 |---|---|---|
-| field \`AttributeStorageId\` distinguishes instance/static semantics sufficiently | semantic attribute analysis/field signatures | adapt locator mapping; STOP if public target meaning changes |
-| represented mutable fields can be seeded uninitialized without breaking constructor lifecycle | class allocation/field lifecycle | use a representation-specific initialization bitmap/sentinel; do not guess |
-| all data source-visible reads can be funneled through a logical component helper | bytecode + patterns + Eq/Hash | reroute consumers; STOP if an intrinsic immutable raw layout contract forbids it |
-| Eq/Hash for data ultimately consume component values through identifiable helpers | semantic derived conformance + VM | centralize there; do not duplicate representation reads |
-| runtime witness helper can invoke initialize/read/write with exact evidence | existing attribute protocol witness runtime | reuse; STOP if proof architecture must change |
-| ProductStorage can hold arbitrary physical \`Value\` representation compatible with GC | \`product.rs\`, tracing | extend slot repr mechanically; STOP if non-Value native layout is required |
-| current scoped representation excludes aggregate multi-field packing | spec/checkpoint | keep non-goal |
+| V0 | after small Rust changes | `cargo check -p telos-core` only when type signatures/module wiring changed; do not run reflexively for docs-only work |
+| V1 | after new substrate/cell | exact Rust unit filters for registry/cell/layout; add owning tests where none exist |
+| V2 | class and data slices | `cargo test -p telos-core --test core <new_exact_test_filter> -- --nocapture` and directly neighboring attribute/data tests |
+| V3 | logical law/GC | targeted tests for Eq, Hash, patterns, reflection, forced GC and escaped capability |
+| V4 | final Milestone D | bounded `telos-core` owning integration group, affected Universe cases if needed, and focused regressions from P3 |
+| V5 | P7 / release | artifact roundtrips, persisted fingerprints, workspace-wide tests/clippy, four-path equivalence, release certification: **not routine P5 loop** |
 
-## 13. Global STOP / CONSULT triggers
+Use `RUSTFLAGS=''` only if reproducibility with the P3 focused baseline requires it. Record exact commands, test counts and SHA in walkthrough. Do not declare tests passed from static inspection.
 
-Stop if:
+## 17. Baseline-failure policy
 
-1. physical representation requires changing logical field/component type identity;
-2. \`StorageCell\` cannot be made activation-scoped without a public lifetime model;
-3. representation callbacks require a second VM execution kernel;
-4. data representation requires persistent mutable identity to satisfy \`read\`;
-5. Eq/Hash can only be made correct by comparing physical \`P\`;
-6. a global receiver-keyed state table becomes necessary;
-7. generic \`Physical\` cannot be obtained from checked evidence without runtime type guessing;
-8. aggregate/multi-slot layout is required to pass scoped examples;
-9. representation must alter public reflection identity before P7;
-10. the same semantic failure persists after one serious correction;
-11. an invariant above must be weakened;
-12. artifact changes become necessary merely to make source execution work.
+Before changing code, record baseline status for the exact relevant filters and P3 handoff tests; distinguish new failures from known P3 or corpus failures. `CHECKPOINT.md` records historical Universe failures and partial P3 work, but those are **not** a blanket allowance to ignore newly affected cases. A newly failing test in a P5 owner is a blocker until classified and addressed. No workspace-wide test run required to establish a local change's validity.
 
-## 14. Debugging budget
+## 18. Dependency-ordered execution tasks
 
-Mechanical: up to three coherent correction cycles.
+### T0 — Pre-execution takeover / P3 gate
 
-Semantic: record Observed/Hypothesis/Evidence/Prediction/Test, then one serious correction. Persisting failure => consult.
+**Purpose:** Re-pin the live branch and identify which P5 seams are independent of unfinished P3 work. **Preconditions:** none for audit or the three user-authorized isolated code slices; runtime callback/control integration requires G0. **Consume:** checkpoint, P3 plan/handoff/walkthrough, branch SHA, relevant workflow rules. **Produce:** dependency verdict, exact API notes, baseline receipts, and a pre-gate slice map. **Files/symbols:** checkpoint; `vm/attribute.rs`, `vm/control.rs`, `vm/dispatch.rs`, P3 documents. **Implementation shape:** compare branch with this plan; confirm forwarding witness/selected target recipes, bilateral independent caller surfaces, rest Pack, class mediation/publication and continuation cleanup; record schema/ABI. The pre-gate code slices may project exact checked `Physical` evidence, implement capability-only native mechanics that do not assume an unfinished callback lifecycle, and derive `ProductSlotRepr` from an exact physical runtime type. **Forbidden:** treating one bilateral passing test as full Milestone C; implementing P3 work inside P5; entering or publishing P5 callback behavior through an unsettled P3 seam. **Coverage:** CV-34 precursor. **Verification:** inspect P3 acceptance receipts; focused P3 tests only if needed. **Exit:** G0 green for callback/control integration, or a bounded pre-gate slice map exists and no P3 contract is changed. **Checkpoint:** retain P5 `IN_PROGRESS / PARTIAL / UNVERIFIED` while G0 is red.
 
-Architectural: zero speculative fixes.
+### T1 — Source-visible storage observation census
 
-Nested control-flow bugs involving raise/yield/non-local exit are semantic for this plan, not "just plumbing".
+**Purpose:** make the raw/logical boundary exhaustive before code exposure. **Preconditions:** T0 source/API inventory; census gathering may proceed pre-G0, but sign-off waits for accepted P3 call/control interfaces. **Consume:** lowering opcodes, runtime helpers, Eq/Hash, patterns, reflection, generated accessors and data product shared storage. **Produce:** preliminary per-operation table, then a signed table after P3 revalidation: logical operation, exact caller, raw access, chosen gateway, regression filter, legal target category. **Files/symbols:** `vm/dispatch.rs::{GetField,GetFieldChecked,SetField,ConstructData,GetDataComponent,GetDataProductSlot}`; `vm/mod.rs::semantic_same`; `vm/data.rs`; `modules/semantic_lowering.rs`; reflection/pattern/hash owners discovered by source search. **Implementation:** classify read/write sites (including static, inheritance and checked/uninitialized reads), distinguish logical observation from internal raw/GC operations, record all `ProductStorage::load_component` consumers; classify class-side semantic legality, equality semantics and error-control constraints. **Forbidden:** assuming GetDataComponent is the only read or assuming `semantic_same` can safely stay synchronous. **Coverage:** CV-08,11–13,20,26,30,36. **Verification:** static callsite census plus very small existing coverage cases. **Exit:** zero unclassified source-visible paths; sign-off remains pending until P3 revalidation; otherwise STOP. **Checkpoint:** root records the census in the architecture specification and later handoff.
 
-## 15. Testing surface analysis
+### T2 — Exact P evidence, registry, runtime layout recipes
 
-| Coverage ID | Dimension | Invariant(s) | Required case |
-|---|---|---|---|
-| CV-01 | class init | INV-04/05 | logical constructor T initializes physical P once |
-| CV-02 | class read | INV-06/08/10 | read uses cell and returns T |
-| CV-03 | class write | INV-07/08 | second logical assignment invokes write |
-| CV-04 | init failure | INV-05 | thrown initialize leaves unreadable/unpublished slot |
-| CV-05 | read failure | INV-06/09 | thrown read unwinds and invalidates cell |
-| CV-06 | stale cell | INV-09 | escaped cell fails after activation |
-| CV-07 | wrong P store | INV-10 | cell rejects incompatible physical value |
-| CV-08 | static storage | INV-01/06/07 | legal represented static field if target category permits |
-| CV-09 | data init | INV-11/20 | each represented component initializes in canonical order |
-| CV-10 | data read | INV-06/12 | logical component read returns T; cell.store rejected |
-| CV-11 | data decomposition | INV-13 | tuple/record/pattern decomposition sees T |
-| CV-12 | equality | INV-14 | equal logical T with different acceptable physical form compares equal where Rep permits |
-| CV-13 | hash | INV-15 | equal logical values hash equivalently |
-| CV-14 | mixed components | INV-01/13 | represented + unrepresented data components preserve order/names |
-| CV-15 | generic data | INV-01/10 | generic component representation resolves P correctly |
-| CV-16 | inheritance | INV-01/03 | represented base field works on subclass receiver |
-| CV-17 | GC physical reference | INV-16 | reference stored only in P remains alive; replacement releases old ref when legal |
-| CV-18 | representation root | INV-16/17 | materialized representation value/witness survives GC |
-| CV-19 | fast unrepresented | INV-18 | ordinary field/data read remains direct path |
-| CV-20 | reflection type | INV-01/02 | existing reflection reports T, not P/offset |
-| CV-21 | double representation negative | INV-03 | existing transaction rejection remains |
-| CV-22 | data write negative | INV-11/12 | no source/data cell mutation after construction |
+**Purpose:** establish one compiler-certified physical-schema authority. **Preconditions:** T1 census may be preliminary for the isolated recipe/projection slice; P3 witness model must be frozen before runtime callback materialization or activation. **Consume:** `AttributeRepresentationLoweringSpec` and `AttributeProtocolWitnessLoweringSpec`, `StagedCallEvidence`, `AttributeStorageId`, exact type/template environment. **Produce:** exact P type recipe or certified reification mechanism, then (after G0) `RepresentationRuntimeId`, rooted runtime registry, slot/component mappings, physical data-layout recipe, specialization key. **Files/symbols:** `telos-semantic/src/attribute_{staging,context}.rs`, `telos-core/src/modules/semantic_lowering.rs:1143,3374,6597`, `vm/attribute.rs`, `vm/mod.rs::ClassLayout`, `data.rs`, product registry. **Implementation:** determine exact associated `Physical` projection using staged evidence; if lacking, extend lowering to carry an explicit checked recipe. The pre-gate portion is limited to this checked recipe and its metadata remapping. After G0, materialize Rep and witnesses eager-once/lazy-once per exact plan; GC-root values; class slot and data component carry optional representation ID. Compute `ProductSlotRepr` from exact P, and build/cache `ProductLayoutSpec` for exact generic specialization. **Forbidden:** runtime trait lookup, first-return type guessing, per-read materialization, T-derived product layout, storing live runtime IDs as artifact identity, using P5 callback execution to bypass G0. **Coverage:** CV-15,18,21,23,24,34. **Verification:** owning representation/layout unit tests, `cargo check -p telos-core` after type changes. **Exit:** G1; exact P and layout producible without source-visible reads. **Stop:** associated type evidence unavailable or untraced roots. **Checkpoint:** registry/evidence contract recorded.
 
-## 16. Verification execution budget
+### T3 — VM-scoped StorageCell<P>
 
-### BUILD MODE
+**Purpose:** make physical access a checked capability. **Preconditions:** T2 exact P recipe; live mint/revocation tied to representation callback entry requires G0 and the accepted P3 activation/control lifecycle. **Consume:** existing native capability object pattern and control activation identities. **Produce:** private native StorageCell payload and raw load/store validation mechanics, then (after G0) generation-bearing activation mint/revocation, locator, access mode, tracing and errors. **Files/symbols:** `primitive/attribute_capability.rs:213+`, `vm/attribute.rs`, `vm/control.rs`, heap object enum and trace code. **Implementation:** the pre-gate slice may establish only capability representation and raw access checks that use existing stable activation/root APIs. Mint only on representation callback entry once G0 is green; active token can survive suspension, revoke on all exits; validate owner, representation, exact P, access mode and locator; raw load/store only; `LoadOnly` for data. Root owner and transient P. **Forbidden:** public constructor, ambient boolean, raw pointer bypass, logical getter recursion, storing P for data read, inventing lifecycle guarantees around an unfinished P3 frame. **Coverage:** CV-05–07,10,28,33. **Verification:** native capability owning tests and negative escaped/wrong-P cases. **Exit:** G2 and deterministic stale-cell behavior. **Stop:** uncancellable token or unsafe rooting. **Checkpoint:** capability lifetime diagram and receipts.
 
-Use \`cargo check -p telos-core\` for cross-cutting control-signature changes and one exact test at a time.
+### T4 — Represented class/static gateway
 
-### STABILIZE MODE
+**Purpose:** convert class storage to true P while preserving T source behavior. **Preconditions:** T2/T3. **Consume:** class slot metadata, field instruction handlers, normal VM call/control, uninitialized sentinel. **Produce:** represented init/read/write continuations, inherited mapping, static path if legal. **Files/symbols:** `compiler/lib/class_decl.rs` (guard stays), `vm/dispatch.rs:3789–3900`, `vm/mod.rs::ClassLayout`, `heap/class.rs`, `heap/instance.rs`, `vm/control.rs`, `vm/attribute.rs`. **Implementation:** O(1) optional representation lookup; raw fast path; first set calls initialize and commits P after check, later set calls write, read issues scoped cell; preserve checked-field diagnostics, mutability and assignment expression semantics; propagate metadata on subclass layout formation. Static follows same gateway where semantic admission is already legal. **Forbidden:** writing T before initialize, remapping base offsets, lifting guard for unproven paths, second static representation system. **Coverage:** CV-01–05,08,16,19,32. **Verification:** narrowly filtered class/attribute tests; one inheritance and one failure case. **Exit:** G3. **Stop:** first-assignment detection conflicts with current field lifecycle and cannot be reconciled without spec change. **Checkpoint:** class slice accepted only after failures/GC roots covered.
 
-Run representation-focused class/data tests and directly affected data Eq/Hash/decomposition tests.
+### T5 — Represented data physicalization and ProductLayout
 
-### CERTIFY MODE
+**Purpose:** store actual P under the correct packed physical layout. **Preconditions:** T2 exact P/physical layout, T3 callback pattern, T1 data map. **Consume:** `DataConstructionLoweringSpec`, runtime specialization descriptor, constructor arg/component map, `ProductLayoutSpec`, registry, `ProductStorage`. **Produce:** staged represented data construction, exact specialization-specific `ProductLayoutId`, all-or-nothing data object, correct reference trace mask. **Files/symbols:** `vm/dispatch.rs:4355+`, `vm/data.rs`, `data.rs`, `modules/semantic_lowering.rs:2331+`, `product/{layout,storage,registry}.rs`, `vm/control.rs`, heap trace. **Implementation:** evaluate constructor args in existing order; reorder to canonical logical components as existing mapping defines; initialize represented components sequentially in declaration order through Telos VM callbacks; retain all values as roots; for each component choose T if unrepresented, exact P if represented; derive `ProductSlotRepr` and offsets/GC from that physical sequence; allocate final ProductStorage/DataObject once. Cache only by compatible exact specialization. **Forbidden:** T-derived layout, reusing a single layout for incompatible generic instantiations, half-created DataObject, guessing P from returned values. **Coverage:** CV-09,14,15,22–25,27,31,35. **Verification:** directly owning data filters + forced GC layout tests. **Exit:** G4 including actual physical width and Value slot tracing. **Stop:** substrate cannot encode P safely. **Checkpoint:** diagram and physical schema examples for at least two P types.
 
-P5 may run \`cargo test -p telos-core --test core <attribute/data filters>\`; full workspace/artifact certification is P7.
+### T6 — Data logical read/decomposition funnel
 
-### Verification ladder
+**Purpose:** eliminate source-visible P leaks. **Preconditions:** T5 physical storage, T1 census. **Consume:** `GetDataComponent`, `GetDataProductSlot`, product raw loads, descriptor mapping, patterns/accessors. **Produce:** logical component gateway and private physical raw helper. **Files/symbols:** `vm/dispatch.rs:4378–4387`, `vm/data.rs`, semantic lowering associated targets and discovered pattern/accessor files. **Implementation:** resolve logical DataComponentId, use exact physical slot/optional rep ID, issue LoadOnly cell and call read via continuation, check T; for unrepresented retain direct raw load. Migrate every source-visible decomposition/opcode/accessor consumer, including product-slot opcode when applicable. **Forbidden:** exposing `ProductStorage::load_component` as a public logical read for represented components, recursion through cell.load. **Coverage:** CV-10,11,14,26,36. **Verification:** focused projection/destructuring tests with T ≠ P. **Exit:** no observed P leaks, G5 partial. **Stop:** source-visible consumers bypass any interceptable VM logical path.
 
-\`\`\`text
-T0 — exact StorageCell/representation unit or integration test
-T1 — representation feature tests
-T2 — data/class owning filters
-T3 — Eq/Hash/pattern/GC integration
-T4 — telos-core focused broader gate if needed
-T5 — deferred to P7
-\`\`\`
+### T7 — Logical Eq, Hash and reflection closure
 
-### Explicitly deferred during BUILD
+**Purpose:** enforce data value laws and type identity. **Preconditions:** T6; equality/hash execution model classified in T1. **Consume:** semantic data equality and Hash, `VM::semantic_same`, reflection descriptors/value access, logical read control. **Produce:** Eq and Hash from logical T, semantic comparison policy reconciled with VM suspension, reflection logical T and values. **Files/symbols:** `vm/mod.rs::semantic_same` (currently raw at lines 746–763), T1-located derived method/hash and reflection owners. **Implementation:** ensure all semantic law paths project T consistently; preserve valid intrinsic raw identity operations only where specified; avoid comparing/hashing raw P. For VM calls requiring suspension, use standard control continuation; if `semantic_same` is required to remain synchronous, raise STOP/CONSULT for an explicit language/runtime ruling. **Forbidden:** opportunistically redefining Eq as physical identity, physical hash, exposing P via reflection. **Coverage:** CV-11–13,20–22,30,36. **Verification:** equal T/different P, negative mismatched T, key consistency, type reflection. **Exit:** G5 (all logical laws). **Stop:** unsatisfiable sync/purity contract. **Checkpoint:** equality/Hash route diagram and unresolved policy recorded.
 
-\`\`\`text
-cargo test --workspace
-artifact round-trip tests
-semantic artifact import tests
-reflection provenance tests
-full Universe corpus
-performance benchmark suite
-\`\`\`
+### T8 — GC, lifetime and nested-control hardening
 
-## 17. Baseline / unrelated failure policy
+**Purpose:** prove safety of P-layout tracing and callback lifetimes. **Preconditions:** T2–T7 integrated. **Consume:** registry roots, class/data storage, value slot tracing, suspended builds and cells. **Produce:** exhaustive root walkthrough, tests across GC and unwind, unrepresented cost evidence. **Files/symbols:** `heap/trace.rs`, `vm/attribute.rs`, `vm/control.rs`, `vm/gc.rs` or actual root owner, `product/layout.rs`. **Implementation:** trace only actual physical Value slots; root registry Rep, active cells, owners, transient T/P, pending builds; revoke on normal/abrupt exit; test nested reentry, GC during initialize/read/write, replacement and generic layout differences. **Forbidden:** logical T trace mask, unrooted Rust map of `Value`, unbounded token lifetime, per-unrepresented allocation. **Coverage:** CV-17–19,25,28,29,33–35. **Verification:** targeted forced-GC and stress filters. **Exit:** G6. **Stop:** any suspect lost reference or invalid raw bits interpreted as Value. **Checkpoint:** GC reachability graph and trace receipts.
 
-Use A/B/C/D classification. P5 owns failures caused by changing field/data observation and GC. It does not own pre-existing dynamic, artifact or broad Universe failures unless a focused representation case proves causality.
+### T9 — Guard retirement, Milestone D certification and P7 handoff
 
-# 18. Tasks
-
-## T1 — Audit every logical storage observation path and pin representation target scope
-
-### Purpose
-
-Prevent partial representation implementation from leaking raw \`P\`.
-
-### Preconditions
-
-- P3 complete/focused-tested.
-
-### Consumes
-
-- bytecode field/data operations;
-- semantic data Eq/Hash derivation;
-- pattern/decomposition lowering;
-- reflection field/component readers;
-- target-view/storage IDs.
-
-### Produces
-
-A checkpoint ledger listing every logical read/write/init path and whether it currently reads raw storage.
-
-### Files and symbols
-
-Read \`bytecode.rs\`, \`vm/dispatch.rs\`, \`vm/data.rs\`, pattern/match data access, derived Eq/Hash execution, reflection primitives, \`AttributeStorageId\` definitions.
-
-### Required implementation shape
-
-Record a table:
-
-\`\`\`text
-logical operation | current raw owner | represented gateway after P5 | test
-\`\`\`
-
-Also classify supported storage targets:
-
-- instance field/stored-property backing;
-- static field if semantic target already permits it;
-- data component;
-- anything else = explicit non-goal/illegal target.
-
-### Forbidden approaches
-
-No production representation code until this census is complete. Do not assume \`GetDataComponent\` is the only data read.
-
-### Tests to run now
-
-None beyond a focused existing data Eq/Hash/decomposition control if needed to locate behavior.
-
-### Acceptance
-
-Every source-visible storage observation has an identified future logical gateway.
-
-### Checkpoint update
-
-Record census and target scope.
-
----
-
-## T2 — Install runtime representation plans and physical layout metadata
-
-### Purpose
-
-Turn lowering specs into stable runtime plans without changing reads yet.
-
-### Preconditions
-
-- T1 census complete.
-
-### Consumes
-
-- \`ModuleLoweringSemantics.attribute_representations\`;
-- class/data layout identities;
-- protocol witness materialization.
-
-### Produces
-
-- runtime representation registry;
-- storage→representation mapping;
-- class/data layout compact representation IDs;
-- once-only materialization/rooting.
-
-### Files and symbols
-
-Modify likely \`vm/attribute.rs\`, \`vm/mod.rs\`, \`modules/materialize.rs\`, class/data layout structs, trace roots.
-
-### Required implementation shape
-
-Registration occurs while materializing/defining the owning declaration. Validate:
-
-- storage identity belongs to owner;
-- field/component physical slot exists;
-- no duplicate plan;
-- logical type agrees with semantic signature;
-- Physical associated type and witness recipes are closed/materializable.
-
-Do not yet remove \`AttributeRepresentationLoweringUnimplemented\`; create lower-level/unit tests if production source cannot reach the path while the guard remains.
-
-### Forbidden approaches
-
-- storing raw \`Value\` in an untraced Rust map;
-- keying by field name alone;
-- copying representation plans into every method/accessor.
-
-### Tests to run now
-
-Focused runtime-registry unit tests + \`cargo check -p telos-core\`.
-
-### Acceptance
-
-A representation plan can be materialized exactly once and survives GC rooting, while ordinary source compilation remains guarded.
-
-### Checkpoint update
-
-Record registry/ID ownership.
-
----
-
-## T3 — Implement scoped \`StorageCell<P>\` raw capability
-
-### Purpose
-
-Create the only sanctioned physical load/store authority.
-
-### Preconditions
-
-- runtime plan exposes exact physical type and storage locator.
-
-### Consumes
-
-- representation runtime ID;
-- raw instance/static/data storage helpers;
-- VM control/frame generation infrastructure.
-
-### Produces
-
-- \`StorageCellObject\` native payload;
-- activation token registry/validation;
-- \`StorageCell.load\`;
-- \`StorageCell.store\`;
-- stale/wrong-type/access-mode failures;
-- GC tracing.
-
-### Files and symbols
-
-Modify \`primitive/attribute_capability.rs\`, heap object enum/payload/trace as needed, \`vm/attribute.rs\`, control/runtime state.
-
-### Required implementation shape
-
-A cell must not be authorized merely because its receiver/slot still exists. Validation requires the exact live representation activation. End the activation on every control exit path.
-
-Use a generation/token model analogous to frame/control capabilities. A cell may be heap allocated; its authority is still revocable by token lifetime.
-
-### Forbidden approaches
-
-- public receiver/offset accessors;
-- global "current representation cell" singleton;
-- thread-local ambient authority;
-- no-op stale checks;
-- using logical GetField/GetDataComponent from cell.load.
-
-### Tests to run now
-
-CV-06, CV-07 and a live load/store unit test.
-
-### Acceptance
-
-Live cells work only in the issuing activation; escaped cells fail deterministically.
-
-### Checkpoint update
-
-Record capability lifetime invariant.
-
----
-
-## T4 — Implement represented class/static initialization, reads and writes
-
-### Purpose
-
-Route ordinary field bytecodes through the logical representation gateway.
-
-### Preconditions
-
-- T3 raw cell capability stable.
-
-### Consumes
-
-- represented slot map;
-- uninitialized sentinel/lifecycle;
-- representation initialize/read/write witnesses;
-- VM control stack.
-
-### Produces
-
-- asynchronous representation controls for field initialize/read/write;
-- direct fast path for unrepresented slots;
-- subclass/static locator support where legal.
-
-### Files and symbols
-
-Modify \`vm/dispatch.rs\`, \`vm/control.rs\`, \`vm/attribute.rs\`, class allocation/layout seeding.
-
-### Required implementation shape
-
-Represented slots are seeded uninitialized even when ordinary mutable-field defaults would otherwise use a normal value, unless compiler lowering supplies a canonical initializer first.
-
-Control phases should retain only continuation-critical values:
-
-\`\`\`text
-FieldRepresentationInitialize {
-  receiver/locator,
-  representation,
-  expected P,
-  assignment destination semantics
-}
-
-FieldRepresentationRead {
-  cell activation,
-  expected T,
-  destination
-}
-
-FieldRepresentationWrite {
-  cell activation,
-  expected Unit,
-  assignment result semantics
-}
-\`\`\`
-
-Names may differ.
-
-Ensure all abrupt exits invalidate the cell activation.
-
-### Forbidden approaches
-
-- synchronous \`run_until\` from bytecode handler if ordinary call control already supports nested frame entry;
-- treating initialize and write as the same operation;
-- writing logical T into the physical slot before initialize returns.
-
-### Tests to run now
-
-CV-01..CV-08, CV-16.
-
-### Acceptance
-
-Represented class storage behaves logically through source code, including failure/unwind cases and subclass receivers.
-
-### Checkpoint update
-
-Record class storage path complete.
-
----
-
-## T5 — Implement represented data construction
-
-### Purpose
-
-Produce physical component storage while keeping logical constructor semantics.
-
-### Preconditions
-
-- representation runtime and callback controls work.
-
-### Consumes
-
-- \`DataConstructionLoweringSpec\`;
-- \`DataComponentId\`→specialization slot mapping;
-- constructor-evaluated logical arguments.
-
-### Produces
-
-A staged data-build control that initializes represented components and allocates \`ProductStorage\` only after all conversions succeed.
-
-### Files and symbols
-
-Modify \`vm/data.rs\`, \`vm/dispatch.rs\` ConstructData case, control state, data runtime descriptors.
-
-### Required implementation shape
-
-Preserve:
-
-- constructor argument evaluation order from the compiler;
-- canonical component identity/order during representation conversion;
-- exact specialization slot mapping;
-- no partially allocated/published DataObject on failure.
-
-The control roots all logical/physical intermediate values across nested calls and GC.
-
-### Forbidden approaches
-
-- constructing DataObject first then mutating components through identity;
-- calling \`write\` after construction;
-- keying generic components by raw ordinal without \`DataComponentId\` validation.
-
-### Tests to run now
-
-CV-09, CV-14, CV-15 plus initialization failure.
-
-### Acceptance
-
-Data construction stores physical \`P\` and remains all-or-nothing.
-
-### Checkpoint update
-
-Record data construction path complete.
-
----
-
-## T6 — Implement logical data reads and decomposition funnel
-
-### Purpose
-
-Ensure all source-visible component observation executes \`Rep.read\`.
-
-### Preconditions
-
-- represented DataObject can exist.
-
-### Consumes
-
-- T1 observation census;
-- data descriptor component identity/slot mapping;
-- load-only StorageCell.
-
-### Produces
-
-A representation-aware logical component read operation and migrated consumers.
-
-### Files and symbols
-
-Modify \`vm/data.rs\`, bytecode dispatch, pattern/match/decomposition helpers and any data accessor primitives identified in T1.
-
-### Required implementation shape
-
-Keep a raw physical slot helper private. Source-visible \`GetDataComponent\` becomes activation-capable if necessary. Any helper that must remain synchronous may only be used for unrepresented/raw-internal operations and must assert its contract.
-
-Data \`read\` receives a \`StorageCell\` whose store operation is rejected.
-
-### Forbidden approaches
-
-- returning physical P through \`GetDataComponent\`;
-- bypassing \`read\` in pattern matching;
-- duplicating representation callback logic in each consumer.
-
-### Tests to run now
-
-CV-10, CV-11, CV-14 and data-read failure.
-
-### Acceptance
-
-Every T1 source-visible component observation returns logical T.
-
-### Checkpoint update
-
-Record logical observation funnel.
-
----
-
-## T7 — Route Eq, Hash and membership/reflection-visible logical operations through T
-
-### Purpose
-
-Close the semantic-law consequences of physical representation.
-
-### Preconditions
-
-- logical class/data reads work.
-
-### Consumes
-
-- T1 census;
-- derived Eq/Hash implementation;
-- data/component reflection type/value paths.
-
-### Produces
-
-- logical Eq;
-- logical Hash;
-- no physical P in ordinary type/value reflection;
-- membership/decomposition consistency.
-
-### Files and symbols
-
-Modify only the canonical Eq/Hash/component observation owners identified in T1. Prefer reuse of the logical component gateway rather than representation-specific branches.
-
-### Required implementation shape
-
-If Eq/Hash already call a component abstraction, make that abstraction logical. Do not add:
-
-\`\`\`rust
-if represented { ... }
-\`\`\`
-
-to every derived operation.
-
-Reflection type descriptors continue to originate from semantic field/component type T. If a reflection primitive reads a value, it uses the logical gateway.
-
-### Tests to run now
-
-CV-12, CV-13, CV-20 plus ordinary unrepresented Eq/Hash controls.
-
-### Acceptance
-
-Physical representation is semantically invisible to equality, hashing and ordinary reflection.
-
-### Local STOP / CONSULT triggers
-
-If correct Eq/Hash would require making \`Rep.read\` pure/const when the public protocol does not require that, consult: repeated logical observation with effectful read has law implications that must be explicit.
-
-### Checkpoint update
-
-Record Eq/Hash law closure.
-
----
-
-## T8 — GC and lifecycle hardening
-
-### Purpose
-
-Prove physical references and transient capabilities have correct lifetime.
-
-### Preconditions
-
-- all source paths operational.
-
-### Consumes
-
-- runtime registry roots;
-- instance/static/product tracing;
-- cell payload tracing;
-- control cleanup.
-
-### Produces
-
-GC regressions for CV-17/18 and stale cells across normal/abrupt completion.
-
-### Required implementation shape
-
-Trace the actual physical stored Value as ordinary storage already does. Trace representation static values from the registry. A live cell traces whatever receiver/value references are needed to finish its activation; after activation ends, authority is invalid even if the object remains alive.
-
-### Tests to run now
-
-Focused GC tests only.
-
-### Acceptance
-
-No premature collection, leaked permanent authority, or hidden root survives beyond intended ownership.
-
-### Checkpoint update
-
-Record GC gate.
-
----
-
-## T9 — Remove representation blocker and stabilize Milestone D
-
-### Purpose
-
-Open source publication only after the complete logical/physical path is proven.
-
-### Preconditions
-
-- CV-01..22 pass for supported targets.
-
-### Consumes
-
-- \`checked_attribute_plan\`;
-- target legality;
-- representation runtime mapping.
-
-### Produces
-
-Removal/narrowing of \`AttributeRepresentationLoweringUnimplemented\`, focused integration gate, walkthrough and handoff.
-
-### Required implementation shape
-
-If some representation target category remains intentionally unsupported, narrow the guard to that exact category and document the owner/reason. Do not delete all protection indiscriminately.
-
-### Tests to run now
-
-Focused representation matrix + directly affected class/data/Eq/Hash/GC tests + \`cargo check -p telos-core\`.
-
-### Acceptance
-
-Milestone D source-runtime checklist is true.
+**Purpose:** release only verified represented target categories. **Preconditions:** G0–G6 complete, T1 census signed, affected regression tests green. **Consume:** all task receipts and guard inventory. **Produce:** narrowed/removed `AttributeRepresentationLoweringUnimplemented` only for supported targets, complete walkthrough, P7 handoff and truthful checkpoint. **Files/symbols:** `compiler/lib/class_decl.rs:1677–1679`, any other T1-discovered guard, `CHECKPOINT.md`, new P5 walkthrough/handoff. **Implementation:** retire guards at the final integration commit; preserve explicit rejection of unresolved target categories; run focused representation matrix and directly affected P3/class/data filters; document exact revision, commands, test counts, evidence and deferred P7 work. **Forbidden:** blanket lifting, claiming artifact parity, marking implemented on static reasoning alone. **Coverage:** all CVs; CV-08 may be documented N/A only under verified semantic rejection. **Verification:** final focused gate and production diff audit. **Exit:** Milestone D `IMPLEMENTED / FOCUSED_TESTED`. **Stop:** any remaining raw source-visible route or GC ambiguity. **Checkpoint:** amend P5 ledger and next-action ownership only after gates pass.
 
 ## 19. Verification gates
 
-### G1 — StorageCell capability
+| Gate | Input | Must prove | Blocking cases |
+|---|---|---|---|
+| **G0 — RED presently** | P3 | `IMPLEMENTED / FOCUSED_TESTED`, Milestone C complete, handoff/walkthrough, frozen P3 semantics | representation callback/control integration, any cell lifetime tied to callback frames, class/data gateway execution, and guard retirement; isolated checked-recipe, capability-mechanics, and P-derived slot-projection slices may proceed |
+| G1 | T2 | exact T/P, cached checked witnesses, rooted registry, O(1) mapping, generic layout recipe | CV-15,18,21,23,24,34 |
+| G2 | T3 | live typed cell load/store; load-only/stale/wrong-P rejection; owner roots | CV-05–07,10,28,33 |
+| G3 | T4 | class init/read/write/failure/inheritance/static scope | CV-01–05,08,16,32 |
+| G4 | T5 | P-derived packed layout, specialization safety, total publication, GC mask | CV-09,14,15,23–25,27,31,35 |
+| G5 | T6–T7 | all source-visible data observation, logical Eq/Hash/reflection, duplicate/data-write negatives | CV-10–14,20–22,26,30,36 |
+| G6 | T8–T9 | physical-only references traced, registry/control roots, reentrancy, fast path, final guard audit | CV-17–19,25,28,29,33–35 |
 
-CV-06/07 + live cell control.
+Gate rules: no `PARTIAL` subgate can be reported as COMPLETE; no guard lift before all applicable G1–G6 evidence. If static targets are illegal, G3 requires an explicit supported-target map and negative regression, not an ungrounded exemption.
 
-### G2 — Class storage
+## 20. Final focused acceptance sequence
 
-CV-01..08 and CV-16.
+1. Confirm branch SHA, P3 G0 and no unresolved consultation.
+2. Verify all CV-01..CV-36 with exact named tests/receipts, including allowed static N/A adjudication.
+3. Run affected class/data/attribute filters and relevant existing P3 continuation and witness regressions.
+4. Inspect `GetDataProductSlot`, `VM::semantic_same`, Hash, decomposition, reflection, optimizer and remaining raw product access for any source-visible P leak.
+5. Confirm both physical P reference-tracing directions and generic physical specialization correctness; inspect GC roots for every new runtime Value.
+6. Confirm default unrepresented path is direct, has no cell allocation, per-access attribute scan or witness rematerialization.
+7. Retire only supported-target guard(s), audit diff and record source-runtime scope. Do not run artifact certification as P5 acceptance.
 
-### G3 — Data representation
+## 21. Performance / resource evidence
 
-CV-09..11, CV-14/15/22.
-
-### G4 — Logical laws
-
-CV-12/13/20/21.
-
-### G5 — GC/lifetime
-
-CV-17/18/19.
-
-### G6 — P5 integration
-
-All focused representation tests and affected data/class tests pass; compiler guard is appropriately retired.
-
-## 20. Final focused acceptance
-
-Map every CV ID to a named test in the walkthrough. P5 may be marked \`IMPLEMENTED / FOCUSED_TESTED\` only if all supported-target obligations pass. Artifact round-trip remains explicitly unverified until P7.
-
-## 21. Performance/resource evidence
-
-Required structural evidence:
-
-- unrepresented fields/components do not materialize representation metadata or cells;
-- represented access performs O(1) representation lookup by compact ID/slot mapping;
-- static representation values/witnesses materialize once;
-- no receiver-keyed global hash lookup is used for hidden physical state.
-
-Optional microbenchmarking is not required.
+No benchmark suite required; provide structural evidence. Unrepresented GetField/SetField and unrepresented product reads take a cheap optional representation lookup and retain raw fast path; there is no cell allocation, reification or trait search. Represented read incurs one O(1) representation lookup and exactly one ordinary callback activation. Runtime Rep and witness materialization are amortized once per exact committed/specialized plan; ProductLayout caches distinguish incompatible P specializations; all roots are explicit. A global receiver→representation state map is forbidden.
 
 ## 22. Checkpoint bookkeeping
 
-At start: mark P5 active after P3.
+During work, keep `CHECKPOINT.md` accurately `P5 = IN_PROGRESS / PARTIAL / UNVERIFIED` until focused tests establish otherwise. For each accepted slice record commit SHA, files, source/semantic invariants, filtered commands/results, newly discovered observation paths, stops, and follow-on dependencies. Keep P3 and P7 statuses independent. Only T9 changes P5 to `IMPLEMENTED / COMPLETE / FOCUSED_TESTED` and Milestone D to COMPLETE, using the repository's precise status vocabulary.
 
-During: record representation registry, cell lifetime, class/data gateway completion, any target category restriction.
+## 23. P5 walkthrough deliverable
 
-At completion: record focused tests, remaining P7 artifact/reflection barriers and exact next action.
+Create `docs/implementation/ATTR001-attributes/ATTR001.C1.P5-walkthrough.md` after execution: starting/ending SHAs; per-task patch summary; exact `Physical` type recipe and generic specialization behavior; runtime registry owner/root graph; StorageCell issuance/revocation; class init/read/write lifecycle; data logical/physical schema examples and ProductLayout/GC trace proof; observation census with final migrations; Eq/Hash/suspension resolution; CV-to-test table with exact commands and pass counts; retained restrictions and guard changes. Do not write a fictional walkthrough before code/tests.
 
-## 23. Walkthrough deliverable
+## 24. P7 handoff deliverable
 
-Create:
-
-\`\`\`text
-docs/implementation/ATTR001-attributes/ATTR001.C1.P5-walkthrough.md
-\`\`\`
-
-Include logical/physical dataflow diagrams, raw-vs-logical helper map, control phases, GC/rooting and tests actually run.
-
-## 24. Handoff deliverable
-
-Create:
-
-\`\`\`text
-docs/implementation/ATTR001-attributes/ATTR001.C1.P5-handoff.md
-\`\`\`
-
-P7 must inherit these stable facts:
-
-- runtime representation plans are canonical executable products;
-- physical P is intentionally not public reflection identity;
-- artifact reconstruction must restore pending plans/mappings, not serialize live cells/activations;
-- source behavior is the oracle for artifact equivalence.
+Create `docs/implementation/ATTR001-attributes/ATTR001.C1.P5-handoff.md` recording the stable in-memory representation recipes and **semantic** identities that P7 may serialize, the actual runtime representation IDs that P7 must never persist, how static Rep/witness recipes relocate, source-run acceptance, remaining artifact capture/import/provenance/fingerprinting/equivalence gaps, schema 14/ABI 7 posture, and known open risks. Explicitly forbid persistence of live cell, token, heap pointer, value identity, slot offset or live registry ID. Do not implement P7 in P5.
 
 ## 25. Completion truth table
 
-\`\`\`text
-representation lowering product exists       already true before P5
-StorageCell implemented                      P5 task
-class/data source execution                   P5 task
-Eq/Hash logical laws                          P5 task
-artifact representation round trip            P7
-public provenance reflection                  P7
-workspace/release certification               P7
-\`\`\`
+| State | Evidence | Allowed claim |
+|---|---|---|
+| P3 incomplete | checkpoint partial | P5 plan READY FOR AUTHORING, **execution blocked** |
+| G0 green only | P3 accepted | P5 callback/control integration may start; isolated pre-gate slices may already be implemented; P5 remains IN_PROGRESS / PARTIAL until its own gates pass |
+| T2–T4 focused passed | representation registry and class only | P5 IN_PROGRESS / PARTIAL |
+| T5 physical layout passed | represented data stores P correctly | P5 IN_PROGRESS / PARTIAL; observation/GC laws still open |
+| G1–G6 passed, guards scoped | all source/runtime invariants and CV receipts | P5 IMPLEMENTED / FOCUSED_TESTED; Milestone D COMPLETE |
+| P7 artifact tests pass | persisted source/artifact equivalence | P7-owned release milestone, not P5 |
 
-Do not call P5 release-complete.
+## 26. Executor first commands / starting sequence
 
-## 26. Plan self-review
+```bash
+# In the existing feat-attributes worktree only after verifying its state:
+git fetch origin feat-attributes
+git rev-parse origin/feat-attributes
+git status --short
+rg -n 'AttributeRepresentationLoweringUnimplemented|has_representations|attribute_representations|StorageCell|StorageRepresentation' telos-core telos-semantic packages/universe
+rg -n 'GetDataProductSlot|GetDataComponent|ConstructData|semantic_same|load_component|ProductSlotRepr|value_slot_offsets' telos-core
+# Read the checkpoint and accepted P3 handoff and walkthrough before any source patch.
+# If G0 is red, limit implementation to the isolated pre-gate slices recorded
+# in the checkpoint: exact checked Physical recipe/remapping, capability-only
+# native mechanics on stable activation APIs, and P-derived ProductSlotRepr.
+# Do not execute or publish representation callbacks or remove the guard.
+```
 
-Confirm:
+Then audit exact source-visible operations (T1), prove P recipe from staged associated-type evidence (T2), choose registry/cell layout based on existing VM ownership, and write smallest test harness for CV-23/25 **before** attempting represented data execution. Do not blindly cherry-pick prior P5 draft assumptions.
 
-- every physical access is either raw-capability-only or logical-gateway;
-- cells are revocable/scoped;
-- data remains logically immutable;
-- Eq/Hash observe T;
-- generic Physical comes from evidence;
-- GC roots are explicit;
-- unrepresented fast path remains;
-- no artifact/public-reflection scope leaked into P5;
-- guard removal is acceptance-driven.
+## 27. Plan self-review / resolution ledger
+
+- **Corrected prior draft:** class-only `Value` representation is not sufficient for data; exact physical P changes `ProductLayout`, packed width and GC mask. This plan elevates P layout to T2 and T5 hard gates and adds CV-23..36.
+- **Corrected stale revision:** prior P5 draft anchored to `0604df3f`; requirements analysis to `bf9c7dd9`; live branch observed at `bd3a8250`.
+- **Confirmed repository-specific hazard:** `VM::semantic_same` directly compares raw DataObject product slots; T7 requires architectural reconciliation with ordinary callback control, not generic prose about equality.
+- **Confirmed runtime substrate:** `ProductStorage` stores `Box<[u64]>` with `ProductSlotRepr`, and GC uses `ProductLayout.value_slot_offsets()`; an incorrect P projection is potentially memory-unsafe.
+- **Confirmed incomplete runtime:** `StorageCell` primitive methods are unavailable; class representation guard is active; data constructor and component opcodes remain synchronous raw operations.
+- **Not yet resolved by evidence:** exact associated `Physical` recipe derivability; class-side target legality; complete Hash/pattern/reflection callgraph; `semantic_same` suspension contract; runtime registration timing relative to static attribute materialization. These are deliberately **T1/T2 proof obligations and potential consultation stops**, not fabricated settled facts.
+- **Verified planning consistency:** each CV maps to a task/gate; G0 precedes callback/control integration and guard retirement; the user's concurrent-start directive permits only isolated checked-recipe, capability-mechanics, and P-derived slot-projection slices while G0 is red; T2 precedes physical layout; T3 precedes field/data callback cells; T5 precedes logical reads; T6 precedes logical laws; T8 precedes guard retirement; P7 remains excluded.
+
+## 28. Final Definition of Done
+
+- [ ] P3 handoff accepted, Milestone C complete, P5 grounded against execution SHA.
+- [ ] Canonical FieldId/DataComponentId and logical T remain source-visible; representation uniqueness preserved.
+- [ ] Exact P recovered from certified associated-type evidence without runtime guessing or proof search.
+- [ ] Representation static values/witnesses cached, rooted and mapped O(1) to supported storage.
+- [ ] StorageCell VM-issued, exact-P checked, activation-scoped, revoked and rooted; data cells load-only.
+- [ ] First class assignment initializes P atomically; subsequent read/write uses checked ordinary Telos callbacks; inherited and admitted static cases work.
+- [ ] Represented data construction initializes in canonical order and publishes only a fully formed DataObject.
+- [ ] ProductLayout and GC trace mask derive from actual specialized P, with mismatched generic layouts never conflated.
+- [ ] Every source-visible data read/decomposition/pattern/accessor returns T and no `GetDataProductSlot` path exposes P.
+- [ ] Eq/Hash/semantic comparison and reflection logical laws are reconciled and proven without raw P semantics.
+- [ ] GC safely traces P-only references, registry values, active cells, pending data builds and nested callbacks.
+- [ ] Unrepresented fast paths remain direct; no ambient side table, second VM kernel or runtime trait search.
+- [ ] All applicable CV-01..CV-36 pass; tests and exact commands documented; no active STOP/CONSULT issue.
+- [ ] Representation guard removed/narrowed only for fully certified supported targets.
+- [ ] P5 walkthrough and P7 handoff exist; checkpoint truthfully records `IMPLEMENTED / FOCUSED_TESTED` and Milestone D COMPLETE.
+- [ ] Artifact persistence, relocation, provenance and equivalence remain assigned to P7.
+
+**Final invariant:** the semantic world remains **T**; the physical world stores **P**; only the validated representation gateway crosses that boundary.
+
+---
+
+## Appendix A — Direct GitHub source references (investigated head)
+
+All links below point to the branch as inspected on 2026-11-21; use the pinned SHA in source URLs for immutable audit evidence when reviewing after further branch movement.
+
+- [Checkpoint](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/docs/implementation/ATTR001-attributes/CHECKPOINT.md)
+- [Partial P3 handoff](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/docs/implementation/ATTR001-attributes/ATTR001.C1.P3-handoff.md)
+- [Universe contract](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/packages/universe/src/attribute.telos#L81-L97)
+- [Representation projection](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/telos-core/src/modules/semantic_lowering.rs#L3357-L3390)
+- [Representation lowering spec](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/telos-core/src/modules/semantic_lowering.rs#L1138-L1155)
+- [Class representation guard](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/telos-core/src/compiler/lib/class_decl.rs#L1677-L1679)
+- [Raw field and data opcodes](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/telos-core/src/vm/dispatch.rs#L3789-L3900)
+- [Raw ConstructData/GetDataComponent/GetDataProductSlot](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/telos-core/src/vm/dispatch.rs#L4355-L4387)
+- [Product layout](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/telos-core/src/product/layout.rs)
+- [Physical product storage](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/telos-core/src/product/storage.rs)
+- [GC physical Value slot tracing](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/telos-core/src/heap/trace.rs)
+- [Synchronous raw DataObject sameness](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/telos-core/src/vm/mod.rs#L740-L765)
+- [StorageCell unavailable primitives](https://github.com/telos-lang/telos/blob/bd3a8250c04a1add674a6403e83ce35147cf211c/telos-core/src/primitive/attribute_capability.rs#L213-L221)
