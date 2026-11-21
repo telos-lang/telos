@@ -35,7 +35,7 @@ use crate::types::relation::MapTypeHierarchy;
 use crate::types::store::TypeStore;
 use crate::types::store::artifact::TypeRelocation;
 use crate::types::variance::Variance;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use telos_common::modifier::Visibility;
 use telos_common::range::SourceRange;
@@ -7648,7 +7648,12 @@ fn validate_and_import_semantic_world_inner_scoped(
     let mut type_declaration_entries = allocations
         .vector::<(crate::types::id::TypeId, DeclarationId)>(world.structural_contracts.declaration_shells.len())
         .map_err(allocation_error)?;
-    let route_rows = recertify_declaration_routes(&mut type_store, structural_contracts.hierarchy.as_ref(), &callable_signatures);
+    let mut route_declarations = allocations.vector::<DeclarationId>(world.dispatch_surfaces.len()).map_err(allocation_error)?;
+    for rec in &world.dispatch_surfaces {
+        route_declarations.push(import_stable_declaration_with_allocation_budget(&rec.declaration, allocations)?);
+    }
+    let effective_routes =
+        recertify_effective_declaration_routes(&mut type_store, structural_contracts.hierarchy.as_ref(), &callable_signatures, &route_declarations)?;
     for rec in &world.dispatch_surfaces {
         let decl = import_stable_declaration_with_allocation_budget(&rec.declaration, allocations)?;
         let mut surface = crate::surface::DeclarationSurface::new(Some(decl.clone_with_allocation_budget(allocations).map_err(allocation_error)?));
@@ -7672,8 +7677,13 @@ fn validate_and_import_semantic_world_inner_scoped(
                 let mut projected = crate::checker::declaration_signature::project_semantic_signature_with_allocation_budget(semantic, allocations)
                     .map_err(allocation_error)?;
                 projected.return_type = import_type_knowledge_with_allocation_budget(&fact.knowledge, &type_relocation, allocations)?;
-                if let Some(route_row) = route_rows.get(&cid.entry()) {
-                    let mut routed = route_row.clone();
+                let effective_key = crate::routes::EffectiveRouteKey {
+                    receiver: decl.clone(),
+                    side,
+                    selector: cid.selector.clone(),
+                };
+                if let Some(route) = effective_routes.get(&effective_key) {
+                    let mut routed = crate::routes::effective_route_entry_signature(&mut type_store, route);
                     routed.return_type = projected.return_type.clone();
                     projected = routed;
                 }
@@ -7770,15 +7780,20 @@ fn validate_and_import_semantic_world_inner_scoped(
         let surface_key = decl.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
         dispatch_surface_entries.push((surface_key, surface));
     }
+    let effective_route_entries = effective_routes.into_iter().collect::<Vec<_>>();
     let dispatch_resolver = crate::dispatch::SurfaceDispatchResolver::from_frozen_import_entries_with_allocation_budget(
         dispatch_surface_entries,
         type_declaration_entries,
+        effective_route_entries,
         allocations,
     )
     .map_err(|error| match error {
         crate::dispatch::FrozenDispatchImportError::Allocation(error) => allocation_error(error),
         crate::dispatch::FrozenDispatchImportError::DuplicateOwner => referential("dispatch surface owner is duplicated after relocation"),
         crate::dispatch::FrozenDispatchImportError::DuplicateType => referential("dispatch type registration is duplicated after relocation"),
+        crate::dispatch::FrozenDispatchImportError::DuplicateEffectiveRoute => {
+            referential("effective declaration route is duplicated after identity relocation")
+        }
         crate::dispatch::FrozenDispatchImportError::DuplicateConditionalTarget => {
             referential("conditional inherent target is duplicated after identity relocation")
         }
@@ -10872,35 +10887,144 @@ mod tests {
     }
 }
 
-/// Recertifies typed route sets for declaration entries with several arms.
+/// Recertifies receiver-relative declaration routes from portable callable
+/// signatures and the imported class hierarchy.
 ///
-/// Route sets are derived products of the arm signatures and the type
-/// relation, so the artifact carries only the arms; the consuming import
-/// forms the same canonical sets and republishes the route-aware entry rows.
-/// An entry that does not certify keeps its primary-arm row.
-fn recertify_declaration_routes(
+/// Effective routes are derived semantic products: the artifact carries source
+/// arm signatures and hierarchy authority, while import rebuilds the same
+/// receiver-relative closure that source checking publishes. This includes
+/// local multi-arm routes, singleton local contributions that extend an
+/// inherited route, and inherited-only receiver products.
+fn recertify_effective_declaration_routes(
     store: &mut crate::types::store::TypeStore,
     hierarchy: &dyn crate::types::relation::TypeHierarchy,
     signatures: &crate::signature::CallableSignatureTable,
-) -> BTreeMap<crate::identity::DispatchEntryId, crate::dispatch::CallableSignature> {
+    declarations: &[DeclarationId],
+) -> Result<BTreeMap<crate::routes::EffectiveRouteKey, Arc<crate::routes::EffectiveRouteSet>>, ArtifactError> {
+    use crate::types::relation::TypeHierarchy;
+
     let mut groups = BTreeMap::<crate::identity::DispatchEntryId, Vec<&crate::signature::CallableSemanticSignature>>::new();
+    let mut local_entries = BTreeMap::<DeclarationId, BTreeSet<(DispatchSide, telos_common::selector::Selector)>>::new();
     for (callable, signature) in signatures.iter() {
-        if callable.try_declaration_owner().is_some() {
-            groups.entry(callable.entry()).or_default().push(signature);
+        let Some(owner) = callable.try_declaration_owner() else { continue };
+        let entry = callable.entry();
+        groups.entry(entry.clone()).or_default().push(signature);
+        local_entries
+            .entry(owner.clone())
+            .or_default()
+            .insert((entry.side, entry.selector.clone()));
+    }
+
+    let depth = |declaration: &DeclarationId| -> Result<usize, ArtifactError> {
+        let mut current = declaration;
+        let mut depth = 0usize;
+        while let Some(parent) = hierarchy.superclass(current) {
+            depth = depth
+                .checked_add(1)
+                .ok_or_else(|| referential("declaration hierarchy depth overflow while reconstructing effective routes"))?;
+            if depth > declarations.len().saturating_add(1) {
+                return Err(referential("declaration hierarchy cycle while reconstructing effective routes"));
+            }
+            current = parent;
+        }
+        Ok(depth)
+    };
+
+    let mut ordered = declarations.to_vec();
+    ordered.sort_by(|left, right| {
+        let left_depth = depth(left).unwrap_or(usize::MAX);
+        let right_depth = depth(right).unwrap_or(usize::MAX);
+        (left_depth, left).cmp(&(right_depth, right))
+    });
+    for declaration in &ordered {
+        depth(declaration)?;
+    }
+
+    let mut effective = BTreeMap::<crate::routes::EffectiveRouteKey, Arc<crate::routes::EffectiveRouteSet>>::new();
+    for receiver in ordered {
+        let parent = hierarchy.superclass(&receiver).cloned();
+        let mut entries = local_entries.remove(&receiver).unwrap_or_default();
+
+        if let Some(parent) = &parent {
+            entries.extend(
+                effective
+                    .keys()
+                    .filter(|key| &key.receiver == parent)
+                    .map(|key| (key.side, key.selector.clone())),
+            );
+        }
+
+        for (side, selector) in entries {
+            let entry = crate::identity::DispatchEntryId::new(receiver.clone(), selector.clone(), side);
+            let parent_key = parent.as_ref().map(|parent| crate::routes::EffectiveRouteKey {
+                receiver: parent.clone(),
+                side,
+                selector: selector.clone(),
+            });
+            let parent_route = parent_key.as_ref().and_then(|key| effective.get(key)).cloned();
+            let group = groups.get(&entry);
+
+            let local = match group {
+                Some(group) if group.len() >= 2 => {
+                    let candidates = crate::checker::route_formation::candidates_for(group);
+                    let formed = {
+                        let mut env = crate::routes::RouteRelationEnv { store, hierarchy };
+                        crate::routes::form_declared_route_set(&mut env, entry.clone(), &candidates)
+                    };
+                    formed.map_err(|errors| {
+                        referential(format!(
+                            "imported declaration route failed recertification for {}: {errors:?}",
+                            selector.encode()
+                        ))
+                    })?
+                }
+                Some(group) if parent_route.is_some() => {
+                    let candidates = crate::checker::route_formation::candidates_for(group);
+                    let formed = {
+                        let mut env = crate::routes::RouteRelationEnv { store, hierarchy };
+                        crate::routes::form_declared_route_contribution(&mut env, entry.clone(), &candidates)
+                    };
+                    formed.map_err(|errors| {
+                        referential(format!(
+                            "imported inherited route contribution failed recertification for {}: {errors:?}",
+                            selector.encode()
+                        ))
+                    })?
+                }
+                Some(_) => continue,
+                None if parent_route.is_some() => crate::routes::DeclaredRouteSet {
+                    entry: entry.clone(),
+                    binder: crate::routes::RouteBinder::EMPTY,
+                    arms: Box::new([]),
+                    discriminating_slots: Box::new([]),
+                    expected_slots: Box::new([]),
+                },
+                None => continue,
+            };
+
+            let composed = {
+                let mut env = crate::routes::RouteRelationEnv { store, hierarchy };
+                crate::routes::compose_effective_route(
+                    &mut env,
+                    receiver.clone(),
+                    side,
+                    selector.clone(),
+                    parent_route.as_deref(),
+                    &local,
+                )
+            }
+            .map_err(|errors| {
+                referential(format!(
+                    "imported effective route failed composition for {}: {errors:?}",
+                    selector.encode()
+                ))
+            })?;
+            let key = composed.key.clone();
+            if effective.insert(key, Arc::new(composed)).is_some() {
+                return Err(referential("duplicate effective declaration route after import recertification"));
+            }
         }
     }
-    let mut rows = BTreeMap::new();
-    for (entry, group) in groups {
-        if group.len() < 2 {
-            continue;
-        }
-        let candidates = crate::checker::route_formation::candidates_for(&group);
-        let formed = {
-            let mut env = crate::routes::RouteRelationEnv { store, hierarchy };
-            crate::routes::form_declared_route_set(&mut env, entry.clone(), &candidates)
-        };
-        let Ok(route) = formed else { continue };
-        rows.insert(entry, crate::routes::route_entry_signature(store, &Arc::new(route)));
-    }
-    rows
+
+    Ok(effective)
 }

@@ -401,6 +401,7 @@ impl SurfaceDispatchResolver {
     pub(crate) fn from_frozen_import_entries_with_allocation_budget(
         surfaces: Vec<(DeclarationId, DeclarationSurface)>,
         type_declarations: Vec<(TypeId, DeclarationId)>,
+        effective_routes: Vec<(crate::routes::EffectiveRouteKey, Arc<crate::routes::EffectiveRouteSet>)>,
         allocations: &mut telos_type_meta::allocation::AllocationBudget,
     ) -> Result<Self, FrozenDispatchImportError> {
         let surfaces = crate::parent_map::ParentMap::from_frozen_entries_with_allocation_budget(surfaces, allocations).map_err(|error| match error {
@@ -412,11 +413,14 @@ impl SurfaceDispatchResolver {
                 crate::parent_map::FrozenParentMapError::Allocation(error) => FrozenDispatchImportError::Allocation(error),
                 crate::parent_map::FrozenParentMapError::DuplicateKey => FrozenDispatchImportError::DuplicateType,
             })?;
+        let effective_routes =
+            crate::parent_map::ParentMap::from_frozen_entries_with_allocation_budget(effective_routes, allocations).map_err(|error| match error {
+                crate::parent_map::FrozenParentMapError::Allocation(error) => FrozenDispatchImportError::Allocation(error),
+                crate::parent_map::FrozenParentMapError::DuplicateKey => FrozenDispatchImportError::DuplicateEffectiveRoute,
+            })?;
         Ok(Self {
             surfaces: allocations.arc(surfaces).map_err(FrozenDispatchImportError::Allocation)?,
-            effective_routes: allocations
-                .arc(crate::parent_map::ParentMap::default())
-                .map_err(FrozenDispatchImportError::Allocation)?,
+            effective_routes: allocations.arc(effective_routes).map_err(FrozenDispatchImportError::Allocation)?,
             conditional_members: allocations
                 .arc(crate::parent_map::ParentMap::default())
                 .map_err(FrozenDispatchImportError::Allocation)?,
@@ -829,6 +833,7 @@ pub(crate) enum FrozenDispatchImportError {
     Allocation(telos_type_meta::allocation::AllocationError),
     DuplicateOwner,
     DuplicateType,
+    DuplicateEffectiveRoute,
     DuplicateConditionalTarget,
     DuplicateDomain,
 }
