@@ -55,10 +55,10 @@ impl StorageRepresentation<Int> for Packed {
   write(_ cell: StorageCell<String>, _ value: Int) -> Unit {}
 }
 
-impl<D> LayoutDerive<D, StorageTarget<D, Int>> for Packed {
+impl LayoutDerive<Vault, StorageTarget<Vault, Int>> for Packed {
   deriveLayout(
-    _ target: StorageTarget<D, Int>,
-    _ context: LayoutContext<D, StorageTarget<D, Int>>
+    _ target: StorageTarget<Vault, Int>,
+    _ context: LayoutContext<Vault, StorageTarget<Vault, Int>>
   ) -> Unit {
     context.represent(target, using: Packed());
   }
