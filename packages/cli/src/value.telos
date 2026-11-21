@@ -27,6 +27,38 @@ class ValueParser<T> {
       }
     })
   }
+
+  tryMap<U>(
+    _ metavar: String,
+    using transform: (T) -> Result<U, String>,
+  ) -> ValueParser<U> {
+    let sourceParser = self
+    ValueParser<U>(metavar, |source| {
+      match sourceParser.parse(source) {
+        Result::Ok(value) => transform.call(value)
+        Result::Error(error) => Result::Error(error)
+      }
+    })
+  }
+
+  validated(
+    _ message: String,
+    using predicate: (T) -> Bool,
+  ) -> ValueParser<T> {
+    let sourceParser = self
+    ValueParser<T>(_metavar, |source| {
+      match sourceParser.parse(source) {
+        Result::Error(error) => Result::Error(error)
+        Result::Ok(value) => {
+          if predicate.call(value) {
+            Result::Ok(value)
+          } else {
+            Result::Error(message)
+          }
+        }
+      }
+    })
+  }
 }
 
 export fn cliValue<T>() -> ValueParser<T>
@@ -43,6 +75,23 @@ export fn customValue<T>(
   _ parse: (String) -> Result<T, String>,
 ) -> ValueParser<T> {
   ValueParser<T>(metavar, parse)
+}
+
+export fn choiceValue(_ choices: List<String>) -> ValueParser<String> {
+  if choices.size == 0 {
+    throw Error("cli: choiceValue requires at least one allowed value")
+  }
+
+  let allowed = List<String>()
+  for choice in choices { allowed.append(choice) }
+  let metavar = allowed.join("|")
+
+  ValueParser<String>(metavar, |source| {
+    for choice in allowed {
+      if source == choice { return Result::Ok(source) }
+    }
+    Result::Error("expected one of " + allowed.join(", "))
+  })
 }
 
 export fn stringValue() -> ValueParser<String> = cliValue<String>()

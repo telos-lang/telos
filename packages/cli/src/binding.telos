@@ -94,58 +94,42 @@ class ArgumentBinding<T> {
 
 export fn flag(_ key: Symbol, _ long: String) -> OptionBinding<Bool> {
   OptionBinding<Bool>(
-    key,
-    long,
-    OptionMode::Flag,
-    OptionRequirement::Optional,
-    false,
-    "",
+    key, long, OptionMode::Flag, OptionRequirement::Optional, false, "",
     Decoder<Bool>(|matches| { Result::Ok(matches.count(key) > 0) }),
   )
 }
 
 export fn countFlag(_ key: Symbol, _ long: String) -> OptionBinding<Int> {
   OptionBinding<Int>(
-    key,
-    long,
-    OptionMode::Flag,
-    OptionRequirement::Optional,
-    true,
-    "",
+    key, long, OptionMode::Flag, OptionRequirement::Optional, true, "",
     Decoder<Int>(|matches| { Result::Ok(matches.count(key)) }),
   )
 }
 
 export fn requiredOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>) -> OptionBinding<T> {
   OptionBinding<T>(
-    key,
-    long,
-    OptionMode::Value,
-    OptionRequirement::Required,
-    false,
-    parser.metavar,
+    key, long, OptionMode::Value, OptionRequirement::Required, false, parser.metavar,
     Decoder<T>(|matches| {
-      let values = matches.values(key)
-      if values.size == 0 { return Result::Error(CliError::MissingOption(long)) }
-      parseValue(long, values.at(0), parser)
+      match matches.firstValue(key) {
+        Option::Some(raw) => parseValue(long, raw, parser)
+        Option::None => Result::Error(CliError::MissingOption(long))
+      }
     }),
   )
 }
 
 export fn optionalOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>) -> OptionBinding<Option<T>> {
   OptionBinding<Option<T>>(
-    key,
-    long,
-    OptionMode::Value,
-    OptionRequirement::Optional,
-    false,
-    parser.metavar,
+    key, long, OptionMode::Value, OptionRequirement::Optional, false, parser.metavar,
     Decoder<Option<T>>(|matches| {
-      let values = matches.values(key)
-      if values.size == 0 { return Result::Ok(None) }
-      match parseValue(long, values.at(0), parser) {
-        Result::Ok(value) => Result::Ok(Some(value))
-        Result::Error(error) => Result::Error(error)
+      match matches.firstValue(key) {
+        Option::None => Result::Ok(None)
+        Option::Some(raw) => {
+          match parseValue(long, raw, parser) {
+            Result::Ok(value) => Result::Ok(Some(value))
+            Result::Error(error) => Result::Error(error)
+          }
+        }
       }
     }),
   )
@@ -158,38 +142,37 @@ export fn defaultOption<T>(
   _ defaultValue: T,
 ) -> OptionBinding<T> {
   OptionBinding<T>(
-    key,
-    long,
-    OptionMode::Value,
-    OptionRequirement::Optional,
-    false,
-    parser.metavar,
+    key, long, OptionMode::Value, OptionRequirement::Optional, false, parser.metavar,
     Decoder<T>(|matches| {
-      let values = matches.values(key)
-      if values.size == 0 { return Result::Ok(defaultValue) }
-      parseValue(long, values.at(0), parser)
+      match matches.firstValue(key) {
+        Option::None => Result::Ok(defaultValue)
+        Option::Some(raw) => parseValue(long, raw, parser)
+      }
     }),
   )
 }
 
+fn repeatedDecoder<T>(
+  _ key: Symbol,
+  _ long: String,
+  _ parser: ValueParser<T>,
+) -> Decoder<List<T>> {
+  Decoder<List<T>>(|matches| {
+    let out = List<T>()
+    for raw in matches.values(key) {
+      match parseValue(long, raw, parser) {
+        Result::Ok(value) => out.append(value)
+        Result::Error(error) => return Result::Error(error)
+      }
+    }
+    Result::Ok(out)
+  })
+}
+
 export fn repeatedOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>) -> OptionBinding<List<T>> {
   OptionBinding<List<T>>(
-    key,
-    long,
-    OptionMode::Value,
-    OptionRequirement::Optional,
-    true,
-    parser.metavar,
-    Decoder<List<T>>(|matches| {
-      let out = List<T>()
-      for raw in matches.values(key) {
-        match parseValue(long, raw, parser) {
-          Result::Ok(value) => out.append(value)
-          Result::Error(error) => return Result::Error(error)
-        }
-      }
-      Result::Ok(out)
-    }),
+    key, long, OptionMode::Value, OptionRequirement::Optional, true, parser.metavar,
+    repeatedDecoder(key, long, parser),
   )
 }
 
@@ -199,40 +182,30 @@ export fn requiredRepeatedOption<T>(
   _ parser: ValueParser<T>,
 ) -> OptionBinding<List<T>> {
   OptionBinding<List<T>>(
-    key,
-    long,
-    OptionMode::Value,
-    OptionRequirement::Required,
-    true,
-    parser.metavar,
-    Decoder<List<T>>(|matches| {
-      let out = List<T>()
-      for raw in matches.values(key) {
-        match parseValue(long, raw, parser) {
-          Result::Ok(value) => out.append(value)
-          Result::Error(error) => return Result::Error(error)
-        }
-      }
-      Result::Ok(out)
-    }),
+    key, long, OptionMode::Value, OptionRequirement::Required, true, parser.metavar,
+    repeatedDecoder(key, long, parser),
   )
 }
 
 export fn argument<T>(_ key: Symbol, _ name: String, _ parser: ValueParser<T>) -> ArgumentBinding<T> {
   ArgumentBinding<T>(key, name, PositionalMode::Required, Decoder<T>(|matches| {
-    let values = matches.values(key)
-    if values.size == 0 { return Result::Error(CliError::MissingArgument(name)) }
-    parseValue(name, values.at(0), parser)
+    match matches.firstValue(key) {
+      Option::Some(raw) => parseValue(name, raw, parser)
+      Option::None => Result::Error(CliError::MissingArgument(name))
+    }
   }))
 }
 
 export fn optionalArgument<T>(_ key: Symbol, _ name: String, _ parser: ValueParser<T>) -> ArgumentBinding<Option<T>> {
   ArgumentBinding<Option<T>>(key, name, PositionalMode::Optional, Decoder<Option<T>>(|matches| {
-    let values = matches.values(key)
-    if values.size == 0 { return Result::Ok(None) }
-    match parseValue(name, values.at(0), parser) {
-      Result::Ok(value) => Result::Ok(Some(value))
-      Result::Error(error) => Result::Error(error)
+    match matches.firstValue(key) {
+      Option::None => Result::Ok(None)
+      Option::Some(raw) => {
+        match parseValue(name, raw, parser) {
+          Result::Ok(value) => Result::Ok(Some(value))
+          Result::Error(error) => Result::Error(error)
+        }
+      }
     }
   }))
 }

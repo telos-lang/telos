@@ -1,4 +1,4 @@
-from cli import CliValue, boolValue, cliValue, floatValue, intValue, stringValue
+from cli import CliValue, boolValue, choiceValue, cliValue, floatValue, intValue, stringValue
 from cli_tests.support import require
 from testkit import Suite
 
@@ -33,6 +33,28 @@ suite.case("CliValue conformances adapt to ValueParser") {
     Mode::Safe => ()
     _ => throw Error("expected safe mode")
   }
+}
+
+suite.case("value parsers compose validation and fallible transforms") {
+  let port = intValue().validated("port out of range", using: |value| {
+    value > 0 and value <= 65535
+  })
+  require(port.parse("8080").isOk, "valid port")
+  require(port.parse("0").isErr, "invalid port range")
+
+  let doubled = intValue().tryMap<Int>("DOUBLE", using: |value| {
+    if value < 0 { return Result::Error("negative") }
+    Result::Ok(value * 2)
+  })
+  require(doubled.parse("4").unwrap == 8, "tryMap")
+  require(doubled.parse("-1").isErr, "fallible transform")
+}
+
+suite.case("choice parser exposes allowed values as its metavar") {
+  let parser = choiceValue(["fast", "safe"])
+  require(parser.metavar == "fast|safe", "choice metavar")
+  require(parser.parse("fast").isOk, "allowed choice")
+  require(parser.parse("other").isErr, "unknown choice")
 }
 
 suite.case("invalid scalar text remains a parse error") {

@@ -140,6 +140,26 @@ class CliSchema {
     }
   }
 
+  private validateConstraintMembers(
+    _ members: List<Symbol>,
+    _ name: String,
+    _ minimum: Int,
+  ) -> Unit {
+    if members.size < minimum {
+      throw Error("cli: " + name + " requires at least " + minimum.toString + " binding keys")
+    }
+
+    let seen = IndexedDict<Symbol, Bool>()
+    for key in members {
+      self.requireKnownKey(key)
+      if seen.hasKey(key) {
+        throw Error("cli: " + name + " contains duplicate binding key " + key.toString)
+      }
+      let _ = seen.insert(true, for: key)
+    }
+    return ()
+  }
+
   private validateStructure -> Unit {
     if _name.size == 0 {
       throw Error("cli: command name must not be empty")
@@ -158,7 +178,8 @@ class CliSchema {
       if spec.long.size == 0 {
         throw Error("cli: long option name must not be empty")
       }
-      if spec.long.startsWith("-") or spec.long.contains("=") or spec.long.contains(" ") {
+      if spec.long.startsWith("-") or spec.long.contains("=") or spec.long.contains(" ") or
+         spec.long.contains("\t") or spec.long.contains("\n") or spec.long.contains("\r") {
         throw Error("cli: invalid long option name --" + spec.long)
       }
       if spec.long == "help" or spec.long == "version" {
@@ -177,7 +198,7 @@ class CliSchema {
           if short == "h" {
             throw Error("cli: -h is reserved")
           }
-          if short == "-" or short == "=" or short == " " {
+          if short == "-" or short == "=" or short == " " or short == "\t" or short == "\n" or short == "\r" {
             throw Error("cli: invalid short option -" + short)
           }
           if _short.hasKey(short) {
@@ -226,7 +247,8 @@ class CliSchema {
       if command.name.size == 0 {
         throw Error("cli: subcommand name must not be empty")
       }
-      if command.name.startsWith("-") or command.name.contains(" ") {
+      if command.name.startsWith("-") or command.name.contains("=") or command.name.contains(" ") or
+         command.name.contains("\t") or command.name.contains("\n") or command.name.contains("\r") {
         throw Error("cli: invalid subcommand name " + command.name)
       }
       if commandNames.hasKey(command.name) {
@@ -240,23 +262,25 @@ class CliSchema {
         CliConstraint::Requires(source, required) => {
           self.requireKnownKey(source)
           self.requireKnownKey(required)
+          if source == required {
+            throw Error("cli: Requires cannot reference the same binding twice")
+          }
         }
         CliConstraint::Conflicts(left, right) => {
           self.requireKnownKey(left)
           self.requireKnownKey(right)
-        }
-        CliConstraint::AtLeastOne(members) => {
-          if members.size == 0 {
-            throw Error("cli: AtLeastOne requires at least one key")
+          if left == right {
+            throw Error("cli: Conflicts cannot reference the same binding twice")
           }
-          for key in members { self.requireKnownKey(key) }
         }
-        CliConstraint::ExactlyOne(members) => {
-          if members.size == 0 {
-            throw Error("cli: ExactlyOne requires at least one key")
-          }
-          for key in members { self.requireKnownKey(key) }
-        }
+        CliConstraint::AtLeastOne(members) =>
+          self.validateConstraintMembers(members, "AtLeastOne", 1)
+        CliConstraint::AtMostOne(members) =>
+          self.validateConstraintMembers(members, "AtMostOne", 1)
+        CliConstraint::ExactlyOne(members) =>
+          self.validateConstraintMembers(members, "ExactlyOne", 1)
+        CliConstraint::AllOrNone(members) =>
+          self.validateConstraintMembers(members, "AllOrNone", 2)
       }
     }
 
@@ -274,6 +298,14 @@ class CliSchema {
     let names = List<String>()
     for key in members { names.append(self.displayName(key)) }
     names.join(", ")
+  }
+
+  private presentCount(_ members: List<Symbol>, _ matches: RawMatches) -> Int {
+    let mut present = 0
+    for key in members {
+      if matches.has(key) { present = present + 1 }
+    }
+    present
   }
 
   validate(_ matches: RawMatches) -> Result<Unit, CliError> {
@@ -311,24 +343,31 @@ class CliSchema {
           }
         }
         CliConstraint::AtLeastOne(members) => {
-          let mut present = 0
-          for key in members {
-            if matches.has(key) { present = present + 1 }
-          }
-          if present == 0 {
+          if self.presentCount(members, matches) == 0 {
             return Result::Error(CliError::ConstraintViolation(
               "at least one of " + self.namesOf(members) + " is required"
             ))
           }
         }
-        CliConstraint::ExactlyOne(members) => {
-          let mut present = 0
-          for key in members {
-            if matches.has(key) { present = present + 1 }
+        CliConstraint::AtMostOne(members) => {
+          if self.presentCount(members, matches) > 1 {
+            return Result::Error(CliError::ConstraintViolation(
+              "at most one of " + self.namesOf(members) + " may be supplied"
+            ))
           }
-          if present != 1 {
+        }
+        CliConstraint::ExactlyOne(members) => {
+          if self.presentCount(members, matches) != 1 {
             return Result::Error(CliError::ConstraintViolation(
               "exactly one of " + self.namesOf(members) + " is required"
+            ))
+          }
+        }
+        CliConstraint::AllOrNone(members) => {
+          let present = self.presentCount(members, matches)
+          if present != 0 and present != members.size {
+            return Result::Error(CliError::ConstraintViolation(
+              "these options must be supplied together: " + self.namesOf(members)
             ))
           }
         }

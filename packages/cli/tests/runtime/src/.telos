@@ -9,4 +9,5 @@ expose .help_test
 expose .completion_test
 expose .arguments_test
 expose .registration_contract_test
+expose .builder_test
 expose .main

@@ -20,12 +20,22 @@ fn schema() -> CliSchema {
 let suite = Suite("cli.scanner")
 
 suite.case("long short attached and positional tokens are assigned") {
-  match scan(schema(), ["-v", "--verbose", "--port=8080", "file", "a", "b"]).unwrap {
+  match scan(schema(), ["-vv", "-p8080", "file", "a", "b"]).unwrap {
     ScanResult::Parsed(matches) => {
-      require(matches.count(#verbose) == 2, "flag count")
-      require(matches.values(#port).at(0) == "8080", "port")
+      require(matches.count(#verbose) == 2, "clustered count flag")
+      require(matches.values(#port).at(0) == "8080", "attached short value")
       require(matches.values(#input).at(0) == "file", "required positional")
       require(matches.values(#rest).size == 2, "rest")
+    }
+    _ => throw Error("expected parsed matches")
+  }
+}
+
+suite.case("short value options accept equals and mixed clusters") {
+  match scan(schema(), ["-vp=8080", "file"]).unwrap {
+    ScanResult::Parsed(matches) => {
+      require(matches.count(#verbose) == 1, "leading clustered flag")
+      require(matches.firstValue(#port).unwrap == "8080", "short equals value")
     }
     _ => throw Error("expected parsed matches")
   }

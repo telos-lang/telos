@@ -1,4 +1,4 @@
-from cli import Decoder, decode3
+from cli import Decoder, constantDecoder, decode3
 from cli.raw_matches import RawMatches
 from cli_tests.support import require
 from testkit import Suite
@@ -22,6 +22,22 @@ suite.case("decoder composition preserves exact result type") {
   require(value.a == 7, "a")
   require(value.b == "x", "b")
   require(value.c, "c")
+}
+
+suite.case("decoder validation supports aggregate invariants") {
+  let decoder = constantDecoder(5).validated(
+    "must be even",
+    using: |value| { value % 2 == 0 },
+  )
+  require(decoder.run(RawMatches()).isErr, "aggregate validation")
+}
+
+suite.case("raw match value reads are snapshots") {
+  let matches = RawMatches()
+  matches.add("first", for: #value)
+  let observed = matches.values(#value)
+  observed.append("mutated")
+  require(matches.values(#value).size == 1, "decoder cannot mutate scanner backing")
 }
 
 export suite

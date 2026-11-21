@@ -9,6 +9,7 @@ import cli_tests.help_test as HelpTest
 import cli_tests.completion_test as CompletionTest
 import cli_tests.arguments_test as ArgumentsTest
 import cli_tests.registration_contract_test as RegistrationContractTest
+import cli_tests.builder_test as BuilderTest
 
 let harness = Harness()
 harness.register(ValueTest.suite)
@@ -21,4 +22,5 @@ harness.register(HelpTest.suite)
 harness.register(CompletionTest.suite)
 harness.register(ArgumentsTest.suite)
 harness.register(RegistrationContractTest.suite)
+harness.register(BuilderTest.suite)
 let _ = harness.runFromHost

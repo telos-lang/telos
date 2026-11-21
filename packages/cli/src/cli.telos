@@ -1,5 +1,6 @@
 @!documentation("Primary typed command-line parser abstraction.")
 
+from .completion import CompletionItem, completionItems
 from .constraint import CliConstraint
 from .decoder import Decoder
 from .error import CliError
@@ -32,6 +33,8 @@ class Cli<T> {
   summary -> String = _schema.summary
   schema -> CliSchema = _schema
   isGroup -> Bool = _decoder.isNone
+  help -> String = renderHelp(_schema, _schema.name)
+  completions -> List<CompletionItem> = completionItems(_schema)
 
   map<U>(_ transform: (T) -> U) -> Cli<U> {
     let mappedChildren = List<Cli<U>>()

@@ -4,7 +4,9 @@ data CliConstraint {
   Requires(_ source: Symbol, _ required: Symbol)
   Conflicts(_ left: Symbol, _ right: Symbol)
   AtLeastOne(_ members: List<Symbol>)
+  AtMostOne(_ members: List<Symbol>)
   ExactlyOne(_ members: List<Symbol>)
+  AllOrNone(_ members: List<Symbol>)
 }
 
 export CliConstraint

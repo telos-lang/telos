@@ -55,6 +55,14 @@ fn longParts(_ body: String) -> (name: String, attached: Option<String>) {
   }
 }
 
+fn shortAttachedValue(_ body: String, _ start: Int) -> String {
+  let attached = body.byteSlice(start, body.byteCount)
+  if attached.startsWith("=") {
+    return attached.byteSlice(1, attached.byteCount)
+  }
+  attached
+}
+
 export fn scan(
   _ schema: CliSchema,
   _ args: List<String>,
@@ -115,30 +123,50 @@ export fn scan(
     }
 
     if optionsEnabled and token.startsWith("-") and token != "-" {
-      let short = token.byteSlice(1, token.byteCount)
-      if short.byteCount != 1 {
-        return Result::Error(CliError::UnknownOption(token))
-      }
-      let spec = match schema.option(short: short) {
-        Option::Some(value) => value
-        Option::None => return Result::Error(CliError::UnknownOption(token))
-      }
+      let body = token.byteSlice(1, token.byteCount)
+      let mut offset = 0
 
-      let supplied = match spec.mode {
-        OptionMode::Flag => None
-        OptionMode::Value => {
-          if index + 1 >= args.size {
-            return Result::Error(CliError::MissingOptionValue(spec.long))
+      while offset < body.byteCount {
+        let short = body.byteSlice(offset, offset + 1)
+        if short == "h" {
+          return Result::Ok(ScanResult::Special(SpecialRequest::Help))
+        }
+
+        let spec = match schema.option(short: short) {
+          Option::Some(value) => value
+          Option::None => return Result::Error(CliError::UnknownOption("-" + short))
+        }
+
+        match spec.mode {
+          OptionMode::Flag => {
+            match addOption(matches, spec, None) {
+              Result::Ok(_) => ()
+              Result::Error(error) => return Result::Error(error)
+            }
+            offset = offset + 1
           }
-          index = index + 1
-          Some(args.at(index))
+          OptionMode::Value => {
+            let next = offset + 1
+            let supplied =
+              if next < body.byteCount {
+                shortAttachedValue(body, next)
+              } else {
+                if index + 1 >= args.size {
+                  return Result::Error(CliError::MissingOptionValue(spec.long))
+                }
+                index = index + 1
+                args.at(index)
+              }
+
+            match addOption(matches, spec, Some(supplied)) {
+              Result::Ok(_) => ()
+              Result::Error(error) => return Result::Error(error)
+            }
+            offset = body.byteCount
+          }
         }
       }
 
-      match addOption(matches, spec, supplied) {
-        Result::Ok(_) => ()
-        Result::Error(error) => return Result::Error(error)
-      }
       index = index + 1
       continue
     }

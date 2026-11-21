@@ -2,21 +2,48 @@ from cli import CliConstraint, CliSchema, OptionMode, OptionRequirement, OptionS
 from cli_tests.support import require
 from testkit import Suite
 
+fn option(_ key: Symbol, _ name: String) -> OptionSpec {
+  OptionSpec(key, name, None, OptionMode::Flag, OptionRequirement::Optional, false, "", "", false)
+}
+
 let suite = Suite("cli.schema")
 
 suite.case("constraints use canonical binding keys and user-facing names") {
   let schema = CliSchema(
     "demo", "", None,
-    [
-      OptionSpec(#json, "json", None, OptionMode::Flag, OptionRequirement::Optional, false, "", "", false),
-      OptionSpec(#yaml, "yaml", None, OptionMode::Flag, OptionRequirement::Optional, false, "", "", false),
-    ],
+    [option(#json, "json"), option(#yaml, "yaml")],
     [], [],
     [CliConstraint::ExactlyOne([#json, #yaml])],
   )
   require(scan(schema, []).isErr, "neither option must fail")
   require(scan(schema, ["--json"]).isOk, "one option must pass")
   require(scan(schema, ["--json", "--yaml"]).isErr, "both options must fail")
+
+  match scan(schema, []).unwrapErr {
+    error => require(error.message.contains("--json"), "constraint names user-facing options")
+  }
+}
+
+suite.case("group constraints cover at-most-one and all-or-none") {
+  let exclusive = CliSchema(
+    "demo", "", None,
+    [option(#json, "json"), option(#yaml, "yaml")],
+    [], [],
+    [CliConstraint::AtMostOne([#json, #yaml])],
+  )
+  require(scan(exclusive, []).isOk, "zero is allowed")
+  require(scan(exclusive, ["--json"]).isOk, "one is allowed")
+  require(scan(exclusive, ["--json", "--yaml"]).isErr, "two are rejected")
+
+  let together = CliSchema(
+    "demo", "", None,
+    [option(#user, "user"), option(#password, "password")],
+    [], [],
+    [CliConstraint::AllOrNone([#user, #password])],
+  )
+  require(scan(together, []).isOk, "neither is allowed")
+  require(scan(together, ["--user"]).isErr, "partial group is rejected")
+  require(scan(together, ["--user", "--password"]).isOk, "complete group is allowed")
 }
 
 export suite

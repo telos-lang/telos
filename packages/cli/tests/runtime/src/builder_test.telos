@@ -1,0 +1,53 @@
+from cli import (
+  CliBuilder,
+  CliGroupBuilder,
+  CliOutcome,
+  argument,
+  flag,
+  intValue,
+  stringValue
+)
+from cli_tests.support import require
+from testkit import Suite
+
+data Pair(left: Bool, right: Int)
+
+let suite = Suite("cli.builder")
+
+suite.case("fixed arity builder helpers avoid nested decoder boilerplate") {
+  let verbose = flag(#verbose, "verbose")
+  let count = argument(#count, "COUNT", intValue())
+  let cli = CliBuilder("demo")
+    .option(verbose)
+    .argument(count)
+    .build2(verbose.decoder, count.decoder, using: |left, right| {
+      Pair(left: left, right: right)
+    })
+
+  match cli.parse(["--verbose", "3"]).unwrap {
+    CliOutcome::Value(value) => {
+      require(value.left, "flag")
+      require(value.right == 3, "argument")
+    }
+    _ => throw Error("expected value")
+  }
+}
+
+suite.case("group builder accumulates typed child commands") {
+  let first = CliBuilder("first").buildValue("one")
+  let second = CliBuilder("second").buildValue("two")
+  let group = CliGroupBuilder<String>("tool")
+    .about("Tool commands")
+    .command(first)
+    .command(second)
+    .build
+
+  match group.parse(["second"]).unwrap {
+    CliOutcome::Value(value) => require(value == "two", "selected child")
+    _ => throw Error("expected child value")
+  }
+  require(group.completions.size >= 4, "group completions include built-ins and commands")
+  require(group.help.contains("Commands:"), "group help convenience")
+}
+
+export suite

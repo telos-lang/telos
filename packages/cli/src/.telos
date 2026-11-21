@@ -18,11 +18,11 @@ expose .command
 expose .catalog
 
 from .error import CliError
-from .value import ValueParser, CliValue, cliValue, customValue, stringValue, intValue, floatValue, boolValue
+from .value import ValueParser, CliValue, cliValue, customValue, choiceValue, stringValue, intValue, floatValue, boolValue
 from .constraint import CliConstraint
 from .schema import OptionMode, OptionRequirement, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
 from .scanner import SpecialRequest, ScanResult, scan
-from .decoder import Decoder, decode2, decode3, decode4, decode5
+from .decoder import Decoder, constantDecoder, decode2, decode3, decode4, decode5, decode6, decode7, decode8
 from .binding import (
   OptionBinding,
   ArgumentBinding,
@@ -40,24 +40,24 @@ from .binding import (
 from .help import renderHelp
 from .completion import CompletionKind, CompletionItem, completionItems
 from .cli import CliOutcome, Cli, group, versionedGroup
-from .builder import CliBuilder
+from .builder import CliBuilder, CliGroupBuilder
 from .arguments import CliArguments
 from .command import command, CommandKey, CommandMetadata
 from .catalog import CommandDescriptor, CommandCatalog
 
 export CliError
-export ValueParser, CliValue, cliValue, customValue, stringValue, intValue, floatValue, boolValue
+export ValueParser, CliValue, cliValue, customValue, choiceValue, stringValue, intValue, floatValue, boolValue
 export CliConstraint
 export OptionMode, OptionRequirement, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
 export SpecialRequest, ScanResult, scan
-export Decoder, decode2, decode3, decode4, decode5
+export Decoder, constantDecoder, decode2, decode3, decode4, decode5, decode6, decode7, decode8
 export OptionBinding, ArgumentBinding
 export flag, countFlag, requiredOption, optionalOption, defaultOption, repeatedOption, requiredRepeatedOption
 export argument, optionalArgument, rest
 export renderHelp
 export CompletionKind, CompletionItem, completionItems
 export CliOutcome, Cli, group, versionedGroup
-export CliBuilder
+export CliBuilder, CliGroupBuilder
 export CliArguments
 export command, CommandKey, CommandMetadata
 export CommandDescriptor, CommandCatalog

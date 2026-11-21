@@ -1,4 +1,4 @@
-@!documentation("Internal homogeneous storage for schema-assigned command-line occurrences.")
+@!documentation("Homogeneous schema-assigned command-line occurrences with snapshot reads.")
 
 from universe.collection.indexed_dict import IndexedDict
 
@@ -39,14 +39,28 @@ class RawMatches {
     }
   }
 
-  values(_ key: Symbol) -> List<String> {
+  firstValue(_ key: Symbol) -> Option<String> {
     match _values.get(key) {
-      Option::Some(values) => values
-      Option::None => List<String>()
+      Option::Some(values) => {
+        if values.size == 0 { return None }
+        Some(values.at(0))
+      }
+      Option::None => None
     }
   }
 
-  has(_ key: Symbol) -> Bool = count(key) > 0 or values(key).size > 0
+  values(_ key: Symbol) -> List<String> {
+    let out = List<String>()
+    match _values.get(key) {
+      Option::Some(values) => {
+        for value in values { out.append(value) }
+      }
+      Option::None => ()
+    }
+    out
+  }
+
+  has(_ key: Symbol) -> Bool = count(key) > 0 or _values.hasKey(key)
 }
 
 export RawMatches
