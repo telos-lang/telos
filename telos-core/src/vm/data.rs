@@ -10,6 +10,27 @@ use crate::value::Value;
 use crate::vm::VM;
 
 impl VM {
+    /// Projects a compiler-certified exact physical type into the existing
+    /// product slot representations. This is intentionally based on type
+    /// identity rather than a sample runtime value: arbitrary-precision `Int`
+    /// remains a traced `Value` slot, while the supported scalar types use
+    /// their existing packed forms.
+    pub(crate) fn product_slot_repr_for_physical_type(&self, physical_type: RuntimeTypeRef) -> crate::product::ProductSlotRepr {
+        let Some(class) = crate::typing::inspect::nominal_class(&self.runtime_typing_context, &self.typing_registry, physical_type) else {
+            return crate::product::ProductSlotRepr::Value;
+        };
+
+        if class == self.universe.classes.float_class {
+            crate::product::ProductSlotRepr::Float64
+        } else if class == self.universe.classes.bool_class {
+            crate::product::ProductSlotRepr::Bool
+        } else if class == self.universe.classes.symbol_class {
+            crate::product::ProductSlotRepr::Symbol
+        } else {
+            crate::product::ProductSlotRepr::Value
+        }
+    }
+
     /// Materializes and registers a data declaration and its behavior class.
     pub fn register_data_from_spec(&mut self, spec: &DataDeclarationLoweringSpec) -> Result<ClassId, RuntimeError> {
         let components = spec
@@ -505,6 +526,35 @@ impl VM {
             expected: "data object",
             found: receiver.type_name(),
         })
+    }
+}
+
+#[cfg(test)]
+mod physical_slot_repr_tests {
+    use super::*;
+    use crate::product::ProductSlotRepr;
+    use crate::typing::overlay::RuntimeOverlayTypeNode;
+
+    fn exact_nominal(vm: &mut VM, class: ClassId) -> RuntimeTypeRef {
+        vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class })
+    }
+
+    #[test]
+    fn exact_physical_types_select_only_supported_packed_product_slots() {
+        let mut vm = VM::new_kernel();
+        let float_class = vm.universe.classes.float_class;
+        let bool_class = vm.universe.classes.bool_class;
+        let symbol_class = vm.universe.classes.symbol_class;
+        let int_class = vm.universe.classes.int_class;
+        let float = exact_nominal(&mut vm, float_class);
+        let bool_ = exact_nominal(&mut vm, bool_class);
+        let symbol = exact_nominal(&mut vm, symbol_class);
+        let int = exact_nominal(&mut vm, int_class);
+
+        assert_eq!(vm.product_slot_repr_for_physical_type(float), ProductSlotRepr::Float64);
+        assert_eq!(vm.product_slot_repr_for_physical_type(bool_), ProductSlotRepr::Bool);
+        assert_eq!(vm.product_slot_repr_for_physical_type(symbol), ProductSlotRepr::Symbol);
+        assert_eq!(vm.product_slot_repr_for_physical_type(int), ProductSlotRepr::Value);
     }
 }
 
