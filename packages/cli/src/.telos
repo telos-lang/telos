@@ -20,7 +20,7 @@ expose .catalog
 from .error import CliError
 from .value import ValueParser, CliValue, cliValue, customValue, stringValue, intValue, floatValue, boolValue
 from .constraint import CliConstraint
-from .schema import OptionMode, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
+from .schema import OptionMode, OptionRequirement, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
 from .scanner import SpecialRequest, ScanResult, scan
 from .decoder import Decoder, decode2, decode3, decode4, decode5
 from .binding import (
@@ -32,6 +32,7 @@ from .binding import (
   optionalOption,
   defaultOption,
   repeatedOption,
+  requiredRepeatedOption,
   argument,
   optionalArgument,
   rest
@@ -47,11 +48,11 @@ from .catalog import CommandDescriptor, CommandCatalog
 export CliError
 export ValueParser, CliValue, cliValue, customValue, stringValue, intValue, floatValue, boolValue
 export CliConstraint
-export OptionMode, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
+export OptionMode, OptionRequirement, PositionalMode, OptionSpec, PositionalSpec, CommandSpec, CliSchema
 export SpecialRequest, ScanResult, scan
 export Decoder, decode2, decode3, decode4, decode5
 export OptionBinding, ArgumentBinding
-export flag, countFlag, requiredOption, optionalOption, defaultOption, repeatedOption
+export flag, countFlag, requiredOption, optionalOption, defaultOption, repeatedOption, requiredRepeatedOption
 export argument, optionalArgument, rest
 export renderHelp
 export CompletionKind, CompletionItem, completionItems

@@ -1,15 +1,15 @@
-from cli import CliConstraint, CliSchema, OptionMode, OptionSpec, scan
+from cli import CliConstraint, CliSchema, OptionMode, OptionRequirement, OptionSpec, scan
 from cli_tests.support import require
 from testkit import Suite
 
 let suite = Suite("cli.schema")
 
-suite.case("constraints use canonical binding keys") {
+suite.case("constraints use canonical binding keys and user-facing names") {
   let schema = CliSchema(
     "demo", "", None,
     [
-      OptionSpec(#json, "json", None, OptionMode::Flag, false, "", "", false),
-      OptionSpec(#yaml, "yaml", None, OptionMode::Flag, false, "", "", false),
+      OptionSpec(#json, "json", None, OptionMode::Flag, OptionRequirement::Optional, false, "", "", false),
+      OptionSpec(#yaml, "yaml", None, OptionMode::Flag, OptionRequirement::Optional, false, "", "", false),
     ],
     [], [],
     [CliConstraint::ExactlyOne([#json, #yaml])],

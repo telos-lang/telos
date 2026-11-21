@@ -11,6 +11,7 @@ data CompletionItem(
   spelling: String,
   kind: CompletionKind,
   valueName: Option<String>,
+  required: Bool,
   help: String,
 )
 
@@ -23,12 +24,14 @@ export fn completionItems(
     spelling: "--help",
     kind: CompletionKind::Option,
     valueName: None,
+    required: false,
     help: "Show help",
   ))
   out.append(CompletionItem(
     spelling: "-h",
     kind: CompletionKind::Option,
     valueName: None,
+    required: false,
     help: "Show help",
   ))
 
@@ -37,6 +40,7 @@ export fn completionItems(
       spelling: "--version",
       kind: CompletionKind::Option,
       valueName: None,
+      required: false,
       help: "Show version",
     ))
     Option::None => ()
@@ -53,6 +57,7 @@ export fn completionItems(
         spelling: "--" + option.long,
         kind: CompletionKind::Option,
         valueName: valueName,
+        required: option.isRequired,
         help: option.help,
       ))
 
@@ -61,6 +66,7 @@ export fn completionItems(
           spelling: "-" + short,
           kind: CompletionKind::Option,
           valueName: valueName,
+          required: option.isRequired,
           help: option.help,
         ))
         Option::None => ()
@@ -73,6 +79,7 @@ export fn completionItems(
       spelling: command.name,
       kind: CompletionKind::Command,
       valueName: None,
+      required: false,
       help: command.summary,
     ))
   }

@@ -2,7 +2,7 @@
 
 from .decoder import Decoder
 from .error import CliError
-from .schema import OptionMode, OptionSpec, PositionalMode, PositionalSpec
+from .schema import OptionMode, OptionRequirement, OptionSpec, PositionalMode, PositionalSpec
 from .value import ValueParser
 
 fn parseValue<T>(_ name: String, _ source: String, _ parser: ValueParser<T>) -> Result<T, CliError> {
@@ -17,17 +17,27 @@ class OptionBinding<T> {
   _long: String
   mut _short: Option<String>
   _mode: OptionMode
+  _requirement: OptionRequirement
   _repeatable: Bool
   mut _valueName: String
   mut _help: String
   mut _hidden: Bool
   _decoder: Decoder<T>
 
-  init Self(_ key: Symbol, _ long: String, _ mode: OptionMode, _ repeatable: Bool, _ valueName: String, _ decoder: Decoder<T>) {
+  init Self(
+    _ key: Symbol,
+    _ long: String,
+    _ mode: OptionMode,
+    _ requirement: OptionRequirement,
+    _ repeatable: Bool,
+    _ valueName: String,
+    _ decoder: Decoder<T>,
+  ) {
     _key = key
     _long = long
     _short = None
     _mode = mode
+    _requirement = requirement
     _repeatable = repeatable
     _valueName = valueName
     _help = ""
@@ -42,7 +52,17 @@ class OptionBinding<T> {
   decoder -> Decoder<T> = _decoder
 
   spec -> OptionSpec {
-    OptionSpec(key: _key, long: _long, short: _short, mode: _mode, repeatable: _repeatable, valueName: _valueName, help: _help, hidden: _hidden)
+    OptionSpec(
+      key: _key,
+      long: _long,
+      short: _short,
+      mode: _mode,
+      requirement: _requirement,
+      repeatable: _repeatable,
+      valueName: _valueName,
+      help: _help,
+      hidden: _hidden,
+    )
   }
 }
 
@@ -73,51 +93,129 @@ class ArgumentBinding<T> {
 }
 
 export fn flag(_ key: Symbol, _ long: String) -> OptionBinding<Bool> {
-  OptionBinding<Bool>(key, long, OptionMode::Flag, false, "", Decoder<Bool>(|matches| { Result::Ok(matches.count(key) > 0) }))
+  OptionBinding<Bool>(
+    key,
+    long,
+    OptionMode::Flag,
+    OptionRequirement::Optional,
+    false,
+    "",
+    Decoder<Bool>(|matches| { Result::Ok(matches.count(key) > 0) }),
+  )
 }
 
 export fn countFlag(_ key: Symbol, _ long: String) -> OptionBinding<Int> {
-  OptionBinding<Int>(key, long, OptionMode::Flag, true, "", Decoder<Int>(|matches| { Result::Ok(matches.count(key)) }))
+  OptionBinding<Int>(
+    key,
+    long,
+    OptionMode::Flag,
+    OptionRequirement::Optional,
+    true,
+    "",
+    Decoder<Int>(|matches| { Result::Ok(matches.count(key)) }),
+  )
 }
 
 export fn requiredOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>) -> OptionBinding<T> {
-  OptionBinding<T>(key, long, OptionMode::Value, false, parser.metavar, Decoder<T>(|matches| {
-    let values = matches.values(key)
-    if values.size == 0 { return Result::Error(CliError::MissingOption(long)) }
-    parseValue(long, values.at(0), parser)
-  }))
+  OptionBinding<T>(
+    key,
+    long,
+    OptionMode::Value,
+    OptionRequirement::Required,
+    false,
+    parser.metavar,
+    Decoder<T>(|matches| {
+      let values = matches.values(key)
+      if values.size == 0 { return Result::Error(CliError::MissingOption(long)) }
+      parseValue(long, values.at(0), parser)
+    }),
+  )
 }
 
 export fn optionalOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>) -> OptionBinding<Option<T>> {
-  OptionBinding<Option<T>>(key, long, OptionMode::Value, false, parser.metavar, Decoder<Option<T>>(|matches| {
-    let values = matches.values(key)
-    if values.size == 0 { return Result::Ok(None) }
-    match parseValue(long, values.at(0), parser) {
-      Result::Ok(value) => Result::Ok(Some(value))
-      Result::Error(error) => Result::Error(error)
-    }
-  }))
+  OptionBinding<Option<T>>(
+    key,
+    long,
+    OptionMode::Value,
+    OptionRequirement::Optional,
+    false,
+    parser.metavar,
+    Decoder<Option<T>>(|matches| {
+      let values = matches.values(key)
+      if values.size == 0 { return Result::Ok(None) }
+      match parseValue(long, values.at(0), parser) {
+        Result::Ok(value) => Result::Ok(Some(value))
+        Result::Error(error) => Result::Error(error)
+      }
+    }),
+  )
 }
 
-export fn defaultOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>, _ defaultValue: T) -> OptionBinding<T> {
-  OptionBinding<T>(key, long, OptionMode::Value, false, parser.metavar, Decoder<T>(|matches| {
-    let values = matches.values(key)
-    if values.size == 0 { return Result::Ok(defaultValue) }
-    parseValue(long, values.at(0), parser)
-  }))
+export fn defaultOption<T>(
+  _ key: Symbol,
+  _ long: String,
+  _ parser: ValueParser<T>,
+  _ defaultValue: T,
+) -> OptionBinding<T> {
+  OptionBinding<T>(
+    key,
+    long,
+    OptionMode::Value,
+    OptionRequirement::Optional,
+    false,
+    parser.metavar,
+    Decoder<T>(|matches| {
+      let values = matches.values(key)
+      if values.size == 0 { return Result::Ok(defaultValue) }
+      parseValue(long, values.at(0), parser)
+    }),
+  )
 }
 
 export fn repeatedOption<T>(_ key: Symbol, _ long: String, _ parser: ValueParser<T>) -> OptionBinding<List<T>> {
-  OptionBinding<List<T>>(key, long, OptionMode::Value, true, parser.metavar, Decoder<List<T>>(|matches| {
-    let out = List<T>()
-    for raw in matches.values(key) {
-      match parseValue(long, raw, parser) {
-        Result::Ok(value) => out.append(value)
-        Result::Error(error) => return Result::Error(error)
+  OptionBinding<List<T>>(
+    key,
+    long,
+    OptionMode::Value,
+    OptionRequirement::Optional,
+    true,
+    parser.metavar,
+    Decoder<List<T>>(|matches| {
+      let out = List<T>()
+      for raw in matches.values(key) {
+        match parseValue(long, raw, parser) {
+          Result::Ok(value) => out.append(value)
+          Result::Error(error) => return Result::Error(error)
+        }
       }
-    }
-    Result::Ok(out)
-  }))
+      Result::Ok(out)
+    }),
+  )
+}
+
+export fn requiredRepeatedOption<T>(
+  _ key: Symbol,
+  _ long: String,
+  _ parser: ValueParser<T>,
+) -> OptionBinding<List<T>> {
+  OptionBinding<List<T>>(
+    key,
+    long,
+    OptionMode::Value,
+    OptionRequirement::Required,
+    true,
+    parser.metavar,
+    Decoder<List<T>>(|matches| {
+      let out = List<T>()
+      for raw in matches.values(key) {
+        match parseValue(long, raw, parser) {
+          Result::Ok(value) => out.append(value)
+          Result::Error(error) => return Result::Error(error)
+        }
+      }
+      Result::Ok(out)
+    }),
+  )
 }
 
 export fn argument<T>(_ key: Symbol, _ name: String, _ parser: ValueParser<T>) -> ArgumentBinding<T> {

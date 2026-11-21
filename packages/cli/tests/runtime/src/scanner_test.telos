@@ -1,4 +1,4 @@
-from cli import CliSchema, OptionMode, OptionSpec, PositionalMode, PositionalSpec, ScanResult, scan
+from cli import CliSchema, OptionMode, OptionRequirement, OptionSpec, PositionalMode, PositionalSpec, ScanResult, scan
 from cli_tests.support import require
 from testkit import Suite
 
@@ -6,8 +6,8 @@ fn schema() -> CliSchema {
   CliSchema(
     "demo", "", None,
     [
-      OptionSpec(#verbose, "verbose", Some("v"), OptionMode::Flag, true, "", "", false),
-      OptionSpec(#port, "port", Some("p"), OptionMode::Value, false, "PORT", "", false),
+      OptionSpec(#verbose, "verbose", Some("v"), OptionMode::Flag, OptionRequirement::Optional, true, "", "", false),
+      OptionSpec(#port, "port", Some("p"), OptionMode::Value, OptionRequirement::Required, false, "PORT", "", false),
     ],
     [
       PositionalSpec(#input, "INPUT", PositionalMode::Required, "", false),
@@ -38,9 +38,15 @@ suite.case("double dash disables option recognition") {
   }
 }
 
-suite.case("unknown options and duplicates are input errors") {
+suite.case("unknown options duplicates and missing required input are errors") {
   require(scan(schema(), ["--wat"]).isErr, "unknown long option")
-  require(scan(schema(), ["--port", "1", "--port", "2"]).isErr, "duplicate scalar option")
+  require(scan(schema(), ["--port", "1", "--port", "2", "file"]).isErr, "duplicate scalar option")
+  require(scan(schema(), ["file"]).isErr, "required option")
+  require(scan(schema(), ["--port", "80"]).isErr, "required positional")
+}
+
+suite.case("version is reserved only for schemas that declare one") {
+  require(scan(schema(), ["--version"]).isErr, "versionless schema")
 }
 
 export suite

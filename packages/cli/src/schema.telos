@@ -10,6 +10,11 @@ data OptionMode {
   Value
 }
 
+data OptionRequirement {
+  Optional
+  Required
+}
+
 data PositionalMode {
   Required
   Optional
@@ -21,11 +26,21 @@ data OptionSpec(
   long: String,
   short: Option<String>,
   mode: OptionMode,
+  requirement: OptionRequirement,
   repeatable: Bool,
   valueName: String,
   help: String,
   hidden: Bool,
 )
+
+impl OptionSpec {
+  isRequired -> Bool {
+    match requirement {
+      OptionRequirement::Required => true
+      OptionRequirement::Optional => false
+    }
+  }
+}
 
 data PositionalSpec(
   key: Symbol,
@@ -75,6 +90,7 @@ class CliSchema {
   _long: IndexedDict<String, OptionSpec>
   _short: IndexedDict<String, OptionSpec>
   _keys: IndexedDict<Symbol, Bool>
+  _display: IndexedDict<Symbol, String>
 
   init Self(
     _ name: String,
@@ -95,6 +111,7 @@ class CliSchema {
     _long = IndexedDict<String, OptionSpec>()
     _short = IndexedDict<String, OptionSpec>()
     _keys = IndexedDict<Symbol, Bool>()
+    _display = IndexedDict<Symbol, String>()
     self.validateStructure
   }
 
@@ -116,6 +133,13 @@ class CliSchema {
 
   hasKey(_ key: Symbol) -> Bool = _keys.hasKey(key)
 
+  displayName(_ key: Symbol) -> String {
+    match _display.get(key) {
+      Option::Some(value) => value
+      Option::None => key.toString
+    }
+  }
+
   private validateStructure -> Unit {
     if _name.size == 0 {
       throw Error("cli: command name must not be empty")
@@ -129,9 +153,13 @@ class CliSchema {
         throw Error("cli: duplicate binding key " + spec.key.toString)
       }
       let _ = _keys.insert(true, for: spec.key)
+      let _ = _display.insert("--" + spec.long, for: spec.key)
 
       if spec.long.size == 0 {
         throw Error("cli: long option name must not be empty")
+      }
+      if spec.long.startsWith("-") or spec.long.contains("=") or spec.long.contains(" ") {
+        throw Error("cli: invalid long option name --" + spec.long)
       }
       if spec.long == "help" or spec.long == "version" {
         throw Error("cli: --" + spec.long + " is reserved")
@@ -149,6 +177,9 @@ class CliSchema {
           if short == "h" {
             throw Error("cli: -h is reserved")
           }
+          if short == "-" or short == "=" or short == " " {
+            throw Error("cli: invalid short option -" + short)
+          }
           if _short.hasKey(short) {
             throw Error("cli: duplicate short option -" + short)
           }
@@ -163,6 +194,7 @@ class CliSchema {
         throw Error("cli: duplicate binding key " + spec.key.toString)
       }
       let _ = _keys.insert(true, for: spec.key)
+      let _ = _display.insert(spec.name, for: spec.key)
 
       if spec.name.size == 0 {
         throw Error("cli: positional argument name must not be empty")
@@ -193,6 +225,9 @@ class CliSchema {
     for command in _commands {
       if command.name.size == 0 {
         throw Error("cli: subcommand name must not be empty")
+      }
+      if command.name.startsWith("-") or command.name.contains(" ") {
+        throw Error("cli: invalid subcommand name " + command.name)
       }
       if commandNames.hasKey(command.name) {
         throw Error("cli: duplicate subcommand " + command.name)
@@ -235,20 +270,43 @@ class CliSchema {
     return ()
   }
 
+  private namesOf(_ members: List<Symbol>) -> String {
+    let names = List<String>()
+    for key in members { names.append(self.displayName(key)) }
+    names.join(", ")
+  }
+
   validate(_ matches: RawMatches) -> Result<Unit, CliError> {
+    for spec in _options {
+      if spec.isRequired and not matches.has(spec.key) {
+        return Result::Error(CliError::MissingOption(spec.long))
+      }
+    }
+
+    for spec in _positionals {
+      match spec.mode {
+        PositionalMode::Required => {
+          if not matches.has(spec.key) {
+            return Result::Error(CliError::MissingArgument(spec.name))
+          }
+        }
+        _ => ()
+      }
+    }
+
     for constraint in _constraints {
       match constraint {
         CliConstraint::Requires(source, required) => {
           if matches.has(source) and not matches.has(required) {
             return Result::Error(CliError::ConstraintViolation(
-              source.toString + " requires " + required.toString
+              self.displayName(source) + " requires " + self.displayName(required)
             ))
           }
         }
         CliConstraint::Conflicts(left, right) => {
           if matches.has(left) and matches.has(right) {
             return Result::Error(CliError::ConstraintViolation(
-              left.toString + " conflicts with " + right.toString
+              self.displayName(left) + " conflicts with " + self.displayName(right)
             ))
           }
         }
@@ -259,7 +317,7 @@ class CliSchema {
           }
           if present == 0 {
             return Result::Error(CliError::ConstraintViolation(
-              "at least one option from the declared group is required"
+              "at least one of " + self.namesOf(members) + " is required"
             ))
           }
         }
@@ -270,7 +328,7 @@ class CliSchema {
           }
           if present != 1 {
             return Result::Error(CliError::ConstraintViolation(
-              "exactly one option from the declared group is required"
+              "exactly one of " + self.namesOf(members) + " is required"
             ))
           }
         }
@@ -281,6 +339,7 @@ class CliSchema {
 }
 
 export OptionMode
+export OptionRequirement
 export PositionalMode
 export OptionSpec
 export PositionalSpec
