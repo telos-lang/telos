@@ -158,6 +158,17 @@ docs/HANDOFF.md  handoff for remaining work
 
 ## Running
 
+For the focused package gate from the repository root:
+
+```sh
+packages/weave/scripts/verify.sh
+```
+
+The gate checks the library, runs the runtime suite and cache-attribute example, checks the service
+example and cache benchmark target, and asserts all declaration-attribute negative diagnostics.
+
+Individual commands remain available:
+
 ```sh
 archon test                                              # runtime suites
 archon run --example cache_attributes

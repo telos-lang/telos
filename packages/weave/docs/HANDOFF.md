@@ -34,9 +34,14 @@ evidence and rerun probes before assigning ownership.
 From the repository root:
 
 ```sh
-packages/weave/scripts/probe.sh attribute-negative
-archon test --manifest-path packages/weave/Archon.toml
-archon run --manifest-path packages/weave/Archon.toml --example cache_attributes
+packages/weave/scripts/verify.sh
+```
+
+The script orchestrates the focused Archon package gates plus
+`scripts/probe.sh attribute-negative`. Run the benchmark separately when performance numbers, rather
+than compile validity, are required:
+
+```sh
 archon bench --manifest-path packages/weave/Archon.toml --bench cache_attributes
 ```
 
