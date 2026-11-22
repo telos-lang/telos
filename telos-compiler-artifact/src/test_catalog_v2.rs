@@ -37,6 +37,11 @@ impl RegistrationIdV2 {
         id.copy_from_slice(&digest.as_bytes()[..16]);
         Self(id)
     }
+
+    /// Lowercase hexadecimal rendering used by host-side planning and listing.
+    pub fn to_hex(self) -> String {
+        self.0.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

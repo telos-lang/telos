@@ -3,7 +3,7 @@
 use crate::build::{BuildError, Builder, RootRequest};
 use crate::discovery::{self, DiscoveryError};
 use crate::graph::ProjectGraph;
-use crate::harness::{HarnessSink, TargetReport};
+use crate::harness::{CaseRecord, CaseStatus, HarnessSink, TargetReport};
 use crate::manifest::{Manifest, ManifestError, TargetKind};
 use crate::target::{self, TargetError};
 use crate::toolchain::{Toolchain, ToolchainError};
@@ -4024,6 +4024,140 @@ struct SupervisedTarget {
     restarts: usize,
 }
 
+enum V2DirectPlan {
+    Absent,
+    LegacyFallback,
+    Ready {
+        loaded: telos_core::modules::LoadedPackageArtifact,
+        entries: Vec<(telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2, telos_core::modules::ResolvedDirectTestEntry)>,
+        total: usize,
+    },
+}
+
+fn prepare_v2_direct_plan(
+    target: &str,
+    artifact: &Path,
+    dependencies: &[PathBuf],
+    request: &WorkspaceTestRequest<'_>,
+    toolchain: &Toolchain,
+) -> Result<V2DirectPlan, ArchonError> {
+    let loaded = load_package_telosc(artifact, &toolchain.universe, dependencies, &toolchain.limits)
+        .map_err(|error| ArchonError::Run(format!("test artifact `{target}`: {error}")))?;
+    let Some(catalog) = loaded.test_catalog_v2() else {
+        return Ok(V2DirectPlan::Absent);
+    };
+    let plan = crate::test_plan::TestPlanV2::build(catalog, target, request.filter, request.ids)
+        .map_err(|error| ArchonError::Run(error.to_string()))?;
+    let total = plan.selected.len() + plan.deselected.len();
+    let mut entries = Vec::with_capacity(plan.selected.len());
+    let mut needs_legacy_receiver = false;
+    for entry in plan.selected {
+        let resolved = loaded.resolve_direct_test_catalog_entry(&entry).ok_or_else(|| {
+            ArchonError::Run(format!(
+                "test catalog entry `{target}::{}::{}::{}` does not resolve to one canonical callable",
+                entry.module, entry.owner, entry.selector
+            ))
+        })?;
+        if entry.kind == telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property {
+            return Err(ArchonError::Run(format!(
+                "property registration `{target}::{}::{}::{}` requires the Hypothesis direct-entry adapter",
+                entry.module, entry.owner, entry.selector
+            )));
+        }
+        if resolved.parameter_count != 0 {
+            return Err(ArchonError::Run(format!(
+                "direct test entry `{target}::{}::{}::{}` declares {} parameter(s); ordinary @test entries must be nullary",
+                entry.module, entry.owner, entry.selector, resolved.parameter_count
+            )));
+        }
+        if resolved.receiver_mode == telos_core::modules::DirectTestReceiverMode::Explicit {
+            needs_legacy_receiver = true;
+        }
+        entries.push((entry, resolved));
+    }
+    if needs_legacy_receiver {
+        if request.ids.is_empty() {
+            return Ok(V2DirectPlan::LegacyFallback);
+        }
+        return Err(ArchonError::Run(
+            "the selected V2 test id names a declaration-owned test; direct receiver adapters are not installed yet".into(),
+        ));
+    }
+    Ok(V2DirectPlan::Ready { loaded, entries, total })
+}
+
+fn run_v2_direct_target(
+    toolchain: &Toolchain,
+    loaded: &telos_core::modules::LoadedPackageArtifact,
+    entries: &[(telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2, telos_core::modules::ResolvedDirectTestEntry)],
+    base_variables: &std::collections::BTreeMap<String, String>,
+    timeout: Option<std::time::Duration>,
+) -> SupervisedTarget {
+    let mut records = Vec::with_capacity(entries.len());
+    for (entry, resolved) in entries {
+        let mut vm = match toolchain.universe.new_vm() {
+            Ok(vm) => vm,
+            Err(error) => {
+                return SupervisedTarget {
+                    records,
+                    run: Err(format!("{error:?}")),
+                    restarts: 0,
+                };
+            }
+        };
+        vm.set_host_variables(base_variables.clone());
+        let cancellation = telos_core::vm::execution_control::ExecutionCancellation::new();
+        vm.set_execution_control(Default::default(), cancellation.clone());
+        if let Err(error) = loaded.install_into(&mut vm) {
+            return SupervisedTarget {
+                records,
+                run: Err(format!("{error:?}")),
+                restarts: 0,
+            };
+        }
+
+        let clock = crate::supervise::CaseClock::default();
+        let watchdog = timeout.map(|limit| crate::supervise::Watchdog::spawn(clock.clone(), cancellation, limit));
+        clock.start();
+        let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| vm.invoke_callable(&resolved.callable, None, &[])));
+        clock.clear();
+        let timed_out = watchdog.is_some_and(crate::supervise::Watchdog::finish);
+
+        let status = if timed_out {
+            let detail = timeout.map(|limit| format!("body after {}s", limit.as_secs_f64())).unwrap_or_else(|| "body".into());
+            CaseStatus::TimedOut(detail)
+        } else {
+            match attempt {
+                Ok(Ok(_)) => CaseStatus::Pass,
+                Ok(Err(telos_core::error::VmDriveError::Guest(error))) => CaseStatus::Fail(format!("{error:?}")),
+                Ok(Err(telos_core::error::VmDriveError::Resource(telos_core::error::VmResourceTermination::Cancelled))) => {
+                    CaseStatus::Cancelled("cancelled by host".into())
+                }
+                Ok(Err(telos_core::error::VmDriveError::Resource(error))) => CaseStatus::Crashed(format!("host-failure: {error}")),
+                Ok(Err(telos_core::error::VmDriveError::Fatal(error))) => CaseStatus::Crashed(format!("abort: {error}")),
+                Err(payload) => {
+                    let message = payload
+                        .downcast_ref::<&str>()
+                        .map(|text| text.to_string())
+                        .or_else(|| payload.downcast_ref::<String>().cloned())
+                        .unwrap_or_else(|| "non-string panic".to_string());
+                    CaseStatus::Crashed(format!("panic: {message}"))
+                }
+            }
+        };
+        records.push(CaseRecord {
+            suite: entry.module.clone(),
+            case: format!("{}::{}", entry.owner, entry.selector),
+            status,
+        });
+    }
+    SupervisedTarget {
+        records,
+        run: Ok(()),
+        restarts: 0,
+    }
+}
+
 /// Runs a test target; when a case times out or kills the VM, records that case as
 /// `TimedOut`/`Crashed`/`Cancelled`, excludes it and everything already finished, and
 /// restarts the target so the remaining cases still run.
@@ -4341,7 +4475,10 @@ impl TestRunSummary {
                 continue;
             }
             if request.catalog {
-                print_test_catalog(&name, &artifact, request.filter, toolchain)?;
+                print_test_catalog(&name, &artifact, request.filter, toolchain, true)?;
+                continue;
+            }
+            if request.list && print_test_catalog(&name, &artifact, request.filter, toolchain, false)? {
                 continue;
             }
             let mut host_variables = std::collections::BTreeMap::new();
@@ -4363,9 +4500,46 @@ impl TestRunSummary {
                 }
                 continue;
             }
+            match prepare_v2_direct_plan(&name, &artifact, &outcome.dependency_artifacts, request, toolchain)? {
+                V2DirectPlan::Ready { loaded, entries, total } => {
+                    println!("running test target `{name}`");
+                    if entries.len() != total {
+                        println!("  plan: {} of {total} V2 catalog tests selected", entries.len());
+                    }
+                    let supervised = run_v2_direct_target(toolchain, &loaded, &entries, &host_variables, request.timeout);
+                    let run = supervised.run;
+                    let report = TargetReport::aggregate(&name, &supervised.records, None);
+                    for (case, message) in &report.failed {
+                        println!("  FAIL {case}: {message}");
+                    }
+                    for (case, label, message) in &report.abnormal {
+                        println!("  {label} {case}: {message}");
+                    }
+                    for (case, reason) in &report.skipped {
+                        println!("  skip {case}: {reason}");
+                    }
+                    if let Err(error) = run {
+                        self.crashed += 1;
+                        println!("  CRASH test target `{name}` stopped before reporting every selected V2 entry: {error}");
+                    }
+                    println!(
+                        "  {name}: {} passed, {} failed, {} skipped, {} filtered out",
+                        report.passed,
+                        report.failed.len() + report.abnormal.len(),
+                        report.skipped.len(),
+                        total.saturating_sub(entries.len())
+                    );
+                    self.passed += report.passed;
+                    self.failed += report.failed.len() + report.abnormal.len();
+                    continue;
+                }
+                V2DirectPlan::Absent | V2DirectPlan::LegacyFallback => {}
+            }
+
             println!("running test target `{name}`");
-            // Plan before run: catalog tests are selected here, so a deselected
-            // test never starts and `--id` selects by compiler-issued identity.
+            // Legacy V1 compatibility lane: declaration-owned tests still use
+            // the reflective testkit adapter until typed receiver construction
+            // is available for direct entries.
             if let Some(plan) = plan_catalog_tests(&name, &artifact, request, toolchain)? {
                 if !plan.deselected.is_empty() {
                     println!(
@@ -4488,17 +4662,45 @@ fn plan_catalog_tests(
 ///
 /// Reads the artifact's `TEST_CATALOG` section only: no program is loaded and no
 /// test body runs. A target without a catalog prints nothing.
-fn print_test_catalog(target: &str, artifact: &Path, filter: Option<&str>, toolchain: &Toolchain) -> Result<(), ArchonError> {
+fn print_test_catalog(
+    target: &str,
+    artifact: &Path,
+    filter: Option<&str>,
+    toolchain: &Toolchain,
+    include_ids: bool,
+) -> Result<bool, ArchonError> {
     let bytes = std::fs::read(artifact).map_err(|error| ArchonError::Run(format!("{}: {error}", artifact.display())))?;
+    let catalog_v2 = telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2::read_from_artifact(&bytes, &toolchain.limits)
+        .map_err(|error| ArchonError::Run(format!("test catalog V2 of `{target}`: {error}")))?;
+    if let Some(catalog) = catalog_v2 {
+        for entry in &catalog.registrations {
+            let name = format!("{target}::{}::{}::{}", entry.module, entry.owner, entry.selector);
+            if filter.is_none_or(|filter| target.contains(filter) || name.contains(filter)) {
+                if include_ids {
+                    let kind = match entry.kind {
+                        telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => "test",
+                        telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property => "property",
+                    };
+                    println!("{name}  {}  {kind}", entry.registration_id.to_hex());
+                } else {
+                    println!("{name}");
+                }
+            }
+        }
+        return Ok(true);
+    }
+
     let catalog = telos_compiler_artifact::test_catalog::TestCatalogSectionV1::read_from_artifact(&bytes, &toolchain.limits)
         .map_err(|error| ArchonError::Run(format!("test catalog of `{target}`: {error}")))?;
-    for test in catalog.iter().flat_map(|catalog| &catalog.tests) {
-        let name = format!("{target}::{}", test.display_name);
-        if filter.is_none_or(|filter| name.contains(filter)) {
-            println!("{name}  {}", test.test_id.to_hex());
+    if include_ids {
+        for test in catalog.iter().flat_map(|catalog| &catalog.tests) {
+            let name = format!("{target}::{}", test.display_name);
+            if filter.is_none_or(|filter| name.contains(filter)) {
+                println!("{name}  {}", test.test_id.to_hex());
+            }
         }
     }
-    Ok(())
+    Ok(catalog.is_some())
 }
 
 /// Builds and runs the chosen test lanes using the same procedure for each package.

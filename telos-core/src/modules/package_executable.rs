@@ -828,6 +828,29 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
     Ok(())
 }
 
+/// Receiver contract of one authenticated direct test entry.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DirectTestReceiverMode {
+    /// Receiverless source callable; the VM supplies the owning module object.
+    ModuleFunction,
+    /// Declaration-owned callable; a library/runtime adapter must supply a receiver.
+    Explicit,
+}
+
+/// Artifact-local execution descriptor for one V2 test registration.
+///
+/// This pairs the authenticated wire registration with the canonical semantic
+/// callable identity admitted from the same artifact. It deliberately carries
+/// no fabricated receiver or executable metadata for catalog-only imports.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedDirectTestEntry {
+    pub registration_id: telos_compiler_artifact::test_catalog_v2::RegistrationIdV2,
+    pub kind: telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2,
+    pub callable: telos_semantic::identity::CallableId,
+    pub receiver_mode: DirectTestReceiverMode,
+    pub parameter_count: u32,
+}
+
 /// One package artifact admitted over a loaded Universe artifact and the
 /// dependency package artifacts it was compiled against.
 pub struct LoadedPackageArtifact {
@@ -937,6 +960,30 @@ impl LoadedPackageArtifact {
         });
         let registration = matches.next()?;
         matches.next().is_none().then(|| registration.callable.clone())
+    }
+
+    /// Resolves one V2 catalog row to the artifact-local direct-entry contract.
+    ///
+    /// Module functions can be invoked receiverlessly by the host. Declaration
+    /// methods retain an explicit receiver requirement so receiver construction
+    /// remains library-owned rather than being invented by Archon.
+    pub fn resolve_direct_test_catalog_entry(
+        &self,
+        entry: &telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2,
+    ) -> Option<ResolvedDirectTestEntry> {
+        let callable = self.resolve_test_catalog_entry(entry)?;
+        let receiver_mode = if callable.is_module_function() {
+            DirectTestReceiverMode::ModuleFunction
+        } else {
+            DirectTestReceiverMode::Explicit
+        };
+        Some(ResolvedDirectTestEntry {
+            registration_id: entry.registration_id,
+            kind: entry.kind,
+            callable,
+            receiver_mode,
+            parameter_count: entry.parameter_count,
+        })
     }
 
     /// Whether the artifact carries installable package bytecode.

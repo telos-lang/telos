@@ -15,10 +15,6 @@ use std::collections::BTreeMap;
 use telos_compiler_artifact::test_catalog::{TestCatalogEntryV1, TestCatalogSectionV1};
 use telos_compiler_artifact::test_catalog_v2::{TestCatalogEntryV2, TestCatalogSectionV2};
 
-fn registration_id_hex(id: telos_compiler_artifact::test_catalog_v2::RegistrationIdV2) -> String {
-    id.0.iter().map(|byte| format!("{byte:02x}")).collect()
-}
-
 /// Host variable listing catalog entries the plan deselected (`\n`-delimited
 /// `Class::method`, leading and trailing newline); the runtime never starts them.
 pub const DESELECT_VARIABLE: &str = "ARCHON_TEST_DESELECT";
@@ -59,11 +55,11 @@ pub struct TestPlanV2 {
 impl TestPlanV2 {
     /// Selects V2 entries using explicit registration ids or a stable textual
     /// identity filter. Explicit ids always take precedence over `filter`.
-    pub fn build(catalog: &TestCatalogSectionV2, filter: Option<&str>, ids: &[String]) -> Result<Self, PlanError> {
+    pub fn build(catalog: &TestCatalogSectionV2, target: &str, filter: Option<&str>, ids: &[String]) -> Result<Self, PlanError> {
         let by_id: BTreeMap<String, &TestCatalogEntryV2> = catalog
             .registrations
             .iter()
-            .map(|entry| (registration_id_hex(entry.registration_id), entry))
+            .map(|entry| (entry.registration_id.to_hex(), entry))
             .collect();
         let wanted = if ids.is_empty() {
             None
@@ -77,10 +73,10 @@ impl TestPlanV2 {
         let mut selected = Vec::new();
         let mut deselected = Vec::new();
         for entry in &catalog.registrations {
-            let identity = format!("{}::{}::{}", entry.module, entry.owner, entry.selector);
+            let identity = format!("{target}::{}::{}::{}", entry.module, entry.owner, entry.selector);
             let chosen = match &wanted {
                 Some(wanted) => wanted.iter().any(|candidate| candidate.registration_id == entry.registration_id),
-                None => filter.is_none_or(|filter| identity.contains(filter)),
+                None => filter.is_none_or(|filter| target.contains(filter) || identity.contains(filter)),
             };
             if chosen {
                 selected.push(entry.clone());
@@ -258,7 +254,7 @@ mod tests {
     #[test]
     fn v2_plan_preserves_kind_and_identity() {
         let catalog = catalog_v2();
-        let plan = TestPlanV2::build(&catalog, Some("prop(_)"), &[]).unwrap();
+        let plan = TestPlanV2::build(&catalog, "runtime", Some("prop(_)"), &[]).unwrap();
         assert_eq!(plan.selected.len(), 1);
         assert_eq!(
             plan.selected[0].kind,
@@ -272,8 +268,8 @@ mod tests {
     #[test]
     fn v2_plan_explicit_ids_override_filter_and_detect_stale_catalogs() {
         let catalog = catalog_v2();
-        let id = registration_id_hex(catalog.registrations[1].registration_id);
-        let plan = TestPlanV2::build(&catalog, Some("alpha"), &[id]).unwrap();
+        let id = catalog.registrations[1].registration_id.to_hex();
+        let plan = TestPlanV2::build(&catalog, "runtime", Some("alpha"), &[id]).unwrap();
         assert_eq!(plan.selected[0].selector, "prop(_)");
         assert_eq!(plan.verify_against(&catalog), Ok(()));
 
