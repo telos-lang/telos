@@ -60,6 +60,7 @@ class LruFixture {
   mut _parseRuns: Int
   mut _parseScaledRuns: Int
   mut _restRuns: Int
+  mut _floatRuns: Int
 
   init Self() {
     _runs = 0
@@ -67,6 +68,7 @@ class LruFixture {
     _parseRuns = 0
     _parseScaledRuns = 0
     _restRuns = 0
+    _floatRuns = 0
   }
 
   runs -> Int {
@@ -87,6 +89,10 @@ class LruFixture {
 
   restRuns -> Int {
     _restRuns
+  }
+
+  floatRuns -> Int {
+    _floatRuns
   }
 
   @lru(2)
@@ -129,6 +135,12 @@ class LruFixture {
   restCount(*values: PositionalPack<Dynamic>) -> Int {
     _restRuns = _restRuns + 1
     values.size
+  }
+
+  @lru(4)
+  floatIdentity(_ value: Float) -> Int {
+    _floatRuns = _floatRuns + 1
+    _floatRuns
   }
 
   @lru(4)
@@ -502,6 +514,23 @@ suite.case("lru uses structural egal for value arguments") || {
   Test.expectEqual(fixture.structuralKey(StructuralCacheKey(7)), 1, "equal fresh structural value hits")
   Test.expectEqual(fixture.structuralKey(StructuralCacheKey(8)), 2, "different structural value misses")
   Test.expectEqual(fixture.runs, 2, "value egal determines cache identity independently of Hash")
+}
+
+
+suite.case("lru numeric keys follow exact egal rather than SameValueZero") || {
+  let fixture = LruFixture()
+  let nan = 0.0 / 0.0
+
+  Test.expect(nan.isNaN, "fixture produced NaN")
+  Test.expectEqual(fixture.floatIdentity(nan), 1, "NaN first call misses")
+  Test.expectEqual(fixture.floatIdentity(nan), 1, "the same NaN representation hits")
+
+  Test.expectEqual(fixture.floatIdentity(0.0), 2, "positive zero misses")
+  Test.expectEqual(fixture.floatIdentity(0.0), 2, "positive zero then hits")
+  Test.expectEqual(fixture.floatIdentity(-0.0), 3, "negative zero is a distinct egal key")
+  Test.expectEqual(fixture.floatIdentity(-0.0), 3, "negative zero then hits")
+
+  Test.expectEqual(fixture.floatRuns, 3, "egal identity distinguishes signed zero and stabilizes NaN")
 }
 
 
