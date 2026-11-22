@@ -25,7 +25,7 @@ evidence and rerun probes before assigning ownership.
 - Named setters are rejected by the more-specific `SetterTarget` hook.
 - A circuit allows exactly one half-open probe (`HalfOpen -> Probing`).
 - `WeaveError` policy failures are terminal to `@retry`.
-- `@metered` is a finite call quota and raises `QuotaExceededError`.
+- `@quota` is the preferred finite call quota; `@metered` remains a compatibility spelling. Both raise `QuotaExceededError`.
 - Attribute order is control-flow order: a cache hit skips every mediator below the cache.
 - Mutable runtime cache/policy state is never an executable-artifact payload.
 
@@ -104,7 +104,7 @@ subscript setters as unsupported for `@lru`; do not detect them through selector
 
 ATTR001 supports stateless dynamic mediation on class-side declarations, and `weave` now verifies
 `@retry` on a class-side method. Hidden instance-state reservation for class-side methods is
-intentionally rejected, so `@lru`, `@cached`, `@metered`, `@circuitBreaker`, and
+intentionally rejected, so `@lru`, `@cached`, `@quota`/`@metered`, `@circuitBreaker`, and
 `@rateLimit` must not claim class-side hidden state without a separate class-side state model.
 
 ### 5. Time-domain ergonomics
@@ -121,9 +121,9 @@ change.
 
 ### 6. Naming evolution
 
-`@metered(limit)` means a finite quota, not telemetry. The runtime error taxonomy now exposes
-`QuotaExceededError`, but renaming or aliasing the attribute itself to `@quota`/`@callLimit`
-requires an explicit API-compatibility decision.
+`@quota(limit)` is now the preferred finite-quota spelling. `@metered(limit)` remains supported
+as a compatibility spelling with identical semantics; do not remove it without an explicit
+compatibility/deprecation decision.
 
 ### 7. Concurrency
 

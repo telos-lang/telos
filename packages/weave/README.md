@@ -8,7 +8,7 @@ is built on the ratified surface (`docs/buildwork/ratified/typed-interception.md
 `typed-dispatch.md`, `reflection.md`, `methods.md`, `families.md`, and `universe.attribute`) and
 nothing else: no private hooks, no compiler special cases, no untyped escape hatches.
 
-> **Status (2026-11-22):** `weave.attributes` (`@lru`, `@cached`, `@retry`, `@metered`,
+> **Status (2026-11-22):** `weave.attributes` (`@lru`, `@cached`, `@retry`, `@quota`/`@metered`,
 > `@circuitBreaker`, `@rateLimit`) is source-runtime implemented on the generic ATTR001 protocols.
 > Executable attribute persistence has materially advanced in ATTR001.C1.P7, but full source /
 > incremental / semantic-artifact / executable-artifact equivalence remains part of P7 release
@@ -18,7 +18,7 @@ nothing else: no private hooks, no compiler special cases, no untyped escape hat
 
 | Module | Purpose | Language feature it leans on |
 |---|---|---|
-| `weave.attributes` | Declaration-attached policies: `@lru(capacity)`, `@cached`, `@retry(attempts)`, `@metered(limit)`, `@circuitBreaker(threshold:, cooldownMs:)`, `@rateLimit(capacity:, perSecond:)` | `LayoutDerive`, `DynamicBehavior`, `DeclarationIntercept<R>`, `DeclarationInvocation`, `DynamicLayoutSlot`, `CallableTarget`, `GetterTarget`, reified `Arm::Result` |
+| `weave.attributes` | Declaration-attached policies: `@lru(capacity)`, `@cached`, `@retry(attempts)`, `@quota(limit)` (preferred; `@metered` compatibility spelling), `@circuitBreaker(threshold:, cooldownMs:)`, `@rateLimit(capacity:, perSecond:)` | `LayoutDerive`, `DynamicBehavior`, `DeclarationIntercept<R>`, `DeclarationInvocation`, `DynamicLayoutSlot`, `CallableTarget`, `GetterTarget`, reified `Arm::Result` |
 | `weave.intercept` | Aspects as typed proxy interceptors: `Timing`, `Tracing`, `Memoize`, `Retry`, `CircuitBreaker`, `RateLimiter`, `Metered`, `Contracts`, `Rewrite`, `Gate`; transformers `Catching`, `Timed`, `Postponing`, `Quieting`; `Weave` stack builder | `Invocation<S, Site, Arm>`, `proceed`, `proceed(with:)`, `forward(to:)`, `message`, `Proxy(of:via:)`, `Proxy.transforming`, `Capability.attenuate`, reified `Arm::Result` |
 | `weave.mirror` | `Mirror`, `TypeText`, `MethodIndex`, `SurfaceCompat`, `Conformance`, `Inspector`, `SnapshotDiff` | `TypeDescriptor` (all 16 forms), `surface(viewedFrom:)`, `SurfaceDescriptor`, `MethodTable`, `DynamicMethod`, `isSubtype`, `Behavior` |
 | `weave.dispatch` | `Multimethod`, `Registry` (command bus, `@Handles`), `Composite`/`Broadcast`/`Failover` (dNU), `Send` | `Message`, `resolveDynamic`, `DynamicMethod#invoke`, `perform<C>`, `doesNotUnderstand`, typed attributes |
@@ -49,7 +49,7 @@ class Compiler {
 Additional declaration policies share the same root import surface:
 
 ```telos
-from weave import lru, retry, metered, circuitBreaker, rateLimit
+from weave import lru, retry, quota, circuitBreaker, rateLimit
 
 class RemoteCatalog {
   @lru(128)
@@ -60,7 +60,7 @@ class RemoteCatalog {
   }
 
   @rateLimit(capacity: 20, perSecond: 5)
-  @metered(1000)
+  @quota(1000)
   search(_ query: String) -> List<Record> {
     client.search(query)
   }
@@ -76,7 +76,8 @@ class RemoteCatalog {
 | Multi-selector cache, TTL expiry, manual `invalidate`, hit/miss stats | `Memoize` via `Weave.of(...)` | Explicit proxy with runtime `Clock`, `MemoRule`s, and inspectable `store` |
 | Runtime-injected sinks (`Histogram`, `Tracer`, `CallLog`, `Revoker`) | `Weave.of(svc).with(...)` | Privileged attributes require compile-time static configuration (`ATTR-STATIC-CONFIG`) |
 
-`@metered(limit)` is a finite receiver-local call quota, not telemetry. Exhaustion raises
+`@quota(limit)` is the preferred finite receiver-local call-budget spelling. `@metered(limit)`
+remains a compatibility spelling with identical behavior; neither is telemetry. Exhaustion raises
 `QuotaExceededError` (a `RateLimitedError` subtype for compatibility).
 
 ### Caching semantics and guarantees
@@ -92,7 +93,7 @@ class RemoteCatalog {
 - **Security/policy ordering:** Because a hit skips lower mediators, any authorization, contract, accounting, or audit policy that must run on every call belongs **above** `@lru`. Putting such a policy below the cache intentionally allows hits to bypass it.
 - **Concurrency:** Declaration caches and policy state follow Telos's ordinary receiver-mutation execution model; `weave` does not promise thread-safe cache mutation or single-flight. Concurrent equivalent misses may compute more than once in a future concurrent receiver model, but user code must never be executed while holding a future cache lock.
 - **Generic getters:** `@cached` remains deliberately bounded to one entry per receiver/application. Its key includes fixed generic arguments, so one specialization can never be returned as another, but selecting a different generic specialization evicts the previous one. If several specializations should coexist, use bounded `@lru(n)` where the declaration shape admits the general callable target rather than making `@cached` unbounded.
-- **Target coverage:** `@cached` accepts getters (`GetterTarget<R, T>`); nullary methods (`foo() -> T`) should use `@lru(1)`. `@lru` targets `CallableTarget<R, A, Out>`, but a more-specific `SetterTarget<R, T>` hook rejects named setters because a cache hit would skip mutation. Verified package coverage includes fixed-shape and generic instance methods, positional and generic rest declarations, overloads, structural caller surfaces, inheritance, and both direct and reflected bilateral operator declarations. Subscript setters currently lack a dedicated ATTR001 target view and should not be annotated. `@retry` is stateless and is verified on class-side methods; hidden-state policies (`@lru`, `@cached`, `@metered`, `@circuitBreaker`, `@rateLimit`) remain instance-side because ATTR001 rejects class-side hidden instance state.
+- **Target coverage:** `@cached` accepts getters (`GetterTarget<R, T>`); nullary methods (`foo() -> T`) should use `@lru(1)`. `@lru` targets `CallableTarget<R, A, Out>`, but a more-specific `SetterTarget<R, T>` hook rejects named setters because a cache hit would skip mutation. Verified package coverage includes fixed-shape and generic instance methods, positional and generic rest declarations, overloads, structural caller surfaces, inheritance, and both direct and reflected bilateral operator declarations. Subscript setters currently lack a dedicated ATTR001 target view and should not be annotated. `@retry` is stateless and is verified on class-side methods; hidden-state policies (`@lru`, `@cached`, `@quota`/`@metered`, `@circuitBreaker`, `@rateLimit`) remain instance-side because ATTR001 rejects class-side hidden instance state.
 
 ## A taste
 

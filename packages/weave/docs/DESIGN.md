@@ -46,7 +46,7 @@ equivalence is still owned by ATTR001.C1.P7 release closure.
 ```
 weave
 ├── support     Attempt, Packs, Viewer, Lru
-├── attributes  lru, cached, retry, metered, circuit_breaker, rate_limit
+├── attributes  lru, cached, retry, quota/metered, circuit_breaker, rate_limit
 ├── intercept   record, timing, histogram, tracing, memoize, retry, breaker, limiter,
 │               contracts, rewrite, transform, gate, weaver
 ├── mirror      type_text, mirror, method_index, surface_compat, conformance, snapshot
@@ -92,7 +92,7 @@ unnecessary because cache ownership already belongs to one attribute application
 ### Two-layer boundary (`ATTR-STATIC-CONFIG`)
 
 Privileged attributes require closed compile-time configuration (`ATTR-STATIC-CONFIG`). Policies
-configured purely by static parameters (`@lru`, `@cached`, `@retry`, `@metered`,
+configured purely by static parameters (`@lru`, `@cached`, `@retry`, `@quota`/`@metered`,
 `@circuitBreaker`, `@rateLimit`) live in `weave.attributes`. Policies requiring live runtime
 collaborators (`Timing(histogram, clock:)`, `Tracing(tracer)`, `Memoize` with custom rules/TTL/
 invalidation/stats, `Contracts`, `Gate`, `Spy`, `Stubbing`, `Tape`) remain on `weave.intercept`
@@ -114,6 +114,7 @@ and `Weave`.
 | `WEAVE-CACHE-BOUNDED`, `WEAVE-CACHE-LRU` | `weave.support.Lru<K, Any>` + elaboration-time `context.reject` for `capacity < 1` | `cache_attributes_test` (recency, capacity 1), `probes/lru_*_capacity.telos` |
 | `WEAVE-CACHE-NO-SETTER` | Most-specific `LayoutDerive<R, SetterTarget<R,T>>` rejects named setters because hits would suppress mutation | `probes/lru_on_setter.telos`, `scripts/probe.sh attribute-negative` |
 | `WEAVE-CACHE-NO-RESELECT`, `WEAVE-CACHE-CURSOR` | Frozen mediator `invocation.proceed()` only | `cache_attributes_test` (`@lru` + `@retry` and `@lru` + `@metered` both orders) |
+| `WEAVE-QUOTA-NAMING` | `@quota(limit)` is the preferred finite-call-budget spelling; `@metered(limit)` remains behaviorally identical for compatibility | declaration attribute tests + negative diagnostic gate |
 | `WEAVE-RETRY-POLICY-ERROR` | `retryIntercept` propagates every `WeaveError` immediately | `cache_attributes_test` (direct `WeaveError` and outer `@retry` around exhausted inner quota) |
 | `WEAVE-CIRCUIT-SINGLE-PROBE` | `Circuit.admit` claims `HalfOpen -> Probing`; additional calls reject until probe completion | `cache_attributes_test` (deterministic `ManualClock` half-open success/failure and duplicate-probe rejection) |
 | `WEAVE-POLICY-DOMAIN` | Shared `Circuit`, `TokenBucket`, `RateLimiter`, and `Budget` constructors reject invalid domains eagerly, matching declaration-attribute validation | `aspects_test` constructor-domain regression |

@@ -4,7 +4,7 @@
 //! Major surfaces:
 //!
 //! - `attributes`: declaration-attached runtime policies such as `@lru`,
-//!   `@cached`, `@retry`, `@metered`, `@circuitBreaker`, and `@rateLimit`.
+//!   `@cached`, `@retry`, `@quota`/`@metered`, `@circuitBreaker`, and `@rateLimit`.
 //! - `intercept`: interceptors and transformers written against typed
 //!   `Invocation`s, and the fluent `Weave` stack builder.
 //! - `mirror`: reflection tools over `TypeDescriptor`, `Behavior`,
