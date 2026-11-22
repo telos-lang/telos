@@ -1,0 +1,89 @@
+from uuid import UUID, UUIDVersion, UUIDVariant
+from universe.collection.bytes import Bytes
+from testkit import test
+
+@test
+fn representation() -> Unit {
+  let canonical = "550e8400-e29b-41d4-a716-446655440000"
+  let value = UUID.parseCanonical(canonical).unwrap
+  if value.toString != canonical { throw Error("canonical format") }
+  if value.simple != "550e8400e29b41d4a716446655440000" { throw Error("simple format") }
+  if value.urn != "urn:uuid:" + canonical { throw Error("URN format") }
+  if value.braced != "{" + canonical + "}" { throw Error("braced format") }
+  if UUID.parse(value.simple).unwrap != value { throw Error("simple parse") }
+  if UUID.parse(value.urn).unwrap != value { throw Error("URN parse") }
+  if UUID.parse(value.braced).unwrap != value { throw Error("braced parse") }
+  if UUID.parse("550E8400-E29B-41D4-A716-446655440000").unwrap != value {
+    throw Error("uppercase parse")
+  }
+  if UUID.parseCanonical("550E8400-E29B-41D4-A716-446655440000").isOk {
+    throw Error("canonical parse must reject uppercase")
+  }
+  if UUID.parse(canonical + " ").isOk { throw Error("no whitespace trimming") }
+  if UUID.parse("550e8400-e29b-41d4-a716-44665544000g").isOk {
+    throw Error("invalid hex accepted")
+  }
+  if UUID.parse("550e8400_e29b-41d4-a716-446655440000").isOk {
+    throw Error("invalid separator accepted")
+  }
+}
+
+@test
+fn toBytes() -> Unit {
+  let canonical = "550e8400-e29b-41d4-a716-446655440000"
+  let value = UUID.parseCanonical(canonical).unwrap
+  let networkOctets: List<Int> = [0x55, 0x0e, 0x84, 0, 0xe2, 0x9b, 0x41, 0xd4,
+    0xa7, 0x16, 0x44, 0x66, 0x55, 0x44, 0, 0]
+  let network = Bytes.fromList(networkOctets)
+  if value.toBytes() != network { throw Error("network byte order") }
+}
+
+@test
+fn fromBytes() -> Unit {
+  let canonical = "550e8400-e29b-41d4-a716-446655440000"
+  let value = UUID.parseCanonical(canonical).unwrap
+  let networkOctets: List<Int> = [0x55, 0x0e, 0x84, 0, 0xe2, 0x9b, 0x41, 0xd4,
+    0xa7, 0x16, 0x44, 0x66, 0x55, 0x44, 0, 0]
+  let network = Bytes.fromList(networkOctets)
+  if UUID.fromBytes(network).unwrap != value { throw Error("binary round trip") }
+}
+
+@test
+fn invalidByteWidth() -> Unit {
+  if UUID.fromBytes(Bytes(15)).isOk { throw Error("binary width") }
+}
+
+@test
+fn mutableByteBuffer() -> Unit {
+  let canonical = "550e8400-e29b-41d4-a716-446655440000"
+  let value = UUID.parseCanonical(canonical).unwrap
+  let networkOctets: List<Int> = [0x55, 0x0e, 0x84, 0, 0xe2, 0x9b, 0x41, 0xd4,
+    0xa7, 0x16, 0x44, 0x66, 0x55, 0x44, 0, 0]
+  let network = Bytes.fromList(networkOctets)
+  network.set(0, 0)
+  if value.toString != canonical { throw Error("mutable buffer escaped into UUID") }
+}
+
+@test
+fn metadataAndOrdering() -> Unit {
+  let canonical = "550e8400-e29b-41d4-a716-446655440000"
+  let value = UUID.parseCanonical(canonical).unwrap
+  if UUID.nil.version != None or not UUID.nil.isNil { throw Error("nil metadata") }
+  if UUID.max.version != None or not UUID.max.isMax { throw Error("max metadata") }
+  if not (UUID.parse("ffffffff-ffff-ffff-ffff-fffffffffffe").unwrap.variant === UUIDVariant::Future) {
+    throw Error("reserved variant not preserved")
+  }
+  let unknown = UUID.parse("00000000-0000-f000-8000-000000000000").unwrap
+  match unknown.version {
+    Option::Some(UUIDVersion::Reserved(field)) => {
+      if field != 15 { throw Error("unknown version value changed") }
+    }
+    _ => { throw Error("unknown version lost") }
+  }
+  if UUID.nil == UUID.max or UUID.nil.hash == UUID.max.hash { throw Error("value hashing") }
+  if not (UUID.nil < value and value < UUID.max) { throw Error("unsigned ordering") }
+  let ids = Set<UUID>()
+  ids.add(value)
+  ids.add(UUID.parse(canonical).unwrap)
+  if ids.size != 1 or not ids.contains(value) { throw Error("Set UUID key equality") }
+}

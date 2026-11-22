@@ -9,13 +9,5 @@ version = "0.1.0"
 name = "uuid"
 entry = "uuid.main"
 
-[tests]
-namespace = "uuid_tests"
-path = "tests/src"
-
-[[test]]
-name = "runtime"
-entry = "uuid_tests.main"
-
 [dev-dependencies]
 testkit = { path = "../testkit" }
