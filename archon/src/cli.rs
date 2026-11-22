@@ -3,7 +3,7 @@
 use crate::build::{BuildError, Builder, RootRequest};
 use crate::discovery::{self, DiscoveryError};
 use crate::graph::ProjectGraph;
-use crate::harness::{CaseRecord, CaseStatus, HarnessSink, TargetReport};
+use crate::harness::{CaseStatus, EventKind, EventRecord, HarnessSink, TargetReport};
 use crate::manifest::{Manifest, ManifestError, TargetKind};
 use crate::target::{self, TargetError};
 use crate::toolchain::{Toolchain, ToolchainError};
@@ -4087,6 +4087,7 @@ fn prepare_v2_direct_plan(
 }
 
 fn run_v2_direct_target(
+    target: &str,
     toolchain: &Toolchain,
     loaded: &telos_core::modules::LoadedPackageArtifact,
     entries: &[(telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2, telos_core::modules::ResolvedDirectTestEntry)],
@@ -4094,6 +4095,11 @@ fn run_v2_direct_target(
     timeout: Option<std::time::Duration>,
 ) -> SupervisedTarget {
     let mut records = Vec::with_capacity(entries.len());
+    let run_identity = base_variables
+        .get("ARCHON_TEST_RUN")
+        .cloned()
+        .unwrap_or_else(|| format!("archon:{target}"));
+
     for (entry, resolved) in entries {
         let mut vm = match toolchain.universe.new_vm() {
             Ok(vm) => vm,
@@ -4106,9 +4112,22 @@ fn run_v2_direct_target(
             }
         };
         vm.set_host_variables(base_variables.clone());
+
+        // Direct entries still use the normal structured output/event capture.
+        // One channel is retained by the host for lifecycle boundaries; a
+        // sibling is installed in the VM for guest progress/attachment events.
+        let sink = HarnessSink::new(std::io::stdout());
+        let handle = sink.handle();
+        let clock = crate::supervise::CaseClock::default();
+        let mut lifecycle = sink.event_channel().with_clock(clock.clone());
+        let guest_events = sink.event_channel();
+        vm.set_output(Box::new(sink));
+        vm.set_host_event_sink(Box::new(guest_events));
+
         let cancellation = telos_core::vm::execution_control::ExecutionCancellation::new();
         vm.set_execution_control(Default::default(), cancellation.clone());
         if let Err(error) = loaded.install_into(&mut vm) {
+            records.extend(handle.records());
             return SupervisedTarget {
                 records,
                 run: Err(format!("{error:?}")),
@@ -4116,11 +4135,19 @@ fn run_v2_direct_target(
             };
         }
 
-        let clock = crate::supervise::CaseClock::default();
+        let suite = entry.module.clone();
+        let case = format!("{}::{}", entry.owner, entry.selector);
+        lifecycle.record(EventRecord {
+            kind: EventKind::TestStarted,
+            run: run_identity.clone(),
+            suite: suite.clone(),
+            case: case.clone(),
+            ordinal: 0,
+            detail: String::new(),
+        });
+
         let watchdog = timeout.map(|limit| crate::supervise::Watchdog::spawn(clock.clone(), cancellation, limit));
-        clock.start();
         let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| vm.invoke_callable(&resolved.callable, None, &[])));
-        clock.clear();
         let timed_out = watchdog.is_some_and(crate::supervise::Watchdog::finish);
 
         let status = if timed_out {
@@ -4145,12 +4172,26 @@ fn run_v2_direct_target(
                 }
             }
         };
-        records.push(CaseRecord {
-            suite: entry.module.clone(),
-            case: format!("{}::{}", entry.owner, entry.selector),
-            status,
+
+        let (kind, detail) = match status {
+            CaseStatus::Pass => (EventKind::Passed, String::new()),
+            CaseStatus::Fail(detail) => (EventKind::Failed, detail),
+            CaseStatus::Skip(detail) => (EventKind::Skipped, detail),
+            CaseStatus::TimedOut(detail) => (EventKind::TimedOut, detail),
+            CaseStatus::Crashed(detail) => (EventKind::Crashed, detail),
+            CaseStatus::Cancelled(detail) => (EventKind::Cancelled, detail),
+        };
+        lifecycle.record(EventRecord {
+            kind,
+            run: run_identity.clone(),
+            suite,
+            case,
+            ordinal: 0,
+            detail,
         });
+        records.extend(handle.records());
     }
+
     SupervisedTarget {
         records,
         run: Ok(()),
@@ -4506,7 +4547,7 @@ impl TestRunSummary {
                     if entries.len() != total {
                         println!("  plan: {} of {total} V2 catalog tests selected", entries.len());
                     }
-                    let supervised = run_v2_direct_target(toolchain, &loaded, &entries, &host_variables, request.timeout);
+                    let supervised = run_v2_direct_target(&name, toolchain, &loaded, &entries, &host_variables, request.timeout);
                     let run = supervised.run;
                     let report = TargetReport::aggregate(&name, &supervised.records, None);
                     for (case, message) in &report.failed {

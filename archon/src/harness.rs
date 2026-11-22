@@ -247,6 +247,26 @@ impl EventChannel {
         self.clock = Some(clock);
         self
     }
+
+    /// Records one already-decoded event through the same capture path used by
+    /// guest `System.hostEmit` events.
+    ///
+    /// Direct-entry execution uses this to synthesize lifecycle boundaries at
+    /// the host without round-tripping them through guest text or wire parsing.
+    pub fn record(&mut self, event: EventRecord) {
+        if let Some(clock) = &self.clock {
+            match event.kind {
+                EventKind::TestStarted => clock.start(),
+                _ if event.case_record().is_some() => clock.clear(),
+                _ => {}
+            }
+        }
+        let mut captured = self.captured.lock().expect("harness capture");
+        if let Some(record) = event.case_record() {
+            captured.records.push(record);
+        }
+        captured.events.push(event);
+    }
 }
 
 impl HostEventSink for EventChannel {
@@ -256,18 +276,7 @@ impl HostEventSink for EventChannel {
         }
         // A malformed payload is dropped, never counted as a result.
         if let Some(event) = parse_event(payload) {
-            if let Some(clock) = &self.clock {
-                match event.kind {
-                    EventKind::TestStarted => clock.start(),
-                    _ if event.case_record().is_some() => clock.clear(),
-                    _ => {}
-                }
-            }
-            let mut captured = self.captured.lock().expect("harness capture");
-            if let Some(record) = event.case_record() {
-                captured.records.push(record);
-            }
-            captured.events.push(event);
+            self.record(event);
         }
     }
 }
