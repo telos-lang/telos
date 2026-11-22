@@ -18,6 +18,7 @@ from weave import (
   QuotaExceededError,
   RateLimiter,
   RecordingSleeper,
+  RetryExhaustedError,
   Retry,
   RetryPolicy,
   Rewrite,
@@ -26,6 +27,7 @@ from weave import (
   Weave,
 )
 from weave.fixtures import Accounts, Counter, Flaky, Pure
+from weave.support import Attempt
 from .support import Args, Test
 
 let suite = Suite("weave-aspects")
@@ -229,6 +231,31 @@ suite.case("proxy circuit ignores inner weave policy rejections") || {
     0,
     "inner weave policy errors do not count as downstream failures"
   )
+}
+
+
+suite.case("proxy circuit counts retry exhaustion as downstream failure") || {
+  let clock = ManualClock(0)
+  let flaky = Flaky(failures: 100)
+  let breaker = CircuitBreaker(
+    scope: BreakerScope::Whole,
+    threshold: 1,
+    cooldown: Duration.seconds(60),
+    clock: clock
+  )
+  let retry = Retry(RetryPolicy.attempts(2), sleeper: RecordingSleeper())
+  let svc = Weave.of(flaky)
+    .with(retry)
+    .with(breaker)
+    .build
+
+  let first = Attempt.run<Int>(|| { svc.fetch(1) })
+  Test.expect(first.isErr and (first.unwrapErr is RetryExhaustedError), "retry exhaustion propagates")
+  Test.expectEqual(flaky.calls, 2, "two downstream attempts occurred")
+
+  let open = Attempt.run<Int>(|| { svc.fetch(1) })
+  Test.expect(open.isErr and (open.unwrapErr is CircuitOpenError), "outer circuit opened after downstream exhaustion")
+  Test.expectEqual(flaky.calls, 2, "open circuit prevents further downstream attempts")
 }
 
 

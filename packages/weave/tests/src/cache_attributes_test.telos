@@ -441,6 +441,13 @@ class ComposedFixture {
     _runs = _runs + 1
     key * 5
   }
+
+  @circuitBreaker(threshold: 1, cooldownMs: 60000)
+  @retry(2)
+  circuitOuterRetryInner(_ key: Int) -> Int {
+    _runs = _runs + 1
+    throw Error("downstream remains unavailable")
+  }
 }
 
 
@@ -861,6 +868,20 @@ suite.case("attribute composition follows top-to-bottom declaration mediator ord
     "policy rejection did not trip the outer threshold-one circuit",
   )
   Test.expectEqual(circuitQuota.runs, 1, "policy rejections never reached the body")
+
+  let circuitRetry = ComposedFixture(failures: 0)
+  let exhaustedRetry = Attempt.run<Int>(|| { circuitRetry.circuitOuterRetryInner(1) })
+  Test.expect(
+    exhaustedRetry.isErr and (exhaustedRetry.unwrapErr is RetryExhaustedError),
+    "inner retry reports exhausted downstream work",
+  )
+  Test.expectEqual(circuitRetry.runs, 2, "inner retry performed both downstream attempts")
+  let openedAfterRetry = Attempt.run<Int>(|| { circuitRetry.circuitOuterRetryInner(1) })
+  Test.expect(
+    openedAfterRetry.isErr and (openedAfterRetry.unwrapErr is CircuitOpenError),
+    "retry exhaustion counts as downstream failure for the outer circuit",
+  )
+  Test.expectEqual(circuitRetry.runs, 2, "open circuit blocks a second delivery")
 }
 
 
