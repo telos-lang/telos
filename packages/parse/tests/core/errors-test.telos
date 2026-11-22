@@ -6,12 +6,12 @@ from parse.core.result import RunResult
 from parse.run import Parse
 from parse.source.text_source import TextSource
 from parse.text import Text
-from testkit import Suite
+from testkit import test
 
 // Furthest-offset preference: the alternative that got further wins.
 
-let suite = Suite("errors")
-suite.case("errors") || {
+@test
+fn errors() -> Unit {
   let digit = Text.asciiDigit
   let letterThenDigit = Text.asciiLetter.before(Text.asciiDigit)
 
@@ -90,4 +90,3 @@ suite.case("errors") || {
   Testing.Test.pass("core-errors")
 }
 
-export suite

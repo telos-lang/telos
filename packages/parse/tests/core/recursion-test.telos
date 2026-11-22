@@ -5,11 +5,11 @@ from parse.core.rule import Rule
 from parse.run import Parse
 from parse.source.text_source import TextSource
 from parse.text import Text
-from testkit import Suite
+from testkit import test
 
 
-let suite = Suite("recursion")
-suite.case("recursion") || {
+@test
+fn recursion() -> Unit {
   let digitValue = Text.asciiDigit.map |byte| { byte - 48 }
 
   // Recursive grammar: expr = digit | '(' expr ')'
@@ -69,4 +69,3 @@ suite.case("recursion") || {
   Testing.Test.pass("core-recursion")
 }
 
-export suite

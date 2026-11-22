@@ -6,11 +6,11 @@ from parse.core.error import ParseError
 from parse.core.result import RunResult
 from parse.run import Parse
 from parse.source.text_source import TextSource
-from testkit import Suite
+from testkit import test
 
 
-let suite = Suite("mini-toml")
-suite.case("mini-toml") || {
+@test
+fn miniToml() -> Unit {
   let valueParser = MiniToml.value
   let documentParser = MiniToml.document
   let parseValue = |input: String| { Parse.runAll(valueParser, TextSource(input)) }
@@ -249,4 +249,3 @@ suite.case("mini-toml") || {
   Testing.Test.pass("clients-mini-toml")
 }
 
-export suite

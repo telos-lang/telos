@@ -1,4 +1,5 @@
-expose .support
+//! Integration-test world roots.
+
 expose .core
 expose .expr
 expose .clients

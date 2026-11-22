@@ -4,11 +4,11 @@ import parse_tests.support.test as Testing
 from parse.run import Parse
 from parse.source.text_source import TextSource
 from parse.text import Text
-from testkit import Suite
+from testkit import test
 
 
-let suite = Suite("sequence")
-suite.case("sequence") || {
+@test
+fn sequence() -> Unit {
   let digitValue = Text.asciiDigit.map |byte| { byte - 48 }
 
   Testing.Test.expectEqual(
@@ -35,4 +35,3 @@ suite.case("sequence") || {
   Testing.Test.pass("core-sequence")
 }
 
-export suite

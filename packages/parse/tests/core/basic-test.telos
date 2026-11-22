@@ -4,11 +4,11 @@ import parse_tests.support.test as Testing
 from parse.run import Parse
 from parse.source.text_source import TextSource
 from parse.text import Text
-from testkit import Suite
+from testkit import test
 
 
-let suite = Suite("basic")
-suite.case("basic") || {
+@test
+fn basic() -> Unit {
   let digitByte = Text.satisfy("digit") |byte| { if byte >= 48 and byte <= 57 { true } else { false } }
 
   Testing.Test.expectEqual(
@@ -66,4 +66,3 @@ suite.case("basic") || {
   Testing.Test.pass("core-basics")
 }
 
-export suite

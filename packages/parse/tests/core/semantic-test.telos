@@ -5,11 +5,11 @@ from parse.core.rule import Rule
 from parse.run import Parse
 from parse.source.text_source import TextSource
 from parse.text import Text
-from testkit import Suite
+from testkit import test
 
 
-let suite = Suite("semantic")
-suite.case("semantic") || {
+@test
+fn semantic() -> Unit {
   let digitValue = Text.asciiDigit.map |byte| { byte - 48 }
 
   let doubled = digitValue.flatMap |value| {
@@ -71,4 +71,3 @@ suite.case("semantic") || {
   Testing.Test.pass("core-semantic")
 }
 
-export suite

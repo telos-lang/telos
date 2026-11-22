@@ -1,0 +1,5 @@
+//! Client-grammar integration target.
+
+expose .dsl_test
+expose .toml_test
+expose .mini_toml_test

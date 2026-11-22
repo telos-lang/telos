@@ -4,11 +4,11 @@ import parse_tests.support.test as Testing
 from parse.run import Parse
 from parse.source.text_source import TextSource
 from parse.text import Text
-from testkit import Suite
+from testkit import test
 
 
-let suite = Suite("choice")
-suite.case("choice") || {
+@test
+fn choice() -> Unit {
   let digitValue = Text.asciiDigit.map |byte| { byte - 48 }
   let bracketed = digitValue.between(Text.char("["), Text.char("]"))
 
@@ -85,4 +85,3 @@ suite.case("choice") || {
   Testing.Test.pass("core-choice")
 }
 
-export suite

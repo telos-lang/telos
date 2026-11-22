@@ -4,11 +4,11 @@ import parse_tests.support.test as Testing
 from parse.run import Parse
 from parse.source.text_source import TextSource
 from parse.text import Text
-from testkit import Suite
+from testkit import test
 
 
-let suite = Suite("repeat")
-suite.case("repeat") || {
+@test
+fn repeat() -> Unit {
   let digitValue = Text.asciiDigit.map |byte| { byte - 48 }
 
   Testing.Test.expectEqual(
@@ -54,4 +54,3 @@ suite.case("repeat") || {
   Testing.Test.pass("core-repeat")
 }
 
-export suite

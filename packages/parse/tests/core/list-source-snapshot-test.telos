@@ -4,12 +4,12 @@ import parse_tests.support.test as Testing
 from parse.core.cursor import Cursor
 from parse.run import Parse
 from parse.source.list_source import ListSource
-from testkit import Suite
+from testkit import test
 
 from parse_tests.core.source_factory import Token, SourceFactory
 
-let suite = Suite("list-source-snapshot")
-suite.case("list-source-snapshot") || {
+@test
+fn listSourceSnapshot() -> Unit {
   // Empty and singleton sources retain their boundary behavior.
   let empty = ListSource<Int>(List<Int>())
   let emptyCursor = Cursor(empty, 0)
@@ -143,4 +143,3 @@ suite.case("list-source-snapshot") || {
   Testing.Test.pass("core-list-source-snapshot")
 }
 
-export suite

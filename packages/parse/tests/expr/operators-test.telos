@@ -8,7 +8,7 @@ import parse_tests.support.test as Testing
 from parse.core.rule import Rule
 from parse.run import Parse
 from parse.source.list_source import ListSource
-from testkit import Suite
+from testkit import test
 
 
 data Token {
@@ -27,8 +27,8 @@ data Token {
   RightParen
 }
 
-let suite = Suite("operators")
-suite.case("operators") || {
+@test
+fn operators() -> Unit {
   let integerOperand = ListSource<Token>.select("integer") |token| {
     let picked: Option<String> = match token {
       Token::Integer(value) => { Some(value.toString) }
@@ -168,4 +168,3 @@ suite.case("operators") || {
   Testing.Test.pass("expr-operators")
 }
 
-export suite

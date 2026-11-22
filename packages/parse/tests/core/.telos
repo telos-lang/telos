@@ -1,0 +1,11 @@
+//! Core parser integration target.
+
+expose .basic_test
+expose .choice_test
+expose .errors_test
+expose .list_source_snapshot_test
+expose .recursion_test
+expose .repeat_test
+expose .semantic_test
+expose .sequence_test
+expose .source_test

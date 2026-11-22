@@ -4,11 +4,11 @@ import parse_tests.support.test as Testing
 from parse.run import Parse
 from parse.source.text_source import TextSource
 from parse.text import Text
-from testkit import Suite
+from testkit import test
 
 
-let suite = Suite("dsl")
-suite.case("dsl") || {
+@test
+fn dsl() -> Unit {
   let ws = Text.whitespaceByte.many
 
   // name: letter first, then identifier bytes.
@@ -116,4 +116,3 @@ suite.case("dsl") || {
   Testing.Test.pass("clients-dsl")
 }
 
-export suite

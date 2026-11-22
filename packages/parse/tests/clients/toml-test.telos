@@ -6,11 +6,11 @@ from parse.core.rule import Rule
 from parse.run import Parse
 from parse.source.text_source import TextSource
 from parse.text import Text
-from testkit import Suite
+from testkit import test
 
 
-let suite = Suite("toml")
-suite.case("toml") || {
+@test
+fn toml() -> Unit {
   let ws = Text.whitespaceByte.many
 
   let joinWith = |items: List<String>, separator: String| {
@@ -139,4 +139,3 @@ suite.case("toml") || {
   Testing.Test.pass("clients-toml")
 }
 
-export suite

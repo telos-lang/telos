@@ -7,7 +7,7 @@ from parse.run import Parse
 from parse.source.list_source import ListSource
 from parse.source.text_source import TextSource
 from parse.text import Text
-from testkit import Suite
+from testkit import test
 
 
 data Token {
@@ -24,8 +24,8 @@ data SelectedToken {
   Word(_ text: String)
 }
 
-let suite = Suite("source")
-suite.case("source") || {
+@test
+fn source() -> Unit {
   let source = TextSource("hi")
 
   Testing.Test.expect(source.size == 2, "TextSource counts bytes")
@@ -173,4 +173,3 @@ suite.case("source") || {
   Testing.Test.pass("core-source")
 }
 
-export suite
