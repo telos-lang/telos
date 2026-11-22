@@ -301,6 +301,13 @@ class ComposedFixture {
     _runs = _runs + 1
     key * 3
   }
+
+  @retry(3)
+  @metered(1)
+  retryOuterQuotaInner(_ key: Int) -> Int {
+    _runs = _runs + 1
+    key * 4
+  }
 }
 
 
@@ -621,6 +628,16 @@ suite.case("attribute composition follows top-to-bottom declaration mediator ord
   let _ = Test.expectRaises("third distinct miss exhausts inner meter", || {
     lruOuter.lruOuterMeteredInner(7)
   })
+
+  let retryQuota = ComposedFixture(failures: 0)
+  Test.expectEqual(retryQuota.retryOuterQuotaInner(2), 8, "first call consumes the inner quota")
+  let terminalPolicyError = Attempt.run<Int>(|| { retryQuota.retryOuterQuotaInner(3) })
+  Test.expect(terminalPolicyError.isErr, "exhausted quota propagates through outer retry")
+  Test.expect(
+    terminalPolicyError.unwrapErr is QuotaExceededError,
+    "weave policy errors are terminal to @retry rather than becoming RetryExhaustedError",
+  )
+  Test.expectEqual(retryQuota.runs, 1, "quota rejection never reached the body")
 }
 
 

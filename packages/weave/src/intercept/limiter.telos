@@ -109,6 +109,8 @@ impl<S> Intercept<S> for RateLimiter {
 }
 
 /// A finite number of calls that may be shared by several proxies.
+///
+/// Exhaustion is a quota failure, distinct from token-bucket rate limiting.
 class Budget {
   mut _remaining: Int
   mut _spent: Int
@@ -152,6 +154,10 @@ class Budget {
 }
 
 /// Spends one `Budget` call per intercepted call.
+///
+/// Exhaustion raises `QuotaExceededError`, which remains a
+/// `RateLimitedError` subtype for compatibility with broad admission-control
+/// handlers.
 data Metered(_ budget: Budget)
 
 impl<S> Intercept<S> for Metered {

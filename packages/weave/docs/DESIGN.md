@@ -12,8 +12,9 @@
 4. A **performance and memory benchmark** with a layered cost ladder, so a regression in any one
    mechanism shows up as one row.
 
-Nothing in the package has been compiled or run. This document is the contract the first
-compile should be checked against.
+The package has since been source-runtime exercised, including declaration-attribute focused
+tests and examples. This document remains the architectural contract; executable-artifact
+equivalence is still owned by ATTR001.C1.P7 release closure.
 
 ## Design rules
 
@@ -96,11 +97,13 @@ and `Weave`.
 |---|---|---|
 | `WEAVE-CACHE-RECEIVER`, `WEAVE-CACHE-DECL`, `WEAVE-CACHE-HIDDEN` | `LayoutDerive` application-local `#cache` slot + `DynamicLayoutSlot` | `cache_attributes_test` (receiver isolation, multi-declaration, overload, reflection) |
 | `WEAVE-CACHE-TYPED` | `if cached is Arm::Result { return cached }` + `cache.remove(key)` fail-closed | `lru.telos`, `cached.telos` |
-| `WEAVE-CACHE-GENERICS`, `WEAVE-CACHE-ARGS` | `lruCallKey(typeArguments, arguments, arguments.hash)` with frozen hash in equality | `cache_attributes_test` (generic instantiations, positional + labeled packs) |
+| `WEAVE-CACHE-GENERICS`, `WEAVE-CACHE-ARGS`, `HASH-AGREE` | `lruCallKey(typeArguments, arguments)` hashes only generic type evidence and uses explicit `KeyEq` over egal argument Packs; arbitrary argument values need no `Hash` evidence | `cache_attributes_test` (generic instantiations, positional/labeled/rest Packs, structural values, identity objects, proxy Memoize parity) |
 | `WEAVE-CACHE-NO-SURFACE`, `WEAVE-CACHE-NO-SELECTOR` | `DeclarationIntercept<R>`, key omits `S`, `Site`, selector | `cache_attributes_test` (structural surface convergence, inheritance) |
 | `WEAVE-CACHE-SUCCESS`, `WEAVE-CACHE-ERROR` | `cache.put` runs strictly after `invocation.proceed()` | `cache_attributes_test` (error non-caching for `@lru` and `@cached`) |
 | `WEAVE-CACHE-BOUNDED`, `WEAVE-CACHE-LRU` | `weave.support.Lru<K, Any>` + elaboration-time `context.reject` for `capacity < 1` | `cache_attributes_test` (recency, capacity 1), `probes/lru_*_capacity.telos` |
 | `WEAVE-CACHE-NO-RESELECT`, `WEAVE-CACHE-CURSOR` | Frozen mediator `invocation.proceed()` only | `cache_attributes_test` (`@lru` + `@retry` and `@lru` + `@metered` both orders) |
+| `WEAVE-RETRY-POLICY-ERROR` | `retryIntercept` propagates every `WeaveError` immediately | `cache_attributes_test` (direct `WeaveError` and outer `@retry` around exhausted inner quota) |
+| `WEAVE-CIRCUIT-SINGLE-PROBE` | `Circuit.admit` claims `HalfOpen -> Probing`; additional calls reject until probe completion | `cache_attributes_test` (deterministic `ManualClock` half-open success/failure and duplicate-probe rejection) |
 | `WEAVE-CACHE-NO-COMPILER-SPECIAL` | Pure Telos library code against `universe.attribute` only | Repository boundary |
 
 ## Feature-to-invariant coverage

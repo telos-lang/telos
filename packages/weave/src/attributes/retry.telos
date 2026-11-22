@@ -12,8 +12,9 @@ from weave.support import Attempt
 /// Retries failed calls to this declaration up to `attempts` total attempts.
 ///
 /// Each retry re-enters the next mediator in the frozen declaration cursor via
-/// `invocation.proceed()`. Errors that are subclasses of `WeaveError` are not
-/// retried and propagate immediately.
+/// `invocation.proceed()`. Errors that are subclasses of `WeaveError` are
+/// terminal policy failures: they are never retried and propagate immediately.
+
 export data retry(_ attempts: Int)
 
 impl Attribute for retry {}
