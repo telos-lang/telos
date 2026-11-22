@@ -5,7 +5,7 @@ from universe.selector import Selector
 from universe.time.clock import Clock, Instant
 from universe.time.duration import Duration
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
-from weave.errors import CircuitOpenError
+from weave.errors import CircuitOpenError, WeaveError
 from weave.support import Attempt
 
 /// Position of one breaker in its state machine.
@@ -111,7 +111,21 @@ class Circuit {
     _state = BreakerState::Closed
   }
 
-  /// Reports a failed call.
+  /// Releases an admitted call that produced no downstream success/failure.
+  ///
+  /// This is used when an inner weave policy rejects the call. A claimed
+  /// half-open probe becomes available again; closed-circuit failure history is
+  /// otherwise left unchanged.
+  ignored -> Unit {
+    match _state {
+      BreakerState::Probing => {
+        _state = BreakerState::HalfOpen
+      }
+      _ => {}
+    }
+  }
+
+  /// Reports a failed downstream call.
   failed -> Unit {
     _failures = _failures + 1
     let probing = match _state {
@@ -189,6 +203,10 @@ impl<S> Intercept<S> for CircuitBreaker {
         value
       }
       Result::Error(error) => {
+        if error is WeaveError {
+          circuit.ignored
+          throw error
+        }
         circuit.failed
         throw error
       }

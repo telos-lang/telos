@@ -117,6 +117,7 @@ and `Weave`.
 | `WEAVE-QUOTA-NAMING` | `@quota(limit)` is the preferred finite-call-budget spelling; `@metered(limit)` remains behaviorally identical for compatibility | declaration attribute tests + negative diagnostic gate |
 | `WEAVE-RETRY-POLICY-ERROR` | `retryIntercept` propagates every `WeaveError` immediately | `cache_attributes_test` (direct `WeaveError` and outer `@retry` around exhausted inner quota) |
 | `WEAVE-CIRCUIT-SINGLE-PROBE` | `Circuit.admit` claims `HalfOpen -> Probing`; additional calls reject until probe completion | `cache_attributes_test` (deterministic `ManualClock` half-open success/failure and duplicate-probe rejection) |
+| `WEAVE-CIRCUIT-DOWNSTREAM-ONLY` | `WeaveError` from inner policy infrastructure calls `Circuit.ignored` instead of `failed`; a probing claim returns to `HalfOpen` | `cache_attributes_test` (threshold-one circuit outside quota + ignored half-open probe) |
 | `WEAVE-POLICY-DOMAIN` | Shared `Circuit`, `TokenBucket`, `RateLimiter`, and `Budget` constructors reject invalid domains eagerly, matching declaration-attribute validation | `aspects_test` constructor-domain regression |
 | `WEAVE-CACHE-NO-COMPILER-SPECIAL` | Pure Telos library code against `universe.attribute` only | Repository boundary |
 

@@ -434,6 +434,13 @@ class ComposedFixture {
     _runs = _runs + 1
     key * 4
   }
+
+  @circuitBreaker(threshold: 1, cooldownMs: 60000)
+  @quota(1)
+  circuitOuterQuotaInner(_ key: Int) -> Int {
+    _runs = _runs + 1
+    key * 5
+  }
 }
 
 
@@ -843,6 +850,17 @@ suite.case("attribute composition follows top-to-bottom declaration mediator ord
     "weave policy errors are terminal to @retry rather than becoming RetryExhaustedError",
   )
   Test.expectEqual(retryQuota.runs, 1, "quota rejection never reached the body")
+
+  let circuitQuota = ComposedFixture(failures: 0)
+  Test.expectEqual(circuitQuota.circuitOuterQuotaInner(2), 10, "first call succeeds through both policies")
+  let quotaRejected = Attempt.run<Int>(|| { circuitQuota.circuitOuterQuotaInner(3) })
+  Test.expect(quotaRejected.isErr and (quotaRejected.unwrapErr is QuotaExceededError), "inner quota rejection propagates")
+  let stillQuotaRejected = Attempt.run<Int>(|| { circuitQuota.circuitOuterQuotaInner(4) })
+  Test.expect(
+    stillQuotaRejected.isErr and (stillQuotaRejected.unwrapErr is QuotaExceededError),
+    "policy rejection did not trip the outer threshold-one circuit",
+  )
+  Test.expectEqual(circuitQuota.runs, 1, "policy rejections never reached the body")
 }
 
 
@@ -872,6 +890,10 @@ suite.case("circuit half-open state admits exactly one probe and recovers determ
     "second half-open caller is rejected while probe is active",
   )
 
+  circuit.ignored
+  Test.expect(circuit.state === BreakerState::HalfOpen, "ignored policy outcome releases half-open probe")
+  circuit.admit("service")
+  Test.expect(circuit.state === BreakerState::Probing, "released probe can be claimed again")
   circuit.succeeded
   Test.expect(circuit.state === BreakerState::Closed, "successful probe closes circuit")
   circuit.admit("service")
