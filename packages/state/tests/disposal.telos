@@ -1,4 +1,144 @@
-import state_tests.disposal_test as DisposalTest
-from .support import Test
+from state import CompositeDisposable, Disposable, MappedSignal, WatchCell
+from .support.assertions import Test
+from testkit import test
+from universe.collection.list import List
 
-Test.run(DisposalTest.suite)
+class DisposalProbe {
+  _action: () -> Unit
+  mut _disposed: Bool
+
+  init Self(_ action: () -> Unit) {
+    _action = action
+    _disposed = false
+  }
+
+  dispose() -> Unit {
+    if not _disposed {
+      _disposed = true
+      _action.call()
+    }
+  }
+
+  isDisposed -> Bool {
+    _disposed
+  }
+}
+
+impl Disposable for DisposalProbe {}
+
+
+@test
+fn emptyCompositeReportsNoOwnedResources() -> Unit {
+  let composite = CompositeDisposable()
+  Test.expectEqual(composite.size, 0)
+  composite.dispose()
+  Test.expect(composite.isDisposed, "empty composite records disposal")
+}
+
+@test
+fn compositeStoresOneClosureBackedResource() -> Unit {
+  let composite = CompositeDisposable()
+  composite.add(DisposalProbe(|| { () }))
+  Test.expectEqual(composite.size, 1)
+  composite.dispose()
+  Test.expect(composite.isDisposed, "composite completes disposal")
+}
+
+@test
+fn compositeDisposesInOrderAndOnlyOnce() -> Unit {
+  let order = List<Int>()
+  let composite = CompositeDisposable()
+  composite.add(DisposalProbe(|| { order.append(1) }))
+  composite.add(DisposalProbe(|| { order.append(2) }))
+  composite.add(DisposalProbe(|| { order.append(3) }))
+  Test.expectEqual(composite.size, 3)
+
+  composite.dispose()
+  composite.dispose()
+
+  Test.expectEqual(order.size, 3)
+  Test.expectEqual(order.at(0), 1)
+  Test.expectEqual(order.at(1), 2)
+  Test.expectEqual(order.at(2), 3)
+  Test.expect(composite.isDisposed, "composite is disposed after traversal")
+  Test.expectEqual(composite.size, 0)
+}
+
+@test
+fn compositeAcceptsHeterogeneousDisposableValues() -> Unit {
+  let source = WatchCell<Int>(1)
+  let subscription = source.subscribe(|change| { () })
+  let mapped = MappedSignal<Int, Int>(source, |value| { value * 2 })
+  let composite = CompositeDisposable()
+  composite.add(subscription)
+  composite.add(mapped)
+  Test.expectEqual(composite.size, 2)
+
+  composite.dispose()
+
+  Test.expect(not subscription.isActive, "composite disposes its Subscription")
+  Test.expect(mapped.isDisposed, "composite disposes its MappedSignal")
+}
+
+@test
+fn resourcesAddedAfterDisposalAreDisposedImmediately() -> Unit {
+  let composite = CompositeDisposable()
+  composite.dispose()
+  let calls = List<Int>()
+  let resource = DisposalProbe(|| { calls.append(1) })
+  composite.add(resource)
+
+  Test.expect(resource.isDisposed, "late resource is disposed during add")
+  Test.expectEqual(calls.size, 1)
+  Test.expectEqual(composite.size, 0)
+}
+
+@test
+fn compositeAttemptsRemainingResourcesAndPropagatesFirstError() -> Unit {
+  let order = List<Int>()
+  let composite = CompositeDisposable()
+  composite.add(DisposalProbe(|| { order.append(1) }))
+  composite.add(DisposalProbe(|| {
+    order.append(2)
+    throw Error("first disposal error")
+  }))
+  composite.add(DisposalProbe(|| {
+    order.append(3)
+    throw Error("second disposal error")
+  }))
+  composite.add(DisposalProbe(|| { order.append(4) }))
+
+  let mut message = ""
+  try {
+    composite.dispose()
+  } catch error {
+    message = error.message
+  }
+
+  Test.expectEqual(message, "first disposal error")
+  Test.expectEqual(order.size, 4)
+  Test.expectEqual(order.at(0), 1)
+  Test.expectEqual(order.at(1), 2)
+  Test.expectEqual(order.at(2), 3)
+  Test.expectEqual(order.at(3), 4)
+  Test.expectEqual(composite.size, 0)
+}
+
+@test
+fn reentrantCompositeDisposalDoesNotRestartTraversal() -> Unit {
+  let order = List<Int>()
+  let composite = CompositeDisposable()
+  composite.add(DisposalProbe(|| {
+    order.append(1)
+    composite.dispose()
+  }))
+  composite.add(DisposalProbe(|| { order.append(2) }))
+
+  composite.dispose()
+
+  Test.expectEqual(order.size, 2)
+  Test.expectEqual(order.at(0), 1)
+  Test.expectEqual(order.at(1), 2)
+  Test.expectEqual(composite.size, 0)
+}
+

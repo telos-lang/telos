@@ -5,32 +5,5 @@ version = "0.1.0"
 
 [lib]
 
-[tests]
-namespace = "state_tests"
-
-[[test]]
-name = "cells"
-entry = "state_tests.cells"
-
-[[test]]
-name = "access-cache"
-entry = "state_tests.access_cache"
-
-[[test]]
-name = "observation"
-entry = "state_tests.observation"
-
-[[test]]
-name = "coordination"
-entry = "state_tests.coordination"
-
-[[test]]
-name = "model-resources"
-entry = "state_tests.model_resources"
-
-[[test]]
-name = "disposal"
-entry = "state_tests.disposal"
-
 [dev-dependencies]
 testkit = { path = "../testkit" }

@@ -1,9 +1,0 @@
-//! Runtime tests for the state package.
-
-expose .support
-expose .cells_test
-expose .access_cache_test
-expose .observation_test
-expose .coordination_test
-expose .model_resources_test
-expose .disposal_test
