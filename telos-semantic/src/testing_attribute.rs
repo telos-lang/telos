@@ -1,16 +1,16 @@
-//! Static checks for testkit's `@test` marker (testing spec TEST-TEST-SHAPE).
+//! Typed testing registrations and transitional source-marker diagnostics.
 //!
-//! `@test` stays an ordinary user attribute (`data test()` with
-//! `impl Attribute`), so reflection-based discovery keeps working. The compiler
-//! additionally recognizes that one marker declaration and rejects `@test`
-//! declarations the runner could never execute, instead of leaving the runner to
-//! report them at run time.
+//! Runtime/catalog registration is derived from the typed key published by a
+//! library-owned `RegistrationDerive` hook, not from the spelling of the
+//! attribute that triggered the hook. This keeps the registration product on
+//! the generalized attribute protocol while the older source-shape diagnostic
+//! bridge still recognizes testkit/Hypothesis marker declarations.
 //!
-//! Limits of this prototype (migration plan T1): the marker is identified by its
-//! project-relative module path (`registration`) and name (`test`), because a
-//! module identity does not carry its package name at this site; the `Unit`
-//! result check is syntactic; policy attributes (`@timeout`, `@tag`) and their
-//! orphan diagnostics do not exist yet.
+//! Remaining prototype limits: source-shape diagnostics still identify the
+//! canonical marker declarations by project-relative module path because a
+//! module identity does not carry the package name at that site; the `Unit`
+//! result check is syntactic; policy attributes (`@timeout`, `@tag`) and
+//! their orphan diagnostics do not exist yet.
 
 use crate::attribute_analysis::{AttributeAnalysisContext, AttributeArgumentSite, AttributedMemberKind};
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
@@ -113,6 +113,33 @@ pub fn is_property_marker(declaration: &DeclarationId) -> bool {
     declaration.name.as_ref() == "property" && components.iter().map(|component| component.as_str()).collect::<Vec<_>>().join("/") == PROPERTY_MARKER_MODULE
 }
 
+const TEST_REGISTRATION_KEY_NAME: &str = "TestRegistrationKey";
+const PROPERTY_REGISTRATION_KEY_NAME: &str = "PropertyRegistrationKey";
+
+fn registration_key_owner(store: &crate::types::store::TypeStore, key: StaticValueRef) -> Option<&DeclarationId> {
+    let crate::static_value::StaticValueData::Data(data) = store.values().get(key).ok()? else {
+        return None;
+    };
+    store.values().get_data(*data).ok().map(|value| &value.owner)
+}
+
+fn registration_kind_from_key(store: &crate::types::store::TypeStore, key: StaticValueRef) -> Option<TestRegistrationKind> {
+    let owner = registration_key_owner(store, key)?;
+    let path = owner
+        .module
+        .path
+        .components()
+        .iter()
+        .map(|component| component.as_str())
+        .collect::<Vec<_>>()
+        .join("/");
+    match (path.as_str(), owner.name.as_ref()) {
+        (TEST_MARKER_MODULE, TEST_REGISTRATION_KEY_NAME) => Some(TestRegistrationKind::Test),
+        (PROPERTY_MARKER_MODULE, PROPERTY_REGISTRATION_KEY_NAME) => Some(TestRegistrationKind::Property),
+        _ => None,
+    }
+}
+
 /// Primary testing registration kind emitted by a library-owned attribute.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum TestRegistrationKind {
@@ -167,23 +194,11 @@ pub fn build_registration_product(
         }) else {
             continue;
         };
-        let Some(attribute_type) = analysis
-            .analysis
-            .exits
-            .normal_returns
-            .last()
-            .and_then(|result| result.publication_knowledge().ty())
-        else {
-            continue;
-        };
-        let Some(attribute_decl) = store.nominal_origin_declaration(attribute_type) else {
-            continue;
-        };
-        let kind = if is_test_marker(attribute_decl) {
-            TestRegistrationKind::Test
-        } else if is_property_marker(attribute_decl) {
-            TestRegistrationKind::Property
-        } else {
+        // The library-owned registration key is the semantic discriminator.
+        // Attribute declaration spelling is deliberately not registration
+        // authority: any attribute may participate if its typed hook publishes
+        // one of the canonical testing registration keys.
+        let Some(kind) = registration_kind_from_key(store, key) else {
             continue;
         };
         let Some(signature) = signatures.get(callable) else { continue };
