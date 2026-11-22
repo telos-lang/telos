@@ -2016,6 +2016,21 @@ pub fn declaration_surface_with_generated_product_fingerprint<'a>(
     finish_product(hasher)
 }
 
+/// Computes the complete declaration-surface product identity, including
+/// generated accessor contracts and receiver-relative effective routes.
+///
+/// All publication, aggregate, and artifact-import paths must use this helper
+/// rather than hashing the surface and route contribution independently.
+pub(crate) fn declaration_surface_product_fingerprint_with_routes<'a>(
+    surface: &DeclarationSurface,
+    signature_of: impl Fn(&crate::identity::CallableId) -> Option<&'a CallableSemanticSignature>,
+    effective_routes: &[Arc<crate::routes::EffectiveRouteSet>],
+    store: &TypeStore,
+) -> ProductFingerprint {
+    let base = declaration_surface_with_generated_product_fingerprint(surface, signature_of, store);
+    with_effective_route_fingerprint(base, effective_routes, store)
+}
+
 /// Extends a declaration surface fingerprint with its receiver-relative routes.
 pub(crate) fn with_effective_route_fingerprint(
     surface: ProductFingerprint,

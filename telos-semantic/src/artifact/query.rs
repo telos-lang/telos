@@ -730,8 +730,16 @@ fn product_and_fingerprints(
             let surface = surface.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
             // Generated stored-property accessors are exactly the ids the surface
             // records; the portable callable-signature rows are their authority.
-            let product_fingerprint =
-                fp::declaration_surface_with_generated_product_fingerprint(&surface, |callable| snapshot.callable_signatures.get(callable), &snapshot.store);
+            let routes = [crate::identity::DispatchSide::Instance, crate::identity::DispatchSide::Class]
+                .into_iter()
+                .flat_map(|side| snapshot.dispatch.effective_routes_for(declaration, side))
+                .collect::<Vec<_>>();
+            let product_fingerprint = fp::declaration_surface_product_fingerprint_with_routes(
+                &surface,
+                |callable| snapshot.callable_signatures.get(callable),
+                &routes,
+                &snapshot.store,
+            );
             let input_fingerprint = fp::declaration_surface_query_input_fingerprint(&surface, &[], &snapshot.store);
             // The portable product omits the signature copies: portable
             // callable-signature rows stay the source-free authority.

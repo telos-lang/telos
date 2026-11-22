@@ -1256,13 +1256,12 @@ pub fn query_bootstrap_declaration_surface_with_routes(
     }
     db.metrics().record_miss();
 
-    let product_fingerprint = crate::db::fingerprint::declaration_surface_with_generated_product_fingerprint(
+    let product_fingerprint = crate::db::fingerprint::declaration_surface_product_fingerprint_with_routes(
         &surface,
         |callable| callable_signatures.and_then(|table| table.get(callable)),
+        effective_routes,
         store,
     );
-    let product_fingerprint =
-        crate::db::fingerprint::with_effective_route_fingerprint(product_fingerprint, effective_routes, store);
     let mut product = DeclarationSurfaceProduct::new(surface.clone(), diagnostics);
     product.effective_routes = effective_routes.to_vec().into();
     let product = Arc::new(product);
@@ -3098,13 +3097,12 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
     let mut product = DeclarationSurfaceProduct::new(surface.clone(), Arc::from(computed_diagnostics.into_boxed_slice()))
         .with_generated_callable_signatures(generated_signatures);
     product.effective_routes = effective_routes.into();
-    let product_fingerprint = crate::db::fingerprint::declaration_surface_with_generated_product_fingerprint(
+    let product_fingerprint = crate::db::fingerprint::declaration_surface_product_fingerprint_with_routes(
         &surface,
         |callable| product.generated_callable_signatures.iter().find(|signature| &signature.callable == callable),
+        &product.effective_routes,
         store,
     );
-    let product_fingerprint =
-        crate::db::fingerprint::with_effective_route_fingerprint(product_fingerprint, &product.effective_routes, store);
     let product = Arc::new(product);
     let dependencies = recorder.finish();
     if let Err(error) = publish_current_product(

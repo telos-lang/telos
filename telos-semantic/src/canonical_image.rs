@@ -1944,16 +1944,16 @@ pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key:
             .dispatch
             .get_surface(id)
             .map(|surface| {
-                let fp = fingerprint::declaration_surface_with_generated_product_fingerprint(
-                    surface,
-                    |callable| snapshot.callable_signatures.get(callable),
-                    &snapshot.store,
-                );
                 let routes = [crate::identity::DispatchSide::Instance, crate::identity::DispatchSide::Class]
                     .into_iter()
                     .flat_map(|side| snapshot.dispatch.effective_routes_for(id, side))
                     .collect::<Vec<_>>();
-                fingerprint::with_effective_route_fingerprint(fp, &routes, &snapshot.store)
+                fingerprint::declaration_surface_product_fingerprint_with_routes(
+                    surface,
+                    |callable| snapshot.callable_signatures.get(callable),
+                    &routes,
+                    &snapshot.store,
+                )
             }),
         QueryKey::TypeMemberDeclaration(id) => snapshot
             .type_member_declarations
@@ -2033,7 +2033,18 @@ fn aggregate_dependency_fingerprints_with_scope(
         if scope.owns_query(&key) {
             fingerprints.insert(
                 key,
-                fingerprint::declaration_surface_with_generated_product_fingerprint(surface, |callable| snapshot.callable_signatures.get(callable), &snapshot.store),
+                {
+                    let routes = [crate::identity::DispatchSide::Instance, crate::identity::DispatchSide::Class]
+                        .into_iter()
+                        .flat_map(|side| snapshot.dispatch.effective_routes_for(id, side))
+                        .collect::<Vec<_>>();
+                    fingerprint::declaration_surface_product_fingerprint_with_routes(
+                        surface,
+                        |callable| snapshot.callable_signatures.get(callable),
+                        &routes,
+                        &snapshot.store,
+                    )
+                },
             );
         }
     }

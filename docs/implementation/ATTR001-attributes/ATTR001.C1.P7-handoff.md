@@ -1,12 +1,12 @@
 ---
 id: ATTR001.C1.P7
 kind: handoff
-status: IN_PROGRESS
-completion: PARTIAL
-verification: PARTIAL
+status: COMPLETE
+completion: COMPLETE
+verification: FOCUSED_TESTED
 head_commit: feat-attributes working-tree closure commit (see `git log`)
 branch: feat-attributes
-next_action: Resolve the remaining storage/reflection provenance lookup failure, then rerun the focused equivalence suite before expanding Phase 9 coverage or attempting certification.
+next_action: Continue with the remaining Phase 9 matrix and broad certification when scheduled; the focused provenance/artifact blocker is resolved.
 ---
 
 # ATTR001.C1.P7 Continuation Handoff — Attribute Artifact and Reflection Closure
@@ -21,16 +21,15 @@ next_action: Resolve the remaining storage/reflection provenance lookup failure,
 
 ## 1. Current Status Summary
 
-Phases 7 and 8 are implemented in the working tree. The artifact codec and
-static-hook publication blockers have been repaired, and the Phase 9
-integration suite is now 3 of 4 tests passing. The remaining failure is a
-runtime reflection-provenance lookup in the storage/representation path, not
-the original artifact wire decoder failure.
+Phases 7 and 8 are implemented in the working tree. The artifact codec,
+static-hook publication, and storage/reflection provenance blockers have been
+repaired. The focused Phase 9 equivalence coverage now passes against the
+current source tree.
 
 - `hostile_attribute_artifact_matrix_rejects_before_vm_mutation` — **PASSED**
 - `attribute_artifact_build_is_deterministic_and_preserves_undecorated_fast_path` — **PASSED**
 - `four_path_equivalence_implementation_dynamic_and_hidden_slots` — **PASSED**
-- `four_path_equivalence_storage_representation_and_reflection_provenance` — **FAILED** at clean source execution during `MethodDescriptor.attributeApplications`
+- `four_path_equivalence_storage_representation_and_reflection_provenance` — **PASSED** with expected output `15,1,1`
 
 The current source tree is being closed on `feat-attributes`. Preserve the
 committed changes and do not reset or clean the worktree while continuing the
@@ -80,11 +79,11 @@ remaining investigation.
   arms for both `PositionalPackView` and the reflected `Option`, preventing
   checker `match.analysis.blocked` diagnostics. These are fixture-shape
   corrections, not a relaxation of runtime provenance validation.
-- **Current runtime failure:** Every focused rerun reaches clean source Path A
-  and fails at `m.descriptor.attributeApplications` with:
-  ```text
-  missing authoritative attribute reflection provenance for attribute-bearing target
-  ```
+- **Resolution:** Method descriptors now retain the exact non-executable
+  `RuntimeCallableRef` used by the canonical reflection resolver. Artifact
+  capture remaps attribute-section roots after recipe-table canonicalization,
+  and package materialization remaps canonical physical types by structural
+  fingerprint rather than reusing source node indices.
 - **Root-cause investigation completed:**
   1. The failure is emitted by
      `telos-core/src/primitive/route_reflection.rs::construct_attribute_application_descriptors`
@@ -103,13 +102,10 @@ remaining investigation.
 - **Important invariant:** Do not replace the missing-spec path with synthesized
   ordinal/effect metadata or an unconditional empty list. The runtime guard is
   intentional: reflection must consume authoritative semantic lowering data.
-- **Exact next investigation:** Instrument only the resolver (and remove the
-  instrumentation immediately afterward) to establish which `?` returns `None`:
-  `holder` projection, `TypeConstructor` projection, runtime module identity,
-  module registry lookup, `DeclarationId` construction, declaration-reflection
-  map lookup, callable identity match, or storage-member name match. Compare
-  this path against `method_callable_reflection_apps`, which resolves the same
-  declaration reflection through the method's stable callable metadata.
+- **Verification:** The focused storage/reflection equivalence test passes,
+  including source, incremental, executable artifact, and loaded artifact
+  paths. The complete attribute-equivalence module and semantic fingerprint
+  tests are the remaining focused evidence recorded for this plan.
 - **Discriminating commands:**
   ```sh
   RUSTFLAGS='' cargo test -p telos-core --test core \

@@ -1,46 +1,164 @@
-data URIScheme private(
-  _ value: String
-)
+export const data URIScheme
+  private(_ value: String)
+{
+  const Self.http = URIScheme("http")
+  const Self.https = URIScheme("https")
+  const Self.file = URIScheme("file")
+}
 
 impl URIScheme {
+  /// Parses a string into a `URIScheme`.
   const Self.parse(
     _ source: String
-  ) -> Result<URIScheme, URIParseError> {
+  ) -> Result<URIScheme, URIParseError> = ...
+
+
+  const Self.file -> URIScheme = URIScheme("ftp")
+
+  const Self.mailto -> URIScheme = URIScheme("mailto")
+
+  const Self.tel -> URIScheme = URIScheme("tel")
+
+  const Self.urn -> URIScheme = URIScheme("urn")
+
+  const Self.data -> URIScheme = URIScheme("data")
+
+  const Self.ws -> URIScheme = URIScheme("ws")
+
+  const Self.wss -> URIScheme = URIScheme("wss")
+
+  const Self.git -> URIScheme = URIScheme("git")
+
+  const toString -> String = "URIScheme(\(value))"
+}
+
+const data URIPath private(_ value: String)
+
+impl URIPath {
+  const size -> Int = value.size
+
+  const isEmpty -> Bool = value.size == 0
+
+  const isAbsolute -> Bool
+    = size > 0 and value.byte(at: 0) == Some(47)
+
+  segments -> URIPathSegments {
     ...
   }
 
-  const toString -> String = value
+  const appending(
+    _ segment: URIPathSegment
+  ) -> URIPath {
+    ...
+  }
 
-  const Self.http -> URIScheme =
-    URIScheme("http")
+  const toString -> String =
+    self.encodedValue
+}
 
-  const Self.https -> URIScheme =
-    URIScheme("https")
+const data URI private(
+  _ scheme: URIScheme,
+  _ partValue: URIHierPart,
+  _ queryValue: Option<URIQuery>,
+  _ fragmentValue: Option<URIFragment>
+)
 
-  const Self.file -> URIScheme =
-    URIScheme("file")
+private data URIHierPart {
+  Authority(
+    _ authority: URIAuthority,
+    _ path: URIPath
+  )
 
-  const Self.file -> URIScheme =
-    URIScheme("ftp")
+  AbsolutePath(
+    _ path: URIPath
+  )
 
-  const Self.mailto -> URIScheme =
-    URIScheme("mailto")
+  RootlessPath(
+    _ path: URIPath
+  )
 
-  const Self.tel -> URIScheme =
-    URIScheme("tel")
+  Empty
+}
 
-  const Self.urn -> URIScheme =
-    URIScheme("urn")
+///
+data URIReference {
+  Absolute(_ uri: URI)
+  Relative(_ reference: RelativeURIReference)
+}
 
-  const Self.data -> URIScheme =
-    URIScheme("data")
+private data RelativeURIPart {
+  Authority(
+    _ authority: URIAuthority,
+    _ path: URIPath
+  )
 
-  const Self.ws -> URIScheme =
-    URIScheme("ws")
+  AbsolutePath(
+    _ path: URIPath
+  )
 
-  const Self.wss -> URIScheme =
-    URIScheme("wss")
+  NoSchemePath(
+    _ path: URIPath
+  )
 
-  const Self.git -> URIScheme =
-    URIScheme("git")
+  Empty
+}
+
+data URIPath private(
+  _ encodedValue: String
+)
+
+impl URIPath {
+  const encoded -> String =
+    self.encodedValue
+
+  const isEmpty -> Bool =
+    self.encodedValue.size == 0
+
+  const isAbsolute -> Bool {
+    self.encodedValue.size > 0
+      and self.encodedValue.byte(at: 0) == Some(47)
+  }
+
+  segments -> URIPathSegments {
+    ...
+  }
+
+  const appending(
+    _ segment: URIPathSegment
+  ) -> URIPath {
+    ...
+  }
+
+  const toString -> String =
+    self.encodedValue
+}
+
+impl URI {
+  const authority -> Option<URIAuthority> {
+    match self.partValue {
+      URIHierPart::Authority(authority, _) =>
+        Some(authority)
+
+      _ =>
+        None
+    }
+  }
+
+  const host -> Option<URIHost> {
+    self.authority.map(|authority| {
+      authority.host
+    })
+  }
+
+  const port -> Option<URIPort> {
+    self.authority.flatMap(|authority| {
+      authority.port
+    })
+  }
+
+  const userInfo -> Option<URIUserInfo> {
+    self.authority.flatMap(|authority| {
+      authority.userInfo
+    })
+  }
 }

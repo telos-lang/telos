@@ -1,0 +1,99 @@
+/// Syntactic host representation carried by a URL authority.
+///
+/// This is deliberately distinct from `IpAddr`. A `Registered` host is syntax,
+/// not a DNS result. `Ipv4` and `Ipv6` denote literal address syntax without
+/// performing any network operation.
+data URLHost {
+  /// Explicit empty authority host, for example the host in `file:///tmp/a`.
+  Empty
+
+  /// RFC registered-name host.
+  ///
+  /// ASCII alphabetic characters are normalized to lowercase and percent
+  /// escapes use uppercase hexadecimal digits.
+  Registered(_ value: String)
+
+  /// Strict four-component dotted-decimal IPv4 literal.
+  Ipv4(_ value: String)
+
+  /// Valid bracketed IPv6 literal.
+  ///
+  /// The payload excludes the surrounding `[` and `]`.
+  Ipv6(_ value: String)
+
+  /// RFC IPvFuture literal.
+  ///
+  /// The payload excludes the surrounding `[` and `]`.
+  IpvFuture(_ value: String)
+}
+
+// -----------------------------------------------------------------------------
+// URLAuthority
+// -----------------------------------------------------------------------------
+
+/// Parsed URL authority.
+///
+/// The generic URI grammar defines authority as:
+///
+///     [userinfo "@"] host [":" port]
+///
+/// `userinfo` deliberately remains one opaque encoded component. The generic URL
+/// layer does not impose browser-style username/password semantics.
+data URLAuthority private(
+  _ encodedUserInfoValue: Option<String>,
+  _ hostValue: URLHost,
+  _ portValue: Option<Int>
+)
+
+impl URLAuthority {
+  const encodedUserInfo -> Option<String> = self.encodedUserInfoValue
+
+  const host -> URLHost = self.hostValue
+
+  const port -> Option<Int> = self.portValue
+
+  /// Returns this authority without userinfo.
+  const withoutUserInfo -> URLAuthority {
+    URLAuthority(
+      Option::None,
+      self.hostValue,
+      self.portValue
+    )
+  }
+
+  /// Canonical authority serialization.
+  const toString -> String {
+    let userInfo = match self.encodedUserInfoValue {
+      Option::Some(value) => value + "@"
+      Option::None => ""
+    }
+
+    let host = match self.hostValue {
+      URLHost::Empty => ""
+      URLHost::Registered(value) => value
+      URLHost::Ipv4(value) => value
+      URLHost::Ipv6(value) => "[" + value + "]"
+      URLHost::IpvFuture(value) => "[" + value + "]"
+    }
+
+    let port = match self.portValue {
+      Option::Some(value) => ":" + value.toString
+      Option::None => ""
+    }
+
+    userInfo + host + port
+  }
+}
+
+
+export const fn urn(
+  _ source: String
+) -> URN {
+  match URN.parse(source) {
+    Result::Ok(value) =>
+      value
+
+    Result::Error(error) =>
+      throw URNArgumentError(error)
+  }
+}

@@ -4,6 +4,9 @@ use crate::chunk::ExecutableSemanticPool;
 use crate::modules::semantic_lowering::{DataConstructionLoweringSpec, ExecutableFamilyTarget, ExecutableInvocationTarget, ExecutableRestMode};
 use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeConformanceSlotRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
 use std::sync::Arc;
+use telos_compiler_artifact::attribute::{
+    PortableAttributeChainBodySpecV1, PortableExecutableAttributeSectionV1, PortableExecutableCallEvidenceV1, PortableStaticDescriptorV1,
+};
 use telos_compiler_artifact::executable::constant::{SelectorPatternV1, StableClassRefV1};
 use telos_compiler_artifact::executable::prototype::{
     ConstantId, PortableProxyCreationSiteV1, PortableResolvedCallEnvironmentSiteV1, PortableSendSiteKindV1, PortableSendSiteV2,
@@ -444,9 +447,9 @@ impl<'a> SemanticPoolProjector<'a> {
         }
     }
 
-    pub(crate) fn finish(mut self) -> ProjectionResult<PortableSemanticPoolV1> {
-        canonicalize_type_recipe_ids(&mut self.output)?;
-        Ok(self.output)
+    pub(crate) fn finish_attributes(self, section: &mut PortableExecutableAttributeSectionV1) -> ProjectionResult<()> {
+        section.semantic_pool = self.output;
+        canonicalize_attribute_type_recipes(section)
     }
 }
 
@@ -848,7 +851,7 @@ fn remap_trait_selection_target(target: &mut PortableTraitSelectionTargetV1, rem
     Ok(())
 }
 
-fn canonicalize_type_recipe_ids(pool: &mut PortableSemanticPoolV1) -> ProjectionResult<()> {
+fn canonicalize_type_recipe_ids(pool: &mut PortableSemanticPoolV1) -> ProjectionResult<Vec<PortableTypeRecipeId>> {
     let original_kinds = pool.kind_recipes.clone();
     let kind_remap = canonicalize_kind_recipe_ids(&mut pool.kind_recipes)?;
     let original = pool.type_recipes.clone();
@@ -956,6 +959,100 @@ fn canonicalize_type_recipe_ids(pool: &mut PortableSemanticPoolV1) -> Projection
                 for slot in &mut view.slots {
                     remap_conformance_slot(&mut slot.recipe, &remap)?;
                 }
+            }
+        }
+    }
+    Ok(remap)
+}
+
+fn canonicalize_attribute_type_recipes(section: &mut PortableExecutableAttributeSectionV1) -> ProjectionResult<()> {
+    // Attribute roots live outside the shared pool, but use the same recipe IDs.
+    let remap = canonicalize_type_recipe_ids(&mut section.semantic_pool)?;
+    let optional = |recipe: &mut Option<PortableRuntimeTypeRecipeV1>| {
+        if let Some(recipe) = recipe {
+            remap_runtime_type_recipe(recipe, &remap)?;
+        }
+        Ok(())
+    };
+    for entry in &mut section.method_chains {
+        let chain = &mut entry.chain;
+        optional(&mut chain.rest_arm_pack)?;
+        for mediator in &mut chain.mediators {
+            remap_attribute_descriptor(&mut mediator.value, &remap)?;
+            remap_attribute_evidence(&mut mediator.evidence, &remap)?;
+            remap_conformance_slot(&mut mediator.witness.recipe, &remap)?;
+        }
+        if let PortableAttributeChainBodySpecV1::Provided { body, evidence, witness, .. } = &mut chain.body {
+            remap_attribute_descriptor(body, &remap)?;
+            remap_attribute_evidence(evidence, &remap)?;
+            remap_conformance_slot(&mut witness.recipe, &remap)?;
+        }
+    }
+    for spec in section.representations.iter_mut().flat_map(|module| &mut module.specs) {
+        remap_runtime_type_recipe(&mut spec.physical_type, &remap)?;
+        remap_attribute_descriptor(&mut spec.representation, &remap)?;
+        remap_attribute_evidence(&mut spec.evidence, &remap)?;
+        for witness in [&mut spec.initialize_witness, &mut spec.read_witness, &mut spec.write_witness] {
+            remap_conformance_slot(&mut witness.recipe, &remap)?;
+        }
+    }
+    for spec in section.registrations.iter_mut().flat_map(|module| &mut module.specs) {
+        remap_attribute_descriptor(&mut spec.key, &remap)?;
+        remap_attribute_descriptor(&mut spec.metadata, &remap)?;
+        remap_attribute_evidence(&mut spec.evidence, &remap)?;
+    }
+    for spec in section.reflections.iter_mut().flat_map(|module| &mut module.declarations) {
+        for member in &mut spec.storage_members {
+            optional(&mut member.logical_type)?;
+        }
+        for component in spec.components.iter_mut().chain(spec.variants.iter_mut().flat_map(|variant| &mut variant.components)) {
+            optional(&mut component.logical_type)?;
+        }
+    }
+    Ok(())
+}
+
+fn remap_attribute_evidence(evidence: &mut PortableExecutableCallEvidenceV1, remap: &[PortableTypeRecipeId]) -> ProjectionResult<()> {
+    for binding in &mut evidence.type_bindings {
+        remap_runtime_type_recipe(&mut binding.recipe, remap)?;
+    }
+    for binding in &mut evidence.conformance_slots {
+        for argument in &mut binding.trait_args {
+            remap_runtime_type_recipe(argument, remap)?;
+        }
+        remap_conformance_slot(&mut binding.slot_recipe, remap)?;
+    }
+    Ok(())
+}
+
+fn remap_attribute_descriptor(descriptor: &mut PortableStaticDescriptorV1, remap: &[PortableTypeRecipeId]) -> ProjectionResult<()> {
+    use PortableStaticDescriptorV1 as D;
+    match descriptor {
+        D::Materialized { .. } => {}
+        D::Sequence { elements, .. } | D::Tuple { elements } | D::Variant { payload: elements, .. } => {
+            for element in elements {
+                remap_attribute_descriptor(element, remap)?;
+            }
+        }
+        D::Record { entries } => {
+            for entry in entries {
+                remap_attribute_descriptor(&mut entry.value, remap)?;
+            }
+        }
+        D::Pack { positionals, labeled } => {
+            for value in positionals.iter_mut().chain(labeled.iter_mut().map(|entry| &mut entry.value)) {
+                remap_attribute_descriptor(value, remap)?;
+            }
+        }
+        D::Data { construction, components } => {
+            remap_runtime_type_recipe(&mut construction.type_recipe, remap)?;
+            for component in components {
+                remap_attribute_descriptor(component, remap)?;
+            }
+        }
+        D::LayoutSlot { dynamic_type, .. } => {
+            if let Some(recipe) = dynamic_type {
+                remap_runtime_type_recipe(recipe, remap)?;
             }
         }
     }

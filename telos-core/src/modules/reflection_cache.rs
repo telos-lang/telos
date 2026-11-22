@@ -7,6 +7,7 @@ use crate::interner::Symbol;
 use crate::product::finish_tuple;
 use crate::value::Value;
 use crate::vm::VM;
+use crate::typing::side_table::RuntimeCallableRef;
 use telos_modules::identity::ModuleId;
 use telos_modules::package_info::{PackageArtifactIdentity, PackageAuthorDescriptor, PackageInfoDescriptor, PackageRequirementDescriptor};
 use std::collections::HashMap;
@@ -36,6 +37,10 @@ pub struct ReflectionCache {
     child_module_tables: HashMap<ObjRef, ObjRef>,
     projects: HashMap<String, ObjRef>,
     method_descriptors: HashMap<ObjRef, Value>,
+    /// Exact non-executable semantic identity retained alongside a
+    /// MethodDescriptor. The descriptor is rooted by the existing descriptor
+    /// cache before this entry is published.
+    method_descriptor_callables: HashMap<ObjRef, RuntimeCallableRef>,
     attribute_stages: HashMap<telos_semantic::attribute_publication::AttributeStageKind, Value>,
     attribute_effects: HashMap<telos_semantic::attribute_publication::AttributeEffectKind, Value>,
 }
@@ -342,6 +347,16 @@ impl ReflectionCache {
 
     pub(crate) fn cache_method_descriptor(&mut self, method: ObjRef, descriptor: Value) {
         self.method_descriptors.insert(method, descriptor);
+    }
+
+    pub(crate) fn method_descriptor_callable(&self, descriptor: Value) -> Option<RuntimeCallableRef> {
+        descriptor.as_obj().and_then(|object| self.method_descriptor_callables.get(&object).copied())
+    }
+
+    pub(crate) fn cache_method_descriptor_callable(&mut self, descriptor: Value, callable: RuntimeCallableRef) {
+        if let Some(object) = descriptor.as_obj() {
+            self.method_descriptor_callables.insert(object, callable);
+        }
     }
 
     pub(crate) fn cached_attribute_stage(

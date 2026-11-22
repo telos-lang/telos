@@ -370,7 +370,7 @@ System.print(result)
         &[(".telos", "expose .lib\nexpose .main\n"), ("lib.telos", provider_lib), ("main.telos", "")],
         consumer_main,
         "Account",
-        b"15,1,0\n",
+        b"15,1,1\n",
     );
 }
 

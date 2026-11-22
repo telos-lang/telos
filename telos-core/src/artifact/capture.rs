@@ -1602,15 +1602,16 @@ impl ExecutableImageCapture {
             return Ok(None);
         }
 
-        let semantic_pool = projector.finish().map_err(map_proj)?;
-        Ok(Some(PortableExecutableAttributeSectionV1 {
-            semantic_pool,
+        let mut section = PortableExecutableAttributeSectionV1 {
+            semantic_pool: empty_semantic_pool(),
             hidden_layouts,
             method_chains,
             representations,
             registrations,
             reflections,
-        }))
+        };
+        projector.finish_attributes(&mut section).map_err(map_proj)?;
+        Ok(Some(section))
     }
 
     fn complete_native_owner_class_recipes(&mut self, vm: &VM) -> Result<(), ExecutableCaptureError> {

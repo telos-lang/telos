@@ -2810,6 +2810,13 @@ fn method_callable_reflection_apps(
     let Some(callable_ref) = vm.typing_registry.method_semantics.get(leaf) else {
         return Box::from([]);
     };
+    reflection_apps_for_callable_ref(vm, callable_ref)
+}
+
+fn reflection_apps_for_callable_ref(
+    vm: &VM,
+    callable_ref: crate::typing::side_table::RuntimeCallableRef,
+) -> Box<[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec]> {
     let Some(loaded) = vm.typing_registry.get_pool(callable_ref.pool) else {
         return Box::from([]);
     };
@@ -2929,6 +2936,9 @@ fn build_method_descriptor(vm: &mut VM, method: ObjRef, precomputed_route: Optio
             ],
         )?;
         vm.stack.push(descriptor);
+        if let Some(callable) = vm.typing_registry.method_semantics.get(method) {
+            vm.reflection_cache.cache_method_descriptor_callable(descriptor, callable);
+        }
         if precomputed_route.is_none() {
             vm.reflection_cache.cache_method_descriptor(method, descriptor);
         }
@@ -3024,9 +3034,13 @@ fn construct_attribute_application_descriptors(
 
 fn resolve_method_descriptor_reflection_apps(
     vm: &VM,
+    descriptor: Value,
     holder: Value,
     selector_opt: Value,
 ) -> Option<Box<[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec]>> {
+    if let Some(callable_ref) = vm.reflection_cache.method_descriptor_callable(descriptor) {
+        return Some(reflection_apps_for_callable_ref(vm, callable_ref));
+    }
     let selector_sym = if variant_name(vm, selector_opt).as_deref() == Some("Some") {
         vm.case_payload_at(selector_opt, 0).ok()?.as_symbol().ok()?
     } else {
@@ -3125,7 +3139,7 @@ pub fn method_descriptor_attribute_applications(vm: &mut VM, receiver: &Value, _
         found: receiver.type_name(),
     })?;
     let raw_attrs = pack_positionals(vm, attributes_pack, "PositionalPack<Any>")?;
-    let apps = resolve_method_descriptor_reflection_apps(vm, holder, selector_opt);
+    let apps = resolve_method_descriptor_reflection_apps(vm, *receiver, holder, selector_opt);
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
         let target = construct_variant(vm, &attribute_declaration("AttributeTargetDescriptor"), "Method", vec![*receiver])?;
