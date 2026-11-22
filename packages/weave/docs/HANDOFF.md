@@ -1,124 +1,131 @@
-# Handoff: finishing `packages/weave` (mechanical work)
+# Handoff: current `packages/weave` declaration-attribute hardening
 
-The design and static review are done. What remains is edits that follow fixed rules, then a
-compile-and-fix loop once Universe builds again. You do not need to make design decisions: when
-something below says "stop and report", do that instead of improvising.
+## Status
 
-Read first: `probes/README.md` (current blockers and the probe kit that reproduces them), then `docs/DESIGN.md`, sections "What Universe must provide", "Static review, 2026-11-13"
-and "Known risks on first compile". Nothing is committed. The whole package is untracked.
+`weave.attributes` is source-runtime implemented on the generic ATTR001 declaration-attribute
+protocols. The current branch contains focused hardening for lawful cache keys, circuit half-open
+probe exclusivity, negative configuration diagnostics, quota-specific errors, rest and bilateral
+cache coverage, and updated package status documentation.
 
-## House rules
+This file supersedes the old pre-compile handoff. Do not treat the historical
+`UnportableProxyCreation` diagnosis as current; see `probes/README.md` for dated forensic
+evidence and rerun probes before assigning ownership.
 
-- Cargo: `-j 2` and `RUST_TEST_THREADS=2`. Never run `cargo fmt`.
-- Do not edit `packages/universe`, `telos-core` or any file outside `packages/weave`.
-- Do not change a test's expected value to make it pass. If a test fails, fix the library or
-  report the failure. The oracle-vs-VM case in `tests/src/compat_test.telos` is a probe: if it
-  disagrees, report it as a finding about `isSubtype` or surface reflection.
-- Every public Telos item keeps its `///` doc comment. Each new declaration needs one too.
-- Do not commit unless the user asks.
+## Current invariants to preserve
 
-## Part A: edits you can do now (no compiler needed)
+- No `weave` attribute name is special-cased in the compiler or VM.
+- `@lru` and `@cached` use application-local hidden receiver state.
+- Cache keys use explicit `KeyEq` and egal argument semantics; arbitrary arguments do not need
+  `Hash` evidence.
+- Generic type arguments participate in cache identity.
+- Cached erased values are returned only after `cached is Arm::Result`.
+- Errors are inserted into no cache.
+- Named setters are rejected by the more-specific `SetterTarget` hook.
+- A circuit allows exactly one half-open probe (`HalfOpen -> Probing`).
+- `WeaveError` policy failures are terminal to `@retry`.
+- `@metered` is a finite call quota and raises `QuotaExceededError`.
+- Attribute order is control-flow order: a cache hit skips every mediator below the cache.
+- Mutable runtime cache/policy state is never an executable-artifact payload.
 
-A1. `README.md`
-- Lines 13–14 and 83: `DESIGN.md` → `docs/DESIGN.md`. Line 83 is the layout table row, so also
-  add a row `docs/HANDOFF.md   this file`.
-- Lines 91–95, "Running" block: replace the four `telos dev run benchmarks/<name>.telos` lines
-  and the `measure-memory.sh` line with:
-  ```sh
-  archon bench --bench intercept_overhead     # layer and aspect cost
-  archon bench --bench dispatch_paths         # reflective send ladder
-  archon bench --bench reflection_cost        # descriptor and mirror cost
-  archon bench --bench memory_churn           # retention and drift
-  packages/weave/scripts/measure-memory.sh memory_churn   # peak RSS, run from repo root
-  ```
-- If the README mentions `isSubtype(of:` with a `Mirror` argument, change it to
-  `isSubtype(ofMirror:`. If it shows `type Ledger = protocol {`, change it to
-  `protocol Ledger {` with newline-separated entries and no commas.
+## Focused package gates
 
-A2. `src/intercept/weaver.telos` lines 3–5 and `src/intercept/gate.telos` lines 3–6: the module
-doc points to a section titled "Universe declarations weave needs". Change it to
-`` `docs/DESIGN.md`, "What Universe must provide" ``.
+From the repository root:
 
-A3. Check:
-```bash
-grep -rn 'DESIGN.md\|telos dev run\|Universe declarations weave needs' packages/weave | grep -v 'docs/DESIGN.md'
-```
-Every remaining hit must say `docs/DESIGN.md`.
-
-A4. Re-run the static checkers in `scripts/check/`. They must print nothing, except that
-`imports.py` prints the two known `universe.proxy` lines:
-```bash
-cd packages/weave && python3 -I scripts/check/unused.py && python3 -I scripts/check/missing.py
-cd ../.. && python3 -I packages/weave/scripts/check/imports.py
-```
-`missing.py` also lists variant names declared inside `data X { … }`, for example `Closed` or
-`Leaf`. Those are false positives; only a name used in a test, benchmark or example matters.
-
-## Part B: compile-and-fix loop (only when Universe builds)
-
-B0. Gate. Run this from the repo root:
-```bash
-./target/debug/telos universe ensure --state packages/universe/.telos --output artifacts/universe.telosc
-```
-If it still fails with `associated lookup lowering is not implemented`, stop: Part B is blocked
-upstream. Report that and end. If it succeeds, rebuild the tools:
-```bash
-cargo build -j 2 -p archon -p telos-cli
+```sh
+packages/weave/scripts/probe.sh attribute-negative
+archon test --manifest-path packages/weave/Archon.toml
+archon run --manifest-path packages/weave/Archon.toml --example cache_attributes
+archon bench --manifest-path packages/weave/Archon.toml --bench cache_attributes
 ```
 
-B1. Stage the check bottom-up in a scratch copy, so that one layer's errors do not drown the
-next layer's:
-- Copy `packages/weave` to your scratchpad.
-- In the copy's `Archon.toml`, point `testkit` at the absolute path `packages/testkit`.
-- Trim the copy's `src/.telos` to `expose .errors`, `.support`, `.mirror`, `.dispatch`. Drop the
-  `[tests]`, `[benches]` and `[examples]` tables.
-- Run:
-  ```bash
-  target/debug/archon check --toolchain <repo-root> --manifest-path <copy>/Archon.toml --plain
-  ```
-- Fix errors in the **real** `packages/weave` files, re-copy, and re-check.
-- Then add `.intercept` and `.testing`, then `.bench`. Last, run `archon check` on the real
-  package.
+The negative gate asserts the expected diagnostic substring for invalid static configuration and
+illegal targets; it is stronger than checking only for a non-zero compiler exit.
 
-B2. Fixing errors: use the risk list in `docs/DESIGN.md`. For each risk, the allowed local fix is
-fixed in advance:
+## Important runtime coverage
 
-| Risk | Allowed fix |
-|---|---|
-| 1. `x is Arm::Result` does not refine | Stop and report. Do not add casts or `Dynamic`. |
-| 2. Bodyless base-class member rejected | Give it a body that raises `Error("abstract: <name>")`. |
-| 3. Absolute `weave.*` import rejected | Switch to a relative import (`from ..support import X`). |
-| 4. `U` not inferred in `transforming` | Pass `U` explicitly at call sites in tests and the example. |
-| 5. `P::Surface::Surface` not normalized | Stop and report the exact error. |
-| 6. `Pack<>`/`Pack()` rejected | Use the spelling the error suggests. If it suggests none, stop and report. |
-| 7. Bare field read in `impl` rejected | Prefix with `self.` |
-| 8. `RingNode` `self` in init rejected | Make `_peer: Option<RingNode>`, start at `None`, and have the `peer` getter return `_peer.unwrapOr(self)`. |
-| 9. Selector collision | Rename the newer overload with a distinguishing label, then update callers. |
+`tests/src/cache_attributes_test.telos` currently covers:
 
-Unused-variable or unused-import warnings: remove the item. Any other error: make the smallest
-local fix that keeps the documented behavior. If none exists, stop and report the error text and
-`file:line`.
+- equivalent-call hits;
+- positional/labeled/rest argument identity;
+- non-`Hash` identity-bearing object arguments;
+- structural value arguments;
+- proxy `Memoize` parity with the same cache-key law;
+- generic instantiation isolation;
+- receiver/declaration/overload isolation;
+- structural caller-surface convergence;
+- inheritance and overrides;
+- direct and reflected bilateral operators;
+- error non-caching;
+- `@cached` getter behavior;
+- composition order;
+- terminal `WeaveError` behavior under retry;
+- deterministic half-open circuit success/failure and duplicate-probe rejection;
+- deterministic token-bucket refill;
+- receiver-local quota/circuit/rate-limit policy state.
 
-B3. Run the suites. `tests/src/main.telos` registers all twelve; to run a subset, comment out
-`harness.register` lines in a **scratch copy** only. Run in this order:
-1. `mirror_test`, `compat_test`, `snapshot_test`, `reflective_test`, `dispatch_test`. These need
-   no interception natives.
-2. The rest. Each one needs `Invocation` natives and `Proxy`. If those still raise
-   "not implemented yet" or `universe.proxy` is missing, record the suites as blocked and stop.
+## Remaining work
 
-```bash
-target/debug/archon test --toolchain . --manifest-path packages/weave/Archon.toml
+### 1. Release artifact closure
+
+Do not add a `weave`-specific serializer. Once ATTR001.C1.P7 is release-ready, run a differential
+matrix for representative `@lru`, `@cached`, `@retry`, and `@circuitBreaker` programs:
+
+```text
+source runtime
+incremental source rebuild
+semantic-artifact downstream compile
+executable-artifact fresh load + runtime
 ```
 
-B4. Run the benchmarks with `archon bench --bench <name>` for each of the four targets. Paste the
-`##bench`, `##per-layer`, `##ratio` and `##retained` lines into a new `docs/BENCH-RESULTS.md`,
-dated. Under them, compare against "Expected shapes" in `docs/DESIGN.md`, one line per bullet:
-holds, fails, or not measurable. Do not tune code to match an expectation.
+Compare observable results, reflection metadata, hidden-state invisibility, receiver isolation, and
+mediator behavior. A loaded process must start with fresh runtime policy state.
 
-## Report back
+### 2. Target-model gap: subscript setters
 
-- Part A: done or not, plus the checker outputs.
-- Part B: the gate result. If you got past the gate, also list the files changed with one line
-  of reason each, per-suite pass, fail or blocked with the decisive error line, and the path of
-  the benchmark results file.
-- Every "stop and report" you hit, with error text and `file:line`.
+Named setters are rejected through `SetterTarget<R,T>`. ATTR001 currently has no equivalent
+specialized subscript-setter target view in the public developer API. Until that exists, document
+subscript setters as unsupported for `@lru`; do not detect them through selector strings inside
+`weave`.
+
+### 3. Class-side stateful policies
+
+ATTR001 supports stateless dynamic mediation on class-side declarations, but hidden instance-state
+reservation for class-side methods is intentionally rejected. Therefore `@retry`-style stateless
+policies may eventually be demonstrated on class-side methods, while `@lru`, `@cached`,
+`@metered`, `@circuitBreaker`, and `@rateLimit` must not claim class-side hidden state without a
+separate class-side state model.
+
+### 4. Time-domain ergonomics
+
+The current public form remains:
+
+```telos
+@circuitBreaker(threshold: 5, cooldownMs: 5000)
+```
+
+A future compatibility-reviewed API should prefer `Duration` configuration (for example
+`cooldown: 5s`) rather than unit-encoded integer labels. Do not make this a silent breaking
+change.
+
+### 5. Naming evolution
+
+`@metered(limit)` means a finite quota, not telemetry. The runtime error taxonomy now exposes
+`QuotaExceededError`, but renaming or aliasing the attribute itself to `@quota`/`@callLimit`
+requires an explicit API-compatibility decision.
+
+### 6. Concurrency
+
+Current state follows ordinary receiver mutation semantics. Do not claim thread safety or
+single-flight. If concurrent receiver calls become supported, cache lookup/insert and policy
+transitions need explicit synchronization. Never hold a future cache lock across
+`invocation.proceed()`.
+
+## House rules for future changes
+
+- Prefer shared state machines used by both proxy and declaration-attribute adapters.
+- Keep static validation in attribute elaboration with `context.reject`.
+- Keep runtime collaborators out of privileged static attribute configuration.
+- Do not weaken `Hash`/`KeyEq` laws for cache convenience.
+- Do not key declaration-local caches by receiver, selector, caller surface, or `Site`.
+- Do not turn benchmark expectations into implementation requirements.
+- Update `README.md`, `docs/DESIGN.md`, tests, and probes when public semantics change.

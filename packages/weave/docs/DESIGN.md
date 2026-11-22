@@ -33,6 +33,13 @@ equivalence is still owned by ATTR001.C1.P7 release closure.
 - **Failure is data inside handlers.** `Attempt.run<Arm::Result>` captures an error while
   preserving the reified result type, so a handler can observe failure and re-raise it
   unchanged.
+- **Mediator order is authority.** A declaration mediator that returns without `proceed()`
+  intentionally skips every inner mediator and the declaration body. Security-, audit-, and
+  accounting-critical policies therefore belong outside caches when they must run on hits.
+- **No accidental concurrency promise.** Receiver-local cache/policy state follows Telos's
+  ordinary mutable receiver execution model. The library does not claim single-flight or
+  cross-thread synchronization; any future synchronization must not hold a lock across
+  arbitrary user `proceed()` execution.
 
 ## Architecture
 
@@ -192,28 +199,29 @@ Expected shapes, to be checked against the first run rather than assumed:
 
 ## What Universe must provide
 
-weave imports these names. State checked against `packages/universe` and the ratified specs
-under `docs/buildwork/ratified/` (static pass, 2026-11-13). Every other Universe import in the
-package resolves to a declared name.
+weave imports these names. This table reflects the current ATTR001-era surface rather than the
+pre-implementation 2026-11-13 bootstrap state. Historical blocker details live in
+`probes/README.md`; rows here describe the architecture the package currently consumes.
 
 | Needed | State | Where weave depends on it |
 |---|---|---|
 | `Intercept`, `Transformer`, `Invocation`, `Call`, `Intercepted`, `Rekey` | declared in `universe/type/dispatch.telos`, matching `typed-interception.md` | everywhere in `intercept` |
-| `Invocation#arguments`, `typeArguments`, `message`, `proceed()`, `proceed(with:)`, `forward(to:)` | declared; natives in `telos-core/src/primitive/interception.rs` are placeholders that raise "not implemented yet" | every interceptor test |
-| `Proxy(of:via:)`, `Proxy.transforming<T, F, X>(target:via:)` | declared in `universe.proxy` (2026-11-19). Weave originally spelled them `Proxy.of` / `Proxy.transforming<U, X>`; fixed. Generated proxies cannot yet be written into an artifact (`probes/README.md`, blocker 1) | `intercept/weaver.telos`, `intercept/gate.telos` |
+| `Invocation#arguments`, `typeArguments`, `message`, `proceed()`, `proceed(with:)`, `forward(to:)` | implemented typed interception surface; declaration mediation uses the separate cursor-stable `DeclarationInvocation` continuation contract | every interceptor and declaration-mediator test |
+| `Proxy(of:via:)`, `Proxy.transforming<T, F, X>(target:via:)` | declared in `universe.proxy`; executable projection/materialization now has portable proxy-creation rows. Full artifact equivalence remains part of broader release closure rather than the historical `UnportableProxyCreation` blocker. | `intercept/weaver.telos`, `intercept/gate.telos` |
 | `Capability.attenuate` | declared in `universe.proxy`; called directly, since `P` must be concrete at the call | `tests/src/capability_test.telos` |
 | `T::Surface`, `S::Surface::MapResults<F>`, `P::Surface::Exact`, `protocol` types | spec only (`surfaces.md`) | fixtures, tests, `Weaver`, `Grant`, `transform.telos` |
 | `MapResults<S, F>` alias | declared **locally** in `intercept/transform.telos` with the `surfaces.md` equation, so only the intrinsic projection is needed | `intercept/transform.telos` |
 | `doesNotUnderstand<TSel, A, R>(_ message: Message<TSel, A, R>) -> R where TSel <: Selector, A <: Pack<***: Any>` | declared in Universe; `Mirror.understands(Selector)` renamed `Mirror.resolves` to avoid `Any.understands(Symbol)` | `dispatch/delegation.telos` overrides |
-| `trait Attribute {}` | spec REFL-ATTRIBUTE-TRAIT; current Universe exports `Attribute` as a `native data` record | `dispatch/registry.telos` (`impl Attribute for Handles`) |
+| `trait Attribute {}` plus privileged ATTR001 protocols | implemented in `universe.attribute`: marker `Attribute`, target views, layout/implementation/dynamic/registration hooks, declaration-specific mediation | `weave.attributes`, `dispatch/registry.telos` |
 | `Message<TSel, A, R>(for:, with:)`, `decode`, `send(to:)`, `argumentTypes`, `expects` | declared (`universe/message.telos`) | `Send`, `Inspector`, `Registry`, tests |
 | `MethodTable`, `DynamicMethod`, `MethodResolution`, `resolveDynamic`, `invoke`, `attributes<T>()` | declared (`universe/reflect`) | `MethodIndex`, `Registry`, `Composite`, `Send` |
 | `TypeDescriptor(of:)/reflect/isSubtype/surface(viewedFrom:)` | declared | `Mirror`, `SurfaceCompat`, `TypeText` |
 | `Behavior#superclass` | current Universe: `Dynamic`; spec form `Option<Behavior>` | `Mirror.lineage` reads it with `is Behavior`, which works for both |
 | `__module__` | context intrinsic | `Viewer.library` |
 
-The `Invocation` natives are the gate for the whole interception half; the mirror and dispatch
-halves depend only on already-declared reflection primitives.
+Proxy interception and declaration mediation are both live package dependencies. Final release
+certification still requires source/incremental/semantic-artifact/executable-artifact equivalence,
+but the package no longer treats typed interception primitives as unimplemented placeholders.
 
 ## Static review, 2026-11-13
 
@@ -251,16 +259,16 @@ Universe sources and the ratified specs. Fixed in that pass:
 - `laws_test` multimethod counts were verified by simulating the LCG: all three types appear by
   round 4, so `misses == 3` and `hits == 197` hold.
 
-## Known risks on first compile
+## Remaining integration risks
 
-Status 2026-11-19: the library type-checks; risks 1, 4 and 5 were confirmed or narrowed by running
-code. See `probes/README.md` for the live blocker list and `scripts/probe.sh` to re-test each one.
+Status 2026-11-22: source-runtime declaration-attribute tests have exercised reified
+`Arm::Result` checks, hidden slots, generic/rest/bilateral mediation, inheritance, composition,
+circuit state, and token-bucket state. The remaining risks below are primarily broader proxy,
+reflection, and release-artifact integration concerns; `probes/README.md` is the dated probe log.
 
-Still guesses until a compiler runs. Each is isolated so it can be fixed locally.
-
-1. **Type-test refinement to a reified parameter.** `if cached is Arm::Result { return cached }`
-   (`Memoize`, `Stubbing`, `Rewrite`, `Substitute`, `Contracts`, `Bump`). INT-PARAMETRIC and
-   DNU-RESULT-TYPED explicitly allow it; the checker may not implement it yet.
+1. **Artifact equivalence remains a release gate.** Source-runtime success does not prove
+   incremental, semantic-artifact, and executable-artifact parity. ATTR001.C1.P7 owns the generic
+   closure; `weave` should consume that path rather than add package-specific persistence.
 2. **Bodyless members in base classes** (`Sleeper.pause`, `Shape.area`) copy `Clock.now`.
 3. **Import paths.** Absolute `from weave.support import ...` inside the package.
 4. **Inference of `U` in `Weaver.transforming<U, X>`** from `impl … Transformer<S, MapResults<S, F>>`.
