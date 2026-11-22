@@ -13,8 +13,15 @@ from weave import (
   rateLimit,
   retry,
 )
+from universe.time.duration import Duration
+from universe.time.testing import ManualClock
+from weave.intercept.breaker import BreakerState, Circuit
+from weave.intercept.limiter import TokenBucket
 from weave.support import Attempt
 from .support import Test
+
+
+class IdentityCacheKey {}
 
 
 class LruFixture {
@@ -68,6 +75,12 @@ class LruFixture {
   typed<T>(_ value: Int) -> Int {
     _runs = _runs + 1
     value
+  }
+
+  @lru(4)
+  identityKey(_ value: IdentityCacheKey) -> Int {
+    _runs = _runs + 1
+    _runs
   }
 
   @lru(4)
@@ -323,6 +336,19 @@ suite.case("lru distinguishes different positional and labeled argument packs") 
 }
 
 
+suite.case("lru accepts non-hashable object arguments and keys them by egal identity") || {
+  let fixture = LruFixture()
+  let first = IdentityCacheKey()
+  let second = IdentityCacheKey()
+
+  Test.expectEqual(fixture.identityKey(first), 1, "first object misses")
+  Test.expectEqual(fixture.identityKey(first), 1, "same object identity hits")
+  Test.expectEqual(fixture.identityKey(second), 2, "distinct object identity misses")
+  Test.expectEqual(fixture.identityKey(second), 2, "second object then hits")
+  Test.expectEqual(fixture.runs, 2, "argument values did not need Hash evidence")
+}
+
+
 suite.case("lru state is receiver local") || {
   let first = LruFixture()
   let second = LruFixture()
@@ -508,6 +534,60 @@ suite.case("attribute composition follows top-to-bottom declaration mediator ord
   let _ = Test.expectRaises("third distinct miss exhausts inner meter", || {
     lruOuter.lruOuterMeteredInner(7)
   })
+}
+
+
+suite.case("circuit half-open state admits exactly one probe and recovers deterministically") || {
+  let clock = ManualClock(0)
+  let circuit = Circuit.of(
+    threshold: 1,
+    cooldown: Duration.seconds(5),
+    clock: clock,
+  )
+
+  circuit.admit("service")
+  circuit.failed
+
+  let open = Attempt.run<Unit>(|| { circuit.admit("service") })
+  Test.expect(open.isErr and (open.unwrapErr is CircuitOpenError), "open circuit rejects before cooldown")
+
+  clock.advance(Duration.seconds(5))
+  Test.expect(circuit.state === BreakerState::HalfOpen, "cooldown exposes one half-open probe")
+
+  circuit.admit("service")
+  Test.expect(circuit.state === BreakerState::Probing, "first half-open caller claims probe")
+
+  let duplicateProbe = Attempt.run<Unit>(|| { circuit.admit("service") })
+  Test.expect(
+    duplicateProbe.isErr and (duplicateProbe.unwrapErr is CircuitOpenError),
+    "second half-open caller is rejected while probe is active",
+  )
+
+  circuit.succeeded
+  Test.expect(circuit.state === BreakerState::Closed, "successful probe closes circuit")
+  circuit.admit("service")
+
+  circuit.failed
+  clock.advance(Duration.seconds(5))
+  circuit.admit("service")
+  circuit.failed
+
+  let reopened = Attempt.run<Unit>(|| { circuit.admit("service") })
+  Test.expect(reopened.isErr and (reopened.unwrapErr is CircuitOpenError), "failed probe reopens circuit")
+}
+
+
+suite.case("token bucket refills against deterministic monotonic time") || {
+  let clock = ManualClock(0)
+  let bucket = TokenBucket.of(capacity: 2, perSecond: 1, now: clock.now)
+
+  Test.expect(bucket.take(at: clock.now), "burst token one")
+  Test.expect(bucket.take(at: clock.now), "burst token two")
+  Test.expect(not bucket.take(at: clock.now), "empty bucket rejects")
+
+  clock.advance(Duration.seconds(1))
+  Test.expect(bucket.take(at: clock.now), "one second refills one token")
+  Test.expect(not bucket.take(at: clock.now), "refilled token is consumed exactly once")
 }
 
 

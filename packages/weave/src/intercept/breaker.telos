@@ -16,8 +16,11 @@ data BreakerState {
   /// Calls are rejected until the cooldown elapses.
   Open(_ since: Instant)
 
-  /// One probe call is allowed; its result decides the next state.
+  /// Cooldown elapsed and one probe may claim admission.
   HalfOpen
+
+  /// The unique half-open probe is currently executing.
+  Probing
 }
 
 /// A single closed, open, half-open state machine.
@@ -67,7 +70,7 @@ class Circuit {
     _trips
   }
 
-  /// Calls rejected while open.
+  /// Calls rejected while open or while the half-open probe is in flight.
   rejected -> Int {
     _rejected
   }
@@ -77,14 +80,25 @@ class Circuit {
     _failures
   }
 
-  /// Raises `CircuitOpenError` when calls must be rejected.
+  /// Claims admission or raises `CircuitOpenError`.
+  ///
+  /// Once cooldown elapses, exactly one caller can transition
+  /// `HalfOpen -> Probing`. Reentrant or concurrent callers are rejected until
+  /// that probe reports success or failure.
   admit(_ label: String) -> Unit {
     match self.state {
       BreakerState::Open(_) => {
         _rejected = _rejected + 1
         throw CircuitOpenError("circuit open for \(label)")
       }
-      _ => {}
+      BreakerState::HalfOpen => {
+        _state = BreakerState::Probing
+      }
+      BreakerState::Probing => {
+        _rejected = _rejected + 1
+        throw CircuitOpenError("circuit half-open probe already in flight for \(label)")
+      }
+      BreakerState::Closed => {}
     }
   }
 
@@ -98,7 +112,7 @@ class Circuit {
   failed -> Unit {
     _failures = _failures + 1
     let probing = match _state {
-      BreakerState::HalfOpen => true
+      BreakerState::Probing => true
       _ => false
     }
     if probing or _failures >= _threshold {

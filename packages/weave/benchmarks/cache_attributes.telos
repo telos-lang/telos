@@ -44,12 +44,13 @@ let clock = SystemClock.instance
 
 System.print("## group: declaration caching vs direct and proxy memoization")
 let directRow = Bench.micro("direct call", body: || { target.direct(7) })
+let changingDirectRow = Bench.micro("direct changing-key call", body: || { target.direct(target.nextKey) })
 
 // Warm the hit slot before measuring hits.
 let _ = target.cachedSquare(7)
 let lruHitRow = Bench.micro("@lru(128) hit", body: || { target.cachedSquare(7) })
 
-Bench.micro("@lru(1) miss", body: || { target.evictingSquare(target.nextKey) })
+let lruMissRow = Bench.micro("@lru(1) miss + eviction", body: || { target.evictingSquare(target.nextKey) })
 
 let _ = target.schema
 Bench.micro("@cached getter hit", body: || { target.schema })
@@ -59,3 +60,4 @@ let _ = memo.square(7)
 Bench.micro("Memoize proxy hit", body: || { memo.square(7) })
 
 System.print("##ratio\tlru-hit-vs-direct\t\(directRow.overheadPercent(of: lruHitRow))")
+System.print("##ratio\tlru-miss-vs-changing-direct\t\(changingDirectRow.overheadPercent(of: lruMissRow))")

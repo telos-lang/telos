@@ -3,9 +3,11 @@
 Small Telos programs and scripts that reproduce each reason `weave` does not build, compile its
 tests, or run. They exist so the next person can re-test a blocker in minutes after an upstream
 change, instead of re-deriving it. Every probe records the question it asks and what a healthy
-result looks like. **Results below are as of 2026-11-19**, with `target/debug/archon` built at
-07:00 from `ca0b1d3a4` plus the working tree of that moment. The tree moves quickly (see
-"Before you trust a result"), so re-run before acting on any row.
+result looks like. **Historical results below are primarily from 2026-11-19.** They are forensic evidence, not a
+current release-status ledger. On 2026-11-22 `feat-attributes` gained portable
+`PortableProxyCreationSiteV1` projection/materialization and source-free executable attribute
+relocation as part of ATTR001.C1.P7, so the old "generated proxy cannot be written into an artifact"
+Blocker 1 diagnosis is **SUPERSEDED**. Re-run `scripts/probe.sh` before acting on any remaining row.
 
 ## Quick start
 
@@ -34,7 +36,7 @@ cannot work in shadow mode; `Proxy.of` does not exist at run time.
 
 | Probe | Observed | Verdict | Owner |
 |---|---|---|---|
-| `proxy_creation --run` | `compiler.executable.capture_failed … creates a generated proxy whose surface evidence is not yet portable`, at the example's module initializer | Blocker 1 | `telos-core` |
+| `proxy_creation --run` | 2026-11-19 failure predates executable schema support for portable proxy-creation rows; current branch now projects and materializes `PortableProxyCreationSiteV1` | **SUPERSEDED — re-run** | `telos-core` / P7 |
 | `selector_literal` | 2 errors: `#square(_)` has type `Symbol`, required `Selector` | Blocker 2 | compiler |
 | `transform_send` | 2026-11-19, after the XFORM migration: `AsAlias`, `AsClass` and `Concrete` all pass (`no errors`). Before it, the Rekey-shaped heads `TransformSend<S, S::Surface::MapResults<F>>` were rejected; the uniform `TransformSend<S, Same, FR>` head has no projection of `S` | Blocker 3 resolved for transformers | `telos-semantic` |
 | `reroute` | `Proxy(of:)` accepts `Plain`, `Generic<Svc::Surface>`, `Generic<Svc::Surface::Surface>`; `Weave.of(x).with(…)` accepts only `Plain` | Blocker 3, same family | `telos-semantic` |
@@ -57,10 +59,15 @@ cannot work in shadow mode; `Proxy.of` does not exist at run time.
 `probe.sh check` on the real package (library clean, every other target one lowering error) is the
 expected outcome while blocker 1 stands.
 
-## Blocker 1: a generated proxy cannot be written into an artifact
+## Historical Blocker 1: generated proxy artifact portability — SUPERSEDED
 
-`archon build`, and every Archon target that depends on the weave library, fails with
-`ExecutableProjectionError::UnportableProxyCreation`. `Weaver.with` and `Gate` create proxies, so the
+The following investigation records the 2026-11-19 failure. It is retained for historical context,
+but its central diagnosis is no longer current: executable prototype schema support now carries
+proxy-creation rows through projection and materialization. Re-run the probe before assigning any
+remaining failure to this cause.
+
+At the time of the original investigation, `archon build`, and every Archon target that depended
+on the weave library, failed with `ExecutableProjectionError::UnportableProxyCreation`. `Weaver.with` and `Gate` create proxies, so the
 library cannot lower; the weave tests, example and benches therefore never reach semantic analysis,
 which is why `check --test` reports a single error.
 

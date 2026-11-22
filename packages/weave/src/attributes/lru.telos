@@ -8,7 +8,7 @@ from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
 from universe.callable.dispatch import CallSite, Intercepted
 from universe.pack import PositionalPack
 from universe.reflect.type_descriptor import TypeDescriptor
-from universe.traits import Hash
+from universe.traits import Hash, KeyEq
 from weave.support import Lru
 
 
@@ -19,23 +19,39 @@ from weave.support import Lru
 /// - receiver identity is represented by receiver-local hidden cache ownership;
 /// - declaration identity is represented by this attribute application.
 ///
-/// The frozen argument hash is part of key equality as well as hashing.
+/// Argument Packs use total egal semantics for cache identity. Immutable value
+/// arguments therefore compare structurally, while identity-bearing object
+/// arguments compare by object identity. The hash intentionally omits argument
+/// values: collisions are resolved by `KeyEq`, so arbitrary argument types do
+/// not need to provide `Hash` evidence.
 data lruCallKey(
   _ typeArguments: PositionalPack<TypeDescriptor>,
   _ arguments: Any,
-  _ argumentHash: Int,
 )
 
 
 impl lruCallKey {
-  /// Combines the generic-argument hash with the pre-erasure argument hash.
+  /// Hashes only universally hashable generic type evidence.
+  ///
+  /// Many calls may deliberately collide here; `KeyEq` is authoritative for
+  /// cache identity and keeps this key lawful for arbitrary argument values.
   hash -> Int {
-    let mask = 2147483647
-    (((self.typeArguments.hash & mask) * 31) + (self.argumentHash & mask)) & mask
+    self.typeArguments.hash
+  }
+
+  /// Canonical cache-key equivalence for one declaration invocation.
+  keyEquivalent(_ other: Any) -> Bool {
+    if not (other is lruCallKey) {
+      return false
+    }
+
+    (self.typeArguments === other.typeArguments)
+      and (self.arguments === other.arguments)
   }
 }
 
 
+impl KeyEq for lruCallKey {}
 impl Hash for lruCallKey {}
 
 
@@ -92,7 +108,6 @@ impl<R> DeclarationIntercept<R> for lruIntercept<R> {
     let key = lruCallKey(
       invocation.typeArguments,
       arguments,
-      arguments.hash,
     )
 
     let cache = invocation.layoutGetOrInit(

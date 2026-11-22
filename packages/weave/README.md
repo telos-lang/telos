@@ -9,9 +9,10 @@ is built on the ratified surface (`docs/buildwork/ratified/typed-interception.md
 nothing else: no private hooks, no compiler special cases, no untyped escape hatches.
 
 > **Status (2026-11-22):** `weave.attributes` (`@lru`, `@cached`, `@retry`, `@metered`,
-> `@circuitBreaker`, `@rateLimit`) is implemented on the generic ATTR001 protocols. Remaining
-> upstream blockers for full proxy-artifact builds and tests are tracked in `probes/README.md`
-> (`scripts/probe.sh`).
+> `@circuitBreaker`, `@rateLimit`) is source-runtime implemented on the generic ATTR001 protocols.
+> Executable attribute persistence has materially advanced in ATTR001.C1.P7, but full source /
+> incremental / semantic-artifact / executable-artifact equivalence remains part of P7 release
+> closure. `probes/README.md` records dated probe evidence rather than release completion.
 
 ## What is in it
 
@@ -79,7 +80,7 @@ class RemoteCatalog {
 
 - **Canonical spelling:** `@lru(capacity)` takes one positive `Int` capacity (no nullary `@lru` under `TDR-0036`). `@lru(0)` and negative capacities are rejected during attribute elaboration.
 - **Receiver-local hidden state:** Each receiver owns its own bounded cache per attribute application. Two instances never share entries; two decorated declarations on the same class never collide; cache storage is invisible to field reflection while `@lru(...)` metadata remains visible to declaration reflection.
-- **Key identity:** `@lru` keys on fixed generic type arguments plus the complete selected-arm argument `Pack` (with a pre-erasure frozen hash). Caller surface `S` and `Site` do not enter the key, so calls through concrete and structural surfaces share one cache.
+- **Key identity:** `@lru` keys on fixed generic type arguments plus the complete selected-arm argument `Pack` using total egal semantics. Immutable values therefore key structurally while identity-bearing object arguments key by object identity. Argument values do not need `Hash` evidence; the map may deliberately see hash collisions and resolves them through `KeyEq`. Caller surface `S` and `Site` do not enter the key, so calls through concrete and structural surfaces share one cache.
 - **Successful returns only:** Raised errors unwind before insertion and are never cached; subsequent calls retry the underlying declaration.
 - **No implicit cloning:** Cached values are returned with ordinary Telos value/reference semantics. Prefer immutable/value-like results unless shared reference identity is intended.
 - **Key stability and purity:** Arguments participating in a key should maintain stable equality and hash behavior while retained. Apply `@lru` only when repeating a call with equivalent receiver state, generic arguments, and arguments is observationally equivalent to returning the cached result.

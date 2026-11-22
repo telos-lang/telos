@@ -7,7 +7,7 @@ from universe.selector import Selector, SelectorKind, SelectorPattern
 from universe.time.clock import Clock, Instant
 from universe.time.duration import Duration
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
-from universe.traits import Hash
+from universe.traits import Hash, KeyEq
 from weave.support import Lru, Packs
 
 /// Which calls to cache and for how long.
@@ -43,9 +43,10 @@ impl MemoRule {
 
 /// Identity of one cached call.
 ///
-/// `arguments` holds the selected arm's argument pack as `Any`. `Pack` is
-/// intrinsic data with structural equality and hashing, so two calls with equal
-/// arguments of equal reified types share one entry, while `1` and `1.0` do not.
+/// `arguments` holds the selected arm's argument pack as `Any`. Cache-key
+/// equivalence uses total egal semantics: immutable values compare structurally,
+/// while identity-bearing objects compare by identity. Argument values are not
+/// required to provide `Hash` evidence.
 data MemoKey(
   /// Exact caller selector.
   selector: Selector,
@@ -63,10 +64,9 @@ data MemoKey(
 impl MemoKey {
   /// Hash over the selector, generic arguments, and epoch.
   ///
-  /// `arguments` is left out because `Any` carries no `Hash` evidence
-  /// (HASH-NOT-UNIVERSAL). Structural `==` still compares it, so calls that
-  /// differ only in their arguments share a hash and are told apart by `==`.
-  /// Equal keys agree on every hashed field and so hash equally (HASH-AGREE).
+  /// Argument values are deliberately omitted because arbitrary values do not
+  /// carry universal `Hash` evidence. Hash collisions are resolved by
+  /// `KeyEq`; this is a distribution choice, not cache identity.
   hash -> Int {
     let modulus = 2147483647
     let mut h = (selector.hash % modulus) * 31 + epoch % modulus
@@ -75,8 +75,21 @@ impl MemoKey {
     }
     h % modulus
   }
+
+  /// Canonical memoization identity.
+  keyEquivalent(_ other: Any) -> Bool {
+    if not (other is MemoKey) {
+      return false
+    }
+
+    (self.selector === other.selector)
+      and (self.typeArguments === other.typeArguments)
+      and (self.epoch === other.epoch)
+      and (self.arguments === other.arguments)
+  }
 }
 
+impl KeyEq for MemoKey {}
 impl Hash for MemoKey {}
 
 /// One cached result and its optional expiry.
