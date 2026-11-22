@@ -440,6 +440,12 @@ pub const SNAPSHOT_FIELD_MANIFEST: &[SnapshotFieldManifestRow] = &[
         compiler_readers: &["AttributeReflection", "SemanticSnapshot", "Lowering"],
     },
     SnapshotFieldManifestRow {
+        field_name: "attribute_input_fingerprints",
+        disposition: ArtifactAuthorityDisposition::Wire,
+        section_or_source: "ATTRIBUTES::semantic_publications",
+        compiler_readers: &["QueryImage", "SemanticSnapshot"],
+    },
+    SnapshotFieldManifestRow {
         field_name: "status",
         disposition: ArtifactAuthorityDisposition::DerivedOnLoad,
         section_or_source: "Complete only after all P2 verification gates pass",
@@ -1074,6 +1080,7 @@ mod tests {
             "import_phase_products",
             "generated_runtime_requirements",
             "attribute_publications",
+            "attribute_input_fingerprints",
             "status",
         ];
 

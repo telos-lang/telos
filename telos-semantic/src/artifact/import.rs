@@ -8566,6 +8566,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         attribute_analyses: Arc::new(BTreeMap::new()),
         privileged_attributes: allocations.arc(imported_attributes.privileged).map_err(allocation_error)?,
         attribute_publications: allocations.arc(imported_attributes.publications).map_err(allocation_error)?,
+        attribute_input_fingerprints: allocations.arc(imported_attributes.input_fingerprints).map_err(allocation_error)?,
         attribute_argument_packs: allocations.arc(imported_attributes.argument_packs).map_err(allocation_error)?,
         class_wide_attribute_targets: allocations.arc(imported_attributes.class_wide_targets).map_err(allocation_error)?,
         pending_attribute_providers: allocations.arc(imported_attributes.pending_providers).map_err(allocation_error)?,

@@ -4738,7 +4738,7 @@ pub fn query_attribute_publication(
     attribute_argument_packs: &BTreeMap<CallableId, TypeId>,
     class_wide_attribute_targets: &BTreeMap<DeclarationId, BTreeSet<CallableId>>,
     pending_attribute_providers: &crate::attribute_staging::PendingAttributeProviders,
-    conformance_semantics: Option<&crate::trait_dispatch::ConformanceSemanticView<'_>>,
+    _conformance_semantics: Option<&crate::trait_dispatch::ConformanceSemanticView<'_>>,
     store: &TypeStore,
     static_values: &crate::static_value::StaticValueStore,
 ) -> QueryOutcome<Arc<crate::attribute_publication::AttributePublicationProduct>> {
@@ -4797,26 +4797,22 @@ pub fn query_attribute_publication(
         if !crate::attribute_publication::owner_matches_declaration(id, &owner) {
             continue;
         }
-        let arg_key = QueryKey::AttributeArgument(id.clone());
-        if db.query_state(&arg_key).is_some()
-            && let Err(error) = db.record_dependency(&mut recorder, arg_key)
-        {
-            return query_failure(db, key, error);
-        }
+        // Export-ineligible dependencies (`AttributeArgument`, `ConformanceDispatch`,
+        // `TraitDispatchBucket`, etc.) are already captured by
+        // `attribute_publication_input_fingerprint` via `attribute_analyses`;
+        // keeping only export-eligible dependencies lets `AttributePublication`
+        // survive canonical `.telosc` freeze while preserving incremental invalidation.
         for semantic_dependency in analysis.analysis.semantic_dependencies.iter() {
             let dependency = semantic_dependency_query_key(semantic_dependency);
             if dependency == key {
                 continue;
             }
-            if let crate::checker::analysis::SemanticDependency::ConformanceDispatch(impl_id) = semantic_dependency {
-                if let Some(fingerprint) = conformance_semantics.and_then(|view| view.fingerprint_for(impl_id)) {
-                    recorder.record(dependency, fingerprint);
-                }
-            } else if let crate::checker::analysis::SemanticDependency::TraitDispatchBucket(bucket) = semantic_dependency {
-                if let Some(fingerprint) = conformance_semantics.map(|view| view.bucket_fingerprint(bucket)) {
-                    recorder.record(dependency, fingerprint);
-                }
-            } else if db.query_state(&dependency).is_some()
+            if crate::canonical_image::canonical_query_persistence(dependency.kind())
+                != crate::canonical_image::CanonicalQueryPersistence::EligibleStructural
+            {
+                continue;
+            }
+            if db.query_state(&dependency).is_some()
                 && let Err(error) = db.record_dependency(&mut recorder, dependency)
             {
                 return query_failure(db, key, error);

@@ -804,16 +804,22 @@ fn product_and_fingerprints(
                 .cloned()
                 .ok_or_else(|| incomplete("missing attribute publication product for portable owner"))?;
             let product_fingerprint = fp::attribute_publication_product_fingerprint(&publication);
-            let input_fingerprint = fp::attribute_publication_input_fingerprint(
-                declaration,
-                &snapshot.attribute_analyses,
-                &snapshot.privileged_attributes,
-                &snapshot.attribute_argument_packs,
-                &snapshot.class_wide_attribute_targets,
-                &snapshot.pending_attribute_providers,
-                &snapshot.store,
-                &snapshot.static_values,
-            );
+            let input_fingerprint = snapshot
+                .attribute_input_fingerprints
+                .get(declaration)
+                .copied()
+                .unwrap_or_else(|| {
+                    fp::attribute_publication_input_fingerprint(
+                        declaration,
+                        &snapshot.attribute_analyses,
+                        &snapshot.privileged_attributes,
+                        &snapshot.attribute_argument_packs,
+                        &snapshot.class_wide_attribute_targets,
+                        &snapshot.pending_attribute_providers,
+                        &snapshot.store,
+                        &snapshot.static_values,
+                    )
+                });
             (SemanticProduct::AttributePublication(publication), product_fingerprint, input_fingerprint)
         }
         QueryKey::TraitSurface(declaration) => {
