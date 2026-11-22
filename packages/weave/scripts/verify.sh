@@ -5,9 +5,9 @@
 # probe.sh owns exact declaration-attribute negative diagnostics.
 set -eu
 
-ARCHON_BIN="${ARCHON_BIN:-target/debug/archon}"
 PACKAGE="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 REPO="$(CDPATH= cd -- "$PACKAGE/../.." && pwd)"
+ARCHON_BIN="${ARCHON_BIN:-$REPO/target/debug/archon}"
 MANIFEST="$PACKAGE/Archon.toml"
 
 "$ARCHON_BIN" check --toolchain "$REPO" --manifest-path "$MANIFEST"
@@ -17,6 +17,6 @@ MANIFEST="$PACKAGE/Archon.toml"
 "$ARCHON_BIN" check --toolchain "$REPO" --manifest-path "$MANIFEST" --example service_stack
 
 "$ARCHON_BIN" check --toolchain "$REPO" --manifest-path "$MANIFEST" --bench cache_attributes
-"$PACKAGE/scripts/probe.sh" attribute-negative
+ARCHON="$ARCHON_BIN" ARCHON_TOOLCHAIN="$REPO" "$PACKAGE/scripts/probe.sh" attribute-negative
 
 echo "weave focused verification complete"

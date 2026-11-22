@@ -10,11 +10,11 @@
 # Targets for `check`: lib, test, example, bench (all four), or any of `all`. Default: all.
 #
 # Probe flags (after the probe name):
-#   --run          `archon run` the probe instead of only checking it (needs the scratch lib to build)
-#   --keep-proxy   keep `Proxy(of:via:)` in the scratch library. By default the scratch copy swaps it
-#                  for the old `Proxy.of(...)` spelling, which does not create a proxy, so the
-#                  library lowers and the tests, example and probe are type-checked past the
-#                  `UnportableProxyCreation` blocker. See probes/README.md.
+#   --run                   `archon run` the probe instead of only checking it.
+#   --legacy-proxy-shadow   historical-only: replace current `Proxy(of:via:)` calls with the old
+#                           `Proxy.of(...)` spelling used to investigate the superseded
+#                           UnportableProxyCreation blocker.
+#   --keep-proxy            compatibility no-op; real proxy syntax is now the default.
 #
 # Environment: ARCHON, TELOS (default target/debug/*), ARCHON_TOOLCHAIN (default .),
 # WEAVE_PROBE_DIR (scratch copy; default $TMPDIR/weave-probe). Cargo runs with -j 2.
@@ -56,7 +56,7 @@ cmd_check() {
   esac
   case "$target" in
     bench|all)
-      for b in intercept_overhead dispatch_paths reflection_cost memory_churn; do
+      for b in intercept_overhead dispatch_paths reflection_cost memory_churn cache_attributes; do
         echo "== bench $b"; archon_check "$pkg/Archon.toml" --bench "$b" | tally
       done ;;
   esac
@@ -80,9 +80,14 @@ prepare_copy() { # prepare_copy <keep-proxy 0|1>
 
 cmd_probe() {
   name="${1:?usage: probe.sh probe <name> [--run] [--keep-proxy]}"; shift
-  run=0; keep=0
+  run=0; keep=1
   for flag in "$@"; do
-    case "$flag" in --run) run=1 ;; --keep-proxy) keep=1 ;; *) echo "unknown flag $flag" >&2; exit 2 ;; esac
+    case "$flag" in
+      --run) run=1 ;;
+      --keep-proxy) keep=1 ;;
+      --legacy-proxy-shadow) keep=0 ;;
+      *) echo "unknown flag $flag" >&2; exit 2 ;;
+    esac
   done
   src="$pkg/probes/$name.telos"
   [ -f "$src" ] || { echo "no probe $name; see: probe.sh list" >&2; exit 2; }
@@ -104,7 +109,7 @@ negative_probe() { # negative_probe <name> <expected-substring>
   name="$1"; expected="$2"
   src="$pkg/probes/$name.telos"
   [ -f "$src" ] || { echo "missing negative probe $name" >&2; return 1; }
-  prepare_copy 0
+  prepare_copy 1
   cp "$src" "$work/examples/service_stack.telos"
   out=$(archon_check "$work/Archon.toml" --example service_stack)
   if printf '%s\n' "$out" | grep -F "$expected" >/dev/null 2>&1; then

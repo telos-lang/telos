@@ -26,12 +26,10 @@ packages/weave/scripts/probe.sh probe runtime_smoke --run
 installs `probes/<name>.telos` as that copy's `service_stack` example, and checks (or with `--run`,
 runs) it. The real package is never touched, and probes are not part of any Archon target.
 
-**Shadow mode (default).** The scratch copy rewrites the two `Proxy(of: …, via: …)` call sites in
-`src/intercept/{weaver,gate}.telos` to the old `Proxy.of(...)` spelling. That spelling is not a proxy
-creation, so the scratch library lowers. This is the only way to type-check the tests, benches and
-example today, because in the real package the library fails lowering first (blocker 1) and hides
-everything behind it. Pass `--keep-proxy` to turn the swap off. Anything that *runs* proxy code
-cannot work in shadow mode; `Proxy.of` does not exist at run time.
+**Current mode (default).** Scratch probes preserve the real `Proxy(of: …, via: …)` construction
+path. The legacy `Proxy.of(...)` shadow rewrite is retained only for historical reproduction via
+`--legacy-proxy-shadow`; it must not be used for current health claims. `--keep-proxy` remains a
+compatibility no-op for older invocations.
 
 ## Results
 
@@ -48,7 +46,7 @@ cannot work in shadow mode; `Proxy.of` does not exist at run time.
 ## Declaration-attribute negative regression gate
 
 `scripts/probe.sh attribute-negative` runs the declaration-attribute configuration probes in
-scratch-package shadow mode and **asserts the attribute-owned diagnostic substring** rather than only
+scratch-package mode with real proxy syntax and **asserts the attribute-owned diagnostic substring** rather than only
 checking that compilation fails. It covers positive-domain rejection for `@lru`, `@retry`,
 `@metered`/`@quota`, `@circuitBreaker`, and `@rateLimit`, the explicit `@lru` setter rejection, plus
 the illegal-target diagnostic for `@cached`. This is a durable package regression command; the individual probe files remain useful
@@ -66,8 +64,8 @@ for reproducing one diagnostic in isolation.
   The row has no timing result; later rows were measured in an isolated reduced run that omitted only
   this failing case. The full timings and sample sizes are in `../BENCH-RESULTS.md`.
 
-`probe.sh check` on the real package (library clean, every other target one lowering error) is the
-expected outcome while blocker 1 stands.
+The old expectation that every real-package target fails behind proxy lowering is historical.
+Current `probe.sh check` results must be interpreted from a fresh run on the current branch.
 
 ## Historical Blocker 1: generated proxy artifact portability — SUPERSEDED
 
