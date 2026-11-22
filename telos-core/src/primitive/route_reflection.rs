@@ -2847,6 +2847,7 @@ fn method_callable_reflection_apps(
     let Ok(selector) = Selector::try_decode_exact(selector_text) else {
         return Box::from([]);
     };
+    let selector_name = selector.name().map(String::from);
     let side = match stable.side {
         telos_type_meta::identity::StableDispatchSide::Instance => telos_semantic::identity::DispatchSide::Instance,
         telos_type_meta::identity::StableDispatchSide::Class => telos_semantic::identity::DispatchSide::Class,
@@ -2869,7 +2870,9 @@ fn method_callable_reflection_apps(
     }
     if side == telos_semantic::identity::DispatchSide::Instance {
         for member in spec.storage_members.iter() {
-            if member.is_property && member.name.as_ref() == selector_text {
+            if member.is_property
+                && selector_name.as_deref().or(Some(selector_text)) == Some(member.name.as_ref())
+            {
                 return member.applications.clone();
             }
         }
@@ -3030,16 +3033,37 @@ fn resolve_method_descriptor_reflection_apps(
         return None;
     };
     let selector_text = vm.resolve_symbol(selector_sym);
+    let selector_name = Selector::try_decode_exact(&selector_text)
+        .ok()
+        .and_then(|selector| selector.name().map(String::from));
     let holder_variant = variant_name(vm, holder)?;
-    let ctor = match holder_variant.as_str() {
-        "Nominal" | "Singleton" => vm.case_payload_at(holder, 0).ok()?,
+    let applied_module_id = if holder_variant == "Applied" {
+        let head = vm.case_payload_at(holder, 0).ok()?;
+        let owner = universe_declaration(&["reflect", "type_descriptor"], "TypeConstructor");
+        let module = data_component(vm, head, &owner, "module")?.as_obj()?;
+        Some(vm.heap.module(module).id.clone())
+    } else {
+        None
+    };
+    let stable_decl = match holder_variant.as_str() {
+        "Nominal" | "Singleton" => {
+            let ctor = vm.case_payload_at(holder, 0).ok()?;
+            crate::typing::descriptor_project::project_type_constructor_declaration(vm, ctor).ok()?
+        }
+        "Applied" => {
+            let head = vm.case_payload_at(holder, 0).ok()?;
+            crate::typing::descriptor_project::project_type_constructor_declaration(vm, head).ok()?
+        }
         _ => return None,
     };
-    let stable_decl = crate::typing::descriptor_project::project_type_constructor_declaration(vm, ctor).ok()?;
     let [decl_name] = stable_decl.path.as_ref() else {
         return None;
     };
-    let module_id = vm.typing_registry.runtime_module_identity(&stable_decl.module)?.clone();
+    let module_id = vm
+        .typing_registry
+        .runtime_module_identity(&stable_decl.module)
+        .cloned()
+        .or(applied_module_id)?;
     let module_record = vm.module_registry.get(&module_id)?;
     let decl_id = DeclarationId::new(module_id, decl_name.clone());
     let spec = vm
@@ -3061,7 +3085,9 @@ fn resolve_method_descriptor_reflection_apps(
         return Some(apps.clone());
     }
     for member in spec.storage_members.iter() {
-        if member.is_property && member.name.as_ref() == selector_text {
+        if member.is_property
+            && selector_name.as_deref().or(Some(&selector_text)) == Some(member.name.as_ref())
+        {
             return Some(member.applications.clone());
         }
     }

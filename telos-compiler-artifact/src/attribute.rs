@@ -15,7 +15,7 @@ use crate::executable::semantic::{
 use crate::module_world::{Decode, SpanV1, Wire, invalid, record, tagged};
 use crate::semantic::static_value::{FieldKeyV1, SequenceFamilyV1};
 use crate::semantic::type_store::{ArtifactTypeId, ArtifactTypeParameterId};
-use crate::semantic::world::{CallableConformanceEvidenceNodeV1, GenericConformanceKeyV1};
+use crate::semantic::world::{CallableConformanceEvidenceNodeV1, GenericConformanceKeyV1, SEMANTIC_WORLD_SCHEMA_V16};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{
@@ -626,7 +626,11 @@ impl AttributeArtifactSectionV1 {
             allocations: &mut child_budget,
             items_left: limits.max_semantic_entries_per_family,
             depth: 0,
-            semantic_world_schema: None,
+            // ATTRIBUTES carries current semantic evidence wire records, including
+            // the indexed conformance-head representation.  Unlike a legacy
+            // module-world decoder, this section has no older schema variant, so
+            // decode those shared records with the current semantic schema.
+            semantic_world_schema: Some(SEMANTIC_WORLD_SCHEMA_V16),
         };
         let section = Self::read(&mut decode)?;
         if decode.reader.remaining() != 0 {

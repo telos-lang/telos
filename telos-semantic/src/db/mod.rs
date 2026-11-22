@@ -752,15 +752,6 @@ impl SemanticDb {
     /// stale transitive state merely because an old product fingerprint is still
     /// present in the cache.
     pub fn record_dependency(&self, recorder: &mut DependencyRecorder, dependency: QueryKey) -> Result<(), String> {
-        if let QueryKey::DeclarationSurface(ref d) = dependency {
-            if d.name.as_ref() == "Error" {
-                eprintln!(
-                    "DEBUG record_dependency Error: in_query_states={}, canonical_fp={:?}",
-                    self.query_states.contains_key(&dependency),
-                    self.canonical.as_ref().and_then(|image| image.dependency_fingerprint(&dependency)).map(|f| f.raw())
-                );
-            }
-        }
         if !self.query_states.contains_key(&dependency) {
             if let Some(fingerprint) = self.canonical.as_ref().and_then(|image| image.dependency_fingerprint(&dependency)) {
                 recorder.record(dependency, fingerprint);

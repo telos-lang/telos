@@ -986,8 +986,8 @@ impl CanonicalSemanticQueryImage {
                     };
                     if fingerprint != edge.observed_fingerprint {
                         return Err(CanonicalImageError::IncompletePublication(format!(
-                            "external query dependency fingerprint mismatch (freeze) {:?} -> {:?} (ext={}, obs={})",
-                            key, edge.dependency, fingerprint.raw(), edge.observed_fingerprint.raw()
+                            "external query dependency fingerprint mismatch {:?} -> {:?}",
+                            key, edge.dependency
                         )));
                     }
                 }
@@ -2091,8 +2091,8 @@ fn aggregate_dependency_fingerprints_with_scope(
             };
             if fingerprint != edge.observed_fingerprint {
                 return Err(CanonicalImageError::IncompletePublication(format!(
-                    "external query dependency fingerprint mismatch (agg) {:?} -> {:?} (ext={}, obs={})",
-                    key, edge.dependency, fingerprint.raw(), edge.observed_fingerprint.raw()
+                    "external query dependency fingerprint mismatch {:?} -> {:?}",
+                    key, edge.dependency
                 )));
             }
             fingerprints.insert(edge.dependency.clone(), fingerprint);

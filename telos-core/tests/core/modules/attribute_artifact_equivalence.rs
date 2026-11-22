@@ -356,10 +356,12 @@ let result = match Account.methods.resolve(Selector.parse("balance").unwrap, typ
     let ord = match apps.positionalView {
       PositionalPackView::Entry(first, _) => first.sourceOrdinal
       PositionalPackView::Empty => -1
+      _ => -1
     }
     "\(a.balance),\(apps.positionalSize),\(ord)"
   }
   Option::None => "missing"
+  _ => "missing"
 }
 System.print(result)
 "#;

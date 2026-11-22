@@ -5190,7 +5190,18 @@ impl SemanticWorkspaceSession {
                 .surface(declaration)
                 .cloned()
                 .unwrap_or_else(|| crate::surface::DeclarationSurface::new(Some(declaration.clone())));
-            match query_bootstrap_declaration_surface(&mut self.db, declaration.clone(), Arc::new(surface), &self.store) {
+            let effective_routes = [crate::identity::DispatchSide::Instance, crate::identity::DispatchSide::Class]
+                .into_iter()
+                .flat_map(|side| self.base_dispatch.effective_routes_for(declaration, side))
+                .collect::<Vec<_>>();
+            match crate::db::query::query_bootstrap_declaration_surface_with_routes(
+                &mut self.db,
+                declaration.clone(),
+                Arc::new(surface),
+                &effective_routes,
+                Some(&self.base_callable_signatures),
+                &self.store,
+            ) {
                 QueryOutcome::Ready(_) => {}
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -10368,7 +10379,32 @@ impl SemanticWorkspaceSession {
                 .iter()
                 .any(|site| site.id.is_construction())
         });
-        let source_static_callable_programs = if constant_declarations.is_empty() && !declares_const_callable && !declares_attribute_construction {
+        // Attribute libraries commonly define privileged hooks without using
+        // an attribute in their own sources.  Those hooks are still static
+        // entry points when a downstream package constructs the attribute.
+        // Keep their checked bodies in the source lowering table so the
+        // provider artifact can export them and downstream static evaluation
+        // does not have to rediscover or replay the hook.
+        let declares_privileged_attribute_hook = {
+            let hook_requirements = crate::attribute_staging::PrivilegedProtocol::ALL
+                .into_iter()
+                .filter_map(|protocol| {
+                    let selector = telos_common::selector::Selector::try_decode_exact(crate::attribute_context::hook_selector(protocol)).ok()?;
+                    Some(crate::traits::TraitRequirementId {
+                        owner: protocol.declaration(),
+                        selector,
+                        side: crate::identity::DispatchSide::Instance,
+                    })
+                })
+                .collect::<BTreeSet<_>>();
+            conformance_witness_plans.values().any(|plan| plan.requirements.keys().any(|requirement| hook_requirements.contains(requirement)))
+                || derived_conformance_rules.iter().any(|rule| rule.requirements.keys().any(|requirement| hook_requirements.contains(requirement)))
+        };
+        let source_static_callable_programs = if constant_declarations.is_empty()
+            && !declares_const_callable
+            && !declares_attribute_construction
+            && !declares_privileged_attribute_hook
+        {
             crate::static_callable::StaticCallableProgramTable::default()
         } else {
             let body_indexes = retained_sources

@@ -1225,6 +1225,19 @@ pub fn query_bootstrap_declaration_surface(
     surface: Arc<crate::surface::DeclarationSurface>,
     store: &TypeStore,
 ) -> QueryOutcome<Arc<crate::surface::DeclarationSurface>> {
+    query_bootstrap_declaration_surface_with_routes(db, declaration, surface, &[], None, store)
+}
+
+/// Publishes one canonical bootstrap declaration surface with its effective
+/// receiver-relative routes and callable signatures.
+pub fn query_bootstrap_declaration_surface_with_routes(
+    db: &mut SemanticDb,
+    declaration: DeclarationId,
+    surface: Arc<crate::surface::DeclarationSurface>,
+    effective_routes: &[Arc<crate::routes::EffectiveRouteSet>],
+    callable_signatures: Option<&crate::CallableSignatureTable>,
+    store: &TypeStore,
+) -> QueryOutcome<Arc<crate::surface::DeclarationSurface>> {
     let query_start = Instant::now();
     let key = QueryKey::DeclarationSurface(declaration);
     let diagnostics = Arc::<[SemanticDiagnostic]>::from(Vec::new());
@@ -1243,8 +1256,16 @@ pub fn query_bootstrap_declaration_surface(
     }
     db.metrics().record_miss();
 
-    let product_fingerprint = crate::db::fingerprint::declaration_surface_with_generated_product_fingerprint(&surface, |_| None, store);
-    let product = Arc::new(DeclarationSurfaceProduct::new(surface.clone(), diagnostics));
+    let product_fingerprint = crate::db::fingerprint::declaration_surface_with_generated_product_fingerprint(
+        &surface,
+        |callable| callable_signatures.and_then(|table| table.get(callable)),
+        store,
+    );
+    let product_fingerprint =
+        crate::db::fingerprint::with_effective_route_fingerprint(product_fingerprint, effective_routes, store);
+    let mut product = DeclarationSurfaceProduct::new(surface.clone(), diagnostics);
+    product.effective_routes = effective_routes.to_vec().into();
+    let product = Arc::new(product);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),

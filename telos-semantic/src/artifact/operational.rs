@@ -986,6 +986,55 @@ pub(crate) fn static_callable_artifact_lanes(
         lanes.insert(callable.clone(), Lane::PublicEntry);
         pending.push(callable.clone());
     }
+    let mut privileged_hook_callables = Vec::new();
+    for protocol in crate::attribute_staging::PrivilegedProtocol::ALL {
+        let Ok(selector) = telos_common::selector::Selector::try_decode_exact(crate::attribute_context::hook_selector(protocol)) else {
+            continue;
+        };
+        let requirement = crate::traits::TraitRequirementId {
+            owner: protocol.declaration(),
+            selector,
+            side: crate::identity::DispatchSide::Instance,
+        };
+        let mut collect_hook = |selection: Option<&crate::impls::RequirementSelectionTemplate>| {
+            let callable = match selection {
+                Some(
+                    crate::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
+                    | crate::impls::RequirementSelectionTemplate::TraitDefault { callable },
+                ) => Some(callable.clone()),
+                Some(crate::impls::RequirementSelectionTemplate::InherentCallable {
+                    callable,
+                    conditional_impl: None,
+                    ..
+                }) => Some(callable.clone()),
+                _ => None,
+            };
+            if let Some(callable) = callable {
+                privileged_hook_callables.push(callable);
+            }
+        };
+        for (_, plan) in snapshot.conformance_witness_plans.iter() {
+            collect_hook(plan.requirements.get(&requirement));
+        }
+        for rule in snapshot.derived_conformance_rules.iter() {
+            collect_hook(rule.requirements.get(&requirement));
+        }
+    }
+    for callable in privileged_hook_callables {
+        if !scope.owns_callable(&callable) || lanes.contains_key(&callable) {
+            continue;
+        }
+        let Some(signature) = snapshot.callable_signatures.get(&callable) else {
+            continue;
+        };
+        if signature.implementation != ImplementationKind::Telos {
+            continue;
+        }
+        if matches!(snapshot.static_callable_programs.get(&callable), Some(StaticCallableLowering::Program(_))) {
+            lanes.insert(callable.clone(), Lane::ReachableHelper);
+            pending.push(callable);
+        }
+    }
 
     while let Some(callable) = pending.pop() {
         let Some(StaticCallableLowering::Program(program)) = snapshot.static_callable_programs.get(&callable) else {
