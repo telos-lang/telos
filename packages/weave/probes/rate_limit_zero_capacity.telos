@@ -1,0 +1,12 @@
+// Question: does a zero rate-limit capacity fail during attribute elaboration?
+// Healthy: compile error `@rateLimit capacity must be greater than zero; got 0`.
+from weave import rateLimit
+
+class BadZeroRateCapacity {
+  @rateLimit(capacity: 0, perSecond: 1)
+  run(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadZeroRateCapacity().run(1)

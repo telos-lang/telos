@@ -1,0 +1,12 @@
+// Question: does a negative circuit threshold fail during attribute elaboration?
+// Healthy: compile error `@circuitBreaker threshold must be at least 1; got -1`.
+from weave import circuitBreaker
+
+class BadNegativeCircuitThreshold {
+  @circuitBreaker(threshold: -1, cooldownMs: 1000)
+  run(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadNegativeCircuitThreshold().run(1)

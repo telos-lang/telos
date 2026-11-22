@@ -1,0 +1,12 @@
+// Question: does `@retry(-1)` fail during attribute elaboration with the attempts diagnostic?
+// Healthy: compile error `@retry attempts must be at least 1; got -1` on `@retry(-1)`.
+from weave import retry
+
+class BadNegativeRetry {
+  @retry(-1)
+  fetch(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadNegativeRetry().fetch(1)

@@ -4,6 +4,7 @@
 #   packages/weave/scripts/probe.sh tools             rebuild archon and telos, refresh the Universe artifact
 #   packages/weave/scripts/probe.sh check [target]    check the real package and tally errors by cause
 #   packages/weave/scripts/probe.sh probe <name>      run probes/<name>.telos in a scratch copy
+#   packages/weave/scripts/probe.sh attribute-negative  assert declaration-attribute rejection diagnostics
 #   packages/weave/scripts/probe.sh list              list probes
 #
 # Targets for `check`: lib, test, example, bench (all four), or any of `all`. Default: all.
@@ -96,6 +97,42 @@ cmd_probe() {
   fi
 }
 
+# Asserts one compile-negative declaration-attribute probe by matching the
+# attribute-owned diagnostic text. The scratch package keeps proxy lowering
+# shadowed so unrelated proxy portability cannot hide the rejection.
+negative_probe() { # negative_probe <name> <expected-substring>
+  name="$1"; expected="$2"
+  src="$pkg/probes/$name.telos"
+  [ -f "$src" ] || { echo "missing negative probe $name" >&2; return 1; }
+  prepare_copy 0
+  cp "$src" "$work/examples/service_stack.telos"
+  out=$(archon_check "$work/Archon.toml" --example service_stack)
+  if printf '%s\n' "$out" | grep -F "$expected" >/dev/null 2>&1; then
+    echo "PASS $name"
+  else
+    echo "FAIL $name: expected diagnostic substring: $expected" >&2
+    printf '%s\n' "$out" >&2
+    return 1
+  fi
+}
+
+cmd_attribute_negative() {
+  negative_probe lru_zero_capacity "@lru capacity must be greater than zero; got 0"
+  negative_probe lru_negative_capacity "@lru capacity must be greater than zero; got -1"
+  negative_probe cached_on_method "attribute '@cached'"
+  negative_probe retry_zero_attempts "@retry attempts must be at least 1; got 0"
+  negative_probe retry_negative_attempts "@retry attempts must be at least 1; got -1"
+  negative_probe metered_zero_limit "@metered limit must be greater than zero; got 0"
+  negative_probe metered_negative_limit "@metered limit must be greater than zero; got -1"
+  negative_probe circuit_zero_threshold "@circuitBreaker threshold must be at least 1; got 0"
+  negative_probe circuit_negative_threshold "@circuitBreaker threshold must be at least 1; got -1"
+  negative_probe circuit_negative_cooldown "@circuitBreaker cooldownMs must not be negative; got -1"
+  negative_probe rate_limit_zero_capacity "@rateLimit capacity must be greater than zero; got 0"
+  negative_probe rate_limit_negative_capacity "@rateLimit capacity must be greater than zero; got -1"
+  negative_probe rate_limit_zero_rate "@rateLimit perSecond must be greater than zero; got 0"
+  negative_probe rate_limit_negative_rate "@rateLimit perSecond must be greater than zero; got -1"
+}
+
 cmd_list() {
   for f in "$pkg"/probes/*.telos; do
     printf '%s\t%s\n' "$(basename "$f" .telos)" "$(sed -n 's/^\/\/ Question: //p' "$f" | head -1)"
@@ -107,6 +144,7 @@ case "$cmd" in
   tools) cmd_tools ;;
   check) cmd_check "$@" ;;
   probe) cmd_probe "$@" ;;
+  attribute-negative) cmd_attribute_negative ;;
   list) cmd_list ;;
   *) sed -n '2,19p' "$0"; exit 2 ;;
 esac

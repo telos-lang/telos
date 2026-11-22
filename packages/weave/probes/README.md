@@ -15,7 +15,8 @@ Run from anywhere in the repository. Cargo is limited to `-j 2`; never run `carg
 
 ```sh
 packages/weave/scripts/probe.sh tools              # rebuild archon + telos, refresh the Universe artifact
-packages/weave/scripts/probe.sh check              # real package: lib, test, example, four benches, tallied by cause
+packages/weave/scripts/probe.sh check              # real package: lib, test, example, benches, tallied by cause
+packages/weave/scripts/probe.sh attribute-negative # assert all declaration-attribute rejection diagnostics
 packages/weave/scripts/probe.sh list               # the probes
 packages/weave/scripts/probe.sh probe selector_literal
 packages/weave/scripts/probe.sh probe runtime_smoke --run
@@ -43,6 +44,15 @@ cannot work in shadow mode; `Proxy.of` does not exist at run time.
 | `dynamic_send` | 3 errors: a `Dynamic` binding is still checked statically | Blocker 4 | spec ruling |
 | `rest_call` | `whole(*values: Pack<*: Int>)` rejected, `element(*values: Int)` and the proxied call accepted | Fixed in weave | weave |
 | `runtime_smoke --run` | `typedescriptor`, `mutmap`, `mirror`, `zero-layer` pass; every `descriptor-eq*` line FAILS | Blocker 5 | `universe` / VM |
+
+## Declaration-attribute negative regression gate
+
+`scripts/probe.sh attribute-negative` runs the declaration-attribute configuration probes in
+scratch-package shadow mode and **asserts the attribute-owned diagnostic substring** rather than only
+checking that compilation fails. It covers positive-domain rejection for `@lru`, `@retry`,
+`@metered`, `@circuitBreaker`, and `@rateLimit`, plus the illegal-target diagnostic for
+`@cached`. This is a durable package regression command; the individual probe files remain useful
+for reproducing one diagnostic in isolation.
 
 ## Benchmark run note — 2026-11-20
 

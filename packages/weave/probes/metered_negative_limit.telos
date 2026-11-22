@@ -1,0 +1,12 @@
+// Question: does `@metered(-1)` fail during attribute elaboration with the limit diagnostic?
+// Healthy: compile error `@metered limit must be greater than zero; got -1` on `@metered(-1)`.
+from weave import metered
+
+class BadNegativeMetered {
+  @metered(-1)
+  run(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadNegativeMetered().run(1)

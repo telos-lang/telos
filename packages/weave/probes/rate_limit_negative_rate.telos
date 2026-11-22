@@ -1,0 +1,12 @@
+// Question: does a negative refill rate fail during attribute elaboration?
+// Healthy: compile error `@rateLimit perSecond must be greater than zero; got -1`.
+from weave import rateLimit
+
+class BadNegativeRate {
+  @rateLimit(capacity: 1, perSecond: -1)
+  run(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadNegativeRate().run(1)
