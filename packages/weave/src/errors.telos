@@ -11,7 +11,10 @@ class ContractViolation is WeaveError {}
 class CircuitOpenError is WeaveError {}
 
 /// A token-bucket rate limiter rejected a call without reaching the target.
-class RateLimitedError is WeaveError {}
+///
+/// This is a base error so more-specific admission-control failures can retain
+/// compatibility with callers that handle the general rate-limit family.
+base class RateLimitedError is WeaveError {}
 
 /// A finite call quota was exhausted without reaching the target.
 ///

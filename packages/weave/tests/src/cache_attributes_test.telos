@@ -3,9 +3,11 @@ from weave import (
   CircuitOpenError,
   Inspector,
   MethodIndex,
+  Memoize,
   QuotaExceededError,
   RateLimitedError,
   RetryExhaustedError,
+  Weave,
   WeaveError,
   cached,
   circuitBreaker,
@@ -14,6 +16,7 @@ from weave import (
   rateLimit,
   retry,
 )
+from universe.pack import PositionalPack
 from universe.time.duration import Duration
 from universe.time.testing import ManualClock
 from weave.intercept.breaker import BreakerState, Circuit
@@ -25,17 +28,45 @@ from .support import Test
 class IdentityCacheKey {}
 
 
+data StructuralCacheKey(_ value: Int)
+
+
+class MemoFixture {
+  mut _runs: Int
+
+  init Self() {
+    _runs = 0
+  }
+
+  runs -> Int {
+    _runs
+  }
+
+  identityKey(_ value: IdentityCacheKey) -> Int {
+    _runs = _runs + 1
+    _runs
+  }
+
+  structuralKey(_ value: StructuralCacheKey) -> Int {
+    _runs = _runs + 1
+    _runs
+  }
+}
+
+
 class LruFixture {
   mut _runs: Int
   mut _secondRuns: Int
   mut _parseRuns: Int
   mut _parseScaledRuns: Int
+  mut _restRuns: Int
 
   init Self() {
     _runs = 0
     _secondRuns = 0
     _parseRuns = 0
     _parseScaledRuns = 0
+    _restRuns = 0
   }
 
   runs -> Int {
@@ -52,6 +83,10 @@ class LruFixture {
 
   parseScaledRuns -> Int {
     _parseScaledRuns
+  }
+
+  restRuns -> Int {
+    _restRuns
   }
 
   @lru(2)
@@ -82,6 +117,18 @@ class LruFixture {
   identityKey(_ value: IdentityCacheKey) -> Int {
     _runs = _runs + 1
     _runs
+  }
+
+  @lru(4)
+  structuralKey(_ value: StructuralCacheKey) -> Int {
+    _runs = _runs + 1
+    _runs
+  }
+
+  @lru(4)
+  restCount(*values: PositionalPack<Dynamic>) -> Int {
+    _restRuns = _restRuns + 1
+    values.size
   }
 
   @lru(4)
@@ -347,6 +394,45 @@ suite.case("lru accepts non-hashable object arguments and keys them by egal iden
   Test.expectEqual(fixture.identityKey(second), 2, "distinct object identity misses")
   Test.expectEqual(fixture.identityKey(second), 2, "second object then hits")
   Test.expectEqual(fixture.runs, 2, "argument values did not need Hash evidence")
+}
+
+
+suite.case("lru uses structural egal for value arguments") || {
+  let fixture = LruFixture()
+
+  Test.expectEqual(fixture.structuralKey(StructuralCacheKey(7)), 1, "first structural value misses")
+  Test.expectEqual(fixture.structuralKey(StructuralCacheKey(7)), 1, "equal fresh structural value hits")
+  Test.expectEqual(fixture.structuralKey(StructuralCacheKey(8)), 2, "different structural value misses")
+  Test.expectEqual(fixture.runs, 2, "value egal determines cache identity independently of Hash")
+}
+
+
+suite.case("Memoize uses the same lawful egal key semantics without argument Hash evidence") || {
+  let target = MemoFixture()
+  let clock = ManualClock(0)
+  let memo = Weave.of(target).with(Memoize.everything(capacity: 8, clock: clock)).build
+
+  let first = IdentityCacheKey()
+  let second = IdentityCacheKey()
+
+  Test.expectEqual(memo.identityKey(first), 1, "first object misses")
+  Test.expectEqual(memo.identityKey(first), 1, "same object identity hits")
+  Test.expectEqual(memo.identityKey(second), 2, "distinct object identity misses")
+
+  Test.expectEqual(memo.structuralKey(StructuralCacheKey(3)), 3, "first structural value misses")
+  Test.expectEqual(memo.structuralKey(StructuralCacheKey(3)), 3, "equal fresh structural value hits")
+  Test.expectEqual(target.runs, 3, "proxy memoization shares the declaration cache key law")
+}
+
+
+suite.case("lru preserves complete rest-argument Pack identity") || {
+  let fixture = LruFixture()
+
+  Test.expectEqual(fixture.restCount(*(1, 2, 3)), 3, "first rest Pack misses")
+  Test.expectEqual(fixture.restCount(*(1, 2, 3)), 3, "equivalent rest Pack hits")
+  Test.expectEqual(fixture.restCount(*(1, 2)), 2, "different rest Pack misses")
+  Test.expectEqual(fixture.restCount(*(1, 2)), 2, "second rest Pack then hits")
+  Test.expectEqual(fixture.restRuns, 2, "rest lane participates in cache identity")
 }
 
 
