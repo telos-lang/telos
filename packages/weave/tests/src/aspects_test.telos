@@ -15,6 +15,7 @@ from weave import (
   Memoize,
   MemoRule,
   Metered,
+  QuotaExceededError,
   RateLimiter,
   RecordingSleeper,
   Retry,
@@ -198,6 +199,38 @@ suite.case("a circuit opens, rejects without delivering, and probes after cooldo
   let circuit = breaker.circuitFor(Selector.parse("fetch(_)").unwrap)
   Test.expectEqual(circuit.trips, 2, "the failed probe reopened the circuit")
 }
+
+suite.case("proxy circuit ignores inner weave policy rejections") || {
+  let clock = ManualClock(0)
+  let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
+  let budget = Budget(1)
+  let breaker = CircuitBreaker(
+    scope: BreakerScope::Whole,
+    threshold: 1,
+    cooldown: Duration.seconds(60),
+    clock: clock
+  )
+
+  // Layers are added inside-out: Metered is inner, CircuitBreaker is outer.
+  let svc = Weave.of(counter)
+    .with(Metered(budget))
+    .with(breaker)
+    .build
+
+  Test.expectEqual(svc.double(2), 4, "first call reaches the target")
+  let firstQuota = Test.expectRaises("inner quota rejects", || { svc.double(2) })
+  Test.expectContains(firstQuota, "call budget", "quota rejection propagates")
+
+  let secondQuota = Test.expectRaises("outer circuit remains closed", || { svc.double(2) })
+  Test.expectContains(secondQuota, "call budget", "policy rejection did not become CircuitOpenError")
+  Test.expectEqual(counter.runs, 1, "neither rejected call reached the target")
+  Test.expectEqual(
+    breaker.circuitFor(Selector.parse("double(_)").unwrap).failures,
+    0,
+    "inner weave policy errors do not count as downstream failures"
+  )
+}
+
 
 suite.case("a successful probe closes the circuit") || {
   let clock = ManualClock(0)
