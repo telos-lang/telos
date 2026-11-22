@@ -16,6 +16,12 @@ class TokenBucket {
 
   /// Holds `capacity` tokens and refills `perSecond` tokens each second.
   init Self(capacity: Int, perSecond: Int, now: Instant) {
+    if capacity < 1 {
+      throw Error("TokenBucket: capacity must be greater than zero, got \(capacity)")
+    }
+    if perSecond < 1 {
+      throw Error("TokenBucket: perSecond must be greater than zero, got \(perSecond)")
+    }
     _capacity = capacity * 1000
     _perSecond = perSecond * 1000
     _milli = capacity * 1000
@@ -64,6 +70,12 @@ class RateLimiter {
 
   /// Creates a limiter whose buckets hold `capacity` and refill `perSecond` per second.
   init Self(capacity: Int, perSecond: Int, clock: Clock) {
+    if capacity < 1 {
+      throw Error("RateLimiter: capacity must be greater than zero, got \(capacity)")
+    }
+    if perSecond < 1 {
+      throw Error("RateLimiter: perSecond must be greater than zero, got \(perSecond)")
+    }
     _capacity = capacity
     _perSecond = perSecond
     _clock = clock
@@ -115,8 +127,11 @@ class Budget {
   mut _remaining: Int
   mut _spent: Int
 
-  /// Creates a budget of `calls` calls.
+  /// Creates a budget of `calls` calls. Zero is a valid deny-all budget.
   init Self(_ calls: Int) {
+    if calls < 0 {
+      throw Error("Budget: calls must not be negative, got \(calls)")
+    }
     _remaining = calls
     _spent = 0
   }
@@ -149,6 +164,9 @@ class Budget {
 
   /// Adds `calls` calls.
   refill(_ calls: Int) -> Unit {
+    if calls < 0 {
+      throw Error("Budget.refill: calls must not be negative, got \(calls)")
+    }
     _remaining = _remaining + calls
   }
 }

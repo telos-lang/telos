@@ -115,6 +115,7 @@ and `Weave`.
 | `WEAVE-CACHE-NO-RESELECT`, `WEAVE-CACHE-CURSOR` | Frozen mediator `invocation.proceed()` only | `cache_attributes_test` (`@lru` + `@retry` and `@lru` + `@metered` both orders) |
 | `WEAVE-RETRY-POLICY-ERROR` | `retryIntercept` propagates every `WeaveError` immediately | `cache_attributes_test` (direct `WeaveError` and outer `@retry` around exhausted inner quota) |
 | `WEAVE-CIRCUIT-SINGLE-PROBE` | `Circuit.admit` claims `HalfOpen -> Probing`; additional calls reject until probe completion | `cache_attributes_test` (deterministic `ManualClock` half-open success/failure and duplicate-probe rejection) |
+| `WEAVE-POLICY-DOMAIN` | Shared `Circuit`, `TokenBucket`, `RateLimiter`, and `Budget` constructors reject invalid domains eagerly, matching declaration-attribute validation | `aspects_test` constructor-domain regression |
 | `WEAVE-CACHE-NO-COMPILER-SPECIAL` | Pure Telos library code against `universe.attribute` only | Repository boundary |
 
 ## Feature-to-invariant coverage

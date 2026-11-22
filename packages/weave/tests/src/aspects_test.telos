@@ -8,6 +8,7 @@ from weave import (
   Budget,
   BreakerScope,
   BreakerState,
+  Circuit,
   CircuitBreaker,
   Contracts,
   Histogram,
@@ -20,6 +21,7 @@ from weave import (
   RetryPolicy,
   Rewrite,
   Timing,
+  TokenBucket,
   Weave,
 )
 from weave.fixtures import Accounts, Counter, Flaky, Pure
@@ -138,6 +140,41 @@ suite.case("retry exhaustion and non-retryable errors") || {
   Test.expectRaises("not retried", || { once.fetch(1) })
   Test.expectEqual(single.calls, 1, "a non-retryable error stops after one delivery")
 }
+
+suite.case("policy state constructors reject invalid domains eagerly") || {
+  let clock = ManualClock(0)
+
+  Test.expectRaises("circuit rejects zero threshold", || {
+    Circuit.of(threshold: 0, cooldown: Duration.seconds(1), clock: clock)
+  })
+  Test.expectRaises("circuit rejects negative cooldown", || {
+    Circuit.of(threshold: 1, cooldown: Duration.seconds(-1), clock: clock)
+  })
+
+  Test.expectRaises("token bucket rejects zero capacity", || {
+    TokenBucket.of(capacity: 0, perSecond: 1, now: clock.now)
+  })
+  Test.expectRaises("token bucket rejects zero refill rate", || {
+    TokenBucket.of(capacity: 1, perSecond: 0, now: clock.now)
+  })
+
+  Test.expectRaises("rate limiter rejects zero capacity", || {
+    RateLimiter(capacity: 0, perSecond: 1, clock: clock)
+  })
+  Test.expectRaises("rate limiter rejects zero refill rate", || {
+    RateLimiter(capacity: 1, perSecond: 0, clock: clock)
+  })
+
+  Test.expectRaises("budget rejects negative capacity", || {
+    Budget(-1)
+  })
+  let budget = Budget(0)
+  Test.expect(not budget.take, "zero budget is an explicit deny-all state")
+  Test.expectRaises("budget refill rejects negative calls", || {
+    budget.refill(-1)
+  })
+}
+
 
 suite.case("a circuit opens, rejects without delivering, and probes after cooldown") || {
   let clock = ManualClock(0)

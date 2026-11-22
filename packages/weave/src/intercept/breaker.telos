@@ -38,6 +38,9 @@ class Circuit {
     if threshold < 1 {
       throw Error("Circuit: threshold must be at least 1, got \(threshold)")
     }
+    if cooldown.isNegative {
+      throw Error("Circuit: cooldown must not be negative, got \(cooldown)")
+    }
     _threshold = threshold
     _cooldown = cooldown
     _clock = clock
