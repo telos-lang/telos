@@ -210,6 +210,43 @@ fn applyReflectedBilateral(_ left: ReflectedLeft, _ right: ReflectedRight) -> In
 }
 
 
+class GenericRestFixture<T> {
+  mut _runs: Int
+
+  init Self() {
+    _runs = 0
+  }
+
+  runs -> Int {
+    _runs
+  }
+
+  @lru(4)
+  count(*values: T) -> Int {
+    _runs = _runs + 1
+    values.size
+  }
+}
+
+
+class ClassRetryFixture {
+  mut Self._calls: Int = 0
+
+  @retry(2)
+  Self.flaky() -> Int {
+    _calls = _calls + 1
+    if _calls == 1 {
+      throw Error("class-side transient")
+    }
+    _calls
+  }
+
+  Self.calls() -> Int {
+    _calls
+  }
+}
+
+
 class CachedFixture {
   mut _runs: Int
   mut _failNext: Bool
@@ -497,6 +534,20 @@ suite.case("lru preserves complete rest-argument Pack identity") || {
 }
 
 
+suite.case("lru grounds receiver-specialized generic rest argument Packs") || {
+  let ints = GenericRestFixture<Int>()
+  let strings = GenericRestFixture<String>()
+
+  Test.expectEqual(ints.count(1, 2, 3), 3, "Int rest miss")
+  Test.expectEqual(ints.count(1, 2, 3), 3, "Int rest hit")
+  Test.expectEqual(ints.runs, 1, "Int generic rest body ran once")
+
+  Test.expectEqual(strings.count("a", "b"), 2, "String rest miss")
+  Test.expectEqual(strings.count("a", "b"), 2, "String rest hit")
+  Test.expectEqual(strings.runs, 1, "String generic rest body ran once")
+}
+
+
 suite.case("lru mediates direct and reflected bilateral declarations without changing cache ownership") || {
   let directLeft = BilateralLeft()
   let directRight = BilateralRight()
@@ -763,6 +814,12 @@ suite.case("token bucket refills against deterministic monotonic time") || {
   clock.advance(Duration.seconds(1))
   Test.expect(bucket.take(at: clock.now), "one second refills one token")
   Test.expect(not bucket.take(at: clock.now), "refilled token is consumed exactly once")
+}
+
+
+suite.case("stateless retry mediates class-side methods without hidden instance state") || {
+  Test.expectEqual(ClassRetryFixture.flaky(), 2, "class-side retry succeeds on second attempt")
+  Test.expectEqual(ClassRetryFixture.calls(), 2, "class-side body ran twice through the frozen cursor")
 }
 
 

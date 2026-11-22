@@ -46,7 +46,7 @@ illegal targets; it is stronger than checking only for a non-zero compiler exit.
 `tests/src/cache_attributes_test.telos` currently covers:
 
 - equivalent-call hits;
-- positional/labeled/rest argument identity;
+- positional/labeled/rest and generic-rest argument identity;
 - non-`Hash` identity-bearing object arguments;
 - structural value arguments;
 - proxy `Memoize` parity with the same cache-key law;
@@ -55,6 +55,7 @@ illegal targets; it is stronger than checking only for a non-zero compiler exit.
 - structural caller-surface convergence;
 - inheritance and overrides;
 - direct and reflected bilateral operators;
+- stateless class-side `@retry` mediation;
 - error non-caching;
 - `@cached` getter behavior;
 - composition order;
@@ -89,11 +90,10 @@ subscript setters as unsupported for `@lru`; do not detect them through selector
 
 ### 3. Class-side stateful policies
 
-ATTR001 supports stateless dynamic mediation on class-side declarations, but hidden instance-state
-reservation for class-side methods is intentionally rejected. Therefore `@retry`-style stateless
-policies may eventually be demonstrated on class-side methods, while `@lru`, `@cached`,
-`@metered`, `@circuitBreaker`, and `@rateLimit` must not claim class-side hidden state without a
-separate class-side state model.
+ATTR001 supports stateless dynamic mediation on class-side declarations, and `weave` now verifies
+`@retry` on a class-side method. Hidden instance-state reservation for class-side methods is
+intentionally rejected, so `@lru`, `@cached`, `@metered`, `@circuitBreaker`, and
+`@rateLimit` must not claim class-side hidden state without a separate class-side state model.
 
 ### 4. Time-domain ergonomics
 
