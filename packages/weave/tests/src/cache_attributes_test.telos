@@ -156,6 +156,60 @@ class LruFixture {
 }
 
 
+class BilateralRight {}
+
+
+class BilateralLeft {
+  mut _runs: Int
+
+  init Self() {
+    _runs = 0
+  }
+
+  runs -> Int {
+    _runs
+  }
+
+  @lru(4)
+  +(_ other: BilateralRight) -> Int {
+    _runs = _runs + 1
+    40 + _runs
+  }
+}
+
+
+class ReflectedLeft {}
+
+
+class ReflectedRight {
+  mut _runs: Int
+
+  init Self() {
+    _runs = 0
+  }
+
+  runs -> Int {
+    _runs
+  }
+
+  @lru(4)
+  +(from other: ReflectedLeft) -> Int {
+    _runs = _runs + 1
+    80 + _runs
+  }
+}
+
+
+fn applyDirectBilateral(_ left: BilateralLeft, _ right: BilateralRight) -> Int {
+  left + right
+}
+
+
+fn applyReflectedBilateral(_ left: ReflectedLeft, _ right: ReflectedRight) -> Int {
+  left + right
+}
+
+
 class CachedFixture {
   mut _runs: Int
   mut _failNext: Bool
@@ -440,6 +494,23 @@ suite.case("lru preserves complete rest-argument Pack identity") || {
   Test.expectEqual(fixture.restCount(*(1, 2)), 2, "different rest Pack misses")
   Test.expectEqual(fixture.restCount(*(1, 2)), 2, "second rest Pack then hits")
   Test.expectEqual(fixture.restRuns, 2, "rest lane participates in cache identity")
+}
+
+
+suite.case("lru mediates direct and reflected bilateral declarations without changing cache ownership") || {
+  let directLeft = BilateralLeft()
+  let directRight = BilateralRight()
+
+  Test.expectEqual(applyDirectBilateral(directLeft, directRight), 41, "direct bilateral miss")
+  Test.expectEqual(applyDirectBilateral(directLeft, directRight), 41, "direct bilateral hit")
+  Test.expectEqual(directLeft.runs, 1, "direct declaration owns one receiver-local entry")
+
+  let reflectedLeft = ReflectedLeft()
+  let reflectedRight = ReflectedRight()
+
+  Test.expectEqual(applyReflectedBilateral(reflectedLeft, reflectedRight), 81, "reflected bilateral miss")
+  Test.expectEqual(applyReflectedBilateral(reflectedLeft, reflectedRight), 81, "reflected bilateral hit")
+  Test.expectEqual(reflectedRight.runs, 1, "reflected declaration caches on its selected receiver")
 }
 
 
