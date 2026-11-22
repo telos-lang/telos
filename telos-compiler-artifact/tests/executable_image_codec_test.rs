@@ -323,6 +323,27 @@ fn executable_schema_fourteen_round_trips_caller_surface_and_reads_schema_thirte
 }
 
 #[test]
+fn executable_schema_fifteen_preserves_proven_contracts_without_changing_fourteen() {
+    let mut image = caller_surface_image();
+    let v14_bytes = image.encode().unwrap();
+    image.prototypes[0].send_sites[0].proven_arguments = Some(0);
+    image.prototypes[0].send_sites[0].proven_result = Some(0);
+    assert!(image.encode().unwrap_err().to_string().contains("schema 15"));
+
+    image.compatibility = ExecutableCompatibilityV1::current_v15(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    let v15_bytes = image.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&v15_bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, image);
+
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let legacy = ExecutableImageV1::decode(&v14_bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(legacy, caller_surface_image());
+    assert_eq!(legacy.prototypes[0].send_sites[0].proven_arguments, None);
+    assert_eq!(legacy.prototypes[0].send_sites[0].proven_result, None);
+}
+
+#[test]
 fn executable_schema_fourteen_rejects_out_of_range_caller_surface() {
     let mut image = caller_surface_image();
     image.prototypes[0].send_sites[0].caller_surface = Some(1);

@@ -49,6 +49,9 @@ pub const EXECUTABLE_SCHEMA_V12: u32 = 12;
 pub const EXECUTABLE_SCHEMA_V13: u32 = 13;
 /// Executable image schema 14. Send-site rows carry caller receiver surfaces.
 pub const EXECUTABLE_SCHEMA_V14: u32 = 14;
+/// Executable image schema 15. Proven send sites retain compiler-owned argument
+/// and result contracts in addition to the schema-14 caller surface.
+pub const EXECUTABLE_SCHEMA_V15: u32 = 15;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

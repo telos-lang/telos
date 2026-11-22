@@ -306,7 +306,7 @@ impl PortablePrototypeV1 {
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
-        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V14)
+        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V15)
     }
 
     /// Reports whether any proven send-site row requires executable schema 10.
@@ -319,9 +319,14 @@ impl PortablePrototypeV1 {
             && self
                 .send_sites
                 .iter()
-                .any(|site| site.caller_surface.is_some() || site.proven_arguments.is_some() || site.proven_result.is_some())
+                .any(|site| site.caller_surface.is_some())
         {
             return Err(invalid("caller surfaces require executable schema 14"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V15
+            && self.send_sites.iter().any(|site| site.proven_arguments.is_some() || site.proven_result.is_some())
+        {
+            return Err(invalid("proven site contracts require executable schema 15"));
         }
         if schema < super::EXECUTABLE_SCHEMA_V4 && self.needs_intrinsic_context {
             return Err(invalid("intrinsic context metadata requires executable schema 4"));
@@ -438,7 +443,9 @@ impl PortablePrototypeV1 {
                     }
                 }
                 if schema >= super::EXECUTABLE_SCHEMA_V14 {
-                    for opt in [site.caller_surface, site.proven_arguments, site.proven_result] {
+                    let fields = [site.caller_surface, site.proven_arguments, site.proven_result];
+                    let count = if schema >= super::EXECUTABLE_SCHEMA_V15 { 3 } else { 1 };
+                    for opt in fields[..count].iter().copied() {
                         match opt {
                             None => out.write_u8(0),
                             Some(index) => {
@@ -488,7 +495,7 @@ impl PortablePrototypeV1 {
     /// Decodes one standalone row transactionally. A containing image must
     /// still validate prototype/constant/source-map domains and capture edges.
     pub fn decode(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget) -> Result<Self, ArtifactError> {
-        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V14)
+        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V15)
     }
 
     pub(crate) fn decode_for_schema(
@@ -639,11 +646,16 @@ fn decode_inner(
                         _ => Err(invalid(label)),
                     }
                 };
-                (
-                    read_opt("invalid caller-surface presence tag")?,
-                    read_opt("invalid proven-arguments presence tag")?,
-                    read_opt("invalid proven-result presence tag")?,
-                )
+                let surface = read_opt("invalid caller-surface presence tag")?;
+                if schema >= super::EXECUTABLE_SCHEMA_V15 {
+                    (
+                        surface,
+                        read_opt("invalid proven-arguments presence tag")?,
+                        read_opt("invalid proven-result presence tag")?,
+                    )
+                } else {
+                    (surface, None, None)
+                }
             } else {
                 (None, None, None)
             };

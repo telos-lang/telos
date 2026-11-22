@@ -22,7 +22,7 @@ pub(crate) struct SemanticProjectionError {
     pub reason: String,
 }
 
-type ProjectionResult<T> = Result<T, SemanticProjectionError>;
+pub(crate) type ProjectionResult<T> = Result<T, SemanticProjectionError>;
 
 fn fail<T>(family: &'static str, reason: impl Into<String>) -> ProjectionResult<T> {
     Err(SemanticProjectionError { family, reason: reason.into() })
@@ -1093,7 +1093,7 @@ impl SemanticPoolProjector<'_> {
         })
     }
 
-    fn data_construction(&mut self, spec: &DataConstructionLoweringSpec) -> ProjectionResult<PortableDataConstructionV1> {
+    pub(crate) fn data_construction(&mut self, spec: &DataConstructionLoweringSpec) -> ProjectionResult<PortableDataConstructionV1> {
         let exact_type = spec.exact_type.as_ref().ok_or_else(|| SemanticProjectionError {
             family: "data_constructions",
             reason: "portable projection requires source exact-type metadata".into(),
@@ -1342,7 +1342,7 @@ impl SemanticPoolProjector<'_> {
         })
     }
 
-    fn semantic_type_id(&mut self, ty: telos_semantic::types::id::TypeId) -> ProjectionResult<PortableTypeRecipeId> {
+    pub(crate) fn semantic_type_id(&mut self, ty: telos_semantic::types::id::TypeId) -> ProjectionResult<PortableTypeRecipeId> {
         let mut exporter = telos_semantic::metadata::export::MetadataExporter::new(
             &self.snapshot.store,
             None,
@@ -1936,7 +1936,7 @@ fn exact_selector_pattern(selector: &telos_common::selector::Selector) -> Select
     crate::artifact::project::project_selector_pattern(&pattern)
 }
 
-fn portable_field_key(key: &telos_semantic::field_key::FieldKey) -> PortableFieldKeyV1 {
+pub(crate) fn portable_field_key(key: &telos_semantic::field_key::FieldKey) -> PortableFieldKeyV1 {
     match key {
         telos_semantic::field_key::FieldKey::Symbol(text) => PortableFieldKeyV1::Symbol { text: text.to_string() },
         telos_semantic::field_key::FieldKey::String(text) => PortableFieldKeyV1::String { text: text.to_string() },

@@ -240,6 +240,16 @@ impl ExecutableCompatibilityV1 {
         Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, EXECUTABLE_SCHEMA_V14, PORTABLE_BYTECODE_ABI_V7)
     }
 
+    /// Builds schema 15 compatibility with compiler-proven site contracts and
+    /// unchanged portable bytecode ABI 7.
+    pub fn current_v15(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V15, PORTABLE_BYTECODE_ABI_V7)
+    }
+
     fn current_for_schema(
         compilation_profile: CompilationProfileV1,
         native_anchors: &[PortableNativeAnchorV1],

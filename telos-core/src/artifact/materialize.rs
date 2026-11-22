@@ -313,6 +313,15 @@ impl<'a> ExecutableMaterializer<'a> {
         Ok(())
     }
 
+    /// Rejects executable attribute authority until relocation is implemented.
+    /// Never initialize an image after silently discarding its attribute recipes.
+    fn install_executable_attribute_lowering(&mut self) -> PhResult<()> {
+        if self.executable.attributes().is_some() {
+            return Err(internal("executable attribute lowering relocation is not yet implemented"));
+        }
+        Ok(())
+    }
+
     fn install_class_authority(&mut self) -> PhResult<()> {
         use indexmap::IndexMap;
         use std::collections::HashSet;
@@ -387,11 +396,15 @@ impl<'a> ExecutableMaterializer<'a> {
             if let Some(attr) = self.executable.attributes()
                 && let Some(hidden_layout) = attr.hidden_layouts.iter().find(|row| row.class == recipe.class)
             {
-                let parent_key = self.vm.class_parents.get(&ClassKey { module, name: name_symbol }).copied();
-                let base_field_count = parent_key
-                    .and_then(|k| self.vm.field_layouts.get(&k))
-                    .map_or(0, |l| usize::from(l.field_count));
-                let own_ordinary_fields = recipe.fields.len();
+                let base_field_count = recipe.superclass.as_ref()
+                    .and_then(|parent| self.image.classes.iter().find(|candidate| candidate.class == *parent))
+                    .map_or_else(
+                        || self.vm.class_parents.get(&ClassKey { module, name: name_symbol })
+                            .and_then(|key| self.vm.field_layouts.get(key))
+                            .map_or(0, |layout| usize::from(layout.field_count)),
+                        |parent| parent.field_count as usize,
+                    );
+                let own_ordinary_fields = recipe.fields.iter().filter(|field| field.slot as usize >= base_field_count).count();
                 for slot in &hidden_layout.slots {
                     let app_id = telos_semantic::artifact::attribute_import::import_application_id(
                         &slot.application,

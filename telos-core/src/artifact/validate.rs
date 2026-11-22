@@ -276,7 +276,7 @@ impl ValidatedExecutableImage {
     pub(crate) fn with_attributes(
         mut self,
         attributes: Option<Arc<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>>,
-        publications: Option<&telos_semantic::attribute_publication::AttributePublicationTable>,
+        publications: Option<&std::collections::BTreeMap<telos_semantic::identity::DeclarationId, Arc<telos_semantic::attribute_publication::AttributePublicationProduct>>>,
     ) -> Result<Self, ExecutableValidationError> {
         validate_executable_attribute_section(&self.image, attributes.as_deref(), publications)?;
         self.attributes = attributes;
@@ -5536,11 +5536,11 @@ fn hex_digest(bytes: &[u8]) -> String {
 fn validate_executable_attribute_section(
     image: &ExecutableImageV1,
     attributes: Option<&telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>,
-    publications: Option<&telos_semantic::attribute_publication::AttributePublicationTable>,
+    publications: Option<&std::collections::BTreeMap<telos_semantic::identity::DeclarationId, Arc<telos_semantic::attribute_publication::AttributePublicationProduct>>>,
 ) -> Result<(), ExecutableValidationError> {
     use telos_compiler_artifact::attribute::{PortableAttributeChainBodySpecV1, PortableAttributeMethodBodyKindV1, PortableAttributeStorageIdV1};
     use telos_compiler_artifact::executable::constant::MethodBodyV1;
-    use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_declaration_with_context, to_stable_module};
+    use telos_semantic::metadata::stable_identity::{to_stable_declaration, to_stable_module};
 
     let provided_constants: BTreeSet<u32> = image
         .constants
@@ -5563,7 +5563,6 @@ fn validate_executable_attribute_section(
         return Ok(());
     };
 
-    let identity = StableIdentityContext::new(None);
     let owned_modules: BTreeSet<StableModuleRef> = image.modules.iter().map(|m| m.identity.clone()).collect();
     let known_classes: BTreeSet<(StableDeclarationRef, telos_type_meta::identity::StableDispatchSide)> = image
         .classes
@@ -5575,7 +5574,7 @@ fn validate_executable_attribute_section(
         .map(|table| {
             table
                 .iter()
-                .map(|(decl, product)| (to_stable_declaration_with_context(decl, &identity), product.as_ref()))
+                .map(|(decl, product)| (to_stable_declaration(decl), product.as_ref()))
                 .collect()
         })
         .unwrap_or_default();
@@ -5629,7 +5628,8 @@ fn validate_executable_attribute_section(
                 });
             }
             seen_ordinals[ord] = true;
-            if !seen_keys.insert((slot.application.clone(), slot.key.clone())) {
+            let key = format!("{:?}:{}", slot.application, slot.key);
+            if !seen_keys.insert(key) {
                 return Err(ExecutableValidationError::InvalidExecutableReference {
                     table: "attribute hidden_layouts",
                     index,
@@ -5726,7 +5726,7 @@ fn validate_executable_attribute_section(
                     PortableAttributeStorageIdV1::Field { field } => &field.owner,
                     PortableAttributeStorageIdV1::DataComponent { component } => &component.owner,
                 };
-                if !pubs.iter().any(|(decl, _)| to_stable_declaration_with_context(decl, &identity) == *owner_decl && to_stable_module(&decl.module) == module_row.module) {
+                if !pubs.iter().any(|(decl, _)| to_stable_declaration(decl) == *owner_decl && to_stable_module(&decl.module) == module_row.module) {
                     return Err(ExecutableValidationError::InvalidExecutableReference {
                         table: "attribute representations",
                         index,

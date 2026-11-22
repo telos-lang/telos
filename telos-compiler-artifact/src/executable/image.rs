@@ -114,6 +114,12 @@ impl ExecutableImageV1 {
         })
     }
 
+    pub fn requires_executable_schema_v15(&self) -> bool {
+        self.prototypes.iter().any(|prototype| {
+            prototype.send_sites.iter().any(|site| site.proven_arguments.is_some() || site.proven_result.is_some())
+        })
+    }
+
     /// Reports whether variant-construction specialization rows or generic
     /// trait-requirement call environments require schema 13.
     pub fn requires_executable_schema_v13(&self) -> bool {
@@ -334,7 +340,7 @@ impl ExecutableImageV1 {
             EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V4,
             EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V5,
             EXECUTABLE_SCHEMA_V8 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V6,
-            EXECUTABLE_SCHEMA_V9 | EXECUTABLE_SCHEMA_V10 | EXECUTABLE_SCHEMA_V11 | EXECUTABLE_SCHEMA_V12 | EXECUTABLE_SCHEMA_V13 | EXECUTABLE_SCHEMA_V14 => {
+            EXECUTABLE_SCHEMA_V9 | EXECUTABLE_SCHEMA_V10 | EXECUTABLE_SCHEMA_V11 | EXECUTABLE_SCHEMA_V12 | EXECUTABLE_SCHEMA_V13 | EXECUTABLE_SCHEMA_V14 | super::EXECUTABLE_SCHEMA_V15 => {
                 self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V7
             }
             _ => false,
@@ -385,6 +391,12 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
+        }
+        if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V15
+            && self.prototypes.iter().flat_map(|prototype| &prototype.send_sites)
+                .any(|site| site.proven_arguments.is_some() || site.proven_result.is_some())
+        {
+            return Err(invalid("proven site contracts require executable schema 15"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V8 && self.requires_executable_schema_v8() {
             return Err(invalid("reified type-test forms require schema 8 and portable bytecode ABI 6"));
@@ -985,6 +997,7 @@ fn decode_inner(
             | EXECUTABLE_SCHEMA_V12
             | EXECUTABLE_SCHEMA_V13
             | EXECUTABLE_SCHEMA_V14
+            | super::EXECUTABLE_SCHEMA_V15
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
