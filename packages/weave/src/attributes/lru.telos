@@ -8,7 +8,7 @@ from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
 from universe.callable.dispatch import CallSite, Intercepted
 from universe.pack import PositionalPack
 from universe.reflect.type_descriptor import TypeDescriptor
-from universe.traits import Hash, KeyEq
+from universe.traits import Eq, Hash
 from weave.support import Lru
 
 
@@ -22,7 +22,7 @@ from weave.support import Lru
 /// Argument Packs use total egal semantics for cache identity. Immutable value
 /// arguments therefore compare structurally, while identity-bearing object
 /// arguments compare by object identity. The hash intentionally omits argument
-/// values: collisions are resolved by `KeyEq`, so arbitrary argument types do
+/// values: collisions are resolved by `Eq`, so arbitrary argument types do
 /// not need to provide `Hash` evidence.
 data lruCallKey(
   _ typeArguments: PositionalPack<TypeDescriptor>,
@@ -33,14 +33,17 @@ data lruCallKey(
 impl lruCallKey {
   /// Hashes only universally hashable generic type evidence.
   ///
-  /// Many calls may deliberately collide here; `KeyEq` is authoritative for
+  /// Many calls may deliberately collide here; `Eq` is authoritative for
   /// cache identity and keeps this key lawful for arbitrary argument values.
   hash -> Int {
     self.typeArguments.hash
   }
 
-  /// Canonical cache-key equivalence for one declaration invocation.
-  keyEquivalent(_ other: Any) -> Bool {
+  /// Total cache-key equivalence for one declaration invocation.
+  ///
+  /// This is ordinary `==` backed by egal so today's keyed-collection runtime
+  /// consumes the same relation promised by the `Hash` witness.
+  ==(_ other: Any) -> Bool {
     if not (other is lruCallKey) {
       return false
     }
@@ -51,7 +54,7 @@ impl lruCallKey {
 }
 
 
-impl KeyEq for lruCallKey {}
+impl Eq for lruCallKey {}
 impl Hash for lruCallKey {}
 
 

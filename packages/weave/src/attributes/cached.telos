@@ -8,7 +8,7 @@ from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
 from universe.callable.dispatch import CallSite, Intercepted
 from universe.pack import PositionalPack
 from universe.reflect.type_descriptor import TypeDescriptor
-from universe.traits import Hash, KeyEq
+from universe.traits import Eq, Hash
 from weave.support import Lru
 
 
@@ -28,7 +28,7 @@ impl cachedGetterKey {
   }
 
   /// Getter cache identity is exactly its fixed generic argument Pack.
-  keyEquivalent(_ other: Any) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not (other is cachedGetterKey) {
       return false
     }
@@ -38,7 +38,7 @@ impl cachedGetterKey {
 }
 
 
-impl KeyEq for cachedGetterKey {}
+impl Eq for cachedGetterKey {}
 impl Hash for cachedGetterKey {}
 
 

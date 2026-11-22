@@ -15,8 +15,10 @@ evidence and rerun probes before assigning ownership.
 
 - No `weave` attribute name is special-cased in the compiler or VM.
 - `@lru` and `@cached` use application-local hidden receiver state.
-- Cache keys use explicit `KeyEq` and egal argument semantics; arbitrary arguments do not need
-  `Hash` evidence.
+- Cache keys use a lawful custom `Eq` backed by egal argument semantics; arbitrary arguments do
+  not need `Hash` evidence. This deliberately matches the current keyed-collection runtime, which
+  still disambiguates non-numeric hash collisions through `==`. Do not switch to a `KeyEq`-only
+  key until collection lookup consumes companion `KeyEq` evidence.
 - Generic type arguments participate in cache identity.
 - Cached erased values are returned only after `cached is Arm::Result`.
 - Errors are inserted into no cache.
@@ -125,7 +127,8 @@ transitions need explicit synchronization. Never hold a future cache lock across
 - Prefer shared state machines used by both proxy and declaration-attribute adapters.
 - Keep static validation in attribute elaboration with `context.reject`.
 - Keep runtime collaborators out of privileged static attribute configuration.
-- Do not weaken `Hash`/`KeyEq` laws for cache convenience.
+- Do not weaken `Hash`/`Eq`/`KeyEq` laws for cache convenience; track the collection runtime's
+  eventual companion-`KeyEq` cutover explicitly.
 - Do not key declaration-local caches by receiver, selector, caller surface, or `Site`.
 - Do not turn benchmark expectations into implementation requirements.
 - Update `README.md`, `docs/DESIGN.md`, tests, and probes when public semantics change.

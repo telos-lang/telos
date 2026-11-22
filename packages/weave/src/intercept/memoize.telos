@@ -7,7 +7,7 @@ from universe.selector import Selector, SelectorKind, SelectorPattern
 from universe.time.clock import Clock, Instant
 from universe.time.duration import Duration
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
-from universe.traits import Hash, KeyEq
+from universe.traits import Eq, Hash
 from weave.support import Lru, Packs
 
 /// Which calls to cache and for how long.
@@ -44,8 +44,8 @@ impl MemoRule {
 /// Identity of one cached call.
 ///
 /// `arguments` holds the selected arm's argument pack as `Any`. Cache-key
-/// equivalence uses total egal semantics: immutable values compare structurally,
-/// while identity-bearing objects compare by identity. Argument values are not
+/// equivalence uses a lawful custom `Eq` backed by total egal semantics: immutable
+/// values compare structurally, while identity-bearing objects compare by identity. Argument values are not
 /// required to provide `Hash` evidence.
 data MemoKey(
   /// Exact caller selector.
@@ -66,7 +66,7 @@ impl MemoKey {
   ///
   /// Argument values are deliberately omitted because arbitrary values do not
   /// carry universal `Hash` evidence. Hash collisions are resolved by
-  /// `KeyEq`; this is a distribution choice, not cache identity.
+  /// the key's custom `Eq`; this is a distribution choice, not cache identity.
   hash -> Int {
     let modulus = 2147483647
     let mut h = (selector.hash % modulus) * 31 + epoch % modulus
@@ -77,7 +77,7 @@ impl MemoKey {
   }
 
   /// Canonical memoization identity.
-  keyEquivalent(_ other: Any) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not (other is MemoKey) {
       return false
     }
@@ -89,7 +89,7 @@ impl MemoKey {
   }
 }
 
-impl KeyEq for MemoKey {}
+impl Eq for MemoKey {}
 impl Hash for MemoKey {}
 
 /// One cached result and its optional expiry.
