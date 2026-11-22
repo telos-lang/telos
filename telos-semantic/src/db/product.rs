@@ -277,6 +277,7 @@ pub enum SemanticProduct {
     ConstructorInitialization(Arc<ConstructorInitializationOwnerProduct>),
     CallableBody(Arc<CallableAnalysis>),
     AttributeArgument(Arc<AttributeArgumentAnalysis>),
+    AttributePublication(Arc<crate::attribute_publication::AttributePublicationProduct>),
     SourceStructure(Arc<ModuleSourceIndex>),
     SourceFormalAttachment(Arc<CallableSourceAttachment>),
     AdvisoryCallable(Arc<AdvisoryCallableSummary>),
@@ -446,6 +447,13 @@ impl SemanticProduct {
     pub fn as_attribute_argument(&self) -> Option<&Arc<AttributeArgumentAnalysis>> {
         match self {
             Self::AttributeArgument(product) => Some(product),
+            _ => None,
+        }
+    }
+
+    pub fn as_attribute_publication(&self) -> Option<&Arc<crate::attribute_publication::AttributePublicationProduct>> {
+        match self {
+            Self::AttributePublication(product) => Some(product),
             _ => None,
         }
     }
@@ -637,6 +645,7 @@ impl SemanticProduct {
             Self::ConstructorInitialization(_) => b"constructor-initialization".as_slice(),
             Self::CallableBody(_) => b"callable-body".as_slice(),
             Self::AttributeArgument(_) => b"attribute-argument".as_slice(),
+            Self::AttributePublication(_) => b"attribute-publication".as_slice(),
             Self::SourceStructure(_) => b"source-structure".as_slice(),
             Self::SourceFormalAttachment(_) => b"source-formal-attachment".as_slice(),
             Self::AdvisoryCallable(_) => b"advisory-callable".as_slice(),

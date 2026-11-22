@@ -46,6 +46,104 @@ pub fn attribute_attach(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResu
     Ok(vm.unit_value())
 }
 
+#[telos_native_macros::primitive(
+    Object,
+    "attachStorageMemberAttribute(_,_)",
+    params = [Symbol, Object],
+    returns = "()",
+    types = "(Symbol, Object) -> ()",
+    visibility = internal
+)]
+pub fn attribute_attach_storage_member(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if args.len() != 2 {
+        return Err(RuntimeError::Arity {
+            signature: "attachStorageMemberAttribute(_,_)",
+            expected: 2,
+            found: args.len(),
+        }
+        .into());
+    }
+    let key = args[0].symbol_value().ok_or_else(|| RuntimeError::Type {
+        expected: "Symbol",
+        found: args[0].type_name(),
+    })?;
+    let attr = args[1];
+    let Some(id) = receiver.as_obj() else {
+        return Err(RuntimeError::Type {
+            expected: "Class",
+            found: receiver.type_name(),
+        }
+        .into());
+    };
+    let attached = match vm.heap.get_mut(id) {
+        Object::Class(c) => c.attach_storage_member_attribute(key, attr),
+        Object::Module(m) => {
+            if m.namespace_frozen {
+                false
+            } else {
+                m.declaration_attributes.entry(key).or_default().push(attr);
+                true
+            }
+        }
+        _ => {
+            return Err(RuntimeError::Type {
+                expected: "Class or Module",
+                found: receiver.type_name(),
+            }
+            .into());
+        }
+    };
+    if !attached {
+        return Err(RuntimeError::NotAllowed("attr.frozen: attribute store is frozen".to_string()).into());
+    }
+    Ok(vm.unit_value())
+}
+
+#[telos_native_macros::primitive(
+    Object,
+    "attachDataComponentAttribute(_,_)",
+    params = [Symbol, Object],
+    returns = "()",
+    types = "(Symbol, Object) -> ()",
+    visibility = internal
+)]
+pub fn attribute_attach_data_component(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    if args.len() != 2 {
+        return Err(RuntimeError::Arity {
+            signature: "attachDataComponentAttribute(_,_)",
+            expected: 2,
+            found: args.len(),
+        }
+        .into());
+    }
+    let key = args[0].symbol_value().ok_or_else(|| RuntimeError::Type {
+        expected: "Symbol",
+        found: args[0].type_name(),
+    })?;
+    let attr = args[1];
+    let Some(id) = receiver.as_obj() else {
+        return Err(RuntimeError::Type {
+            expected: "Class",
+            found: receiver.type_name(),
+        }
+        .into());
+    };
+    let attached = match vm.heap.get_mut(id) {
+        Object::Class(c) => c.attach_data_component_attribute(key, attr),
+        _ => {
+            return Err(RuntimeError::Type {
+                expected: "Class",
+                found: receiver.type_name(),
+            }
+            .into());
+        }
+    };
+    if !attached {
+        return Err(RuntimeError::NotAllowed("attr.frozen: attribute store is frozen".to_string()).into());
+    }
+    Ok(vm.unit_value())
+}
+
 /// Signature: `Object#__attributes` — reads the receiver's attribute-
 #[telos_native_macros::primitive(
     Object,

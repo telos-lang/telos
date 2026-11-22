@@ -1821,6 +1821,209 @@ pub fn register_semantic_world_roots_scoped(
             roots.binding_state(&fact.state)?;
         }
     }
+    register_attribute_publication_roots_scoped(snapshot, scope, types)?;
+    Ok(())
+}
+
+fn register_static_value_type_roots(
+    roots: &mut Roots<'_, '_>,
+    store: &crate::static_value::StaticValueStore,
+    value: crate::static_value::StaticValueRef,
+    seen: &mut std::collections::BTreeSet<crate::static_value::StaticValueId>,
+    depth: usize,
+) -> Result<(), ArtifactError> {
+    use crate::static_value::StaticValueData;
+    if depth > 128 {
+        return Err(ArtifactError::LimitExceeded("static value depth limit exceeded while registering attribute roots".into()));
+    }
+    if !seen.insert(value.value_id()) {
+        return Ok(());
+    }
+    let Some(data) = store.get_value(value.value_id()) else {
+        return Ok(());
+    };
+    match data {
+        StaticValueData::Type(ty) => roots.ty(*ty)?,
+        StaticValueData::Tuple(id) => {
+            if let Ok(items) = store.get_tuple(*id) {
+                for &item in items {
+                    register_static_value_type_roots(roots, store, item, seen, depth + 1)?;
+                }
+            }
+        }
+        StaticValueData::Sequence(id) => {
+            if let Ok(seq) = store.get_sequence(*id) {
+                roots.ty(seq.result_type())?;
+                for &item in seq.elements() {
+                    register_static_value_type_roots(roots, store, item, seen, depth + 1)?;
+                }
+            }
+        }
+        StaticValueData::Record(id) => {
+            if let Ok(fields) = store.get_record(*id) {
+                for field in fields {
+                    register_static_value_type_roots(roots, store, field.value, seen, depth + 1)?;
+                }
+            }
+        }
+        StaticValueData::Data(id) => {
+            if let Ok(data) = store.get_data(*id) {
+                roots.ty(data.result_type)?;
+                for &(_, val) in data.components.iter() {
+                    register_static_value_type_roots(roots, store, val, seen, depth + 1)?;
+                }
+            }
+        }
+        StaticValueData::Variant(id) => {
+            if let Ok(variant) = store.get_variant(*id) {
+                roots.ty(variant.result_type)?;
+                for &(_, val) in variant.fields.iter() {
+                    register_static_value_type_roots(roots, store, val, seen, depth + 1)?;
+                }
+            }
+        }
+        StaticValueData::Pack(id) => {
+            if let Ok(pos) = store.pack_positionals(*id) {
+                for &item in pos {
+                    register_static_value_type_roots(roots, store, item, seen, depth + 1)?;
+                }
+            }
+            if let Ok(lab) = store.pack_labeled(*id) {
+                for &(_, val) in lab.iter() {
+                    register_static_value_type_roots(roots, store, val, seen, depth + 1)?;
+                }
+            }
+        }
+        StaticValueData::LayoutSlot(id) => {
+            if let Ok(slot) = store.get_layout_slot(*id) {
+                roots.ty(slot.result_type)?;
+            }
+        }
+        StaticValueData::Unit
+        | StaticValueData::Bool(_)
+        | StaticValueData::Char(_)
+        | StaticValueData::Int(_)
+        | StaticValueData::Float(_)
+        | StaticValueData::String(_)
+        | StaticValueData::Symbol(_) => {}
+    }
+    Ok(())
+}
+
+fn register_staged_call_evidence_roots(
+    roots: &mut Roots<'_, '_>,
+    evidence: &crate::attribute_context::StagedCallEvidence,
+) -> Result<(), ArtifactError> {
+    for &(param, ty) in evidence.type_bindings.iter() {
+        roots.parameter(param)?;
+        roots.ty(ty)?;
+    }
+    for (key, ev) in evidence.conformances.iter() {
+        roots.generic_conformance_key(key)?;
+        roots.generic_conformance_evidence(ev)?;
+    }
+    Ok(())
+}
+
+fn register_attribute_publication_roots_scoped(
+    snapshot: &SemanticSnapshot,
+    scope: &ArtifactProjectionScope,
+    types: &mut TypeExportContext<'_>,
+) -> Result<(), ArtifactError> {
+    const ATTRIBUTE_ROOT_SUBKEY_BASE: u32 = 1 << 30;
+    let mut seen_values = std::collections::BTreeSet::new();
+    let mut next_decl_ordinals = BTreeMap::<telos_type_meta::identity::StableDeclarationRef, u32>::new();
+    for (owner, pub_product) in snapshot.attribute_publications.iter() {
+        if !scope.owns_module(&owner.module) {
+            continue;
+        }
+        let stable_decl = to_stable_declaration_with_context(owner, types.identity_context());
+        let start_ordinal = *next_decl_ordinals.entry(stable_decl.clone()).or_insert(ATTRIBUTE_ROOT_SUBKEY_BASE);
+        let mut r = Roots::new_with_ordinal(
+            types,
+            StableOwnerRef::Declaration(stable_decl.clone()),
+            Family::StaticDefAndBinding,
+            start_ordinal,
+        );
+        r.store = Some(&snapshot.store);
+        for app in pub_product.applications.iter() {
+            if let Some(ty) = app.attribute_type {
+                r.ty(ty)?;
+            }
+            if let Some(host) = app.host {
+                r.ty(host)?;
+            }
+            if let Some(priv_app) = &app.privileged {
+                r.ty(priv_app.attribute_type)?;
+                r.ty(priv_app.host)?;
+                for proto in priv_app.protocols.iter() {
+                    r.ty(proto.view.ty)?;
+                    r.generic_conformance_evidence(&crate::generic_evidence::GenericConformanceEvidence::Exact(
+                        std::sync::Arc::clone(&proto.evidence),
+                    ))?;
+                }
+                if let Some(cfg) = priv_app.configuration {
+                    register_static_value_type_roots(&mut r, &snapshot.static_values, cfg, &mut seen_values, 0)?;
+                }
+                for hook in priv_app.hooks.iter() {
+                    if let crate::attribute_context::HookOutcome::Completed(effects) = &hook.outcome {
+                        for effect in effects.iter() {
+                            use crate::attribute_context::StagedHookEffect as E;
+                            match effect {
+                                E::Reserve { logical, .. } | E::LayoutLookup { logical, .. } => r.ty(*logical)?,
+                                E::Represent { representation, evidence } => {
+                                    register_static_value_type_roots(&mut r, &snapshot.static_values, *representation, &mut seen_values, 0)?;
+                                    register_staged_call_evidence_roots(&mut r, evidence)?;
+                                }
+                                E::Transform { transformer, evidence, .. } => {
+                                    register_static_value_type_roots(&mut r, &snapshot.static_values, *transformer, &mut seen_values, 0)?;
+                                    register_staged_call_evidence_roots(&mut r, evidence)?;
+                                }
+                                E::Provide { body, evidence, .. } => {
+                                    register_static_value_type_roots(&mut r, &snapshot.static_values, *body, &mut seen_values, 0)?;
+                                    register_staged_call_evidence_roots(&mut r, evidence)?;
+                                }
+                                E::Intercept { interceptor, evidence, .. } => {
+                                    register_static_value_type_roots(&mut r, &snapshot.static_values, *interceptor, &mut seen_values, 0)?;
+                                    register_staged_call_evidence_roots(&mut r, evidence)?;
+                                }
+                                E::Publish { key, metadata, evidence } => {
+                                    register_static_value_type_roots(&mut r, &snapshot.static_values, *key, &mut seen_values, 0)?;
+                                    register_static_value_type_roots(&mut r, &snapshot.static_values, *metadata, &mut seen_values, 0)?;
+                                    register_staged_call_evidence_roots(&mut r, evidence)?;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for slot in pub_product.hidden_slots.iter() {
+            r.ty(slot.logical_type)?;
+        }
+        for &(_, pack_ty) in pub_product.argument_packs.iter() {
+            r.ty(pack_ty)?;
+        }
+        next_decl_ordinals.insert(stable_decl, r.next_ordinal());
+    }
+    let mut next_module_ordinals = BTreeMap::<telos_type_meta::identity::StableModuleRef, u32>::new();
+    for (id, analysis) in snapshot.attribute_analyses.iter() {
+        if !scope.owns_module(id.module()) {
+            continue;
+        }
+        if let Some(ty) = analysis.analysis.exits.normal_returns.last().and_then(|res| res.publication_knowledge().ty()) {
+            let stable_module = to_stable_module_with_context(id.module(), types.identity_context());
+            let start_ordinal = *next_module_ordinals.entry(stable_module.clone()).or_insert(ATTRIBUTE_ROOT_SUBKEY_BASE);
+            let mut r = Roots::new_with_ordinal(
+                types,
+                StableOwnerRef::Module(stable_module.clone()),
+                Family::StaticDefAndBinding,
+                start_ordinal,
+            );
+            r.ty(ty)?;
+            next_module_ordinals.insert(stable_module, r.next_ordinal());
+        }
+    }
     Ok(())
 }
 

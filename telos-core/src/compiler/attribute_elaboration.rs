@@ -29,14 +29,7 @@ use telos_semantic::attribute_analysis::{AttributeArgumentId, AttributeOwnerId};
 use telos_semantic::attribute_staging::{PrivilegedAttributeApplication, PrivilegedProtocol};
 use telos_semantic::identity::DeclarationId;
 
-/// Canonical phase order of privileged hooks.
-pub const PHASE_ORDER: [PrivilegedProtocol; 5] = [
-    PrivilegedProtocol::Layout,
-    PrivilegedProtocol::Implementation,
-    PrivilegedProtocol::Registration,
-    PrivilegedProtocol::Dynamic,
-    PrivilegedProtocol::DynamicClass,
-];
+/// Executes every phase in [`PrivilegedProtocol::PHASE_ORDER`].
 
 /// A hook rejected its declaration (`AttributeContext.reject`) or could not
 /// be executed statically.
@@ -118,7 +111,7 @@ pub fn elaborate_declaration(
         })
         .collect::<Vec<_>>();
     let mut transaction = DeclarationTransaction::new(surface);
-    for phase in PHASE_ORDER {
+    for phase in PrivilegedProtocol::PHASE_ORDER {
         for (application, reference) in applications.iter().zip(&references) {
             if application.protocol(phase).is_none() {
                 continue;

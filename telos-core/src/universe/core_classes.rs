@@ -792,6 +792,8 @@ impl CoreClasses {
             UniverseKey::DynamicRoute => self.dynamic_route_class,
             UniverseKey::RouteSetDescriptor => panic!("source-owned Universe data RouteSetDescriptor has no primordial class slot"),
             UniverseKey::SurfaceDescriptor => panic!("source-owned Universe data SurfaceDescriptor has no primordial class slot"),
+            UniverseKey::MethodDescriptor => panic!("source-owned Universe data MethodDescriptor has no primordial class slot"),
+            UniverseKey::TypeConstructor => panic!("source-owned Universe data TypeConstructor has no primordial class slot"),
             UniverseKey::TypeDescriptor => panic!("source-owned Universe data TypeDescriptor has no primordial class slot"),
             UniverseKey::MethodTable => panic!("source-owned Universe data MethodTable has no primordial class slot"),
             UniverseKey::DispatchRoute => panic!("source-owned Universe data DispatchRoute has no primordial class slot"),

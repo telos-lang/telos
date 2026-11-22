@@ -217,6 +217,7 @@ impl<'a> TeloscContainerView<'a> {
                 SectionKind::QueryImage => schema_version == crate::query::QUERY_IMAGE_SCHEMA_V4 || schema_version == crate::query::QUERY_IMAGE_SCHEMA_V5,
                 SectionKind::Metadata => schema_version == crate::metadata::METADATA_SECTION_SCHEMA_V1,
                 SectionKind::Presentation => schema_version == crate::presentation::PRESENTATION_SCHEMA_V2,
+                SectionKind::Attributes => schema_version == crate::attribute::ATTRIBUTE_SECTION_SCHEMA_V1,
                 SectionKind::Executable => {
                     schema_version == crate::executable::EXECUTABLE_SCHEMA_V1
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V2
@@ -360,6 +361,17 @@ impl<'a> TeloscContainerView<'a> {
         }
         if header.capabilities.contains(TeloscCapabilities::TEST_CATALOG) && !directory.iter().any(|entry| entry.kind == SectionKind::TestCatalog) {
             return Err(ContainerError::MissingRequiredSection(SectionKind::TestCatalog).into());
+        }
+        let has_attributes_section = directory.iter().any(|entry| entry.kind == SectionKind::Attributes);
+        if header.capabilities.contains(TeloscCapabilities::ATTRIBUTE_PUBLICATION) && !has_attributes_section {
+            return Err(ContainerError::MissingRequiredSection(SectionKind::Attributes).into());
+        }
+        if has_attributes_section && !header.capabilities.contains(TeloscCapabilities::ATTRIBUTE_PUBLICATION) {
+            return Err(ContainerError::CapabilitySectionMismatch {
+                section: SectionKind::Attributes,
+                reason: "ATTRIBUTES section requires TeloscCapabilities::ATTRIBUTE_PUBLICATION",
+            }
+            .into());
         }
 
         // Verify whole-artifact digest

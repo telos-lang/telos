@@ -11254,7 +11254,6 @@ impl SemanticWorkspaceSession {
             if heads.is_empty() {
                 continue;
             }
-            let heads = heads.into_iter().collect::<Box<[_]>>();
             let range = product.analysis.body_range;
             let module_id = id.module().clone();
             let Some(site) = retained_sources
@@ -11709,6 +11708,40 @@ impl SemanticWorkspaceSession {
                 }).is_some()
             });
         }
+        let attribute_argument_packs: BTreeMap<_, _> = attribute_argument_packs
+            .into_iter()
+            .filter_map(|(callable, pack)| Some((callable, pack?)))
+            .collect();
+        let publication_owners = crate::attribute_publication::collect_publication_owners(
+            &attribute_analyses,
+            &privileged_attributes,
+            &attribute_argument_packs,
+            &class_wide_attribute_targets,
+            &pending_attribute_providers,
+        );
+        let mut attribute_publications = BTreeMap::new();
+        for owner in publication_owners {
+            match crate::db::query_attribute_publication(
+                &mut self.db,
+                owner.clone(),
+                &attribute_analyses,
+                &privileged_attributes,
+                &attribute_argument_packs,
+                &class_wide_attribute_targets,
+                &pending_attribute_providers,
+                Some(&conformance_semantics),
+                self.store.as_ref(),
+                self.static_values.as_ref(),
+            ) {
+                QueryOutcome::Ready(product) => {
+                    attribute_publications.insert(owner, product);
+                }
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(_) => {}
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+            }
+        }
         let mut snapshot_obj = SemanticSnapshot::new_with_callable_analyses(
             self.workspace,
             self.db.revision(),
@@ -11813,9 +11846,8 @@ impl SemanticWorkspaceSession {
         snapshot_obj.pending_attribute_providers = Arc::new(pending_attribute_providers);
         snapshot_obj.privileged_attributes = Arc::new(privileged_attributes);
         snapshot_obj.class_wide_attribute_targets = Arc::new(class_wide_attribute_targets);
-        snapshot_obj.attribute_argument_packs = Arc::new(attribute_argument_packs.into_iter().filter_map(|(callable, pack)| {
-            Some((callable, pack?))
-        }).collect());
+        snapshot_obj.attribute_argument_packs = Arc::new(attribute_argument_packs);
+        snapshot_obj.attribute_publications = Arc::new(attribute_publications);
         let snapshot = Arc::new(snapshot_obj);
 
         // These are observational counters. The current snapshot builder
@@ -14449,7 +14481,8 @@ fn query_key_module_for_worklist(key: &QueryKey) -> Option<&ModuleId> {
         | QueryKey::EnumRequirements(declaration)
         | QueryKey::ConstructorInitialization(declaration)
         | QueryKey::AssociatedSurface(declaration)
-        | QueryKey::StaticDefinition(declaration) => Some(&declaration.module),
+        | QueryKey::StaticDefinition(declaration)
+        | QueryKey::AttributePublication(declaration) => Some(&declaration.module),
         QueryKey::StaticConstant(constant) => Some(&constant.0.module),
         QueryKey::ModuleStaticBindingCatalog(module) | QueryKey::ModuleStaticBindings(module) => Some(module),
         QueryKey::CheckedStaticBody(body) => Some(&body.0.module),

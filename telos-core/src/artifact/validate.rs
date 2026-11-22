@@ -1593,6 +1593,7 @@ fn validate_method_recipes(image: &ExecutableImageV1) -> Result<(), ExecutableVa
                     )));
                 }
             }
+            MethodBodyV1::InheritedAlias { .. } => {}
         }
     }
     Ok(())
@@ -1663,6 +1664,13 @@ fn validate_detached_methods(image: &ExecutableImageV1, context: &ExecutableVali
                         });
                     }
                 }
+            }
+            telos_compiler_artifact::executable::constant::MethodBodyV1::InheritedAlias { .. } => {
+                return Err(ExecutableValidationError::InvalidExecutableReference {
+                    table: "detached methods",
+                    index,
+                    detail: "detached P7 method cannot be an inherited alias".into(),
+                });
             }
         }
     }
@@ -1775,20 +1783,23 @@ struct CertifiedRouteArm {
 /// method recipes name their entry.
 fn snapshot_route_sets(snapshot: &telos_semantic::SemanticSnapshot) -> BTreeMap<RouteEntryKey, Arc<telos_semantic::routes::DeclaredRouteSet>> {
     let mut sets = BTreeMap::new();
-    for (_, surface) in snapshot.surfaces.iter() {
+    for (decl, surface) in snapshot.surfaces.iter() {
+        let stable_decl = to_stable_declaration(decl);
         for side in [telos_semantic::identity::DispatchSide::Instance, telos_semantic::identity::DispatchSide::Class] {
+            let stable_side = match side {
+                telos_semantic::identity::DispatchSide::Instance => StableDispatchSide::Instance,
+                telos_semantic::identity::DispatchSide::Class => StableDispatchSide::Class,
+            };
+            for route in snapshot.dispatch.effective_routes_for(decl, side) {
+                sets.insert(
+                    (stable_decl.clone(), stable_side, route.key.selector.encode()),
+                    route.surface_route(),
+                );
+            }
             for signature in surface.surface(side).callable_signatures.values() {
                 let Some(route) = signature.route.as_ref() else { continue };
-                let Some(arm) = route.arms.first() else { continue };
-                let Some(owner) = arm.source_callable.try_declaration_owner() else { continue };
-                let stable_side = match arm.source_callable.side {
-                    telos_semantic::identity::DispatchSide::Instance => StableDispatchSide::Instance,
-                    telos_semantic::identity::DispatchSide::Class => StableDispatchSide::Class,
-                };
-                sets.insert(
-                    (to_stable_declaration(owner), stable_side, arm.source_callable.selector.encode()),
-                    Arc::clone(route),
-                );
+                let key = (stable_decl.clone(), stable_side, signature.selector.encode());
+                sets.entry(key).or_insert_with(|| Arc::clone(route));
             }
         }
     }
@@ -1932,15 +1943,13 @@ fn validate_typed_routes(
                     let declaration = open_class
                         .clone()
                         .ok_or_else(|| invalid(instruction_index, "typed route arm is installed outside a class definition".into()))?;
-                    if recipe.holder.as_ref().is_some_and(|holder| holder.declaration != declaration) {
-                        return Err(invalid(instruction_index, "typed route arm holder differs from its installing class".into()));
-                    }
+                    let is_inherited_alias = matches!(recipe.body, MethodBodyV1::InheritedAlias { .. });
                     let side = if *class_side {
                         StableDispatchSide::Class
                     } else {
                         StableDispatchSide::Instance
                     };
-                    let entry = (declaration, side, recipe.signature.selector.clone());
+                    let entry = (declaration.clone(), side, recipe.signature.selector.clone());
                     let set = sets
                         .get(&entry)
                         .ok_or_else(|| invalid(instruction_index, format!("no certified route set for `{}`", recipe.signature.selector)))?;
@@ -1949,11 +1958,26 @@ fn validate_typed_routes(
                         return Err(invalid(instruction_index, "typed route arm shape differs from its certified route set".into()));
                     }
                     let callable = &set.arms[rank].source_callable;
+                    let arm_owner = callable.try_declaration_owner().map(to_stable_declaration);
+                    if let Some(holder) = &recipe.holder {
+                        let holder_matches = holder.declaration == declaration
+                            || (is_inherited_alias && arm_owner.as_ref() == Some(&holder.declaration));
+                        if !holder_matches {
+                            return Err(invalid(instruction_index, "typed route arm holder differs from its installing class".into()));
+                        }
+                    }
                     let native = signatures
                         .get(callable)
                         .map(|signature| signature.implementation == telos_common::modifier::ImplementationKind::Native)
                         .ok_or_else(|| invalid(instruction_index, "certified route arm has no callable signature".into()))?;
-                    if native != matches!(recipe.body, MethodBodyV1::Native { .. }) {
+                    if is_inherited_alias {
+                        if arm_owner.as_ref() == Some(&declaration) {
+                            return Err(invalid(
+                                instruction_index,
+                                "inherited alias typed route arm targets a local callable".into(),
+                            ));
+                        }
+                    } else if native != matches!(recipe.body, MethodBodyV1::Native { .. }) {
                         return Err(invalid(
                             instruction_index,
                             "typed route arm body kind differs from its certified callable".into(),

@@ -96,6 +96,7 @@ impl VM {
                 runtime_type_environments: crate::typing::RuntimeTypeEnvironmentRegistry::new(),
                 runtime_conformance_environments: crate::typing::RuntimeConformanceEnvironmentRegistry::new(),
                 runtime_existential_evidence: crate::typing::conformance_environment::RuntimeExistentialEvidenceRegistry::new(),
+                storage_representations: crate::vm::attribute::RepresentationRuntimeRegistry::new(),
                 detached_method_objects: HashMap::new(),
                 runtime_typing_context: crate::typing::TypingContextData::new(Box::new([])),
                 runtime_roots: None,

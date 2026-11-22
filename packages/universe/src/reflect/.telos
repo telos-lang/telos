@@ -8,6 +8,7 @@ expose .signature
 expose .type_parameter
 expose .type_descriptor
 expose .routes
+expose .attribute
 expose .dynamic_route
 expose .structural
 expose .project_manifest
@@ -80,8 +81,20 @@ export (
   RouteMismatchDescriptor,
   RouteMethodSelection,
   DynamicRouteResolution,
+  MethodDescriptor,
   DynamicMethod
 ) from .routes
+export (
+  StorageMemberKind,
+  AttributeStage,
+  AttributeEffectDescriptor,
+  AttributeTargetDescriptor,
+  AttributeApplicationDescriptor,
+  StorageMemberDescriptor,
+  DataComponentDescriptor,
+  DataVariantDescriptor,
+  DeclarationMetadata
+) from .attribute
 export (DynamicRoute, MethodTable, MethodResolution) from .dynamic_route
 export (
   Product,

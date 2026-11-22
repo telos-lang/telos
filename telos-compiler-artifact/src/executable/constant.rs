@@ -64,9 +64,14 @@ record!(ContractRecipeV1 {
     predicate: String,
     value: super::prototype::ConstantId,
 });
+tagged!(InheritedAliasTargetV1 {
+    0 => Direct,
+    1 => RouteArm { parent_rank: u16 },
+});
 tagged!(MethodBodyV1 {
     0 => Closure { template: super::prototype::ConstantId },
     1 => Native { anchor: NativeAnchorId },
+    2 => InheritedAlias { target: InheritedAliasTargetV1 },
 });
 record!(MethodRecipeV1 {
     body: MethodBodyV1,

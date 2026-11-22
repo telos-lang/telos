@@ -22,6 +22,9 @@ pub struct RuntimeDataDescriptor {
     /// Declaration component ordinal to exact specialization logical slot.
     /// `None` means the declaration has a fixed, identity-ordered layout.
     pub component_slots: Option<Box<[u32]>>,
+    /// Physicalized `StorageRepresentation` slots indexed by exact specialization
+    /// product slot. `None` when zero components use `StorageRepresentation`.
+    pub(crate) represented_slots: Option<Box<[Option<(crate::vm::RuntimeRepresentationId, RuntimeTypeRef)>]>>,
 }
 
 /// Complete specialization supplied to exact descriptor interning. Identity is
@@ -106,6 +109,7 @@ impl RuntimeDataRegistry {
             exact_type,
             layout,
             component_slots,
+            represented_slots: None,
         };
 
         self.descriptors.push(descriptor);
@@ -231,6 +235,20 @@ impl RuntimeDataRegistry {
 
     pub fn behavior_class_for_declaration(&self, owner: &DeclarationId) -> Option<ClassId> {
         self.behavior_class_by_declaration.get(owner).copied()
+    }
+
+    /// Attaches physicalized `StorageRepresentation` slots to a concrete descriptor
+    /// without altering its exact type or already-bound canonical layout.
+    pub(crate) fn set_descriptor_represented_slots(
+        &mut self,
+        id: RuntimeDataDescriptorId,
+        represented_slots: Option<Box<[Option<(crate::vm::RuntimeRepresentationId, RuntimeTypeRef)>]>>,
+    ) {
+        if let Some(descriptor) = self.descriptors.get_mut(id.0 as usize)
+            && descriptor.represented_slots.is_none()
+        {
+            descriptor.represented_slots = represented_slots;
+        }
     }
 
     /// Attaches canonical nominal metadata without changing already-issued value identity.

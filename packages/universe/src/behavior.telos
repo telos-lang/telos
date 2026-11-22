@@ -3,6 +3,7 @@
 //! [`Behavior`] provides introspection capabilities for class hierarchy, methods,
 //! selector binding, and attached attributes.
 
+from universe.reflect.attribute import DeclarationMetadata
 from universe.reflect.dynamic_route import MethodTable
 from universe.selector import Selector
 from universe.collection.list import List
@@ -32,6 +33,9 @@ export primitive abstract base class Behavior is Object {
 
   /// Returns all metadata attributes attached to this behavior.
   attributes -> List<Any> = rawAttributes
+
+  /// Descriptive nominal declaration metadata for source-backed behavior.
+  native declarationMetadata -> Option<DeclarationMetadata>
 
   /// Tests whether `value` is a direct or inherited instance of this behavior.
   ///

@@ -37,23 +37,56 @@ use telos_common::selector::SelectorKind;
 
 /// Compiler-recognized privileged declaration protocol heads declared in
 /// `universe.attribute`.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum PrivilegedProtocol {
     /// `LayoutDerive<R, Target>`: hidden/physical representation only.
     Layout,
     /// `ImplementationDerive<R, Target>`: existing-body transform and pending-body provision.
     Implementation,
+    /// `RegistrationDerive<Target>`: typed framework registration.
+    Registration,
     /// `DynamicBehavior<R, Target>`: declaration runtime mediation.
     Dynamic,
     /// `DynamicClassBehavior<R>`: class-wide declaration runtime mediation.
     DynamicClass,
-    /// `RegistrationDerive<Target>`: typed framework registration.
-    Registration,
+}
+
+impl Ord for PrivilegedProtocol {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.phase_rank().cmp(&other.phase_rank())
+    }
+}
+
+impl PartialOrd for PrivilegedProtocol {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 impl PrivilegedProtocol {
+    /// Canonical lifecycle phase order (`lifecycle.md` §2):
+    /// `Layout -> Implementation -> Registration -> Dynamic -> DynamicClass`.
+    pub const PHASE_ORDER: [Self; 5] = [
+        Self::Layout,
+        Self::Implementation,
+        Self::Registration,
+        Self::Dynamic,
+        Self::DynamicClass,
+    ];
+
     /// Every privileged protocol in canonical phase order.
-    pub const ALL: [Self; 5] = [Self::Layout, Self::Implementation, Self::Dynamic, Self::DynamicClass, Self::Registration];
+    pub const ALL: [Self; 5] = Self::PHASE_ORDER;
+
+    /// Canonical lifecycle rank of this protocol phase.
+    pub const fn phase_rank(self) -> u8 {
+        match self {
+            Self::Layout => 0,
+            Self::Implementation => 1,
+            Self::Registration => 2,
+            Self::Dynamic => 3,
+            Self::DynamicClass => 4,
+        }
+    }
 
     /// Source name of the protocol trait in `universe.attribute`.
     pub const fn trait_name(self) -> &'static str {
@@ -377,22 +410,27 @@ pub(crate) fn provider_preflight(
     pending
 }
 
-/// Discovers the privileged protocol heads an attribute type conforms to.
+/// Discovers the privileged protocol heads an attribute type conforms to,
+/// ordered by [`PrivilegedProtocol::PHASE_ORDER`].
 ///
 /// Head discovery matches eligible source conformances by trait declaration
 /// and nominal target origin only. Target arguments are decided later by
-/// [`select_protocol_views`].
-pub fn discover_protocol_heads(index: &ConformanceIndex, store: &TypeStore, attribute_type: TypeId) -> BTreeSet<PrivilegedProtocol> {
+/// [`select_protocol_view`].
+pub fn discover_protocol_heads(index: &ConformanceIndex, store: &TypeStore, attribute_type: TypeId) -> Box<[PrivilegedProtocol]> {
     let Some(origin) = store.nominal_origin_declaration(attribute_type) else {
-        return BTreeSet::new();
+        return Box::new([]);
     };
-    index
+    let discovered: BTreeSet<PrivilegedProtocol> = index
         .iter()
         .filter(|(_, contribution)| contribution.is_lookup_eligible())
         .filter_map(|(_, contribution)| {
             let protocol = PrivilegedProtocol::from_declaration(&contribution.trait_ref.declaration)?;
             (store.nominal_origin_declaration(contribution.target_head) == Some(origin)).then_some(protocol)
         })
+        .collect();
+    PrivilegedProtocol::PHASE_ORDER
+        .into_iter()
+        .filter(|protocol| discovered.contains(protocol))
         .collect()
 }
 
@@ -708,5 +746,28 @@ mod tests {
         assert!(PendingGetter.refines(Callable));
         assert!(PendingCallable.refines(Callable));
         assert!(!Callable.refines(PendingCallable));
+    }
+
+    #[test]
+    fn canonical_phase_order_places_registration_before_dynamic() {
+        assert_eq!(
+            PrivilegedProtocol::PHASE_ORDER,
+            [
+                PrivilegedProtocol::Layout,
+                PrivilegedProtocol::Implementation,
+                PrivilegedProtocol::Registration,
+                PrivilegedProtocol::Dynamic,
+                PrivilegedProtocol::DynamicClass,
+            ]
+        );
+        let mut sorted = vec![
+            PrivilegedProtocol::DynamicClass,
+            PrivilegedProtocol::Registration,
+            PrivilegedProtocol::Dynamic,
+            PrivilegedProtocol::Implementation,
+            PrivilegedProtocol::Layout,
+        ];
+        sorted.sort();
+        assert_eq!(sorted, PrivilegedProtocol::PHASE_ORDER);
     }
 }

@@ -52,8 +52,15 @@ pub struct ClassObject {
     pub immutable_instance_slots: HashSet<u16>,
     /// Hidden attribute offsets, including the inherited prefix, used to seed new instances.
     pub(crate) uninitialized_attribute_slots: Box<[u16]>,
+    /// Optional O(1) slot-to-representation map for instances of this class
+    /// (inherited slots retain their offsets in the prefix). `None` when zero
+    /// instance fields carry a `StorageRepresentation`.
+    pub(crate) represented_instance_slots: Option<Box<[Option<crate::vm::RuntimeRepresentationId>]>>,
     /// Immutable class-side slots on this class object.
     pub immutable_static_slots: HashSet<u16>,
+    /// Optional O(1) slot-to-representation map for static fields on this class
+    /// object. `None` when zero static fields carry a `StorageRepresentation`.
+    pub(crate) represented_static_slots: Option<Box<[Option<crate::vm::RuntimeRepresentationId>]>>,
     /// Class-side stored fields (static fields), stored as a fixed-size slot vector (ADR-0017).
     pub static_slots: Box<[Value]>,
     /// The per-class **base-name index** (selectors.md §3.1, U16-Open):
@@ -76,6 +83,10 @@ pub struct ClassObject {
     /// `Behavior#attributes`/`attributesOfType(_)`. Empty until a class-level
     /// `@AttrName(...)` attaches one.
     pub attributes: Vec<Value>,
+    /// Retained attributes on declared storage members (fields and stored properties), keyed by symbol.
+    pub storage_member_attributes: IndexMap<Symbol, Vec<Value>>,
+    /// Retained attributes on declared data components or sum variants, keyed by symbol.
+    pub data_component_attributes: IndexMap<Symbol, Vec<Value>>,
     /// Set by `Object#__freezeAttributes` once class-definition codegen has
     /// finished attaching every class-level attribute — further `__attach`
     /// calls are rejected (`attr.frozen`).
@@ -152,10 +163,14 @@ impl ClassObject {
             field_count: 0,
             immutable_instance_slots: HashSet::new(),
             uninitialized_attribute_slots: Box::default(),
+            represented_instance_slots: None,
             immutable_static_slots: HashSet::new(),
+            represented_static_slots: None,
             static_slots: Box::default(),
             base_names: HashMap::new(),
             attributes: Vec::new(),
+            storage_member_attributes: IndexMap::new(),
+            data_component_attributes: IndexMap::new(),
             attributes_frozen: false,
             native_repr: false,
             is_base: false,
@@ -176,6 +191,22 @@ impl ClassObject {
             return false;
         }
         self.attributes.push(attr);
+        true
+    }
+
+    pub fn attach_storage_member_attribute(&mut self, key: Symbol, attr: Value) -> bool {
+        if self.attributes_frozen {
+            return false;
+        }
+        self.storage_member_attributes.entry(key).or_default().push(attr);
+        true
+    }
+
+    pub fn attach_data_component_attribute(&mut self, key: Symbol, attr: Value) -> bool {
+        if self.attributes_frozen {
+            return false;
+        }
+        self.data_component_attributes.entry(key).or_default().push(attr);
         true
     }
 

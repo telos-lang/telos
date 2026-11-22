@@ -7,6 +7,7 @@ from universe.selector import Selector
 from universe.traits import Hash
 from universe.type.domain import Kind
 from universe.reflect.structural import Presence
+from .attribute import DeclarationMetadata
 from .routes import SurfaceDescriptor
 from .type_parameter import Variance
 
@@ -31,6 +32,11 @@ intrinsic data TypeConstructor internal(
 impl TypeConstructor {
   /// Hash by declaration name. Structurally equal handles share a name, so this agrees with equality (HASH-AGREE).
   hash -> Int = self.name.hash
+
+  /// Viewer-scoped descriptive attribute, storage, component, and variant metadata.
+  native declarationMetadata(
+    viewedFrom viewer: Module
+  ) -> DeclarationMetadata
 }
 
 impl Hash for TypeConstructor {}

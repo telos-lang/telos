@@ -524,7 +524,7 @@ impl NativeSourceIndex {
         data_def: &telos_ast::ast::DataDef,
         source_identity: SourceUniverseIdentity,
     ) -> Result<(), String> {
-        let Some(key @ (UniverseKey::Tuple | UniverseKey::Record | UniverseKey::Pack | UniverseKey::Message | UniverseKey::Selector | UniverseKey::MethodTable | UniverseKey::DispatchRoute | UniverseKey::ImplementationKind | UniverseKey::RouteSetDescriptor | UniverseKey::SurfaceDescriptor | UniverseKey::TypeDescriptor)) = source_identity.canonical_key() else {
+        let Some(key @ (UniverseKey::Tuple | UniverseKey::Record | UniverseKey::Pack | UniverseKey::Message | UniverseKey::Selector | UniverseKey::MethodTable | UniverseKey::DispatchRoute | UniverseKey::ImplementationKind | UniverseKey::RouteSetDescriptor | UniverseKey::SurfaceDescriptor | UniverseKey::MethodDescriptor | UniverseKey::TypeConstructor | UniverseKey::TypeDescriptor)) = source_identity.canonical_key() else {
             if source_identity == SourceUniverseIdentity::NotUniverseName {
                 if data_def.is_sum() {
                     return self.index_enum(module, data_def, source_identity);

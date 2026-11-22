@@ -1224,7 +1224,21 @@ impl<'vm> Compiler<'vm> {
             // Traits are compile-time contract declarations in C3. Their
             // members are not runtime class members and default lowering is
             // introduced by later trait-surface tasks.
-            Statement::Trait(_) => {}
+            Statement::Trait(trait_def) => {
+                let module_owner = telos_modules::DeclarationId::new(
+                    self.vm.heap.module(self.module).id.clone(),
+                    trait_def.name.clone().into_boxed_str(),
+                );
+                self.checked_attribute_plan(&module_owner, trait_def.range, false)?;
+                for attr in &trait_def.attributes {
+                    if class_decl::COMPILER_ONLY_ATTRS.contains(&attr.name.as_str()) {
+                        continue;
+                    }
+                    let mod_idx = self.add_constant(Value::obj(self.module), attr.range)?;
+                    self.emit(Bytecode::Constant(mod_idx), attr.range);
+                    self.emit_storage_member_attribute_attach(&trait_def.name, attr)?;
+                }
+            }
             // An inherent impl is a declarative source fragment. Its accepted
             // members are installed while compiling the canonical target;
             // visiting the fragment itself must never mutate runtime state.

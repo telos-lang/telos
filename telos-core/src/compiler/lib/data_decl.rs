@@ -92,14 +92,31 @@ impl<'vm> Compiler<'vm> {
         // provenance and does not alter data layout or representation.
         self.install_accepted_inherent_impl_members(&spec.owner)?;
 
-        let mut attributes = data_def.attributes.iter()
+        let mut attached_any = false;
+        for attribute in data_def
+            .attributes
+            .iter()
             .filter(|attribute| !super::class_decl::COMPILER_ONLY_ATTRS.contains(&attribute.name.as_str()))
-            .peekable();
-        if attributes.peek().is_some() {
-            for attribute in attributes {
-                self.emit(Bytecode::Dup, attribute.range);
-                self.emit_attribute_attach(attribute)?;
+        {
+            attached_any = true;
+            self.emit(Bytecode::Dup, attribute.range);
+            self.emit_attribute_attach(attribute)?;
+        }
+        if let Some(components) = data_def.components() {
+            for (index, component) in components.into_iter().enumerate() {
+                let key = format!("c:{index}");
+                for attribute in component
+                    .attributes
+                    .iter()
+                    .filter(|attribute| !super::class_decl::COMPILER_ONLY_ATTRS.contains(&attribute.name.as_str()))
+                {
+                    attached_any = true;
+                    self.emit(Bytecode::Dup, attribute.range);
+                    self.emit_data_component_attribute_attach(&key, attribute)?;
+                }
             }
+        }
+        if attached_any {
             self.emit(Bytecode::Dup, data_def.range);
             self.emit_freeze_attributes(data_def.range)?;
         }

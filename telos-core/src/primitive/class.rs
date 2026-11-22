@@ -57,6 +57,37 @@ pub fn behavior_effective_methods(vm: &mut VM, receiver: &Value, _args: &[Value]
     crate::primitive::route_reflection::alloc_method_table(vm, class_id, true, authority)
 }
 
+/// `Behavior.declarationMetadata` returns descriptive nominal declaration metadata
+/// for source-backed behavior, or `Option::None` for source-less generated behavior.
+#[telos_native_macros::primitive(Behavior, "declarationMetadata", effects = [reflection])]
+pub fn behavior_declaration_metadata(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let class_id = expect_class(vm, receiver)?;
+    let Some(stable_decl) = vm.typing_registry.declaration_for_nominal(class_id).cloned() else {
+        return Ok(vm.none_value());
+    };
+    if stable_decl.is_synthetic_module_owner() {
+        return Ok(vm.none_value());
+    }
+    let Ok(constructor) = crate::typing::descriptor_materialize::reify_type_constructor(vm, &stable_decl) else {
+        return Ok(vm.none_value());
+    };
+    let caller_authority = vm.current_native_caller_authority();
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        vm.stack.push(constructor);
+        let meta = crate::primitive::route_reflection::build_declaration_metadata_for_constructor(
+            vm,
+            constructor,
+            caller_authority.1,
+            caller_authority,
+        )?;
+        vm.stack.push(meta);
+        Ok(meta.wrap_some()?)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
 /// Signature: `Behavior#>>(_)` — extracts either one effective exact `Method`
 /// or an immutable `MethodFamily` snapshot from a selector-spec value.
 ///

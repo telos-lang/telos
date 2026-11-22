@@ -111,7 +111,7 @@ fn row_specializations_with_equal_layout_keep_distinct_exact_descriptors() {
 
 #[test]
 fn data_nullary_singleton_is_zero_allocation_and_specialization_sensitive() {
-    let vm = VM::new();
+    let mut vm = VM::new();
     let initial_objects = vm.heap.iter_handles_for_test().len();
 
     let did0 = RuntimeDataDescriptorId(0);
@@ -130,8 +130,8 @@ fn data_nullary_singleton_is_zero_allocation_and_specialization_sensitive() {
 
     // Specialization sensitivity: distinct descriptor IDs are unequal
     assert_ne!(val0, val1);
-    assert!(!vm.semantic_same(val0, val1));
-    assert!(vm.semantic_same(val0, Value::data_singleton(did0)));
+    assert!(!vm.semantic_same(val0, val1).unwrap());
+    assert!(vm.semantic_same(val0, Value::data_singleton(did0)).unwrap());
 }
 
 #[test]
@@ -230,7 +230,7 @@ fn data_exact_relation_ignores_backing_handle() {
     let v2 = Value::obj(obj2);
 
     // Structural sameness and equality ignore heap handle
-    assert!(vm.semantic_same(v1, v2));
+    assert!(vm.semantic_same(v1, v2).unwrap());
     assert!(v1.value_eq(&v2, &vm.heap));
 
     let same_result = object_same(&mut vm, &v1, &[v2]).expect("object_same");
@@ -243,7 +243,7 @@ fn data_exact_relation_ignores_backing_handle() {
     let obj3 = vm.heap.alloc_data(rdesc_id, storage3);
     let v3 = Value::obj(obj3);
 
-    assert!(!vm.semantic_same(v1, v3));
+    assert!(!vm.semantic_same(v1, v3).unwrap());
     assert!(!v1.value_eq(&v3, &vm.heap));
 
     let same_diff = object_same(&mut vm, &v1, &[v3]).expect("object_same");

@@ -230,6 +230,8 @@ pub enum QueryKey {
     CallableContracts(CallableId),
     /// Canonical semantic evidence for one executable attribute argument.
     AttributeArgument(crate::attribute_analysis::AttributeArgumentId),
+    /// Canonical declaration-scoped attribute publication product.
+    AttributePublication(DeclarationId),
     VerificationConditions(CallableId),
     SourceStructure(ModuleId),
     SourceFormalAttachment(CallableId),
@@ -297,6 +299,7 @@ pub enum QueryKind {
     CallableTermination,
     CallableContracts,
     AttributeArgument,
+    AttributePublication,
     VerificationConditions,
     SourceStructure,
     SourceFormalAttachment,
@@ -330,7 +333,7 @@ impl QueryKind {
     /// Keep this list in one-to-one correspondence with [`QueryKey::kind`].
     /// The artifact policy is also an exhaustive match, so adding a new query
     /// requires choosing its persistence disposition explicitly.
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 49] = [
         Self::ParsedModule,
         Self::UnlinkedInterface,
         Self::ResolvedImports,
@@ -354,6 +357,7 @@ impl QueryKind {
         Self::CallableTermination,
         Self::CallableContracts,
         Self::AttributeArgument,
+        Self::AttributePublication,
         Self::VerificationConditions,
         Self::SourceStructure,
         Self::SourceFormalAttachment,
@@ -410,6 +414,7 @@ impl QueryKind {
             Self::CallableTermination => "callable_termination",
             Self::CallableContracts => "callable_contracts",
             Self::AttributeArgument => "attribute_argument",
+            Self::AttributePublication => "attribute_publication",
             Self::VerificationConditions => "verification_conditions",
             Self::SourceStructure => "source_structure",
             Self::SourceFormalAttachment => "source_formal_attachment",
@@ -465,6 +470,7 @@ impl QueryKey {
             Self::CallableTermination(_) => QueryKind::CallableTermination,
             Self::CallableContracts(_) => QueryKind::CallableContracts,
             Self::AttributeArgument(_) => QueryKind::AttributeArgument,
+            Self::AttributePublication(_) => QueryKind::AttributePublication,
             Self::VerificationConditions(_) => QueryKind::VerificationConditions,
             Self::SourceStructure(_) => QueryKind::SourceStructure,
             Self::SourceFormalAttachment(_) => QueryKind::SourceFormalAttachment,

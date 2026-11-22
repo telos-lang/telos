@@ -378,6 +378,8 @@ pub struct SemanticSnapshot {
     pub attribute_analyses: Arc<BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_analysis::AttributeArgumentAnalysis>>>,
     /// Staging products of privileged attribute applications (ATTR-STATIC-CONFIG).
     pub privileged_attributes: Arc<BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>>,
+    /// Canonical declaration-scoped attribute publications (reflection, artifacts, and incremental reuse).
+    pub attribute_publications: Arc<BTreeMap<DeclarationId, Arc<crate::attribute_publication::AttributePublicationProduct>>>,
     /// Canonical declaration Pack contracts for attribute targets, by exact callable.
     pub attribute_argument_packs: Arc<BTreeMap<CallableId, TypeId>>,
     /// Effective interceptable callables for each class-wide attribute host.
@@ -528,6 +530,7 @@ impl SemanticSnapshot {
             callable_signatures,
             attribute_analyses: Arc::new(BTreeMap::new()),
             privileged_attributes: Arc::new(BTreeMap::new()),
+            attribute_publications: Arc::new(BTreeMap::new()),
             attribute_argument_packs: Arc::new(BTreeMap::new()),
             class_wide_attribute_targets: Arc::default(),
             pending_attribute_providers: Arc::new(BTreeMap::new()),
@@ -607,6 +610,7 @@ impl SemanticSnapshot {
             callable_signatures,
             attribute_analyses: Arc::new(BTreeMap::new()),
             privileged_attributes: Arc::new(BTreeMap::new()),
+            attribute_publications: Arc::new(BTreeMap::new()),
             attribute_argument_packs: Arc::new(BTreeMap::new()),
             class_wide_attribute_targets: Arc::default(),
             pending_attribute_providers: Arc::new(BTreeMap::new()),

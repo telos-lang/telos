@@ -8,6 +8,7 @@ pub const DOMAIN_MODULE_WORLD: &str = "telos.telosc.v1.module-world";
 pub const DOMAIN_SEMANTIC_WORLD: &str = "telos.telosc.v1.semantic-world";
 pub const DOMAIN_QUERY_IMAGE: &str = "telos.telosc.v1.query-image";
 pub const DOMAIN_METADATA: &str = "telos.telosc.v1.metadata";
+pub const DOMAIN_ATTRIBUTES: &str = "telos.telosc.v1.attributes";
 pub const DOMAIN_ARTIFACT: &str = "telos.telosc.v1.artifact";
 pub const DOMAIN_SECTION: &str = "telos.telosc.v1.section";
 /// Domain for compiler-issued runtime test identities.

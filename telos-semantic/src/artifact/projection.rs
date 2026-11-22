@@ -197,6 +197,7 @@ pub fn query_owner_module(key: &QueryKey) -> Option<&ModuleId> {
         | Q::EnumDeclaration(declaration)
         | Q::EnumRequirements(declaration)
         | Q::AssociatedSurface(declaration)
+        | Q::AttributePublication(declaration)
         | Q::StaticDefinition(declaration) => &declaration.module,
         Q::CheckedStaticBody(body) => &body.0.module,
         Q::ConformanceDispatch(head) => &head.source_impl.module,

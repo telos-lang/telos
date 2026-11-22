@@ -2206,6 +2206,54 @@ pub fn hierarchy_edge_direct_input_fingerprint(
     finish_input(hasher)
 }
 
+pub fn attribute_publication_input_fingerprint(
+    owner: &DeclarationId,
+    attribute_analyses: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_analysis::AttributeArgumentAnalysis>>,
+    privileged_attributes: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>,
+    attribute_argument_packs: &BTreeMap<CallableId, TypeId>,
+    class_wide_attribute_targets: &BTreeMap<DeclarationId, std::collections::BTreeSet<CallableId>>,
+    pending_attribute_providers: &crate::attribute_staging::PendingAttributeProviders,
+    store: &TypeStore,
+    static_values: &crate::static_value::StaticValueStore,
+) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    "AttributePublicationInput/v1".hash(&mut hasher);
+    let preview = crate::attribute_publication::build_single_attribute_publication(
+        owner,
+        attribute_analyses,
+        privileged_attributes,
+        attribute_argument_packs,
+        class_wide_attribute_targets,
+        pending_attribute_providers,
+        store,
+        static_values,
+    );
+    preview.product_digest.hash(&mut hasher);
+    // Also fold body ranges/status for attribute argument analyses belonging to `owner`
+    // so range/diagnostic changes invalidate dependents even if normalized metadata is identical.
+    for (id, analysis) in attribute_analyses {
+        if crate::attribute_publication::owner_matches_declaration(id, owner) {
+            id.hash(&mut hasher);
+            hash_range(analysis.analysis.body_range, &mut hasher);
+            analysis.analysis.status.is_complete().hash(&mut hasher);
+        }
+    }
+    finish_input(hasher)
+}
+
+pub fn attribute_publication_product_fingerprint(product: &crate::attribute_publication::AttributePublicationProduct) -> ProductFingerprint {
+    let mut hasher = StableHasher::new();
+    "AttributePublicationProduct/v1".hash(&mut hasher);
+    product.owner.hash(&mut hasher);
+    product.product_digest.hash(&mut hasher);
+    product.applications.len().hash(&mut hasher);
+    product.hidden_slots.len().hash(&mut hasher);
+    product.class_wide_targets.len().hash(&mut hasher);
+    product.pending_providers.len().hash(&mut hasher);
+    product.argument_packs.len().hash(&mut hasher);
+    finish_product(hasher)
+}
+
 /// Direct input of an enum or data root's `DeclarationSurface`.
 ///
 /// Those roots publish an empty primary surface owned by the declaration,

@@ -1134,6 +1134,50 @@ pub struct AttributeRegistrationLoweringSpec {
     pub evidence: telos_semantic::attribute_context::StagedCallEvidence,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AttributeApplicationReflectionLoweringSpec {
+    pub source_ordinal: u32,
+    pub stage: telos_semantic::attribute_publication::AttributeStageKind,
+    pub effects: Box<[telos_semantic::attribute_publication::AttributeEffectKind]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StorageMemberReflectionLoweringSpec {
+    pub source_index: u32,
+    pub name: Box<str>,
+    pub is_property: bool,
+    pub is_mutable: bool,
+    pub visibility: telos_common::modifier::Visibility,
+    pub logical_type: Option<crate::typing::RuntimeTypeRecipe>,
+    pub applications: Box<[AttributeApplicationReflectionLoweringSpec]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataComponentReflectionLoweringSpec {
+    pub source_index: u32,
+    pub name: Option<Box<str>>,
+    pub logical_type: Option<crate::typing::RuntimeTypeRecipe>,
+    pub applications: Box<[AttributeApplicationReflectionLoweringSpec]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataVariantReflectionLoweringSpec {
+    pub source_index: u32,
+    pub name: Box<str>,
+    pub applications: Box<[AttributeApplicationReflectionLoweringSpec]>,
+    pub components: Box<[DataComponentReflectionLoweringSpec]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeclarationReflectionLoweringSpec {
+    pub owner: DeclarationId,
+    pub applications: Box<[AttributeApplicationReflectionLoweringSpec]>,
+    pub storage_members: Box<[StorageMemberReflectionLoweringSpec]>,
+    pub components: Box<[DataComponentReflectionLoweringSpec]>,
+    pub variants: Box<[DataVariantReflectionLoweringSpec]>,
+    pub callable_applications: BTreeMap<CallableId, Box<[AttributeApplicationReflectionLoweringSpec]>>,
+}
+
 /// One physical-storage representation already reduced to a runtime payload.
 ///
 /// This is still an installation recipe, not a physical slot decision:
@@ -1502,11 +1546,17 @@ fn attribute_protocol_type_bindings(
     Ok(bindings)
 }
 
+#[derive(Clone, Copy)]
+enum AttributeWitnessAmbientScope<'a> {
+    Callable(&'a CallableId),
+    Storage(&'a DeclarationId),
+}
+
 fn project_attribute_protocol_witness(
     evidence: &telos_semantic::attribute_context::StagedCallEvidence,
     trait_name: &str,
     selector_text: &str,
-    caller: Option<&CallableId>,
+    scope: AttributeWitnessAmbientScope<'_>,
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
     runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
@@ -1531,32 +1581,44 @@ fn project_attribute_protocol_witness(
             )));
         }
     };
-    let target_caller = caller;
-    let fallback_caller = selected_callable.as_ref();
-    let caller = match (target_caller, proof) {
-        (Some(caller), _) => caller,
-        (None, GenericConformanceEvidence::Assumed(_)) => {
+    let caller = match (scope, proof) {
+        (AttributeWitnessAmbientScope::Callable(caller), _) => caller,
+        (AttributeWitnessAmbientScope::Storage(_), GenericConformanceEvidence::Assumed(_)) => {
             return Err(ProjectionError::GenericEvidenceLayout(format!(
                 "storage attribute protocol witness {trait_name} depends on caller-forwarded evidence"
             )));
         }
-        (None, _) => fallback_caller.ok_or_else(|| {
+        (AttributeWitnessAmbientScope::Storage(_), _) => selected_callable.as_ref().ok_or_else(|| {
             ProjectionError::GenericEvidenceLayout(format!(
                 "attribute protocol witness {trait_name} selected no executable callable"
             ))
         })?,
     };
-    let caller_evidence = if target_caller.is_some() {
-        super::compile::callable_generic_evidence(snapshot, caller)
-            .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?
-    } else {
-        // Closed storage representation witnesses have no ambient callable
-        // evidence environment. Exact/derived proofs remain installable;
-        // any nested assumed prerequisite fails closed in the shared projector.
-        GenericEvidenceEnvironment::empty()
+    let (caller_evidence, allows_templates) = match scope {
+        AttributeWitnessAmbientScope::Callable(caller) => (
+            super::compile::callable_generic_evidence(snapshot, caller)
+                .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?,
+            true,
+        ),
+        AttributeWitnessAmbientScope::Storage(owner_decl) => {
+            if let Some(owner_sig) = snapshot.declarations.generic_signature(owner_decl) {
+                let env = GenericEvidenceEnvironment::try_from_constraints(
+                    &owner_sig.constraints,
+                    owner_sig.owner.clone(),
+                    &snapshot.trait_surfaces,
+                )
+                .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
+                (env, !owner_sig.parameters.is_empty())
+            } else {
+                // Closed storage representation witnesses have no ambient callable
+                // evidence environment. Exact/derived proofs remain installable;
+                // any nested assumed prerequisite fails closed in the shared projector.
+                (GenericEvidenceEnvironment::empty(), false)
+            }
+        }
     };
     let type_bindings = attribute_protocol_type_bindings(proof, snapshot, projects, runtime_type_roots)?;
-    if target_caller.is_none()
+    if !allows_templates
         && type_bindings.values().any(|(_, recipe)| matches!(recipe, RuntimeTypeRecipe::Template(_)))
     {
         return Err(ProjectionError::GenericEvidenceLayout(format!(
@@ -1615,7 +1677,7 @@ fn project_attribute_chain(
                 &mediator.evidence,
                 trait_name,
                 selector,
-                Some(target),
+                AttributeWitnessAmbientScope::Callable(target),
                 snapshot,
                 projects,
                 runtime_type_roots,
@@ -1645,7 +1707,7 @@ fn project_attribute_chain(
                 evidence,
                 trait_name,
                 selector,
-                Some(target),
+                AttributeWitnessAmbientScope::Callable(target),
                 snapshot,
                 projects,
                 runtime_type_roots,
@@ -1718,6 +1780,8 @@ pub struct ModuleLoweringSemantics {
     /// Committed registration products with key/metadata payloads already
     /// projected for atomic publication after successful module initialization.
     pub attribute_registrations: Box<[AttributeRegistrationLoweringSpec]>,
+    /// Compact pure-data reflection provenance for declarations and callables.
+    pub declaration_reflections: BTreeMap<DeclarationId, Arc<DeclarationReflectionLoweringSpec>>,
     /// Semantic direct-parent initializer selections keyed by their exact
     /// explicit `super` call sites.
     pub constructor_super_initializers: BTreeMap<SourceRange, CallableId>,
@@ -2263,6 +2327,7 @@ impl ModuleLoweringSemantics {
             attribute_publication_chains: BTreeMap::new(),
             inherited_direct_aliases: BTreeMap::new(),
             attribute_registrations: Box::new([]),
+            declaration_reflections: BTreeMap::new(),
             constructor_super_initializers: BTreeMap::new(),
             bindings: BTreeMap::new(),
             bottom_intrinsics: BTreeMap::new(),
@@ -3633,12 +3698,16 @@ pub(crate) fn project_module_lowering_with_source(
                     snapshot.store.format_type(physical_type)
                 ))
             })?;
+            let storage_owner = match storage {
+                telos_semantic::attribute_analysis::AttributeStorageId::Field(field) => &field.owner,
+                telos_semantic::attribute_analysis::AttributeStorageId::DataComponent(component) => &component.owner,
+            };
             let storage_witness = |selector| {
                 project_attribute_protocol_witness(
                     evidence,
                     "StorageRepresentation",
                     selector,
-                    None,
+                    AttributeWitnessAmbientScope::Storage(storage_owner),
                     snapshot,
                     projects,
                     runtime_data_type_roots,
@@ -3738,8 +3807,13 @@ pub(crate) fn project_module_lowering_with_source(
         .collect();
 
     let route_arms = project_route_arms(snapshot, module, runtime_data_type_roots)?;
-    let (effective_route_arms, inherited_route_aliases) =
-        project_effective_route_arms(snapshot, module, runtime_data_type_roots, &route_arms)?;
+    let (effective_route_arms, inherited_route_aliases) = project_effective_route_arms(
+        snapshot,
+        module,
+        runtime_data_type_roots,
+        &route_arms,
+        &attribute_publication_chains,
+    )?;
 
     if let Some(program) = source_program {
         for (range, ty) in block_literal_type_roots(module, snapshot, program) {
@@ -3748,6 +3822,8 @@ pub(crate) fn project_module_lowering_with_source(
             }
         }
     }
+
+    let declaration_reflections = build_declaration_reflections(module, snapshot, runtime_data_type_roots);
 
     Ok(ModuleLoweringSemantics {
         module: module.clone(),
@@ -3762,6 +3838,7 @@ pub(crate) fn project_module_lowering_with_source(
         attribute_publication_chains,
         inherited_direct_aliases,
         attribute_registrations: attribute_registrations.into_boxed_slice(),
+        declaration_reflections,
         constructor_super_initializers,
         bindings,
         bottom_intrinsics,
@@ -3974,6 +4051,7 @@ pub(crate) fn project_effective_route_arms(
     module: &ModuleId,
     runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
     declared_arms: &BTreeMap<CallableId, RouteArmLoweringSpec>,
+    attribute_publication_chains: &BTreeMap<(DeclarationId, CallableId), AttributeExecutableChainLoweringSpec>,
 ) -> Result<
     (
         BTreeMap<(DeclarationId, CallableId), RouteArmLoweringSpec>,
@@ -4003,6 +4081,17 @@ pub(crate) fn project_effective_route_arms(
             telos_semantic::identity::DispatchSide::Class,
         ] {
             for effective in snapshot.dispatch.effective_routes_for(receiver, side) {
+                let has_local_arm = effective
+                    .arms
+                    .iter()
+                    .any(|arm| matches!(arm.binding, EffectiveRouteArmBinding::Local { .. }));
+                let has_class_wide_mediation = effective
+                    .arms
+                    .iter()
+                    .any(|arm| attribute_publication_chains.contains_key(&(receiver.clone(), arm.arm.source_callable.clone())));
+                if !has_local_arm && !has_class_wide_mediation {
+                    continue;
+                }
                 let route = effective.surface_route();
                 let mut route_specs = BTreeMap::new();
                 project_route_set(&route, &mut route_specs, runtime_type_roots)?;
@@ -6771,7 +6860,16 @@ fn attached_static_attribute_configurations<'a>(
     use telos_semantic::attribute_analysis::AttributeOwnerId;
     snapshot.privileged_attributes.values()
         .filter(move |application| application.id.module() == module && application.is_admitted())
-        .filter(|application| matches!(application.id.owner, AttributeOwnerId::Declaration(_) | AttributeOwnerId::Callable(_)))
+        .filter(|application| {
+            matches!(
+                application.id.owner,
+                AttributeOwnerId::Declaration(_)
+                    | AttributeOwnerId::Callable(_)
+                    | AttributeOwnerId::Field(_)
+                    | AttributeOwnerId::StoredProperty(_)
+                    | AttributeOwnerId::DataComponent(_)
+            )
+        })
         .filter_map(|application| Some((application.range, application.configuration?)))
 }
 
@@ -6889,6 +6987,276 @@ pub(crate) fn attribute_data_construction_type_roots(module: &ModuleId, snapshot
         }
     }
     Ok(roots)
+}
+
+pub(crate) fn declaration_reflection_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Vec<TypeId> {
+    let mut seen = BTreeSet::new();
+    let mut roots = Vec::new();
+    let mut push = |ty: TypeId| {
+        if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, ty) && seen.insert(ty) {
+            roots.push(ty);
+        }
+    };
+    for (field_id, sig) in snapshot.field_signatures.iter() {
+        if &field_id.owner.module == module
+            && let Some(ty) = sig.declared_type.canonical_type()
+        {
+            push(ty);
+        }
+    }
+    for (decl_id, surface) in snapshot.surfaces.iter() {
+        if &decl_id.module != module {
+            continue;
+        }
+        for side in [telos_semantic::identity::DispatchSide::Instance, telos_semantic::identity::DispatchSide::Class] {
+            for product in surface.surface(side).stored_properties.values() {
+                if let Some(sig) = snapshot.callable_signatures.get(&product.getter)
+                    && let Some(ty) = sig.declared_return.canonical_type()
+                {
+                    push(ty);
+                }
+            }
+        }
+    }
+    for (_, data_info) in snapshot.data_semantics.iter_module(module) {
+        for comp in data_info.components.iter() {
+            if let Some(ty) = comp.declared_type.canonical_type() {
+                push(ty);
+            }
+        }
+    }
+    for (_, enum_info) in snapshot.enum_semantics.iter_module(module) {
+        for variant_id in enum_info.variants.iter() {
+            if let Some(variant_info) = snapshot.enum_semantics.variant_info(variant_id) {
+                for field in variant_info.fields.iter() {
+                    if let Some(ty) = field.declared_type.canonical_type() {
+                        push(ty);
+                    }
+                }
+            }
+        }
+    }
+    roots
+}
+
+fn build_declaration_reflections(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+    runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> BTreeMap<DeclarationId, Arc<DeclarationReflectionLoweringSpec>> {
+    use telos_semantic::attribute_analysis::AttributeOwnerId;
+    use telos_semantic::identity::DispatchSide;
+    use telos_semantic::signature::StoredPropertyBackingOrigin;
+
+    let recipe_for = |ty: Option<TypeId>| -> Option<crate::typing::RuntimeTypeRecipe> {
+        let ty = ty?;
+        let root = *runtime_type_roots.get(&ty)?;
+        Some(runtime_type_recipe_for(&snapshot.store, ty, root))
+    };
+
+    let convert_app = |app: &telos_semantic::attribute_publication::AttributePublicationApplication| AttributeApplicationReflectionLoweringSpec {
+        source_ordinal: app.source_ordinal,
+        stage: app.stage,
+        effects: app.effects.clone(),
+    };
+
+    let mut result = BTreeMap::new();
+    let mut owners = BTreeSet::new();
+    for (decl_id, _) in snapshot.declarations.iter() {
+        if &decl_id.module == module {
+            owners.insert(decl_id.clone());
+        }
+    }
+    for decl_id in snapshot.attribute_publications.keys() {
+        if &decl_id.module == module {
+            owners.insert(decl_id.clone());
+        }
+    }
+
+    for decl_id in owners {
+        let publication = snapshot.attribute_publications.get(&decl_id);
+        let pub_apps = publication.map(|p| p.applications.as_ref()).unwrap_or(&[]);
+
+        let applications = pub_apps
+            .iter()
+            .filter(|app| matches!(&app.application_id.owner, AttributeOwnerId::Declaration(d) if d == &decl_id))
+            .map(convert_app)
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+
+        let mut callable_map: BTreeMap<CallableId, Vec<AttributeApplicationReflectionLoweringSpec>> = BTreeMap::new();
+        for app in pub_apps {
+            if let AttributeOwnerId::Callable(callable) | AttributeOwnerId::StoredProperty(callable) = &app.application_id.owner {
+                callable_map.entry(callable.clone()).or_default().push(convert_app(app));
+            }
+        }
+        let callable_applications = callable_map
+            .into_iter()
+            .map(|(k, v)| (k, v.into_boxed_slice()))
+            .collect();
+
+        // Storage members (fields & stored properties on class declarations)
+        let mut raw_storage_members = Vec::new();
+        if let Some(surface) = snapshot.surfaces.get(&decl_id) {
+            for side in [DispatchSide::Instance, DispatchSide::Class] {
+                let member_surface = surface.surface(side);
+                let mut owned_backing_fields = BTreeSet::new();
+                for product in member_surface.stored_properties.values() {
+                    if matches!(product.backing_origin, StoredPropertyBackingOrigin::Implicit | StoredPropertyBackingOrigin::Fused) {
+                        owned_backing_fields.insert(product.backing_field.clone());
+                    }
+                }
+                for product in member_surface.stored_properties.values() {
+                    let backing_sig = snapshot.field_signatures.get(&product.backing_field);
+                    let span_start = backing_sig
+                        .and_then(|s| s.source.as_ref())
+                        .map(|s| s.range.start)
+                        .unwrap_or(usize::MAX);
+                    let visibility = member_surface
+                        .callable_visibility
+                        .get(&product.getter.selector)
+                        .copied()
+                        .or_else(|| member_surface.field_visibility.get(product.backing_field.name.as_ref()).copied())
+                        .unwrap_or_default();
+                    let is_mutable = product.setter.is_some();
+                    let logical_type_id = backing_sig
+                        .and_then(|s| s.declared_type.canonical_type())
+                        .or_else(|| snapshot.callable_signatures.get(&product.getter).and_then(|s| s.declared_return.canonical_type()));
+                    let member_apps = pub_apps
+                        .iter()
+                        .filter(|app| {
+                            matches!(&app.application_id.owner, AttributeOwnerId::StoredProperty(c) if c == &product.getter)
+                                || (matches!(product.backing_origin, StoredPropertyBackingOrigin::Implicit | StoredPropertyBackingOrigin::Fused)
+                                    && matches!(&app.application_id.owner, AttributeOwnerId::Field(f) if f == &product.backing_field))
+                        })
+                        .map(convert_app)
+                        .collect::<Vec<_>>()
+                        .into_boxed_slice();
+                    raw_storage_members.push((
+                        (span_start, side, product.property_name.clone(), true),
+                        StorageMemberReflectionLoweringSpec {
+                            source_index: 0,
+                            name: product.property_name.clone(),
+                            is_property: true,
+                            is_mutable,
+                            visibility,
+                            logical_type: recipe_for(logical_type_id),
+                            applications: member_apps,
+                        },
+                    ));
+                }
+                for (field_name, field_id) in &member_surface.fields_by_name {
+                    if owned_backing_fields.contains(field_id) {
+                        continue;
+                    }
+                    let field_sig = snapshot.field_signatures.get(field_id);
+                    let span_start = field_sig
+                        .and_then(|s| s.source.as_ref())
+                        .map(|s| s.range.start)
+                        .unwrap_or(usize::MAX);
+                    let visibility = member_surface.field_visibility.get(field_name).copied().unwrap_or_default();
+                    let is_mutable = field_sig.map(|s| s.mutable).unwrap_or(true);
+                    let logical_type_id = field_sig.and_then(|s| s.declared_type.canonical_type());
+                    let member_apps = pub_apps
+                        .iter()
+                        .filter(|app| matches!(&app.application_id.owner, AttributeOwnerId::Field(f) if f == field_id))
+                        .map(convert_app)
+                        .collect::<Vec<_>>()
+                        .into_boxed_slice();
+                    let name_box: Box<str> = field_name.as_str().into();
+                    raw_storage_members.push((
+                        (span_start, side, name_box.clone(), false),
+                        StorageMemberReflectionLoweringSpec {
+                            source_index: 0,
+                            name: name_box,
+                            is_property: false,
+                            is_mutable,
+                            visibility,
+                            logical_type: recipe_for(logical_type_id),
+                            applications: member_apps,
+                        },
+                    ));
+                }
+            }
+        }
+        raw_storage_members.sort_by(|left, right| left.0.cmp(&right.0));
+        let storage_members = raw_storage_members
+            .into_iter()
+            .enumerate()
+            .map(|(idx, (_, mut spec))| {
+                spec.source_index = idx as u32;
+                spec
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+
+        // Product data components
+        let mut components = Vec::new();
+        if let Some(data_info) = snapshot.data_semantics.get(&decl_id) {
+            for (idx, comp) in data_info.components.iter().enumerate() {
+                let comp_apps = pub_apps
+                    .iter()
+                    .filter(|app| matches!(&app.application_id.owner, AttributeOwnerId::DataComponent(c) if c == &comp.id))
+                    .map(convert_app)
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
+                let name = (comp.local_name.as_ref() != "_" && !comp.local_name.is_empty()).then(|| comp.local_name.clone());
+                components.push(DataComponentReflectionLoweringSpec {
+                    source_index: idx as u32,
+                    name,
+                    logical_type: recipe_for(comp.declared_type.canonical_type()),
+                    applications: comp_apps,
+                });
+            }
+        }
+
+        // Sum data variants & variant components
+        let mut variants = Vec::new();
+        if let Some(enum_info) = snapshot.enum_semantics.enum_info(&decl_id) {
+            for (v_idx, variant_id) in enum_info.variants.iter().enumerate() {
+                let variant_name: Box<str> = variant_id.selector.name().unwrap_or("").into();
+                let variant_callable = CallableId::method(decl_id.clone(), variant_id.selector.clone(), DispatchSide::Class);
+                let variant_apps = pub_apps
+                    .iter()
+                    .filter(|app| matches!(&app.application_id.owner, AttributeOwnerId::Callable(c) if c == &variant_callable))
+                    .map(convert_app)
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
+                let mut variant_components = Vec::new();
+                if let Some(variant_info) = snapshot.enum_semantics.variant_info(variant_id) {
+                    for (c_idx, field) in variant_info.fields.iter().enumerate() {
+                        let name = (field.local_name.as_ref() != "_" && !field.local_name.is_empty()).then(|| field.local_name.clone());
+                        variant_components.push(DataComponentReflectionLoweringSpec {
+                            source_index: c_idx as u32,
+                            name,
+                            logical_type: recipe_for(field.declared_type.canonical_type()),
+                            applications: Box::from([]),
+                        });
+                    }
+                }
+                variants.push(DataVariantReflectionLoweringSpec {
+                    source_index: v_idx as u32,
+                    name: variant_name,
+                    applications: variant_apps,
+                    components: variant_components.into_boxed_slice(),
+                });
+            }
+        }
+
+        result.insert(
+            decl_id.clone(),
+            Arc::new(DeclarationReflectionLoweringSpec {
+                owner: decl_id,
+                applications,
+                storage_members,
+                components: components.into_boxed_slice(),
+                variants: variants.into_boxed_slice(),
+                callable_applications,
+            }),
+        );
+    }
+
+    result
 }
 
 fn collect_static_data_construction_roots(

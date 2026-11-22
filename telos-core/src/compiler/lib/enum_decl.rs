@@ -122,6 +122,36 @@ impl<'vm> Compiler<'vm> {
             self.install_accepted_exact_case_impl_members(&v_spec.id)?;
         }
 
+        self.checked_attribute_plan(&spec.owner, enum_def.range, false)?;
+        let mut attached_any = false;
+        for attribute in enum_def
+            .attributes
+            .iter()
+            .filter(|attribute| !super::class_decl::COMPILER_ONLY_ATTRS.contains(&attribute.name.as_str()))
+        {
+            attached_any = true;
+            self.emit(Bytecode::Dup, attribute.range);
+            self.emit_attribute_attach(attribute)?;
+        }
+        if let Some(cases) = enum_def.cases() {
+            for (v_idx, case) in cases.iter().enumerate() {
+                let key = format!("v:{v_idx}");
+                for attribute in case
+                    .attributes
+                    .iter()
+                    .filter(|attribute| !super::class_decl::COMPILER_ONLY_ATTRS.contains(&attribute.name.as_str()))
+                {
+                    attached_any = true;
+                    self.emit(Bytecode::Dup, attribute.range);
+                    self.emit_data_component_attribute_attach(&key, attribute)?;
+                }
+            }
+        }
+        if attached_any {
+            self.emit(Bytecode::Dup, enum_def.range);
+            self.emit_freeze_attributes(enum_def.range)?;
+        }
+
         // 5. Finalize enum root & case classes
         self.emit(Bytecode::FinalizeEnum(spec_idx), enum_def.range);
 

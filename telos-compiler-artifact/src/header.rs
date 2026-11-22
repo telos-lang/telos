@@ -49,6 +49,8 @@ bitflags::bitflags! {
         const PORTABLE_EXECUTABLE        = 1 << 4;
         /// Compiler-issued runtime test catalog.
         const TEST_CATALOG               = 1 << 5;
+        /// Authoritative attribute publication and pending recipes section.
+        const ATTRIBUTE_PUBLICATION      = 1 << 6;
     }
 }
 

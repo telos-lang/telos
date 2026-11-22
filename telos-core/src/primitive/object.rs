@@ -78,22 +78,17 @@ pub fn object_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::err
     if let Some(did) = receiver.as_data_singleton() {
         return Ok(crate::primitive::hash_code(did.0 as u64));
     }
-    if let Some(data) = receiver.as_obj().and_then(|id| vm.heap.as_data(id)) {
+    if let Some((data_obj, descriptor, slots)) = receiver.as_obj().and_then(|id| {
+        let data = vm.heap.as_data(id)?;
+        let layout = vm.heap.product_layouts.get(data.storage.layout_id())?;
+        let slots = layout.components.iter().map(|component| component.logical_index).collect::<Vec<_>>();
+        Some((id, data.descriptor, slots))
+    }) {
         use std::hash::{Hash, Hasher};
         let mut hasher = telos_type_meta::stable_hash::StableHasher::new();
-        data.descriptor.hash(&mut hasher);
-        let layout = vm
-            .heap
-            .product_layouts
-            .get(data.storage.layout_id())
-            .ok_or_else(|| RuntimeError::Internal("missing data layout".into()))?;
-        let values = layout
-            .components
-            .iter()
-            .map(|component| data.storage.load_component(layout, component.logical_index))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| RuntimeError::Internal(e.into()))?;
-        for value in values {
+        descriptor.hash(&mut hasher);
+        for slot in slots {
+            let value = vm.drive_read_data_product_slot(data_obj, slot)?;
             crate::primitive::send_hash(vm, value)?.hash(&mut hasher);
         }
         return Ok(crate::primitive::hash_code(hasher.finish()));
@@ -219,19 +214,10 @@ fn data_eq(vm: &mut VM, lhs: Value, rhs: Value) -> crate::error::VmDriveResult<O
                 .product_layouts
                 .get(layout_id)
                 .ok_or_else(|| RuntimeError::Internal("missing data layout".into()))?;
-            let values_a = layout
-                .components
-                .iter()
-                .map(|component| da.storage.load_component(layout, component.logical_index))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|e| RuntimeError::Internal(e.into()))?;
-            let values_b = layout
-                .components
-                .iter()
-                .map(|component| db.storage.load_component(layout, component.logical_index))
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|e| RuntimeError::Internal(e.into()))?;
-            for (va, vb) in values_a.into_iter().zip(values_b) {
+            let slots: Vec<u32> = layout.components.iter().map(|component| component.logical_index).collect();
+            for slot in slots {
+                let va = vm.drive_read_data_product_slot(oa, slot)?;
+                let vb = vm.drive_read_data_product_slot(ob, slot)?;
                 if !crate::primitive::send_eq(vm, va, vb)? {
                     return Ok(Some(false));
                 }
@@ -260,8 +246,8 @@ pub fn object_eq(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error:
 }
 
 /// Helper for exact representation/identity sameness (now intrinsic Bytecode::Same).
-pub fn object_same(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    Ok(Value::bool(vm.semantic_same(*receiver, args[0])))
+pub fn object_same(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    Ok(Value::bool(vm.semantic_same(*receiver, args[0])?))
 }
 
 /// Default value-pattern relation. The RHS is the receiver at the lowered

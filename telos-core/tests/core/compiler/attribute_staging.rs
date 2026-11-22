@@ -355,6 +355,7 @@ class DerivedSettings is AbstractSettings {}
     };
     let codes = conflicts.iter().map(|conflict| conflict.code()).collect::<Vec<_>>();
     assert_eq!(codes, ["attribute.pending-provider-unsatisfied"]);
+    assert!(conflicts[0].range().is_some(), "PendingProviderUnsatisfied must retain the pending callable declaration span");
 }
 
 #[test]
@@ -529,5 +530,51 @@ mod elaboration {
         let mut executor = Scripted { log: Vec::new(), reject: None };
         assert_eq!(elaborate_declaration(surface, &applications, &mut executor).unwrap_err(), ElaborationFailure::Staging(1));
         assert!(executor.log.is_empty(), "ATTR-STATIC-BEFORE-HOOK");
+    }
+
+    #[test]
+    fn semantic_hook_execution_runs_registration_before_failing_dynamic_phase() {
+        let analyzed = analyze(
+            r#"
+data MultiPhase()
+impl Attribute for MultiPhase {}
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for MultiPhase {
+  register(_ target: CallableTarget<R, A, Out>, _ context: RegistrationContext<CallableTarget<R, A, Out>>) -> Unit {
+    context.publish("route", target, metadata: 1)
+  }
+}
+impl<R, A, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for MultiPhase {
+  bind(_ target: CallableTarget<R, A, Out>, _ context: DynamicContext<R, CallableTarget<R, A, Out>>) -> Unit {
+    context.reject("stop in dynamic")
+  }
+}
+class Service {
+  @MultiPhase
+  handle() -> Int = 1
+}
+"#,
+        );
+        let application = only(&analyzed);
+        assert_eq!(
+            application.protocol_heads.as_ref(),
+            &[PrivilegedProtocol::Registration, PrivilegedProtocol::Dynamic],
+            "discovered protocol heads must follow canonical PHASE_ORDER",
+        );
+        let hook_protocols = application.hooks.iter().map(|hook| hook.protocol).collect::<Vec<_>>();
+        assert_eq!(
+            hook_protocols,
+            vec![PrivilegedProtocol::Registration, PrivilegedProtocol::Dynamic],
+            "Registration must execute before Dynamic even when Dynamic rejects",
+        );
+        assert!(
+            matches!(application.hooks[0].outcome, telos_semantic::attribute_context::HookOutcome::Completed(_)),
+            "Registration hook must complete before Dynamic rejection: {:#?}",
+            application.hooks[0],
+        );
+        assert!(
+            matches!(application.hooks[1].outcome, telos_semantic::attribute_context::HookOutcome::Rejected(_)),
+            "Dynamic hook must record rejection after Registration: {:#?}",
+            application.hooks[1],
+        );
     }
 }

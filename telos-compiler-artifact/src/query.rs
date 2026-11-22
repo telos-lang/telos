@@ -82,6 +82,8 @@ pub enum PortableQueryKindV1 {
     ModuleBehaviorCatalog = 47,
     /// Exact internal module behavior route queries are process-local products.
     ModuleBehaviorRoute = 48,
+    /// Declaration-scoped normalized attribute publication product.
+    AttributePublication = 49,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -139,7 +141,8 @@ impl PortableQueryKindV1 {
             | Self::StaticDefinition
             | Self::StaticConstant
             | Self::ModuleStaticBindingCatalog
-            | Self::CheckedStaticBody => QueryProfileSupport::RepresentedBySemanticWorld,
+            | Self::CheckedStaticBody
+            | Self::AttributePublication => QueryProfileSupport::RepresentedBySemanticWorld,
             Self::AdvisoryCallable | Self::AdvisoryModule => QueryProfileSupport::OmittedAdvisoryOnly,
             Self::ModuleBehaviorCatalog | Self::ModuleBehaviorRoute => QueryProfileSupport::Unsupported,
         }
@@ -195,6 +198,7 @@ impl PortableQueryKindV1 {
             46 => Some(Self::CheckedStaticBody),
             47 => Some(Self::ModuleBehaviorCatalog),
             48 => Some(Self::ModuleBehaviorRoute),
+            49 => Some(Self::AttributePublication),
             _ => None,
         }
     }
@@ -283,6 +287,7 @@ pub const fn product_family_is_valid_for_query_kind(kind: PortableQueryKindV1, f
         (kind, family),
         (K::UnlinkedInterface | K::ResolvedImports | K::LinkedInterface, F::Module)
             | (K::DeclarationShell, F::NominalDeclarationShell | F::TypeAlias)
+            | (K::AttributePublication, F::NominalDeclarationShell)
             | (K::CallableDefinition, F::CallableDefinition)
             | (K::CallableSignature, F::CallableSignature)
             | (K::DeclarationSurface | K::FieldSignature, F::DispatchSurface)
@@ -1598,7 +1603,7 @@ fn validate_v4_semantic_query_product_owner(root: &QueryRootEntryV4, world: &Sem
 
     let index = root.product.row_index as usize;
     let matches = match (root.key.kind, root.product.family, &root.key.owner) {
-        (K::DeclarationShell, F::NominalDeclarationShell, O::Declaration(owner)) => {
+        (K::DeclarationShell | K::AttributePublication, F::NominalDeclarationShell, O::Declaration(owner)) => {
             world
                 .structural_contracts
                 .declaration_shells
@@ -1875,7 +1880,7 @@ fn semantic_product_row_count_v3(family: PortableQueryProductFamilyV1, world: &S
 
 fn semantic_product_row_count(kind: PortableQueryKindV1, world: &SemanticWorldV3) -> Option<usize> {
     Some(match kind {
-        PortableQueryKindV1::DeclarationShell => world.structural_contracts.declaration_shells.len(),
+        PortableQueryKindV1::DeclarationShell | PortableQueryKindV1::AttributePublication => world.structural_contracts.declaration_shells.len(),
         PortableQueryKindV1::HierarchyEdge => world.structural_contracts.hierarchy_and_aliases.len(),
         PortableQueryKindV1::TraitHeader | PortableQueryKindV1::TraitSurface => world.trait_surfaces.len(),
         PortableQueryKindV1::DeclarationSurface | PortableQueryKindV1::FieldSignature => world.dispatch_surfaces.len(),

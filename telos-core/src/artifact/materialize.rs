@@ -5,7 +5,10 @@ use crate::callable::{Callable, UpvalueDescriptor};
 use crate::chunk::Chunk;
 use crate::error::{PhError, PhResult, RuntimeError, VmBootstrapError};
 use crate::heap::{ClosureObject, Object};
-use crate::method::{MemberVisibility, MethodKind, MethodObject, RestLayout, RestMode, RuntimeAccessOrigin, Signature, SignatureKind};
+use crate::method::{
+    InheritedMethodAliasRuntime, InheritedMethodAliasTarget, MemberVisibility, MethodKind, MethodObject, RestLayout, RestMode, RuntimeAccessOrigin,
+    Signature, SignatureKind,
+};
 use crate::parameters::{ParameterShape, RestKind};
 use crate::value::{Value, normalize_bigint};
 use crate::vm::{ClassKey, ClassLayout, NativeInstallMode, VM};
@@ -13,7 +16,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::executable::constant::{
-    ConstantRecipeV1, MethodBodyV1, MethodRecipeV1, MethodSignatureKindV1, MethodSignatureV1, RestModeV1, StableClassRefV1, VisibilityV1,
+    ConstantRecipeV1, InheritedAliasTargetV1, MethodBodyV1, MethodRecipeV1, MethodSignatureKindV1, MethodSignatureV1, RestModeV1, StableClassRefV1,
+    VisibilityV1,
 };
 use telos_compiler_artifact::executable::module::PortableClassAllocationV1;
 use telos_compiler_artifact::executable::prototype::{ConstantId, PrototypeId, RestKindV1, UpvalueCaptureV1};
@@ -152,9 +156,19 @@ fn project_universe_static_constants(vm: &mut VM, artifact: &crate::modules::can
                 .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact route type-root projection failed for {id}: {error}")))?;
         let route_arms = crate::modules::semantic_lowering::project_route_arms(snapshot, id, &runtime_route_type_roots)
             .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact typed-route projection failed for {id}: {error}")))?;
+        let (effective_route_arms, inherited_route_aliases) = crate::modules::semantic_lowering::project_effective_route_arms(
+            snapshot,
+            id,
+            &runtime_route_type_roots,
+            &route_arms,
+            &std::collections::BTreeMap::new(),
+        )
+        .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact effective typed-route projection failed for {id}: {error}")))?;
         let mut lowering = crate::modules::semantic_lowering::ModuleLoweringSemantics::new(id.clone());
         lowering.static_constants = static_constants;
         lowering.route_arms = route_arms;
+        lowering.effective_route_arms = effective_route_arms;
+        lowering.inherited_route_aliases = inherited_route_aliases;
         vm.heap.module_mut(object).lowering = Some(Arc::new(lowering));
     }
     Ok(())
@@ -919,7 +933,7 @@ impl<'a> ExecutableMaterializer<'a> {
                     .ok_or_else(|| internal(format!("typed route arm native anchor {} is not a typed primitive arm", anchor.binding_key)))?;
                 crate::native::install::typed_arm_method(self.vm, key)?
             }
-            MethodBodyV1::Closure { .. } => self.materialize_method(recipe)?,
+            MethodBodyV1::Closure { .. } | MethodBodyV1::InheritedAlias { .. } => self.materialize_method(recipe)?,
         };
         let spec = self.certified_route_arm_lowering(arm)?;
         let expected_slots = u16::try_from(spec.slots.len()).map_err(|_| internal("typed route arm has too many discriminating slots"))?;
@@ -936,9 +950,8 @@ impl<'a> ExecutableMaterializer<'a> {
     /// The runtime lowering the owner module projected for one certified
     /// route arm, matched by route entry and canonical rank.
     fn certified_route_arm_lowering(&self, arm: &super::validate::CertifiedRouteArmRef) -> PhResult<crate::modules::semantic_lowering::RouteArmLoweringSpec> {
-        let entry = telos_semantic::metadata::stable_identity::from_stable_callable(&arm.entry)
-            .map_err(internal)?
-            .entry();
+        let entry_callable = telos_semantic::metadata::stable_identity::from_stable_callable(&arm.entry).map_err(internal)?;
+        let entry = entry_callable.entry();
         let module = self
             .vm
             .module_registry
@@ -952,10 +965,22 @@ impl<'a> ExecutableMaterializer<'a> {
             .as_ref()
             .and_then(|lowering| {
                 lowering
-                    .route_arms
+                    .effective_route_arms
                     .iter()
-                    .find(|(callable, spec)| callable.entry() == entry && spec.rank == arm.rank)
+                    .find(|((receiver, callable), spec)| {
+                        Some(receiver) == entry_callable.try_declaration_owner()
+                            && callable.side == entry_callable.side
+                            && callable.selector == entry_callable.selector
+                            && spec.rank == arm.rank
+                    })
                     .map(|(_, spec)| spec.clone())
+                    .or_else(|| {
+                        lowering
+                            .route_arms
+                            .iter()
+                            .find(|(callable, spec)| callable.entry() == entry && spec.rank == arm.rank)
+                            .map(|(_, spec)| spec.clone())
+                    })
             })
             .ok_or_else(|| internal(format!("typed route arm {} of {entry:?} has no certified lowering", arm.rank)))
     }
@@ -1033,6 +1058,19 @@ impl<'a> ExecutableMaterializer<'a> {
                     .ok_or_else(|| internal("artifact method template is not an object"))?;
                 let holder = holder.as_ref().map(|class| self.resolve_class(class)).transpose()?;
                 let mut method = MethodObject::new(signature(self.vm, recipe_signature), MethodKind::Closure(closure), holder);
+                self.apply_method_recipe_metadata(&mut method, visibility, access_owner, origin, contracts, attributes, attributes_frozen)?;
+                Ok(self.vm.heap.alloc(Object::Method(Box::new(method))))
+            }
+            MethodBodyV1::InheritedAlias { target } => {
+                let holder = holder.as_ref().map(|class| self.resolve_class(class)).transpose()?;
+                let mut method = MethodObject::new(signature(self.vm, recipe_signature), MethodKind::InheritedAlias, holder);
+                method.inherited_alias = Some(InheritedMethodAliasRuntime {
+                    target: match target {
+                        InheritedAliasTargetV1::Direct => InheritedMethodAliasTarget::Direct,
+                        InheritedAliasTargetV1::RouteArm { parent_rank } => InheritedMethodAliasTarget::RouteArm { parent_rank },
+                    },
+                    delegate: None,
+                });
                 self.apply_method_recipe_metadata(&mut method, visibility, access_owner, origin, contracts, attributes, attributes_frozen)?;
                 Ok(self.vm.heap.alloc(Object::Method(Box::new(method))))
             }

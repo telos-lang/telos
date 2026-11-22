@@ -1287,12 +1287,13 @@ fn add_realization_selection_type_roots(
 /// their runtime nominal predicates. Each foreign predicate class becomes a
 /// compiler-generated binding read so the finalized link can materialize it.
 fn route_predicate_read_requirements(snapshot: &telos_semantic::SemanticSnapshot, module: &ModuleId) -> Vec<RuntimeDependencyRequirement> {
-    use telos_semantic::routes::RouteSlotPredicate;
+    use telos_semantic::routes::{EffectiveRouteArmBinding, RouteSlotPredicate};
     let mut routes = Vec::new();
     for (declaration, surface) in snapshot.surfaces.iter() {
         if &declaration.module != module {
             continue;
         }
+        let class_wide_targets = snapshot.class_wide_attribute_targets.get(declaration);
         for side in [telos_semantic::identity::DispatchSide::Instance, telos_semantic::identity::DispatchSide::Class] {
             routes.extend(
                 surface
@@ -1303,6 +1304,18 @@ fn route_predicate_read_requirements(snapshot: &telos_semantic::SemanticSnapshot
                     .filter(|route| route.entry.module() == module)
                     .cloned(),
             );
+            for effective in snapshot.dispatch.effective_routes_for(declaration, side) {
+                let has_local_arm = effective
+                    .arms
+                    .iter()
+                    .any(|arm| matches!(arm.binding, EffectiveRouteArmBinding::Local { .. }));
+                let has_class_wide_mediation = class_wide_targets.is_some_and(|targets| {
+                    effective.arms.iter().any(|arm| targets.contains(&arm.arm.source_callable))
+                });
+                if has_local_arm || has_class_wide_mediation {
+                    routes.push(effective.surface_route());
+                }
+            }
         }
     }
     routes.extend(
@@ -3127,6 +3140,12 @@ impl ProgramCompiler {
                 .enumerate()
             {
                 runtime_data_root_specs.push((id.clone(), ty, format!("attribute-data-construction-{ordinal}")));
+            }
+            for (ordinal, ty) in super::semantic_lowering::declaration_reflection_type_roots(id, &analyzed.semantic)
+                .into_iter()
+                .enumerate()
+            {
+                runtime_data_root_specs.push((id.clone(), ty, format!("declaration-reflection-{ordinal}")));
             }
             for (ordinal, ty) in super::semantic_lowering::route_expected_type_roots(id, &analyzed.semantic)
                 .into_iter()

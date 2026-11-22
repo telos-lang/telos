@@ -1,5 +1,6 @@
 //! `.telosc` persisted semantic compiler image artifact container and codec.
 
+pub mod attribute;
 pub mod codec;
 pub mod container;
 pub mod digest;
@@ -24,8 +25,8 @@ pub mod test_catalog;
 pub use codec::{BinaryReader, BinaryWriter};
 pub use container::{TeloscContainerBuilder, TeloscContainerView};
 pub use digest::{
-    ArtifactDigest, ArtifactHasher, DOMAIN_ARTIFACT, DOMAIN_METADATA, DOMAIN_MODULE_WORLD, DOMAIN_PACKAGE_IDENTITY, DOMAIN_PACKAGE_SOURCE, DOMAIN_QUERY_IMAGE,
-    DOMAIN_SECTION, DOMAIN_SEMANTIC_WORLD, DOMAIN_SOURCE,
+    ArtifactDigest, ArtifactHasher, DOMAIN_ARTIFACT, DOMAIN_ATTRIBUTES, DOMAIN_METADATA, DOMAIN_MODULE_WORLD, DOMAIN_PACKAGE_IDENTITY, DOMAIN_PACKAGE_SOURCE,
+    DOMAIN_QUERY_IMAGE, DOMAIN_SECTION, DOMAIN_SEMANTIC_WORLD, DOMAIN_SOURCE,
 };
 pub use error::{ArtifactError, CodecError, ContainerError, ValidationError};
 pub use header::{TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MAGIC, TELOSC_MIN_READER_SCHEMA_V2, TeloscCapabilities, TeloscHeaderV2};

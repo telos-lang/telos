@@ -290,10 +290,16 @@ let different_argument = not (Factory.make(value: 7.0) === direct_second)
     ] {
         assert_eq!(vm.heap.module(module).get(vm.interner.find(name).unwrap()), Some(Value::bool(true)), "{name}");
     }
-    let value = |name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
-    assert!(vm.semantic_same(value("generic_first"), value("direct_second")));
-    assert!(vm.semantic_same(value("direct_first"), value("generic_second")));
-    assert!(vm.semantic_same(value("nested_generic"), value("nested_direct")));
+    let value = |vm: &VM, name| vm.heap.module(module).get(vm.interner.find(name).unwrap()).unwrap();
+    let generic_first = value(&vm, "generic_first");
+    let direct_second = value(&vm, "direct_second");
+    let direct_first = value(&vm, "direct_first");
+    let generic_second = value(&vm, "generic_second");
+    let nested_generic = value(&vm, "nested_generic");
+    let nested_direct = value(&vm, "nested_direct");
+    assert!(vm.semantic_same(generic_first, direct_second).unwrap());
+    assert!(vm.semantic_same(direct_first, generic_second).unwrap());
+    assert!(vm.semantic_same(nested_generic, nested_direct).unwrap());
 }
 
 #[test]

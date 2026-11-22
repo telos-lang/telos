@@ -919,7 +919,7 @@ impl VM {
                 parent_binding
             }
             crate::method::InheritedMethodAliasTarget::RouteArm { parent_rank } => {
-                let parent_binding = self.heap.class(parent).get_method(selector).ok_or_else(missing_binding)?;
+                let parent_binding = crate::heap::lookup_method_in_hierarchy(&self.heap, parent, selector).ok_or_else(missing_binding)?;
                 let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(parent_binding).route.as_deref() else {
                     return Err(RuntimeError::Internal("inherited route alias resolved to a non-route parent row".into()).into());
                 };
@@ -2644,17 +2644,26 @@ impl VM {
     /// Binds canonical callable metadata for `method`'s holder when it is
     /// still missing: `impl` blocks attach members after `FinalizeClass`
     /// bound the declaration, so the first specialized call rebinds it.
-    pub(crate) fn ensure_method_semantics(&mut self, method: crate::heap::ObjRef) -> Result<(), RuntimeError> {
-        let mut method = method;
+    pub(crate) fn resolve_inherited_alias_leaf(&self, mut method: crate::heap::ObjRef, missing_message: &str) -> Result<crate::heap::ObjRef, RuntimeError> {
+        let mut visited = Vec::new();
         while matches!(self.heap.method(method).kind, crate::method::MethodKind::InheritedAlias) {
+            if visited.contains(&method) {
+                return Err(RuntimeError::Internal("inherited alias delegation forms a cycle".into()));
+            }
+            visited.push(method);
             method = self
                 .heap
                 .method(method)
                 .inherited_alias
                 .as_ref()
                 .and_then(|alias| alias.delegate)
-                .ok_or_else(|| RuntimeError::Internal("inherited alias has no exact delegate".into()))?;
+                .ok_or_else(|| RuntimeError::Internal(missing_message.into()))?;
         }
+        Ok(method)
+    }
+
+    pub(crate) fn ensure_method_semantics(&mut self, method: crate::heap::ObjRef) -> Result<(), RuntimeError> {
+        let method = self.resolve_inherited_alias_leaf(method, "inherited alias has no exact delegate")?;
         if self.typing_registry.method_semantics.get(method).is_some() {
             return Ok(());
         }
@@ -2685,19 +2694,11 @@ impl VM {
         recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
         method: crate::heap::ObjRef,
     ) -> Result<(), RuntimeError> {
-        let mut method = match self.heap.method(method).kind {
+        let method = match self.heap.method(method).kind {
             crate::method::MethodKind::ModuleProjection(crate::method::ModuleProjection::ForwardMethod { target_method, .. }) => target_method,
             _ => method,
         };
-        while matches!(self.heap.method(method).kind, crate::method::MethodKind::InheritedAlias) {
-            method = self
-                .heap
-                .method(method)
-                .inherited_alias
-                .as_ref()
-                .and_then(|alias| alias.delegate)
-                .ok_or_else(|| RuntimeError::Internal("specialized call inherited alias has no exact delegate".into()))?;
-        }
+        let method = self.resolve_inherited_alias_leaf(method, "specialized call inherited alias has no exact delegate")?;
         self.ensure_method_semantics(method)?;
         let selected_selector = self.resolve_symbol(self.heap.method(method).signature.selector);
         // A rest declaration legitimately serves a fixed-arity call site: its
@@ -3600,6 +3601,7 @@ impl VM {
                                 }
                                 self.mark_interception_capability_class(closure_module, &name, new_class);
                                 self.mark_attribute_capability_class(closure_module, &name, new_class);
+                                self.install_class_storage_representations(closure_module, &name, new_class, Some(sc_id))?;
                                 self.stack.push(Value::obj(new_class));
                             } else {
                                 return Err(RuntimeError::InvalidSuperClass(format!("{superclass}")).into());
@@ -3738,6 +3740,7 @@ impl VM {
                         self.finalize_class_base_names(class_id);
                         let meta_id = self.heap.class(class_id).class;
                         self.finalize_class_base_names(meta_id);
+                        self.install_class_storage_representations_for_class(class_id)?;
                         self.bind_metadata_for_class(class_id)?;
                     }
                 }
@@ -3916,9 +3919,47 @@ impl VM {
                     }
                     if let Some(id) = receiver.as_obj() {
                         if let Some(instance) = self.heap.as_instance(id) {
+                            if let Some(rep_id) = self
+                                .heap
+                                .class(instance.class)
+                                .represented_instance_slots
+                                .as_ref()
+                                .and_then(|reps| reps.get(slot as usize).copied().flatten())
+                            {
+                                let target_index = self.stack.len();
+                                self.start_represented_class_field_read(
+                                    receiver,
+                                    id,
+                                    false,
+                                    slot,
+                                    rep_id,
+                                    target_index,
+                                    callable.chunk.span_at(ip),
+                                    None,
+                                )?;
+                                continue;
+                            }
                             let val = instance.slots.get(slot as usize).copied().unwrap_or(Value::nil());
                             self.stack.push(self.surface_absence(val));
                         } else if let Some(class) = self.heap.as_class(id) {
+                            if let Some(rep_id) = class
+                                .represented_static_slots
+                                .as_ref()
+                                .and_then(|reps| reps.get(slot as usize).copied().flatten())
+                            {
+                                let target_index = self.stack.len();
+                                self.start_represented_class_field_read(
+                                    receiver,
+                                    id,
+                                    true,
+                                    slot,
+                                    rep_id,
+                                    target_index,
+                                    callable.chunk.span_at(ip),
+                                    None,
+                                )?;
+                                continue;
+                            }
                             let val = class.static_slots.get(slot as usize).copied().unwrap_or(Value::nil());
                             self.stack.push(self.surface_absence(val));
                         } else if let Object::AdtCase(_) = self.heap.get(id) {
@@ -3964,8 +4005,48 @@ impl VM {
                         .into());
                     };
                     let value = if let Some(instance) = self.heap.as_instance(id) {
+                        if let Some(rep_id) = self
+                            .heap
+                            .class(instance.class)
+                            .represented_instance_slots
+                            .as_ref()
+                            .and_then(|reps| reps.get(slot as usize).copied().flatten())
+                        {
+                            let target_index = self.stack.len();
+                            let name_hint = callable.chunk.constants[name_idx as usize].symbol_value();
+                            self.start_represented_class_field_read(
+                                receiver,
+                                id,
+                                false,
+                                slot,
+                                rep_id,
+                                target_index,
+                                callable.chunk.span_at(ip),
+                                name_hint,
+                            )?;
+                            continue;
+                        }
                         instance.slots.get(slot as usize).copied().unwrap_or(Value::nil())
                     } else if let Some(class) = self.heap.as_class(id) {
+                        if let Some(rep_id) = class
+                            .represented_static_slots
+                            .as_ref()
+                            .and_then(|reps| reps.get(slot as usize).copied().flatten())
+                        {
+                            let target_index = self.stack.len();
+                            let name_hint = callable.chunk.constants[name_idx as usize].symbol_value();
+                            self.start_represented_class_field_read(
+                                receiver,
+                                id,
+                                true,
+                                slot,
+                                rep_id,
+                                target_index,
+                                callable.chunk.span_at(ip),
+                                name_hint,
+                            )?;
+                            continue;
+                        }
                         class.static_slots.get(slot as usize).copied().unwrap_or(Value::nil())
                     } else if matches!(self.heap.get(id), Object::AdtCase(_)) {
                         self.case_payload_at(receiver, slot as usize)?
@@ -4000,7 +4081,27 @@ impl VM {
                         if let Object::AdtCase(_) = self.heap.get(id) {
                             return Err(RuntimeError::ImmutableCasePayload.into());
                         }
-                        if self.heap.as_instance(id).is_some() {
+                        if let Some(instance) = self.heap.as_instance(id) {
+                            if let Some(rep_id) = self
+                                .heap
+                                .class(instance.class)
+                                .represented_instance_slots
+                                .as_ref()
+                                .and_then(|reps| reps.get(slot as usize).copied().flatten())
+                            {
+                                let target_index = self.stack.len();
+                                self.start_represented_class_field_write(
+                                    receiver,
+                                    id,
+                                    false,
+                                    slot,
+                                    rep_id,
+                                    value_to_assign,
+                                    target_index,
+                                    callable.chunk.span_at(ip),
+                                )?;
+                                continue;
+                            }
                             let instance = self.heap.instance_mut(id);
                             if (slot as usize) < instance.slots.len() {
                                 instance.slots[slot as usize] = value_to_assign;
@@ -4008,7 +4109,25 @@ impl VM {
                                 return Err(RuntimeError::Internal(format!("Field slot {slot} out of bounds")).into());
                             }
                             self.stack.push(value_to_assign);
-                        } else if self.heap.as_class(id).is_some() {
+                        } else if let Some(class) = self.heap.as_class(id) {
+                            if let Some(rep_id) = class
+                                .represented_static_slots
+                                .as_ref()
+                                .and_then(|reps| reps.get(slot as usize).copied().flatten())
+                            {
+                                let target_index = self.stack.len();
+                                self.start_represented_class_field_write(
+                                    receiver,
+                                    id,
+                                    true,
+                                    slot,
+                                    rep_id,
+                                    value_to_assign,
+                                    target_index,
+                                    callable.chunk.span_at(ip),
+                                )?;
+                                continue;
+                            }
                             let class = self.heap.class_mut(id);
                             if (slot as usize) < class.static_slots.len() {
                                 class.static_slots[slot as usize] = value_to_assign;
@@ -4280,7 +4399,8 @@ impl VM {
                 Bytecode::Same => {
                     let rhs = self.pop()?;
                     let lhs = self.pop()?;
-                    self.stack.push(Value::bool(self.semantic_same(lhs, rhs)));
+                    let same = self.semantic_same(lhs, rhs)?;
+                    self.stack.push(Value::bool(same));
                 }
                 Bytecode::RaiseUnsupported {
                     operator: _,
@@ -4495,16 +4615,77 @@ impl VM {
                     };
                     let argc = arity as usize;
                     let components: Vec<Value> = self.stack.drain(self.stack.len() - argc..).collect();
+                    if let Some(represented_slots) = self.data_registry.descriptor(desc_id).and_then(|desc| desc.represented_slots.clone()) {
+                        let slot_values = self.map_data_arguments_to_slots(desc_id, &spec.argument_to_component, components)?;
+                        let target_index = self.stack.len();
+                        self.start_represented_data_build(desc_id, slot_values, &represented_slots, target_index, callable.chunk.span_at(ip))?;
+                        continue;
+                    }
                     let val = self.construct_data_value_with_mapping(desc_id, &spec.argument_to_component, components)?;
                     self.stack.push(val);
                 }
                 Bytecode::GetDataComponent(logical_index) => {
                     let receiver = self.pop()?;
+                    if let Some(id) = receiver.as_obj()
+                        && let Some(data_obj) = self.heap.as_data(id)
+                    {
+                        let descriptor = data_obj.descriptor;
+                        let layout_id = data_obj.storage.layout_id();
+                        if let Some(desc) = self.data_registry.descriptor(descriptor)
+                            && let Some(product_slot) = desc
+                                .component_slots
+                                .as_ref()
+                                .and_then(|slots| slots.get(logical_index as usize).copied())
+                                .or_else(|| desc.component_slots.is_none().then_some(logical_index as u32))
+                            && let Some(Some((rep_id, exact_physical))) = desc
+                                .represented_slots
+                                .as_ref()
+                                .and_then(|slots| slots.get(product_slot as usize).copied())
+                        {
+                            let target_index = self.stack.len();
+                            self.start_represented_data_slot_read(
+                                id,
+                                descriptor,
+                                layout_id,
+                                product_slot,
+                                rep_id,
+                                exact_physical,
+                                target_index,
+                                callable.chunk.span_at(ip),
+                            )?;
+                            continue;
+                        }
+                    }
                     let component = self.get_data_component(receiver, logical_index as u32)?;
                     self.stack.push(component);
                 }
                 Bytecode::GetDataProductSlot(logical_index) => {
                     let receiver = self.pop()?;
+                    if let Some(id) = receiver.as_obj()
+                        && let Some(data_obj) = self.heap.as_data(id)
+                    {
+                        let descriptor = data_obj.descriptor;
+                        let layout_id = data_obj.storage.layout_id();
+                        if let Some(desc) = self.data_registry.descriptor(descriptor)
+                            && let Some(Some((rep_id, exact_physical))) = desc
+                                .represented_slots
+                                .as_ref()
+                                .and_then(|slots| slots.get(logical_index as usize).copied())
+                        {
+                            let target_index = self.stack.len();
+                            self.start_represented_data_slot_read(
+                                id,
+                                descriptor,
+                                layout_id,
+                                logical_index as u32,
+                                rep_id,
+                                exact_physical,
+                                target_index,
+                                callable.chunk.span_at(ip),
+                            )?;
+                            continue;
+                        }
+                    }
                     let component = self.get_data_product_slot(receiver, logical_index as u32)?;
                     self.stack.push(component);
                 }

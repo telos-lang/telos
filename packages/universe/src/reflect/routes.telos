@@ -8,6 +8,7 @@ from universe.message import Message
 from universe.pack import Pack, PositionalPack
 from universe.reflect.structural import Presence
 from universe.selector import Selector
+from .attribute import AttributeApplicationDescriptor
 from .module_identity import ModuleIdentity
 from .type_descriptor import CallableSignature, RowTail, TypeConstructor, TypeDescriptor
 
@@ -249,6 +250,24 @@ intrinsic data DynamicRouteResolution {
   NoAdmittingArm(_ failure: RouteMismatchDescriptor)
 }
 
+/// Canonical observational descriptor for one logical method arm.
+intrinsic data MethodDescriptor internal(
+  route: DispatchRoute,
+  selector: Option<Selector>,
+  holder: TypeDescriptor,
+  signature: CallableSignature,
+  kind: ImplementationKind,
+  isConditional: Bool,
+  isFinal: Bool,
+  isConst: Bool,
+  attributes: PositionalPack<Any>,
+)
+
+impl MethodDescriptor {
+  /// Frozen attribute applications and effect provenance attached to this arm.
+  native attributeApplications -> PositionalPack<AttributeApplicationDescriptor>
+}
+
 /// One executable method implementation captured from a route snapshot.
 /// This handle is distinct from its reflected `RouteDescriptor` contract.
 primitive class DynamicMethod is Object {
@@ -266,6 +285,12 @@ primitive class DynamicMethod is Object {
 
   /// Whether this arm is guarded per receiver type.
   native isConditional -> Bool
+
+  /// Canonical observational descriptor for this logical method arm.
+  native descriptor -> MethodDescriptor
+
+  /// Frozen attribute applications and effect provenance attached to this arm.
+  native attributeApplications -> PositionalPack<AttributeApplicationDescriptor>
 
   /// Typed attributes attached to this declaration.
   native attributes<T>() -> PositionalPack<T>
@@ -304,5 +329,6 @@ export (
   RouteMismatchDescriptor,
   RouteMethodSelection,
   DynamicRouteResolution,
+  MethodDescriptor,
   DynamicMethod
 )

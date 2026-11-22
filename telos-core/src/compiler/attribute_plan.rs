@@ -70,6 +70,8 @@ pub struct DeclaredSurface {
     /// Existing declaration-only callables whose missing-body check was
     /// deferred by provider preflight.
     pub pending: BTreeSet<CallableId>,
+    /// Source declaration spans of pending callables, when known.
+    pub pending_ranges: BTreeMap<CallableId, SourceRange>,
 }
 
 impl DeclaredSurface {
@@ -90,6 +92,16 @@ impl DeclaredSurface {
                     && !abstract_members.is_some_and(|requirements| requirements.iter().any(|requirement| &requirement.callable == callable))
             })
             .collect();
+        let pending_ranges = pending
+            .iter()
+            .filter_map(|callable| {
+                snapshot
+                    .callable_signatures()
+                    .get(callable)
+                    .and_then(|signature| signature.source.as_ref())
+                    .map(|source| (callable.clone(), source.range))
+            })
+            .collect();
         let data = snapshot.data_semantics.get(owner);
         let fields = snapshot.field_signatures.iter_owner(owner).map(|(field, _)| AttributeStorageId::Field(field.clone()));
         let components = data.into_iter().flat_map(|data| data.components.iter()).map(|component| AttributeStorageId::DataComponent(component.id.clone()));
@@ -101,6 +113,7 @@ impl DeclaredSurface {
             executable,
             class_wide_targets: snapshot.class_wide_attribute_targets.get(owner).cloned().unwrap_or_default(),
             pending,
+            pending_ranges,
         }
     }
 }
@@ -261,6 +274,8 @@ pub enum PlanConflict {
     PendingProviderUnsatisfied {
         /// Rendered pending callable.
         target: String,
+        /// Declaration span of the pending callable, when known.
+        range: Option<SourceRange>,
     },
     /// Implementation-tier misuse: provide on a non-pending target, transform
     /// on a pending target, or a slot lookup of a key not reserved by the
@@ -293,7 +308,7 @@ impl PlanConflict {
             | Self::StorageIllegal { application, .. }
             | Self::PendingProviderAmbiguous { application, .. }
             | Self::ImplementationConflict { application, .. } => Some(application.range),
-            Self::PendingProviderUnsatisfied { .. } => None,
+            Self::PendingProviderUnsatisfied { range, .. } => *range,
         }
     }
 }
@@ -674,6 +689,7 @@ impl DeclarationTransaction {
             if !providers.contains_key(pending) {
                 conflicts.push(PlanConflict::PendingProviderUnsatisfied {
                     target: pending.selector.encode(),
+                    range: surface.pending_ranges.get(pending).copied(),
                 });
             }
         }
@@ -763,6 +779,7 @@ mod tests {
                 executable: ["count", "reset"].into_iter().map(|name| self.callable(name)).collect(),
                 class_wide_targets: ["count", "reset"].into_iter().map(|name| self.callable(name)).collect(),
                 pending: pending.iter().map(|name| self.callable(name)).collect(),
+                pending_ranges: BTreeMap::new(),
             })
         }
     }

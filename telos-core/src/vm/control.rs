@@ -5,14 +5,17 @@
 //! activations ([`ControlActivation`]) rather than holding Rust call stack frames
 //! across arbitrary guest code execution.
 
+use crate::data::RuntimeDataDescriptorId;
 use crate::error::VmDriveResult;
 use crate::error::{PhError, PhResult, RuntimeError};
 use crate::frame::FrameToken;
 use crate::heap::{InstanceObject, ObjRef, Object};
 use crate::interner::Symbol;
 use crate::method::{ArgumentView, CallOutcome, InvocationLayout};
+use crate::typing::RuntimeTypeRef;
 use crate::value::Value;
-use crate::vm::VM;
+use crate::vm::{RuntimeRepresentationId, VM};
+use std::collections::VecDeque;
 use telos_common::range::SourceRange;
 
 /// Unique monotonic identifier for a control activation within a fiber.
@@ -70,6 +73,13 @@ impl Transfer {
             Transfer::OperatorDecline { .. } => {}
         }
     }
+}
+
+/// Target storage for one `StorageRepresentation.initialize(_)` field initialization.
+#[derive(Debug, Clone, Copy)]
+pub enum RepresentationInitTarget {
+    InstanceField { owner: ObjRef, slot: u16 },
+    StaticField { class: crate::heap::ClassId, slot: u16 },
 }
 
 /// Execution phase of a VM-owned control activation.
@@ -136,6 +146,34 @@ pub enum ControlPhase {
         key: Symbol,
         /// Declared slot value type `T`, when available.
         expected_type: Option<crate::typing::RuntimeTypeRef>,
+    },
+    /// First initialization of a represented class instance/static field via
+    /// `StorageRepresentation.initialize(logical) -> Physical`.
+    RepresentationInitialize {
+        target: RepresentationInitTarget,
+        receiver: Value,
+        value_to_assign: Value,
+        exact_physical: RuntimeTypeRef,
+    },
+    /// Checked `StorageRepresentation.read(cell) -> T` callback boundary.
+    RepresentationRead {
+        cell: ObjRef,
+    },
+    /// Checked `StorageRepresentation.write(cell, value) -> Unit` callback boundary.
+    RepresentationWrite {
+        cell: ObjRef,
+        assigned_value: Value,
+    },
+    /// Multi-component physical `DataObject` initialization through
+    /// `StorageRepresentation.initialize` hooks before allocating the data value.
+    RepresentedDataBuild {
+        descriptor: RuntimeDataDescriptorId,
+        behavior_class: crate::heap::ClassId,
+        slot_values: Vec<Value>,
+        pending: VecDeque<(usize, RuntimeRepresentationId, RuntimeTypeRef, Value)>,
+        active_slot: usize,
+        active_exact_physical: RuntimeTypeRef,
+        source_range: SourceRange,
     },
 }
 
@@ -225,6 +263,50 @@ impl ControlPhase {
             ControlPhase::AttributeForwardResult { target_result, invocation_result } => {
                 for module in [target_result.viewer_module, invocation_result.viewer_module].into_iter().flatten() {
                     push(module);
+                }
+            }
+            ControlPhase::RepresentationInitialize {
+                target,
+                receiver,
+                value_to_assign,
+                ..
+            } => {
+                match target {
+                    RepresentationInitTarget::InstanceField { owner, .. } => push(*owner),
+                    RepresentationInitTarget::StaticField { class, .. } => push(*class),
+                }
+                if let Some(obj) = receiver.gc_obj_ref() {
+                    push(obj);
+                }
+                if let Some(obj) = value_to_assign.gc_obj_ref() {
+                    push(obj);
+                }
+            }
+            ControlPhase::RepresentationRead { cell } => {
+                push(*cell);
+            }
+            ControlPhase::RepresentationWrite { cell, assigned_value } => {
+                push(*cell);
+                if let Some(obj) = assigned_value.gc_obj_ref() {
+                    push(obj);
+                }
+            }
+            ControlPhase::RepresentedDataBuild {
+                behavior_class,
+                slot_values,
+                pending,
+                ..
+            } => {
+                push(*behavior_class);
+                for value in slot_values {
+                    if let Some(obj) = value.gc_obj_ref() {
+                        push(obj);
+                    }
+                }
+                for (_, _, _, value) in pending {
+                    if let Some(obj) = value.gc_obj_ref() {
+                        push(obj);
+                    }
                 }
             }
         }
@@ -548,7 +630,7 @@ impl VM {
             && self.fatal_fault().is_some()
         {
             let fatal = self.fatal_authority(error.clone());
-            self.control_stack.clear();
+            self.clear_control_stack_revoking_cells();
             self.interception_state.clear_active_continuations();
             return Err(fatal);
         }
@@ -913,6 +995,116 @@ impl VM {
                             Err(error) => {
                                 transfer = Transfer::Raise(error);
                                 continue;
+                            }
+                        }
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
+                },
+                ControlPhase::RepresentationInitialize {
+                    target,
+                    receiver: _,
+                    value_to_assign,
+                    exact_physical,
+                } => match transfer {
+                    Transfer::Returned(physical_value) => {
+                        let (target, value_to_assign, exact_physical) = (*target, *value_to_assign, *exact_physical);
+                        match self.finish_representation_initialize(target, exact_physical, physical_value) {
+                            Ok(()) => {
+                                return self
+                                    .complete_control_activation(destination, checked_return, value_to_assign, base_frames)
+                                    .map_err(Into::into);
+                            }
+                            Err(error) => {
+                                transfer = Transfer::Raise(error);
+                                continue;
+                            }
+                        }
+                    }
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        continue;
+                    }
+                },
+                ControlPhase::RepresentationRead { cell } => {
+                    self.revoke_storage_cell(*cell);
+                    match transfer {
+                        Transfer::Returned(val) => {
+                            return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
+                        }
+                        Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                            continue;
+                        }
+                    }
+                }
+                ControlPhase::RepresentationWrite { cell, assigned_value } => {
+                    self.revoke_storage_cell(*cell);
+                    match transfer {
+                        Transfer::Returned(_) => {
+                            let assigned = *assigned_value;
+                            return self.complete_control_activation(destination, checked_return, assigned, base_frames).map_err(Into::into);
+                        }
+                        Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                            continue;
+                        }
+                    }
+                }
+                ControlPhase::RepresentedDataBuild {
+                    descriptor,
+                    behavior_class,
+                    slot_values,
+                    pending,
+                    active_slot,
+                    active_exact_physical,
+                    source_range: build_source_range,
+                } => match transfer {
+                    Transfer::Returned(physical_val) => {
+                        let slot = *active_slot;
+                        let exact_physical = *active_exact_physical;
+                        let build_descriptor = *descriptor;
+                        let build_range = *build_source_range;
+                        if !self.value_has_exact_type(physical_val, exact_physical) {
+                            transfer = Transfer::Raise(RuntimeError::Type {
+                                expected: "StorageRepresentation::Physical",
+                                found: physical_val.type_name(),
+                            }
+                            .into());
+                            continue;
+                        }
+                        slot_values[slot] = physical_val;
+                        if let Some((next_slot, next_rep, next_exact, next_logical)) = pending.pop_front() {
+                            *active_slot = next_slot;
+                            *active_exact_physical = next_exact;
+                            match self.activate_represented_data_component_init(
+                                build_descriptor,
+                                next_rep,
+                                next_logical,
+                                stack_base,
+                                build_range,
+                            ) {
+                                Ok(()) => {
+                                    self.control_stack.records.push(control);
+                                    return Ok(ControlStepOutcome::Continued);
+                                }
+                                Err(crate::error::VmDriveError::Guest(err)) => {
+                                    transfer = Transfer::Raise(err);
+                                    continue;
+                                }
+                                Err(error) => return Err(error),
+                            }
+                        } else {
+                            let slot_values = std::mem::take(slot_values);
+                            let _ = behavior_class;
+                            match self.construct_data_value_from_physical_slots(build_descriptor, slot_values) {
+                                Ok(data_value) => {
+                                    return self
+                                        .complete_control_activation(destination, checked_return, data_value, base_frames)
+                                        .map_err(Into::into);
+                                }
+                                Err(error) => {
+                                    transfer = Transfer::Raise(error.into());
+                                    continue;
+                                }
                             }
                         }
                     }

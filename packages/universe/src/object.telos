@@ -35,6 +35,12 @@ export primitive base class Object is Any {
   /// @returns The updated attribute state.
   internal native attachAttribute(_ attribute: Object) -> ()
 
+  /// Attaches an attribute to a declared storage member on a class object.
+  internal native attachStorageMemberAttribute(_ key: Symbol, _ attribute: Object) -> ()
+
+  /// Attaches an attribute to a declared data component or variant on a data/enum class object.
+  internal native attachDataComponentAttribute(_ key: Symbol, _ attribute: Object) -> ()
+
   /// Prevents further mutation of the object's attached attributes.
   ///
   /// @returns The frozen attribute state.

@@ -343,9 +343,20 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
     };
 
     for statement in &program.statements {
-        if let Statement::Data(data) = statement
-            && let Some(components) = data.components()
-        {
+        if let Statement::Trait(trait_def) = statement {
+            let declaration = DeclarationId::new(module.clone(), trait_def.name.clone().into());
+            for attribute in &trait_def.attributes {
+                append(
+                    AttributeOwnerId::Declaration(declaration.clone()),
+                    attribute,
+                    AttributeAnalysisContext::ModuleInitialization,
+                    None,
+                    Some(AttributedMember::non_callable(AttributedMemberKind::Class, &trait_def.name)),
+                );
+            }
+            continue;
+        }
+        if let Statement::Data(data) = statement {
             let declaration = DeclarationId::new(module.clone(), data.name.clone().into());
             for attribute in &data.attributes {
                 append(
@@ -356,18 +367,38 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                     Some(AttributedMember::non_callable(AttributedMemberKind::Data, &data.name)),
                 );
             }
-            // The canonical data schema numbers explicit components independently
-            // of pack expansions (which have no declared component identity).
-            for (index, component) in components.into_iter().enumerate() {
-                let id = DataComponentId::new(declaration.clone(), index as u32);
-                for attribute in &component.attributes {
-                    append(
-                        AttributeOwnerId::DataComponent(id.clone()),
-                        attribute,
-                        AttributeAnalysisContext::ModuleInitialization,
-                        None,
-                        Some(AttributedMember::non_callable(AttributedMemberKind::DataComponent, &component.local_name)),
+            if let Some(components) = data.components() {
+                // The canonical data schema numbers explicit components independently
+                // of pack expansions (which have no declared component identity).
+                for (index, component) in components.into_iter().enumerate() {
+                    let id = DataComponentId::new(declaration.clone(), index as u32);
+                    for attribute in &component.attributes {
+                        append(
+                            AttributeOwnerId::DataComponent(id.clone()),
+                            attribute,
+                            AttributeAnalysisContext::ModuleInitialization,
+                            None,
+                            Some(AttributedMember::non_callable(AttributedMemberKind::DataComponent, &component.local_name)),
+                        );
+                    }
+                }
+            } else if let Some(cases) = data.cases() {
+                for case in cases {
+                    let selector = telos_ast::selector::selector_from_variant(case);
+                    let callable = CallableId::method(
+                        declaration.clone(),
+                        selector,
+                        crate::identity::DispatchSide::Class,
                     );
+                    for attribute in &case.attributes {
+                        append(
+                            AttributeOwnerId::Callable(callable.clone()),
+                            attribute,
+                            AttributeAnalysisContext::ModuleInitialization,
+                            None,
+                            Some(AttributedMember::non_callable(AttributedMemberKind::OtherCallable, &case.name)),
+                        );
+                    }
                 }
             }
             continue;

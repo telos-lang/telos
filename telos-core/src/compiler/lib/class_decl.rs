@@ -434,6 +434,15 @@ impl<'vm> Compiler<'vm> {
         // `DefineGlobal` below, once `class_def.members` has been moved out
         // by the member loop — captured here rather than re-read later.
         let class_level_attrs = std::mem::take(&mut class_def.attributes);
+        let storage_member_attrs: Vec<(String, Vec<Attribute>)> = class_def
+            .members
+            .iter()
+            .filter_map(|member| match member {
+                ClassMember::Field(field) => Some((field.name.clone(), field.attributes.clone())),
+                ClassMember::StoredProperty(property) => Some((property.name.clone(), property.attributes.clone())),
+                _ => None,
+            })
+            .collect();
 
         let range = class_def.range;
         let name_sym = self.vm.interner.intern(&class_def.name);
@@ -1597,6 +1606,15 @@ impl<'vm> Compiler<'vm> {
                     self.emit_attribute_attach(attr)?;
                 }
             }
+            for (member_name, attrs) in &storage_member_attrs {
+                for attr in attrs {
+                    if COMPILER_ONLY_ATTRS.contains(&attr.name.as_str()) {
+                        continue;
+                    }
+                    self.emit(Bytecode::GetGlobal(name_idx), range);
+                    self.emit_storage_member_attribute_attach(member_name, attr)?;
+                }
+            }
             // The retention store is frozen once, at the end of class
             // definition (A-5, `attribute-classes.md`'s hazards table) —
             // further `__attach` calls raise `attr.frozen`. Always emitted,
@@ -1847,9 +1865,6 @@ impl<'vm> Compiler<'vm> {
         }
         let plan = plans.plans.get(owner).map(std::sync::Arc::as_ref);
         if let Some(plan) = plan {
-            if plan.has_representations() {
-                return Err(CompilerError::AttributeRepresentationLoweringUnimplemented(range));
-            }
             if !supports_source_chains
                 && let Some((target, _)) = plan.chains().next()
             {
@@ -1910,6 +1925,44 @@ impl<'vm> Compiler<'vm> {
         let attach_sym = self.vm.interner.intern(&attach_selector);
         let attach_idx = self.add_constant(Value::symbol(attach_sym), range)?;
         self.emit(Bytecode::InvokeCompilerInternal(1, attach_idx), range);
+        self.emit(Bytecode::Pop, range);
+        Ok(())
+    }
+
+    pub(crate) fn emit_storage_member_attribute_attach(&mut self, key: &str, attr: &Attribute) -> Result<(), CompilerError> {
+        let range = attr.range;
+        let key_sym = self.vm.interner.intern(key);
+        let key_idx = self.add_constant(Value::symbol(key_sym), range)?;
+        self.emit(Bytecode::Constant(key_idx), range);
+        let configuration = self.lowering().and_then(|lowering| lowering.attribute_configurations.get(&range)).cloned();
+        if let Some(configuration) = configuration {
+            self.emit_attribute_configuration(&configuration, range)?;
+        } else {
+            self.compile_expr(telos_semantic::attribute_analysis::runtime_attribute_construction(attr))?;
+        }
+        let attach_selector = make_signature("attachStorageMemberAttribute", SignatureKind::Method(2));
+        let attach_sym = self.vm.interner.intern(&attach_selector);
+        let attach_idx = self.add_constant(Value::symbol(attach_sym), range)?;
+        self.emit(Bytecode::InvokeCompilerInternal(2, attach_idx), range);
+        self.emit(Bytecode::Pop, range);
+        Ok(())
+    }
+
+    pub(crate) fn emit_data_component_attribute_attach(&mut self, key: &str, attr: &Attribute) -> Result<(), CompilerError> {
+        let range = attr.range;
+        let key_sym = self.vm.interner.intern(key);
+        let key_idx = self.add_constant(Value::symbol(key_sym), range)?;
+        self.emit(Bytecode::Constant(key_idx), range);
+        let configuration = self.lowering().and_then(|lowering| lowering.attribute_configurations.get(&range)).cloned();
+        if let Some(configuration) = configuration {
+            self.emit_attribute_configuration(&configuration, range)?;
+        } else {
+            self.compile_expr(telos_semantic::attribute_analysis::runtime_attribute_construction(attr))?;
+        }
+        let attach_selector = make_signature("attachDataComponentAttribute", SignatureKind::Method(2));
+        let attach_sym = self.vm.interner.intern(&attach_selector);
+        let attach_idx = self.add_constant(Value::symbol(attach_sym), range)?;
+        self.emit(Bytecode::InvokeCompilerInternal(2, attach_idx), range);
         self.emit(Bytecode::Pop, range);
         Ok(())
     }

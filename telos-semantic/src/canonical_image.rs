@@ -359,7 +359,8 @@ pub const fn canonical_query_persistence(kind: QueryKind) -> CanonicalQueryPersi
         | QueryKind::AssociatedSurface
         | QueryKind::TypeMemberDeclaration
         | QueryKind::ModuleStaticBindingCatalog
-        | QueryKind::ModuleStaticBindings => CanonicalQueryPersistence::EligibleStructural,
+        | QueryKind::ModuleStaticBindings
+        | QueryKind::AttributePublication => CanonicalQueryPersistence::EligibleStructural,
         QueryKind::GenericConformance
         | QueryKind::ConformanceDispatch
         | QueryKind::TraitDispatchBucket
@@ -940,6 +941,7 @@ impl CanonicalSemanticQueryImage {
                     | (QueryKey::TypeMemberDeclaration(_), SemanticProduct::TypeMemberDeclaration(_))
                     | (QueryKey::ModuleStaticBindingCatalog(_), SemanticProduct::ModuleStaticBindingCatalog(_))
                     | (QueryKey::ModuleStaticBindings(_), SemanticProduct::ModuleStaticBindings(_))
+                    | (QueryKey::AttributePublication(_), SemanticProduct::AttributePublication(_))
             ) {
                 census.rejections.insert(key.clone(), QueryFreezeRejection::ProductKindMismatch);
                 continue;

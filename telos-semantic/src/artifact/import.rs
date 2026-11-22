@@ -255,7 +255,7 @@ fn trait_surface_is_foreign(owned_modules: Option<&[crate::identity::ModuleId]>,
     owned_modules.is_some_and(|modules| !modules.contains(&declaration.module))
 }
 
-fn referential(message: impl Into<String>) -> ArtifactError {
+pub(super) fn referential(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
 }
 
@@ -502,7 +502,7 @@ pub(crate) fn import_stable_callable_with_allocation_budget(
     })
 }
 
-fn import_stable_field_identity_with_allocation_budget(
+pub(super) fn import_stable_field_identity_with_allocation_budget(
     owner: &telos_type_meta::identity::StableDeclarationRef,
     side: telos_type_meta::identity::StableDispatchSide,
     name: &str,
@@ -726,7 +726,7 @@ pub(super) fn import_generic_signature_with_allocation_budget(
     Ok(reconstructed)
 }
 
-fn import_parameter_owner_with_allocation_budget(owner: &ParameterOwnerV1, allocations: &mut AllocationBudget) -> Result<TypeParameterOwner, ArtifactError> {
+pub(super) fn import_parameter_owner_with_allocation_budget(owner: &ParameterOwnerV1, allocations: &mut AllocationBudget) -> Result<TypeParameterOwner, ArtifactError> {
     Ok(match owner {
         ParameterOwnerV1::Declaration { owner } => TypeParameterOwner::Declaration(import_stable_declaration_with_allocation_budget(owner, allocations)?),
         ParameterOwnerV1::Callable { owner } => TypeParameterOwner::Callable(import_stable_callable_with_allocation_budget(owner, allocations)?),
@@ -1933,7 +1933,7 @@ fn clone_generic_conformance_evidence_with_allocation_budget(
     })
 }
 
-struct CallableEvidenceImporter<'a> {
+pub(super) struct CallableEvidenceImporter<'a> {
     relocation: &'a TypeRelocation,
     store: &'a TypeStore,
     source_plan_fingerprints: &'a [(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
@@ -1943,7 +1943,7 @@ struct CallableEvidenceImporter<'a> {
 }
 
 impl<'a> CallableEvidenceImporter<'a> {
-    fn new(
+    pub(super) fn new(
         evidence_count: usize,
         relocation: &'a TypeRelocation,
         store: &'a TypeStore,
@@ -1963,7 +1963,7 @@ impl<'a> CallableEvidenceImporter<'a> {
         })
     }
 
-    fn evidence(
+    pub(super) fn evidence(
         &mut self,
         evidence_nodes: &[telos_compiler_artifact::semantic::world::CallableConformanceEvidenceNodeV1],
         ordinal: u32,
@@ -7097,6 +7097,33 @@ pub fn validate_and_import_semantic_world_with_module_world_and_allocation_budge
     validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget(world, module_world, &projects, limits, transaction)
 }
 
+pub fn validate_and_import_semantic_world_with_attributes_and_allocation_budget(
+    world: SemanticWorldV4,
+    attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+) -> Result<ValidatedSemanticParts, ArtifactError> {
+    validate_and_import_semantic_world_with_optional_module_world_and_attributes(world, attributes, None, None, limits, transaction)
+}
+
+pub fn validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget(
+    world: SemanticWorldV4,
+    attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
+    module_world: &telos_compiler_artifact::module_world_v5::ModuleWorldV5,
+    projects: &telos_modules::ProjectUniverse,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+) -> Result<ValidatedSemanticParts, ArtifactError> {
+    validate_and_import_semantic_world_with_optional_module_world_and_attributes(
+        world,
+        attributes,
+        Some(module_world),
+        Some(projects),
+        limits,
+        transaction,
+    )
+}
+
 /// Imports semantic authority while resolving every project-qualified owner
 /// against the exact project graph retained by the loaded module world.
 pub fn validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget(
@@ -7127,6 +7154,7 @@ pub fn validate_and_import_semantic_world_into_type_store_with_module_world_and_
     let mut candidate = receiving_type_store.clone();
     let parts = validate_and_import_semantic_world_inner(
         world,
+        None,
         Some(module_world),
         Some(projects),
         Some(&mut candidate),
@@ -7211,8 +7239,9 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_module_world_a
 /// this artifact's ownership tables; only derived effective routes owned by
 /// declarations in the current world are published into the returned snapshot.
 #[allow(clippy::too_many_arguments)]
-pub fn validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_contract_lookup_and_route_prefix_and_allocation_budget(
+pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_and_route_prefix_and_allocation_budget(
     world: SemanticWorldV4,
+    attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
     module_world: &telos_compiler_artifact::module_world_v5::ModuleWorldV5,
     projects: &telos_modules::ProjectUniverse,
     receiving_type_store: &mut TypeStore,
@@ -7230,6 +7259,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_module_world_a
     let mut static_candidate = receiving_static_values.clone();
     let parts = validate_and_import_semantic_world_inner(
         world,
+        attributes,
         Some(module_world),
         Some(projects),
         Some(&mut type_candidate),
@@ -7245,6 +7275,36 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_module_world_a
     *receiving_type_store = type_candidate;
     *receiving_static_values = static_candidate;
     Ok(parts)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_contract_lookup_and_route_prefix_and_allocation_budget(
+    world: SemanticWorldV4,
+    module_world: &telos_compiler_artifact::module_world_v5::ModuleWorldV5,
+    projects: &telos_modules::ProjectUniverse,
+    receiving_type_store: &mut TypeStore,
+    receiving_static_values: &mut StaticValueStore,
+    upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
+    upstream_static_contracts: &dyn StaticValueContractLookup,
+    upstream_dispatch: &[Arc<crate::dispatch::SurfaceDispatchResolver>],
+    upstream_hierarchies: &[Arc<MapTypeHierarchy>],
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+) -> Result<ValidatedSemanticParts, ArtifactError> {
+    validate_and_import_semantic_world_into_shared_stores_with_attributes_and_route_prefix_and_allocation_budget(
+        world,
+        None,
+        module_world,
+        projects,
+        receiving_type_store,
+        receiving_static_values,
+        upstream_witness_fingerprints,
+        upstream_static_contracts,
+        upstream_dispatch,
+        upstream_hierarchies,
+        limits,
+        transaction,
+    )
 }
 
 /// Runs semantic reconstruction with stage reporting available to focused
@@ -7267,10 +7327,22 @@ fn validate_and_import_semantic_world_with_optional_module_world(
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
+    validate_and_import_semantic_world_with_optional_module_world_and_attributes(world, None, module_world, projects, limits, transaction)
+}
+
+fn validate_and_import_semantic_world_with_optional_module_world_and_attributes(
+    world: SemanticWorldV4,
+    attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
+    module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
+    projects: Option<&telos_modules::ProjectUniverse>,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+) -> Result<ValidatedSemanticParts, ArtifactError> {
     let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = transaction.child(section_limit);
     let parts = validate_and_import_semantic_world_inner(
         world,
+        attributes,
         module_world,
         projects,
         None,
@@ -7286,7 +7358,7 @@ fn validate_and_import_semantic_world_with_optional_module_world(
     Ok(parts)
 }
 
-fn allocation_error(error: AllocationError) -> ArtifactError {
+pub(super) fn allocation_error(error: AllocationError) -> ArtifactError {
     // Keep budget failure reporting allocation-free. `LimitExceeded(String)`
     // would request a new owned string precisely when the budget may already
     // be exhausted; the typed allocation variant carries the cause directly.
@@ -7296,6 +7368,7 @@ fn allocation_error(error: AllocationError) -> ArtifactError {
 #[allow(clippy::too_many_arguments)]
 fn validate_and_import_semantic_world_inner(
     world: SemanticWorldV4,
+    attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
     module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
     projects: Option<&telos_modules::ProjectUniverse>,
     receiving_type_store: Option<&mut TypeStore>,
@@ -7310,6 +7383,7 @@ fn validate_and_import_semantic_world_inner(
     crate::artifact::identity::ambient::with_optional_owner_scope(module_world, projects, || {
         validate_and_import_semantic_world_inner_scoped(
             world,
+            attributes,
             module_world,
             projects,
             receiving_type_store,
@@ -7327,6 +7401,7 @@ fn validate_and_import_semantic_world_inner(
 #[allow(clippy::too_many_arguments)]
 fn validate_and_import_semantic_world_inner_scoped(
     world: SemanticWorldV4,
+    attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
     module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
     projects: Option<&telos_modules::ProjectUniverse>,
     mut receiving_type_store: Option<&mut TypeStore>,
@@ -7397,7 +7472,7 @@ fn validate_and_import_semantic_world_inner_scoped(
 
     // 5. Checked StaticValueStore relocation. Shared-generation callers use a
     // private candidate while legacy imports retain the fresh-store path.
-    let (static_values, static_relocation) = if let Some(receiver) = receiving_static_values.as_deref_mut() {
+    let (mut static_values, static_relocation) = if let Some(receiver) = receiving_static_values.as_deref_mut() {
         let mut candidate = receiver.clone();
         let relocation = import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
             &mut candidate,
@@ -7834,14 +7909,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         let surface_key = decl.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
         dispatch_surface_entries.push((surface_key, surface));
     }
-    let effective_route_entries = effective_routes.into_iter().collect::<Vec<_>>();
-    let dispatch_resolver = crate::dispatch::SurfaceDispatchResolver::from_frozen_import_entries_with_allocation_budget(
-        dispatch_surface_entries,
-        type_declaration_entries,
-        effective_route_entries,
-        allocations,
-    )
-    .map_err(|error| match error {
+    let map_dispatch_import_error = |error: crate::dispatch::FrozenDispatchImportError| match error {
         crate::dispatch::FrozenDispatchImportError::Allocation(error) => allocation_error(error),
         crate::dispatch::FrozenDispatchImportError::DuplicateOwner => referential("dispatch surface owner is duplicated after relocation"),
         crate::dispatch::FrozenDispatchImportError::DuplicateType => referential("dispatch type registration is duplicated after relocation"),
@@ -7852,7 +7920,15 @@ fn validate_and_import_semantic_world_inner_scoped(
             referential("conditional inherent target is duplicated after identity relocation")
         }
         crate::dispatch::FrozenDispatchImportError::DuplicateDomain => referential("inherent implementation domain is duplicated after identity relocation"),
-    })?;
+    };
+    let effective_route_entries = effective_routes.into_iter().collect::<Vec<_>>();
+    let dispatch_resolver = crate::dispatch::SurfaceDispatchResolver::from_frozen_import_entries_with_allocation_budget(
+        dispatch_surface_entries,
+        type_declaration_entries,
+        effective_route_entries,
+        allocations,
+    )
+    .map_err(map_dispatch_import_error)?;
     let field_signatures = crate::signature::FieldSignatureTable::from_frozen_entries_with_allocation_budget(field_signature_entries, allocations).map_err(
         |error| match error {
             crate::signature::FrozenFieldSignatureTableError::Allocation(error) => allocation_error(error),
@@ -7971,17 +8047,7 @@ fn validate_and_import_semantic_world_inner_scoped(
     }
     let dispatch_resolver = dispatch_resolver
         .with_frozen_conditional_import_entries(conditional_member_entries, inherent_domain_entries, allocations)
-        .map_err(|error| match error {
-            crate::dispatch::FrozenDispatchImportError::Allocation(error) => allocation_error(error),
-            crate::dispatch::FrozenDispatchImportError::DuplicateOwner => referential("dispatch surface owner is duplicated after relocation"),
-            crate::dispatch::FrozenDispatchImportError::DuplicateType => referential("dispatch type registration is duplicated after relocation"),
-            crate::dispatch::FrozenDispatchImportError::DuplicateConditionalTarget => {
-                referential("conditional inherent target is duplicated after identity relocation")
-            }
-            crate::dispatch::FrozenDispatchImportError::DuplicateDomain => {
-                referential("inherent implementation domain is duplicated after identity relocation")
-            }
-        })?;
+        .map_err(map_dispatch_import_error)?;
     record_import_allocation_diagnostic_stage(9, allocations);
     // 12. Reconstruct immutable conformance heads without source B-tree indexes.
     let mut conformance_entries = allocations
@@ -8382,6 +8448,20 @@ fn validate_and_import_semantic_world_inner_scoped(
     })?;
     let formal_projection = allocations.arc(formal_projection).map_err(allocation_error)?;
     record_import_allocation_diagnostic_stage(16, allocations);
+    let imported_attributes = match attributes {
+        Some(attr_section) => super::attribute_import::import_semantic_attributes(
+            &attr_section.semantic_modules,
+            owner_catalog.as_ref(),
+            structural_contracts.declaration_table.as_ref(),
+            &type_relocation,
+            &type_store,
+            &mut static_values,
+            &source_plan_fingerprints,
+            limits,
+            allocations,
+        )?,
+        None => super::attribute_import::ImportedSemanticAttributes::default(),
+    };
     let type_store = allocations.arc(type_store).map_err(allocation_error)?;
     let static_values = allocations.arc(static_values).map_err(allocation_error)?;
     let snap_sources = allocations.arc(BTreeMap::new()).map_err(allocation_error)?;
@@ -8462,10 +8542,11 @@ fn validate_and_import_semantic_world_inner_scoped(
         semantic_graph: snap_semantic_graph,
         callable_analyses: snap_callable_analyses,
         attribute_analyses: Arc::new(BTreeMap::new()),
-        privileged_attributes: Arc::new(BTreeMap::new()),
-        attribute_argument_packs: Arc::new(BTreeMap::new()),
-        class_wide_attribute_targets: Arc::default(),
-        pending_attribute_providers: Arc::new(BTreeMap::new()),
+        privileged_attributes: allocations.arc(imported_attributes.privileged).map_err(allocation_error)?,
+        attribute_publications: allocations.arc(imported_attributes.publications).map_err(allocation_error)?,
+        attribute_argument_packs: allocations.arc(imported_attributes.argument_packs).map_err(allocation_error)?,
+        class_wide_attribute_targets: allocations.arc(imported_attributes.class_wide_targets).map_err(allocation_error)?,
+        pending_attribute_providers: allocations.arc(imported_attributes.pending_providers).map_err(allocation_error)?,
         internal_incidents: snap_internal_incidents,
         formal_projection,
         source_index: snap_source_index,

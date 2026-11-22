@@ -63,6 +63,7 @@ pub const fn portable_query_kind(kind: QueryKind) -> PortableQueryKindV1 {
         QueryKind::CallableTermination => PortableQueryKindV1::CallableTermination,
         QueryKind::CallableContracts => PortableQueryKindV1::CallableContracts,
         QueryKind::AttributeArgument => PortableQueryKindV1::AttributeArgument,
+        QueryKind::AttributePublication => PortableQueryKindV1::AttributePublication,
         QueryKind::VerificationConditions => PortableQueryKindV1::VerificationConditions,
         QueryKind::SourceStructure => PortableQueryKindV1::SourceStructure,
         QueryKind::SourceFormalAttachment => PortableQueryKindV1::SourceFormalAttachment,
@@ -122,6 +123,7 @@ pub const fn query_kind_from_portable(kind: PortableQueryKindV1) -> QueryKind {
         PortableQueryKindV1::CallableTermination => QueryKind::CallableTermination,
         PortableQueryKindV1::CallableContracts => QueryKind::CallableContracts,
         PortableQueryKindV1::AttributeArgument => QueryKind::AttributeArgument,
+        PortableQueryKindV1::AttributePublication => QueryKind::AttributePublication,
         PortableQueryKindV1::VerificationConditions => QueryKind::VerificationConditions,
         PortableQueryKindV1::SourceStructure => QueryKind::SourceStructure,
         PortableQueryKindV1::SourceFormalAttachment => QueryKind::SourceFormalAttachment,
@@ -182,7 +184,8 @@ pub const fn canonical_query_root_requirement(kind: QueryKind) -> CanonicalQuery
         | QueryKind::AssociatedSurface
         | QueryKind::TypeMemberDeclaration
         | QueryKind::ModuleStaticBindingCatalog
-        | QueryKind::ModuleStaticBindings => CanonicalQueryRootRequirement::Optional,
+        | QueryKind::ModuleStaticBindings
+        | QueryKind::AttributePublication => CanonicalQueryRootRequirement::Optional,
         _ => CanonicalQueryRootRequirement::NotReusable,
     }
 }
@@ -214,7 +217,8 @@ pub const fn canonical_query_persistence(kind: QueryKind) -> CanonicalQueryPersi
         | QueryKind::AssociatedSurface
         | QueryKind::TypeMemberDeclaration
         | QueryKind::ModuleStaticBindingCatalog
-        | QueryKind::ModuleStaticBindings => CanonicalQueryPersistence::EligibleStructural,
+        | QueryKind::ModuleStaticBindings
+        | QueryKind::AttributePublication => CanonicalQueryPersistence::EligibleStructural,
         QueryKind::GenericConformance
         | QueryKind::ConformanceDispatch
         | QueryKind::TraitDispatchBucket
@@ -257,7 +261,7 @@ mod tests {
     fn current_query_kind_inventory_has_one_explicit_portable_disposition_each() {
         let mapped = QueryKind::ALL.map(portable_query_kind);
         let unique = mapped.into_iter().collect::<BTreeSet<_>>();
-        assert_eq!(QueryKind::count(), 48);
+        assert_eq!(QueryKind::count(), 49);
         assert_eq!(unique.len(), QueryKind::count());
         assert!(unique.iter().all(|kind| PortableQueryKindV1::from_raw(*kind as u16) == Some(*kind)));
         assert!(QueryKind::ALL.iter().all(|kind| query_kind_from_portable(portable_query_kind(*kind)) == *kind));
@@ -271,8 +275,8 @@ mod tests {
     }
 
     #[test]
-    fn all_48_query_kinds_have_an_explicit_persistence_contract() {
-        assert_eq!(QueryKind::ALL.len(), 48);
+    fn all_49_query_kinds_have_an_explicit_persistence_contract() {
+        assert_eq!(QueryKind::ALL.len(), 49);
         for kind in QueryKind::ALL {
             let _ = canonical_query_persistence(kind);
         }
@@ -327,6 +331,7 @@ mod tests {
             QueryKind::TypeMemberDeclaration,
             QueryKind::ModuleStaticBindingCatalog,
             QueryKind::ModuleStaticBindings,
+            QueryKind::AttributePublication,
         ]);
         assert_eq!(optional, expected_optional);
         for kind in QueryKind::ALL {

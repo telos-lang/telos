@@ -73,6 +73,9 @@ pub enum ContainerError {
     #[error("missing required section: {0}")]
     MissingRequiredSection(SectionKind),
 
+    #[error("capability/section mismatch for {section}: {reason}")]
+    CapabilitySectionMismatch { section: SectionKind, reason: &'static str },
+
     #[error("unsupported section schema for {section}: {schema}")]
     UnsupportedSectionSchema { section: SectionKind, schema: u32 },
 

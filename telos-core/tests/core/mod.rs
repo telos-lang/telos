@@ -24,6 +24,8 @@ mod compiler_semantic_boundary;
 mod modules_canonical_artifact;
 #[path = "modules/attribute_forwarding.rs"]
 mod modules_attribute_forwarding;
+#[path = "modules/attribute_representation.rs"]
+mod modules_attribute_representation;
 #[path = "modules/compile.rs"]
 mod modules_compile;
 #[path = "modules/executable_serialization.rs"]

@@ -11,17 +11,17 @@ fn integer_exactness_is_independent_of_heap_representation_without_float_coercio
     let second = normalize_bigint(huge.clone(), &mut vm.heap);
     let different = normalize_bigint(huge + 1, &mut vm.heap);
     assert_ne!(first.as_obj(), second.as_obj(), "independent integer allocations");
-    assert!(vm.semantic_same(first, second), "equal Int content is exact regardless of allocation");
-    assert!(!vm.semantic_same(first, different));
+    assert!(vm.semantic_same(first, second).unwrap(), "equal Int content is exact regardless of allocation");
+    assert!(!vm.semantic_same(first, different).unwrap());
 
     let heap_small = Value::obj(vm.heap.alloc(Object::LargeInt(BigInt::from(42))));
-    assert!(vm.semantic_same(Value::int(42), heap_small));
-    assert!(vm.semantic_same(heap_small, Value::int(42)));
-    assert!(!vm.semantic_same(heap_small, Value::int(43)));
-    assert!(!vm.semantic_same(heap_small, Value::float(42.0)));
-    assert!(!vm.semantic_same(Value::float(42.0), heap_small));
-    assert!(!vm.semantic_same(Value::int(42), Value::float(42.0)));
-    assert!(!vm.semantic_same(Value::float(0.0), Value::float(-0.0)));
+    assert!(vm.semantic_same(Value::int(42), heap_small).unwrap());
+    assert!(vm.semantic_same(heap_small, Value::int(42)).unwrap());
+    assert!(!vm.semantic_same(heap_small, Value::int(43)).unwrap());
+    assert!(!vm.semantic_same(heap_small, Value::float(42.0)).unwrap());
+    assert!(!vm.semantic_same(Value::float(42.0), heap_small).unwrap());
+    assert!(!vm.semantic_same(Value::int(42), Value::float(42.0)).unwrap());
+    assert!(!vm.semantic_same(Value::float(0.0), Value::float(-0.0)).unwrap());
 }
 
 #[test]

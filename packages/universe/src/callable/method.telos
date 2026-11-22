@@ -4,7 +4,7 @@
 //! exposing declaration metadata and runtime invocation.
 
 from universe.pack import PositionalPack
-from universe.reflect.routes import DispatchRoute, ImplementationKind
+from universe.reflect.routes import DispatchRoute, ImplementationKind, MethodDescriptor
 from universe.reflect.type_descriptor import CallableSignature, TypeDescriptor
 from universe.selector import Selector
 from universe.callable.dispatch import Understands
@@ -44,6 +44,9 @@ export primitive class Method<H, Sel: Selector, F> is Object
 
   /// Whether this method is declared constant.
   native isConst -> Bool
+
+  /// Canonical observational descriptor for this method declaration.
+  native descriptor -> MethodDescriptor
 
   /// Typed attribute query for this method declaration.
   native attributes<T>() -> PositionalPack<T>

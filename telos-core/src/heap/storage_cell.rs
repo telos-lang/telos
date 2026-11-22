@@ -46,6 +46,7 @@ pub(crate) struct NativeStorageCell {
     pub(crate) locator: StorageLocator,
     pub(crate) exact_physical: RuntimeTypeRef,
     pub(crate) access: CellAccess,
+    pub(crate) revoked: bool,
 }
 
 /// Heap object backing source-visible `StorageCell<P>`.

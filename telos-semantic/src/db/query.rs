@@ -4729,6 +4729,114 @@ pub fn query_attribute_argument(
     }
 }
 
+/// Computes and caches the canonical declaration-scoped `AttributePublicationProduct`.
+pub fn query_attribute_publication(
+    db: &mut SemanticDb,
+    owner: DeclarationId,
+    attribute_analyses: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_analysis::AttributeArgumentAnalysis>>,
+    privileged_attributes: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>,
+    attribute_argument_packs: &BTreeMap<CallableId, TypeId>,
+    class_wide_attribute_targets: &BTreeMap<DeclarationId, BTreeSet<CallableId>>,
+    pending_attribute_providers: &crate::attribute_staging::PendingAttributeProviders,
+    conformance_semantics: Option<&crate::trait_dispatch::ConformanceSemanticView<'_>>,
+    store: &TypeStore,
+    static_values: &crate::static_value::StaticValueStore,
+) -> QueryOutcome<Arc<crate::attribute_publication::AttributePublicationProduct>> {
+    let query_start = Instant::now();
+    let key = QueryKey::AttributePublication(owner.clone());
+    let input_fingerprint = crate::db::fingerprint::attribute_publication_input_fingerprint(
+        &owner,
+        attribute_analyses,
+        privileged_attributes,
+        attribute_argument_packs,
+        class_wide_attribute_targets,
+        pending_attribute_providers,
+        store,
+        static_values,
+    );
+
+    if validate_reuse_timed(db, &key, input_fingerprint, query_start)
+        && let Some(cached) = db.product(&key).and_then(|product| product.as_attribute_publication())
+    {
+        db.metrics().record_hit();
+        return QueryOutcome::Ready(cached.clone());
+    }
+    if db.query_state(&key).is_some() {
+        db.discard_for_recompute(&key);
+    }
+    db.metrics().record_miss();
+
+    let product = Arc::new(crate::attribute_publication::build_single_attribute_publication(
+        &owner,
+        attribute_analyses,
+        privileged_attributes,
+        attribute_argument_packs,
+        class_wide_attribute_targets,
+        pending_attribute_providers,
+        store,
+        static_values,
+    ));
+    let product_fingerprint = crate::db::fingerprint::attribute_publication_product_fingerprint(&product);
+    let mut recorder = crate::db::DependencyRecorder::new(key.clone());
+
+    if owner.name.as_ref() != "<main>" {
+        for dep_key in [
+            QueryKey::DeclarationShell(owner.clone()),
+            QueryKey::DeclarationSurface(owner.clone()),
+            QueryKey::HierarchyEdge(owner.clone()),
+        ] {
+            if db.query_state(&dep_key).is_some()
+                && let Err(error) = db.record_dependency(&mut recorder, dep_key)
+            {
+                return query_failure(db, key, error);
+            }
+        }
+    }
+
+    for (id, analysis) in attribute_analyses {
+        if !crate::attribute_publication::owner_matches_declaration(id, &owner) {
+            continue;
+        }
+        let arg_key = QueryKey::AttributeArgument(id.clone());
+        if db.query_state(&arg_key).is_some()
+            && let Err(error) = db.record_dependency(&mut recorder, arg_key)
+        {
+            return query_failure(db, key, error);
+        }
+        for semantic_dependency in analysis.analysis.semantic_dependencies.iter() {
+            let dependency = semantic_dependency_query_key(semantic_dependency);
+            if dependency == key {
+                continue;
+            }
+            if let crate::checker::analysis::SemanticDependency::ConformanceDispatch(impl_id) = semantic_dependency {
+                if let Some(fingerprint) = conformance_semantics.and_then(|view| view.fingerprint_for(impl_id)) {
+                    recorder.record(dependency, fingerprint);
+                }
+            } else if let crate::checker::analysis::SemanticDependency::TraitDispatchBucket(bucket) = semantic_dependency {
+                if let Some(fingerprint) = conformance_semantics.map(|view| view.bucket_fingerprint(bucket)) {
+                    recorder.record(dependency, fingerprint);
+                }
+            } else if db.query_state(&dependency).is_some()
+                && let Err(error) = db.record_dependency(&mut recorder, dependency)
+            {
+                return query_failure(db, key, error);
+            }
+        }
+    }
+
+    if let Err(error) = publish_current_product(
+        db,
+        key.clone(),
+        input_fingerprint,
+        product_fingerprint,
+        SemanticProduct::AttributePublication(product.clone()),
+        recorder.finish(),
+    ) {
+        return query_failure(db, key, error);
+    }
+    QueryOutcome::Ready(product)
+}
+
 fn query_callable_body_with_requirement(
     db: &mut SemanticDb,
     query: CallableBodyQuery<'_>,

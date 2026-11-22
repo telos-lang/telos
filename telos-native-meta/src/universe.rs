@@ -141,6 +141,10 @@ pub enum UniverseKey {
     RouteSetDescriptor,
     /// Source-owned reflection data `SurfaceDescriptor` carrying native members.
     SurfaceDescriptor,
+    /// Source-owned reflection data `MethodDescriptor` carrying native members.
+    MethodDescriptor,
+    /// Source-owned reflection data `TypeConstructor` carrying native members.
+    TypeConstructor,
     /// Source-owned reflection data `TypeDescriptor` carrying native members.
     TypeDescriptor,
     /// Native typed interception context `Invocation`.
@@ -576,6 +580,8 @@ impl UniverseKey {
             Self::ImplementationKind => &["reflect", "routes"],
             Self::RouteSetDescriptor => &["reflect", "routes"],
             Self::SurfaceDescriptor => &["reflect", "routes"],
+            Self::MethodDescriptor => &["reflect", "routes"],
+            Self::TypeConstructor => &["reflect", "type_descriptor"],
             Self::TypeDescriptor => &["reflect", "type_descriptor"],
             Self::Invocation => &["callable", "dispatch"],
             Self::Proceed => &["callable", "function"],
@@ -695,6 +701,8 @@ impl UniverseKey {
             Self::ImplementationKind => "ImplementationKind",
             Self::RouteSetDescriptor => "RouteSetDescriptor",
             Self::SurfaceDescriptor => "SurfaceDescriptor",
+            Self::MethodDescriptor => "MethodDescriptor",
+            Self::TypeConstructor => "TypeConstructor",
             Self::TypeDescriptor => "TypeDescriptor",
             Self::Invocation => "Invocation",
             Self::Proceed => "Proceed",
@@ -814,6 +822,8 @@ impl UniverseKey {
             "ImplementationKind" => Some(Self::ImplementationKind),
             "RouteSetDescriptor" => Some(Self::RouteSetDescriptor),
             "SurfaceDescriptor" => Some(Self::SurfaceDescriptor),
+            "MethodDescriptor" => Some(Self::MethodDescriptor),
+            "TypeConstructor" => Some(Self::TypeConstructor),
             "TypeDescriptor" => Some(Self::TypeDescriptor),
             "Invocation" => Some(Self::Invocation),
             "Proceed" => Some(Self::Proceed),

@@ -19,7 +19,6 @@ impl VM {
     /// This is crate-private VM plumbing; source code has no constructor. The
     /// caller supplies the live callback activation token and compiler-selected
     /// storage identity, exact physical type, and locator.
-    #[allow(dead_code)] // Callback entry is integrated after P3 control semantics are accepted.
     pub(crate) fn mint_storage_cell(
         &mut self,
         activation: FrameToken,
@@ -29,7 +28,9 @@ impl VM {
         locator: StorageLocator,
         access: CellAccess,
     ) -> Result<Value, RuntimeError> {
-        if !self.frame_token_is_live(activation) {
+        let is_live_or_pending_callback_frame = self.frame_token_is_live(activation)
+            || (activation.frame_index == self.frames.len() && activation.generation == self.next_frame_generation);
+        if !is_live_or_pending_callback_frame {
             return Err(rejected("owning activation is no longer live"));
         }
         if representation
@@ -42,9 +43,7 @@ impl VM {
         if matches!(&locator, StorageLocator::DataComponent { .. }) && access != CellAccess::LoadOnly {
             return Err(rejected("data component cells are read-only"));
         }
-        let class = self
-            .resolve_builtin_class_name(telos_native_meta::UniverseKey::StorageCell.name())
-            .ok_or_else(|| RuntimeError::Internal("canonical StorageCell class is unavailable".into()))?;
+        let class = self.attribute_frame_class(telos_native_meta::UniverseKey::StorageCell)?;
         let payload = NativeStorageCell {
             activation,
             storage,
@@ -52,6 +51,7 @@ impl VM {
             locator,
             exact_physical,
             access,
+            revoked: false,
         };
         let root_depth = self.stack.len();
         self.stack.push(representation);
@@ -59,6 +59,14 @@ impl VM {
         let cell = self.heap.alloc(Object::StorageCell(Box::new(StorageCellObject { class, payload })));
         self.stack.truncate(root_depth);
         Ok(Value::obj(cell))
+    }
+
+    pub(crate) fn revoke_storage_cell(&mut self, cell: crate::heap::ObjRef) {
+        if self.heap.try_get(cell).is_some()
+            && let Object::StorageCell(cell_obj) = self.heap.get_mut(cell)
+        {
+            cell_obj.payload.revoked = true;
+        }
     }
 
     /// Implements `StorageCell.load` without entering logical field/component dispatch.
@@ -118,7 +126,7 @@ impl VM {
     }
 
     fn validate_storage_cell(&self, cell: &NativeStorageCell) -> Result<(), RuntimeError> {
-        if !self.frame_token_is_live(cell.activation) {
+        if cell.revoked || !self.frame_token_is_live(cell.activation) {
             return Err(rejected("owning activation is no longer live"));
         }
         if cell
@@ -298,7 +306,7 @@ impl VM {
         }
     }
 
-    fn value_has_exact_type(&mut self, value: Value, expected: RuntimeTypeRef) -> bool {
+    pub(crate) fn value_has_exact_type(&mut self, value: Value, expected: RuntimeTypeRef) -> bool {
         let actual = crate::typing::reify::runtime_type_of_value(self, value);
         crate::typing::inspect::equivalent(&self.runtime_typing_context, &self.typing_registry, actual, expected)
     }
@@ -311,11 +319,32 @@ impl VM {
     }
 
     fn declared_field_layout(&self, field: &FieldId) -> Result<(crate::heap::ClassId, u16), RuntimeError> {
-        let declaration = telos_semantic::metadata::stable_identity::to_stable_declaration(&field.owner);
-        let declaring_class = self
+        let declaring_class = if let Some(stable_decl) = self
             .typing_registry
-            .resolve_nominal(&declaration)
-            .ok_or_else(|| rejected("canonical FieldId owner has no runtime class binding"))?;
+            .declaration_identity(&field.owner.module, field.owner.name.as_ref())
+        {
+            self.typing_registry
+                .resolve_nominal(stable_decl)
+                .ok_or_else(|| rejected("canonical FieldId owner has no runtime class binding"))?
+        } else if let Some(module_obj) = self.module_registry.get(&field.owner.module).map(|record| record.object)
+            && let Some(class_name) = self.interner.find(field.owner.name.as_ref())
+            && let Some(class_id) = self
+                .classes
+                .get(&crate::vm::ClassKey {
+                    module: module_obj,
+                    name: class_name,
+                })
+                .copied()
+        {
+            class_id
+        } else if !matches!(field.owner.module.project, telos_semantic::identity::ProjectIdentity::Resolved(_)) {
+            let declaration = telos_semantic::metadata::stable_identity::to_stable_declaration(&field.owner);
+            self.typing_registry
+                .resolve_nominal(&declaration)
+                .ok_or_else(|| rejected("canonical FieldId owner has no runtime class binding"))?
+        } else {
+            return Err(rejected("canonical FieldId owner has no runtime class binding"));
+        };
         let symbol = self
             .interner
             .find(&field.name)
@@ -413,6 +442,7 @@ mod tests {
             locator: StorageLocator::InstanceField { owner, slot: 0 },
             exact_physical,
             access: CellAccess::LoadStore,
+            revoked: false,
         };
         let native = StorageCellObject { class: owner_class, payload };
         let cell = Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(native))));
@@ -531,6 +561,7 @@ mod tests {
             locator: locator.clone(),
             exact_physical,
             access: CellAccess::LoadOnly,
+            revoked: false,
         };
         let cell = Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(StorageCellObject {
             class: behavior_class,
@@ -555,6 +586,7 @@ mod tests {
                 locator,
                 exact_physical: bool_physical,
                 access: CellAccess::LoadOnly,
+                revoked: false,
             },
         }))));
         assert!(matches!(vm.storage_cell_load(mismatched_type_cell), Err(RuntimeError::NotAllowed(_))));
@@ -590,6 +622,7 @@ mod tests {
                 locator,
                 exact_physical,
                 access: CellAccess::LoadStore,
+                revoked: false,
             };
             Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(StorageCellObject {
                 class: owner_class,

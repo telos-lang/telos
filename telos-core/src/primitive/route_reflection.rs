@@ -73,6 +73,10 @@ fn dynamic_route_declaration(name: &str) -> DeclarationId {
     universe_declaration(&["reflect", "dynamic_route"], name)
 }
 
+fn attribute_declaration(name: &str) -> DeclarationId {
+    universe_declaration(&["reflect", "attribute"], name)
+}
+
 // ---------------------------------------------------------------------------
 // Source-owned data access
 // ---------------------------------------------------------------------------
@@ -2781,6 +2785,611 @@ pub fn method_signature(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
 pub fn method_attributes(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let method = crate::primitive::expect_method(vm, receiver)?;
     reflected_method_attributes_typed(vm, method)
+}
+
+fn method_raw_attributes(vm: &VM, method: ObjRef) -> Vec<Value> {
+    let leaf = inherited_alias_leaf(vm, method).unwrap_or(method);
+    let direct = vm.heap.method(leaf).attributes.clone();
+    if !direct.is_empty() {
+        return direct;
+    }
+    if let Some(holder) = vm.heap.method(leaf).holder {
+        let selector_sym = vm.heap.method(leaf).signature.selector;
+        if let Some(stored) = vm.heap.class(holder).storage_member_attributes.get(&selector_sym) {
+            return stored.clone();
+        }
+    }
+    direct
+}
+
+fn method_callable_reflection_apps(
+    vm: &VM,
+    method: ObjRef,
+) -> Box<[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec]> {
+    let leaf = inherited_alias_leaf(vm, method).unwrap_or(method);
+    let Some(callable_ref) = vm.typing_registry.method_semantics.get(leaf) else {
+        return Box::from([]);
+    };
+    let Some(loaded) = vm.typing_registry.get_pool(callable_ref.pool) else {
+        return Box::from([]);
+    };
+    let Some(record) = loaded.bundle.callables.get(callable_ref.record.0 as usize) else {
+        return Box::from([]);
+    };
+    let stable = &record.callable;
+    let owner_decl = match &stable.owner {
+        telos_type_meta::identity::StableCallableOwnerRef::Declaration(d) => d,
+        telos_type_meta::identity::StableCallableOwnerRef::Variant(v) => &v.owner,
+        telos_type_meta::identity::StableCallableOwnerRef::Conformance(_) => return Box::from([]),
+    };
+    let [decl_name] = owner_decl.path.as_ref() else {
+        return Box::from([]);
+    };
+    let Some(module_id) = vm.typing_registry.runtime_module_identity(&owner_decl.module).cloned() else {
+        return Box::from([]);
+    };
+    let Some(module_record) = vm.module_registry.get(&module_id) else {
+        return Box::from([]);
+    };
+    let decl_id = DeclarationId::new(module_id.clone(), decl_name.clone());
+    let Some(spec) = vm
+        .heap
+        .module(module_record.object)
+        .lowering
+        .as_ref()
+        .and_then(|l| l.declaration_reflections.get(&decl_id))
+    else {
+        return Box::from([]);
+    };
+    let Some((selector_text, local_id)) = telos_semantic::identity::split_source_callable_selector(&stable.selector) else {
+        return Box::from([]);
+    };
+    let Ok(selector) = Selector::try_decode_exact(selector_text) else {
+        return Box::from([]);
+    };
+    let side = match stable.side {
+        telos_type_meta::identity::StableDispatchSide::Instance => telos_semantic::identity::DispatchSide::Instance,
+        telos_type_meta::identity::StableDispatchSide::Class => telos_semantic::identity::DispatchSide::Class,
+    };
+    let callable_owner = match &stable.owner {
+        telos_type_meta::identity::StableCallableOwnerRef::Declaration(_) => {
+            telos_semantic::identity::CallableOwnerId::Declaration(decl_id)
+        }
+        telos_type_meta::identity::StableCallableOwnerRef::Variant(v) => {
+            let Ok(v_sel) = Selector::try_decode_exact(&v.selector) else {
+                return Box::from([]);
+            };
+            telos_semantic::identity::CallableOwnerId::Variant(telos_semantic::identity::VariantId::new(decl_id, v_sel))
+        }
+        telos_type_meta::identity::StableCallableOwnerRef::Conformance(_) => return Box::from([]),
+    };
+    let callable_id = telos_semantic::identity::CallableId::new(callable_owner, selector, side).with_local(local_id);
+    if let Some(apps) = spec.callable_applications.get(&callable_id) {
+        return apps.clone();
+    }
+    if side == telos_semantic::identity::DispatchSide::Instance {
+        for member in spec.storage_members.iter() {
+            if member.is_property && member.name.as_ref() == selector_text {
+                return member.applications.clone();
+            }
+        }
+    }
+    Box::from([])
+}
+
+fn build_method_descriptor(vm: &mut VM, method: ObjRef, precomputed_route: Option<Value>) -> PhResult<Value> {
+    vm.ensure_method_semantics(method)?;
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        let route = match precomputed_route {
+            Some(route) => route,
+            None => dispatch_route_for_method(vm, method)?,
+        };
+        vm.stack.push(route);
+        let selector = if variant_name(vm, route).as_deref() == Some("Exact") {
+            let sel = vm.case_payload_at(route, 0)?;
+            vm.stack.push(sel);
+            sel.wrap_some()?
+        } else {
+            vm.none_value()
+        };
+        vm.stack.push(selector);
+        let holder = reify_method_holder(vm, method)?;
+        vm.stack.push(holder);
+        let signature = reify_method_signature(vm, method)?;
+        vm.stack.push(signature);
+        let kind = implementation_kind_value(vm, method)?;
+        vm.stack.push(kind);
+        let is_conditional = vm.typing_registry.method_is_conditional(method);
+        let is_final = reflected_method_is_final(vm, method).unwrap_or(false);
+        let is_const = reflected_method_is_const(vm, method).unwrap_or(false);
+        let raw_attrs = method_raw_attributes(vm, method);
+        let attributes = positional_pack(vm, raw_attrs)?;
+        vm.stack.push(attributes);
+        let descriptor = vm.construct_registered_data_named(
+            &routes_declaration("MethodDescriptor"),
+            [
+                ("route", route),
+                ("selector", selector),
+                ("holder", holder),
+                ("signature", signature),
+                ("kind", kind),
+                ("isConditional", Value::bool(is_conditional)),
+                ("isFinal", Value::bool(is_final)),
+                ("isConst", Value::bool(is_const)),
+                ("attributes", attributes),
+            ],
+        )?;
+        vm.stack.push(descriptor);
+        if let Some(md_obj) = descriptor.as_obj() {
+            let apps = method_callable_reflection_apps(vm, method);
+            vm.typing_registry.method_descriptor_provenance.insert(md_obj, apps);
+        }
+        Ok(descriptor)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+fn construct_attribute_application_descriptors(
+    vm: &mut VM,
+    target: Value,
+    raw_values: &[Value],
+    specs: &[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec],
+) -> PhResult<Value> {
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        vm.stack.push(target);
+        let stage_owner = attribute_declaration("AttributeStage");
+        let effect_owner = attribute_declaration("AttributeEffectDescriptor");
+        let app_owner = attribute_declaration("AttributeApplicationDescriptor");
+        let mut descriptors = Vec::new();
+        if !specs.is_empty() {
+            for (idx, spec) in specs.iter().enumerate() {
+                let value = raw_values.get(idx).copied().unwrap_or_else(|| vm.unit_value());
+                vm.stack.push(value);
+                let stage_variant = match spec.stage {
+                    telos_semantic::attribute_publication::AttributeStageKind::Static => "Static",
+                    telos_semantic::attribute_publication::AttributeStageKind::RuntimeRetained => "RuntimeRetained",
+                };
+                let stage = construct_variant(vm, &stage_owner, stage_variant, Vec::new())?;
+                vm.stack.push(stage);
+                let mut effect_vals = Vec::with_capacity(spec.effects.len());
+                for eff in spec.effects.iter() {
+                    let eff_variant = match eff {
+                        telos_semantic::attribute_publication::AttributeEffectKind::HiddenState => "HiddenState",
+                        telos_semantic::attribute_publication::AttributeEffectKind::StorageRepresentation => "StorageRepresentation",
+                        telos_semantic::attribute_publication::AttributeEffectKind::ImplementationTransform => "ImplementationTransform",
+                        telos_semantic::attribute_publication::AttributeEffectKind::ImplementationProvider => "ImplementationProvider",
+                        telos_semantic::attribute_publication::AttributeEffectKind::Registration => "Registration",
+                        telos_semantic::attribute_publication::AttributeEffectKind::RuntimeMediation => "RuntimeMediation",
+                    };
+                    let eff_val = construct_variant(vm, &effect_owner, eff_variant, Vec::new())?;
+                    vm.stack.push(eff_val);
+                    effect_vals.push(eff_val);
+                }
+                let effects = positional_pack(vm, effect_vals)?;
+                vm.stack.push(effects);
+                let app_desc = vm.construct_registered_data_named(
+                    &app_owner,
+                    [
+                        ("sourceOrdinal", Value::int(i64::from(spec.source_ordinal))),
+                        ("value", value),
+                        ("stage", stage),
+                        ("target", target),
+                        ("effects", effects),
+                    ],
+                )?;
+                vm.stack.push(app_desc);
+                descriptors.push(app_desc);
+            }
+        } else {
+            for (idx, &value) in raw_values.iter().enumerate() {
+                vm.stack.push(value);
+                let stage = construct_variant(vm, &stage_owner, "RuntimeRetained", Vec::new())?;
+                vm.stack.push(stage);
+                let effects = positional_pack(vm, Vec::new())?;
+                vm.stack.push(effects);
+                let app_desc = vm.construct_registered_data_named(
+                    &app_owner,
+                    [
+                        ("sourceOrdinal", Value::int(idx as i64)),
+                        ("value", value),
+                        ("stage", stage),
+                        ("target", target),
+                        ("effects", effects),
+                    ],
+                )?;
+                vm.stack.push(app_desc);
+                descriptors.push(app_desc);
+            }
+        }
+        positional_pack(vm, descriptors)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+/// Canonical observational descriptor for a reified method declaration.
+#[telos_native_macros::primitive(Method, "descriptor")]
+pub fn method_descriptor(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let method = crate::primitive::expect_method(vm, receiver)?;
+    build_method_descriptor(vm, method, None)
+}
+
+/// Canonical observational descriptor for this logical method arm.
+#[telos_native_macros::primitive(DynamicMethod, "descriptor", types = "() -> MethodDescriptor", effects = pure)]
+pub fn dynamic_method_descriptor(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let (method, route) = dynamic_method_parts_checked(vm, receiver)?;
+    build_method_descriptor(vm, method, Some(route))
+}
+
+/// Frozen attribute applications and effect provenance attached to this arm.
+#[telos_native_macros::primitive(MethodDescriptor, "attributeApplications")]
+pub fn method_descriptor_attribute_applications(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let md_owner = routes_declaration("MethodDescriptor");
+    let attributes_pack = data_component(vm, *receiver, &md_owner, "attributes").ok_or_else(|| RuntimeError::Type {
+        expected: "MethodDescriptor",
+        found: receiver.type_name(),
+    })?;
+    let raw_attrs = pack_positionals(vm, attributes_pack, "PositionalPack<Any>")?;
+    let apps = receiver
+        .as_obj()
+        .and_then(|id| vm.typing_registry.method_descriptor_provenance.get(&id))
+        .cloned()
+        .unwrap_or_default();
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        let target = construct_variant(vm, &attribute_declaration("AttributeTargetDescriptor"), "Method", vec![*receiver])?;
+        vm.stack.push(target);
+        construct_attribute_application_descriptors(vm, target, &raw_attrs, &apps)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+/// Frozen attribute applications and effect provenance attached to this arm.
+#[telos_native_macros::primitive(DynamicMethod, "attributeApplications", effects = pure)]
+pub fn dynamic_method_attribute_applications(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        let descriptor = dynamic_method_descriptor(vm, receiver, &[])?;
+        vm.stack.push(descriptor);
+        method_descriptor_attribute_applications(vm, &descriptor, &[])
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+fn storage_member_visible_to(
+    vm: &VM,
+    visibility: telos_common::modifier::Visibility,
+    owner_class: Option<ClassId>,
+    owner_origin: RuntimeAccessOrigin,
+    viewer_origin: RuntimeAccessOrigin,
+    caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+) -> bool {
+    let origin_allowed = |candidate_class: Option<ClassId>, candidate_origin: RuntimeAccessOrigin| match visibility {
+        telos_common::modifier::Visibility::Public => true,
+        telos_common::modifier::Visibility::Private => {
+            (owner_class.is_some() && candidate_class == owner_class)
+                || (candidate_origin.module.is_some() && candidate_origin.module == owner_origin.module)
+        }
+        telos_common::modifier::Visibility::Protected => {
+            (owner_class.is_some() && candidate_class.is_some_and(|c| class_in_ancestry(vm, c, owner_class.unwrap())))
+                || (candidate_origin.module.is_some() && candidate_origin.module == owner_origin.module)
+        }
+        telos_common::modifier::Visibility::Module => {
+            candidate_origin.module.is_some() && candidate_origin.module == owner_origin.module
+        }
+        telos_common::modifier::Visibility::Package => {
+            candidate_origin.package.is_some() && candidate_origin.package == owner_origin.package
+        }
+        telos_common::modifier::Visibility::Internal => {
+            candidate_origin.project.is_some() && candidate_origin.project == owner_origin.project
+        }
+    };
+    origin_allowed(None, viewer_origin) && origin_allowed(caller_authority.0, caller_authority.1)
+}
+
+fn reify_logical_type_or_top(vm: &mut VM, recipe: Option<crate::typing::RuntimeTypeRecipe>) -> PhResult<Value> {
+    if let Some(recipe) = recipe
+        && let Ok(descriptor) = crate::typing::descriptor_materialize::reify_runtime_type_recipe(vm, recipe)
+    {
+        return Ok(descriptor);
+    }
+    Ok(construct_variant(
+        vm,
+        &universe_declaration(&["reflect", "type_descriptor"], "TypeDescriptor"),
+        "Top",
+        Vec::new(),
+    )?)
+}
+
+pub(crate) fn build_declaration_metadata_for_constructor(
+    vm: &mut VM,
+    constructor: Value,
+    viewer_origin: RuntimeAccessOrigin,
+    caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+) -> PhResult<Value> {
+    let stable_decl = crate::typing::descriptor_project::project_type_constructor_declaration(vm, constructor)
+        .map_err(|_| RuntimeError::Type {
+            expected: "TypeConstructor",
+            found: constructor.type_name(),
+        })?;
+    let [decl_name] = stable_decl.path.as_ref() else {
+        return Err(RuntimeError::Message("TypeConstructor path must have one component".into()).into());
+    };
+    let module_id = vm
+        .typing_registry
+        .runtime_module_identity(&stable_decl.module)
+        .cloned()
+        .or_else(|| {
+            let ctor_owner = universe_declaration(&["reflect", "type_descriptor"], "TypeConstructor");
+            let mod_obj = data_component(vm, constructor, &ctor_owner, "module")?.as_obj()?;
+            if let Some(Object::Module(m)) = vm.heap.try_get(mod_obj) {
+                Some(m.id.clone())
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| RuntimeError::Message("TypeConstructor module is not loaded".into()))?;
+    let module_obj = vm
+        .module_registry
+        .get(&module_id)
+        .map(|r| r.object)
+        .ok_or_else(|| RuntimeError::Message("TypeConstructor module object is missing".into()))?;
+    let owner_origin = vm.access_origin_for_module(module_obj);
+    let owner_class = vm
+        .typing_registry
+        .resolve_nominal(&stable_decl)
+        .or_else(|| type_constructor_class(vm, constructor));
+    let decl_id = DeclarationId::new(module_id, decl_name.clone());
+    let spec = vm
+        .heap
+        .module(module_obj)
+        .lowering
+        .as_ref()
+        .and_then(|l| l.declaration_reflections.get(&decl_id))
+        .cloned();
+
+    let decl_name_sym = vm.get_or_intern(decl_name);
+    let raw_decl_attrs = if let Some(cls) = owner_class {
+        vm.heap.class(cls).attributes.clone()
+    } else {
+        vm.heap
+            .module(module_obj)
+            .declaration_attributes
+            .get(&decl_name_sym)
+            .cloned()
+            .unwrap_or_default()
+    };
+
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        vm.stack.push(constructor);
+        let decl_attrs_pack = positional_pack(vm, raw_decl_attrs.clone())?;
+        vm.stack.push(decl_attrs_pack);
+        let decl_target = construct_variant(
+            vm,
+            &attribute_declaration("AttributeTargetDescriptor"),
+            "Declaration",
+            vec![constructor],
+        )?;
+        vm.stack.push(decl_target);
+        let decl_app_specs = spec.as_ref().map(|s| s.applications.as_ref()).unwrap_or(&[]);
+        let decl_apps_pack = construct_attribute_application_descriptors(vm, decl_target, &raw_decl_attrs, decl_app_specs)?;
+        vm.stack.push(decl_apps_pack);
+
+        let mut storage_member_vals = Vec::new();
+        if let Some(spec) = &spec {
+            let kind_owner = attribute_declaration("StorageMemberKind");
+            let member_owner = attribute_declaration("StorageMemberDescriptor");
+            let target_owner = attribute_declaration("AttributeTargetDescriptor");
+            for member in spec.storage_members.iter() {
+                if !storage_member_visible_to(
+                    vm,
+                    member.visibility,
+                    owner_class,
+                    owner_origin,
+                    viewer_origin,
+                    caller_authority,
+                ) {
+                    continue;
+                }
+                let member_sym = vm.get_or_intern(&member.name);
+                let raw_member_attrs = owner_class
+                    .and_then(|cls| vm.heap.class(cls).storage_member_attributes.get(&member_sym).cloned())
+                    .unwrap_or_default();
+                let member_attrs_pack = positional_pack(vm, raw_member_attrs.clone())?;
+                vm.stack.push(member_attrs_pack);
+                let member_target = construct_variant(
+                    vm,
+                    &target_owner,
+                    "StorageMember",
+                    vec![constructor, Value::int(i64::from(member.source_index))],
+                )?;
+                vm.stack.push(member_target);
+                let member_apps_pack =
+                    construct_attribute_application_descriptors(vm, member_target, &raw_member_attrs, &member.applications)?;
+                vm.stack.push(member_apps_pack);
+                let kind_val = construct_variant(
+                    vm,
+                    &kind_owner,
+                    if member.is_property { "Property" } else { "Field" },
+                    Vec::new(),
+                )?;
+                vm.stack.push(kind_val);
+                let logical_type = reify_logical_type_or_top(vm, member.logical_type)?;
+                vm.stack.push(logical_type);
+                let desc = vm.construct_registered_data_named(
+                    &member_owner,
+                    [
+                        ("owner", constructor),
+                        ("sourceIndex", Value::int(i64::from(member.source_index))),
+                        ("name", Value::symbol(member_sym)),
+                        ("kind", kind_val),
+                        ("logicalType", logical_type),
+                        ("isMutable", Value::bool(member.is_mutable)),
+                        ("attributes", member_attrs_pack),
+                        ("applications", member_apps_pack),
+                    ],
+                )?;
+                vm.stack.push(desc);
+                storage_member_vals.push(desc);
+            }
+        }
+        let storage_members_pack = positional_pack(vm, storage_member_vals)?;
+        vm.stack.push(storage_members_pack);
+
+        let mut component_vals = Vec::new();
+        if let Some(spec) = &spec {
+            let comp_owner = attribute_declaration("DataComponentDescriptor");
+            let target_owner = attribute_declaration("AttributeTargetDescriptor");
+            let none_val = vm.none_value();
+            for comp in spec.components.iter() {
+                let comp_key = vm.get_or_intern(&format!("c:{}", comp.source_index));
+                let raw_comp_attrs = owner_class
+                    .and_then(|cls| vm.heap.class(cls).data_component_attributes.get(&comp_key).cloned())
+                    .unwrap_or_default();
+                let comp_attrs_pack = positional_pack(vm, raw_comp_attrs.clone())?;
+                vm.stack.push(comp_attrs_pack);
+                let comp_target = construct_variant(
+                    vm,
+                    &target_owner,
+                    "DataComponent",
+                    vec![constructor, none_val, Value::int(i64::from(comp.source_index))],
+                )?;
+                vm.stack.push(comp_target);
+                let comp_apps_pack = construct_attribute_application_descriptors(vm, comp_target, &raw_comp_attrs, &comp.applications)?;
+                vm.stack.push(comp_apps_pack);
+                let name_opt = match &comp.name {
+                    Some(name) => Value::symbol(vm.get_or_intern(name)).wrap_some()?,
+                    None => none_val,
+                };
+                vm.stack.push(name_opt);
+                let logical_type = reify_logical_type_or_top(vm, comp.logical_type)?;
+                vm.stack.push(logical_type);
+                let desc = vm.construct_registered_data_named(
+                    &comp_owner,
+                    [
+                        ("owner", constructor),
+                        ("variant", none_val),
+                        ("sourceIndex", Value::int(i64::from(comp.source_index))),
+                        ("name", name_opt),
+                        ("logicalType", logical_type),
+                        ("attributes", comp_attrs_pack),
+                        ("applications", comp_apps_pack),
+                    ],
+                )?;
+                vm.stack.push(desc);
+                component_vals.push(desc);
+            }
+        }
+        let components_pack = positional_pack(vm, component_vals)?;
+        vm.stack.push(components_pack);
+
+        let mut variant_vals = Vec::new();
+        if let Some(spec) = &spec {
+            let comp_owner = attribute_declaration("DataComponentDescriptor");
+            let var_owner = attribute_declaration("DataVariantDescriptor");
+            let target_owner = attribute_declaration("AttributeTargetDescriptor");
+            for variant in spec.variants.iter() {
+                let var_sym = vm.get_or_intern(&variant.name);
+                let var_sym_opt = Value::symbol(var_sym).wrap_some()?;
+                vm.stack.push(var_sym_opt);
+                let var_key = vm.get_or_intern(&format!("v:{}", variant.source_index));
+                let raw_var_attrs = owner_class
+                    .and_then(|cls| vm.heap.class(cls).data_component_attributes.get(&var_key).cloned())
+                    .unwrap_or_default();
+                let var_attrs_pack = positional_pack(vm, raw_var_attrs.clone())?;
+                vm.stack.push(var_attrs_pack);
+                let var_target = construct_variant(
+                    vm,
+                    &target_owner,
+                    "DataVariant",
+                    vec![constructor, Value::int(i64::from(variant.source_index))],
+                )?;
+                vm.stack.push(var_target);
+                let var_apps_pack = construct_attribute_application_descriptors(vm, var_target, &raw_var_attrs, &variant.applications)?;
+                vm.stack.push(var_apps_pack);
+
+                let mut var_comp_vals = Vec::with_capacity(variant.components.len());
+                for comp in variant.components.iter() {
+                    let comp_attrs_pack = positional_pack(vm, Vec::new())?;
+                    vm.stack.push(comp_attrs_pack);
+                    let comp_apps_pack = positional_pack(vm, Vec::new())?;
+                    vm.stack.push(comp_apps_pack);
+                    let name_opt = match &comp.name {
+                        Some(name) => Value::symbol(vm.get_or_intern(name)).wrap_some()?,
+                        None => vm.none_value(),
+                    };
+                    vm.stack.push(name_opt);
+                    let logical_type = reify_logical_type_or_top(vm, comp.logical_type)?;
+                    vm.stack.push(logical_type);
+                    let c_desc = vm.construct_registered_data_named(
+                        &comp_owner,
+                        [
+                            ("owner", constructor),
+                            ("variant", var_sym_opt),
+                            ("sourceIndex", Value::int(i64::from(comp.source_index))),
+                            ("name", name_opt),
+                            ("logicalType", logical_type),
+                            ("attributes", comp_attrs_pack),
+                            ("applications", comp_apps_pack),
+                        ],
+                    )?;
+                    vm.stack.push(c_desc);
+                    var_comp_vals.push(c_desc);
+                }
+                let var_comps_pack = positional_pack(vm, var_comp_vals)?;
+                vm.stack.push(var_comps_pack);
+
+                let v_desc = vm.construct_registered_data_named(
+                    &var_owner,
+                    [
+                        ("owner", constructor),
+                        ("sourceIndex", Value::int(i64::from(variant.source_index))),
+                        ("name", Value::symbol(var_sym)),
+                        ("attributes", var_attrs_pack),
+                        ("applications", var_apps_pack),
+                        ("components", var_comps_pack),
+                    ],
+                )?;
+                vm.stack.push(v_desc);
+                variant_vals.push(v_desc);
+            }
+        }
+        let variants_pack = positional_pack(vm, variant_vals)?;
+        vm.stack.push(variants_pack);
+
+        Ok(vm.construct_registered_data_named(
+            &attribute_declaration("DeclarationMetadata"),
+            [
+                ("declaration", constructor),
+                ("attributes", decl_attrs_pack),
+                ("applications", decl_apps_pack),
+                ("storageMembers", storage_members_pack),
+                ("components", components_pack),
+                ("variants", variants_pack),
+            ],
+        )?)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+/// Viewer-scoped descriptive attribute, storage, component, and variant metadata.
+#[telos_native_macros::primitive(TypeConstructor, "declarationMetadata(viewedFrom)")]
+pub fn type_constructor_declaration_metadata(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let viewer_arg = *args.first().ok_or(RuntimeError::Arity {
+        signature: "TypeConstructor#declarationMetadata(viewedFrom:)",
+        expected: 1,
+        found: args.len(),
+    })?;
+    let viewer = viewer_origin_from_arg(vm, viewer_arg)?;
+    let caller_authority = vm.current_native_caller_authority();
+    build_declaration_metadata_for_constructor(vm, *receiver, viewer, caller_authority)
 }
 
 /// Exact executable arm methods, aligned with the descriptor arm order.

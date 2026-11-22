@@ -289,6 +289,20 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
         remap_static_constant_data_recipes(&mut registration.key, pool_id);
         remap_static_constant_data_recipes(&mut registration.metadata, pool_id);
     }
+    for reflection in lowering.declaration_reflections.values_mut() {
+        let reflection = Arc::make_mut(reflection);
+        for member in reflection.storage_members.iter_mut() {
+            member.logical_type = member.logical_type.map(|recipe| remap_runtime_type_recipe(recipe, pool_id));
+        }
+        for comp in reflection.components.iter_mut() {
+            comp.logical_type = comp.logical_type.map(|recipe| remap_runtime_type_recipe(recipe, pool_id));
+        }
+        for variant in reflection.variants.iter_mut() {
+            for comp in variant.components.iter_mut() {
+                comp.logical_type = comp.logical_type.map(|recipe| remap_runtime_type_recipe(recipe, pool_id));
+            }
+        }
+    }
     for spec in lowering.anonymous_products.values_mut() {
         let spec = Arc::make_mut(spec);
         spec.type_recipe = remap_runtime_type_recipe(spec.type_recipe, pool_id);

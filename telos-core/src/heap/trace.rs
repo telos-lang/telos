@@ -104,6 +104,16 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             for attr in &class.attributes {
                 trace_value(*attr, push);
             }
+            for attrs in class.storage_member_attributes.values() {
+                for attr in attrs {
+                    trace_value(*attr, push);
+                }
+            }
+            for attrs in class.data_component_attributes.values() {
+                for attr in attrs {
+                    trace_value(*attr, push);
+                }
+            }
         }
         Object::Method(method) => {
             // A primitive holds a Rust fn pointer — no Telos handle. A bytecode
@@ -187,6 +197,11 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             for registration in &module.attribute_registrations {
                 trace_value(registration.key, push);
                 trace_value(registration.metadata, push);
+            }
+            for attrs in module.declaration_attributes.values() {
+                for attr in attrs {
+                    trace_value(*attr, push);
+                }
             }
             for export in module.exports.values() {
                 match export {

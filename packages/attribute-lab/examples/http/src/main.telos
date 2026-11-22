@@ -69,11 +69,11 @@ export fn runHttpDemo() -> Unit {
 
   let middlewareOrder = List<String>()
   let app = Application.fromRouter(composed)
-    .with(Middleware.before(|context| { middlewareOrder.append("before") }))
-    .with(Middleware.after(|context, response| {
+    .with(Middleware.before |context| middlewareOrder.append("before"))
+    .with(Middleware.after |context, response| {
       middlewareOrder.append("after")
       response.withHeader("x-composed", "yes")
-    }))
+    })
 
   let tracer = Tracer(ManualClock(0))
   let proxied = Weave.of(app).with(Tracing(tracer)).build

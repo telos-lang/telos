@@ -339,6 +339,25 @@ pub fn reify_runtime_type(vm: &mut VM, handle: RuntimeTypeRef) -> Outcome<Value>
     reify_runtime_plan(vm, &plan)
 }
 
+/// Reifies one closed or open declaration-scoped [`crate::typing::RuntimeTypeRecipe`]
+/// into a `TypeDescriptor` value (preserving declaration type parameters).
+pub(crate) fn reify_runtime_type_recipe(vm: &mut VM, recipe: crate::typing::RuntimeTypeRecipe) -> Outcome<Value> {
+    let handle = match recipe {
+        crate::typing::RuntimeTypeRecipe::Closed(handle) | crate::typing::RuntimeTypeRecipe::Template(handle) => handle,
+    };
+    if let RuntimeTypeRef::Base { pool, node } = handle {
+        let loaded = vm.typing_registry.get_pool(pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
+        let slot = PublishedTypeSlot::Known {
+            form: node,
+            authority: telos_type_meta::declaration::PublishedTypeAuthority::DeclaredAnnotation,
+        };
+        if let Ok(value) = reify_published_slot(vm, &loaded.bundle, &slot) {
+            return Ok(value);
+        }
+    }
+    reify_runtime_type(vm, handle)
+}
+
 /// Reifies one callable runtime type handle directly as a `CallableSignature`
 /// value, preserving nested `Surface`/`Generated`/`SurfaceOf` parameter or
 /// return descriptors.

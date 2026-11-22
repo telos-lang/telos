@@ -97,13 +97,20 @@ pub struct ExecutableImageV1 {
 }
 
 impl ExecutableImageV1 {
-    /// Reports whether caller surfaces or specialized super sends require schema 14.
+    /// Reports whether caller surfaces, specialized super sends, or inherited
+    /// route aliases require schema 14.
     pub fn requires_executable_schema_v14(&self) -> bool {
         self.prototypes.iter().any(|prototype| {
             prototype.send_sites.iter().any(|site| site.caller_surface.is_some())
                 || prototype.resolved_call_environments.iter().any(|site| {
                     matches!(prototype.code.get(site.instruction as usize), Some(PortableInstructionV1::SuperSend { .. }))
                 })
+        }) || self.constants.iter().any(|constant| {
+            matches!(
+                constant,
+                ConstantRecipeV1::Method { recipe }
+                    if matches!(recipe.body, super::constant::MethodBodyV1::InheritedAlias { .. })
+            )
         })
     }
 

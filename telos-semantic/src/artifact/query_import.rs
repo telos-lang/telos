@@ -91,6 +91,7 @@ impl QueryKey {
                 }
                 return Err(invalid("portable attribute-argument owner omits the canonical analysis context"));
             }
+            K::AttributePublication => Self::AttributePublication(declaration_owner(owner, owners)?),
             K::VerificationConditions => Self::VerificationConditions(callable_owner(owner, owners)?),
             K::SourceStructure => Self::SourceStructure(module_owner(owner, owners)?),
             K::SourceFormalAttachment => Self::SourceFormalAttachment(callable_owner(owner, owners)?),

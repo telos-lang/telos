@@ -64,9 +64,14 @@ type Projected<T> = Result<T, DescriptorProjectError>;
 /// Maximum descriptor nesting followed, mirroring the reifier's limit.
 const MAX_PROJECT_DEPTH: usize = 128;
 
-/// Projects one closed `TypeDescriptor` value to its exact runtime type handle.
+///Projects one closed `TypeDescriptor` value to its exact runtime type handle.
 pub(crate) fn project_type_descriptor(vm: &mut VM, descriptor: Value) -> Result<RuntimeTypeRef, DescriptorProjectError> {
     project(vm, descriptor, 0)
+}
+
+/// Resolves a `TypeConstructor` value to its stable declaration identity.
+pub(crate) fn project_type_constructor_declaration(vm: &VM, head: Value) -> Result<StableDeclarationRef, DescriptorProjectError> {
+    Ok(constructor(vm, head)?.declaration)
 }
 
 fn unsupported<T>(message: impl Into<String>) -> Projected<T> {

@@ -1854,7 +1854,7 @@ export let target = Target()
             .callable
             .clone();
 
-        let recipes = Arc::new(BTreeMap::from([(callable, Box::new([]))]));
+        let recipes: crate::modules::semantic_lowering::AttributeForwardRecipes = Arc::new(BTreeMap::from([(callable, Box::default())]));
         let error = vm
             .materialize_attribute_forward_candidate(
                 target,

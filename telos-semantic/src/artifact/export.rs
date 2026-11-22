@@ -27,7 +27,7 @@ use telos_compiler_artifact::semantic::type_store::{
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use std::collections::BTreeSet;
 
-fn referential(message: impl Into<String>) -> ArtifactError {
+pub(super) fn referential(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
 }
 
@@ -116,7 +116,7 @@ pub fn export_type_term(term: &TypeTerm, types: &TypeExportContext<'_>) -> Resul
     }
 }
 
-fn export_trait_ref_identity(trait_ref: &crate::traits::TraitRef, types: &TypeExportContext<'_>) -> Result<TraitRefV1, ArtifactError> {
+pub(super) fn export_trait_ref_identity(trait_ref: &crate::traits::TraitRef, types: &TypeExportContext<'_>) -> Result<TraitRefV1, ArtifactError> {
     Ok(TraitRefV1 {
         declaration: to_stable_declaration_with_context(&trait_ref.declaration, types.identity_context()),
         arguments: trait_ref.arguments.iter().map(|&argument| types.ty(argument)).collect::<Result<Vec<_>, _>>()?,
@@ -1425,7 +1425,7 @@ fn export_semantic_diagnostic(
     })
 }
 
-struct CallableConformanceEvidenceExport<'borrow, 'identity> {
+pub(super) struct CallableConformanceEvidenceExport<'borrow, 'identity> {
     types: &'borrow TypeExportContext<'identity>,
     store: &'borrow TypeStore,
     ordinals: Option<&'borrow CallableAnalysisOrdinalMap>,
@@ -1437,7 +1437,29 @@ struct CallableConformanceEvidenceExport<'borrow, 'identity> {
     nodes: Vec<telos_compiler_artifact::semantic::world::CallableConformanceEvidenceNodeV1>,
 }
 
-impl CallableConformanceEvidenceExport<'_, '_> {
+impl<'borrow, 'identity> CallableConformanceEvidenceExport<'borrow, 'identity> {
+    pub(super) fn new_for_standalone(
+        types: &'borrow TypeExportContext<'identity>,
+        store: &'borrow TypeStore,
+        limits: &ValidationLimits,
+    ) -> Self {
+        Self {
+            types,
+            store,
+            ordinals: None,
+            portable_explanations: None,
+            portable_causes: None,
+            max_nodes: limits.max_semantic_entries_per_family.max(10_000),
+            max_depth: limits.max_recursion_depth.max(64),
+            active_arc_addresses: std::collections::HashSet::new(),
+            nodes: Vec::new(),
+        }
+    }
+
+    pub(super) fn into_nodes(self) -> Vec<telos_compiler_artifact::semantic::world::CallableConformanceEvidenceNodeV1> {
+        self.nodes
+    }
+
     fn push_node(&mut self, node: telos_compiler_artifact::semantic::world::CallableConformanceEvidenceNodeV1) -> Result<u32, ArtifactError> {
         if self.nodes.len() >= self.max_nodes {
             return Err(referential("callable conformance evidence node limit exceeded during export"));
@@ -1480,7 +1502,7 @@ impl CallableConformanceEvidenceExport<'_, '_> {
         })
     }
 
-    fn evidence(&mut self, evidence: &crate::generic_evidence::GenericConformanceEvidence, depth: usize) -> Result<u32, ArtifactError> {
+    pub(super) fn evidence(&mut self, evidence: &crate::generic_evidence::GenericConformanceEvidence, depth: usize) -> Result<u32, ArtifactError> {
         use crate::generic_evidence::{DerivedConformanceOrigin, GenericConformanceEvidence, NestedGenericEvidence};
         use telos_compiler_artifact::semantic::world as wire;
         if depth > self.max_depth {
@@ -6744,7 +6766,8 @@ fn portable_query_owner_v4(
         | Q::EnumDeclaration(declaration)
         | Q::EnumRequirements(declaration)
         | Q::AssociatedSurface(declaration)
-        | Q::StaticDefinition(declaration) => Owner::Declaration(to_stable_declaration_with_context(declaration, identity)),
+        | Q::StaticDefinition(declaration)
+        | Q::AttributePublication(declaration) => Owner::Declaration(to_stable_declaration_with_context(declaration, identity)),
         Q::CallableDefinition(callable)
         | Q::CallableSignature(callable)
         | Q::CallableBody(callable)
@@ -6859,6 +6882,14 @@ fn portable_query_product_ref(
                         })
                 },
                 "field-signature query owner has no semantic row",
+            )?,
+        ),
+        (K::AttributePublication, O::Declaration(owner)) => (
+            F::NominalDeclarationShell,
+            unique_row(
+                &world.structural_contracts.declaration_shells,
+                |row| &row.declaration == owner,
+                "attribute-publication query owner has no semantic row",
             )?,
         ),
         (K::TraitHeader | K::TraitSurface, O::Declaration(owner)) => (
@@ -8968,7 +8999,8 @@ pub(crate) fn portable_query_owner_key(
         | crate::db::QueryKey::EnumDeclaration(d)
         | crate::db::QueryKey::EnumRequirements(d)
         | crate::db::QueryKey::AssociatedSurface(d)
-        | crate::db::QueryKey::StaticDefinition(d) => typed_json("declaration", &to_stable_declaration_with_context(d, identity)),
+        | crate::db::QueryKey::StaticDefinition(d)
+        | crate::db::QueryKey::AttributePublication(d) => typed_json("declaration", &to_stable_declaration_with_context(d, identity)),
         crate::db::QueryKey::CallableDefinition(c)
         | crate::db::QueryKey::CallableSignature(c)
         | crate::db::QueryKey::CallableBody(c)
@@ -9015,6 +9047,7 @@ fn portable_query_kind(key: &crate::db::QueryKey) -> Option<PortableQueryKindV1>
         crate::db::QueryKey::TypeMemberDeclaration(_) => Some(PortableQueryKindV1::TypeMemberDeclaration),
         crate::db::QueryKey::ModuleStaticBindingCatalog(_) => Some(PortableQueryKindV1::ModuleStaticBindingCatalog),
         crate::db::QueryKey::ModuleStaticBindings(_) => Some(PortableQueryKindV1::ModuleStaticBindings),
+        crate::db::QueryKey::AttributePublication(_) => Some(PortableQueryKindV1::AttributePublication),
         _ => None,
     }
 }

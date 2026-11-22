@@ -434,6 +434,12 @@ pub const SNAPSHOT_FIELD_MANIFEST: &[SnapshotFieldManifestRow] = &[
         compiler_readers: &["ExecutableLinker", "RuntimeDependencyVerifier"],
     },
     SnapshotFieldManifestRow {
+        field_name: "attribute_publications",
+        disposition: ArtifactAuthorityDisposition::Wire,
+        section_or_source: "ATTRIBUTES::semantic_publications",
+        compiler_readers: &["AttributeReflection", "SemanticSnapshot", "Lowering"],
+    },
+    SnapshotFieldManifestRow {
         field_name: "status",
         disposition: ArtifactAuthorityDisposition::DerivedOnLoad,
         section_or_source: "Complete only after all P2 verification gates pass",
@@ -691,7 +697,8 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
         | QueryKind::AssociatedSurface
         | QueryKind::TypeMemberDeclaration
         | QueryKind::ModuleStaticBindingCatalog
-        | QueryKind::ModuleStaticBindings => (QueryArtifactDisposition::ReusableRoot, ArtifactAuthorityDisposition::Wire),
+        | QueryKind::ModuleStaticBindings
+        | QueryKind::AttributePublication => (QueryArtifactDisposition::ReusableRoot, ArtifactAuthorityDisposition::Wire),
         QueryKind::HierarchyEdge => (QueryArtifactDisposition::AggregateDependencyEvidence, ArtifactAuthorityDisposition::Wire),
         QueryKind::GenericConformance
         | QueryKind::ConformanceDispatch
@@ -734,7 +741,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
 }
 
 /// Static array of query kind dispositions in [`QueryKind::ALL`] order.
-pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 48] = [
+pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 49] = [
     query_kind_disposition(QueryKind::ParsedModule),
     query_kind_disposition(QueryKind::UnlinkedInterface),
     query_kind_disposition(QueryKind::ResolvedImports),
@@ -758,6 +765,7 @@ pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 48] = [
     query_kind_disposition(QueryKind::CallableTermination),
     query_kind_disposition(QueryKind::CallableContracts),
     query_kind_disposition(QueryKind::AttributeArgument),
+    query_kind_disposition(QueryKind::AttributePublication),
     query_kind_disposition(QueryKind::VerificationConditions),
     query_kind_disposition(QueryKind::SourceStructure),
     query_kind_disposition(QueryKind::SourceFormalAttachment),
@@ -1016,8 +1024,8 @@ mod tests {
 
     #[test]
     fn artifact_manifest_covers_every_snapshot_field() {
-        // Exactly 46 fields in SemanticSnapshot
-        assert_eq!(SNAPSHOT_FIELD_MANIFEST.len(), 46);
+        // Exactly 47 fields in SemanticSnapshot
+        assert_eq!(SNAPSHOT_FIELD_MANIFEST.len(), 47);
 
         let expected_fields = [
             "id",
@@ -1065,6 +1073,7 @@ mod tests {
             "semantic_structure_shards",
             "import_phase_products",
             "generated_runtime_requirements",
+            "attribute_publications",
             "status",
         ];
 
@@ -1078,7 +1087,7 @@ mod tests {
 
     #[test]
     fn artifact_manifest_covers_every_query_kind() {
-        assert_eq!(QueryKind::ALL.len(), 48);
+        assert_eq!(QueryKind::ALL.len(), 49);
         for kind in QueryKind::ALL {
             let row = query_kind_disposition(kind);
             assert_eq!(row.kind, kind);

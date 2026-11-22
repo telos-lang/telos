@@ -161,6 +161,7 @@ impl VM {
             runtime_type_environments: _,
             runtime_conformance_environments,
             runtime_existential_evidence,
+            storage_representations,
             detached_method_objects: _,
             runtime_typing_context: _,
             prelude_bindings: _,
@@ -206,6 +207,7 @@ impl VM {
         }
         out.extend(runtime_conformance_environments.handles());
         out.extend(runtime_existential_evidence.handles());
+        storage_representations.trace_handles(&mut |id| out.push(id));
         out.extend(self.detached_method_objects.values().copied());
         module_registry.each_handle(&mut |id| out.push(id));
         if let Some(roots) = runtime_roots {

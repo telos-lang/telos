@@ -22,6 +22,7 @@ use thiserror::Error;
 
 struct MethodCaptureSnapshot {
     kind: crate::method::MethodKind,
+    inherited_alias_target: Option<crate::method::InheritedMethodAliasTarget>,
     native_key: Option<telos_native_meta::PrimitiveKey>,
     module_function_key: Option<telos_native_meta::NativeModuleFunctionKey>,
     signature: crate::method::Signature,
@@ -887,6 +888,7 @@ impl ExecutableImageCapture {
             Object::Tuple(_) | Object::Record(_) | Object::Pack(_) => ConstantObjectSnapshot::Product,
             Object::Method(value) => ConstantObjectSnapshot::Method(MethodCaptureSnapshot {
                 kind: value.kind,
+                inherited_alias_target: value.inherited_alias.as_ref().map(|alias| alias.target),
                 native_key: vm
                     .typing_registry
                     .method_implementations
@@ -1075,7 +1077,9 @@ impl ExecutableImageCapture {
         index: usize,
     ) -> Result<ConstantRecipeV1, ExecutableCaptureError> {
         use crate::method::{MemberVisibility, MethodKind};
-        use telos_compiler_artifact::executable::constant::{ContractRecipeV1, MethodBodyV1, MethodOriginV1, MethodRecipeV1, VisibilityV1};
+        use telos_compiler_artifact::executable::constant::{
+            ContractRecipeV1, InheritedAliasTargetV1, MethodBodyV1, MethodOriginV1, MethodRecipeV1, VisibilityV1,
+        };
 
         if let Some(recipe) = foreign_canonical_detached_method_recipe(vm, object, self.local_projects.as_ref())? {
             return Ok(recipe);
@@ -1128,7 +1132,16 @@ impl ExecutableImageCapture {
                 return Err(self.unsupported(module, owner, index, "attribute-provided source method"));
             }
             MethodKind::InheritedAlias => {
-                return Err(self.unsupported(module, owner, index, "runtime inherited method alias"));
+                let target = method
+                    .inherited_alias_target
+                    .ok_or_else(|| self.unsupported(module, owner, index, "runtime inherited method alias without target"))?;
+                let target = match target {
+                    crate::method::InheritedMethodAliasTarget::Direct => InheritedAliasTargetV1::Direct,
+                    crate::method::InheritedMethodAliasTarget::RouteArm { parent_rank } => {
+                        InheritedAliasTargetV1::RouteArm { parent_rank }
+                    }
+                };
+                MethodBodyV1::InheritedAlias { target }
             }
         };
         let is_non_module_behavior =

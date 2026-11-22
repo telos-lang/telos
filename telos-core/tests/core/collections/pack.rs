@@ -190,7 +190,7 @@ fn pack_semantic_same_equality() {
     // Root 2: distinct allocation with identical contents
     let p2 = finish_pack_value(&mut vm, vec![val_pos], vec![(sym_a, val_lab)]).expect("p2");
 
-    assert!(vm.semantic_same(p1, p2), "structurally equal packs must be semantic_same");
+    assert!(vm.semantic_same(p1, p2).unwrap(), "structurally equal packs must be semantic_same");
 
     // Slice of larger root that matches p1
     let sym_b = vm.interner.intern("b");
@@ -198,11 +198,11 @@ fn pack_semantic_same_equality() {
 
     let p3_slice = finish_pack_slice_value(&mut vm, p3_root, 1, 1, 0, 1).expect("p3_slice");
     assert!(
-        vm.semantic_same(p1, p3_slice),
+        vm.semantic_same(p1, p3_slice).unwrap(),
         "slice and root with same visible elements must be semantic_same"
     );
 
     // Empty packs are semantic_same
-    assert!(vm.semantic_same(Value::empty_pack(), Value::empty_pack()));
-    assert!(!vm.semantic_same(p1, Value::empty_pack()));
+    assert!(vm.semantic_same(Value::empty_pack(), Value::empty_pack()).unwrap());
+    assert!(!vm.semantic_same(p1, Value::empty_pack()).unwrap());
 }

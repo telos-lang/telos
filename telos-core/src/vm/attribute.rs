@@ -14,17 +14,93 @@ use std::sync::Arc;
 
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
 use crate::frame::CheckedReturnBoundary;
-use crate::heap::{ClassId, ObjRef, Object, is_strict_subclass};
+use crate::heap::{CellAccess, ClassId, ObjRef, Object, StorageLocator, is_strict_subclass};
 use crate::interner::Symbol;
 use crate::method::{CallOutcome, MethodKind, RuntimeAttributeChainBody};
-use crate::modules::semantic_lowering::AttributeProtocolWitnessLoweringSpec;
+use crate::modules::semantic_lowering::{AttributeProtocolWitnessLoweringSpec, AttributeRepresentationLoweringSpec};
 use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeConformanceSlot, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
+use std::collections::{HashMap, VecDeque};
 use telos_common::range::SourceRange;
-use telos_semantic::attribute_analysis::AttributeApplicationId;
+use telos_semantic::attribute_analysis::{AttributeApplicationId, AttributeStorageId};
 use telos_semantic::attribute_context::WrapperFrame;
+use telos_semantic::identity::DeclarationId;
 
 use super::{ClassKey, VM};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, PartialOrd, Ord, Hash)]
+#[repr(transparent)]
+pub struct RuntimeRepresentationId(pub(crate) u32);
+
+#[derive(Clone, Debug)]
+pub(crate) struct InstalledStorageRepresentation {
+    pub(crate) module: ObjRef,
+    pub(crate) spec: Arc<AttributeRepresentationLoweringSpec>,
+    pub(crate) representation: Option<Value>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct RepresentationRuntimeRegistry {
+    entries: Vec<InstalledStorageRepresentation>,
+    by_storage: HashMap<AttributeStorageId, RuntimeRepresentationId>,
+    by_data_component: HashMap<(DeclarationId, u32), RuntimeRepresentationId>,
+}
+
+impl RepresentationRuntimeRegistry {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn get(&self, id: RuntimeRepresentationId) -> Option<&InstalledStorageRepresentation> {
+        self.entries.get(id.0 as usize)
+    }
+
+    pub(crate) fn id_for_storage(&self, storage: &AttributeStorageId) -> Option<RuntimeRepresentationId> {
+        self.by_storage.get(storage).copied()
+    }
+
+    pub(crate) fn id_for_data_component(&self, owner: &DeclarationId, component_index: u32) -> Option<RuntimeRepresentationId> {
+        self.by_data_component.get(&(owner.clone(), component_index)).copied()
+    }
+
+    pub(crate) fn insert(
+        &mut self,
+        module: ObjRef,
+        spec: Arc<AttributeRepresentationLoweringSpec>,
+        representation: Option<Value>,
+    ) -> RuntimeRepresentationId {
+        if let Some(&existing) = self.by_storage.get(&spec.storage) {
+            return existing;
+        }
+        let id = RuntimeRepresentationId(self.entries.len() as u32);
+        let storage = spec.storage.clone();
+        if let AttributeStorageId::DataComponent(component) = &storage {
+            self.by_data_component.insert((component.owner.clone(), component.index), id);
+        }
+        self.by_storage.insert(storage, id);
+        self.entries.push(InstalledStorageRepresentation {
+            module,
+            spec,
+            representation,
+        });
+        id
+    }
+
+    pub(crate) fn set_representation(&mut self, id: RuntimeRepresentationId, representation: Value) {
+        if let Some(entry) = self.entries.get_mut(id.0 as usize) {
+            entry.representation = Some(representation);
+        }
+    }
+
+    pub(crate) fn trace_handles(&self, push: &mut impl FnMut(ObjRef)) {
+        for entry in &self.entries {
+            push(entry.module);
+            if let Some(obj) = entry.representation.and_then(|value| value.gc_obj_ref()) {
+                push(obj);
+            }
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ResolvedHiddenAttributeSlot {
@@ -335,6 +411,7 @@ impl VM {
         use crate::method::RuntimeAttributeChainBody;
 
         let mut current = selected;
+        let mut visited_aliases = Vec::new();
         let mut mediators = Vec::new();
         let mut rest_arm_pack = None;
         let mut body = RuntimeAttributeChainBody::Declared;
@@ -387,6 +464,13 @@ impl VM {
 
             match kind {
                 MethodKind::InheritedAlias => {
+                    if visited_aliases.contains(&current) {
+                        return Err(RuntimeError::Internal(
+                            "inherited attribute alias delegation forms a cycle".into(),
+                        )
+                        .into());
+                    }
+                    visited_aliases.push(current);
                     current = self
                         .heap
                         .method(current)
@@ -572,13 +656,17 @@ impl VM {
 
     fn attribute_call_type_environment(&mut self, receiver: Value, base: RuntimeTypeEnvironmentId) -> RuntimeTypeEnvironmentId {
         let receiver_type = crate::typing::reify::runtime_type_of_value(self, receiver);
-        let Some(args) = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, receiver_type) else {
+        self.type_env_for_runtime_type(receiver_type, base)
+    }
+
+    pub(crate) fn type_env_for_runtime_type(&mut self, runtime_type: RuntimeTypeRef, base: RuntimeTypeEnvironmentId) -> RuntimeTypeEnvironmentId {
+        let Some(args) = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, runtime_type) else {
             return base;
         };
         if args.is_empty() {
             return base;
         }
-        let Some(origin_class) = crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, receiver_type) else {
+        let Some(origin_class) = crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, runtime_type) else {
             return base;
         };
         let Some(decl_ref) = self.typing_registry.declaration_for_nominal(origin_class).cloned() else {
@@ -1057,7 +1145,7 @@ impl VM {
         Ok(CallOutcome::EnteredFrame)
     }
 
-    fn attribute_frame_class(&self, key: telos_native_meta::UniverseKey) -> Result<ClassId, RuntimeError> {
+    pub(crate) fn attribute_frame_class(&self, key: telos_native_meta::UniverseKey) -> Result<ClassId, RuntimeError> {
         let owner = Self::canonical_universe_module_id(key).map_err(|error| RuntimeError::Internal(error.to_string()))?;
         let module = self.module_registry.get(&owner).map(|record| record.object);
         let name = self.interner.find(key.name());
@@ -1615,6 +1703,808 @@ impl VM {
         self.truncate_temp_roots(root_depth);
         result
     }
+
+    pub(crate) fn clear_control_stack_revoking_cells(&mut self) {
+        let cells: Vec<ObjRef> = self
+            .control_stack
+            .records
+            .iter()
+            .filter_map(|control| match &control.phase {
+                crate::vm::control::ControlPhase::RepresentationRead { cell }
+                | crate::vm::control::ControlPhase::RepresentationWrite { cell, .. } => Some(*cell),
+                _ => None,
+            })
+            .collect();
+        for cell in cells {
+            self.revoke_storage_cell(cell);
+        }
+        self.control_stack.clear();
+    }
+
+    pub(crate) fn register_storage_representation(
+        &mut self,
+        module: ObjRef,
+        spec: Arc<AttributeRepresentationLoweringSpec>,
+    ) -> PhResult<RuntimeRepresentationId> {
+        if let Some(existing) = self.storage_representations.id_for_storage(&spec.storage) {
+            return Ok(existing);
+        }
+        Ok(self.storage_representations.insert(module, spec, None))
+    }
+
+    fn resolve_representation_execution(
+        &mut self,
+        rep_id: RuntimeRepresentationId,
+        kind: RepresentationWitnessKind,
+        owner_type: Option<RuntimeTypeRef>,
+    ) -> PhResult<ResolvedRepresentationExecution> {
+        let installed = self
+            .storage_representations
+            .get(rep_id)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal("unknown storage representation id".into()))?;
+        let representation = match installed.representation {
+            Some(rep) => rep,
+            None => {
+                let depth = self.temp_root_depth();
+                let rep_res = self.materialize_runtime_descriptor(&installed.spec.representation, &installed.spec.storage);
+                self.truncate_temp_roots(depth);
+                let rep = rep_res?;
+                self.storage_representations.set_representation(rep_id, rep);
+                rep
+            }
+        };
+        let (frame_type_env, frame_conf_env) = self
+            .frames
+            .last()
+            .map(|frame| (frame.type_environment, frame.conformance_environment))
+            .unwrap_or((RuntimeTypeEnvironmentId::EMPTY, RuntimeConformanceEnvironmentId::EMPTY));
+        let type_env = match owner_type {
+            Some(ty) => self.type_env_for_runtime_type(ty, frame_type_env),
+            None => frame_type_env,
+        };
+        let exact_physical = self.instantiate_in_environment(installed.spec.physical_type, type_env)?;
+        let witness_spec = match kind {
+            RepresentationWitnessKind::Initialize => &installed.spec.initialize_witness,
+            RepresentationWitnessKind::Read => &installed.spec.read_witness,
+            RepresentationWitnessKind::Write => &installed.spec.write_witness,
+        };
+        let capture = self.capture_dispatch_world();
+        let witness = self
+            .materialize_single_conformance_slot_against(&witness_spec.recipe, type_env, frame_conf_env, &capture)?
+            .ok_or_else(|| RuntimeError::Internal("storage representation witness missing from conformance environment".into()))?;
+        let MethodKind::Closure(closure) = self.heap.method(witness.method).kind else {
+            return Err(RuntimeError::Internal("storage representation witness must be a source closure".into()).into());
+        };
+        self.ensure_method_semantics(witness.method)?;
+        Ok(ResolvedRepresentationExecution {
+            storage: installed.spec.storage.clone(),
+            representation,
+            exact_physical,
+            closure,
+            witness_type_env: witness.type_environment,
+            witness_conf_env: witness.conformance_environment,
+        })
+    }
+
+    pub(crate) fn finish_representation_initialize(
+        &mut self,
+        target: crate::vm::control::RepresentationInitTarget,
+        exact_physical: RuntimeTypeRef,
+        physical_value: Value,
+    ) -> PhResult<()> {
+        if !self.value_has_exact_type(physical_value, exact_physical) {
+            return Err(RuntimeError::Type {
+                expected: "StorageRepresentation::Physical",
+                found: physical_value.type_name(),
+            }
+            .into());
+        }
+        match target {
+            crate::vm::control::RepresentationInitTarget::InstanceField { owner, slot } => {
+                let instance = self.heap.instance_mut(owner);
+                let idx = slot as usize;
+                if idx >= instance.slots.len() {
+                    return Err(RuntimeError::Internal(format!("represented field slot {slot} out of bounds")).into());
+                }
+                instance.slots[idx] = physical_value;
+            }
+            crate::vm::control::RepresentationInitTarget::StaticField { class, slot } => {
+                let class_obj = self.heap.class_mut(class);
+                let idx = slot as usize;
+                if idx >= class_obj.static_slots.len() {
+                    return Err(RuntimeError::Internal(format!("represented static slot {slot} out of bounds")).into());
+                }
+                class_obj.static_slots[idx] = physical_value;
+            }
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn start_represented_class_field_read(
+        &mut self,
+        receiver: Value,
+        target_owner: ObjRef,
+        is_static: bool,
+        slot: u16,
+        rep_id: RuntimeRepresentationId,
+        target_index: usize,
+        source_range: SourceRange,
+        name_hint: Option<Symbol>,
+    ) -> VmDriveResult<()> {
+        let raw = if is_static {
+            self.heap.class(target_owner).static_slots.get(slot as usize).copied().unwrap_or(Value::nil())
+        } else {
+            self.heap.instance(target_owner).slots.get(slot as usize).copied().unwrap_or(Value::nil())
+        };
+        if raw.is_uninitialized_binding() {
+            let name = name_hint
+                .map(|sym| self.resolve_symbol(sym).to_string())
+                .unwrap_or_else(|| format!("slot#{slot}"));
+            return Err(RuntimeError::UninitializedField { name }.into());
+        }
+        let owner_type = (!is_static).then(|| crate::typing::reify::runtime_type_of_value(self, receiver));
+        let resolved = self.resolve_representation_execution(rep_id, RepresentationWitnessKind::Read, owner_type)?;
+        let callback_token = crate::frame::FrameToken {
+            frame_index: self.frames.len(),
+            generation: self.next_frame_generation,
+        };
+        let locator = if is_static {
+            StorageLocator::StaticField { class: target_owner, slot }
+        } else {
+            StorageLocator::InstanceField { owner: target_owner, slot }
+        };
+        let cell_val = self.mint_storage_cell(
+            callback_token,
+            resolved.storage,
+            resolved.representation,
+            resolved.exact_physical,
+            locator,
+            CellAccess::LoadOnly,
+        )?;
+        let cell_obj = cell_val.as_obj().ok_or_else(|| RuntimeError::Internal("minted StorageCell is not an object".into()))?;
+        let authority = self.current_caller_authority();
+        let floor = self.frames.len();
+        let owner = self.frames.last().and_then(|frame| frame.home_frame_token);
+        self.control_stack.push(
+            owner,
+            target_index,
+            floor,
+            authority,
+            source_range,
+            crate::vm::control::ControlDestination::StackOperand { target_index },
+            crate::vm::control::ControlPhase::RepresentationRead { cell: cell_obj },
+        );
+        self.stack.truncate(target_index);
+        self.stack.push(resolved.representation);
+        self.stack.push(cell_val);
+        self.activate_method_closure(
+            resolved.representation,
+            resolved.closure,
+            target_index,
+            source_range,
+            resolved.witness_type_env,
+            resolved.witness_conf_env,
+            None,
+        )?;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn start_represented_class_field_write(
+        &mut self,
+        receiver: Value,
+        target_owner: ObjRef,
+        is_static: bool,
+        slot: u16,
+        rep_id: RuntimeRepresentationId,
+        value_to_assign: Value,
+        target_index: usize,
+        source_range: SourceRange,
+    ) -> VmDriveResult<()> {
+        let (raw, is_immutable) = if is_static {
+            let class_obj = self.heap.class(target_owner);
+            let raw = class_obj.static_slots.get(slot as usize).copied().unwrap_or(Value::nil());
+            (raw, class_obj.immutable_static_slots.contains(&slot))
+        } else {
+            let instance = self.heap.instance(target_owner);
+            let raw = instance.slots.get(slot as usize).copied().unwrap_or(Value::nil());
+            let immutable = self.heap.class(instance.class).immutable_instance_slots.contains(&slot);
+            (raw, immutable)
+        };
+        let root_depth = self.temp_root_depth();
+        self.push_temp_root(receiver);
+        self.push_temp_root(value_to_assign);
+        let result = (|| -> VmDriveResult<()> {
+            let owner_type = (!is_static).then(|| crate::typing::reify::runtime_type_of_value(self, receiver));
+            let authority = self.current_caller_authority();
+            let floor = self.frames.len();
+            let owner = self.frames.last().and_then(|frame| frame.home_frame_token);
+
+            if raw.is_uninitialized_binding() {
+                let resolved = self.resolve_representation_execution(rep_id, RepresentationWitnessKind::Initialize, owner_type)?;
+                let target = if is_static {
+                    crate::vm::control::RepresentationInitTarget::StaticField { class: target_owner, slot }
+                } else {
+                    crate::vm::control::RepresentationInitTarget::InstanceField { owner: target_owner, slot }
+                };
+                self.control_stack.push(
+                    owner,
+                    target_index,
+                    floor,
+                    authority,
+                    source_range,
+                    crate::vm::control::ControlDestination::StackOperand { target_index },
+                    crate::vm::control::ControlPhase::RepresentationInitialize {
+                        target,
+                        receiver,
+                        value_to_assign,
+                        exact_physical: resolved.exact_physical,
+                    },
+                );
+                self.stack.truncate(target_index);
+                self.stack.push(resolved.representation);
+                self.stack.push(value_to_assign);
+                self.activate_method_closure(
+                    resolved.representation,
+                    resolved.closure,
+                    target_index,
+                    source_range,
+                    resolved.witness_type_env,
+                    resolved.witness_conf_env,
+                    None,
+                )?;
+                return Ok(());
+            }
+
+            if is_immutable {
+                return Err(RuntimeError::NotAllowed("cannot assign to already-initialized immutable represented field".into()).into());
+            }
+            let resolved = self.resolve_representation_execution(rep_id, RepresentationWitnessKind::Write, owner_type)?;
+            let callback_token = crate::frame::FrameToken {
+                frame_index: self.frames.len(),
+                generation: self.next_frame_generation,
+            };
+            let locator = if is_static {
+                StorageLocator::StaticField { class: target_owner, slot }
+            } else {
+                StorageLocator::InstanceField { owner: target_owner, slot }
+            };
+            let cell_val = self.mint_storage_cell(
+                callback_token,
+                resolved.storage,
+                resolved.representation,
+                resolved.exact_physical,
+                locator,
+                CellAccess::LoadStore,
+            )?;
+            let cell_obj = cell_val.as_obj().ok_or_else(|| RuntimeError::Internal("minted StorageCell is not an object".into()))?;
+            self.control_stack.push(
+                owner,
+                target_index,
+                floor,
+                authority,
+                source_range,
+                crate::vm::control::ControlDestination::StackOperand { target_index },
+                crate::vm::control::ControlPhase::RepresentationWrite {
+                    cell: cell_obj,
+                    assigned_value: value_to_assign,
+                },
+            );
+            self.stack.truncate(target_index);
+            self.stack.push(resolved.representation);
+            self.stack.push(cell_val);
+            self.stack.push(value_to_assign);
+            self.activate_method_closure(
+                resolved.representation,
+                resolved.closure,
+                target_index,
+                source_range,
+                resolved.witness_type_env,
+                resolved.witness_conf_env,
+                None,
+            )?;
+            Ok(())
+        })();
+        self.truncate_temp_roots(root_depth);
+        result
+    }
+
+    pub(crate) fn compose_represented_data_layout(
+        &mut self,
+        owner: &DeclarationId,
+        logical_layout: &crate::product::ProductLayoutSpec,
+        component_slots: Option<&[u32]>,
+        exact_type: Option<RuntimeTypeRef>,
+    ) -> Result<(crate::product::ProductLayoutId, Option<Box<[Option<(RuntimeRepresentationId, RuntimeTypeRef)>]>>), RuntimeError> {
+        let component_count = logical_layout.components.len();
+        let type_env = match exact_type {
+            Some(ty) => self.type_env_for_runtime_type(ty, RuntimeTypeEnvironmentId::EMPTY),
+            None => RuntimeTypeEnvironmentId::EMPTY,
+        };
+        let mut overrides = Vec::new();
+        let mut represented_slots = vec![None; component_count];
+        for component_ordinal in 0..component_count {
+            let Some(rep_id) = self.storage_representations.id_for_data_component(owner, component_ordinal as u32) else {
+                continue;
+            };
+            let physical_recipe = self
+                .storage_representations
+                .get(rep_id)
+                .ok_or_else(|| RuntimeError::Internal("unknown data component representation".into()))?
+                .spec
+                .physical_type;
+            let exact_physical = self.instantiate_in_environment(physical_recipe, type_env)?;
+            let product_slot = component_slots
+                .and_then(|slots| slots.get(component_ordinal).copied())
+                .unwrap_or(component_ordinal as u32);
+            overrides.push((product_slot, exact_physical));
+            let slot_idx = product_slot as usize;
+            if slot_idx < represented_slots.len() {
+                represented_slots[slot_idx] = Some((rep_id, exact_physical));
+            }
+        }
+        if overrides.is_empty() {
+            let layout = logical_layout.build_layout().map_err(|error| RuntimeError::Internal(error.into()))?;
+            return Ok((self.heap.product_layouts.register(layout), None));
+        }
+        let physical_layout_spec = self
+            .compose_product_layout_with_physical_type_overrides(logical_layout, overrides)
+            .map_err(|error| RuntimeError::Internal(error.into()))?;
+        let physical_layout = physical_layout_spec
+            .build_layout()
+            .map_err(|error| RuntimeError::Internal(error.into()))?;
+        Ok((self.heap.product_layouts.register(physical_layout), Some(represented_slots.into_boxed_slice())))
+    }
+
+    pub(crate) fn map_data_arguments_to_slots(
+        &self,
+        descriptor_id: crate::data::RuntimeDataDescriptorId,
+        argument_to_component: &[u32],
+        arguments: Vec<Value>,
+    ) -> Result<Vec<Value>, RuntimeError> {
+        if arguments.len() != argument_to_component.len() {
+            return Err(RuntimeError::Internal("data argument mapping arity mismatch".into()));
+        }
+        let desc = self
+            .data_registry
+            .descriptor(descriptor_id)
+            .ok_or_else(|| RuntimeError::Internal("unknown data descriptor".into()))?;
+        let layout = self
+            .heap
+            .product_layouts
+            .get(desc.layout)
+            .ok_or_else(|| RuntimeError::Internal("unknown product layout".into()))?;
+        if arguments.len() != layout.components.len() {
+            return Err(RuntimeError::Internal("data component count does not match layout".into()));
+        }
+        let mut slot_values = vec![Value::nil(); arguments.len()];
+        let mut seen = vec![false; arguments.len()];
+        for (argument, &index) in arguments.into_iter().zip(argument_to_component.iter()) {
+            let slot = index as usize;
+            if slot >= slot_values.len() || seen[slot] {
+                return Err(RuntimeError::Internal("invalid data argument mapping".into()));
+            }
+            seen[slot] = true;
+            slot_values[slot] = argument;
+        }
+        Ok(slot_values)
+    }
+
+    pub(crate) fn activate_represented_data_component_init(
+        &mut self,
+        descriptor_id: crate::data::RuntimeDataDescriptorId,
+        rep_id: RuntimeRepresentationId,
+        logical_value: Value,
+        receiver_index: usize,
+        source_range: SourceRange,
+    ) -> VmDriveResult<()> {
+        let exact_type = self
+            .data_registry
+            .descriptor(descriptor_id)
+            .and_then(|desc| desc.exact_type);
+        let resolved = self.resolve_representation_execution(rep_id, RepresentationWitnessKind::Initialize, exact_type)?;
+        self.stack.truncate(receiver_index);
+        self.stack.push(resolved.representation);
+        self.stack.push(logical_value);
+        self.activate_method_closure(
+            resolved.representation,
+            resolved.closure,
+            receiver_index,
+            source_range,
+            resolved.witness_type_env,
+            resolved.witness_conf_env,
+            None,
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn start_represented_data_build(
+        &mut self,
+        descriptor_id: crate::data::RuntimeDataDescriptorId,
+        slot_values: Vec<Value>,
+        represented_slots: &[Option<(RuntimeRepresentationId, RuntimeTypeRef)>],
+        target_index: usize,
+        source_range: SourceRange,
+    ) -> VmDriveResult<()> {
+        let desc = self
+            .data_registry
+            .descriptor(descriptor_id)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal("unknown data descriptor".into()))?;
+        let mut pending = VecDeque::new();
+        for (slot, entry) in represented_slots.iter().enumerate() {
+            if let Some((rep_id, exact_physical)) = entry {
+                pending.push_back((slot, *rep_id, *exact_physical, slot_values[slot]));
+            }
+        }
+        let Some((first_slot, first_rep, first_exact, first_logical)) = pending.pop_front() else {
+            let value = self.construct_data_value_from_physical_slots(descriptor_id, slot_values)?;
+            self.stack.truncate(target_index);
+            self.stack.push(value);
+            return Ok(());
+        };
+        let authority = self.current_caller_authority();
+        let floor = self.frames.len();
+        let owner = self.frames.last().and_then(|frame| frame.home_frame_token);
+        self.control_stack.push(
+            owner,
+            target_index,
+            floor,
+            authority,
+            source_range,
+            crate::vm::control::ControlDestination::StackOperand { target_index },
+            crate::vm::control::ControlPhase::RepresentedDataBuild {
+                descriptor: descriptor_id,
+                behavior_class: desc.behavior_class,
+                slot_values,
+                pending,
+                active_slot: first_slot,
+                active_exact_physical: first_exact,
+                source_range,
+            },
+        );
+        self.activate_represented_data_component_init(descriptor_id, first_rep, first_logical, target_index, source_range)
+    }
+
+    pub(crate) fn construct_data_value_from_physical_slots(
+        &mut self,
+        descriptor_id: crate::data::RuntimeDataDescriptorId,
+        slot_values: Vec<Value>,
+    ) -> Result<Value, RuntimeError> {
+        let desc = self
+            .data_registry
+            .descriptor(descriptor_id)
+            .ok_or_else(|| RuntimeError::Internal("unknown data descriptor".into()))?;
+        let layout = self
+            .heap
+            .product_layouts
+            .get(desc.layout)
+            .ok_or_else(|| RuntimeError::Internal("unknown product layout".into()))?;
+        if layout.is_nullary() {
+            return Ok(Value::data_singleton(descriptor_id));
+        }
+        let storage = crate::product::ProductStorage::from_values(desc.layout, layout, &slot_values).map_err(|e| RuntimeError::Internal(e.into()))?;
+        let data_obj = crate::heap::DataObject::new(descriptor_id, storage);
+        Ok(Value::obj(self.heap.alloc(Object::Data(Box::new(data_obj)))))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn start_represented_data_slot_read(
+        &mut self,
+        data_obj: ObjRef,
+        descriptor_id: crate::data::RuntimeDataDescriptorId,
+        layout: crate::product::ProductLayoutId,
+        product_slot: u32,
+        rep_id: RuntimeRepresentationId,
+        _exact_physical: RuntimeTypeRef,
+        target_index: usize,
+        source_range: SourceRange,
+    ) -> VmDriveResult<()> {
+        let exact_type = self
+            .data_registry
+            .descriptor(descriptor_id)
+            .and_then(|desc| desc.exact_type);
+        let resolved = self.resolve_representation_execution(rep_id, RepresentationWitnessKind::Read, exact_type)?;
+        let AttributeStorageId::DataComponent(component) = &resolved.storage else {
+            return Err(RuntimeError::Internal("data slot representation has non-component storage identity".into()).into());
+        };
+        let component = component.clone();
+        let callback_token = crate::frame::FrameToken {
+            frame_index: self.frames.len(),
+            generation: self.next_frame_generation,
+        };
+        let cell_val = self.mint_storage_cell(
+            callback_token,
+            resolved.storage,
+            resolved.representation,
+            resolved.exact_physical,
+            StorageLocator::DataComponent {
+                owner: data_obj,
+                component,
+                layout,
+                physical_slot: product_slot,
+            },
+            CellAccess::LoadOnly,
+        )?;
+        let cell_obj = cell_val.as_obj().ok_or_else(|| RuntimeError::Internal("minted StorageCell is not an object".into()))?;
+        let authority = self.current_caller_authority();
+        let floor = self.frames.len();
+        let owner = self.frames.last().and_then(|frame| frame.home_frame_token);
+        self.control_stack.push(
+            owner,
+            target_index,
+            floor,
+            authority,
+            source_range,
+            crate::vm::control::ControlDestination::StackOperand { target_index },
+            crate::vm::control::ControlPhase::RepresentationRead { cell: cell_obj },
+        );
+        self.stack.truncate(target_index);
+        self.stack.push(resolved.representation);
+        self.stack.push(cell_val);
+        self.activate_method_closure(
+            resolved.representation,
+            resolved.closure,
+            target_index,
+            source_range,
+            resolved.witness_type_env,
+            resolved.witness_conf_env,
+            None,
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn drive_read_data_product_slot(&mut self, data_obj: ObjRef, product_slot: u32) -> VmDriveResult<Value> {
+        let (descriptor_id, layout_id, rep_entry) = {
+            let Object::Data(data) = self.heap.get(data_obj) else {
+                return Err(RuntimeError::Internal("expected DataObject for product slot read".into()).into());
+            };
+            let desc = self
+                .data_registry
+                .descriptor(data.descriptor)
+                .ok_or_else(|| RuntimeError::Internal("unknown data descriptor".into()))?;
+            let rep_entry = desc
+                .represented_slots
+                .as_ref()
+                .and_then(|slots| slots.get(product_slot as usize).copied().flatten());
+            let Some(entry) = rep_entry else {
+                let layout = self
+                    .heap
+                    .product_layouts
+                    .get(desc.layout)
+                    .ok_or_else(|| RuntimeError::Internal("unknown product layout".into()))?;
+                return data
+                    .storage
+                    .load_component(layout, product_slot)
+                    .map_err(|e| RuntimeError::Internal(e.into()).into());
+            };
+            (data.descriptor, desc.layout, entry)
+        };
+        let base_frames = self.frames.len();
+        let stack_base = self.stack.len();
+        let control_before = self.control_stack.records.len();
+        self.start_represented_data_slot_read(
+            data_obj,
+            descriptor_id,
+            layout_id,
+            product_slot,
+            rep_entry.0,
+            rep_entry.1,
+            stack_base,
+            SourceRange::default(),
+        )?;
+        let cell_obj = match self.control_stack.top() {
+            Some(top) => match &top.phase {
+                crate::vm::control::ControlPhase::RepresentationRead { cell } => Some(*cell),
+                _ => None,
+            },
+            None => None,
+        };
+        self.check_native_reentry()?;
+        self.enter_native_reentry();
+        let result = self.run_until(base_frames);
+        self.leave_native_reentry();
+        if let Some(cell) = cell_obj {
+            self.revoke_storage_cell(cell);
+        }
+        if result.is_err() && self.control_stack.records.len() > control_before {
+            self.control_stack.records.truncate(control_before);
+            self.stack.truncate(stack_base);
+        }
+        result
+    }
+
+    pub(crate) fn drive_construct_data_from_spec(
+        &mut self,
+        spec: &crate::modules::semantic_lowering::DataConstructionLoweringSpec,
+        arguments: Vec<Value>,
+    ) -> VmDriveResult<Value> {
+        let descriptor = self.get_or_bind_data_descriptor(spec)?;
+        let represented = self
+            .data_registry
+            .descriptor(descriptor)
+            .and_then(|desc| desc.represented_slots.clone());
+        let Some(represented_slots) = represented else {
+            return self.construct_data_value_with_mapping(descriptor, &spec.argument_to_component, arguments).map_err(Into::into);
+        };
+        let slot_values = self.map_data_arguments_to_slots(descriptor, &spec.argument_to_component, arguments)?;
+        let base_frames = self.frames.len();
+        let stack_base = self.stack.len();
+        let control_before = self.control_stack.records.len();
+        self.start_represented_data_build(descriptor, slot_values, &represented_slots, stack_base, SourceRange::default())?;
+        self.check_native_reentry()?;
+        self.enter_native_reentry();
+        let result = self.run_until(base_frames);
+        self.leave_native_reentry();
+        if result.is_err() && self.control_stack.records.len() > control_before {
+            self.control_stack.records.truncate(control_before);
+            self.stack.truncate(stack_base);
+        }
+        result
+    }
+
+    pub(crate) fn install_class_storage_representations(
+        &mut self,
+        module: ObjRef,
+        class_name: &str,
+        class_id: ClassId,
+        superclass: Option<ClassId>,
+    ) -> PhResult<()> {
+        {
+            let class_obj = self.heap.class(class_id);
+            if class_obj.represented_instance_slots.is_some() || class_obj.represented_static_slots.is_some() {
+                return Ok(());
+            }
+        }
+        let (field_count, static_field_count, metaclass) = {
+            let class_obj = self.heap.class(class_id);
+            let meta = class_obj.class;
+            (class_obj.field_count as usize, self.heap.class(meta).field_count as usize, meta)
+        };
+        let mut instance_reps: Vec<Option<RuntimeRepresentationId>> = vec![None; field_count];
+        let mut uninit_instance_slots = Vec::new();
+        if let Some(parent) = superclass
+            && let Some(parent_reps) = self.heap.class(parent).represented_instance_slots.as_ref()
+        {
+            for (slot, rep) in parent_reps.iter().enumerate() {
+                if let Some(rep_id) = rep
+                    && slot < instance_reps.len()
+                {
+                    instance_reps[slot] = Some(*rep_id);
+                    uninit_instance_slots.push(slot as u16);
+                }
+            }
+        }
+        let mut static_reps: Vec<Option<RuntimeRepresentationId>> = vec![None; static_field_count];
+
+        let module_id = self.heap.module(module).id.clone();
+        let matching_specs: Vec<Arc<AttributeRepresentationLoweringSpec>> = self
+            .heap
+            .module(module)
+            .lowering
+            .as_ref()
+            .map(|lowering| {
+                lowering
+                    .attribute_representations
+                    .values()
+                    .filter(|spec| match &spec.storage {
+                        AttributeStorageId::Field(field) => field.owner.module == module_id && field.owner.name.as_ref() == class_name,
+                        AttributeStorageId::DataComponent(_) => false,
+                    })
+                    .cloned()
+                    .map(Arc::new)
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        let mut static_uninit_slots = Vec::new();
+        for spec in matching_specs {
+            let AttributeStorageId::Field(field) = &spec.storage else {
+                continue;
+            };
+            let field_name = field.name.clone();
+            let side = field.side;
+            let rep_id = self.register_storage_representation(module, spec)?;
+            let sym = self.interner.intern(&field_name);
+            match side {
+                telos_semantic::identity::DispatchSide::Instance => {
+                    if let Some(&slot) = self.heap.class(class_id).field_slots.get(&sym)
+                        && (slot as usize) < instance_reps.len()
+                    {
+                        instance_reps[slot as usize] = Some(rep_id);
+                        if !uninit_instance_slots.contains(&slot) {
+                            uninit_instance_slots.push(slot);
+                        }
+                    }
+                }
+                telos_semantic::identity::DispatchSide::Class => {
+                    if let Some(&slot) = self.heap.class(metaclass).field_slots.get(&sym)
+                        && (slot as usize) < static_reps.len()
+                    {
+                        static_reps[slot as usize] = Some(rep_id);
+                        static_uninit_slots.push(slot);
+                    }
+                }
+            }
+        }
+
+        let has_instance = instance_reps.iter().any(Option::is_some);
+        let has_static = static_reps.iter().any(Option::is_some);
+        if has_instance || !uninit_instance_slots.is_empty() || has_static {
+            let class_obj = self.heap.class_mut(class_id);
+            class_obj.represented_instance_slots = has_instance.then(|| instance_reps.into_boxed_slice());
+            class_obj.represented_static_slots = has_static.then(|| static_reps.into_boxed_slice());
+            if !uninit_instance_slots.is_empty() {
+                let mut merged = class_obj.uninitialized_attribute_slots.to_vec();
+                for slot in uninit_instance_slots {
+                    if !merged.contains(&slot) {
+                        merged.push(slot);
+                    }
+                }
+                class_obj.uninitialized_attribute_slots = merged.into_boxed_slice();
+            }
+            for slot in static_uninit_slots {
+                if let Some(cell) = class_obj.static_slots.get_mut(slot as usize) {
+                    *cell = Value::uninitialized_binding();
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn install_class_storage_representations_for_class(&mut self, class_id: ClassId) -> PhResult<()> {
+        let Some((key, _)) = self.classes.iter().find(|(_, id)| **id == class_id) else {
+            return Ok(());
+        };
+        let (module, name_sym) = (key.module, key.name);
+        let superclass = self.heap.class(class_id).superclass;
+        let name = self.resolve_symbol(name_sym).to_string();
+        self.install_class_storage_representations(module, &name, class_id, superclass)
+    }
+
+    pub(crate) fn install_data_storage_representations(&mut self, owner: &DeclarationId) -> Result<(), RuntimeError> {
+        let Some(module) = self.module_registry.get(&owner.module).map(|record| record.object) else {
+            return Ok(());
+        };
+        let specs: Vec<Arc<AttributeRepresentationLoweringSpec>> = self
+            .heap
+            .module(module)
+            .lowering
+            .as_ref()
+            .map(|lowering| {
+                lowering
+                    .attribute_representations
+                    .values()
+                    .filter(|spec| matches!(&spec.storage, AttributeStorageId::DataComponent(comp) if &comp.owner == owner))
+                    .cloned()
+                    .map(Arc::new)
+                    .collect()
+            })
+            .unwrap_or_default();
+        for spec in specs {
+            self.register_storage_representation(module, spec)
+                .map_err(|error| RuntimeError::Internal(error.to_string()))?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+enum RepresentationWitnessKind {
+    Initialize,
+    Read,
+    Write,
+}
+
+struct ResolvedRepresentationExecution {
+    storage: AttributeStorageId,
+    representation: Value,
+    exact_physical: RuntimeTypeRef,
+    closure: ObjRef,
+    witness_type_env: RuntimeTypeEnvironmentId,
+    witness_conf_env: RuntimeConformanceEnvironmentId,
 }
 
 fn attribute_frame_key(frame: WrapperFrame, provider: bool) -> Result<telos_native_meta::UniverseKey, RuntimeError> {
@@ -1960,5 +2850,35 @@ mod tests {
             assert_eq!(vm.frames.last().unwrap().closure, expected_inner_dyn);
             assert_eq!(vm.run_until(0).unwrap().as_int(), Some(99));
         }
+    }
+
+    #[test]
+    fn flatten_method_attribute_chain_rejects_cyclic_inherited_aliases() {
+        let mut vm = VM::new_kernel();
+        let selector = vm.interner.intern("step");
+        let make_alias = |vm: &mut VM| {
+            let mut method = MethodObject::new_single_positional(
+                selector,
+                SignatureKind::Getter,
+                MethodKind::InheritedAlias,
+            );
+            method.inherited_alias = Some(crate::method::InheritedMethodAliasRuntime {
+                target: crate::method::InheritedMethodAliasTarget::Direct,
+                delegate: None,
+            });
+            vm.heap.alloc(Object::Method(Box::new(method)))
+        };
+        let first = make_alias(&mut vm);
+        let second = make_alias(&mut vm);
+        vm.heap.method_mut(first).inherited_alias.as_mut().unwrap().delegate = Some(second);
+        vm.heap.method_mut(second).inherited_alias.as_mut().unwrap().delegate = Some(first);
+
+        let err = vm
+            .flatten_method_attribute_chain(first)
+            .expect_err("cyclic inherited alias chain must fail closed");
+        assert!(
+            format!("{err:?}").contains("cycle"),
+            "unexpected error for cyclic alias chain: {err:?}"
+        );
     }
 }

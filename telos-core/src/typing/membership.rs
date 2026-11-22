@@ -2243,4 +2243,58 @@ mod tests {
             ReflectedMembership::Member
         );
     }
+
+    #[test]
+    fn open_pack_membership_validates_fixed_elements_and_typed_remainders() {
+        use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimePackRemainder, RuntimeTupleElement};
+
+        let mut vm = VM::new();
+        let int_ty = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal {
+            class: vm.universe.classes.int_class,
+        });
+        let string_ty = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal {
+            class: vm.universe.classes.string_class,
+        });
+        let open_pack_ty = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::OpenPack {
+            elements: Box::new([
+                RuntimeTupleElement { label: None, ty: int_ty },
+                RuntimeTupleElement { label: Some("tag".into()), ty: string_ty },
+            ]),
+            positional_remainder: RuntimePackRemainder::Typed(int_ty),
+            labeled_remainder: RuntimePackRemainder::Typed(string_ty),
+        });
+
+        let make_pack = |vm: &mut VM, pos: Vec<Value>, labeled: Vec<(&str, Value)>| {
+            let labeled = labeled
+                .into_iter()
+                .map(|(k, v)| (vm.interner.intern(k), v))
+                .collect::<Vec<_>>();
+            crate::product::finish_pack_value(vm, pos, labeled).expect("pack")
+        };
+
+        let tag_str = vm.alloc_string_value("ok".into());
+        let extra_str = vm.alloc_string_value("extra".into());
+
+        let valid = make_pack(&mut vm, vec![Value::int(1), Value::int(2), Value::int(3)], vec![("tag", tag_str), ("meta", extra_str)]);
+        assert_eq!(reflected_value_membership(&mut vm, valid, open_pack_ty), ReflectedMembership::Member);
+
+        let missing_fixed_label = make_pack(&mut vm, vec![Value::int(1)], vec![("meta", extra_str)]);
+        assert_eq!(reflected_value_membership(&mut vm, missing_fixed_label, open_pack_ty), ReflectedMembership::NotMember);
+
+        let wrong_pos_tail = make_pack(&mut vm, vec![Value::int(1), extra_str], vec![("tag", tag_str)]);
+        assert_eq!(reflected_value_membership(&mut vm, wrong_pos_tail, open_pack_ty), ReflectedMembership::NotMember);
+
+        let wrong_labeled_tail = make_pack(&mut vm, vec![Value::int(1)], vec![("tag", tag_str), ("count", Value::int(7))]);
+        assert_eq!(reflected_value_membership(&mut vm, wrong_labeled_tail, open_pack_ty), ReflectedMembership::NotMember);
+
+        let unconstrained_ty = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::OpenPack {
+            elements: Box::new([]),
+            positional_remainder: RuntimePackRemainder::Unconstrained,
+            labeled_remainder: RuntimePackRemainder::None,
+        });
+        let pos_only = make_pack(&mut vm, vec![Value::int(1), extra_str], vec![]);
+        assert_eq!(reflected_value_membership(&mut vm, pos_only, unconstrained_ty), ReflectedMembership::Member);
+        let with_unexpected_label = make_pack(&mut vm, vec![Value::int(1)], vec![("tag", tag_str)]);
+        assert_eq!(reflected_value_membership(&mut vm, with_unexpected_label, unconstrained_ty), ReflectedMembership::NotMember);
+    }
 }

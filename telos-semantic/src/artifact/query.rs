@@ -120,8 +120,10 @@ static QUERY_PRODUCT_KIND_OBSERVED: [AtomicUsize; QUERY_KIND_CENSUS_KINDS.len()]
     AtomicUsize::new(0),
     AtomicUsize::new(0),
     AtomicUsize::new(0),
+    AtomicUsize::new(0),
 ];
 static QUERY_PRODUCT_KIND_LEDGER: [AtomicUsize; QUERY_KIND_CENSUS_KINDS.len()] = [
+    AtomicUsize::new(0),
     AtomicUsize::new(0),
     AtomicUsize::new(0),
     AtomicUsize::new(0),
@@ -532,6 +534,10 @@ fn resolve_query_key(key: &LegacyPortableQueryKeyV1, allocations: &mut Allocatio
             decode_owner::<StableDeclarationRef>(key, "declaration", allocations)?,
             allocations,
         )?),
+        PortableQueryKindV1::AttributePublication => QueryKey::AttributePublication(consume_stable_declaration(
+            decode_owner::<StableDeclarationRef>(key, "declaration", allocations)?,
+            allocations,
+        )?),
         PortableQueryKindV1::TypeMemberDeclaration => {
             let prefix_len = "type-member:".len();
             let payload = key
@@ -790,6 +796,25 @@ fn product_and_fingerprints(
             let product_fingerprint = fp::trait_header_product_fingerprint(&header, &snapshot.store);
             let input_fingerprint = fp::trait_header_input_fingerprint(&header, &snapshot.store);
             (SemanticProduct::TraitHeader(header), product_fingerprint, input_fingerprint)
+        }
+        QueryKey::AttributePublication(declaration) => {
+            let publication = snapshot
+                .attribute_publications
+                .get(declaration)
+                .cloned()
+                .ok_or_else(|| incomplete("missing attribute publication product for portable owner"))?;
+            let product_fingerprint = fp::attribute_publication_product_fingerprint(&publication);
+            let input_fingerprint = fp::attribute_publication_input_fingerprint(
+                declaration,
+                &snapshot.attribute_analyses,
+                &snapshot.privileged_attributes,
+                &snapshot.attribute_argument_packs,
+                &snapshot.class_wide_attribute_targets,
+                &snapshot.pending_attribute_providers,
+                &snapshot.store,
+                &snapshot.static_values,
+            );
+            (SemanticProduct::AttributePublication(publication), product_fingerprint, input_fingerprint)
         }
         QueryKey::TraitSurface(declaration) => {
             let surface = snapshot
@@ -1166,7 +1191,8 @@ fn clone_loaded_query_key_with_allocation_budget(key: &QueryKey, allocations: &m
         | Q::TraitSurface(declaration)
         | Q::DataDeclaration(declaration)
         | Q::EnumDeclaration(declaration)
-        | Q::AssociatedSurface(declaration) => {
+        | Q::AssociatedSurface(declaration)
+        | Q::AttributePublication(declaration) => {
             let declaration = declaration.clone_with_allocation_budget(allocations).map_err(allocation_error)?;
             match key {
                 Q::DeclarationShell(_) => Q::DeclarationShell(declaration),
@@ -1177,6 +1203,7 @@ fn clone_loaded_query_key_with_allocation_budget(key: &QueryKey, allocations: &m
                 Q::DataDeclaration(_) => Q::DataDeclaration(declaration),
                 Q::EnumDeclaration(_) => Q::EnumDeclaration(declaration),
                 Q::AssociatedSurface(_) => Q::AssociatedSurface(declaration),
+                Q::AttributePublication(_) => Q::AttributePublication(declaration),
                 _ => unreachable!("guarded declaration query key"),
             }
         }
@@ -1357,7 +1384,13 @@ fn resolve_query_key_v3(
             };
             QueryKey::FieldSignature(consume_stable_field_authorized(stable, allocations, owner_catalog)?)
         }
-        K::DeclarationSurface | K::TraitHeader | K::TraitSurface | K::DataDeclaration | K::EnumDeclaration | K::AssociatedSurface => {
+        K::DeclarationSurface
+        | K::TraitHeader
+        | K::TraitSurface
+        | K::DataDeclaration
+        | K::EnumDeclaration
+        | K::AssociatedSurface
+        | K::AttributePublication => {
             let declaration = consume_stable_declaration_authorized(
                 clone_stable_declaration_with_budget(stable_declaration_owner(&key.owner)?, allocations)?,
                 allocations,
@@ -1370,6 +1403,7 @@ fn resolve_query_key_v3(
                 K::DataDeclaration => QueryKey::DataDeclaration(declaration),
                 K::EnumDeclaration => QueryKey::EnumDeclaration(declaration),
                 K::AssociatedSurface => QueryKey::AssociatedSurface(declaration),
+                K::AttributePublication => QueryKey::AttributePublication(declaration),
                 _ => unreachable!("guarded declaration query kind"),
             }
         }

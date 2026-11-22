@@ -91,7 +91,10 @@ impl VM {
                 for component in components.iter() {
                     arguments.push(self.materialize_runtime_descriptor(component, owner)?);
                 }
-                self.construct_data_from_spec(construction, arguments)?
+                self.drive_construct_data_from_spec(construction, arguments).map_err(|error| match error {
+                    crate::error::VmDriveError::Guest(err) => err,
+                    _ => RuntimeError::NotAllowed("represented static data construction suspended unexpectedly".into()).into(),
+                })?
             }
             D::LayoutSlot { application, key, dynamic_type } => self.materialize_attribute_layout_slot(application, key, *dynamic_type)?,
         };

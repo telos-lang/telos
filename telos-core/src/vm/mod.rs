@@ -12,6 +12,7 @@ pub mod adt;
 mod api;
 pub mod associated;
 pub(crate) mod attribute;
+pub(crate) use attribute::RuntimeRepresentationId;
 mod bootstrap;
 pub mod control;
 pub mod data;
@@ -370,6 +371,8 @@ pub struct VM {
     pub runtime_conformance_environments: crate::typing::RuntimeConformanceEnvironmentRegistry,
     /// Interned existential conformance evidence bundles.
     pub runtime_existential_evidence: crate::typing::conformance_environment::RuntimeExistentialEvidenceRegistry,
+    /// Installed physical storage representations (`@Rep` using `StorageRepresentation<T>`).
+    pub(crate) storage_representations: attribute::RepresentationRuntimeRegistry,
     /// Executable semantic methods that are intentionally absent from target
     /// class dictionaries: conformance witnesses, trait defaults, and proven
     /// conditional inherent members. Keyed by canonical callable identity and
@@ -644,27 +647,27 @@ impl VM {
     /// Int values compare integer content across immediate and heap
     /// representations, without numeric coercion. Other values retain
     /// representation identity semantics.
-    pub fn semantic_same(&self, lhs: Value, rhs: Value) -> bool {
+    pub fn semantic_same(&mut self, lhs: Value, rhs: Value) -> crate::error::VmDriveResult<bool> {
         let lhs = self.unwrap_existential(lhs);
         let rhs = self.unwrap_existential(rhs);
         if lhs.same_as(&rhs) {
-            return true;
+            return Ok(true);
         }
 
         let lhs_large_int = lhs.as_obj().and_then(|id| self.heap.as_large_int(id));
         let rhs_large_int = rhs.as_obj().and_then(|id| self.heap.as_large_int(id));
         match (lhs_large_int, rhs_large_int) {
-            (Some(left), Some(right)) => return left == right,
-            (Some(left), None) => return rhs.as_int().is_some_and(|right| left == &num_bigint::BigInt::from(right)),
-            (None, Some(right)) => return lhs.as_int().is_some_and(|left| &num_bigint::BigInt::from(left) == right),
+            (Some(left), Some(right)) => return Ok(left == right),
+            (Some(left), None) => return Ok(rhs.as_int().is_some_and(|right| left == &num_bigint::BigInt::from(right))),
+            (None, Some(right)) => return Ok(lhs.as_int().is_some_and(|left| &num_bigint::BigInt::from(left) == right)),
             (None, None) => {}
         }
 
         let lhs_string = lhs.as_obj().and_then(|id| self.heap.as_string(id));
         let rhs_string = rhs.as_obj().and_then(|id| self.heap.as_string(id));
         match (lhs_string, rhs_string) {
-            (Some(left), Some(right)) => return left == right,
-            (Some(_), None) | (None, Some(_)) => return false,
+            (Some(left), Some(right)) => return Ok(left == right),
+            (Some(_), None) | (None, Some(_)) => return Ok(false),
             (None, None) => {}
         }
 
@@ -672,18 +675,22 @@ impl VM {
         let rhs_tuple = rhs.as_obj().filter(|id| self.heap.as_tuple(*id).is_some());
         match (lhs_tuple, rhs_tuple) {
             (Some(lhs_id), Some(rhs_id)) => {
-                let Some(lhs_view) = self.tuple_view(lhs_id) else { return false };
-                let Some(rhs_view) = self.tuple_view(rhs_id) else { return false };
-                if lhs_view.positional_len() != rhs_view.positional_len() || lhs_view.labels() != rhs_view.labels() {
-                    return false;
+                let pairs = {
+                    let Some(lhs_view) = self.tuple_view(lhs_id) else { return Ok(false) };
+                    let Some(rhs_view) = self.tuple_view(rhs_id) else { return Ok(false) };
+                    if lhs_view.positional_len() != rhs_view.positional_len() || lhs_view.labels() != rhs_view.labels() {
+                        return Ok(false);
+                    }
+                    lhs_view.values().into_iter().zip(rhs_view.values()).collect::<Vec<_>>()
+                };
+                for (left, right) in pairs {
+                    if !self.semantic_same(left, right)? {
+                        return Ok(false);
+                    }
                 }
-                return lhs_view
-                    .values()
-                    .into_iter()
-                    .zip(rhs_view.values())
-                    .all(|(left, right)| self.semantic_same(left, right));
+                return Ok(true);
             }
-            (Some(_), None) | (None, Some(_)) => return false,
+            (Some(_), None) | (None, Some(_)) => return Ok(false),
             (None, None) => {}
         }
 
@@ -691,19 +698,29 @@ impl VM {
         let rhs_record = rhs.as_obj().filter(|id| self.heap.as_record(*id).is_some());
         match (lhs_record, rhs_record) {
             (Some(lhs_id), Some(rhs_id)) => {
-                let Some(lhs_view) = self.record_view(lhs_id) else { return false };
-                let Some(rhs_view) = self.record_view(rhs_id) else { return false };
-                if lhs_view.logical_keys() != rhs_view.logical_keys() {
-                    return false;
+                let pairs = {
+                    let Some(lhs_view) = self.record_view(lhs_id) else { return Ok(false) };
+                    let Some(rhs_view) = self.record_view(rhs_id) else { return Ok(false) };
+                    if lhs_view.logical_keys() != rhs_view.logical_keys() {
+                        return Ok(false);
+                    }
+                    let mut pairs = Vec::with_capacity(lhs_view.len());
+                    for index in 0..lhs_view.len() {
+                        let Some((left, right)) = lhs_view.logical_value_at(index).zip(rhs_view.logical_value_at(index)) else {
+                            return Ok(false);
+                        };
+                        pairs.push((left, right));
+                    }
+                    pairs
+                };
+                for (left, right) in pairs {
+                    if !self.semantic_same(left, right)? {
+                        return Ok(false);
+                    }
                 }
-                return (0..lhs_view.len()).all(|index| {
-                    lhs_view
-                        .logical_value_at(index)
-                        .zip(rhs_view.logical_value_at(index))
-                        .is_some_and(|(left, right)| self.semantic_same(left, right))
-                });
+                return Ok(true);
             }
-            (Some(_), None) | (None, Some(_)) => return false,
+            (Some(_), None) | (None, Some(_)) => return Ok(false),
             (None, None) => {}
         }
 
@@ -711,74 +728,78 @@ impl VM {
         let rhs_pack = rhs.as_obj().filter(|id| self.heap.as_pack(*id).is_some());
         match (lhs_pack, rhs_pack) {
             (Some(lhs_id), Some(rhs_id)) => {
-                let Some(lhs_view) = self.pack_view(lhs_id) else { return false };
-                let Some(rhs_view) = self.pack_view(rhs_id) else { return false };
-                if lhs_view.positional_len() != rhs_view.positional_len() || lhs_view.labeled_len() != rhs_view.labeled_len() {
-                    return false;
+                let (pos_pairs, lab_pairs) = {
+                    let Some(lhs_view) = self.pack_view(lhs_id) else { return Ok(false) };
+                    let Some(rhs_view) = self.pack_view(rhs_id) else { return Ok(false) };
+                    if lhs_view.positional_len() != rhs_view.positional_len() || lhs_view.labeled_len() != rhs_view.labeled_len() {
+                        return Ok(false);
+                    }
+                    if lhs_view.labels() != rhs_view.labels() {
+                        return Ok(false);
+                    }
+                    (
+                        lhs_view.positionals().into_iter().zip(rhs_view.positionals()).collect::<Vec<_>>(),
+                        lhs_view.labeled_values().into_iter().zip(rhs_view.labeled_values()).collect::<Vec<_>>(),
+                    )
+                };
+                for (left, right) in pos_pairs.into_iter().chain(lab_pairs) {
+                    if !self.semantic_same(left, right)? {
+                        return Ok(false);
+                    }
                 }
-                if lhs_view.labels() != rhs_view.labels() {
-                    return false;
-                }
-                let pos_equal = lhs_view
-                    .positionals()
-                    .into_iter()
-                    .zip(rhs_view.positionals())
-                    .all(|(left, right)| self.semantic_same(left, right));
-                if !pos_equal {
-                    return false;
-                }
-                return lhs_view
-                    .labeled_values()
-                    .into_iter()
-                    .zip(rhs_view.labeled_values())
-                    .all(|(left, right)| self.semantic_same(left, right));
+                return Ok(true);
             }
-            (Some(_), None) | (None, Some(_)) => return false,
+            (Some(_), None) | (None, Some(_)) => return Ok(false),
             (None, None) => {}
         }
 
         // DataSingleton vs DataSingleton
         if let (Some(da), Some(db)) = (lhs.as_data_singleton(), rhs.as_data_singleton()) {
-            return da == db;
+            return Ok(da == db);
         }
 
         // DataObject vs DataObject
         if let (Some(oa), Some(ob)) = (lhs.as_obj(), rhs.as_obj()) {
-            if let (Some(da), Some(db)) = (self.heap.as_data(oa), self.heap.as_data(ob)) {
+            let slots = if let (Some(da), Some(db)) = (self.heap.as_data(oa), self.heap.as_data(ob)) {
                 if da.descriptor != db.descriptor {
-                    return false;
+                    return Ok(false);
                 }
                 let Some(layout) = self.heap.product_layouts.get(da.storage.layout_id()) else {
-                    return false;
+                    return Ok(false);
                 };
-                for comp in &layout.components {
-                    let Ok(va) = da.storage.load_component(layout, comp.logical_index) else {
-                        return false;
+                Some(layout.components.iter().map(|comp| comp.logical_index).collect::<Vec<_>>())
+            } else {
+                None
+            };
+            if let Some(slots) = slots {
+                for slot in slots {
+                    let Ok(va) = self.drive_read_data_product_slot(oa, slot) else {
+                        return Ok(false);
                     };
-                    let Ok(vb) = db.storage.load_component(layout, comp.logical_index) else {
-                        return false;
+                    let Ok(vb) = self.drive_read_data_product_slot(ob, slot) else {
+                        return Ok(false);
                     };
-                    if !self.semantic_same(va, vb) {
-                        return false;
+                    if !self.semantic_same(va, vb)? {
+                        return Ok(false);
                     }
                 }
-                return true;
+                return Ok(true);
             }
         }
 
         // DataSingleton vs DataObject (nullary data)
         if let (Some(did), Some(ob)) = (lhs.as_data_singleton(), rhs.as_obj()) {
             if let Some(db) = self.heap.as_data(ob) {
-                return did == db.descriptor;
+                return Ok(did == db.descriptor);
             }
         }
         if let (Some(oa), Some(did)) = (lhs.as_obj(), rhs.as_data_singleton()) {
             if let Some(da) = self.heap.as_data(oa) {
-                return did == da.descriptor;
+                return Ok(did == da.descriptor);
             }
         }
 
-        false
+        Ok(false)
     }
     /// Atomically reserves an unowned runnable fiber for the scheduler.
     /// `FiberObject::status` is the admission source of truth; the queue is
@@ -941,7 +962,7 @@ impl VM {
             self.frames.clear();
             self.stack.clear();
             self.open_upvalues.clear();
-            self.control_stack.clear();
+            self.clear_control_stack_revoking_cells();
             self.checking.clear();
             let stack_offset = self.stack.len();
             self.stack.push(Value::obj(entry));

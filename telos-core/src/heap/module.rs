@@ -104,6 +104,8 @@ pub struct ModuleObject {
     pub lowering: Option<Arc<crate::modules::semantic_lowering::ModuleLoweringSemantics>>,
     /// Typed attribute registrations committed after successful initialization.
     pub(crate) attribute_registrations: Vec<RuntimeAttributeRegistration>,
+    /// Retained declaration-level attributes for runtime-classless declarations (such as traits).
+    pub(crate) declaration_attributes: indexmap::IndexMap<Symbol, Vec<Value>>,
     /// Synthetic per-module concrete behavioral class (`Module⟨m⟩`).
     pub behavior_class: Option<crate::heap::ClassId>,
 }
@@ -138,6 +140,7 @@ impl ModuleObject {
             metadata: None,
             lowering: None,
             attribute_registrations: Vec::new(),
+            declaration_attributes: indexmap::IndexMap::new(),
             behavior_class: None,
         }
     }

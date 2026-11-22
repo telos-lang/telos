@@ -69,6 +69,7 @@ impl VM {
             .collect::<Vec<_>>()
             .into_boxed_slice();
         crate::data::validate_component_schema(&spec.owner, &components).map_err(|error| RuntimeError::Internal(error.into()))?;
+        self.install_data_storage_representations(&spec.owner)?;
 
         if let Some(class) = self.data_registry.behavior_class_for_declaration(&spec.owner) {
             let fixed_descriptor = self.register_fixed_data_descriptor(spec, class)?;
@@ -157,12 +158,17 @@ impl VM {
             return Ok(self.data_registry.declaration(&spec.owner).and_then(|declaration| declaration.fixed_descriptor));
         };
 
-        let layout = layout_spec.build_layout().map_err(|error| RuntimeError::Internal(error.to_string()))?;
+        let component_slots = (0..spec.components.len()).map(|index| index as u32).collect::<Vec<_>>().into_boxed_slice();
+        let (layout_id, represented_slots) =
+            self.compose_represented_data_layout(&spec.owner, layout_spec, Some(&component_slots), None)?;
+        let layout = self
+            .heap
+            .product_layouts
+            .get(layout_id)
+            .ok_or_else(|| RuntimeError::Internal("unknown product layout".into()))?;
         if layout.components.len() != spec.components.len() || spec.components.iter().any(|component| layout.component(component.logical_index).is_none()) {
             return Err(RuntimeError::Internal("data declaration layout does not match its component schema".into()));
         }
-        let layout_id = self.heap.product_layouts.register(layout);
-        let component_slots = (0..spec.components.len()).map(|index| index as u32).collect::<Vec<_>>().into_boxed_slice();
 
         if let Some(descriptor_id) = self.data_registry.descriptor_by_declaration(&spec.owner) {
             let descriptor = self
@@ -175,16 +181,19 @@ impl VM {
             {
                 return Err(RuntimeError::Internal("data declaration layout changed after registration".into()));
             }
+            self.data_registry.set_descriptor_represented_slots(descriptor_id, represented_slots);
             return Ok(Some(descriptor_id));
         }
 
-        Ok(Some(self.data_registry.register_with_component_slots(
+        let descriptor_id = self.data_registry.register_with_component_slots(
             spec.owner.clone(),
             behavior_class,
             None,
             layout_id,
             Some(component_slots),
-        )))
+        );
+        self.data_registry.set_descriptor_represented_slots(descriptor_id, represented_slots);
+        Ok(Some(descriptor_id))
     }
 
     /// Constructs a fixed registered `data` declaration from source-owned
@@ -281,15 +290,20 @@ impl VM {
             .last()
             .map(|frame| frame.type_environment)
             .unwrap_or(crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY);
+        self.install_data_storage_representations(&spec.constructor.owner)?;
         let exact_type = self.data_spec_exact_type(spec, env_id)?;
-        let layout = spec.layout.build_layout().map_err(|e| RuntimeError::Internal(e.into()))?;
-        let layout_id = self.heap.product_layouts.register(layout);
+        let component_slots = Some(spec.component_to_logical.clone());
+        let (layout_id, represented_slots) = self.compose_represented_data_layout(
+            &spec.constructor.owner,
+            &spec.layout,
+            component_slots.as_deref(),
+            Some(exact_type),
+        )?;
         let base_descriptor = self
             .data_registry
             .descriptor_by_declaration(&spec.constructor.owner)
             .and_then(|id| self.data_registry.descriptor(id))
             .cloned();
-        let component_slots = Some(spec.component_to_logical.clone());
         let is_nominal_base_type = match exact_type {
             RuntimeTypeRef::Base { pool, node } => self
                 .typing_registry
@@ -300,9 +314,10 @@ impl VM {
         };
         let descriptor = if is_nominal_base_type && let Some(base_descriptor) = base_descriptor {
             self.data_registry.bind_nominal_type(base_descriptor.runtime_id, exact_type);
+            self.data_registry.set_descriptor_represented_slots(base_descriptor.runtime_id, represented_slots);
             base_descriptor.runtime_id
         } else {
-            self.data_registry
+            let descriptor = self.data_registry
                 .intern_exact_with_component_slots(
                     crate::data::RuntimeDataSpecialization {
                         semantic_owner: spec.constructor.owner.clone(),
@@ -314,7 +329,9 @@ impl VM {
                     &self.runtime_typing_context,
                     &self.typing_registry,
                 )
-                .map_err(|message| RuntimeError::Internal(message.into()))?
+                .map_err(|message| RuntimeError::Internal(message.into()))?;
+            self.data_registry.set_descriptor_represented_slots(descriptor, represented_slots);
+            descriptor
         };
         Ok(descriptor)
     }
@@ -506,6 +523,14 @@ impl VM {
                     .and_then(|slots| slots.get(logical_index as usize).copied())
                     .or_else(|| desc.component_slots.is_none().then_some(logical_index))
                     .ok_or_else(|| RuntimeError::Internal("unknown fixed data component".into()))?;
+                if desc
+                    .represented_slots
+                    .as_ref()
+                    .and_then(|slots| slots.get(component_index as usize))
+                    .is_some_and(Option::is_some)
+                {
+                    return Err(RuntimeError::Internal("represented data component cannot be read synchronously without Rep.read".into()));
+                }
                 return data_obj
                     .storage
                     .load_component(layout, component_index)
@@ -540,6 +565,14 @@ impl VM {
                 .ok_or_else(|| RuntimeError::Internal("unknown product layout".into()))?;
             if layout.component(logical_index).is_none() {
                 return Err(RuntimeError::Internal("unknown exact data product slot".into()));
+            }
+            if desc
+                .represented_slots
+                .as_ref()
+                .and_then(|slots| slots.get(logical_index as usize))
+                .is_some_and(Option::is_some)
+            {
+                return Err(RuntimeError::Internal("represented data product slot cannot be read synchronously without Rep.read".into()));
             }
             return data_obj
                 .storage
