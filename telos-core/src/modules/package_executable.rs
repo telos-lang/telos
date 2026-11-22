@@ -844,10 +844,15 @@ pub enum DirectTestReceiverMode {
 /// no fabricated receiver or executable metadata for catalog-only imports.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResolvedDirectTestEntry {
+    /// Authenticated registration identity from the V2 artifact catalog.
     pub registration_id: telos_compiler_artifact::test_catalog_v2::RegistrationIdV2,
+    /// Primary registration kind that owns execution semantics.
     pub kind: telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2,
+    /// Canonical semantic callable admitted from the artifact.
     pub callable: telos_semantic::identity::CallableId,
+    /// Receiver contract the host/runtime adapter must satisfy.
     pub receiver_mode: DirectTestReceiverMode,
+    /// Checked source parameter count retained by the registration.
     pub parameter_count: u32,
 }
 

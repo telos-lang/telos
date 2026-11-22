@@ -4692,11 +4692,13 @@ fn print_test_catalog(
 
     let catalog = telos_compiler_artifact::test_catalog::TestCatalogSectionV1::read_from_artifact(&bytes, &toolchain.limits)
         .map_err(|error| ArchonError::Run(format!("test catalog of `{target}`: {error}")))?;
-    if include_ids {
-        for test in catalog.iter().flat_map(|catalog| &catalog.tests) {
-            let name = format!("{target}::{}", test.display_name);
-            if filter.is_none_or(|filter| name.contains(filter)) {
+    for test in catalog.iter().flat_map(|catalog| &catalog.tests) {
+        let name = format!("{target}::{}", test.display_name);
+        if filter.is_none_or(|filter| name.contains(filter)) {
+            if include_ids {
                 println!("{name}  {}", test.test_id.to_hex());
+            } else {
+                println!("{name}");
             }
         }
     }
