@@ -25,6 +25,8 @@ evidence and rerun probes before assigning ownership.
 - Named setters are rejected by the more-specific `SetterTarget` hook.
 - A circuit allows exactly one half-open probe (`HalfOpen -> Probing`).
 - `WeaveError` policy failures are terminal to `@retry`.
+- Circuit breakers distinguish neutral policy rejection from represented downstream failure:
+  `DownstreamFailureError` counts toward the circuit, while other `WeaveError` outcomes are neutral.
 - `@quota` is the preferred finite call quota; `@metered` remains a compatibility spelling. Both raise `QuotaExceededError`.
 - Attribute order is control-flow order: a cache hit skips every mediator below the cache.
 - Mutable runtime cache/policy state is never an executable-artifact payload.
@@ -140,6 +142,8 @@ transitions need explicit synchronization. Never hold a future cache lock across
 ## House rules for future changes
 
 - Prefer shared state machines used by both proxy and declaration-attribute adapters.
+- Keep failure taxonomy explicit: if a weave error semantically represents real downstream failure,
+  place it under `DownstreamFailureError`; do not make circuits infer that from message text or policy names.
 - Keep static validation in attribute elaboration with `context.reject`.
 - Keep runtime collaborators out of privileged static attribute configuration.
 - Do not weaken `Hash`/`Eq`/`KeyEq` laws for cache convenience; track the collection runtime's
