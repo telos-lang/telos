@@ -33,6 +33,10 @@ verification: FOCUSED_TESTED
 
 The repository still contains unrelated staged/unstaged URL and documentation
 changes. They were not modified or included in this work unit. Broad workspace
-build/test/clippy certification and the remaining Phase 9 feature matrix are
-deferred; this record therefore claims focused verification, not release
+build certification passed. Workspace formatting is blocked by pre-existing
+rustfmt drift; workspace tests are blocked by the unrelated Archon v1 lockfile
+fixture expecting `checksum` while the serializer emits `source-digest`; and
+workspace clippy is blocked by the pre-existing `large_enum_variant` denial in
+`telos-ast`. The remaining Phase 9 feature matrix is deferred, so this record
+claims focused verification plus a passing workspace build, not release
 certification.
