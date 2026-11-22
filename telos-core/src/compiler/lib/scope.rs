@@ -814,7 +814,13 @@ mod send_site_attachment_tests {
             .insert(CallEnvironmentSite::source_range(specialized_range), sample_checked_site());
         lowering
             .send_sites
-            .insert(CallEnvironmentSite::source_range(proven_range), ExecutableSendSite::Proven { caller_surface: None });
+            .insert(
+                CallEnvironmentSite::source_range(proven_range),
+                ExecutableSendSite::Proven {
+                    caller_surface: None,
+                    caller_contract: None,
+                },
+            );
         lowering
             .send_sites
             .insert(CallEnvironmentSite::source_range(internal_range), sample_checked_site());

@@ -296,6 +296,8 @@ struct AttributeDynamicCallEvidence {
     argument_types: Box<[Option<RuntimeTypeRef>]>,
     result_type: RuntimeTypeRef,
     arm_pack: RuntimeTypeRef,
+    site_pack: RuntimeTypeRef,
+    site_result: RuntimeTypeRef,
     site_key: RuntimeTypeRef,
     arm_key: RuntimeTypeRef,
 }
@@ -797,11 +799,11 @@ impl VM {
             crate::typing::overlay::RuntimeCallEvidenceKind::InterceptedArm,
             None,
         );
-        let site_key = match send_site {
+        let (site_pack, site_result, site_key) = match send_site {
             Some(crate::chunk::ExecutableSendSite::Checked { caller_contract, .. }) => {
                 let site_pack = self.checked_site_index_type(caller_contract, caller_contract.arguments, caller_environment)?;
                 let site_result = self.checked_site_index_type(caller_contract, caller_contract.result, caller_environment)?;
-                self.call_key_type(
+                let site_key = self.call_key_type(
                     surface,
                     selector,
                     &type_arguments,
@@ -809,12 +811,42 @@ impl VM {
                     site_result,
                     crate::typing::overlay::RuntimeCallEvidenceKind::CheckedSite,
                     None,
-                )
+                );
+                (site_pack, site_result, site_key)
             }
             Some(crate::chunk::ExecutableSendSite::Unrecorded) => {
                 return Err(RuntimeError::Internal("attribute dynamic send site has no recorded boundary row".into()).into());
             }
-            Some(crate::chunk::ExecutableSendSite::Proven { .. }) | None => {
+            Some(crate::chunk::ExecutableSendSite::Proven {
+                caller_contract: Some(contract),
+                ..
+            }) => {
+                let site_pack = crate::typing::instantiate_ground_type_recipe(
+                    contract.arguments,
+                    &environment,
+                    &mut self.runtime_typing_context,
+                    &self.typing_registry,
+                )
+                .ok_or_else(|| RuntimeError::Internal("proven attribute send site arguments could not be grounded".into()))?;
+                let site_result = crate::typing::instantiate_ground_type_recipe(
+                    contract.result,
+                    &environment,
+                    &mut self.runtime_typing_context,
+                    &self.typing_registry,
+                )
+                .ok_or_else(|| RuntimeError::Internal("proven attribute send site result could not be grounded".into()))?;
+                let site_key = self.call_key_type(
+                    surface,
+                    selector,
+                    &type_arguments,
+                    crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack),
+                    site_result,
+                    crate::typing::overlay::RuntimeCallEvidenceKind::ProvenCall,
+                    None,
+                );
+                (site_pack, site_result, site_key)
+            }
+            Some(crate::chunk::ExecutableSendSite::Proven { caller_contract: None, .. }) | None => {
                 let (site_pack, site_result) = self.attribute_proven_route_site(
                     selector,
                     method,
@@ -824,7 +856,7 @@ impl VM {
                     result_type,
                     binding,
                 )?;
-                self.call_key_type(
+                let site_key = self.call_key_type(
                     surface,
                     selector,
                     &type_arguments,
@@ -832,7 +864,8 @@ impl VM {
                     site_result,
                     crate::typing::overlay::RuntimeCallEvidenceKind::ProvenCall,
                     None,
-                )
+                );
+                (site_pack, site_result, site_key)
             }
         };
         Ok((
@@ -843,6 +876,8 @@ impl VM {
                 argument_types: argument_types.into_boxed_slice(),
                 result_type,
                 arm_pack,
+                site_pack,
+                site_result,
                 site_key,
                 arm_key,
             },
@@ -1429,6 +1464,8 @@ impl VM {
             .ok_or_else(|| RuntimeError::Internal("dynamic attribute call has no accepted call evidence".into()))?;
         let surface = dynamic.surface;
         let arm_pack = dynamic.arm_pack;
+        let site_pack = dynamic.site_pack;
+        let site_result = dynamic.site_result;
         let type_arguments = dynamic.type_arguments.to_vec();
         let argument_types = dynamic.argument_types.clone();
 
@@ -1524,6 +1561,10 @@ impl VM {
                 resolved.conformance_environment,
                 Some(crate::chunk::ExecutableSendSite::Proven {
                     caller_surface: Some(RuntimeTypeRecipe::Closed(surface)),
+                    caller_contract: Some(crate::chunk::ProvenCallSiteSpec {
+                        arguments: RuntimeTypeRecipe::Closed(site_pack),
+                        result: RuntimeTypeRecipe::Closed(site_result),
+                    }),
                 }),
                 Some(super::send::SelectedSend {
                     binding: &resolved.binding,

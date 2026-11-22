@@ -1019,8 +1019,8 @@ pub enum ReceiverContext {
 /// Staged call-boundary state collected while analyzing a send expression.
 #[derive(Clone, Debug)]
 enum StagedCallBoundary {
-    /// All receiver routes resolved statically.
-    Proven,
+    /// All receiver routes resolved statically against `S`.
+    Proven(crate::caller_contract::ProvenSendContract),
     /// Unbound / Dynamic send with caller argument slots recorded.
     Unbound(crate::caller_contract::CallerArgumentSlots),
 }
@@ -3646,10 +3646,10 @@ impl<'a> CheckingContext<'a> {
 
     /// Explicitly marks the send under analysis as statically proven (e.g. a
     /// union call whose every arm resolved statically, even across distinct
-    /// callables).
-    pub(crate) fn stage_proven_call(&mut self) {
+    /// callables) with its compiler-proven `Site` contract on `S`.
+    pub(crate) fn stage_proven_call(&mut self, contract: crate::caller_contract::ProvenSendContract) {
         if let Some(owner) = self.current_expression_id() {
-            self.staged_call_boundaries.insert(owner, StagedCallBoundary::Proven);
+            self.staged_call_boundaries.insert(owner, StagedCallBoundary::Proven(contract));
         }
     }
 
@@ -3662,8 +3662,14 @@ impl<'a> CheckingContext<'a> {
     pub(crate) fn resolve_call_boundary(&mut self, id: ExpressionId, expected_result: Option<TypeId>, bound: bool) {
         let staged = self.staged_call_boundaries.remove(&id);
         match (staged, bound) {
-            (_, true) | (Some(StagedCallBoundary::Proven), false) => {
-                self.call_boundaries.insert(id, crate::caller_contract::CallBoundaryAnalysis::Proven);
+            (Some(StagedCallBoundary::Proven(contract)), _) => {
+                self.call_boundaries.insert(id, crate::caller_contract::CallBoundaryAnalysis::Proven(contract));
+            }
+            (_, true) => {
+                self.call_boundaries.insert(
+                    id,
+                    crate::caller_contract::CallBoundaryAnalysis::Proven(crate::caller_contract::ProvenSendContract::default()),
+                );
             }
             (Some(StagedCallBoundary::Unbound(staged)), false) => {
                 let message = crate::caller_contract::message_declaration();
@@ -3748,6 +3754,10 @@ impl<'a> CheckingContext<'a> {
             }
             (None, false) => {}
         }
+    }
+
+    pub(crate) fn peek_call_specialization(&self, id: ExpressionId) -> Option<&crate::checker::analysis::CallSpecialization> {
+        self.call_specializations.get(&id)
     }
 
     pub(crate) fn take_call_specialization(&mut self, id: ExpressionId) -> Option<crate::checker::analysis::CallSpecialization> {

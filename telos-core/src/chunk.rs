@@ -163,11 +163,21 @@ impl CheckedCallSiteSpec {
     }
 }
 
+/// Compiler-proven site contract established against the static receiver surface `S`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ProvenCallSiteSpec {
+    pub arguments: RuntimeTypeRecipe,
+    pub result: RuntimeTypeRecipe,
+}
+
 /// Explicit dispatch-boundary metadata for one executable call site.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExecutableSendSite {
     /// Statically proven site; no caller contract is enforced at runtime.
-    Proven { caller_surface: Option<RuntimeTypeRecipe> },
+    Proven {
+        caller_surface: Option<RuntimeTypeRecipe>,
+        caller_contract: Option<ProvenCallSiteSpec>,
+    },
     /// Checked site enforcing its caller contract at dispatch and return.
     Checked {
         /// The caller's split `Message<TSel, A, R>` contract.
@@ -194,8 +204,16 @@ impl ExecutableSendSite {
 
     pub fn caller_surface(&self) -> Option<RuntimeTypeRecipe> {
         match self {
-            Self::Proven { caller_surface } | Self::Checked { caller_surface, .. } => *caller_surface,
+            Self::Proven { caller_surface, .. } | Self::Checked { caller_surface, .. } => *caller_surface,
             Self::Unrecorded => None,
+        }
+    }
+
+    /// The compiler-proven site contract, or `None` when not recorded or checked.
+    pub fn proven_contract(&self) -> Option<ProvenCallSiteSpec> {
+        match self {
+            Self::Proven { caller_contract, .. } => *caller_contract,
+            Self::Checked { .. } | Self::Unrecorded => None,
         }
     }
 
@@ -1388,7 +1406,10 @@ mod tests {
         assert_eq!(checked.boundary(), SendBoundaryKind::Checked);
         assert!(checked.checked_contract().is_some());
 
-        let proven = ExecutableSendSite::Proven { caller_surface: None };
+        let proven = ExecutableSendSite::Proven {
+            caller_surface: None,
+            caller_contract: None,
+        };
         assert_eq!(proven.boundary(), SendBoundaryKind::Proven);
         assert!(proven.checked_contract().is_none());
 
@@ -1403,6 +1424,12 @@ mod tests {
         assert_eq!(chunk.dispatch_send_site_at(11), None, "a missing row is proven outside recorded chunks");
         chunk.send_sites_recorded = true;
         assert_eq!(chunk.dispatch_send_site_at(11), Some(ExecutableSendSite::Unrecorded));
-        assert_eq!(chunk.dispatch_send_site_at(7), Some(ExecutableSendSite::Proven { caller_surface: None }));
+        assert_eq!(
+            chunk.dispatch_send_site_at(7),
+            Some(ExecutableSendSite::Proven {
+                caller_surface: None,
+                caller_contract: None,
+            })
+        );
     }
 }

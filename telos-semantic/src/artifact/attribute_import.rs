@@ -390,7 +390,7 @@ fn import_hook_effect(
     })
 }
 
-fn import_staged_call_evidence(
+pub fn import_staged_call_evidence(
     wire: &PortableStagedCallEvidenceV1,
     type_relocation: &TypeRelocation,
     type_store: &TypeStore,
@@ -614,7 +614,7 @@ fn import_argument_id(wire: &PortableAttributeArgumentIdV1, allocations: &mut Al
     })
 }
 
-fn import_storage_id(wire: &PortableAttributeStorageIdV1, allocations: &mut AllocationBudget) -> Result<AttributeStorageId, ArtifactError> {
+pub fn import_storage_id(wire: &PortableAttributeStorageIdV1, allocations: &mut AllocationBudget) -> Result<AttributeStorageId, ArtifactError> {
     Ok(match wire {
         PortableAttributeStorageIdV1::Field { field } => AttributeStorageId::Field(import_stable_field_identity_with_allocation_budget(
             &field.owner,
@@ -656,7 +656,7 @@ fn import_target_view_kind(wire: &PortableTargetViewKindV1) -> TargetViewKind {
     }
 }
 
-fn import_wrapper_frame(wire: &PortableWrapperFrameV1) -> WrapperFrame {
+pub fn import_wrapper_frame(wire: &PortableWrapperFrameV1) -> WrapperFrame {
     match wire {
         PortableWrapperFrameV1::Callable => WrapperFrame::Callable,
         PortableWrapperFrameV1::Getter => WrapperFrame::Getter,
@@ -664,7 +664,7 @@ fn import_wrapper_frame(wire: &PortableWrapperFrameV1) -> WrapperFrame {
     }
 }
 
-fn import_effect_kind(wire: &PortableAttributeEffectKindV1) -> AttributeEffectKind {
+pub fn import_effect_kind(wire: &PortableAttributeEffectKindV1) -> AttributeEffectKind {
     match wire {
         PortableAttributeEffectKindV1::HiddenState => AttributeEffectKind::HiddenState,
         PortableAttributeEffectKindV1::StorageRepresentation => AttributeEffectKind::StorageRepresentation,

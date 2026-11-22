@@ -813,15 +813,13 @@ impl SurfaceDispatchResolver {
         if let Some(route) = self.effective_route(start_decl, side, selector)
             && route.arms.len() == 1
         {
-            let callable = match &route.arms[0].binding {
-                crate::routes::EffectiveRouteArmBinding::Local { callable } => callable.clone(),
+            return match &route.arms[0].binding {
+                crate::routes::EffectiveRouteArmBinding::Local { callable } => Some(callable.clone()),
                 crate::routes::EffectiveRouteArmBinding::Inherited { parent, parent_rank } => self
                     .effective_route(&parent.receiver, parent.side, &parent.selector)
                     .and_then(|parent_route| parent_route.arms.get(usize::from(*parent_rank)))
-                    .map(|arm| arm.arm.source_callable.clone())
-                    .unwrap_or_else(|| route.arms[0].arm.source_callable.clone()),
+                    .map(|arm| arm.arm.source_callable.clone()),
             };
-            return Some(callable);
         }
         for owner in self.dispatch_owners(hierarchy, start_decl, side) {
             if let Some(surface) = self.surfaces.get(&owner.declaration) {

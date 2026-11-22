@@ -3937,11 +3937,29 @@ fn project_send_site(
     let caller_surface = expression.caller_surface
         .and_then(|surface| runtime_data_type_roots.get(&surface).map(|&root| runtime_type_recipe_for(&snapshot.store, surface, root)));
     match boundary {
-        telos_semantic::caller_contract::CallBoundaryAnalysis::Proven => {
+        telos_semantic::caller_contract::CallBoundaryAnalysis::Proven(contract) => {
             if checked_send_site_types.contains_key(&site) {
                 return Err(ProjectionError::AmbiguousSendSite(site));
             }
-            send_sites.insert(site, crate::chunk::ExecutableSendSite::Proven { caller_surface });
+            let caller_contract = match (contract.arguments, contract.result) {
+                (Some(arguments), Some(result)) => {
+                    match (runtime_data_type_roots.get(&arguments), runtime_data_type_roots.get(&result)) {
+                        (Some(&arg_root), Some(&res_root)) => Some(crate::chunk::ProvenCallSiteSpec {
+                            arguments: runtime_type_recipe_for(&snapshot.store, arguments, arg_root),
+                            result: runtime_type_recipe_for(&snapshot.store, result, res_root),
+                        }),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            send_sites.insert(
+                site,
+                crate::chunk::ExecutableSendSite::Proven {
+                    caller_surface,
+                    caller_contract,
+                },
+            );
             Ok(())
         }
         telos_semantic::caller_contract::CallBoundaryAnalysis::Checked(contract) => {
@@ -3996,11 +4014,17 @@ fn project_bilateral_send_sites(
     });
     send_sites.insert(
         (site, BilateralOrientation::Direct),
-        crate::chunk::ExecutableSendSite::Proven { caller_surface: direct_surface },
+        crate::chunk::ExecutableSendSite::Proven {
+            caller_surface: direct_surface,
+            caller_contract: None,
+        },
     );
     send_sites.insert(
         (site, BilateralOrientation::Reflected),
-        crate::chunk::ExecutableSendSite::Proven { caller_surface: reflected_surface },
+        crate::chunk::ExecutableSendSite::Proven {
+            caller_surface: reflected_surface,
+            caller_contract: None,
+        },
     );
     Ok(())
 }
@@ -6777,6 +6801,14 @@ pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
             }
             if let Some(contract) = expression.call_boundary.as_ref().and_then(|boundary| boundary.checked()) {
                 push_data_construction_root(contract.message_type, &mut seen, &mut roots);
+            }
+            if let Some(contract) = expression.call_boundary.as_ref().and_then(|boundary| boundary.proven()) {
+                if let Some(arguments) = contract.arguments {
+                    push_data_construction_root(arguments, &mut seen, &mut roots);
+                }
+                if let Some(result) = contract.result {
+                    push_data_construction_root(result, &mut seen, &mut roots);
+                }
             }
         }
     }

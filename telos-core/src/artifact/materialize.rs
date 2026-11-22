@@ -190,6 +190,7 @@ struct ExecutableMaterializer<'a> {
     image: &'a telos_compiler_artifact::executable::image::ExecutableImageV1,
     constants: Vec<Option<Value>>,
     callables: Vec<Option<Rc<Callable>>>,
+    attribute_chains_by_constant: std::collections::HashMap<u32, Arc<crate::modules::semantic_lowering::AttributeExecutableChainLoweringSpec>>,
 }
 
 impl<'a> ExecutableMaterializer<'a> {
@@ -201,6 +202,7 @@ impl<'a> ExecutableMaterializer<'a> {
             image,
             constants: vec![None; image.constants.len()],
             callables: vec![None; image.prototypes.len()],
+            attribute_chains_by_constant: std::collections::HashMap::new(),
         }
     }
 
@@ -211,6 +213,7 @@ impl<'a> ExecutableMaterializer<'a> {
         for arm in self.executable.route_arms() {
             self.certified_route_arm_lowering(arm)?;
         }
+        self.install_executable_attribute_lowering()?;
         self.install_class_authority()?;
 
         // Every captured module owns a validated initializer, including modules
@@ -284,6 +287,7 @@ impl<'a> ExecutableMaterializer<'a> {
             for class in classes {
                 self.vm.bind_metadata_for_class(class)?;
             }
+            self.vm.publish_module_attribute_registrations(&module_id)?;
             self.vm.module_registry.get_mut(&module_id).expect("artifact module remains registered").state = crate::modules::registry::ModuleState::Initialized;
             self.vm.bind_canonical_variant_aliases().map_err(|error| internal(error.to_string()))?;
         }
@@ -379,16 +383,32 @@ impl<'a> ExecutableMaterializer<'a> {
                 .flat_map(|row| row.immutable_slots.iter())
                 .map(|slot| u16::try_from(*slot).map_err(|_| internal("artifact immutable static slot exceeds u16")))
                 .collect::<Result<HashSet<_>, _>>()?;
+            let mut hidden_attribute_slots = std::collections::BTreeMap::new();
+            if let Some(attr) = self.executable.attributes()
+                && let Some(hidden_layout) = attr.hidden_layouts.iter().find(|row| row.class == recipe.class)
+            {
+                let parent_key = self.vm.class_parents.get(&ClassKey { module, name: name_symbol }).copied();
+                let base_field_count = parent_key
+                    .and_then(|k| self.vm.field_layouts.get(&k))
+                    .map_or(0, |l| usize::from(l.field_count));
+                let own_ordinary_fields = recipe.fields.len();
+                for slot in &hidden_layout.slots {
+                    let app_id = telos_semantic::artifact::attribute_import::import_application_id(
+                        &slot.application,
+                        &mut telos_type_meta::allocation::AllocationBudget::new(usize::MAX),
+                    )
+                    .map_err(|err| internal(format!("invalid hidden attribute application id: {err}")))?;
+                    let offset = u16::try_from(base_field_count + own_ordinary_fields + slot.reservation_ordinal as usize)
+                        .map_err(|_| internal("artifact hidden attribute slot offset exceeds u16"))?;
+                    hidden_attribute_slots.insert((app_id, slot.key.as_str().into()), offset);
+                }
+            }
             self.vm.field_layouts.insert(
                 ClassKey { module, name: name_symbol },
                 ClassLayout {
                     name: name_symbol,
                     field_slots,
-                    // The executable class recipe does not yet carry hidden
-                    // attribute-slot identities. Capture rejects source
-                    // layouts that contain them, so an accepted artifact is
-                    // guaranteed to materialize an empty map here.
-                    hidden_attribute_slots: Default::default(),
+                    hidden_attribute_slots,
                     field_count: u16::try_from(recipe.field_count).map_err(|_| internal("artifact instance field count exceeds u16"))?,
                     static_field_slots,
                     static_field_count: u16::try_from(class_side.map_or(0, |row| row.field_count))
@@ -637,13 +657,34 @@ impl<'a> ExecutableMaterializer<'a> {
         // without one fails closed instead of being trusted as proven.
         chunk.send_sites_recorded = self.image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V10;
         for site in &row.send_sites {
-            let caller_surface = site.caller_surface.map(|surface| {
-                chunk.executable_semantics.exact_value_types.get(surface as usize).copied().ok_or_else(|| {
-                    internal(format!("artifact prototype {} references absent caller surface {surface}", id.0))
+            let read_exact_recipe = |idx: Option<u32>, label: &str| -> PhResult<Option<crate::typing::RuntimeTypeRecipe>> {
+                idx.map(|i| {
+                    chunk.executable_semantics.exact_value_types.get(i as usize).copied().ok_or_else(|| {
+                        internal(format!("artifact prototype {} references absent {label} {i}", id.0))
+                    })
                 })
-            }).transpose()?;
+                .transpose()
+            };
+            let caller_surface = read_exact_recipe(site.caller_surface, "caller surface")?;
             let send_site = match site.kind {
-                telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Proven => crate::chunk::ExecutableSendSite::Proven { caller_surface },
+                telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Proven => {
+                    let proven_arguments = read_exact_recipe(site.proven_arguments, "proven arguments")?;
+                    let proven_result = read_exact_recipe(site.proven_result, "proven result")?;
+                    let caller_contract = match (proven_arguments, proven_result) {
+                        (Some(arguments), Some(result)) => Some(crate::chunk::ProvenCallSiteSpec { arguments, result }),
+                        (None, None) => None,
+                        _ => {
+                            return Err(internal(format!(
+                                "artifact prototype {} has partial proven send-site contract",
+                                id.0
+                            )));
+                        }
+                    };
+                    crate::chunk::ExecutableSendSite::Proven {
+                        caller_surface,
+                        caller_contract,
+                    }
+                }
                 telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1::Checked { construction } => {
                     let caller_contract = chunk
                         .executable_semantics
@@ -933,7 +974,7 @@ impl<'a> ExecutableMaterializer<'a> {
                     .ok_or_else(|| internal(format!("typed route arm native anchor {} is not a typed primitive arm", anchor.binding_key)))?;
                 crate::native::install::typed_arm_method(self.vm, key)?
             }
-            MethodBodyV1::Closure { .. } | MethodBodyV1::InheritedAlias { .. } => self.materialize_method(recipe)?,
+            MethodBodyV1::Closure { .. } | MethodBodyV1::InheritedAlias { .. } | MethodBodyV1::AttributeProvided => self.materialize_method(recipe)?,
         };
         let spec = self.certified_route_arm_lowering(arm)?;
         let expected_slots = u16::try_from(spec.slots.len()).map_err(|_| internal("typed route arm has too many discriminating slots"))?;
@@ -1071,6 +1112,12 @@ impl<'a> ExecutableMaterializer<'a> {
                     },
                     delegate: None,
                 });
+                self.apply_method_recipe_metadata(&mut method, visibility, access_owner, origin, contracts, attributes, attributes_frozen)?;
+                Ok(self.vm.heap.alloc(Object::Method(Box::new(method))))
+            }
+            MethodBodyV1::AttributeProvided => {
+                let holder = holder.as_ref().map(|class| self.resolve_class(class)).transpose()?;
+                let mut method = MethodObject::new(signature(self.vm, recipe_signature), MethodKind::AttributeProvided, holder);
                 self.apply_method_recipe_metadata(&mut method, visibility, access_owner, origin, contracts, attributes, attributes_frozen)?;
                 Ok(self.vm.heap.alloc(Object::Method(Box::new(method))))
             }

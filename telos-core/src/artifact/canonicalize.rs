@@ -18,7 +18,7 @@ struct PrototypeKeyV1 {
 }
 
 /// Renumbers graph tables from stable ownership and ordered graph edges.
-pub(crate) fn canonicalize_graph_ids(image: &mut ExecutableImageV1) -> Result<(), String> {
+pub(crate) fn canonicalize_graph_ids(image: &mut ExecutableImageV1) -> Result<Vec<ConstantId>, String> {
     image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
     promote_detached_callable_owners(image)?;
 
@@ -166,7 +166,7 @@ fn remap_prototype(id: PrototypeId, remap: &[PrototypeId]) -> Result<PrototypeId
         .ok_or_else(|| "executable graph references an absent prototype".into())
 }
 
-fn canonicalize_constant_ids(image: &mut ExecutableImageV1) -> Result<(), String> {
+fn canonicalize_constant_ids(image: &mut ExecutableImageV1) -> Result<Vec<ConstantId>, String> {
     let mut states = vec![0u8; image.constants.len()];
     let mut order = Vec::with_capacity(image.constants.len());
     for prototype in &image.prototypes {
@@ -218,7 +218,7 @@ fn canonicalize_constant_ids(image: &mut ExecutableImageV1) -> Result<(), String
     for method in &mut image.detached_methods {
         method.method_constant = remap_constant(method.method_constant, &remap)?;
     }
-    Ok(())
+    Ok(remap)
 }
 
 fn visit_constant(id: ConstantId, constants: &[ConstantRecipeV1], states: &mut [u8], order: &mut Vec<usize>) -> Result<(), String> {

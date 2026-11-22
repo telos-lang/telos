@@ -639,6 +639,30 @@ impl AttributeArtifactSectionV1 {
         let mut effect_count = 0usize;
         let mut hidden_count = 0usize;
         let mut pending_count = 0usize;
+        let mut static_descriptor_count = 0usize;
+        let add_static = |acc: &mut usize, count: usize| -> Result<(), ArtifactError> {
+            *acc = acc.saturating_add(count);
+            if *acc > limits.max_static_descriptors {
+                return Err(invalid("attribute static descriptors exceed limit"));
+            }
+            Ok(())
+        };
+        let add_reflection_apps = |apps: &[PortableAttributeApplicationReflectionSpecV1],
+                                   app_count: &mut usize,
+                                   effect_count: &mut usize|
+         -> Result<(), ArtifactError> {
+            *app_count = app_count.saturating_add(apps.len());
+            if *app_count > limits.max_applications {
+                return Err(invalid("attribute applications exceed limit"));
+            }
+            for app in apps {
+                *effect_count = effect_count.saturating_add(app.effects.len());
+                if *effect_count > limits.max_effects {
+                    return Err(invalid("attribute effects exceed limit"));
+                }
+            }
+            Ok(())
+        };
         for module in &self.semantic_modules {
             decl_count = decl_count.saturating_add(module.publications.len());
             if decl_count > limits.max_declarations {
@@ -661,6 +685,37 @@ impl AttributeArtifactSectionV1 {
                     effect_count = effect_count.saturating_add(app.effects.len());
                     if effect_count > limits.max_effects {
                         return Err(invalid("attribute effects exceed limit"));
+                    }
+                    if let Some(priv_app) = &app.privileged {
+                        if let Some(cfg) = &priv_app.configuration {
+                            add_static(&mut static_descriptor_count, count_static_value(cfg))?;
+                        }
+                        for hook in &priv_app.hooks {
+                            if let PortableHookOutcomeV1::Completed { effects } = &hook.outcome {
+                                for eff in effects {
+                                    match eff {
+                                        PortableStagedHookEffectV1::Represent { representation, .. } => {
+                                            add_static(&mut static_descriptor_count, count_static_value(representation))?;
+                                        }
+                                        PortableStagedHookEffectV1::Transform { transformer, .. } => {
+                                            add_static(&mut static_descriptor_count, count_static_value(transformer))?;
+                                        }
+                                        PortableStagedHookEffectV1::Provide { body, .. } => {
+                                            add_static(&mut static_descriptor_count, count_static_value(body))?;
+                                        }
+                                        PortableStagedHookEffectV1::Intercept { interceptor, .. } => {
+                                            add_static(&mut static_descriptor_count, count_static_value(interceptor))?;
+                                        }
+                                        PortableStagedHookEffectV1::Publish { key, metadata, .. } => {
+                                            add_static(&mut static_descriptor_count, count_static_value(key))?;
+                                            add_static(&mut static_descriptor_count, count_static_value(metadata))?;
+                                        }
+                                        PortableStagedHookEffectV1::Reserve { .. }
+                                        | PortableStagedHookEffectV1::LayoutLookup { .. } => {}
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -689,15 +744,155 @@ impl AttributeArtifactSectionV1 {
             if total_forwards > limits.max_forward_recipes {
                 return Err(invalid("executable attribute forward recipes exceed limit"));
             }
+            for row in &exec.method_chains {
+                for med in &row.chain.mediators {
+                    add_static(&mut static_descriptor_count, count_static_descriptor(&med.value))?;
+                }
+                if let PortableAttributeChainBodySpecV1::Provided { body, .. } = &row.chain.body {
+                    add_static(&mut static_descriptor_count, count_static_descriptor(body))?;
+                }
+            }
             let total_reps: usize = exec.representations.iter().map(|row| row.specs.len()).sum();
             if total_reps > limits.max_representations {
                 return Err(invalid("executable attribute representations exceed limit"));
+            }
+            for row in &exec.representations {
+                for spec in &row.specs {
+                    add_static(&mut static_descriptor_count, count_static_descriptor(&spec.representation))?;
+                }
             }
             let total_regs: usize = exec.registrations.iter().map(|row| row.specs.len()).sum();
             if total_regs > limits.max_registrations {
                 return Err(invalid("executable attribute registrations exceed limit"));
             }
+            for row in &exec.registrations {
+                for spec in &row.specs {
+                    add_static(&mut static_descriptor_count, count_static_descriptor(&spec.key))?;
+                    add_static(&mut static_descriptor_count, count_static_descriptor(&spec.metadata))?;
+                }
+            }
+            if exec.reflections.len() > limits.max_modules {
+                return Err(invalid("executable attribute reflection modules exceed limit"));
+            }
+            for module_refl in &exec.reflections {
+                decl_count = decl_count.saturating_add(module_refl.declarations.len());
+                if decl_count > limits.max_declarations {
+                    return Err(invalid("executable attribute reflection declarations exceed limit"));
+                }
+                for decl in &module_refl.declarations {
+                    add_reflection_apps(&decl.applications, &mut app_count, &mut effect_count)?;
+                    for member in &decl.storage_members {
+                        add_reflection_apps(&member.applications, &mut app_count, &mut effect_count)?;
+                    }
+                    for comp in &decl.components {
+                        add_reflection_apps(&comp.applications, &mut app_count, &mut effect_count)?;
+                    }
+                    for variant in &decl.variants {
+                        add_reflection_apps(&variant.applications, &mut app_count, &mut effect_count)?;
+                        for comp in &variant.components {
+                            add_reflection_apps(&comp.applications, &mut app_count, &mut effect_count)?;
+                        }
+                    }
+                    for callable in &decl.callable_applications {
+                        add_reflection_apps(&callable.applications, &mut app_count, &mut effect_count)?;
+                    }
+                }
+            }
         }
         Ok(())
+    }
+}
+
+fn count_static_value(value: &PortableAttributeStaticValueV1) -> usize {
+    match value {
+        PortableAttributeStaticValueV1::Unit
+        | PortableAttributeStaticValueV1::Bool { .. }
+        | PortableAttributeStaticValueV1::Char { .. }
+        | PortableAttributeStaticValueV1::Int { .. }
+        | PortableAttributeStaticValueV1::Float { .. }
+        | PortableAttributeStaticValueV1::String { .. }
+        | PortableAttributeStaticValueV1::Symbol { .. }
+        | PortableAttributeStaticValueV1::Type { .. }
+        | PortableAttributeStaticValueV1::LayoutSlot { .. } => 1,
+        PortableAttributeStaticValueV1::Tuple { elements }
+        | PortableAttributeStaticValueV1::Sequence { elements, .. } => elements
+            .iter()
+            .fold(1usize, |acc, elem| acc.saturating_add(count_static_value(elem))),
+        PortableAttributeStaticValueV1::Record { entries } => entries
+            .iter()
+            .fold(1usize, |acc, entry| acc.saturating_add(count_static_value(&entry.value))),
+        PortableAttributeStaticValueV1::Data { components, .. } => components
+            .iter()
+            .fold(1usize, |acc, comp| acc.saturating_add(count_static_value(&comp.value))),
+        PortableAttributeStaticValueV1::Variant { fields, .. } => fields
+            .iter()
+            .fold(1usize, |acc, field| acc.saturating_add(count_static_value(&field.value))),
+        PortableAttributeStaticValueV1::Pack { positionals, labeled } => {
+            let pos = positionals.iter().fold(1usize, |acc, elem| acc.saturating_add(count_static_value(elem)));
+            labeled.iter().fold(pos, |acc, entry| acc.saturating_add(count_static_value(&entry.value)))
+        }
+    }
+}
+
+fn count_materialization_descriptor(desc: &PortableMaterializationDescriptorV1) -> usize {
+    match desc {
+        PortableMaterializationDescriptorV1::Unit
+        | PortableMaterializationDescriptorV1::Bool { .. }
+        | PortableMaterializationDescriptorV1::Char { .. }
+        | PortableMaterializationDescriptorV1::Int { .. }
+        | PortableMaterializationDescriptorV1::Float { .. }
+        | PortableMaterializationDescriptorV1::String { .. }
+        | PortableMaterializationDescriptorV1::Symbol { .. }
+        | PortableMaterializationDescriptorV1::NullaryVariant { .. }
+        | PortableMaterializationDescriptorV1::DeferredStructural { .. }
+        | PortableMaterializationDescriptorV1::Unsupported { .. } => 1,
+        PortableMaterializationDescriptorV1::Sequence { elements, .. }
+        | PortableMaterializationDescriptorV1::Tuple { elements } => elements
+            .iter()
+            .fold(1usize, |acc, elem| acc.saturating_add(count_materialization_descriptor(elem))),
+        PortableMaterializationDescriptorV1::Record { entries } => entries
+            .iter()
+            .fold(1usize, |acc, entry| acc.saturating_add(count_materialization_descriptor(&entry.value))),
+        PortableMaterializationDescriptorV1::Pack { positionals, labeled } => {
+            let pos = positionals
+                .iter()
+                .fold(1usize, |acc, elem| acc.saturating_add(count_materialization_descriptor(elem)));
+            labeled
+                .iter()
+                .fold(pos, |acc, entry| acc.saturating_add(count_materialization_descriptor(&entry.value)))
+        }
+        PortableMaterializationDescriptorV1::Variant { payload, .. } => payload
+            .iter()
+            .fold(1usize, |acc, elem| acc.saturating_add(count_materialization_descriptor(elem))),
+    }
+}
+
+fn count_static_descriptor(desc: &PortableStaticDescriptorV1) -> usize {
+    match desc {
+        PortableStaticDescriptorV1::Materialized { descriptor } => {
+            1usize.saturating_add(count_materialization_descriptor(descriptor))
+        }
+        PortableStaticDescriptorV1::LayoutSlot { .. } => 1,
+        PortableStaticDescriptorV1::Sequence { elements, .. }
+        | PortableStaticDescriptorV1::Tuple { elements } => elements
+            .iter()
+            .fold(1usize, |acc, elem| acc.saturating_add(count_static_descriptor(elem))),
+        PortableStaticDescriptorV1::Record { entries } => entries
+            .iter()
+            .fold(1usize, |acc, entry| acc.saturating_add(count_static_descriptor(&entry.value))),
+        PortableStaticDescriptorV1::Pack { positionals, labeled } => {
+            let pos = positionals
+                .iter()
+                .fold(1usize, |acc, elem| acc.saturating_add(count_static_descriptor(elem)));
+            labeled
+                .iter()
+                .fold(pos, |acc, entry| acc.saturating_add(count_static_descriptor(&entry.value)))
+        }
+        PortableStaticDescriptorV1::Variant { payload, .. } => payload
+            .iter()
+            .fold(1usize, |acc, elem| acc.saturating_add(count_static_descriptor(elem))),
+        PortableStaticDescriptorV1::Data { components, .. } => components
+            .iter()
+            .fold(1usize, |acc, elem| acc.saturating_add(count_static_descriptor(elem))),
     }
 }

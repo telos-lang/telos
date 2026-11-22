@@ -175,6 +175,8 @@ fn checked_site(instruction: u32, construction: u32) -> PortableSendSiteV2 {
         instruction,
         kind: PortableSendSiteKindV1::Checked { construction },
         caller_surface: None,
+        proven_arguments: None,
+        proven_result: None,
     }
 }
 
@@ -183,6 +185,8 @@ fn proven_site(instruction: u32) -> PortableSendSiteV2 {
         instruction,
         kind: PortableSendSiteKindV1::Proven,
         caller_surface: None,
+        proven_arguments: None,
+        proven_result: None,
     }
 }
 
@@ -219,9 +223,9 @@ fn prototype_send_site_rejects_unknown_kind_tag() {
     let mut prototype = two_send_prototype();
     prototype.send_sites = vec![proven_site(1)];
     let mut bytes = prototype.encode().unwrap();
-    // An absent surface takes one byte after the kind tag. Three empty
-    // u32-counted row families follow the send-site row.
-    let tag = bytes.len() - 2 - 3 * size_of::<u32>();
+    // An absent surface and absent proven contract take three bytes after the
+    // kind tag. Three empty u32-counted row families follow the send-site row.
+    let tag = bytes.len() - 4 - 3 * size_of::<u32>();
     assert_eq!(bytes[tag], 0);
     bytes[tag] = 2;
     assert!(matches!(

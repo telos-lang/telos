@@ -2921,10 +2921,6 @@ fn build_method_descriptor(vm: &mut VM, method: ObjRef, precomputed_route: Optio
             ],
         )?;
         vm.stack.push(descriptor);
-        if let Some(md_obj) = descriptor.as_obj() {
-            let apps = method_callable_reflection_apps(vm, method);
-            vm.typing_registry.method_descriptor_provenance.insert(md_obj, apps);
-        }
         Ok(descriptor)
     })();
     vm.stack.truncate(rooted);
@@ -2935,7 +2931,7 @@ fn construct_attribute_application_descriptors(
     vm: &mut VM,
     target: Value,
     raw_values: &[Value],
-    specs: &[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec],
+    specs: Option<&[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec]>,
 ) -> PhResult<Value> {
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
@@ -2944,9 +2940,17 @@ fn construct_attribute_application_descriptors(
         let effect_owner = attribute_declaration("AttributeEffectDescriptor");
         let app_owner = attribute_declaration("AttributeApplicationDescriptor");
         let mut descriptors = Vec::new();
-        if !specs.is_empty() {
+        if let Some(specs) = specs {
+            if specs.len() != raw_values.len() {
+                return Err(RuntimeError::Internal(format!(
+                    "attribute reflection provenance count ({}) disagrees with runtime retained attribute count ({})",
+                    specs.len(),
+                    raw_values.len()
+                ))
+                .into());
+            }
             for (idx, spec) in specs.iter().enumerate() {
-                let value = raw_values.get(idx).copied().unwrap_or_else(|| vm.unit_value());
+                let value = raw_values[idx];
                 vm.stack.push(value);
                 let stage_variant = match spec.stage {
                     telos_semantic::attribute_publication::AttributeStageKind::Static => "Static",
@@ -2983,31 +2987,65 @@ fn construct_attribute_application_descriptors(
                 vm.stack.push(app_desc);
                 descriptors.push(app_desc);
             }
-        } else {
-            for (idx, &value) in raw_values.iter().enumerate() {
-                vm.stack.push(value);
-                let stage = construct_variant(vm, &stage_owner, "RuntimeRetained", Vec::new())?;
-                vm.stack.push(stage);
-                let effects = positional_pack(vm, Vec::new())?;
-                vm.stack.push(effects);
-                let app_desc = vm.construct_registered_data_named(
-                    &app_owner,
-                    [
-                        ("sourceOrdinal", Value::int(idx as i64)),
-                        ("value", value),
-                        ("stage", stage),
-                        ("target", target),
-                        ("effects", effects),
-                    ],
-                )?;
-                vm.stack.push(app_desc);
-                descriptors.push(app_desc);
-            }
+        } else if !raw_values.is_empty() {
+            return Err(RuntimeError::Internal(
+                "missing authoritative attribute reflection provenance for attribute-bearing target".into(),
+            )
+            .into());
         }
         positional_pack(vm, descriptors)
     })();
     vm.stack.truncate(rooted);
     result
+}
+
+fn resolve_method_descriptor_reflection_apps(
+    vm: &VM,
+    holder: Value,
+    selector_opt: Value,
+) -> Option<Box<[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec]>> {
+    let selector_sym = if variant_name(vm, selector_opt).as_deref() == Some("Some") {
+        vm.case_payload_at(selector_opt, 0).ok()?.as_symbol().ok()?
+    } else {
+        return None;
+    };
+    let selector_text = vm.resolve_symbol(selector_sym);
+    let holder_variant = variant_name(vm, holder)?;
+    let ctor = match holder_variant.as_str() {
+        "Nominal" | "Singleton" => vm.case_payload_at(holder, 0).ok()?,
+        _ => return None,
+    };
+    let stable_decl = crate::typing::descriptor_project::project_type_constructor_declaration(vm, ctor).ok()?;
+    let [decl_name] = stable_decl.path.as_ref() else {
+        return None;
+    };
+    let module_id = vm.typing_registry.runtime_module_identity(&stable_decl.module)?.clone();
+    let module_record = vm.module_registry.get(&module_id)?;
+    let decl_id = DeclarationId::new(module_id, decl_name.clone());
+    let spec = vm
+        .heap
+        .module(module_record.object)
+        .lowering
+        .as_ref()
+        .and_then(|l| l.declaration_reflections.get(&decl_id))?;
+    let mut matched: Option<&Box<[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec]>> = None;
+    for (callable_id, apps) in &spec.callable_applications {
+        if callable_id.selector.encode() == selector_text {
+            if matched.is_some() {
+                return None;
+            }
+            matched = Some(apps);
+        }
+    }
+    if let Some(apps) = matched {
+        return Some(apps.clone());
+    }
+    for member in spec.storage_members.iter() {
+        if member.is_property && member.name.as_ref() == selector_text {
+            return Some(member.applications.clone());
+        }
+    }
+    None
 }
 
 /// Canonical observational descriptor for a reified method declaration.
@@ -3032,17 +3070,21 @@ pub fn method_descriptor_attribute_applications(vm: &mut VM, receiver: &Value, _
         expected: "MethodDescriptor",
         found: receiver.type_name(),
     })?;
+    let holder = data_component(vm, *receiver, &md_owner, "holder").ok_or_else(|| RuntimeError::Type {
+        expected: "MethodDescriptor",
+        found: receiver.type_name(),
+    })?;
+    let selector_opt = data_component(vm, *receiver, &md_owner, "selector").ok_or_else(|| RuntimeError::Type {
+        expected: "MethodDescriptor",
+        found: receiver.type_name(),
+    })?;
     let raw_attrs = pack_positionals(vm, attributes_pack, "PositionalPack<Any>")?;
-    let apps = receiver
-        .as_obj()
-        .and_then(|id| vm.typing_registry.method_descriptor_provenance.get(&id))
-        .cloned()
-        .unwrap_or_default();
+    let apps = resolve_method_descriptor_reflection_apps(vm, holder, selector_opt);
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
         let target = construct_variant(vm, &attribute_declaration("AttributeTargetDescriptor"), "Method", vec![*receiver])?;
         vm.stack.push(target);
-        construct_attribute_application_descriptors(vm, target, &raw_attrs, &apps)
+        construct_attribute_application_descriptors(vm, target, &raw_attrs, apps.as_deref())
     })();
     vm.stack.truncate(rooted);
     result
@@ -3051,11 +3093,18 @@ pub fn method_descriptor_attribute_applications(vm: &mut VM, receiver: &Value, _
 /// Frozen attribute applications and effect provenance attached to this arm.
 #[telos_native_macros::primitive(DynamicMethod, "attributeApplications", effects = pure)]
 pub fn dynamic_method_attribute_applications(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let (method, route) = dynamic_method_parts_checked(vm, receiver)?;
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
-        let descriptor = dynamic_method_descriptor(vm, receiver, &[])?;
+        let descriptor = build_method_descriptor(vm, method, Some(route))?;
         vm.stack.push(descriptor);
-        method_descriptor_attribute_applications(vm, &descriptor, &[])
+        let md_owner = routes_declaration("MethodDescriptor");
+        let attributes_pack = data_component(vm, descriptor, &md_owner, "attributes").ok_or_else(|| RuntimeError::Internal("missing attributes on MethodDescriptor".into()))?;
+        let raw_attrs = pack_positionals(vm, attributes_pack, "PositionalPack<Any>")?;
+        let apps = method_callable_reflection_apps(vm, method);
+        let target = construct_variant(vm, &attribute_declaration("AttributeTargetDescriptor"), "Method", vec![descriptor])?;
+        vm.stack.push(target);
+        construct_attribute_application_descriptors(vm, target, &raw_attrs, Some(&apps))
     })();
     vm.stack.truncate(rooted);
     result
@@ -3092,18 +3141,17 @@ fn storage_member_visible_to(
     origin_allowed(None, viewer_origin) && origin_allowed(caller_authority.0, caller_authority.1)
 }
 
-fn reify_logical_type_or_top(vm: &mut VM, recipe: Option<crate::typing::RuntimeTypeRecipe>) -> PhResult<Value> {
-    if let Some(recipe) = recipe
-        && let Ok(descriptor) = crate::typing::descriptor_materialize::reify_runtime_type_recipe(vm, recipe)
-    {
-        return Ok(descriptor);
-    }
-    Ok(construct_variant(
-        vm,
-        &universe_declaration(&["reflect", "type_descriptor"], "TypeDescriptor"),
-        "Top",
-        Vec::new(),
-    )?)
+fn reify_declared_logical_type(vm: &mut VM, recipe: Option<crate::typing::RuntimeTypeRecipe>) -> PhResult<Value> {
+    let Some(recipe) = recipe else {
+        return Ok(construct_variant(
+            vm,
+            &universe_declaration(&["reflect", "type_descriptor"], "TypeDescriptor"),
+            "Top",
+            Vec::new(),
+        )?);
+    };
+    crate::typing::descriptor_materialize::reify_runtime_type_recipe(vm, recipe)
+        .map_err(|err| RuntimeError::Internal(format!("failed to reify declared logical type: {err:?}")).into())
 }
 
 pub(crate) fn build_declaration_metadata_for_constructor(
@@ -3177,7 +3225,7 @@ pub(crate) fn build_declaration_metadata_for_constructor(
             vec![constructor],
         )?;
         vm.stack.push(decl_target);
-        let decl_app_specs = spec.as_ref().map(|s| s.applications.as_ref()).unwrap_or(&[]);
+        let decl_app_specs = spec.as_ref().map(|s| s.applications.as_ref());
         let decl_apps_pack = construct_attribute_application_descriptors(vm, decl_target, &raw_decl_attrs, decl_app_specs)?;
         vm.stack.push(decl_apps_pack);
 
@@ -3211,7 +3259,7 @@ pub(crate) fn build_declaration_metadata_for_constructor(
                 )?;
                 vm.stack.push(member_target);
                 let member_apps_pack =
-                    construct_attribute_application_descriptors(vm, member_target, &raw_member_attrs, &member.applications)?;
+                    construct_attribute_application_descriptors(vm, member_target, &raw_member_attrs, Some(&member.applications))?;
                 vm.stack.push(member_apps_pack);
                 let kind_val = construct_variant(
                     vm,
@@ -3220,7 +3268,7 @@ pub(crate) fn build_declaration_metadata_for_constructor(
                     Vec::new(),
                 )?;
                 vm.stack.push(kind_val);
-                let logical_type = reify_logical_type_or_top(vm, member.logical_type)?;
+                let logical_type = reify_declared_logical_type(vm, member.logical_type)?;
                 vm.stack.push(logical_type);
                 let desc = vm.construct_registered_data_named(
                     &member_owner,
@@ -3261,14 +3309,14 @@ pub(crate) fn build_declaration_metadata_for_constructor(
                     vec![constructor, none_val, Value::int(i64::from(comp.source_index))],
                 )?;
                 vm.stack.push(comp_target);
-                let comp_apps_pack = construct_attribute_application_descriptors(vm, comp_target, &raw_comp_attrs, &comp.applications)?;
+                let comp_apps_pack = construct_attribute_application_descriptors(vm, comp_target, &raw_comp_attrs, Some(&comp.applications))?;
                 vm.stack.push(comp_apps_pack);
                 let name_opt = match &comp.name {
                     Some(name) => Value::symbol(vm.get_or_intern(name)).wrap_some()?,
                     None => none_val,
                 };
                 vm.stack.push(name_opt);
-                let logical_type = reify_logical_type_or_top(vm, comp.logical_type)?;
+                let logical_type = reify_declared_logical_type(vm, comp.logical_type)?;
                 vm.stack.push(logical_type);
                 let desc = vm.construct_registered_data_named(
                     &comp_owner,
@@ -3311,7 +3359,7 @@ pub(crate) fn build_declaration_metadata_for_constructor(
                     vec![constructor, Value::int(i64::from(variant.source_index))],
                 )?;
                 vm.stack.push(var_target);
-                let var_apps_pack = construct_attribute_application_descriptors(vm, var_target, &raw_var_attrs, &variant.applications)?;
+                let var_apps_pack = construct_attribute_application_descriptors(vm, var_target, &raw_var_attrs, Some(&variant.applications))?;
                 vm.stack.push(var_apps_pack);
 
                 let mut var_comp_vals = Vec::with_capacity(variant.components.len());
@@ -3325,7 +3373,7 @@ pub(crate) fn build_declaration_metadata_for_constructor(
                         None => vm.none_value(),
                     };
                     vm.stack.push(name_opt);
-                    let logical_type = reify_logical_type_or_top(vm, comp.logical_type)?;
+                    let logical_type = reify_declared_logical_type(vm, comp.logical_type)?;
                     vm.stack.push(logical_type);
                     let c_desc = vm.construct_registered_data_named(
                         &comp_owner,

@@ -64,20 +64,36 @@ impl CallerArgumentSlots {
     }
 }
 
+/// Compiler-proven site contract established against the static receiver surface `S`.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct ProvenSendContract {
+    /// Compiler-proven site argument pack type `Site::Arguments` on `S`.
+    pub arguments: Option<TypeId>,
+    /// Compiler-proven site result type `Site::Result` on `S`.
+    pub result: Option<TypeId>,
+}
+
 /// Explicit static-versus-checked boundary classification for one send site.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum CallBoundaryAnalysis {
-    /// Every receiver path for this site is statically proven.
-    Proven,
+    /// Every receiver path for this site is statically proven against `S`.
+    Proven(ProvenSendContract),
     /// Dynamic or unbound send site whose runtime dispatch and return boundary
     /// must enforce `CallerSendContract`.
     Checked(CallerSendContract),
 }
 
 impl CallBoundaryAnalysis {
+    pub fn proven(&self) -> Option<&ProvenSendContract> {
+        match self {
+            Self::Proven(contract) => Some(contract),
+            Self::Checked(_) => None,
+        }
+    }
+
     pub fn checked(&self) -> Option<&CallerSendContract> {
         match self {
-            Self::Proven => None,
+            Self::Proven(_) => None,
             Self::Checked(contract) => Some(contract),
         }
     }

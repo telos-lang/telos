@@ -289,7 +289,7 @@ fn export_hook_effect(
     })
 }
 
-fn export_staged_call_evidence(
+pub fn export_staged_call_evidence(
     evidence: &StagedCallEvidence,
     snapshot: &SemanticSnapshot,
     types: &TypeExportContext<'_>,
@@ -512,7 +512,7 @@ fn export_argument_id(
     }
 }
 
-fn export_storage_id(
+pub fn export_storage_id(
     id: &AttributeStorageId,
     identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
 ) -> PortableAttributeStorageIdV1 {
@@ -553,7 +553,7 @@ fn export_target_view_kind(kind: TargetViewKind) -> PortableTargetViewKindV1 {
     }
 }
 
-fn export_wrapper_frame(frame: WrapperFrame) -> PortableWrapperFrameV1 {
+pub fn export_wrapper_frame(frame: WrapperFrame) -> PortableWrapperFrameV1 {
     match frame {
         WrapperFrame::Callable => PortableWrapperFrameV1::Callable,
         WrapperFrame::Getter => PortableWrapperFrameV1::Getter,
@@ -561,7 +561,7 @@ fn export_wrapper_frame(frame: WrapperFrame) -> PortableWrapperFrameV1 {
     }
 }
 
-fn export_effect_kind(kind: AttributeEffectKind) -> PortableAttributeEffectKindV1 {
+pub fn export_effect_kind(kind: AttributeEffectKind) -> PortableAttributeEffectKindV1 {
     match kind {
         AttributeEffectKind::HiddenState => PortableAttributeEffectKindV1::HiddenState,
         AttributeEffectKind::StorageRepresentation => PortableAttributeEffectKindV1::StorageRepresentation,

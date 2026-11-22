@@ -96,6 +96,10 @@ pub struct PortableSendSiteV2 {
     pub kind: PortableSendSiteKindV1,
     /// Index into the prototype semantic pool's exact type recipes.
     pub caller_surface: Option<u32>,
+    /// Index into the prototype semantic pool's exact type recipes for `Site::Arguments` on a proven site.
+    pub proven_arguments: Option<u32>,
+    /// Index into the prototype semantic pool's exact type recipes for `Site::Result` on a proven site.
+    pub proven_result: Option<u32>,
 }
 
 /// One proxy-creation evidence row of a prototype.
@@ -311,7 +315,12 @@ impl PortablePrototypeV1 {
     }
 
     pub(crate) fn encode_for_schema(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
-        if schema < super::EXECUTABLE_SCHEMA_V14 && self.send_sites.iter().any(|site| site.caller_surface.is_some()) {
+        if schema < super::EXECUTABLE_SCHEMA_V14
+            && self
+                .send_sites
+                .iter()
+                .any(|site| site.caller_surface.is_some() || site.proven_arguments.is_some() || site.proven_result.is_some())
+        {
             return Err(invalid("caller surfaces require executable schema 14"));
         }
         if schema < super::EXECUTABLE_SCHEMA_V4 && self.needs_intrinsic_context {
@@ -429,11 +438,13 @@ impl PortablePrototypeV1 {
                     }
                 }
                 if schema >= super::EXECUTABLE_SCHEMA_V14 {
-                    match site.caller_surface {
-                        None => out.write_u8(0),
-                        Some(surface) => {
-                            out.write_u8(1);
-                            out.write_u32(surface);
+                    for opt in [site.caller_surface, site.proven_arguments, site.proven_result] {
+                        match opt {
+                            None => out.write_u8(0),
+                            Some(index) => {
+                                out.write_u8(1);
+                                out.write_u32(index);
+                            }
                         }
                     }
                 }
@@ -620,16 +631,29 @@ fn decode_inner(
                     .into());
                 }
             };
-            let caller_surface = if schema >= super::EXECUTABLE_SCHEMA_V14 {
-                match input.reader.read_u8()? {
-                    0 => None,
-                    1 => Some(input.reader.read_u32()?),
-                    _ => return Err(invalid("invalid caller-surface presence tag")),
-                }
+            let (caller_surface, proven_arguments, proven_result) = if schema >= super::EXECUTABLE_SCHEMA_V14 {
+                let mut read_opt = |label: &'static str| -> Result<Option<u32>, ArtifactError> {
+                    match input.reader.read_u8()? {
+                        0 => Ok(None),
+                        1 => Ok(Some(input.reader.read_u32()?)),
+                        _ => Err(invalid(label)),
+                    }
+                };
+                (
+                    read_opt("invalid caller-surface presence tag")?,
+                    read_opt("invalid proven-arguments presence tag")?,
+                    read_opt("invalid proven-result presence tag")?,
+                )
             } else {
-                None
+                (None, None, None)
             };
-            sites.push(PortableSendSiteV2 { instruction, kind, caller_surface });
+            sites.push(PortableSendSiteV2 {
+                instruction,
+                kind,
+                caller_surface,
+                proven_arguments,
+                proven_result,
+            });
         }
         sites
     } else if schema >= super::EXECUTABLE_SCHEMA_V7 {
@@ -643,6 +667,8 @@ fn decode_inner(
                 instruction,
                 kind: PortableSendSiteKindV1::Checked { construction },
                 caller_surface: None,
+                proven_arguments: None,
+                proven_result: None,
             });
         }
         sites

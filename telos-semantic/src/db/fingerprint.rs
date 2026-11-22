@@ -2739,7 +2739,11 @@ fn hash_expression_analysis(
     expression_id.hash(hasher);
     match call_boundary {
         None => 0u8.hash(hasher),
-        Some(crate::caller_contract::CallBoundaryAnalysis::Proven) => 1u8.hash(hasher),
+        Some(crate::caller_contract::CallBoundaryAnalysis::Proven(contract)) => {
+            1u8.hash(hasher);
+            contract.arguments.map(|ty| identity.ty(ty)).hash(hasher);
+            contract.result.map(|ty| identity.ty(ty)).hash(hasher);
+        }
         Some(crate::caller_contract::CallBoundaryAnalysis::Checked(contract)) => {
             2u8.hash(hasher);
             // `message_type` is `Message<Selector, arguments, result>`, so it carries both.

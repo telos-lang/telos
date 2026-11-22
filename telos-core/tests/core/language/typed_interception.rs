@@ -2172,7 +2172,7 @@ let bad: Int = leaked.pick(false)
         "Dynamic send under `let bad: Int = ...` must record exact caller R = Int"
     );
     assert!(
-        matches!(found_pass, Some(Some(CallBoundaryAnalysis::Proven))),
+        matches!(found_pass, Some(Some(CallBoundaryAnalysis::Proven(_)))),
         "expected Proven boundary for static Opaque.pass(Target()), got {found_pass:?}"
     );
 

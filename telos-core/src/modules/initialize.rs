@@ -138,7 +138,7 @@ impl VM {
         Ok(())
     }
 
-    fn publish_module_attribute_registrations(&mut self, id: &ModuleId) -> PhResult<()> {
+    pub(crate) fn publish_module_attribute_registrations(&mut self, id: &ModuleId) -> PhResult<()> {
         let module = self
             .module_registry
             .get(id)

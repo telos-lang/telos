@@ -261,19 +261,26 @@ pub(crate) fn project_semantic_pool(
                 return fail("send_sites", "an unrecorded dispatch marker is never a persisted send-site row");
             }
         };
-        let caller_surface = if let Some(recipe) = site.caller_surface() {
+        let mut push_exact_recipe = |recipe: Option<crate::typing::RuntimeTypeRecipe>, label: &'static str| -> Result<Option<u32>, SemanticProjectionError> {
+            let Some(recipe) = recipe else {
+                return Ok(None);
+            };
             let portable = project.runtime_type_recipe(recipe)?;
             let index = u32::try_from(project.output.exact_value_types.len()).map_err(|_| SemanticProjectionError {
                 family: "send_sites",
-                reason: "caller surface index exceeds u32".into(),
+                reason: format!("{label} index exceeds u32"),
             })?;
             project.output.exact_value_types.push(portable);
-            Some(index)
-        } else {
-            None
+            Ok(Some(index))
         };
+        let caller_surface = push_exact_recipe(site.caller_surface(), "caller surface")?;
+        let proven_contract = site.proven_contract();
+        let proven_arguments = push_exact_recipe(proven_contract.map(|c| c.arguments), "proven arguments")?;
+        let proven_result = push_exact_recipe(proven_contract.map(|c| c.result), "proven result")?;
         portable_send_sites.push(PortableSendSiteV2 {
             caller_surface,
+            proven_arguments,
+            proven_result,
             instruction: u32::try_from(instruction).map_err(|_| SemanticProjectionError {
                 family: "send_sites",
                 reason: format!("send-site instruction {instruction} exceeds u32"),
@@ -414,7 +421,7 @@ pub(crate) fn project_semantic_pool(
     })
 }
 
-struct SemanticPoolProjector<'a> {
+pub(crate) struct SemanticPoolProjector<'a> {
     vm: &'a crate::vm::VM,
     snapshot: &'a SemanticSnapshot,
     source_constants: &'a [ConstantId],
@@ -422,6 +429,25 @@ struct SemanticPoolProjector<'a> {
     construction_specs: Vec<Arc<DataConstructionLoweringSpec>>,
     active_types: std::collections::HashSet<RuntimeTypeRef>,
     active_kinds: std::collections::HashSet<crate::typing::handle::RuntimeKindRef>,
+}
+
+impl<'a> SemanticPoolProjector<'a> {
+    pub(crate) fn new(vm: &'a crate::vm::VM, snapshot: &'a SemanticSnapshot, source_constants: &'a [ConstantId]) -> Self {
+        Self {
+            vm,
+            snapshot,
+            source_constants,
+            output: empty_pool(),
+            construction_specs: Vec::new(),
+            active_types: std::collections::HashSet::new(),
+            active_kinds: std::collections::HashSet::new(),
+        }
+    }
+
+    pub(crate) fn finish(mut self) -> ProjectionResult<PortableSemanticPoolV1> {
+        canonicalize_type_recipe_ids(&mut self.output)?;
+        Ok(self.output)
+    }
 }
 
 fn append_recipe_key_part(output: &mut Vec<u8>, bytes: &[u8]) {
@@ -1048,7 +1074,7 @@ impl SemanticPoolProjector<'_> {
         })
     }
 
-    fn ensure_data_construction(&mut self, spec: &Arc<DataConstructionLoweringSpec>) -> ProjectionResult<u32> {
+    pub(crate) fn ensure_data_construction(&mut self, spec: &Arc<DataConstructionLoweringSpec>) -> ProjectionResult<u32> {
         let index = if let Some(index) = self.construction_specs.iter().position(|existing| existing.as_ref() == spec.as_ref()) {
             index
         } else {
@@ -1131,7 +1157,7 @@ impl SemanticPoolProjector<'_> {
         })
     }
 
-    fn ensure_call_environment(&mut self, recipe: &Arc<RuntimeCallEnvironmentRecipe>) -> ProjectionResult<PortableCallEnvironmentId> {
+    pub(crate) fn ensure_call_environment(&mut self, recipe: &Arc<RuntimeCallEnvironmentRecipe>) -> ProjectionResult<PortableCallEnvironmentId> {
         let candidate = self.call_environment(recipe)?;
         if let Some(index) = self.output.call_environments.iter().position(|existing| existing == &candidate) {
             return Ok(PortableCallEnvironmentId(u32::try_from(index).map_err(|_| SemanticProjectionError {
@@ -1171,7 +1197,7 @@ impl SemanticPoolProjector<'_> {
         })
     }
 
-    fn conformance_slot(&mut self, recipe: &RuntimeConformanceSlotRecipe) -> ProjectionResult<PortableConformanceSlotV1> {
+    pub(crate) fn conformance_slot(&mut self, recipe: &RuntimeConformanceSlotRecipe) -> ProjectionResult<PortableConformanceSlotV1> {
         Ok(match recipe {
             RuntimeConformanceSlotRecipe::Selection {
                 callable,
@@ -1305,7 +1331,7 @@ impl SemanticPoolProjector<'_> {
         })
     }
 
-    fn runtime_type_recipe(&mut self, recipe: RuntimeTypeRecipe) -> ProjectionResult<PortableRuntimeTypeRecipeV1> {
+    pub(crate) fn runtime_type_recipe(&mut self, recipe: RuntimeTypeRecipe) -> ProjectionResult<PortableRuntimeTypeRecipeV1> {
         Ok(match recipe {
             RuntimeTypeRecipe::Closed(ty) => PortableRuntimeTypeRecipeV1::Closed {
                 ty: self.type_recipe(ty, 0, false)?,
@@ -1888,7 +1914,7 @@ fn portable_interception_handler_live(
     }
 }
 
-fn portable_type_parameter(parameter: &telos_type_meta::StableTypeParameterRef) -> PortableTypeParameterRefV1 {
+pub(crate) fn portable_type_parameter(parameter: &telos_type_meta::StableTypeParameterRef) -> PortableTypeParameterRefV1 {
     PortableTypeParameterRefV1 {
         owner: match &parameter.owner {
             StableTypeParameterOwnerRef::Declaration(owner) => PortableTypeParameterOwnerV1::Declaration { owner: owner.clone() },
@@ -1921,7 +1947,7 @@ fn portable_field_key(key: &telos_semantic::field_key::FieldKey) -> PortableFiel
     }
 }
 
-fn portable_field_key_ref(key: &telos_type_meta::field_key::FieldKeyRef) -> PortableFieldKeyV1 {
+pub(crate) fn portable_field_key_ref(key: &telos_type_meta::field_key::FieldKeyRef) -> PortableFieldKeyV1 {
     match key {
         telos_type_meta::field_key::FieldKeyRef::Symbol(text) => PortableFieldKeyV1::Symbol { text: text.to_string() },
         telos_type_meta::field_key::FieldKeyRef::String(text) => PortableFieldKeyV1::String { text: text.to_string() },

@@ -5354,6 +5354,90 @@ fn apply_route_call(
     }
 }
 
+fn proven_send_contract_for_target(
+    ctx: &mut CheckingContext<'_>,
+    target: &CallableApplicationTarget,
+    result_knowledge: &TypeKnowledge,
+) -> crate::caller_contract::ProvenSendContract {
+    let instantiation = ctx
+        .current_expression_id()
+        .and_then(|id| ctx.peek_call_specialization(id))
+        .map(|spec| {
+            let mut inst = crate::types::instantiation::GenericInstantiation::default();
+            for (param, arg) in spec.bindings.iter() {
+                match *arg {
+                    crate::types::store::StaticArgument::Term(ty) => inst.bind_type(*param, ty),
+                    crate::types::store::StaticArgument::RecordRow(row) => inst.bind_row(*param, row),
+                    crate::types::store::StaticArgument::Value(value) => inst.bind_value(*param, value),
+                    crate::types::store::StaticArgument::DynamicType => inst.bind_dynamic(*param),
+                }
+            }
+            inst
+        });
+    let materialize_exportable = |ctx: &mut CheckingContext<'_>, ty: Option<TypeId>| -> Option<TypeId> {
+        let ty = ty?;
+        let ty = if let Some(inst) = instantiation.as_ref() {
+            crate::types::instantiation::materialize_type(
+                ctx.store,
+                ty,
+                inst,
+                crate::types::instantiation::RowMaterializationMode::PreserveUnboundStableTail,
+            )
+            .unwrap_or(ty)
+        } else {
+            ty
+        };
+        let ty = ctx.normalize_static_type_applications_deep(ty);
+        (ctx.store.is_proper_type(ty) && crate::metadata::export::MetadataExporter::is_type_form_exportable(ctx.store, ty)).then_some(ty)
+    };
+    let any = ctx.store.any();
+    let mut positionals = Vec::new();
+    let mut labeled = Vec::new();
+    let mut positional_remainder = crate::types::store::AnonymousTupleRemainder::None;
+    let mut labeled_remainder = crate::types::store::AnonymousTupleRemainder::None;
+    let mut complete_rest: Option<TypeId> = None;
+
+    for parameter in &target.signature.parameters {
+        let ty = materialize_exportable(ctx, parameter.ty.ty()).unwrap_or(any);
+        match parameter.rest {
+            RestMode::None => {
+                let elem = crate::types::store::PackTypeElement {
+                    label: parameter.external_label.as_deref().map(Box::from),
+                    ty,
+                };
+                if parameter.external_label.is_some() {
+                    labeled.push(elem);
+                } else {
+                    positionals.push(elem);
+                }
+            }
+            RestMode::Positional => {
+                positional_remainder = crate::types::store::AnonymousTupleRemainder::Typed(ty);
+            }
+            RestMode::Labeled => {
+                labeled_remainder = crate::types::store::AnonymousTupleRemainder::Typed(ty);
+            }
+            RestMode::Complete => {
+                complete_rest = Some(ty);
+            }
+        }
+    }
+
+    let arguments = if positionals.is_empty() && labeled.is_empty() && complete_rest.is_some() {
+        complete_rest
+    } else if complete_rest.is_some() {
+        Some(ctx.store.classifier_of_kind(KindId::COMPLETE_TYPE_PACK))
+    } else {
+        positionals.extend(labeled);
+        ctx.store
+            .open_pack(positionals.into_boxed_slice(), positional_remainder, labeled_remainder)
+            .ok()
+    };
+
+    let result = materialize_exportable(ctx, result_knowledge.ty().or_else(|| target.signature.return_type.ty()));
+    crate::caller_contract::ProvenSendContract { arguments, result }
+}
+
 fn apply_resolved_callable_unnormalized(
     ctx: &mut CheckingContext<'_>,
     target: &CallableApplicationTarget,
@@ -5534,6 +5618,8 @@ fn apply_resolved_callable_unnormalized(
     let local_type = local_type_from_arguments(ctx, knowledge.ty(), &local_types);
     let mut status = status;
     ctx.finish_call_sequence_publication(&mut status, causal_invalidity);
+    let proven_contract = proven_send_contract_for_target(ctx, target, &knowledge);
+    ctx.stage_proven_call(proven_contract);
     let result = CallCheckResult {
         knowledge,
         status,
@@ -6158,7 +6244,29 @@ pub(crate) fn apply_union_resolved_call(
     }
     let local_type = local_type_from_arguments(ctx, knowledge.ty(), &local_types);
     if all_found {
-        ctx.stage_proven_call();
+        let mut arm_packs = Vec::new();
+        let mut all_have_packs = true;
+        for arm in arms {
+            if let UnionCallArm::Found { target, .. } = arm {
+                let arm_contract = proven_send_contract_for_target(ctx, target, &TypeKnowledge::Unknown(UnknownReason::UncheckedExpression));
+                if let Some(pack) = arm_contract.arguments {
+                    arm_packs.push(pack);
+                } else {
+                    all_have_packs = false;
+                    break;
+                }
+            }
+        }
+        let arguments = if all_have_packs && !arm_packs.is_empty() {
+            let joined = if arm_packs.len() == 1 { arm_packs[0] } else { ctx.store.union(&arm_packs) };
+            (ctx.store.is_proper_type(joined) && crate::metadata::export::MetadataExporter::is_type_form_exportable(ctx.store, joined)).then_some(joined)
+        } else {
+            None
+        };
+        let result = knowledge
+            .ty()
+            .filter(|&ty| ctx.store.is_proper_type(ty) && crate::metadata::export::MetadataExporter::is_type_form_exportable(ctx.store, ty));
+        ctx.stage_proven_call(crate::caller_contract::ProvenSendContract { arguments, result });
     } else {
         let mut caller_arguments = crate::caller_contract::CallerArgumentSlots::default();
         for (argument, typed) in arguments.iter().copied().zip(&typed_arguments) {

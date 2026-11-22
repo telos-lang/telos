@@ -213,6 +213,8 @@ pub(crate) struct ExecutableImageCapture {
     root_depth: Option<usize>,
     /// Projects whose classes this image carries; `None` carries every class.
     local_projects: Option<BTreeSet<telos_type_meta::identity::StableProjectRef>>,
+    captured_hidden_layouts: Vec<telos_compiler_artifact::attribute::PortableClassHiddenLayoutV1>,
+    captured_attribute_methods: Vec<(ObjRef, telos_modules::ModuleId, bool)>,
     failure: Option<ExecutableCaptureError>,
 }
 
@@ -276,6 +278,8 @@ impl ExecutableImageCapture {
             local_projects: canonical
                 .bounded_by_owned_projects()
                 .then(|| canonical.owned_modules().iter().map(|id| to_stable_module(id).project).collect()),
+            captured_hidden_layouts: Vec::new(),
+            captured_attribute_methods: Vec::new(),
             failure: None,
         }
     }
@@ -586,13 +590,38 @@ impl ExecutableImageCapture {
             declaration: declaration.clone(),
             side: StableDispatchSide::Class,
         };
-        if !layout.hidden_attribute_slots.is_empty() {
-            return Err(ExecutableCaptureError::UnsupportedAttributeLayout {
-                class: declaration,
-                hidden_slots: layout.hidden_attribute_slots.len(),
-            });
-        }
         let parent = vm.class_parents.get(&key).copied();
+        if !layout.hidden_attribute_slots.is_empty() {
+            let base_field_count = parent
+                .and_then(|parent_key| vm.field_layouts.get(&parent_key))
+                .map_or(0, |parent_layout| usize::from(parent_layout.field_count));
+            let own_ordinary_fields = layout.field_slots.len();
+            let mut slots = Vec::with_capacity(layout.hidden_attribute_slots.len());
+            for ((application, slot_key), slot_offset) in &layout.hidden_attribute_slots {
+                let reservation_ordinal = usize::from(*slot_offset)
+                    .checked_sub(base_field_count + own_ordinary_fields)
+                    .and_then(|ordinal| u32::try_from(ordinal).ok())
+                    .ok_or_else(|| {
+                        ExecutableCaptureError::Codec(format!(
+                            "hidden attribute slot offset {slot_offset} for `{}` underflows base({base_field_count}) + ordinary({own_ordinary_fields})",
+                            declaration.path.join("::")
+                        ))
+                    })?;
+                slots.push(telos_compiler_artifact::attribute::PortableHiddenSlotRecipeV1 {
+                    application: portable_attribute_application_id(application),
+                    key: slot_key.to_string(),
+                    reservation_ordinal,
+                });
+            }
+            slots.sort_by_key(|slot| slot.reservation_ordinal);
+            if !self.captured_hidden_layouts.iter().any(|row| row.class == instance) {
+                self.captured_hidden_layouts
+                    .push(telos_compiler_artifact::attribute::PortableClassHiddenLayoutV1 {
+                        class: instance.clone(),
+                        slots,
+                    });
+            }
+        }
         let (parent_instance, parent_class) = if let Some(parent) = parent {
             let parent_module = vm.heap.module(parent.module).id.clone();
             let parent_name = vm.interner.lookup(parent.name);
@@ -1084,8 +1113,9 @@ impl ExecutableImageCapture {
         if let Some(recipe) = foreign_canonical_detached_method_recipe(vm, object, self.local_projects.as_ref())? {
             return Ok(recipe);
         }
-        if method.attribute_chain {
-            return Err(self.unsupported(module, owner, index, "attribute executable chain"));
+        if method.attribute_chain || matches!(method.kind, MethodKind::AttributeProvided) {
+            self.captured_attribute_methods
+                .push((object, module.clone(), matches!(method.kind, MethodKind::AttributeProvided)));
         }
 
         let body = match method.kind {
@@ -1128,9 +1158,7 @@ impl ExecutableImageCapture {
             MethodKind::ProxyStub => {
                 return Err(self.unsupported(module, owner, index, "runtime proxy stub"));
             }
-            MethodKind::AttributeProvided => {
-                return Err(self.unsupported(module, owner, index, "attribute-provided source method"));
-            }
+            MethodKind::AttributeProvided => MethodBodyV1::AttributeProvided,
             MethodKind::InheritedAlias => {
                 let target = method
                     .inherited_alias_target
@@ -1336,6 +1364,15 @@ impl ExecutableImageCapture {
     }
 
     pub(crate) fn finish(&mut self, vm: &mut VM, canonical: &dyn CaptureSource) -> Result<ExecutableImageV1, ExecutableCaptureError> {
+        self.finish_with_attributes(vm, canonical).map(|(image, _)| image)
+    }
+
+    pub(crate) fn finish_with_attributes(
+        &mut self,
+        vm: &mut VM,
+        canonical: &dyn CaptureSource,
+    ) -> Result<(ExecutableImageV1, Option<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>), ExecutableCaptureError>
+    {
         if let Some(error) = self.failure.take() {
             self.release_roots(vm);
             return Err(error);
@@ -1357,10 +1394,20 @@ impl ExecutableImageCapture {
             self.release_roots(vm);
             return Err(ExecutableCaptureError::ModuleCoverage(module));
         }
-        if let Err(error) = super::canonicalize::canonicalize_graph_ids(&mut self.image) {
-            self.release_roots(vm);
-            return Err(ExecutableCaptureError::Codec(error));
-        }
+        let constant_remap = match super::canonicalize::canonicalize_graph_ids(&mut self.image) {
+            Ok(remap) => remap,
+            Err(error) => {
+                self.release_roots(vm);
+                return Err(ExecutableCaptureError::Codec(error));
+            }
+        };
+        let attributes = match self.project_executable_attribute_section(vm, canonical, &constant_remap) {
+            Ok(section) => section,
+            Err(error) => {
+                self.release_roots(vm);
+                return Err(error);
+            }
+        };
         self.image.modules.sort_by(|left, right| left.identity.cmp(&right.identity));
         self.image.bootstrap.deferred_modules.sort();
         self.image.bootstrap.required_declarations.sort();
@@ -1392,7 +1439,153 @@ impl ExecutableImageCapture {
         }
         .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
         self.release_roots(vm);
-        Ok(self.image.clone())
+        Ok((self.image.clone(), attributes))
+    }
+
+    fn project_executable_attribute_section(
+        &self,
+        vm: &VM,
+        canonical: &dyn CaptureSource,
+        constant_remap: &[ConstantId],
+    ) -> Result<Option<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>, ExecutableCaptureError> {
+        use telos_compiler_artifact::attribute::*;
+        use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_callable_with_context, to_stable_declaration_with_context};
+
+        let mut hidden_layouts = self.captured_hidden_layouts.clone();
+        hidden_layouts.sort_by(|left, right| (&left.class.declaration, left.class.side).cmp(&(&right.class.declaration, right.class.side)));
+
+        let mut projector = super::semantic::SemanticPoolProjector::new(vm, &self.semantic_snapshot, &[]);
+        let identity = StableIdentityContext::new(None);
+        let map_proj = |err: super::semantic::SemanticProjectionError| {
+            ExecutableCaptureError::Codec(format!("executable attribute projection ({}): {}", err.family, err.reason))
+        };
+
+        let mut method_chains = Vec::with_capacity(self.captured_attribute_methods.len());
+        for &(method_obj, ref module_id, is_provided) in &self.captured_attribute_methods {
+            let Some(&old_const) = self.constant_by_object.get(&method_obj) else {
+                continue;
+            };
+            let new_const = constant_remap
+                .get(old_const.0 as usize)
+                .copied()
+                .ok_or_else(|| ExecutableCaptureError::Codec("attribute method constant id out of range after canonicalization".into()))?;
+            let callable_ref = vm
+                .typing_registry
+                .method_semantics
+                .get(method_obj)
+                .ok_or_else(|| ExecutableCaptureError::Codec("attribute method missing semantic callable identity".into()))?;
+            let loaded = vm
+                .typing_registry
+                .get_pool(callable_ref.pool)
+                .ok_or_else(|| ExecutableCaptureError::Codec("attribute method missing metadata pool".into()))?;
+            let stable_callable = loaded
+                .bundle
+                .callables
+                .get(callable_ref.record.0 as usize)
+                .map(|c| c.callable.clone())
+                .ok_or_else(|| ExecutableCaptureError::Codec("attribute method callable record out of range".into()))?;
+            let module_obj = vm
+                .module_registry
+                .get(module_id)
+                .map(|r| r.object)
+                .ok_or_else(|| ExecutableCaptureError::Codec("attribute method owning module not loaded".into()))?;
+            let lowering = vm
+                .heap
+                .module(module_obj)
+                .lowering
+                .as_ref()
+                .ok_or_else(|| ExecutableCaptureError::Codec("attribute method owning module missing lowering semantics".into()))?;
+            let chain_spec = lowering
+                .attribute_chains
+                .iter()
+                .chain(lowering.attribute_publication_chains.iter().map(|((_, c), s)| (c, s)))
+                .find(|(cid, _)| to_stable_callable_with_context(cid, &identity) == stable_callable)
+                .map(|(_, spec)| spec)
+                .ok_or_else(|| {
+                    ExecutableCaptureError::Codec(format!(
+                        "missing AttributeExecutableChainLoweringSpec for `{}`",
+                        stable_callable.selector
+                    ))
+                })?;
+            let chain = project_attribute_chain(chain_spec, &mut projector, &identity).map_err(map_proj)?;
+            method_chains.push(PortableMethodAttributeChainEntryV1 {
+                constant_id: new_const.0,
+                callable: stable_callable,
+                body_kind: if is_provided {
+                    PortableAttributeMethodBodyKindV1::AttributeProvided
+                } else {
+                    PortableAttributeMethodBodyKindV1::Declared
+                },
+                chain,
+            });
+        }
+        method_chains.sort_by_key(|entry| entry.constant_id);
+
+        let mut owned_modules = canonical.owned_modules();
+        owned_modules.sort_by_key(to_stable_module);
+
+        let mut representations = Vec::new();
+        let mut registrations = Vec::new();
+        let mut reflections = Vec::new();
+
+        for module_id in owned_modules {
+            let Some(module_record) = vm.module_registry.get(&module_id) else {
+                continue;
+            };
+            let Some(lowering) = vm.heap.module(module_record.object).lowering.as_ref() else {
+                continue;
+            };
+            let stable_module = to_stable_module(&module_id);
+            if !lowering.attribute_representations.is_empty() {
+                let mut specs = Vec::with_capacity(lowering.attribute_representations.len());
+                for spec in lowering.attribute_representations.values() {
+                    specs.push(project_attribute_representation(spec, &mut projector, &identity).map_err(map_proj)?);
+                }
+                representations.push(PortableModuleAttributeRepresentationsV1 {
+                    module: stable_module.clone(),
+                    specs,
+                });
+            }
+            if !lowering.attribute_registrations.is_empty() {
+                let mut specs = Vec::with_capacity(lowering.attribute_registrations.len());
+                for spec in lowering.attribute_registrations.iter() {
+                    specs.push(project_attribute_registration(spec, &mut projector, &identity).map_err(map_proj)?);
+                }
+                registrations.push(PortableModuleAttributeRegistrationsV1 {
+                    module: stable_module.clone(),
+                    specs,
+                });
+            }
+            if !lowering.declaration_reflections.is_empty() {
+                let mut declarations = Vec::with_capacity(lowering.declaration_reflections.len());
+                for spec in lowering.declaration_reflections.values() {
+                    declarations.push(project_declaration_reflection(spec, &mut projector, &identity, &to_stable_declaration_with_context).map_err(map_proj)?);
+                }
+                reflections.push(PortableModuleDeclarationReflectionsV1 {
+                    module: stable_module,
+                    declarations,
+                });
+            }
+        }
+
+        if hidden_layouts.is_empty()
+            && method_chains.is_empty()
+            && representations.is_empty()
+            && registrations.is_empty()
+            && reflections.is_empty()
+        {
+            return Ok(None);
+        }
+
+        let semantic_pool = projector.finish().map_err(map_proj)?;
+        Ok(Some(PortableExecutableAttributeSectionV1 {
+            semantic_pool,
+            hidden_layouts,
+            method_chains,
+            representations,
+            registrations,
+            reflections,
+        }))
     }
 
     fn complete_native_owner_class_recipes(&mut self, vm: &VM) -> Result<(), ExecutableCaptureError> {
@@ -1511,6 +1704,386 @@ fn foreign_canonical_detached_method_recipe(
         telos_type_meta::identity::StableCallableOwnerRef::Conformance(implementation) => &implementation.module.project,
     };
     Ok((!local_projects.contains(owner_project)).then_some(ConstantRecipeV1::DetachedMethodRef { callable: stable }))
+}
+
+fn portable_attribute_application_id(
+    id: &telos_semantic::attribute_analysis::AttributeApplicationId,
+) -> telos_compiler_artifact::attribute::PortableAttributeApplicationIdV1 {
+    let identity = telos_semantic::metadata::stable_identity::StableIdentityContext::new(None);
+    telos_semantic::artifact::attribute_export::export_application_id(id, &identity)
+}
+
+fn portable_span_v1(range: telos_common::source::SourceRange) -> telos_compiler_artifact::module_world::SpanV1 {
+    telos_compiler_artifact::module_world::SpanV1 {
+        start: u64::try_from(range.start).unwrap_or(u64::MAX),
+        end: u64::try_from(range.end).unwrap_or(u64::MAX),
+    }
+}
+
+fn project_attribute_witness(
+    witness: &crate::modules::semantic_lowering::AttributeProtocolWitnessLoweringSpec,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableAttributeProtocolWitnessV1> {
+    let trait_ref = &witness.requirement.trait_ref;
+    let mut args = Vec::with_capacity(trait_ref.arguments.len());
+    for &arg in trait_ref.arguments.iter() {
+        args.push(projector.semantic_type_id(arg)?);
+    }
+    let requirement = telos_compiler_artifact::executable::semantic::PortableTraitRequirementV1 {
+        declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(&trait_ref.declaration),
+        arguments: args,
+    };
+    let slot = projector.conformance_slot(&witness.recipe)?;
+    Ok(telos_compiler_artifact::attribute::PortableAttributeProtocolWitnessV1 { requirement, slot })
+}
+
+fn project_materialization_descriptor(
+    desc: &telos_semantic::materialization::MaterializationDescriptor,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+) -> telos_compiler_artifact::attribute::PortableMaterializationDescriptorV1 {
+    use telos_compiler_artifact::attribute::{
+        PortableDeferredStructuralKindV1, PortableMaterializationDescriptorV1 as P, PortableMaterializationLabeledEntryV1,
+        PortableMaterializationRecordEntryV1, PortableSequenceKindV1,
+    };
+    use telos_semantic::materialization::{DeferredStructuralKind, MaterializationDescriptor as M, SequenceMaterializationKind};
+
+    let seq_kind = |k: SequenceMaterializationKind| match k {
+        SequenceMaterializationKind::List => PortableSequenceKindV1::List,
+        SequenceMaterializationKind::Array => PortableSequenceKindV1::Array,
+        SequenceMaterializationKind::Set => PortableSequenceKindV1::Set,
+    };
+    match desc {
+        M::Unit => P::Unit,
+        M::Bool(v) => P::Bool { value: *v },
+        M::Char(c) => P::Char { scalar: u32::from(*c) },
+        M::Int(n) => P::Int { decimal: n.to_string() },
+        M::Float(f) => P::Float { bits: f.to_bits() },
+        M::String(s) => P::String { text: s.to_string() },
+        M::Symbol(s) => P::Symbol { text: s.to_string() },
+        M::Sequence { kind, elements } => P::Sequence {
+            kind: seq_kind(*kind),
+            elements: elements.iter().map(|e| project_materialization_descriptor(e, identity)).collect(),
+        },
+        M::Tuple(elements) => P::Tuple {
+            elements: elements.iter().map(|e| project_materialization_descriptor(e, identity)).collect(),
+        },
+        M::Record(entries) => P::Record {
+            entries: entries
+                .iter()
+                .map(|(k, v)| PortableMaterializationRecordEntryV1 {
+                    key: super::semantic::portable_field_key(k),
+                    value: project_materialization_descriptor(v, identity),
+                })
+                .collect(),
+        },
+        M::Pack { positionals, labeled } => P::Pack {
+            positionals: positionals.iter().map(|e| project_materialization_descriptor(e, identity)).collect(),
+            labeled: labeled
+                .iter()
+                .map(|(l, v)| PortableMaterializationLabeledEntryV1 {
+                    label: l.to_string(),
+                    value: project_materialization_descriptor(v, identity),
+                })
+                .collect(),
+        },
+        M::NullaryVariant(v) => P::NullaryVariant {
+            variant: telos_semantic::metadata::stable_identity::to_stable_variant_with_context(v, identity),
+        },
+        M::Variant { variant, payload } => P::Variant {
+            variant: telos_semantic::metadata::stable_identity::to_stable_variant_with_context(variant, identity),
+            payload: payload.iter().map(|e| project_materialization_descriptor(e, identity)).collect(),
+        },
+        M::DeferredStructural(kind) => P::DeferredStructural {
+            kind: match kind {
+                DeferredStructuralKind::Vector => PortableDeferredStructuralKindV1::Vector,
+                DeferredStructuralKind::Map => PortableDeferredStructuralKindV1::Map,
+            },
+        },
+        M::Unsupported { reason } => P::Unsupported { reason: reason.clone() },
+    }
+}
+
+fn project_static_descriptor(
+    desc: &crate::modules::semantic_lowering::StaticConstantRuntimeDescriptor,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableStaticDescriptorV1> {
+    use crate::modules::semantic_lowering::StaticConstantRuntimeDescriptor as S;
+    use telos_compiler_artifact::attribute::{
+        PortableSequenceKindV1, PortableStaticDescriptorLabeledEntryV1, PortableStaticDescriptorRecordEntryV1,
+        PortableStaticDescriptorV1 as P,
+    };
+    use telos_semantic::materialization::SequenceMaterializationKind;
+
+    let seq_kind = |k: SequenceMaterializationKind| match k {
+        SequenceMaterializationKind::List => PortableSequenceKindV1::List,
+        SequenceMaterializationKind::Array => PortableSequenceKindV1::Array,
+        SequenceMaterializationKind::Set => PortableSequenceKindV1::Set,
+    };
+    Ok(match desc {
+        S::Materialized(m) => P::Materialized {
+            descriptor: project_materialization_descriptor(m, identity),
+        },
+        S::Sequence { kind, elements } => P::Sequence {
+            kind: seq_kind(*kind),
+            elements: elements
+                .iter()
+                .map(|e| project_static_descriptor(e, projector, identity))
+                .collect::<Result<Vec<_>, _>>()?,
+        },
+        S::Tuple(elements) => P::Tuple {
+            elements: elements
+                .iter()
+                .map(|e| project_static_descriptor(e, projector, identity))
+                .collect::<Result<Vec<_>, _>>()?,
+        },
+        S::Record(entries) => P::Record {
+            entries: entries
+                .iter()
+                .map(|(k, v)| {
+                    Ok(PortableStaticDescriptorRecordEntryV1 {
+                        key: super::semantic::portable_field_key(k),
+                        value: project_static_descriptor(v, projector, identity)?,
+                    })
+                })
+                .collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
+        },
+        S::Pack { positionals, labeled } => P::Pack {
+            positionals: positionals
+                .iter()
+                .map(|e| project_static_descriptor(e, projector, identity))
+                .collect::<Result<Vec<_>, _>>()?,
+            labeled: labeled
+                .iter()
+                .map(|(l, v)| {
+                    Ok(PortableStaticDescriptorLabeledEntryV1 {
+                        label: l.to_string(),
+                        value: project_static_descriptor(v, projector, identity)?,
+                    })
+                })
+                .collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
+        },
+        S::Variant { variant, payload } => P::Variant {
+            variant: telos_semantic::metadata::stable_identity::to_stable_variant_with_context(variant, identity),
+            payload: payload
+                .iter()
+                .map(|e| project_static_descriptor(e, projector, identity))
+                .collect::<Result<Vec<_>, _>>()?,
+        },
+        S::Data { construction, components } => P::Data {
+            construction: projector.data_construction(construction)?,
+            components: components
+                .iter()
+                .map(|e| project_static_descriptor(e, projector, identity))
+                .collect::<Result<Vec<_>, _>>()?,
+        },
+        S::LayoutSlot {
+            application,
+            key,
+            dynamic_type,
+        } => P::LayoutSlot {
+            application: telos_semantic::artifact::attribute_export::export_application_id(application, identity),
+            key: key.to_string(),
+            dynamic_type: dynamic_type.map(|r| projector.runtime_type_recipe(r)).transpose()?,
+        },
+    })
+}
+
+fn project_attribute_chain(
+    spec: &crate::modules::semantic_lowering::AttributeExecutableChainLoweringSpec,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableAttributeExecutableChainSpecV1> {
+    use crate::compiler::attribute_plan::MediationTier;
+    use crate::modules::semantic_lowering::AttributeChainBodyLoweringSpec;
+    use telos_compiler_artifact::attribute::*;
+
+    let mut mediators = Vec::with_capacity(spec.mediators.len());
+    for med in spec.mediators.iter() {
+        mediators.push(PortableAttributeMediatorSpecV1 {
+            application: telos_semantic::artifact::attribute_export::export_application_id(&med.application, identity),
+            range: portable_span_v1(med.range),
+            tier: match med.tier {
+                MediationTier::Implementation => PortableMediationTierV1::Implementation,
+                MediationTier::Dynamic => PortableMediationTierV1::Dynamic,
+                MediationTier::ClassWide => PortableMediationTierV1::ClassWide,
+            },
+            frame: telos_semantic::artifact::attribute_export::export_wrapper_frame(med.frame),
+            value: project_static_descriptor(&med.value, projector, identity)?,
+            evidence: telos_semantic::artifact::attribute_export::export_staged_call_evidence(&med.evidence, identity),
+            witness: project_attribute_witness(&med.witness, projector)?,
+        });
+    }
+    let body = match &spec.body {
+        AttributeChainBodyLoweringSpec::Declared => PortableAttributeChainBodySpecV1::Declared,
+        AttributeChainBodyLoweringSpec::Provided {
+            application,
+            range,
+            frame,
+            body,
+            evidence,
+            witness,
+        } => PortableAttributeChainBodySpecV1::Provided {
+            application: telos_semantic::artifact::attribute_export::export_application_id(application, identity),
+            range: portable_span_v1(*range),
+            frame: telos_semantic::artifact::attribute_export::export_wrapper_frame(*frame),
+            body: project_static_descriptor(body, projector, identity)?,
+            evidence: telos_semantic::artifact::attribute_export::export_staged_call_evidence(evidence, identity),
+            witness: project_attribute_witness(witness, projector)?,
+        },
+    };
+    let mut forward_recipes = Vec::with_capacity(spec.forward_recipes.len());
+    for (callable_ref, recipes) in spec.forward_recipes.iter() {
+        let mut portable_recipes = Vec::with_capacity(recipes.len());
+        for recipe in recipes.iter() {
+            let environment = projector.ensure_call_environment(&recipe.environment)?;
+            let receiver = recipe.receiver.as_ref().map(|recv| PortableAttributeForwardReceiverV1 {
+                declaration: recv.declaration.clone(),
+                parameters: recv.parameters.iter().map(super::semantic::portable_type_parameter).collect(),
+                matches_initiating: recv.matches_initiating,
+                conformance_slots: recv.conformance_slots.to_vec(),
+            });
+            portable_recipes.push(PortableAttributeForwardRecipeV1 { environment, receiver });
+        }
+        forward_recipes.push(PortableAttributeForwardEntryV1 {
+            callable: callable_ref.clone(),
+            recipes: portable_recipes,
+        });
+    }
+    Ok(PortableAttributeExecutableChainSpecV1 {
+        target: telos_semantic::metadata::stable_identity::to_stable_callable_with_context(&spec.target, identity),
+        rest_arm_pack: spec.rest_arm_pack.map(|r| projector.runtime_type_recipe(r)).transpose()?,
+        mediators,
+        body,
+        forward_recipes,
+    })
+}
+
+fn project_attribute_representation(
+    spec: &crate::modules::semantic_lowering::AttributeRepresentationLoweringSpec,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableAttributeRepresentationSpecV1> {
+    Ok(telos_compiler_artifact::attribute::PortableAttributeRepresentationSpecV1 {
+        application: telos_semantic::artifact::attribute_export::export_application_id(&spec.application, identity),
+        range: portable_span_v1(spec.range),
+        storage: telos_semantic::artifact::attribute_export::export_storage_id(&spec.storage, identity),
+        representation: project_static_descriptor(&spec.representation, projector, identity)?,
+        evidence: telos_semantic::artifact::attribute_export::export_staged_call_evidence(&spec.evidence, identity),
+        physical_type: projector.runtime_type_recipe(spec.physical_type)?,
+        initialize_witness: project_attribute_witness(&spec.initialize_witness, projector)?,
+        read_witness: project_attribute_witness(&spec.read_witness, projector)?,
+        write_witness: project_attribute_witness(&spec.write_witness, projector)?,
+    })
+}
+
+fn project_attribute_registration(
+    spec: &crate::modules::semantic_lowering::AttributeRegistrationLoweringSpec,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableAttributeRegistrationSpecV1> {
+    Ok(telos_compiler_artifact::attribute::PortableAttributeRegistrationSpecV1 {
+        application: telos_semantic::artifact::attribute_export::export_application_id(&spec.application, identity),
+        target: telos_semantic::metadata::stable_identity::to_stable_callable_with_context(&spec.target, identity),
+        key: project_static_descriptor(&spec.key, projector, identity)?,
+        metadata: project_static_descriptor(&spec.metadata, projector, identity)?,
+        evidence: telos_semantic::artifact::attribute_export::export_staged_call_evidence(&spec.evidence, identity),
+    })
+}
+
+fn project_reflection_apps(
+    apps: &[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec],
+) -> Vec<telos_compiler_artifact::attribute::PortableAttributeApplicationReflectionSpecV1> {
+    apps.iter()
+        .map(|app| telos_compiler_artifact::attribute::PortableAttributeApplicationReflectionSpecV1 {
+            source_ordinal: app.source_ordinal,
+            stage: match app.stage {
+                telos_semantic::attribute_publication::AttributeStageKind::Static => {
+                    telos_compiler_artifact::attribute::PortableAttributeStageKindV1::Static
+                }
+                telos_semantic::attribute_publication::AttributeStageKind::RuntimeRetained => {
+                    telos_compiler_artifact::attribute::PortableAttributeStageKindV1::RuntimeRetained
+                }
+            },
+            effects: app
+                .effects
+                .iter()
+                .map(|eff| telos_semantic::artifact::attribute_export::export_effect_kind(*eff))
+                .collect(),
+        })
+        .collect()
+}
+
+fn project_declaration_reflection(
+    spec: &crate::modules::semantic_lowering::DeclarationReflectionLoweringSpec,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+    to_decl: &dyn Fn(&telos_semantic::identity::DeclarationId, &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>) -> telos_type_meta::identity::StableDeclarationRef,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableDeclarationReflectionSpecV1> {
+    use telos_compiler_artifact::attribute::*;
+
+    let visibility_u8 = |vis: telos_common::modifier::Visibility| -> u8 {
+        match vis {
+            telos_common::modifier::Visibility::Public => 0,
+            telos_common::modifier::Visibility::Private => 1,
+            telos_common::modifier::Visibility::Protected => 2,
+            telos_common::modifier::Visibility::Module => 3,
+            telos_common::modifier::Visibility::Package => 4,
+            telos_common::modifier::Visibility::Internal => 5,
+        }
+    };
+    let mut storage_members = Vec::with_capacity(spec.storage_members.len());
+    for member in spec.storage_members.iter() {
+        storage_members.push(PortableStorageMemberReflectionSpecV1 {
+            source_index: member.source_index,
+            name: member.name.to_string(),
+            is_property: member.is_property,
+            is_mutable: member.is_mutable,
+            visibility: visibility_u8(member.visibility),
+            logical_type: member.logical_type.map(|r| projector.runtime_type_recipe(r)).transpose()?,
+            applications: project_reflection_apps(&member.applications),
+        });
+    }
+    let project_components = |comps: &[crate::modules::semantic_lowering::DataComponentReflectionLoweringSpec],
+                              projector: &mut super::semantic::SemanticPoolProjector<'_>|
+     -> super::semantic::ProjectionResult<Vec<PortableDataComponentReflectionSpecV1>> {
+        let mut out = Vec::with_capacity(comps.len());
+        for comp in comps {
+            out.push(PortableDataComponentReflectionSpecV1 {
+                source_index: comp.source_index,
+                name: comp.name.as_deref().map(str::to_owned),
+                logical_type: comp.logical_type.map(|r| projector.runtime_type_recipe(r)).transpose()?,
+                applications: project_reflection_apps(&comp.applications),
+            });
+        }
+        Ok(out)
+    };
+    let components = project_components(&spec.components, projector)?;
+    let mut variants = Vec::with_capacity(spec.variants.len());
+    for variant in spec.variants.iter() {
+        variants.push(PortableDataVariantReflectionSpecV1 {
+            source_index: variant.source_index,
+            name: variant.name.to_string(),
+            applications: project_reflection_apps(&variant.applications),
+            components: project_components(&variant.components, projector)?,
+        });
+    }
+    let callable_applications = spec
+        .callable_applications
+        .iter()
+        .map(|(cid, apps)| PortableCallableReflectionSpecV1 {
+            callable: telos_semantic::metadata::stable_identity::to_stable_callable_with_context(cid, identity),
+            applications: project_reflection_apps(apps),
+        })
+        .collect();
+    Ok(PortableDeclarationReflectionSpecV1 {
+        owner: to_decl(&spec.owner, identity),
+        applications: project_reflection_apps(&spec.applications),
+        storage_members,
+        components,
+        variants,
+        callable_applications,
+    })
 }
 
 #[cfg(test)]
@@ -1730,6 +2303,386 @@ impl RuntimeOutput for ArtifactBuildOutput {
     fn write(&mut self, _bytes: &[u8]) -> std::io::Result<()> {
         Ok(())
     }
+}
+
+fn portable_attribute_application_id(
+    id: &telos_semantic::attribute_analysis::AttributeApplicationId,
+) -> telos_compiler_artifact::attribute::PortableAttributeApplicationIdV1 {
+    let identity = telos_semantic::metadata::stable_identity::StableIdentityContext::new(None);
+    telos_semantic::artifact::attribute_export::export_application_id(id, &identity)
+}
+
+fn portable_span_v1(range: telos_common::source::SourceRange) -> telos_compiler_artifact::module_world::SpanV1 {
+    telos_compiler_artifact::module_world::SpanV1 {
+        start: u64::try_from(range.start).unwrap_or(u64::MAX),
+        end: u64::try_from(range.end).unwrap_or(u64::MAX),
+    }
+}
+
+fn project_attribute_witness(
+    witness: &crate::modules::semantic_lowering::AttributeProtocolWitnessLoweringSpec,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableAttributeProtocolWitnessV1> {
+    let trait_ref = &witness.requirement.trait_ref;
+    let mut args = Vec::with_capacity(trait_ref.arguments.len());
+    for &arg in trait_ref.arguments.iter() {
+        args.push(projector.semantic_type_id(arg)?);
+    }
+    let requirement = telos_compiler_artifact::executable::semantic::PortableTraitRequirementV1 {
+        declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(&trait_ref.declaration),
+        arguments: args,
+    };
+    let slot = projector.conformance_slot(&witness.recipe)?;
+    Ok(telos_compiler_artifact::attribute::PortableAttributeProtocolWitnessV1 { requirement, slot })
+}
+
+fn project_materialization_descriptor(
+    desc: &telos_semantic::materialization::MaterializationDescriptor,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+) -> telos_compiler_artifact::attribute::PortableMaterializationDescriptorV1 {
+    use telos_compiler_artifact::attribute::{
+        PortableDeferredStructuralKindV1, PortableMaterializationDescriptorV1 as P, PortableMaterializationLabeledEntryV1,
+        PortableMaterializationRecordEntryV1, PortableSequenceKindV1,
+    };
+    use telos_semantic::materialization::{DeferredStructuralKind, MaterializationDescriptor as M, SequenceMaterializationKind};
+
+    let seq_kind = |k: SequenceMaterializationKind| match k {
+        SequenceMaterializationKind::List => PortableSequenceKindV1::List,
+        SequenceMaterializationKind::Array => PortableSequenceKindV1::Array,
+        SequenceMaterializationKind::Set => PortableSequenceKindV1::Set,
+    };
+    match desc {
+        M::Unit => P::Unit,
+        M::Bool(v) => P::Bool { value: *v },
+        M::Char(c) => P::Char { scalar: u32::from(*c) },
+        M::Int(n) => P::Int { decimal: n.to_string() },
+        M::Float(f) => P::Float { bits: f.to_bits() },
+        M::String(s) => P::String { text: s.to_string() },
+        M::Symbol(s) => P::Symbol { text: s.to_string() },
+        M::Sequence { kind, elements } => P::Sequence {
+            kind: seq_kind(*kind),
+            elements: elements.iter().map(|e| project_materialization_descriptor(e, identity)).collect(),
+        },
+        M::Tuple(elements) => P::Tuple {
+            elements: elements.iter().map(|e| project_materialization_descriptor(e, identity)).collect(),
+        },
+        M::Record(entries) => P::Record {
+            entries: entries
+                .iter()
+                .map(|(k, v)| PortableMaterializationRecordEntryV1 {
+                    key: super::semantic::portable_field_key(k),
+                    value: project_materialization_descriptor(v, identity),
+                })
+                .collect(),
+        },
+        M::Pack { positionals, labeled } => P::Pack {
+            positionals: positionals.iter().map(|e| project_materialization_descriptor(e, identity)).collect(),
+            labeled: labeled
+                .iter()
+                .map(|(l, v)| PortableMaterializationLabeledEntryV1 {
+                    label: l.to_string(),
+                    value: project_materialization_descriptor(v, identity),
+                })
+                .collect(),
+        },
+        M::NullaryVariant(v) => P::NullaryVariant {
+            variant: telos_semantic::metadata::stable_identity::to_stable_variant_with_context(v, identity),
+        },
+        M::Variant { variant, payload } => P::Variant {
+            variant: telos_semantic::metadata::stable_identity::to_stable_variant_with_context(variant, identity),
+            payload: payload.iter().map(|e| project_materialization_descriptor(e, identity)).collect(),
+        },
+        M::DeferredStructural(kind) => P::DeferredStructural {
+            kind: match kind {
+                DeferredStructuralKind::Vector => PortableDeferredStructuralKindV1::Vector,
+                DeferredStructuralKind::Map => PortableDeferredStructuralKindV1::Map,
+            },
+        },
+        M::Unsupported { reason } => P::Unsupported { reason: reason.clone() },
+    }
+}
+
+fn project_static_descriptor(
+    desc: &crate::modules::semantic_lowering::StaticConstantRuntimeDescriptor,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableStaticDescriptorV1> {
+    use crate::modules::semantic_lowering::StaticConstantRuntimeDescriptor as S;
+    use telos_compiler_artifact::attribute::{
+        PortableSequenceKindV1, PortableStaticDescriptorLabeledEntryV1, PortableStaticDescriptorRecordEntryV1,
+        PortableStaticDescriptorV1 as P,
+    };
+    use telos_semantic::materialization::SequenceMaterializationKind;
+
+    let seq_kind = |k: SequenceMaterializationKind| match k {
+        SequenceMaterializationKind::List => PortableSequenceKindV1::List,
+        SequenceMaterializationKind::Array => PortableSequenceKindV1::Array,
+        SequenceMaterializationKind::Set => PortableSequenceKindV1::Set,
+    };
+    Ok(match desc {
+        S::Materialized(m) => P::Materialized {
+            descriptor: project_materialization_descriptor(m, identity),
+        },
+        S::Sequence { kind, elements } => P::Sequence {
+            kind: seq_kind(*kind),
+            elements: elements
+                .iter()
+                .map(|e| project_static_descriptor(e, projector, identity))
+                .collect::<Result<Vec<_>, _>>()?,
+        },
+        S::Tuple(elements) => P::Tuple {
+            elements: elements
+                .iter()
+                .map(|e| project_static_descriptor(e, projector, identity))
+                .collect::<Result<Vec<_>, _>>()?,
+        },
+        S::Record(entries) => P::Record {
+            entries: entries
+                .iter()
+                .map(|(k, v)| {
+                    Ok(PortableStaticDescriptorRecordEntryV1 {
+                        key: super::semantic::portable_field_key(k),
+                        value: project_static_descriptor(v, projector, identity)?,
+                    })
+                })
+                .collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
+        },
+        S::Pack { positionals, labeled } => P::Pack {
+            positionals: positionals
+                .iter()
+                .map(|e| project_static_descriptor(e, projector, identity))
+                .collect::<Result<Vec<_>, _>>()?,
+            labeled: labeled
+                .iter()
+                .map(|(l, v)| {
+                    Ok(PortableStaticDescriptorLabeledEntryV1 {
+                        label: l.to_string(),
+                        value: project_static_descriptor(v, projector, identity)?,
+                    })
+                })
+                .collect::<super::semantic::ProjectionResult<Vec<_>>>()?,
+        },
+        S::Variant { variant, payload } => P::Variant {
+            variant: telos_semantic::metadata::stable_identity::to_stable_variant_with_context(variant, identity),
+            payload: payload
+                .iter()
+                .map(|e| project_static_descriptor(e, projector, identity))
+                .collect::<Result<Vec<_>, _>>()?,
+        },
+        S::Data { construction, components } => P::Data {
+            construction: projector.data_construction(construction)?,
+            components: components
+                .iter()
+                .map(|e| project_static_descriptor(e, projector, identity))
+                .collect::<Result<Vec<_>, _>>()?,
+        },
+        S::LayoutSlot {
+            application,
+            key,
+            dynamic_type,
+        } => P::LayoutSlot {
+            application: telos_semantic::artifact::attribute_export::export_application_id(application, identity),
+            key: key.to_string(),
+            dynamic_type: dynamic_type.map(|r| projector.runtime_type_recipe(r)).transpose()?,
+        },
+    })
+}
+
+fn project_attribute_chain(
+    spec: &crate::modules::semantic_lowering::AttributeExecutableChainLoweringSpec,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableAttributeExecutableChainSpecV1> {
+    use crate::compiler::attribute_plan::MediationTier;
+    use crate::modules::semantic_lowering::AttributeChainBodyLoweringSpec;
+    use telos_compiler_artifact::attribute::*;
+
+    let mut mediators = Vec::with_capacity(spec.mediators.len());
+    for med in spec.mediators.iter() {
+        mediators.push(PortableAttributeMediatorSpecV1 {
+            application: telos_semantic::artifact::attribute_export::export_application_id(&med.application, identity),
+            range: portable_span_v1(med.range),
+            tier: match med.tier {
+                MediationTier::Implementation => PortableMediationTierV1::Implementation,
+                MediationTier::Dynamic => PortableMediationTierV1::Dynamic,
+                MediationTier::ClassWide => PortableMediationTierV1::ClassWide,
+            },
+            frame: telos_semantic::artifact::attribute_export::export_wrapper_frame(med.frame),
+            value: project_static_descriptor(&med.value, projector, identity)?,
+            evidence: telos_semantic::artifact::attribute_export::export_staged_call_evidence(&med.evidence, identity),
+            witness: project_attribute_witness(&med.witness, projector)?,
+        });
+    }
+    let body = match &spec.body {
+        AttributeChainBodyLoweringSpec::Declared => PortableAttributeChainBodySpecV1::Declared,
+        AttributeChainBodyLoweringSpec::Provided {
+            application,
+            range,
+            frame,
+            body,
+            evidence,
+            witness,
+        } => PortableAttributeChainBodySpecV1::Provided {
+            application: telos_semantic::artifact::attribute_export::export_application_id(application, identity),
+            range: portable_span_v1(*range),
+            frame: telos_semantic::artifact::attribute_export::export_wrapper_frame(*frame),
+            body: project_static_descriptor(body, projector, identity)?,
+            evidence: telos_semantic::artifact::attribute_export::export_staged_call_evidence(evidence, identity),
+            witness: project_attribute_witness(witness, projector)?,
+        },
+    };
+    let mut forward_recipes = Vec::with_capacity(spec.forward_recipes.len());
+    for (callable_ref, recipes) in spec.forward_recipes.iter() {
+        let mut portable_recipes = Vec::with_capacity(recipes.len());
+        for recipe in recipes.iter() {
+            let environment = projector.ensure_call_environment(&recipe.environment)?;
+            let receiver = recipe.receiver.as_ref().map(|recv| PortableAttributeForwardReceiverV1 {
+                declaration: recv.declaration.clone(),
+                parameters: recv.parameters.iter().map(super::semantic::portable_type_parameter).collect(),
+                matches_initiating: recv.matches_initiating,
+                conformance_slots: recv.conformance_slots.to_vec(),
+            });
+            portable_recipes.push(PortableAttributeForwardRecipeV1 { environment, receiver });
+        }
+        forward_recipes.push(PortableAttributeForwardEntryV1 {
+            callable: callable_ref.clone(),
+            recipes: portable_recipes,
+        });
+    }
+    Ok(PortableAttributeExecutableChainSpecV1 {
+        target: telos_semantic::metadata::stable_identity::to_stable_callable_with_context(&spec.target, identity),
+        rest_arm_pack: spec.rest_arm_pack.map(|r| projector.runtime_type_recipe(r)).transpose()?,
+        mediators,
+        body,
+        forward_recipes,
+    })
+}
+
+fn project_attribute_representation(
+    spec: &crate::modules::semantic_lowering::AttributeRepresentationLoweringSpec,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableAttributeRepresentationSpecV1> {
+    Ok(telos_compiler_artifact::attribute::PortableAttributeRepresentationSpecV1 {
+        application: telos_semantic::artifact::attribute_export::export_application_id(&spec.application, identity),
+        range: portable_span_v1(spec.range),
+        storage: telos_semantic::artifact::attribute_export::export_storage_id(&spec.storage, identity),
+        representation: project_static_descriptor(&spec.representation, projector, identity)?,
+        evidence: telos_semantic::artifact::attribute_export::export_staged_call_evidence(&spec.evidence, identity),
+        physical_type: projector.runtime_type_recipe(spec.physical_type)?,
+        initialize_witness: project_attribute_witness(&spec.initialize_witness, projector)?,
+        read_witness: project_attribute_witness(&spec.read_witness, projector)?,
+        write_witness: project_attribute_witness(&spec.write_witness, projector)?,
+    })
+}
+
+fn project_attribute_registration(
+    spec: &crate::modules::semantic_lowering::AttributeRegistrationLoweringSpec,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableAttributeRegistrationSpecV1> {
+    Ok(telos_compiler_artifact::attribute::PortableAttributeRegistrationSpecV1 {
+        application: telos_semantic::artifact::attribute_export::export_application_id(&spec.application, identity),
+        target: telos_semantic::metadata::stable_identity::to_stable_callable_with_context(&spec.target, identity),
+        key: project_static_descriptor(&spec.key, projector, identity)?,
+        metadata: project_static_descriptor(&spec.metadata, projector, identity)?,
+        evidence: telos_semantic::artifact::attribute_export::export_staged_call_evidence(&spec.evidence, identity),
+    })
+}
+
+fn project_reflection_apps(
+    apps: &[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec],
+) -> Vec<telos_compiler_artifact::attribute::PortableAttributeApplicationReflectionSpecV1> {
+    apps.iter()
+        .map(|app| telos_compiler_artifact::attribute::PortableAttributeApplicationReflectionSpecV1 {
+            source_ordinal: app.source_ordinal,
+            stage: match app.stage {
+                telos_semantic::attribute_publication::AttributeStageKind::Static => {
+                    telos_compiler_artifact::attribute::PortableAttributeStageKindV1::Static
+                }
+                telos_semantic::attribute_publication::AttributeStageKind::RuntimeRetained => {
+                    telos_compiler_artifact::attribute::PortableAttributeStageKindV1::RuntimeRetained
+                }
+            },
+            effects: app
+                .effects
+                .iter()
+                .map(|eff| telos_semantic::artifact::attribute_export::export_effect_kind(*eff))
+                .collect(),
+        })
+        .collect()
+}
+
+fn project_declaration_reflection(
+    spec: &crate::modules::semantic_lowering::DeclarationReflectionLoweringSpec,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+    to_decl: &dyn Fn(&telos_semantic::identity::DeclarationId, &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>) -> telos_type_meta::identity::StableDeclarationRef,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableDeclarationReflectionSpecV1> {
+    use telos_compiler_artifact::attribute::*;
+
+    let visibility_u8 = |vis: telos_common::modifier::Visibility| -> u8 {
+        match vis {
+            telos_common::modifier::Visibility::Public => 0,
+            telos_common::modifier::Visibility::Private => 1,
+            telos_common::modifier::Visibility::Protected => 2,
+            telos_common::modifier::Visibility::Module => 3,
+            telos_common::modifier::Visibility::Package => 4,
+            telos_common::modifier::Visibility::Internal => 5,
+        }
+    };
+    let mut storage_members = Vec::with_capacity(spec.storage_members.len());
+    for member in spec.storage_members.iter() {
+        storage_members.push(PortableStorageMemberReflectionSpecV1 {
+            source_index: member.source_index,
+            name: member.name.to_string(),
+            is_property: member.is_property,
+            is_mutable: member.is_mutable,
+            visibility: visibility_u8(member.visibility),
+            logical_type: member.logical_type.map(|r| projector.runtime_type_recipe(r)).transpose()?,
+            applications: project_reflection_apps(&member.applications),
+        });
+    }
+    let project_components = |comps: &[crate::modules::semantic_lowering::DataComponentReflectionLoweringSpec],
+                              projector: &mut super::semantic::SemanticPoolProjector<'_>|
+     -> super::semantic::ProjectionResult<Vec<PortableDataComponentReflectionSpecV1>> {
+        let mut out = Vec::with_capacity(comps.len());
+        for comp in comps {
+            out.push(PortableDataComponentReflectionSpecV1 {
+                source_index: comp.source_index,
+                name: comp.name.as_deref().map(str::to_owned),
+                logical_type: comp.logical_type.map(|r| projector.runtime_type_recipe(r)).transpose()?,
+                applications: project_reflection_apps(&comp.applications),
+            });
+        }
+        Ok(out)
+    };
+    let components = project_components(&spec.components, projector)?;
+    let mut variants = Vec::with_capacity(spec.variants.len());
+    for variant in spec.variants.iter() {
+        variants.push(PortableDataVariantReflectionSpecV1 {
+            source_index: variant.source_index,
+            name: variant.name.to_string(),
+            applications: project_reflection_apps(&variant.applications),
+            components: project_components(&variant.components, projector)?,
+        });
+    }
+    let callable_applications = spec
+        .callable_applications
+        .iter()
+        .map(|(cid, apps)| PortableCallableReflectionSpecV1 {
+            callable: telos_semantic::metadata::stable_identity::to_stable_callable_with_context(cid, identity),
+            applications: project_reflection_apps(apps),
+        })
+        .collect();
+    Ok(PortableDeclarationReflectionSpecV1 {
+        owner: to_decl(&spec.owner, identity),
+        applications: project_reflection_apps(&spec.applications),
+        storage_members,
+        components,
+        variants,
+        callable_applications,
+    })
 }
 
 #[cfg(test)]

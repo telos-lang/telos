@@ -72,6 +72,7 @@ tagged!(MethodBodyV1 {
     0 => Closure { template: super::prototype::ConstantId },
     1 => Native { anchor: NativeAnchorId },
     2 => InheritedAlias { target: InheritedAliasTargetV1 },
+    3 => AttributeProvided,
 });
 record!(MethodRecipeV1 {
     body: MethodBodyV1,

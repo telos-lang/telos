@@ -236,6 +236,8 @@ pub(crate) struct ValidatedExecutableImage {
     /// Certified typed route arm of each method constant a `RouteArm`
     /// instruction marks, keyed by image constant index.
     route_arms: BTreeMap<u32, CertifiedRouteArmRef>,
+    /// Validated executable attribute payload (hidden layouts, chains, P5, P4.2, reflection).
+    attributes: Option<Arc<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>>,
 }
 
 /// Validator-certified identity of one portable typed route arm.
@@ -265,6 +267,20 @@ impl ValidatedExecutableImage {
     /// constant index of its method.
     pub(crate) fn route_arms(&self) -> impl Iterator<Item = &CertifiedRouteArmRef> {
         self.route_arms.values()
+    }
+
+    pub(crate) fn attributes(&self) -> Option<&telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1> {
+        self.attributes.as_deref()
+    }
+
+    pub(crate) fn with_attributes(
+        mut self,
+        attributes: Option<Arc<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>>,
+        publications: Option<&telos_semantic::attribute_publication::AttributePublicationTable>,
+    ) -> Result<Self, ExecutableValidationError> {
+        validate_executable_attribute_section(&self.image, attributes.as_deref(), publications)?;
+        self.attributes = attributes;
+        Ok(self)
     }
 }
 
@@ -607,7 +623,11 @@ pub(crate) fn validate_package_executable_image(
     // can seed the compiler-certified diagnostic product before initializer
     // bytecode attaches runtime predicates.
     let route_arms = validate_typed_routes(&image, Some(snapshot))?;
-    Ok(ValidatedExecutableImage { image, route_arms })
+    Ok(ValidatedExecutableImage {
+        image,
+        route_arms,
+        attributes: None,
+    })
 }
 
 /// Conformance implementations published by admitted semantic snapshots: every
@@ -667,7 +687,11 @@ pub(crate) fn validate_executable_image(
     validate_canonical_semantic_roots(&image, &context)?;
     validate_semantic_pools(&image, &context)?;
     let route_arms = validate_typed_routes(&image, context.snapshot)?;
-    Ok(ValidatedExecutableImage { image, route_arms })
+    Ok(ValidatedExecutableImage {
+        image,
+        route_arms,
+        attributes: None,
+    })
 }
 
 fn validate_module_coverage(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
@@ -1593,7 +1617,7 @@ fn validate_method_recipes(image: &ExecutableImageV1) -> Result<(), ExecutableVa
                     )));
                 }
             }
-            MethodBodyV1::InheritedAlias { .. } => {}
+            MethodBodyV1::InheritedAlias { .. } | MethodBodyV1::AttributeProvided => {}
         }
     }
     Ok(())
@@ -1672,6 +1696,7 @@ fn validate_detached_methods(image: &ExecutableImageV1, context: &ExecutableVali
                     detail: "detached P7 method cannot be an inherited alias".into(),
                 });
             }
+            telos_compiler_artifact::executable::constant::MethodBodyV1::AttributeProvided => {}
         }
     }
     Ok(())
@@ -5506,6 +5531,263 @@ fn hex_digest(bytes: &[u8]) -> String {
         encoded.push(char::from(HEX[usize::from(byte & 0x0f)]));
     }
     encoded
+}
+
+fn validate_executable_attribute_section(
+    image: &ExecutableImageV1,
+    attributes: Option<&telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>,
+    publications: Option<&telos_semantic::attribute_publication::AttributePublicationTable>,
+) -> Result<(), ExecutableValidationError> {
+    use telos_compiler_artifact::attribute::{PortableAttributeChainBodySpecV1, PortableAttributeMethodBodyKindV1, PortableAttributeStorageIdV1};
+    use telos_compiler_artifact::executable::constant::MethodBodyV1;
+    use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_declaration_with_context, to_stable_module};
+
+    let provided_constants: BTreeSet<u32> = image
+        .constants
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, recipe)| match recipe {
+            ConstantRecipeV1::Method { recipe } if matches!(recipe.body, MethodBodyV1::AttributeProvided) => u32::try_from(idx).ok(),
+            _ => None,
+        })
+        .collect();
+
+    let Some(attr) = attributes else {
+        if let Some(const_idx) = provided_constants.into_iter().next() {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "constants",
+                index: const_idx as usize,
+                detail: "AttributeProvided method requires executable attribute section".into(),
+            });
+        }
+        return Ok(());
+    };
+
+    let identity = StableIdentityContext::new(None);
+    let owned_modules: BTreeSet<StableModuleRef> = image.modules.iter().map(|m| m.identity.clone()).collect();
+    let known_classes: BTreeSet<(StableDeclarationRef, telos_type_meta::identity::StableDispatchSide)> = image
+        .classes
+        .iter()
+        .map(|c| (c.class.declaration.clone(), c.class.side))
+        .collect();
+
+    let pub_by_decl: BTreeMap<StableDeclarationRef, &telos_semantic::attribute_publication::AttributePublicationProduct> = publications
+        .map(|table| {
+            table
+                .iter()
+                .map(|(decl, product)| (to_stable_declaration_with_context(decl, &identity), product.as_ref()))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    // 1. Validate semantic pool bounds.
+    let pool = &attr.semantic_pool;
+    let check_runtime_recipe = |recipe: &telos_compiler_artifact::executable::semantic::PortableRuntimeTypeRecipeV1,
+                                table: &'static str,
+                                index: usize|
+     -> Result<(), ExecutableValidationError> {
+        let ty_id = match recipe {
+            telos_compiler_artifact::executable::semantic::PortableRuntimeTypeRecipeV1::Closed { ty }
+            | telos_compiler_artifact::executable::semantic::PortableRuntimeTypeRecipeV1::Template { ty } => ty.0 as usize,
+        };
+        if ty_id >= pool.type_recipes.len() {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table,
+                index,
+                detail: format!("type recipe {ty_id} out of bounds of attribute semantic pool"),
+            });
+        }
+        Ok(())
+    };
+
+    // 2. Validate hidden layouts.
+    let mut seen_hidden_classes = BTreeSet::new();
+    for (index, layout) in attr.hidden_layouts.iter().enumerate() {
+        if !seen_hidden_classes.insert((layout.class.declaration.clone(), layout.class.side)) {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "attribute hidden_layouts",
+                index,
+                detail: "duplicate hidden layout entry for class".into(),
+            });
+        }
+        if !known_classes.contains(&(layout.class.declaration.clone(), layout.class.side)) {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "attribute hidden_layouts",
+                index,
+                detail: format!("hidden layout references unknown class `{}`", layout.class.declaration.path.join("::")),
+            });
+        }
+        let mut seen_keys = BTreeSet::new();
+        let mut seen_ordinals = vec![false; layout.slots.len()];
+        for slot in &layout.slots {
+            let ord = slot.reservation_ordinal as usize;
+            if ord >= layout.slots.len() || seen_ordinals[ord] {
+                return Err(ExecutableValidationError::InvalidExecutableReference {
+                    table: "attribute hidden_layouts",
+                    index,
+                    detail: format!("invalid or duplicate hidden slot reservation_ordinal {ord}"),
+                });
+            }
+            seen_ordinals[ord] = true;
+            if !seen_keys.insert((slot.application.clone(), slot.key.clone())) {
+                return Err(ExecutableValidationError::InvalidExecutableReference {
+                    table: "attribute hidden_layouts",
+                    index,
+                    detail: format!("duplicate hidden slot key `{}`", slot.key),
+                });
+            }
+        }
+        if let Some(product) = pub_by_decl.get(&layout.class.declaration) {
+            if product.hidden_slots.len() != layout.slots.len() {
+                return Err(ExecutableValidationError::InvalidExecutableReference {
+                    table: "attribute hidden_layouts",
+                    index,
+                    detail: format!(
+                        "hidden layout slot count ({}) disagrees with semantic publication ({})",
+                        layout.slots.len(),
+                        product.hidden_slots.len()
+                    ),
+                });
+            }
+        }
+    }
+
+    // 3. Validate method chains.
+    let mut seen_chain_constants = BTreeSet::new();
+    for (index, entry) in attr.method_chains.iter().enumerate() {
+        if !seen_chain_constants.insert(entry.constant_id) {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "attribute method_chains",
+                index,
+                detail: format!("duplicate attribute chain for constant {}", entry.constant_id),
+            });
+        }
+        let Some(ConstantRecipeV1::Method { recipe }) = image.constants.get(entry.constant_id as usize) else {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "attribute method_chains",
+                index,
+                detail: format!("attribute chain constant {} is absent or not a Method", entry.constant_id),
+            });
+        };
+        let is_provided = matches!(recipe.body, MethodBodyV1::AttributeProvided);
+        let chain_is_provided = matches!(entry.body_kind, PortableAttributeMethodBodyKindV1::AttributeProvided);
+        if is_provided != chain_is_provided {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "attribute method_chains",
+                index,
+                detail: "attribute chain body_kind disagrees with method recipe body".into(),
+            });
+        }
+        if chain_is_provided && !matches!(entry.chain.body, PortableAttributeChainBodySpecV1::Provided { .. }) {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "attribute method_chains",
+                index,
+                detail: "AttributeProvided method chain must carry Provided body spec".into(),
+            });
+        }
+        if let Some(rest_pack) = &entry.chain.rest_arm_pack {
+            check_runtime_recipe(rest_pack, "attribute method_chains", index)?;
+        }
+        for fwd in &entry.chain.forward_recipes {
+            for r in &fwd.recipes {
+                if (r.environment.0 as usize) >= pool.call_environments.len() {
+                    return Err(ExecutableValidationError::InvalidExecutableReference {
+                        table: "attribute method_chains",
+                        index,
+                        detail: format!("forward recipe call environment {} out of bounds", r.environment.0),
+                    });
+                }
+            }
+        }
+    }
+    for const_idx in provided_constants {
+        if !seen_chain_constants.contains(&const_idx) {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "constants",
+                index: const_idx as usize,
+                detail: "AttributeProvided method missing entry in executable attribute method_chains".into(),
+            });
+        }
+    }
+
+    // 4. Validate representations.
+    for (index, module_row) in attr.representations.iter().enumerate() {
+        if !owned_modules.contains(&module_row.module) {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "attribute representations",
+                index,
+                detail: "representation row references non-owned module".into(),
+            });
+        }
+        for spec in &module_row.specs {
+            check_runtime_recipe(&spec.physical_type, "attribute representations", index)?;
+            if let Some(pubs) = publications {
+                let owner_decl = match &spec.storage {
+                    PortableAttributeStorageIdV1::Field { field } => &field.owner,
+                    PortableAttributeStorageIdV1::DataComponent { component } => &component.owner,
+                };
+                if !pubs.iter().any(|(decl, _)| to_stable_declaration_with_context(decl, &identity) == *owner_decl && to_stable_module(&decl.module) == module_row.module) {
+                    return Err(ExecutableValidationError::InvalidExecutableReference {
+                        table: "attribute representations",
+                        index,
+                        detail: "representation storage owner not found in module semantic publications".into(),
+                    });
+                }
+            }
+        }
+    }
+
+    // 5. Validate registrations.
+    for (index, module_row) in attr.registrations.iter().enumerate() {
+        if !owned_modules.contains(&module_row.module) {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "attribute registrations",
+                index,
+                detail: "registration row references non-owned module".into(),
+            });
+        }
+        if publications.is_some() {
+            for spec in &module_row.specs {
+                if spec.application.declaration.module != module_row.module && !owned_modules.contains(&module_row.module) {
+                    return Err(ExecutableValidationError::InvalidExecutableReference {
+                        table: "attribute registrations",
+                        index,
+                        detail: "registration row references invalid module".into(),
+                    });
+                }
+            }
+        }
+    }
+
+    // 6. Validate reflections.
+    for (index, module_row) in attr.reflections.iter().enumerate() {
+        if !owned_modules.contains(&module_row.module) {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "attribute reflections",
+                index,
+                detail: "reflection row references non-owned module".into(),
+            });
+        }
+        if !pub_by_decl.is_empty() {
+            for decl in &module_row.declarations {
+                if let Some(product) = pub_by_decl.get(&decl.owner) {
+                    if product.applications.len() != decl.applications.len() {
+                        return Err(ExecutableValidationError::InvalidExecutableReference {
+                            table: "attribute reflections",
+                            index,
+                            detail: format!(
+                                "declaration reflection application count ({}) disagrees with semantic publication ({})",
+                                decl.applications.len(),
+                                product.applications.len()
+                            ),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]

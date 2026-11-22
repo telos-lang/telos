@@ -29,10 +29,6 @@ pub struct RuntimeTypingRegistry {
     /// receiver-specialization applicability. This is runtime lowering
     /// provenance, not a fact reconstructed from selector or holder shape.
     conditional_methods: std::collections::HashSet<crate::heap::ObjRef>,
-    /// Frozen attribute application provenance captured per `MethodDescriptor`
-    /// data object handle. Pure data; holds no GC handles.
-    pub(crate) method_descriptor_provenance:
-        std::collections::HashMap<crate::heap::ObjRef, Box<[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec]>>,
 }
 
 impl RuntimeTypingRegistry {

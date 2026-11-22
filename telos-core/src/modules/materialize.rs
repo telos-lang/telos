@@ -386,8 +386,17 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
     // portable capture would resolve it against Universe pool 0.
     for site in lowering.send_sites.values_mut().chain(lowering.bilateral_send_sites.values_mut()) {
         match site {
-            crate::chunk::ExecutableSendSite::Proven { caller_surface }
-            | crate::chunk::ExecutableSendSite::Checked { caller_surface, .. } => {
+            crate::chunk::ExecutableSendSite::Proven {
+                caller_surface,
+                caller_contract,
+            } => {
+                *caller_surface = caller_surface.map(|recipe| remap_data_construction_type_recipe(recipe, pool_id));
+                if let Some(contract) = caller_contract.as_mut() {
+                    contract.arguments = remap_data_construction_type_recipe(contract.arguments, pool_id);
+                    contract.result = remap_data_construction_type_recipe(contract.result, pool_id);
+                }
+            }
+            crate::chunk::ExecutableSendSite::Checked { caller_surface, .. } => {
                 *caller_surface = caller_surface.map(|recipe| remap_data_construction_type_recipe(recipe, pool_id));
             }
             crate::chunk::ExecutableSendSite::Unrecorded => {}
