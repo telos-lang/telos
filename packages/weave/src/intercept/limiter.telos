@@ -4,7 +4,7 @@ from universe.collection import MutMap
 from universe.selector import Selector
 from universe.time.clock import Clock, Instant
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
-from weave.errors import RateLimitedError
+from weave.errors import QuotaExceededError, RateLimitedError
 
 /// A token bucket measured in thousandths of a token so that refill stays in
 /// integer arithmetic.
@@ -162,7 +162,7 @@ impl<S> Intercept<S> for Metered {
           Arm |= Intercepted<S>
   {
     if not self.budget.take {
-      throw RateLimitedError("\(inv.selector) exceeds its call budget")
+      throw QuotaExceededError("\(inv.selector) exceeds its call budget")
     }
     inv.proceed()
   }

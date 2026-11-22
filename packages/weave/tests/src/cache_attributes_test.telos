@@ -3,6 +3,7 @@ from weave import (
   CircuitOpenError,
   Inspector,
   MethodIndex,
+  QuotaExceededError,
   RateLimitedError,
   RetryExhaustedError,
   WeaveError,
@@ -611,7 +612,8 @@ suite.case("retry, metered, circuitBreaker, and rateLimit enforce receiver-local
   Test.expectEqual(m1.budgeted(1), 1, "m1 first")
   Test.expectEqual(m1.budgeted(2), 2, "m1 second")
   let m1Over = Attempt.run<Int>(|| { m1.budgeted(3) })
-  Test.expect(m1Over.isErr and (m1Over.unwrapErr is RateLimitedError), "m1 exhausted budget")
+  Test.expect(m1Over.isErr and (m1Over.unwrapErr is QuotaExceededError), "m1 exhausted budget with quota-specific error")
+  Test.expect(m1Over.unwrapErr is RateLimitedError, "quota error remains compatible with admission-control handling")
   Test.expectEqual(m2.budgeted(1), 1, "m2 retains independent budget")
 
   let b1 = PolicyFixture(failures: 0)

@@ -10,8 +10,14 @@ class ContractViolation is WeaveError {}
 /// A `CircuitBreaker` rejected a call without reaching the target.
 class CircuitOpenError is WeaveError {}
 
-/// A `RateLimiter` or `Budget` rejected a call without reaching the target.
+/// A token-bucket rate limiter rejected a call without reaching the target.
 class RateLimitedError is WeaveError {}
+
+/// A finite call quota was exhausted without reaching the target.
+///
+/// This remains a `RateLimitedError` subtype for compatibility with callers
+/// that handle admission-control failures as one family.
+class QuotaExceededError is RateLimitedError {}
 
 /// A `Retry` policy used every attempt and the last one still failed.
 class RetryExhaustedError is WeaveError {}
@@ -33,5 +39,5 @@ class AmbiguousDispatchError is WeaveError {}
 class ReplayMismatchError is WeaveError {}
 
 export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
-export RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
+export QuotaExceededError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
 export AmbiguousDispatchError, ReplayMismatchError

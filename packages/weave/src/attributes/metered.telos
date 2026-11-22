@@ -6,14 +6,14 @@ from universe.attribute import DeclarationIntercept, DeclarationInvocation
 from universe.attribute import DynamicBehavior, DynamicContext, DynamicLayoutSlot
 from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
 from universe.callable.dispatch import CallSite, Intercepted
-from weave.errors import RateLimitedError
+from weave.errors import QuotaExceededError
 from weave.intercept.limiter import Budget
 
 
 /// Caps the total number of invocations of this declaration per receiver.
 ///
 /// Once a receiver spends `limit` calls, subsequent calls raise
-/// `RateLimitedError` without invoking inner mediators or the body.
+/// `QuotaExceededError` without invoking inner mediators or the body.
 export data metered(_ limit: Int)
 
 impl Attribute for metered {}
@@ -57,7 +57,7 @@ impl<R> DeclarationIntercept<R> for meteredIntercept<R> {
     )
 
     if not budget.take {
-      throw RateLimitedError(
+      throw QuotaExceededError(
         "\(invocation.selector) exceeds its call budget of \(self.limit)"
       )
     }

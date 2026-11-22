@@ -76,6 +76,9 @@ class RemoteCatalog {
 | Multi-selector cache, TTL expiry, manual `invalidate`, hit/miss stats | `Memoize` via `Weave.of(...)` | Explicit proxy with runtime `Clock`, `MemoRule`s, and inspectable `store` |
 | Runtime-injected sinks (`Histogram`, `Tracer`, `CallLog`, `Revoker`) | `Weave.of(svc).with(...)` | Privileged attributes require compile-time static configuration (`ATTR-STATIC-CONFIG`) |
 
+`@metered(limit)` is a finite receiver-local call quota, not telemetry. Exhaustion raises
+`QuotaExceededError` (a `RateLimitedError` subtype for compatibility).
+
 ### Caching semantics and guarantees
 
 - **Canonical spelling:** `@lru(capacity)` takes one positive `Int` capacity (no nullary `@lru` under `TDR-0036`). `@lru(0)` and negative capacities are rejected during attribute elaboration.
