@@ -1,0 +1,86 @@
+from slotmap.slot_map import SlotKey, SlotMap
+from testkit import test
+from testkit.assertions import expect, expectEqual
+
+data Philosophers()
+data Thinkers()
+data Thinker(
+  id: SlotKey<Thinkers>,
+  name: String
+)
+
+@test
+fn generationalSlotMapOperations() -> Unit {
+  let map = SlotMap<Philosophers, String>()
+
+  expect(map.isEmpty, message: "new map is empty")
+
+  let socrates = map.insert("Socrates")
+  let plato = map.insert("Plato")
+
+  expectEqual(map.len, 2)
+  expectEqual(map.get(socrates), Option::Some("Socrates"))
+  expectEqual(map.get(plato), Option::Some("Plato"))
+  expect(map.containsKey(socrates), message: "inserted key is live")
+
+  expectEqual(map.remove(socrates), Option::Some("Socrates"))
+  expectEqual(map.len, 1)
+  expectEqual(map.get(socrates), Option<String>::None)
+  expect(not map.containsKey(socrates), message: "removed key is stale")
+  expectEqual(map.remove(socrates), Option<String>::None)
+
+  // Reuse must never resurrect the stale key.
+  let aristotle = map.insert("Aristotle")
+  expectEqual(map.get(socrates), Option<String>::None)
+  expectEqual(map.get(aristotle), Option::Some("Aristotle"))
+
+  // insertWithKey can construct self-identifying values.
+  let thinkers = SlotMap<Thinkers, Thinker>()
+  let epicurus = thinkers.insertWithKey |id| {
+    Thinker(id: id, name: "Epicurus")
+  }
+
+  match thinkers.get(epicurus) {
+    Option::None => expect(false, message: "insertWithKey value should exist")
+    Option::Some(thinker) => {
+      expectEqual(thinker.id, epicurus)
+      expectEqual(thinker.name, "Epicurus")
+    }
+  }
+
+  // clear must invalidate existing handles without allowing resurrection.
+  let preClear = map.insert("Zeno")
+  map.clear()
+  expect(map.isEmpty, message: "clear empties the map")
+  expectEqual(map.get(preClear), Option<String>::None)
+
+  let postClear = map.insert("Plotinus")
+  expectEqual(map.get(preClear), Option<String>::None)
+  expectEqual(map.get(postClear), Option::Some("Plotinus"))
+
+  // retain invalidates removed entries and keeps accepted entries.
+  let a = map.insert("A")
+  let b = map.insert("BB")
+  map.retain |_, value| { value.size > 1 }
+
+  expectEqual(map.get(a), Option<String>::None)
+  expectEqual(map.get(b), Option::Some("BB"))
+
+  // Sparse iteration yields every live entry exactly once.
+  let iterator = map.iter
+  let mut seen = 0
+
+  while let Option::Some((_, _)) = iterator.next {
+    seen = seen + 1
+  }
+
+  expectEqual(seen, map.len)
+}
+
+@test
+fn overlayPublishingIdentity() -> Unit {
+  // Exercise a local generic assertion against a value returned by the imported
+  // package; overlay publishing must preserve both callable identities.
+  let identityProbe = SlotMap<Philosophers, String>()
+  expectEqual(identityProbe.len, 0)
+}
