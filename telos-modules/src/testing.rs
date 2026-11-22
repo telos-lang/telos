@@ -56,9 +56,24 @@ impl Manifest {
             if let Some(world) = &world {
                 let mut inferred = discover_roots(&package_root.join(&world.path), &world.namespace)?;
                 inferred.sort_by(|a, b| a.name.cmp(&b.name));
-                let explicit = targets.iter().map(|target| target.target.name.clone()).collect::<BTreeSet<_>>();
+
+                // Target equality is physical-name identity, not raw display
+                // spelling. This catches both explicit/inferred collisions and
+                // two inferred roots such as `foo-bar.telos` + `foo_bar/.telos`.
+                let mut identities = BTreeSet::new();
+                for existing in &targets {
+                    let identity = ModuleComponent::from_physical(&existing.target.name).map_err(|error| ManifestError::Invalid {
+                        field: "test.name".into(),
+                        reason: format!("invalid test target name `{}`: {error}", existing.target.name),
+                    })?;
+                    identities.insert(identity);
+                }
                 for target in inferred {
-                    if explicit.contains(&target.name) {
+                    let identity = ModuleComponent::from_physical(&target.name).map_err(|error| ManifestError::Invalid {
+                        field: "test.name".into(),
+                        reason: format!("invalid inferred test target `{}`: {error}", target.name),
+                    })?;
+                    if !identities.insert(identity) {
                         return Err(ManifestError::TestTargetCollision { name: target.name });
                     }
                     targets.push(PackageTestTarget {
@@ -92,10 +107,10 @@ impl Manifest {
             || self.dependencies.contains_key(&namespace)
             || self.dev_dependencies.contains_key(&namespace)
             || self.development_worlds.values().any(|world| world.namespace == namespace)
-            || self
-                .development_worlds
-                .iter()
-                .any(|(kind, world)| *kind != DevelopmentKind::Tests && world.path == Path::new("tests"))
+            || self.development_worlds.iter().any(|(kind, world)| {
+                *kind != DevelopmentKind::Tests
+                    && (world.path.starts_with(Path::new("tests")) || Path::new("tests").starts_with(&world.path))
+            })
         {
             return Err(ManifestError::Invalid {
                 field: "tests.namespace".into(),
