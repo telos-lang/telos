@@ -59,7 +59,7 @@ illegal targets; it is stronger than checking only for a non-zero compiler exit.
 - direct and reflected bilateral operators;
 - stateless class-side `@retry` mediation;
 - error non-caching;
-- `@cached` getter behavior;
+- `@cached` getter behavior, including capacity-one generic specialization replacement;
 - composition order;
 - terminal `WeaveError` behavior under retry;
 - deterministic half-open circuit success/failure and duplicate-probe rejection;
@@ -83,21 +83,31 @@ executable-artifact fresh load + runtime
 Compare observable results, reflection metadata, hidden-state invisibility, receiver isolation, and
 mediator behavior. A loaded process must start with fresh runtime policy state.
 
-### 2. Target-model gap: subscript setters
+### 2. Generic `@cached` contract
+
+Generic getters are implemented by the current type system, but `GetterTarget<R,T>` does not expose
+generic binder count to attribute hooks. `@cached` therefore does not pretend to provide an
+unbounded per-specialization table: its capacity-one hidden store keeps one instantiated getter
+value per receiver/application at a time. The key still includes fixed generic arguments, so
+cross-specialization type confusion is impossible; switching specialization evicts the old one.
+If the developer needs several specializations retained concurrently, prefer a deliberately bounded
+memoization policy rather than silently changing `@cached` memory growth.
+
+### 3. Target-model gap: subscript setters
 
 Named setters are rejected through `SetterTarget<R,T>`. ATTR001 currently has no equivalent
 specialized subscript-setter target view in the public developer API. Until that exists, document
 subscript setters as unsupported for `@lru`; do not detect them through selector strings inside
 `weave`.
 
-### 3. Class-side stateful policies
+### 4. Class-side stateful policies
 
 ATTR001 supports stateless dynamic mediation on class-side declarations, and `weave` now verifies
 `@retry` on a class-side method. Hidden instance-state reservation for class-side methods is
 intentionally rejected, so `@lru`, `@cached`, `@metered`, `@circuitBreaker`, and
 `@rateLimit` must not claim class-side hidden state without a separate class-side state model.
 
-### 4. Time-domain ergonomics
+### 5. Time-domain ergonomics
 
 The current public form remains:
 
@@ -109,13 +119,13 @@ A future compatibility-reviewed API should prefer `Duration` configuration (for 
 `cooldown: 5s`) rather than unit-encoded integer labels. Do not make this a silent breaking
 change.
 
-### 5. Naming evolution
+### 6. Naming evolution
 
 `@metered(limit)` means a finite quota, not telemetry. The runtime error taxonomy now exposes
 `QuotaExceededError`, but renaming or aliasing the attribute itself to `@quota`/`@callLimit`
 requires an explicit API-compatibility decision.
 
-### 6. Concurrency
+### 7. Concurrency
 
 Current state follows ordinary receiver mutation semantics. Do not claim thread safety or
 single-flight. If concurrent receiver calls become supported, cache lookup/insert and policy

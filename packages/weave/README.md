@@ -72,7 +72,7 @@ class RemoteCatalog {
 | Need | Use | Why |
 |---|---|---|
 | Bounded per-receiver cache on one declaration | `@lru(capacity)` | Receiver-local hidden slot, shared across caller surfaces, preserves nominal class `R` |
-| One-value per-receiver getter cache | `@cached` | Targets `GetterTarget<R, T>`, preserves `foo` vs `foo()` distinction |
+| One-value per-receiver getter cache | `@cached` | Targets `GetterTarget<R, T>`, preserves `foo` vs `foo()` distinction; generic getters retain one instantiated value at a time |
 | Multi-selector cache, TTL expiry, manual `invalidate`, hit/miss stats | `Memoize` via `Weave.of(...)` | Explicit proxy with runtime `Clock`, `MemoRule`s, and inspectable `store` |
 | Runtime-injected sinks (`Histogram`, `Tracer`, `CallLog`, `Revoker`) | `Weave.of(svc).with(...)` | Privileged attributes require compile-time static configuration (`ATTR-STATIC-CONFIG`) |
 
@@ -91,6 +91,7 @@ class RemoteCatalog {
 - **Composition order:** Attributes stack top-to-bottom through the frozen declaration mediator cursor (`invocation.proceed()`). A cache hit skips the decorated body and every mediator below `@lru`, while mediators above `@lru` still run.
 - **Security/policy ordering:** Because a hit skips lower mediators, any authorization, contract, accounting, or audit policy that must run on every call belongs **above** `@lru`. Putting such a policy below the cache intentionally allows hits to bypass it.
 - **Concurrency:** Declaration caches and policy state follow Telos's ordinary receiver-mutation execution model; `weave` does not promise thread-safe cache mutation or single-flight. Concurrent equivalent misses may compute more than once in a future concurrent receiver model, but user code must never be executed while holding a future cache lock.
+- **Generic getters:** `@cached` remains deliberately bounded to one entry per receiver/application. Its key includes fixed generic arguments, so one specialization can never be returned as another, but selecting a different generic specialization evicts the previous one. If several specializations should coexist, use bounded `@lru(n)` where the declaration shape admits the general callable target rather than making `@cached` unbounded.
 - **Target coverage:** `@cached` accepts getters (`GetterTarget<R, T>`); nullary methods (`foo() -> T`) should use `@lru(1)`. `@lru` targets `CallableTarget<R, A, Out>`, but a more-specific `SetterTarget<R, T>` hook rejects named setters because a cache hit would skip mutation. Verified package coverage includes fixed-shape and generic instance methods, positional and generic rest declarations, overloads, structural caller surfaces, inheritance, and both direct and reflected bilateral operator declarations. Subscript setters currently lack a dedicated ATTR001 target view and should not be annotated. `@retry` is stateless and is verified on class-side methods; hidden-state policies (`@lru`, `@cached`, `@metered`, `@circuitBreaker`, `@rateLimit`) remain instance-side because ATTR001 rejects class-side hidden instance state.
 
 ## A taste

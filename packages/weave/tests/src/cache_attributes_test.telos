@@ -259,6 +259,28 @@ class ClassRetryFixture {
 }
 
 
+data CachedGenericValue<T>(_ serial: Int)
+
+
+class GenericCachedFixture {
+  mut _runs: Int
+
+  init Self() {
+    _runs = 0
+  }
+
+  runs -> Int {
+    _runs
+  }
+
+  @cached
+  value<T> -> CachedGenericValue<T> {
+    _runs = _runs + 1
+    CachedGenericValue<T>(_runs)
+  }
+}
+
+
 class CachedFixture {
   mut _runs: Int
   mut _failNext: Bool
@@ -687,6 +709,31 @@ suite.case("cached computes a getter once per receiver and never caches errors")
   Test.expectEqual(flaky.answer, 42, "recovered read succeeds")
   Test.expectEqual(flaky.answer, 42, "recovered read is cached")
   Test.expectEqual(flaky.runs, 3, "cached after recovery")
+}
+
+
+suite.case("cached keeps one generic getter specialization per receiver at a time") || {
+  let fixture = GenericCachedFixture()
+
+  let intFirst: CachedGenericValue<Int> = fixture.value
+  let _ = intFirst
+  Test.expectEqual(fixture.runs, 1, "first Int specialization computes")
+
+  let intSecond: CachedGenericValue<Int> = fixture.value
+  let _ = intSecond
+  Test.expectEqual(fixture.runs, 1, "same Int specialization hits")
+
+  let stringFirst: CachedGenericValue<String> = fixture.value
+  let _ = stringFirst
+  Test.expectEqual(fixture.runs, 2, "String specialization misses and replaces Int")
+
+  let stringSecond: CachedGenericValue<String> = fixture.value
+  let _ = stringSecond
+  Test.expectEqual(fixture.runs, 2, "same String specialization hits")
+
+  let intAgain: CachedGenericValue<Int> = fixture.value
+  let _ = intAgain
+  Test.expectEqual(fixture.runs, 3, "returning to Int recomputes after capacity-one eviction")
 }
 
 
