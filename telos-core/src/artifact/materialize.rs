@@ -213,8 +213,8 @@ impl<'a> ExecutableMaterializer<'a> {
         for arm in self.executable.route_arms() {
             self.certified_route_arm_lowering(arm)?;
         }
-        self.install_executable_attribute_lowering()?;
         self.install_class_authority()?;
+        self.install_executable_attribute_lowering()?;
 
         // Every captured module owns a validated initializer, including modules
         // outside the eager bootstrap closure. Attach all of them now so a
@@ -313,12 +313,56 @@ impl<'a> ExecutableMaterializer<'a> {
         Ok(())
     }
 
-    /// Rejects executable attribute authority until relocation is implemented.
-    /// Never initialize an image after silently discarding its attribute recipes.
+    /// Relocates validated executable attribute recipes and installs pending
+    /// lowering authority into module lowering tables before initializers run.
     fn install_executable_attribute_lowering(&mut self) -> PhResult<()> {
-        if self.executable.attributes().is_some() {
-            return Err(internal("executable attribute lowering relocation is not yet implemented"));
+        let Some(attr) = self.executable.attributes() else {
+            return Ok(());
+        };
+        let relocated = super::semantic_materialize::materialize_executable_attribute_section(self.vm, attr)?;
+        self.attribute_chains_by_constant = relocated.method_chains;
+
+        let mut affected_modules = std::collections::BTreeSet::new();
+        affected_modules.extend(relocated.representations.keys().cloned());
+        affected_modules.extend(relocated.registrations.keys().cloned());
+        affected_modules.extend(relocated.reflections.keys().cloned());
+
+        for module_id in affected_modules {
+            let module = self
+                .vm
+                .module_registry
+                .get(&module_id)
+                .ok_or_else(|| internal(format!("artifact attribute module {module_id} is not materialized")))?
+                .object;
+            let mut lowering = self
+                .vm
+                .heap
+                .module(module)
+                .lowering
+                .as_ref()
+                .map(|existing| (**existing).clone())
+                .unwrap_or_else(|| crate::modules::semantic_lowering::ModuleLoweringSemantics::new(module_id.clone()));
+            if let Some(reps) = relocated.representations.get(&module_id) {
+                lowering.attribute_representations = reps.clone();
+            }
+            if let Some(regs) = relocated.registrations.get(&module_id) {
+                lowering.attribute_registrations = regs.clone();
+            }
+            if let Some(refls) = relocated.reflections.get(&module_id) {
+                lowering.declaration_reflections = refls.clone();
+            }
+            self.vm.heap.module_mut(module).lowering = Some(Arc::new(lowering));
         }
+
+        // Preallocated source classes were created before module attribute
+        // representations were installed into `lowering`. Install class storage
+        // representations in ancestor-first preallocation order now so any
+        // eager initializer sees the physical representation metadata.
+        let preallocated: Vec<crate::heap::ClassId> = self.vm.artifact_preallocated_classes.values().copied().collect();
+        for class_id in preallocated {
+            self.vm.install_class_storage_representations_for_class(class_id)?;
+        }
+
         Ok(())
     }
 
@@ -886,10 +930,16 @@ impl<'a> ExecutableMaterializer<'a> {
                 let super_anchor = super_anchor.as_ref().map(|class| self.resolve_class(class)).transpose()?;
                 Value::obj(self.materialize_closure(prototype, module, lexical_class, super_anchor)?)
             }
-            ConstantRecipeV1::Method { recipe } => match self.executable.route_arm(id.0).cloned() {
-                Some(arm) => Value::obj(self.materialize_route_arm_method(recipe, &arm)?),
-                None => Value::obj(self.materialize_method(recipe)?),
-            },
+            ConstantRecipeV1::Method { recipe } => {
+                let method = match self.executable.route_arm(id.0).cloned() {
+                    Some(arm) => self.materialize_route_arm_method(recipe, &arm)?,
+                    None => self.materialize_method(recipe)?,
+                };
+                if let Some(plan) = self.attribute_chains_by_constant.get(&id.0).cloned() {
+                    self.vm.heap.method_mut(method).attribute_chain = Some(crate::method::MethodAttributeChain::Pending(plan));
+                }
+                Value::obj(method)
+            }
             ConstantRecipeV1::DetachedMethodRef { callable } => {
                 Value::obj(resolve_detached_method(self.vm, &callable).map_err(|error| internal(error.to_string()))?)
             }

@@ -116,6 +116,18 @@ pub fn capture_canonical_universe_executable(
     VM::build_canonical_executable_payload(canonical)
 }
 
+pub fn capture_canonical_universe_executable_with_attributes(
+    canonical: &crate::modules::CanonicalUniverseProgram,
+) -> Result<
+    (
+        telos_compiler_artifact::executable::staging::StagedExecutableSectionV1,
+        Option<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>,
+    ),
+    ExecutableCaptureError,
+> {
+    VM::build_canonical_executable_payload_with_attributes(canonical)
+}
+
 /// Program whose emitted bytecode an [`ExecutableImageCapture`] records.
 ///
 /// Universe capture records the canonical program; package capture records
@@ -1426,6 +1438,8 @@ impl ExecutableImageCapture {
         // Each format extension selects the schema that carries all emitted products.
         self.image.compatibility = if self.image.requires_executable_schema_v15() {
             ExecutableCompatibilityV1::current_v15(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v14() {
+            ExecutableCompatibilityV1::current_v14(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v13() {
             ExecutableCompatibilityV1::current_v13(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v12() {
@@ -1727,11 +1741,39 @@ fn portable_span_v1(range: telos_common::range::SourceRange) -> telos_compiler_a
     }
 }
 
-fn empty_executable_call_evidence() -> telos_compiler_artifact::attribute::PortableExecutableCallEvidenceV1 {
-    telos_compiler_artifact::attribute::PortableExecutableCallEvidenceV1 {
-        type_bindings: Vec::new(),
-        conformance_slots: Vec::new(),
+fn project_executable_call_evidence(
+    evidence: &crate::modules::semantic_lowering::AttributeCallEvidenceLoweringSpec,
+    projector: &mut super::semantic::SemanticPoolProjector<'_>,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableExecutableCallEvidenceV1> {
+    use telos_compiler_artifact::attribute::{
+        PortableExecutableCallEvidenceV1, PortableExecutableConformanceBindingV1, PortableExecutableTypeBindingV1,
+    };
+    use telos_semantic::metadata::stable_identity::to_stable_declaration_with_context;
+
+    let mut type_bindings = Vec::with_capacity(evidence.type_bindings.len());
+    for (parameter, recipe) in evidence.type_bindings.iter() {
+        type_bindings.push(PortableExecutableTypeBindingV1 {
+            parameter: super::semantic::portable_type_parameter(parameter),
+            recipe: projector.runtime_type_recipe(*recipe)?,
+        });
     }
+    let mut conformance_slots = Vec::with_capacity(evidence.conformance_slots.len());
+    for slot in evidence.conformance_slots.iter() {
+        let mut trait_args = Vec::with_capacity(slot.trait_args.len());
+        for &arg in slot.trait_args.iter() {
+            trait_args.push(projector.runtime_type_recipe(arg)?);
+        }
+        conformance_slots.push(PortableExecutableConformanceBindingV1 {
+            trait_owner: to_stable_declaration_with_context(&slot.trait_owner, identity),
+            trait_args,
+            slot_recipe: projector.conformance_slot(&slot.slot_recipe)?,
+        });
+    }
+    Ok(PortableExecutableCallEvidenceV1 {
+        type_bindings,
+        conformance_slots,
+    })
 }
 
 fn project_attribute_witness(
@@ -1923,7 +1965,7 @@ fn project_attribute_chain(
             },
             frame: telos_semantic::artifact::attribute_export::export_wrapper_frame(med.frame),
             value: project_static_descriptor(&med.value, projector, identity)?,
-            evidence: empty_executable_call_evidence(),
+            evidence: project_executable_call_evidence(&med.evidence, projector, identity)?,
             witness: project_attribute_witness(&med.witness, projector)?,
         });
     }
@@ -1941,7 +1983,7 @@ fn project_attribute_chain(
             range: portable_span_v1(*range),
             frame: telos_semantic::artifact::attribute_export::export_wrapper_frame(*frame),
             body: project_static_descriptor(body, projector, identity)?,
-            evidence: empty_executable_call_evidence(),
+            evidence: project_executable_call_evidence(evidence, projector, identity)?,
             witness: project_attribute_witness(witness, projector)?,
         },
     };
@@ -1985,7 +2027,7 @@ fn project_attribute_representation(
         range: portable_span_v1(spec.range),
         storage: telos_semantic::artifact::attribute_export::export_storage_id(&spec.storage, identity),
         representation: project_static_descriptor(&spec.representation, projector, identity)?,
-        evidence: empty_executable_call_evidence(),
+        evidence: project_executable_call_evidence(&spec.evidence, projector, identity)?,
         physical_type: projector.runtime_type_recipe(spec.physical_type)?,
         initialize_witness: project_attribute_witness(&spec.initialize_witness, projector)?,
         read_witness: project_attribute_witness(&spec.read_witness, projector)?,
@@ -2003,7 +2045,7 @@ fn project_attribute_registration(
         target: telos_semantic::metadata::stable_identity::to_stable_callable_with_context(&spec.target, identity),
         key: project_static_descriptor(&spec.key, projector, identity)?,
         metadata: project_static_descriptor(&spec.metadata, projector, identity)?,
-        evidence: empty_executable_call_evidence(),
+        evidence: project_executable_call_evidence(&spec.evidence, projector, identity)?,
     })
 }
 

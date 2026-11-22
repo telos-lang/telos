@@ -1,0 +1,556 @@
+from testkit import Suite
+from weave import (
+  CircuitOpenError,
+  Inspector,
+  MethodIndex,
+  RateLimitedError,
+  RetryExhaustedError,
+  WeaveError,
+  cached,
+  circuitBreaker,
+  lru,
+  metered,
+  rateLimit,
+  retry,
+)
+from weave.support import Attempt
+from .support import Test
+
+
+class LruFixture {
+  mut _runs: Int
+  mut _secondRuns: Int
+  mut _parseRuns: Int
+  mut _parseScaledRuns: Int
+
+  init Self() {
+    _runs = 0
+    _secondRuns = 0
+    _parseRuns = 0
+    _parseScaledRuns = 0
+  }
+
+  runs -> Int {
+    _runs
+  }
+
+  secondRuns -> Int {
+    _secondRuns
+  }
+
+  parseRuns -> Int {
+    _parseRuns
+  }
+
+  parseScaledRuns -> Int {
+    _parseScaledRuns
+  }
+
+  @lru(2)
+  square(_ value: Int) -> Int {
+    _runs = _runs + 1
+    value * value
+  }
+
+  @lru(1)
+  unitSlot(_ value: Int) -> Int {
+    _secondRuns = _secondRuns + 1
+    value + 10
+  }
+
+  @lru(4)
+  combine(_ value: Int, tag: String) -> String {
+    _runs = _runs + 1
+    "\(tag):\(value)"
+  }
+
+  @lru(4)
+  typed<T>(_ value: Int) -> Int {
+    _runs = _runs + 1
+    value
+  }
+
+  @lru(4)
+  unstable(_ value: Int) -> Int {
+    _runs = _runs + 1
+
+    if value < 0 {
+      throw Error("negative")
+    }
+
+    value
+  }
+
+  @lru(4)
+  parse(_ value: Int) -> Int {
+    _parseRuns = _parseRuns + 1
+    value * 2
+  }
+
+  @lru(4)
+  parse(_ value: Int, scale: Int) -> Int {
+    _parseScaledRuns = _parseScaledRuns + 1
+    value * scale
+  }
+}
+
+
+class CachedFixture {
+  mut _runs: Int
+  mut _failNext: Bool
+
+  init Self(failNext: Bool) {
+    _runs = 0
+    _failNext = failNext
+  }
+
+  runs -> Int {
+    _runs
+  }
+
+  clearFailure -> Unit {
+    _failNext = false
+  }
+
+  @cached
+  answer -> Int {
+    _runs = _runs + 1
+    if _failNext {
+      throw Error("not ready")
+    }
+    42
+  }
+}
+
+
+protocol LookupSurface {
+  lookup(_ id: Int) -> Int
+  ...
+}
+
+
+class SurfaceStore {
+  mut _runs: Int
+
+  init Self() {
+    _runs = 0
+  }
+
+  runs -> Int {
+    _runs
+  }
+
+  @lru(8)
+  lookup(_ id: Int) -> Int {
+    _runs = _runs + 1
+    id * 10
+  }
+}
+
+
+base class BaseCached {
+  mut _baseRuns: Int
+
+  init Self() {
+    _baseRuns = 0
+  }
+
+  baseRuns -> Int {
+    _baseRuns
+  }
+
+  @lru(8)
+  inherited(_ value: Int) -> Int {
+    _baseRuns = _baseRuns + 1
+    value + 1
+  }
+
+  @lru(8)
+  resolve(_ value: Int) -> Int {
+    _baseRuns = _baseRuns + 1
+    value * 3
+  }
+}
+
+
+class DerivedCached is BaseCached {
+  mut _derivedRuns: Int
+
+  init Self() {
+    super()
+    _derivedRuns = 0
+  }
+
+  derivedRuns -> Int {
+    _derivedRuns
+  }
+
+  resolve(_ value: Int) -> Int {
+    _derivedRuns = _derivedRuns + 1
+    value * 5
+  }
+}
+
+
+class ComposedFixture {
+  mut _runs: Int
+  mut _failuresRemaining: Int
+
+  init Self(failures: Int) {
+    _runs = 0
+    _failuresRemaining = failures
+  }
+
+  runs -> Int {
+    _runs
+  }
+
+  @lru(4)
+  @retry(3)
+  lruOuterRetryInner(_ key: Int) -> Int {
+    _runs = _runs + 1
+    if _failuresRemaining > 0 {
+      _failuresRemaining = _failuresRemaining - 1
+      throw Error("transient")
+    }
+    key + 100
+  }
+
+  @retry(3)
+  @lru(4)
+  retryOuterLruInner(_ key: Int) -> Int {
+    _runs = _runs + 1
+    if _failuresRemaining > 0 {
+      _failuresRemaining = _failuresRemaining - 1
+      throw Error("transient")
+    }
+    key + 200
+  }
+
+  @metered(2)
+  @lru(4)
+  meteredOuterLruInner(_ key: Int) -> Int {
+    _runs = _runs + 1
+    key * 2
+  }
+
+  @lru(4)
+  @metered(2)
+  lruOuterMeteredInner(_ key: Int) -> Int {
+    _runs = _runs + 1
+    key * 3
+  }
+}
+
+
+class PolicyFixture {
+  mut _calls: Int
+  mut _failuresRemaining: Int
+
+  init Self(failures: Int) {
+    _calls = 0
+    _failuresRemaining = failures
+  }
+
+  calls -> Int {
+    _calls
+  }
+
+  @retry(3)
+  flaky(_ value: Int) -> Int {
+    _calls = _calls + 1
+    if _failuresRemaining > 0 {
+      _failuresRemaining = _failuresRemaining - 1
+      throw Error("temporary failure \(_calls)")
+    }
+    value + _calls
+  }
+
+  @retry(3)
+  weaveFailure(_ value: Int) -> Int {
+    _calls = _calls + 1
+    throw WeaveError("fatal weave error")
+  }
+
+  @metered(2)
+  budgeted(_ value: Int) -> Int {
+    _calls = _calls + 1
+    value
+  }
+
+  @circuitBreaker(threshold: 2, cooldownMs: 60000)
+  guarded(_ shouldFail: Bool) -> Int {
+    _calls = _calls + 1
+    if shouldFail {
+      throw Error("downstream error")
+    }
+    1
+  }
+
+  @rateLimit(capacity: 2, perSecond: 1)
+  throttled(_ value: Int) -> Int {
+    _calls = _calls + 1
+    value
+  }
+}
+
+
+let suite = Suite("weave-cache-attributes")
+
+
+suite.case("lru returns a cached result for an equivalent call") || {
+  let fixture = LruFixture()
+
+  Test.expectEqual(fixture.square(4), 16, "first call")
+  Test.expectEqual(fixture.square(4), 16, "second call hits")
+  Test.expectEqual(fixture.square(4), 16, "third call hits")
+  Test.expectEqual(fixture.runs, 1, "body executed once")
+}
+
+
+suite.case("lru distinguishes different positional and labeled argument packs") || {
+  let fixture = LruFixture()
+
+  Test.expectEqual(fixture.square(4), 16, "square(4)")
+  Test.expectEqual(fixture.square(5), 25, "square(5)")
+  Test.expectEqual(fixture.square(4), 16, "square(4) still cached")
+  Test.expectEqual(fixture.runs, 2, "two distinct positional keys")
+
+  Test.expectEqual(fixture.combine(1, tag: "a"), "a:1", "first labeled key")
+  Test.expectEqual(fixture.combine(1, tag: "b"), "b:1", "second labeled key")
+  Test.expectEqual(fixture.combine(1, tag: "a"), "a:1", "first labeled key hits")
+  Test.expectEqual(fixture.runs, 4, "two distinct labeled keys")
+}
+
+
+suite.case("lru state is receiver local") || {
+  let first = LruFixture()
+  let second = LruFixture()
+
+  Test.expectEqual(first.square(7), 49, "first receiver miss")
+  Test.expectEqual(first.square(7), 49, "first receiver hit")
+
+  Test.expectEqual(second.square(7), 49, "second receiver miss")
+  Test.expectEqual(second.square(7), 49, "second receiver hit")
+
+  Test.expectEqual(first.runs, 1, "first receiver ran once")
+  Test.expectEqual(second.runs, 1, "second receiver ran once")
+}
+
+
+suite.case("lru refreshes recency and evicts the least recently used entry") || {
+  let fixture = LruFixture()
+
+  let _ = fixture.square(1) // miss
+  let _ = fixture.square(2) // miss
+  let _ = fixture.square(1) // hit: 1 becomes most recent
+  let _ = fixture.square(3) // miss: evicts 2
+  let _ = fixture.square(2) // miss: 2 was evicted
+
+  Test.expectEqual(fixture.runs, 4, "eviction respected recency")
+}
+
+
+suite.case("lru with capacity one evicts alternating keys") || {
+  let fixture = LruFixture()
+
+  Test.expectEqual(fixture.unitSlot(1), 11, "1 miss")
+  Test.expectEqual(fixture.unitSlot(1), 11, "1 hit")
+  Test.expectEqual(fixture.unitSlot(2), 12, "2 miss evicts 1")
+  Test.expectEqual(fixture.unitSlot(1), 11, "1 miss after eviction")
+  Test.expectEqual(fixture.secondRuns, 3, "three misses total")
+}
+
+
+suite.case("lru generic instantiations form distinct keys") || {
+  let fixture = LruFixture()
+
+  Test.expectEqual(fixture.typed<Int>(1), 1, "Int miss")
+  Test.expectEqual(fixture.typed<Int>(1), 1, "Int hit")
+  Test.expectEqual(fixture.typed<String>(1), 1, "String miss")
+  Test.expectEqual(fixture.typed<String>(1), 1, "String hit")
+
+  Test.expectEqual(fixture.runs, 2, "distinct type arguments did not collide")
+}
+
+
+suite.case("lru never caches raised errors") || {
+  let fixture = LruFixture()
+
+  let first = Attempt.run<Int>(|| {
+    fixture.unstable(-1)
+  })
+
+  let second = Attempt.run<Int>(|| {
+    fixture.unstable(-1)
+  })
+
+  Test.expect(first.isErr, "first call raised")
+  Test.expect(second.isErr, "second call raised")
+  Test.expectEqual(fixture.runs, 2, "failed calls both executed body")
+
+  Test.expectEqual(fixture.unstable(5), 5, "positive call succeeds")
+  Test.expectEqual(fixture.unstable(5), 5, "positive call cached")
+  Test.expectEqual(fixture.runs, 3, "successful call cached once")
+}
+
+
+suite.case("cached computes a getter once per receiver and never caches errors") || {
+  let fixture = CachedFixture(failNext: false)
+
+  Test.expectEqual(fixture.answer, 42, "first read")
+  Test.expectEqual(fixture.answer, 42, "second read hits")
+  Test.expectEqual(fixture.answer, 42, "third read hits")
+  Test.expectEqual(fixture.runs, 1, "getter ran once")
+
+  let other = CachedFixture(failNext: false)
+  Test.expectEqual(other.answer, 42, "other receiver computes independently")
+  Test.expectEqual(other.runs, 1, "other receiver ran once")
+
+  let flaky = CachedFixture(failNext: true)
+  let _ = Test.expectRaises("getter failure propagates", || { flaky.answer })
+  let _ = Test.expectRaises("getter failure is not cached", || { flaky.answer })
+  Test.expectEqual(flaky.runs, 2, "two failing reads ran body twice")
+
+  flaky.clearFailure
+  Test.expectEqual(flaky.answer, 42, "recovered read succeeds")
+  Test.expectEqual(flaky.answer, 42, "recovered read is cached")
+  Test.expectEqual(flaky.runs, 3, "cached after recovery")
+}
+
+
+suite.case("multiple cached declarations and overloads keep independent hidden slots") || {
+  let fixture = LruFixture()
+
+  Test.expectEqual(fixture.square(3), 9, "square(3)")
+  Test.expectEqual(fixture.unitSlot(3), 13, "unitSlot(3)")
+  Test.expectEqual(fixture.parse(3), 6, "parse(3)")
+  Test.expectEqual(fixture.parse(3, scale: 4), 12, "parse(3, scale: 4)")
+
+  Test.expectEqual(fixture.parse(3), 6, "parse(3) hit")
+  Test.expectEqual(fixture.parse(3, scale: 4), 12, "parse(3, scale: 4) hit")
+
+  Test.expectEqual(fixture.runs, 1, "square ran once")
+  Test.expectEqual(fixture.secondRuns, 1, "unitSlot ran once")
+  Test.expectEqual(fixture.parseRuns, 1, "unary parse ran once")
+  Test.expectEqual(fixture.parseScaledRuns, 1, "labeled parse ran once")
+}
+
+
+suite.case("calls through compatible structural surfaces share the declaration cache") || {
+  let store = SurfaceStore()
+  let surface: LookupSurface = store
+
+  Test.expectEqual(store.lookup(5), 50, "concrete call populates cache")
+  Test.expectEqual(surface.lookup(5), 50, "structural surface hits same cache")
+  Test.expectEqual(store.runs, 1, "both surfaces shared one entry")
+
+  Test.expectEqual(surface.lookup(6), 60, "surface call populates cache")
+  Test.expectEqual(store.lookup(6), 60, "concrete call hits same cache")
+  Test.expectEqual(store.runs, 2, "shared cache in reverse order")
+}
+
+
+suite.case("inherited declarations keep ownership while overrides stay independent") || {
+  let derived = DerivedCached()
+
+  Test.expectEqual(derived.inherited(4), 5, "inherited @lru miss")
+  Test.expectEqual(derived.inherited(4), 5, "inherited @lru hit")
+  Test.expectEqual(derived.baseRuns, 1, "inherited declaration cached once")
+
+  Test.expectEqual(derived.resolve(4), 20, "override runs derived body")
+  Test.expectEqual(derived.resolve(4), 20, "unannotated override runs again")
+  Test.expectEqual(derived.derivedRuns, 2, "override did not alias BaseCached.resolve cache")
+  Test.expectEqual(derived.baseRuns, 1, "BaseCached.resolve was not called")
+}
+
+
+suite.case("attributes remain visible to reflection while hidden cache slots stay invisible") || {
+  let fixture = LruFixture()
+  let index = MethodIndex.of(fixture.class)
+  let attributed = index.attributed<lru>()
+  Test.expect(attributed.size >= 6, "lru attributes are reflected on declarations")
+
+  let _ = fixture.square(4)
+  let snap = Inspector.standard(depth: 2).snapshot(fixture)
+  let rendered = Inspector.render(snap)
+  Test.expect(not rendered.contains("#cache"), "hidden cache slot is not exposed as a field")
+}
+
+
+suite.case("attribute composition follows top-to-bottom declaration mediator order") || {
+  let outerLru = ComposedFixture(failures: 2)
+  Test.expectEqual(outerLru.lruOuterRetryInner(1), 101, "retry recovers on third attempt")
+  Test.expectEqual(outerLru.runs, 3, "three attempts executed")
+  Test.expectEqual(outerLru.lruOuterRetryInner(1), 101, "hit skips inner retry")
+  Test.expectEqual(outerLru.runs, 3, "no further executions on hit")
+
+  let outerRetry = ComposedFixture(failures: 2)
+  Test.expectEqual(outerRetry.retryOuterLruInner(1), 201, "outer retry passes through inner lru")
+  Test.expectEqual(outerRetry.runs, 3, "failed attempts did not cache")
+  Test.expectEqual(outerRetry.retryOuterLruInner(1), 201, "final success was cached")
+  Test.expectEqual(outerRetry.runs, 3, "hit served by inner lru")
+
+  let meteredOuter = ComposedFixture(failures: 0)
+  Test.expectEqual(meteredOuter.meteredOuterLruInner(5), 10, "first call consumes 1")
+  Test.expectEqual(meteredOuter.meteredOuterLruInner(5), 10, "hit still runs outer metered (consumes 2)")
+  Test.expectEqual(meteredOuter.runs, 1, "body ran once")
+  let _ = Test.expectRaises("third call rejected by outer metered even on cache hit", || {
+    meteredOuter.meteredOuterLruInner(5)
+  })
+
+  let lruOuter = ComposedFixture(failures: 0)
+  Test.expectEqual(lruOuter.lruOuterMeteredInner(5), 15, "first miss consumes inner meter (1)")
+  Test.expectEqual(lruOuter.lruOuterMeteredInner(5), 15, "hit skips inner meter")
+  Test.expectEqual(lruOuter.lruOuterMeteredInner(5), 15, "hit still skips inner meter")
+  Test.expectEqual(lruOuter.lruOuterMeteredInner(6), 18, "second miss consumes inner meter (2)")
+  Test.expectEqual(lruOuter.runs, 2, "body ran twice")
+  let _ = Test.expectRaises("third distinct miss exhausts inner meter", || {
+    lruOuter.lruOuterMeteredInner(7)
+  })
+}
+
+
+suite.case("retry, metered, circuitBreaker, and rateLimit enforce receiver-local policies") || {
+  let retrying = PolicyFixture(failures: 2)
+  Test.expectEqual(retrying.flaky(10), 13, "succeeds on third attempt")
+  Test.expectEqual(retrying.calls, 3, "three attempts used")
+
+  let exhausted = PolicyFixture(failures: 5)
+  let exhaustedResult = Attempt.run<Int>(|| { exhausted.flaky(1) })
+  Test.expect(exhaustedResult.isErr, "exhausted retries raise")
+  Test.expect(exhaustedResult.unwrapErr is RetryExhaustedError, "raises RetryExhaustedError")
+  Test.expectEqual(exhausted.calls, 3, "stopped at configured attempt cap")
+
+  let weaveErr = PolicyFixture(failures: 0)
+  let _ = Test.expectRaises("WeaveError is not retried", || { weaveErr.weaveFailure(1) })
+  Test.expectEqual(weaveErr.calls, 1, "WeaveError aborted on first attempt")
+
+  let m1 = PolicyFixture(failures: 0)
+  let m2 = PolicyFixture(failures: 0)
+  Test.expectEqual(m1.budgeted(1), 1, "m1 first")
+  Test.expectEqual(m1.budgeted(2), 2, "m1 second")
+  let m1Over = Attempt.run<Int>(|| { m1.budgeted(3) })
+  Test.expect(m1Over.isErr and (m1Over.unwrapErr is RateLimitedError), "m1 exhausted budget")
+  Test.expectEqual(m2.budgeted(1), 1, "m2 retains independent budget")
+
+  let b1 = PolicyFixture(failures: 0)
+  let b2 = PolicyFixture(failures: 0)
+  let _ = Test.expectRaises("breaker failure 1", || { b1.guarded(true) })
+  let _ = Test.expectRaises("breaker failure 2 trips circuit", || { b1.guarded(true) })
+  let openErr = Attempt.run<Int>(|| { b1.guarded(false) })
+  Test.expect(openErr.isErr and (openErr.unwrapErr is CircuitOpenError), "open breaker rejects with CircuitOpenError")
+  Test.expectEqual(b1.calls, 2, "rejected call did not execute body")
+  Test.expectEqual(b2.guarded(false), 1, "second receiver breaker remains closed")
+
+  let r1 = PolicyFixture(failures: 0)
+  let r2 = PolicyFixture(failures: 0)
+  Test.expectEqual(r1.throttled(1), 1, "r1 burst 1")
+  Test.expectEqual(r1.throttled(2), 2, "r1 burst 2")
+  let limited = Attempt.run<Int>(|| { r1.throttled(3) })
+  Test.expect(limited.isErr and (limited.unwrapErr is RateLimitedError), "r1 rate limited")
+  Test.expectEqual(r2.throttled(1), 1, "r2 has independent bucket")
+}
+
+
+export suite

@@ -11,5 +11,7 @@ expose .snapshot_test
 expose .dispatch_test
 expose .reflective_test
 expose .tape_test
+expose .expect_test
 expose .laws_test
 expose .stress_test
+expose .cache_attributes_test

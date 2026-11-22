@@ -1,0 +1,12 @@
+// Question: does `@retry(0)` fail during attribute elaboration with the attempts diagnostic?
+// Healthy: compile error `@retry attempts must be at least 1; got 0` on `@retry(0)`.
+from weave import retry
+
+class BadZeroRetry {
+  @retry(0)
+  fetch(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadZeroRetry().fetch(1)

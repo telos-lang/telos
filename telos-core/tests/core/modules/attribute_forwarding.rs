@@ -71,7 +71,7 @@ fn explicit_super_evidence_survives_source_free_package_loading() {
     use super::modules_package_chain_support::{full_universe, package, remove_package_source};
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V14, PORTABLE_BYTECODE_ABI_V7};
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V15, PORTABLE_BYTECODE_ABI_V7};
     use telos_compiler_artifact::limits::ValidationLimits;
     use telos_compiler_artifact::section::SectionKind;
     use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
@@ -92,7 +92,7 @@ fn explicit_super_evidence_survives_source_free_package_loading() {
         &mut AllocationBudget::new(128 * 1024 * 1024),
     )
     .expect("decode package executable");
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V14);
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V15);
     assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V7);
     remove_package_source(&project);
     let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load specialized super send without source");

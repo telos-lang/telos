@@ -1,0 +1,70 @@
+//! Declaration-attached retry policy with immediate retries.
+
+from universe.attribute import Attribute
+from universe.attribute import CallableTarget
+from universe.attribute import DeclarationIntercept, DeclarationInvocation
+from universe.attribute import DynamicBehavior, DynamicContext
+from universe.callable.dispatch import CallSite, Intercepted
+from weave.errors import RetryExhaustedError, WeaveError
+from weave.support import Attempt
+
+
+/// Retries failed calls to this declaration up to `attempts` total attempts.
+///
+/// Each retry re-enters the next mediator in the frozen declaration cursor via
+/// `invocation.proceed()`. Errors that are subclasses of `WeaveError` are not
+/// retried and propagate immediately.
+export data retry(_ attempts: Int)
+
+impl Attribute for retry {}
+
+
+/// Runtime mediator installed by one `@retry` application.
+data retryIntercept(_ attempts: Int)
+
+
+impl<R> DeclarationIntercept<R> for retryIntercept {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let mut attempt = 1
+    let mut last: Option<Error> = Option<Error>::None
+    while attempt <= self.attempts {
+      let outcome = Attempt.run<Arm::Result>(|| { invocation.proceed() })
+      match outcome {
+        Result::Ok(value) => {
+          return value
+        }
+        Result::Error(error) => {
+          if error is WeaveError {
+            throw error
+          }
+          last = Option<Error>::Some(error)
+        }
+      }
+      attempt = attempt + 1
+    }
+    throw RetryExhaustedError(
+      "\(invocation.selector) failed after \(self.attempts) attempts: \(last.unwrap.message)"
+    )
+  }
+}
+
+
+impl<R, A, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for retry {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    if self.attempts < 1 {
+      context.reject(
+        "@retry attempts must be at least 1; got \(self.attempts)"
+      )
+    }
+
+    context.intercept(retryIntercept(self.attempts))
+  }
+}

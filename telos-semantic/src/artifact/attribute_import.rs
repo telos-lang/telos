@@ -43,6 +43,7 @@ use telos_type_meta::allocation::AllocationBudget;
 #[derive(Debug, Default)]
 pub struct ImportedSemanticAttributes {
     pub publications: BTreeMap<DeclarationId, Arc<AttributePublicationProduct>>,
+    pub input_fingerprints: BTreeMap<DeclarationId, crate::db::InputFingerprint>,
     pub privileged: BTreeMap<AttributeArgumentId, Arc<PrivilegedAttributeApplication>>,
     pub argument_packs: BTreeMap<CallableId, TypeId>,
     pub class_wide_targets: BTreeMap<DeclarationId, BTreeSet<CallableId>>,
@@ -231,6 +232,9 @@ pub(crate) fn import_semantic_attributes(
             if product_fp.fingerprint().raw() != pub_row.product_fingerprint {
                 return Err(referential("attribute publication product fingerprint mismatch during import"));
             }
+            result
+                .input_fingerprints
+                .insert(owner.clone(), crate::db::InputFingerprint::new(pub_row.input_fingerprint));
             result.publications.insert(owner, allocations.arc(product).map_err(allocation_error)?);
         }
     }

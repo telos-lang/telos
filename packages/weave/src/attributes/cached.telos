@@ -1,0 +1,104 @@
+//! Receiver-local caching for getter declarations.
+
+from universe.attribute import Attribute
+from universe.attribute import GetterTarget
+from universe.attribute import DeclarationIntercept, DeclarationInvocation
+from universe.attribute import DynamicBehavior, DynamicContext, DynamicLayoutSlot
+from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
+from universe.callable.dispatch import CallSite, Intercepted
+from universe.pack import PositionalPack
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.traits import Hash
+from weave.support import Lru
+
+
+/// One getter-cache key.
+///
+/// Getter arguments are empty; fixed generic arguments remain represented so
+/// future generic getter forms cannot create a type-confused cache hit.
+data cachedGetterKey(
+  _ typeArguments: PositionalPack<TypeDescriptor>,
+)
+
+
+impl cachedGetterKey {
+  /// Hashes the fixed generic argument pack.
+  hash -> Int {
+    self.typeArguments.hash
+  }
+}
+
+
+impl Hash for cachedGetterKey {}
+
+
+/// Caches the successful value of a getter on each receiver.
+///
+/// Errors are never cached. Results are returned with ordinary Telos
+/// value/reference semantics and are not cloned.
+export data cached()
+
+impl Attribute for cached {}
+
+
+impl<R, T> LayoutDerive<R, GetterTarget<R, T>> for cached {
+  deriveLayout(
+    _ target: GetterTarget<R, T>,
+    _ context: LayoutContext<R, GetterTarget<R, T>>,
+  ) -> Unit {
+    let slot: LayoutSlot<R, Lru<cachedGetterKey, Any>> = context.reserve(#cache)
+  }
+}
+
+
+data cachedIntercept<R>(
+  _ cache: DynamicLayoutSlot<R, Lru<cachedGetterKey, Any>>,
+)
+
+
+impl<R> DeclarationIntercept<R> for cachedIntercept<R> {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let key = cachedGetterKey(invocation.typeArguments)
+
+    let cache = invocation.layoutGetOrInit(
+      self.cache,
+      || {
+        Lru<cachedGetterKey, Any>(1)
+      },
+    )
+
+    match cache.get(key) {
+      Option::Some(cachedValue) => {
+        if cachedValue is Arm::Result {
+          return cachedValue
+        }
+
+        cache.remove(key)
+      }
+
+      Option::None => {}
+    }
+
+    let computed = invocation.proceed()
+
+    cache.put(key, computed)
+
+    computed
+  }
+}
+
+
+impl<R, T> DynamicBehavior<R, GetterTarget<R, T>> for cached {
+  bind(
+    _ target: GetterTarget<R, T>,
+    _ context: DynamicContext<R, GetterTarget<R, T>>,
+  ) -> Unit {
+    let slot: DynamicLayoutSlot<R, Lru<cachedGetterKey, Any>> = context.layout(#cache)
+    context.intercept(cachedIntercept(slot))
+  }
+}

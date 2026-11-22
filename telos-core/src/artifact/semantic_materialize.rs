@@ -1350,3 +1350,617 @@ impl SemanticPoolRelocator<'_> {
         })
     }
 }
+
+pub(crate) struct RelocatedExecutableAttributeSection {
+    pub(crate) method_chains: std::collections::HashMap<u32, Arc<crate::modules::semantic_lowering::AttributeExecutableChainLoweringSpec>>,
+    pub(crate) representations: std::collections::BTreeMap<
+        telos_modules::ModuleId,
+        std::collections::BTreeMap<
+            telos_semantic::attribute_analysis::AttributeStorageId,
+            crate::modules::semantic_lowering::AttributeRepresentationLoweringSpec,
+        >,
+    >,
+    pub(crate) registrations: std::collections::BTreeMap<
+        telos_modules::ModuleId,
+        Box<[crate::modules::semantic_lowering::AttributeRegistrationLoweringSpec]>,
+    >,
+    pub(crate) reflections: std::collections::BTreeMap<
+        telos_modules::ModuleId,
+        std::collections::BTreeMap<
+            telos_semantic::identity::DeclarationId,
+            Arc<crate::modules::semantic_lowering::DeclarationReflectionLoweringSpec>,
+        >,
+    >,
+}
+
+pub(crate) fn materialize_executable_attribute_section(
+    vm: &mut VM,
+    attr: &telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1,
+) -> PhResult<RelocatedExecutableAttributeSection> {
+    let mut relocator = SemanticPoolRelocator::new(vm, &attr.semantic_pool, &[]);
+    for row in attr.semantic_pool.data_constructions.clone() {
+        let construction = Arc::new(relocator.data_construction(&row)?);
+        relocator.data_constructions.push(construction);
+    }
+    for row in attr.semantic_pool.call_environments.clone() {
+        let recipe = Arc::new(relocator.call_environment(&row)?);
+        relocator.call_environments.push(recipe);
+    }
+
+    let mut method_chains = std::collections::HashMap::with_capacity(attr.method_chains.len());
+    for entry in &attr.method_chains {
+        let spec = relocator.attribute_executable_chain(&entry.chain)?;
+        method_chains.insert(entry.constant_id, Arc::new(spec));
+    }
+
+    let mut representations = std::collections::BTreeMap::new();
+    for module_row in &attr.representations {
+        let module_id = from_stable_module(&module_row.module).map_err(internal)?;
+        let mut module_reps = std::collections::BTreeMap::new();
+        for spec in &module_row.specs {
+            let lowered = relocator.attribute_representation(spec)?;
+            module_reps.insert(lowered.storage.clone(), lowered);
+        }
+        representations.insert(module_id, module_reps);
+    }
+
+    let mut registrations = std::collections::BTreeMap::new();
+    for module_row in &attr.registrations {
+        let module_id = from_stable_module(&module_row.module).map_err(internal)?;
+        let mut module_regs = Vec::with_capacity(module_row.specs.len());
+        for spec in &module_row.specs {
+            module_regs.push(relocator.attribute_registration(spec)?);
+        }
+        registrations.insert(module_id, module_regs.into_boxed_slice());
+    }
+
+    let mut reflections = std::collections::BTreeMap::new();
+    for module_row in &attr.reflections {
+        let module_id = from_stable_module(&module_row.module).map_err(internal)?;
+        let mut module_refls = std::collections::BTreeMap::new();
+        for decl in &module_row.declarations {
+            let lowered = relocator.declaration_reflection(decl)?;
+            module_refls.insert(lowered.owner.clone(), Arc::new(lowered));
+        }
+        reflections.insert(module_id, module_refls);
+    }
+
+    Ok(RelocatedExecutableAttributeSection {
+        method_chains,
+        representations,
+        registrations,
+        reflections,
+    })
+}
+
+fn attribute_application_id(
+    row: &telos_compiler_artifact::attribute::PortableAttributeApplicationIdV1,
+) -> PhResult<telos_semantic::attribute_analysis::AttributeApplicationId> {
+    telos_semantic::artifact::attribute_import::import_application_id(
+        row,
+        &mut telos_type_meta::allocation::AllocationBudget::new(usize::MAX),
+    )
+    .map_err(|err| internal(format!("invalid portable attribute application id: {err}")))
+}
+
+fn attribute_storage_id(
+    row: &telos_compiler_artifact::attribute::PortableAttributeStorageIdV1,
+) -> PhResult<telos_semantic::attribute_analysis::AttributeStorageId> {
+    use telos_compiler_artifact::attribute::PortableAttributeStorageIdV1 as P;
+    use telos_semantic::attribute_analysis::AttributeStorageId as S;
+    use telos_semantic::identity::FieldId;
+
+    Ok(match row {
+        P::Field { field } => S::Field(FieldId::new(
+            from_stable_declaration(&field.owner).map_err(internal)?,
+            field.name.as_ref(),
+            from_stable_dispatch_side(field.side),
+        )),
+        P::DataComponent { component } => S::DataComponent(DataComponentId::new(
+            from_stable_declaration(&component.owner).map_err(internal)?,
+            component.index,
+        )),
+    })
+}
+
+fn attribute_source_range(span: &telos_compiler_artifact::module_world::SpanV1) -> telos_common::range::SourceRange {
+    telos_common::range::SourceRange::new(
+        usize::try_from(span.start).unwrap_or(usize::MAX),
+        usize::try_from(span.end).unwrap_or(usize::MAX),
+    )
+}
+
+fn attribute_wrapper_frame(
+    row: &telos_compiler_artifact::attribute::PortableWrapperFrameV1,
+) -> telos_semantic::attribute_context::WrapperFrame {
+    use telos_compiler_artifact::attribute::PortableWrapperFrameV1 as P;
+    use telos_semantic::attribute_context::WrapperFrame as W;
+    match row {
+        P::Callable => W::Callable,
+        P::Getter => W::Getter,
+        P::Setter => W::Setter,
+    }
+}
+
+fn attribute_reflection_apps(
+    rows: &[telos_compiler_artifact::attribute::PortableAttributeApplicationReflectionSpecV1],
+) -> Box<[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec]> {
+    use telos_compiler_artifact::attribute::{PortableAttributeEffectKindV1 as PE, PortableAttributeStageKindV1 as PS};
+    use telos_semantic::attribute_publication::{AttributeEffectKind as SE, AttributeStageKind as SS};
+
+    rows.iter()
+        .map(|row| crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec {
+            source_ordinal: row.source_ordinal,
+            stage: match row.stage {
+                PS::Static => SS::Static,
+                PS::RuntimeRetained => SS::RuntimeRetained,
+            },
+            effects: row
+                .effects
+                .iter()
+                .map(|eff| match eff {
+                    PE::HiddenState => SE::HiddenState,
+                    PE::StorageRepresentation => SE::StorageRepresentation,
+                    PE::ImplementationTransform => SE::ImplementationTransform,
+                    PE::ImplementationProvider => SE::ImplementationProvider,
+                    PE::Registration => SE::Registration,
+                    PE::RuntimeMediation => SE::RuntimeMediation,
+                })
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+        })
+        .collect::<Vec<_>>()
+        .into_boxed_slice()
+}
+
+fn materialization_descriptor(
+    row: &telos_compiler_artifact::attribute::PortableMaterializationDescriptorV1,
+) -> PhResult<telos_semantic::materialization::MaterializationDescriptor> {
+    use telos_compiler_artifact::attribute::{
+        PortableDeferredStructuralKindV1, PortableMaterializationDescriptorV1 as P, PortableSequenceKindV1,
+    };
+    use telos_semantic::materialization::{DeferredStructuralKind, MaterializationDescriptor as M, SequenceMaterializationKind};
+
+    let seq_kind = |k: &PortableSequenceKindV1| match k {
+        PortableSequenceKindV1::Vector => SequenceMaterializationKind::Vector,
+        PortableSequenceKindV1::FrozenArray => SequenceMaterializationKind::FrozenArray,
+    };
+    Ok(match row {
+        P::Unit => M::Unit,
+        P::Bool { value } => M::Bool(*value),
+        P::Char { scalar } => M::Char(char::from_u32(*scalar).ok_or_else(|| internal(format!("invalid portable materialization char scalar {scalar}")))?),
+        P::Int { decimal } => {
+            let value = decimal
+                .parse::<num_bigint::BigInt>()
+                .map_err(|error| internal(format!("invalid portable materialization integer {decimal:?}: {error}")))?;
+            M::Int(telos_semantic::scalar::StaticInt::new(value))
+        }
+        P::Float { bits } => M::Float(telos_semantic::static_value::StaticFloat::from_bits(*bits)),
+        P::String { text } => M::String(text.as_str().into()),
+        P::Symbol { text } => M::Symbol(text.as_str().into()),
+        P::Sequence { kind, elements } => M::Sequence {
+            kind: seq_kind(kind),
+            elements: Arc::from(
+                elements
+                    .iter()
+                    .map(materialization_descriptor)
+                    .collect::<PhResult<Vec<_>>>()?,
+            ),
+        },
+        P::Tuple { elements } => M::Tuple(Arc::from(
+            elements
+                .iter()
+                .map(materialization_descriptor)
+                .collect::<PhResult<Vec<_>>>()?,
+        )),
+        P::Record { entries } => M::Record(Arc::from(
+            entries
+                .iter()
+                .map(|entry| Ok((field_key(&entry.key)?, materialization_descriptor(&entry.value)?)))
+                .collect::<PhResult<Vec<_>>>()?,
+        )),
+        P::Pack { positionals, labeled } => M::Pack {
+            positionals: Arc::from(
+                positionals
+                    .iter()
+                    .map(materialization_descriptor)
+                    .collect::<PhResult<Vec<_>>>()?,
+            ),
+            labeled: Arc::from(
+                labeled
+                    .iter()
+                    .map(|entry| Ok((Arc::<str>::from(entry.label.as_str()), materialization_descriptor(&entry.value)?)))
+                    .collect::<PhResult<Vec<_>>>()?,
+            ),
+        },
+        P::NullaryVariant { variant } => M::NullaryVariant(from_stable_variant(variant).map_err(internal)?),
+        P::Variant { variant, payload } => M::Variant {
+            variant: from_stable_variant(variant).map_err(internal)?,
+            payload: Arc::from(
+                payload
+                    .iter()
+                    .map(materialization_descriptor)
+                    .collect::<PhResult<Vec<_>>>()?,
+            ),
+        },
+        P::DeferredStructural { kind } => M::DeferredStructural(match kind {
+            PortableDeferredStructuralKindV1::Tuple => DeferredStructuralKind::Tuple,
+            PortableDeferredStructuralKindV1::Sequence => DeferredStructuralKind::Sequence,
+            PortableDeferredStructuralKindV1::Record => DeferredStructuralKind::Record,
+            PortableDeferredStructuralKindV1::Data => DeferredStructuralKind::Data,
+            PortableDeferredStructuralKindV1::Variant => DeferredStructuralKind::Variant,
+            PortableDeferredStructuralKindV1::Pack => DeferredStructuralKind::Pack,
+        }),
+        P::Unsupported { reason } => M::Unsupported(reason.clone()),
+    })
+}
+
+impl SemanticPoolRelocator<'_> {
+    fn static_descriptor(
+        &mut self,
+        row: &telos_compiler_artifact::attribute::PortableStaticDescriptorV1,
+    ) -> PhResult<crate::modules::semantic_lowering::StaticConstantRuntimeDescriptor> {
+        use crate::modules::semantic_lowering::StaticConstantRuntimeDescriptor as S;
+        use telos_compiler_artifact::attribute::{PortableSequenceKindV1, PortableStaticDescriptorV1 as P};
+        use telos_semantic::materialization::SequenceMaterializationKind;
+
+        let seq_kind = |k: &PortableSequenceKindV1| match k {
+            PortableSequenceKindV1::Vector => SequenceMaterializationKind::Vector,
+            PortableSequenceKindV1::FrozenArray => SequenceMaterializationKind::FrozenArray,
+        };
+        Ok(match row {
+            P::Materialized { descriptor } => S::Materialized(materialization_descriptor(descriptor)?),
+            P::Sequence { kind, elements } => S::Sequence {
+                kind: seq_kind(kind),
+                elements: Arc::from(
+                    elements
+                        .iter()
+                        .map(|elem| self.static_descriptor(elem))
+                        .collect::<PhResult<Vec<_>>>()?,
+                ),
+            },
+            P::Tuple { elements } => S::Tuple(Arc::from(
+                elements
+                    .iter()
+                    .map(|elem| self.static_descriptor(elem))
+                    .collect::<PhResult<Vec<_>>>()?,
+            )),
+            P::Record { entries } => S::Record(Arc::from(
+                entries
+                    .iter()
+                    .map(|entry| Ok((field_key(&entry.key)?, self.static_descriptor(&entry.value)?)))
+                    .collect::<PhResult<Vec<_>>>()?,
+            )),
+            P::Pack { positionals, labeled } => S::Pack {
+                positionals: Arc::from(
+                    positionals
+                        .iter()
+                        .map(|elem| self.static_descriptor(elem))
+                        .collect::<PhResult<Vec<_>>>()?,
+                ),
+                labeled: Arc::from(
+                    labeled
+                        .iter()
+                        .map(|entry| Ok((Arc::<str>::from(entry.label.as_str()), self.static_descriptor(&entry.value)?)))
+                        .collect::<PhResult<Vec<_>>>()?,
+                ),
+            },
+            P::Variant { variant, payload } => S::Variant {
+                variant: from_stable_variant(variant).map_err(internal)?,
+                payload: Arc::from(
+                    payload
+                        .iter()
+                        .map(|elem| self.static_descriptor(elem))
+                        .collect::<PhResult<Vec<_>>>()?,
+                ),
+            },
+            P::Data { construction, components } => S::Data {
+                construction: Arc::new(self.data_construction(construction)?),
+                components: Arc::from(
+                    components
+                        .iter()
+                        .map(|elem| self.static_descriptor(elem))
+                        .collect::<PhResult<Vec<_>>>()?,
+                ),
+            },
+            P::LayoutSlot {
+                application,
+                key,
+                dynamic_type,
+            } => {
+                let dynamic_type = match dynamic_type {
+                    Some(recipe) => {
+                        let (RuntimeTypeRecipe::Closed(ty) | RuntimeTypeRecipe::Template(ty)) = self.runtime_type_recipe(recipe)?;
+                        Some(ty)
+                    }
+                    None => None,
+                };
+                S::LayoutSlot {
+                    application: attribute_application_id(application)?,
+                    key: key.as_str().into(),
+                    dynamic_type,
+                }
+            }
+        })
+    }
+
+    fn attribute_call_evidence(
+        &mut self,
+        row: &telos_compiler_artifact::attribute::PortableExecutableCallEvidenceV1,
+    ) -> PhResult<crate::modules::semantic_lowering::AttributeCallEvidenceLoweringSpec> {
+        let type_bindings = row
+            .type_bindings
+            .iter()
+            .map(|binding| Ok((type_parameter(&binding.parameter)?, self.runtime_type_recipe(&binding.recipe)?)))
+            .collect::<PhResult<Vec<_>>>()?
+            .into_boxed_slice();
+        let conformance_slots = row
+            .conformance_slots
+            .iter()
+            .map(|slot| {
+                let trait_owner = from_stable_declaration(&slot.trait_owner).map_err(internal)?;
+                let trait_args = slot
+                    .trait_args
+                    .iter()
+                    .map(|arg| self.runtime_type_recipe(arg))
+                    .collect::<PhResult<Vec<_>>>()?
+                    .into_boxed_slice();
+                let slot_recipe = self.conformance_slot(&slot.slot_recipe)?;
+                Ok(crate::modules::semantic_lowering::AttributeConformanceBindingLoweringSpec {
+                    trait_owner,
+                    trait_args,
+                    slot_recipe,
+                })
+            })
+            .collect::<PhResult<Vec<_>>>()?
+            .into_boxed_slice();
+        Ok(crate::modules::semantic_lowering::AttributeCallEvidenceLoweringSpec {
+            type_bindings,
+            conformance_slots,
+        })
+    }
+
+    fn attribute_protocol_witness(
+        &mut self,
+        row: &telos_compiler_artifact::attribute::PortableProtocolWitnessSpecV1,
+    ) -> PhResult<crate::modules::semantic_lowering::AttributeProtocolWitnessLoweringSpec> {
+        let side = match row.requirement_side {
+            0 => telos_semantic::identity::DispatchSide::Instance,
+            1 => telos_semantic::identity::DispatchSide::Class,
+            other => return Err(internal(format!("invalid portable protocol witness requirement_side {other}"))),
+        };
+        let requirement = TraitRequirementId {
+            owner: from_stable_declaration(&row.requirement_owner).map_err(internal)?,
+            selector: Selector::try_decode_exact(&row.requirement_selector).map_err(|error| internal(error.to_string()))?,
+            side,
+        };
+        Ok(crate::modules::semantic_lowering::AttributeProtocolWitnessLoweringSpec {
+            requirement,
+            recipe: self.conformance_slot(&row.recipe)?,
+        })
+    }
+
+    fn attribute_executable_chain(
+        &mut self,
+        row: &telos_compiler_artifact::attribute::PortableAttributeExecutableChainV1,
+    ) -> PhResult<crate::modules::semantic_lowering::AttributeExecutableChainLoweringSpec> {
+        use crate::compiler::attribute_plan::MediationTier;
+        use crate::modules::semantic_lowering::{
+            AttributeChainBodyLoweringSpec, AttributeExecutableChainLoweringSpec, AttributeForwardEvidence, AttributeForwardRecipe,
+            AttributeForwardReceiver, AttributeMediatorLoweringSpec,
+        };
+        use telos_compiler_artifact::attribute::{
+            PortableAttributeChainBodySpecV1, PortableAttributeForwardEvidenceV1, PortableMediationTierV1,
+        };
+
+        let target = from_stable_callable(&row.target).map_err(internal)?;
+        let rest_arm_pack = row
+            .rest_arm_pack
+            .as_ref()
+            .map(|recipe| self.runtime_type_recipe(recipe))
+            .transpose()?;
+        let mediators = row
+            .mediators
+            .iter()
+            .map(|med| {
+                Ok(AttributeMediatorLoweringSpec {
+                    application: attribute_application_id(&med.application)?,
+                    range: attribute_source_range(&med.range),
+                    tier: match med.tier {
+                        PortableMediationTierV1::Implementation => MediationTier::Implementation,
+                        PortableMediationTierV1::Dynamic => MediationTier::Dynamic,
+                    },
+                    frame: attribute_wrapper_frame(&med.frame),
+                    value: Arc::new(self.static_descriptor(&med.value)?),
+                    evidence: self.attribute_call_evidence(&med.evidence)?,
+                    witness: self.attribute_protocol_witness(&med.witness)?,
+                })
+            })
+            .collect::<PhResult<Vec<_>>>()?
+            .into_boxed_slice();
+        let body = match &row.body {
+            PortableAttributeChainBodySpecV1::Declared => AttributeChainBodyLoweringSpec::Declared,
+            PortableAttributeChainBodySpecV1::Provided {
+                application,
+                range,
+                frame,
+                body,
+                evidence,
+                witness,
+            } => AttributeChainBodyLoweringSpec::Provided {
+                application: attribute_application_id(application)?,
+                range: attribute_source_range(range),
+                frame: attribute_wrapper_frame(frame),
+                body: Arc::new(self.static_descriptor(body)?),
+                evidence: self.attribute_call_evidence(evidence)?,
+                witness: self.attribute_protocol_witness(witness)?,
+            },
+        };
+        let mut forward_recipes = std::collections::BTreeMap::new();
+        for fwd in &row.forward_recipes {
+            let mut recipes = Vec::with_capacity(fwd.recipes.len());
+            for r in &fwd.recipes {
+                let environment = self
+                    .call_environments
+                    .get(r.environment.0 as usize)
+                    .cloned()
+                    .ok_or_else(|| internal(format!("forward recipe call environment {} is absent", r.environment.0)))?;
+                let receiver = r
+                    .receiver
+                    .as_ref()
+                    .map(|recv| -> PhResult<AttributeForwardReceiver> {
+                        let parameters = recv
+                            .parameters
+                            .iter()
+                            .map(type_parameter)
+                            .collect::<PhResult<Vec<_>>>()?
+                            .into_boxed_slice();
+                        let evidence = recv
+                            .evidence
+                            .iter()
+                            .map(|ev| {
+                                ev.as_ref().map(|ev| match ev {
+                                    PortableAttributeForwardEvidenceV1::Initiating { slot } => AttributeForwardEvidence::Initiating(*slot),
+                                    PortableAttributeForwardEvidenceV1::Receiver { slot } => AttributeForwardEvidence::Receiver(*slot),
+                                })
+                            })
+                            .collect::<Vec<_>>()
+                            .into_boxed_slice();
+                        Ok(AttributeForwardReceiver {
+                            declaration: recv.declaration.clone(),
+                            parameters,
+                            matches_initiating: recv.matches_initiating,
+                            evidence,
+                        })
+                    })
+                    .transpose()?;
+                recipes.push(AttributeForwardRecipe { environment, receiver });
+            }
+            forward_recipes.insert(fwd.target.clone(), recipes.into_boxed_slice());
+        }
+        Ok(AttributeExecutableChainLoweringSpec {
+            target,
+            rest_arm_pack,
+            mediators,
+            body,
+            forward_recipes: Arc::new(forward_recipes),
+        })
+    }
+
+    fn attribute_representation(
+        &mut self,
+        row: &telos_compiler_artifact::attribute::PortableAttributeRepresentationSpecV1,
+    ) -> PhResult<crate::modules::semantic_lowering::AttributeRepresentationLoweringSpec> {
+        Ok(crate::modules::semantic_lowering::AttributeRepresentationLoweringSpec {
+            application: attribute_application_id(&row.application)?,
+            range: attribute_source_range(&row.range),
+            storage: attribute_storage_id(&row.storage)?,
+            representation: Arc::new(self.static_descriptor(&row.representation)?),
+            evidence: self.attribute_call_evidence(&row.evidence)?,
+            physical_type: self.runtime_type_recipe(&row.physical_type)?,
+            initialize_witness: self.attribute_protocol_witness(&row.initialize_witness)?,
+            read_witness: self.attribute_protocol_witness(&row.read_witness)?,
+            write_witness: self.attribute_protocol_witness(&row.write_witness)?,
+        })
+    }
+
+    fn attribute_registration(
+        &mut self,
+        row: &telos_compiler_artifact::attribute::PortableAttributeRegistrationSpecV1,
+    ) -> PhResult<crate::modules::semantic_lowering::AttributeRegistrationLoweringSpec> {
+        Ok(crate::modules::semantic_lowering::AttributeRegistrationLoweringSpec {
+            application: attribute_application_id(&row.application)?,
+            target: from_stable_callable(&row.target).map_err(internal)?,
+            key: Arc::new(self.static_descriptor(&row.key)?),
+            metadata: Arc::new(self.static_descriptor(&row.metadata)?),
+            evidence: self.attribute_call_evidence(&row.evidence)?,
+        })
+    }
+
+    fn data_component_reflection(
+        &mut self,
+        row: &telos_compiler_artifact::attribute::PortableDataComponentReflectionSpecV1,
+    ) -> PhResult<crate::modules::semantic_lowering::DataComponentReflectionLoweringSpec> {
+        Ok(crate::modules::semantic_lowering::DataComponentReflectionLoweringSpec {
+            source_index: row.source_index,
+            name: row.name.as_deref().map(Into::into),
+            logical_type: row.logical_type.as_ref().map(|r| self.runtime_type_recipe(r)).transpose()?,
+            applications: attribute_reflection_apps(&row.applications),
+        })
+    }
+
+    fn declaration_reflection(
+        &mut self,
+        row: &telos_compiler_artifact::attribute::PortableDeclarationReflectionSpecV1,
+    ) -> PhResult<crate::modules::semantic_lowering::DeclarationReflectionLoweringSpec> {
+        use crate::modules::semantic_lowering::{
+            DataVariantReflectionLoweringSpec, DeclarationReflectionLoweringSpec, StorageMemberReflectionLoweringSpec,
+        };
+        use telos_common::modifier::Visibility;
+
+        let owner = from_stable_declaration(&row.owner).map_err(internal)?;
+        let storage_members = row
+            .storage_members
+            .iter()
+            .map(|member| {
+                let visibility = match member.visibility {
+                    0 => Visibility::Public,
+                    1 => Visibility::Private,
+                    2 => Visibility::Protected,
+                    3 => Visibility::Module,
+                    4 => Visibility::Package,
+                    5 => Visibility::Internal,
+                    other => return Err(internal(format!("invalid portable storage member visibility {other}"))),
+                };
+                Ok(StorageMemberReflectionLoweringSpec {
+                    source_index: member.source_index,
+                    name: member.name.as_str().into(),
+                    is_property: member.is_property,
+                    is_mutable: member.is_mutable,
+                    visibility,
+                    logical_type: member.logical_type.as_ref().map(|r| self.runtime_type_recipe(r)).transpose()?,
+                    applications: attribute_reflection_apps(&member.applications),
+                })
+            })
+            .collect::<PhResult<Vec<_>>>()?
+            .into_boxed_slice();
+        let components = row
+            .components
+            .iter()
+            .map(|comp| self.data_component_reflection(comp))
+            .collect::<PhResult<Vec<_>>>()?
+            .into_boxed_slice();
+        let variants = row
+            .variants
+            .iter()
+            .map(|variant| {
+                let v_comps = variant
+                    .components
+                    .iter()
+                    .map(|comp| self.data_component_reflection(comp))
+                    .collect::<PhResult<Vec<_>>>()?
+                    .into_boxed_slice();
+                Ok(DataVariantReflectionLoweringSpec {
+                    source_index: variant.source_index,
+                    name: variant.name.as_str().into(),
+                    applications: attribute_reflection_apps(&variant.applications),
+                    components: v_comps,
+                })
+            })
+            .collect::<PhResult<Vec<_>>>()?
+            .into_boxed_slice();
+        let mut callable_applications = std::collections::BTreeMap::new();
+        for entry in &row.callable_applications {
+            let callable = from_stable_callable(&entry.callable).map_err(internal)?;
+            callable_applications.insert(callable, attribute_reflection_apps(&entry.applications));
+        }
+        Ok(DeclarationReflectionLoweringSpec {
+            owner,
+            applications: attribute_reflection_apps(&row.applications),
+            storage_members,
+            components,
+            variants,
+            callable_applications,
+        })
+    }
+}

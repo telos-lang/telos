@@ -1,7 +1,4 @@
 //! Fluent proxy stacks.
-//!
-//! Universe gap: `Proxy` is specified in `typed-interception.md` ("Proxies")
-//! but is not yet declared in Universe; see `docs/DESIGN.md`, "What Universe must provide".
 
 from universe.proxy import Proxy
 from universe.callable.dispatch import Intercept, Protocol, TransformedSurface, TransformSend as Transformer

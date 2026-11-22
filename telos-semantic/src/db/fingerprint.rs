@@ -2737,19 +2737,7 @@ fn hash_expression_analysis(
         caller_surface,
     } = expression;
     expression_id.hash(hasher);
-    match call_boundary {
-        None => 0u8.hash(hasher),
-        Some(crate::caller_contract::CallBoundaryAnalysis::Proven(contract)) => {
-            1u8.hash(hasher);
-            contract.arguments.map(|ty| identity.ty(ty)).hash(hasher);
-            contract.result.map(|ty| identity.ty(ty)).hash(hasher);
-        }
-        Some(crate::caller_contract::CallBoundaryAnalysis::Checked(contract)) => {
-            2u8.hash(hasher);
-            // `message_type` is `Message<Selector, arguments, result>`, so it carries both.
-            identity.ty(contract.message_type).hash(hasher);
-        }
-    }
+    hash_call_boundary(call_boundary.as_ref(), identity, hasher);
     caller_surface.map(|surface| identity.ty(surface)).hash(hasher);
     bottom_intrinsic.hash(hasher);
     hash_bilateral_dispatch(bilateral_dispatch.as_deref(), identity, hasher);
@@ -4232,6 +4220,22 @@ fn hash_canonical_static_program(
     Ok(())
 }
 
+fn hash_call_boundary(boundary: Option<&crate::caller_contract::CallBoundaryAnalysis>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    match boundary {
+        None => 0u8.hash(hasher),
+        Some(crate::caller_contract::CallBoundaryAnalysis::Proven(contract)) => {
+            1u8.hash(hasher);
+            contract.arguments.map(|ty| identity.ty(ty)).hash(hasher);
+            contract.result.map(|ty| identity.ty(ty)).hash(hasher);
+        }
+        Some(crate::caller_contract::CallBoundaryAnalysis::Checked(contract)) => {
+            2u8.hash(hasher);
+            // `message_type` is `Message<Selector, arguments, result>`, so it carries both.
+            identity.ty(contract.message_type).hash(hasher);
+        }
+    }
+}
+
 /// Hashes a bilateral plan through portable identity. The plan's own facts and
 /// its validity dependencies both participate, so a changed proof input changes
 /// the product fingerprint even when the rendered facts happen to coincide.
@@ -4248,6 +4252,8 @@ fn hash_bilateral_dispatch(plan: Option<&crate::bilateral::BilateralDispatchPlan
     }
     plan.preference.hash(hasher);
     plan.reflected_transform.hash(hasher);
+    hash_call_boundary(plan.direct_boundary.as_ref(), identity, hasher);
+    hash_call_boundary(plan.reflected_boundary.as_ref(), identity, hasher);
     for orientation in [&plan.direct, &plan.reflected] {
         match orientation {
             OrientationPlan::Refuted { proof } => {

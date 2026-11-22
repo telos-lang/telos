@@ -7,6 +7,9 @@
 
 use super::telosc_staging::{StagedCompilerSections, TeloscStagingError};
 use std::sync::Arc;
+use telos_compiler_artifact::attribute::{
+    AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableExecutableAttributeSectionV1,
+};
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::header::TeloscHeaderV2;
 use telos_compiler_artifact::identity::TeloscPackageIdentity;
@@ -18,9 +21,9 @@ use telos_compiler_artifact::semantic::world::SemanticWorldV4;
 use telos_compiler_artifact::{ArtifactError, BinaryReader, ValidationError, ValidationLimits};
 use telos_modules::{CanonicalExternalModuleWorld, ExternalModuleAuthority, ExternalModuleAuthoritySet, ProjectUniverse, TrustedPackageResolver};
 use telos_semantic::artifact::import::{
-    validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_contract_lookup_and_route_prefix_and_allocation_budget,
-    validate_and_import_semantic_world_into_type_store_with_module_world_and_project_universe_and_allocation_budget,
-    validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget,
+    validate_and_import_semantic_world_into_shared_stores_with_attributes_and_route_prefix_and_allocation_budget,
+    validate_and_import_semantic_world_into_type_store_with_attributes_and_module_world_and_project_universe_and_allocation_budget,
+    validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget,
 };
 use telos_semantic::artifact::query::reconstruct_query_image_v4_with_project_catalog_and_allocation_budget;
 use telos_semantic::canonical_image::{
@@ -46,6 +49,7 @@ pub(crate) struct StagedArtifactSemanticGeneration {
     pub snapshot: Arc<SemanticSnapshot>,
     pub queries: Arc<CanonicalSemanticQueryImage>,
     pub fingerprints: Arc<CanonicalDependencyFingerprints>,
+    pub executable_attributes: Option<PortableExecutableAttributeSectionV1>,
 }
 
 /// Borrows structural static-value contracts from the authenticated prefix of
@@ -156,6 +160,7 @@ pub(crate) struct StagedTeloscCompilerWire {
     pub module_world: ModuleWorldV8,
     pub semantic_world: SemanticWorldV4,
     pub query_image: QueryImageV4,
+    pub attributes: Option<AttributeArtifactSectionV1>,
 }
 
 impl StagedTeloscCompilerWire {
@@ -325,6 +330,7 @@ impl StagedTeloscCompilerWire {
                 snapshot: Arc::clone(universe.snapshot()),
                 queries: Arc::clone(universe.query_image()),
                 fingerprints,
+                executable_attributes: None,
             });
         }
 
@@ -505,12 +511,24 @@ impl StagedTeloscCompilerWire {
             ))
             .into());
         }
+        let attributes = sections
+            .attributes
+            .map(|bytes| {
+                AttributeArtifactSectionV1::decode_with_allocation_budget(
+                    bytes,
+                    limits,
+                    &AttributeSectionLimitsV1::default(),
+                    &mut decode_budget,
+                )
+            })
+            .transpose()?;
         let staged = Self {
             header,
             module_world_schema,
             module_world,
             semantic_world,
             query_image,
+            attributes,
         };
         allocations.commit_child(decode_budget).map_err(ArtifactError::Allocation)?;
         Ok(staged)
@@ -542,8 +560,9 @@ impl StagedTeloscCompilerWire {
         // project bindings before reconstructing semantic owners.
         let module_products = self.stage_package_modules(projects, None, resolver, limits, &mut generation_budget)?;
         let modules = generation_budget.arc(module_products).map_err(ArtifactError::Allocation)?;
-        let parts = validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget(
+        let parts = validate_and_import_semantic_world_with_attributes_and_module_world_and_project_universe_and_allocation_budget(
             self.semantic_world,
+            self.attributes.as_ref(),
             &self.module_world.module_world.module_world,
             modules.linked().universe.as_ref(),
             limits,
@@ -584,6 +603,7 @@ impl StagedTeloscCompilerWire {
             snapshot: parts.snapshot,
             queries,
             fingerprints,
+            executable_attributes: self.attributes.and_then(|section| section.executable),
         };
         allocations.commit_child(generation_budget).map_err(ArtifactError::Allocation)?;
         Ok(staged)
@@ -618,8 +638,9 @@ impl StagedTeloscCompilerWire {
         let mut type_candidate = receiving_types.clone();
         let module_products = self.stage_package_modules(projects, None, resolver, limits, &mut generation_budget)?;
         let modules = generation_budget.arc(module_products).map_err(ArtifactError::Allocation)?;
-        let parts = validate_and_import_semantic_world_into_type_store_with_module_world_and_project_universe_and_allocation_budget(
+        let parts = validate_and_import_semantic_world_into_type_store_with_attributes_and_module_world_and_project_universe_and_allocation_budget(
             self.semantic_world,
+            self.attributes.as_ref(),
             &self.module_world.module_world.module_world,
             modules.linked().universe.as_ref(),
             &mut type_candidate,
@@ -660,6 +681,7 @@ impl StagedTeloscCompilerWire {
             snapshot: parts.snapshot,
             queries,
             fingerprints,
+            executable_attributes: self.attributes.and_then(|section| section.executable),
         };
         allocations.commit_child(generation_budget).map_err(ArtifactError::Allocation)?;
         *receiving_types = type_candidate;
@@ -696,20 +718,20 @@ impl StagedTeloscCompilerWire {
         let mut static_candidate = receiving_static_values.clone();
         let module_products = self.stage_package_modules(projects, Some(prefix), resolver, limits, &mut generation_budget)?;
         let modules = generation_budget.arc(module_products).map_err(ArtifactError::Allocation)?;
-        let parts =
-            validate_and_import_semantic_world_into_shared_stores_with_module_world_and_project_universe_and_contract_lookup_and_route_prefix_and_allocation_budget(
-                self.semantic_world,
-                &self.module_world.module_world.module_world,
-                modules.linked().universe.as_ref(),
-                &mut type_candidate,
-                &mut static_candidate,
-                upstream_witness_fingerprints,
-                upstream_static_contracts,
-                upstream_dispatch,
-                upstream_hierarchies,
-                limits,
-                &mut generation_budget,
-            )?;
+        let parts = validate_and_import_semantic_world_into_shared_stores_with_attributes_and_route_prefix_and_allocation_budget(
+            self.semantic_world,
+            self.attributes.as_ref(),
+            &self.module_world.module_world.module_world,
+            modules.linked().universe.as_ref(),
+            &mut type_candidate,
+            &mut static_candidate,
+            upstream_witness_fingerprints,
+            upstream_static_contracts,
+            upstream_dispatch,
+            upstream_hierarchies,
+            limits,
+            &mut generation_budget,
+        )?;
 
         let header = self.header;
         let compatibility = telos_compiler_artifact::CanonicalCompatibilityIdentity {
@@ -745,6 +767,7 @@ impl StagedTeloscCompilerWire {
             snapshot: parts.snapshot,
             queries,
             fingerprints,
+            executable_attributes: self.attributes.and_then(|section| section.executable),
         };
         allocations.commit_child(generation_budget).map_err(ArtifactError::Allocation)?;
         *receiving_types = type_candidate;

@@ -762,6 +762,7 @@ fn instruction_accepts_send_site_contract(instruction: &PortableInstructionV1) -
             | PortableInstructionV1::SuperSendPack { .. }
             | PortableInstructionV1::InvokeAssociatedFamilyPack { .. }
             | PortableInstructionV1::InvokeSubscriptSetPack { .. }
+            | PortableInstructionV1::TryInvokeExact { .. }
     )
 }
 

@@ -4,6 +4,7 @@ use super::canonical_artifact::{TeloscArtifactError, TeloscBuildSummary, TeloscC
 use super::compile::{AnalyzedProgram, CompiledProgram, ProgramCompilationOptions, ProgramCompiler};
 use super::package_image::PackageCompilerImage;
 use std::collections::{BTreeMap, BTreeSet};
+use telos_compiler_artifact::attribute::{ATTRIBUTE_SECTION_SCHEMA_V1, AttributeArtifactSectionV1};
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::{ArtifactDigest, DOMAIN_METADATA, DOMAIN_MODULE_WORLD, DOMAIN_QUERY_IMAGE, DOMAIN_SEMANTIC_WORLD};
 use telos_compiler_artifact::header::{TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MIN_READER_SCHEMA_V2};
@@ -107,6 +108,7 @@ pub(crate) fn build_package_telosc_with_options_and_compiled(
             &identity,
             &projection.module_world,
             &projection.semantic_project_refs,
+            &projection.attribute_project_refs,
             &projection.query_image,
             &projection.metadata,
             projection.presentation.as_ref(),
@@ -131,6 +133,8 @@ struct PackageProjection {
     module_world_bytes: Vec<u8>,
     semantic_world_bytes: Vec<u8>,
     semantic_project_refs: BTreeSet<StableProjectRef>,
+    attributes_bytes: Option<Vec<u8>>,
+    attribute_project_refs: BTreeSet<StableProjectRef>,
     query_image: telos_compiler_artifact::query::QueryImageV4,
     query_image_bytes: Vec<u8>,
     metadata: std::sync::Arc<telos_type_meta::SemanticMetadataBundle>,
@@ -182,6 +186,20 @@ fn project_package_sections(
     let semantic_world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, image.linked.runtime_requirements(), limits)
         .map_err(|error| incomplete(error.to_string()))?;
     let (semantic_world_bytes, semantic_project_refs) = semantic_world.encode_with_project_inventory()?;
+
+    let semantic_attributes =
+        telos_semantic::artifact::attribute_export::export_semantic_attributes(&image.snapshot, &image.scope, &types, limits)
+            .map_err(|error| incomplete(error.to_string()))?;
+    let attributes_section = AttributeArtifactSectionV1 {
+        semantic_modules: semantic_attributes,
+        executable: None,
+    };
+    let (attributes_bytes, attribute_project_refs) = if attributes_section.is_empty() {
+        (None, BTreeSet::new())
+    } else {
+        let (bytes, refs) = attributes_section.encode_with_project_inventory()?;
+        (Some(bytes), refs)
+    };
 
     let query_image = export_query_image_v4_scoped(
         &image.scope,
@@ -254,6 +272,8 @@ fn project_package_sections(
         module_world_bytes,
         semantic_world_bytes,
         semantic_project_refs,
+        attributes_bytes,
+        attribute_project_refs,
         query_image,
         query_image_bytes,
         metadata,
@@ -392,6 +412,10 @@ fn build_container(
     header.metadata_digest = ArtifactDigest::digest_domain(DOMAIN_METADATA, &projection.metadata_bytes);
     header.artifact_digest = ArtifactDigest::ZERO;
     header.section_count = 4;
+    if projection.attributes_bytes.is_some() {
+        header.capabilities |= telos_compiler_artifact::header::TeloscCapabilities::ATTRIBUTE_PUBLICATION;
+        header.section_count += 1;
+    }
     if projection.presentation_bytes.is_some() {
         header.capabilities |= telos_compiler_artifact::header::TeloscCapabilities::PRESENTATION;
         header.section_count += 1;
@@ -405,6 +429,7 @@ fn build_container(
     let semantic_world_bytes = projection.semantic_world_bytes.len();
     let query_image_bytes = projection.query_image_bytes.len();
     let metadata_bytes = projection.metadata_bytes.len();
+    let attributes_bytes_len = projection.attributes_bytes.as_ref().map_or(0, Vec::len);
 
     let mut builder = TeloscContainerBuilder::new(header);
     builder.add_section(
@@ -431,6 +456,14 @@ fn build_container(
         SectionFlags::REQUIRED,
         projection.metadata_bytes,
     );
+    if let Some(bytes) = projection.attributes_bytes {
+        builder.add_section(
+            SectionKind::Attributes,
+            ATTRIBUTE_SECTION_SCHEMA_V1,
+            SectionFlags::REQUIRED,
+            bytes,
+        );
+    }
     // Optional: a reader that ignores presentation still reads every required section.
     if let Some(bytes) = projection.presentation_bytes {
         builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V2, SectionFlags::empty(), bytes);
@@ -440,12 +473,15 @@ fn build_container(
     }
     let bytes = builder.build().map_err(|error| incomplete(error.to_string()))?;
     let container = TeloscContainerView::parse(&bytes, limits).map_err(|error| incomplete(error.to_string()))?;
+    let mut capabilities = TeloscCapabilities::compiler_only_v1();
+    capabilities.attribute_publication = attributes_bytes_len > 0;
     let summary = TeloscBuildSummary {
-        capabilities: TeloscCapabilities::compiler_only_v1(),
+        capabilities,
         module_world_bytes,
         semantic_world_bytes,
         query_image_bytes,
         metadata_bytes,
+        attributes_bytes: attributes_bytes_len,
         executable_bytes: 0,
         artifact_digest: *container.header().artifact_digest.as_bytes(),
     };
@@ -461,6 +497,7 @@ fn collect_external_projects(
     identity: &StableProjectRef,
     module_world: &ModuleWorldV5,
     semantic_project_refs: &BTreeSet<StableProjectRef>,
+    attribute_project_refs: &BTreeSet<StableProjectRef>,
     query_image: &telos_compiler_artifact::query::QueryImageV4,
     metadata: &telos_type_meta::SemanticMetadataBundle,
     presentation: Option<&PresentationSectionV1>,
@@ -468,6 +505,7 @@ fn collect_external_projects(
     let mut projects = module_world.external_projects.iter().cloned().collect::<BTreeSet<_>>();
     projects.extend(module_world.external_modules.iter().map(|module| module.project.clone()));
     projects.extend(semantic_project_refs.iter().cloned());
+    projects.extend(attribute_project_refs.iter().cloned());
     for root in &query_image.supported_roots {
         collect_query_owner_project(&root.key.owner, &mut projects);
     }

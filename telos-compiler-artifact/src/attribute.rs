@@ -590,6 +590,13 @@ impl AttributeArtifactSectionV1 {
         Ok(writer.into_vec())
     }
 
+    pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<telos_type_meta::identity::StableProjectRef>), ArtifactError> {
+        let mut writer = BinaryWriter::collecting_project_refs();
+        writer.write_u32(ATTRIBUTE_SECTION_SCHEMA_V1);
+        self.write(&mut writer)?;
+        Ok(writer.into_vec_and_project_refs())
+    }
+
     pub fn decode(bytes: &[u8], limits: &ValidationLimits, attr_limits: &AttributeSectionLimitsV1) -> Result<Self, ArtifactError> {
         let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| ArtifactError::Allocation(AllocationError::Overflow))?;
         let mut budget = AllocationBudget::new(section_limit);

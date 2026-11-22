@@ -206,6 +206,24 @@ impl VM {
     pub(crate) fn build_canonical_executable_payload(
         canonical: &crate::modules::CanonicalUniverseProgram,
     ) -> Result<telos_compiler_artifact::executable::staging::StagedExecutableSectionV1, crate::artifact::capture::ExecutableCaptureError> {
+        let (staged, attributes) = Self::build_canonical_executable_payload_with_attributes(canonical)?;
+        if attributes.is_some() {
+            return Err(crate::artifact::capture::ExecutableCaptureError::Codec(
+                "executable attribute section must be transported by an Attributes container section".into(),
+            ));
+        }
+        Ok(staged)
+    }
+
+    pub(crate) fn build_canonical_executable_payload_with_attributes(
+        canonical: &crate::modules::CanonicalUniverseProgram,
+    ) -> Result<
+        (
+            telos_compiler_artifact::executable::staging::StagedExecutableSectionV1,
+            Option<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>,
+        ),
+        crate::artifact::capture::ExecutableCaptureError,
+    > {
         let mut capture = crate::artifact::capture::ExecutableImageCapture::new(canonical);
         let mut vm = Self::try_new_from_source_with_output_capture_and_program(
             NativeInstallMode::DescriptorOnly,
@@ -214,9 +232,10 @@ impl VM {
             Some(canonical),
         )
         .map_err(|error| crate::artifact::capture::ExecutableCaptureError::Bootstrap(error.to_string()))?;
-        let image = capture.finish(&mut vm, canonical)?;
-        telos_compiler_artifact::executable::staging::StagedExecutableSectionV1::from_image(&image)
-            .map_err(|error| crate::artifact::capture::ExecutableCaptureError::Codec(error.to_string()))
+        let (image, attributes) = capture.finish_with_attributes(&mut vm, canonical)?;
+        let staged = telos_compiler_artifact::executable::staging::StagedExecutableSectionV1::from_image(&image)
+            .map_err(|error| crate::artifact::capture::ExecutableCaptureError::Codec(error.to_string()))?;
+        Ok((staged, attributes))
     }
 
     fn try_new_with_native_install_mode_and_output_capture(

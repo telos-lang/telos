@@ -23,6 +23,10 @@ namespace = "weave_examples"
 name = "service_stack"
 entry = "weave_examples.service_stack"
 
+[[example]]
+name = "cache_attributes"
+entry = "weave_examples.cache_attributes"
+
 [benches]
 namespace = "weave_benches"
 path = "benchmarks"
@@ -42,3 +46,7 @@ entry = "weave_benches.reflection_cost"
 [[bench]]
 name = "memory_churn"
 entry = "weave_benches.memory_churn"
+
+[[bench]]
+name = "cache_attributes"
+entry = "weave_benches.cache_attributes"

@@ -33,6 +33,16 @@ class Lru<K |= Hash, V> {
     _entries.size
   }
 
+  /// True when no entries are retained.
+  isEmpty -> Bool {
+    _entries.size == 0
+  }
+
+  /// True when `key` is currently retained, without changing recency or counters.
+  contains(_ key: K) -> Bool {
+    _entries.containsKey(key)
+  }
+
   /// Maximum number of retained entries.
   capacity -> Int {
     _capacity

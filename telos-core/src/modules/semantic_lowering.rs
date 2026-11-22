@@ -1120,6 +1120,19 @@ pub struct AttributeProtocolWitnessLoweringSpec {
     pub recipe: crate::typing::RuntimeConformanceSlotRecipe,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AttributeConformanceBindingLoweringSpec {
+    pub trait_owner: DeclarationId,
+    pub trait_args: Box<[RuntimeTypeRecipe]>,
+    pub slot_recipe: crate::typing::RuntimeConformanceSlotRecipe,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AttributeCallEvidenceLoweringSpec {
+    pub type_bindings: Box<[(telos_type_meta::StableTypeParameterRef, RuntimeTypeRecipe)]>,
+    pub conformance_slots: Box<[AttributeConformanceBindingLoweringSpec]>,
+}
+
 /// One committed typed registration with every static payload projected into
 /// an executable runtime materialization recipe.
 ///
@@ -1131,7 +1144,7 @@ pub struct AttributeRegistrationLoweringSpec {
     pub target: CallableId,
     pub key: Arc<StaticConstantRuntimeDescriptor>,
     pub metadata: Arc<StaticConstantRuntimeDescriptor>,
-    pub evidence: telos_semantic::attribute_context::StagedCallEvidence,
+    pub evidence: AttributeCallEvidenceLoweringSpec,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1189,7 +1202,7 @@ pub struct AttributeRepresentationLoweringSpec {
     pub range: SourceRange,
     pub storage: telos_semantic::attribute_analysis::AttributeStorageId,
     pub representation: Arc<StaticConstantRuntimeDescriptor>,
-    pub evidence: telos_semantic::attribute_context::StagedCallEvidence,
+    pub evidence: AttributeCallEvidenceLoweringSpec,
     /// Exact runtime recipe for the checked `StorageRepresentation.Physical`
     /// type. This is projected from the conformance proof and cross-checked
     /// against its instantiated `initialize(_)` result contract.
@@ -1207,7 +1220,7 @@ pub struct AttributeMediatorLoweringSpec {
     pub tier: crate::compiler::attribute_plan::MediationTier,
     pub frame: telos_semantic::attribute_context::WrapperFrame,
     pub value: Arc<StaticConstantRuntimeDescriptor>,
-    pub evidence: telos_semantic::attribute_context::StagedCallEvidence,
+    pub evidence: AttributeCallEvidenceLoweringSpec,
     pub witness: AttributeProtocolWitnessLoweringSpec,
 }
 
@@ -1220,7 +1233,7 @@ pub enum AttributeChainBodyLoweringSpec {
         range: SourceRange,
         frame: telos_semantic::attribute_context::WrapperFrame,
         body: Arc<StaticConstantRuntimeDescriptor>,
-        evidence: telos_semantic::attribute_context::StagedCallEvidence,
+        evidence: AttributeCallEvidenceLoweringSpec,
         witness: AttributeProtocolWitnessLoweringSpec,
     },
 }
@@ -1552,27 +1565,26 @@ enum AttributeWitnessAmbientScope<'a> {
     Storage(&'a DeclarationId),
 }
 
-fn project_attribute_protocol_witness(
-    evidence: &telos_semantic::attribute_context::StagedCallEvidence,
+fn project_attribute_protocol_slot(
+    conformance: &telos_semantic::generic_evidence::GenericConformanceKey,
+    proof: &telos_semantic::generic_evidence::GenericConformanceEvidence,
+    requirement: &telos_semantic::traits::TraitRequirementId,
     trait_name: &str,
-    selector_text: &str,
     scope: AttributeWitnessAmbientScope<'_>,
     snapshot: &SemanticSnapshot,
     projects: &telos_modules::ProjectUniverse,
     runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
-) -> Result<AttributeProtocolWitnessLoweringSpec, ProjectionError> {
+) -> Result<crate::typing::RuntimeConformanceSlotRecipe, ProjectionError> {
     use telos_semantic::generic_evidence::{GenericConformanceEvidence, GenericEvidenceEnvironment, GenericEvidenceSlotKey};
 
-    let requirement = attribute_protocol_requirement(snapshot, trait_name, selector_text)?;
-    let (conformance, proof) = attribute_protocol_conformance(evidence, &requirement)?;
     let selected_callable = match proof {
         GenericConformanceEvidence::Exact(exact) => exact
             .requirements
-            .get(&requirement)
+            .get(requirement)
             .and_then(telos_semantic::trait_dispatch::selected_callable),
         GenericConformanceEvidence::Derived(derived) => derived
             .requirements()
-            .get(&requirement)
+            .get(requirement)
             .and_then(telos_semantic::trait_dispatch::selected_callable),
         GenericConformanceEvidence::Assumed(_) => None,
         GenericConformanceEvidence::CompilerDerived(_) => {
@@ -1626,7 +1638,7 @@ fn project_attribute_protocol_witness(
         )));
     }
     let key = GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
-    let recipe = super::compile::project_checked_conformance_slot(
+    super::compile::project_checked_conformance_slot(
         snapshot,
         caller,
         &caller_evidence,
@@ -1634,8 +1646,111 @@ fn project_attribute_protocol_witness(
         &key,
         &|parameter, ty| type_bindings.get(&(parameter, ty)).cloned(),
     )
-    .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?;
+    .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))
+}
+
+fn project_attribute_protocol_witness(
+    evidence: &telos_semantic::attribute_context::StagedCallEvidence,
+    trait_name: &str,
+    selector_text: &str,
+    scope: AttributeWitnessAmbientScope<'_>,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> Result<AttributeProtocolWitnessLoweringSpec, ProjectionError> {
+    let requirement = attribute_protocol_requirement(snapshot, trait_name, selector_text)?;
+    let (conformance, proof) = attribute_protocol_conformance(evidence, &requirement)?;
+    let recipe = project_attribute_protocol_slot(
+        conformance,
+        proof,
+        &requirement,
+        trait_name,
+        scope,
+        snapshot,
+        projects,
+        runtime_type_roots,
+    )?;
     Ok(AttributeProtocolWitnessLoweringSpec { requirement, recipe })
+}
+
+fn project_attribute_call_evidence(
+    evidence: &telos_semantic::attribute_context::StagedCallEvidence,
+    scope: AttributeWitnessAmbientScope<'_>,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> Result<AttributeCallEvidenceLoweringSpec, ProjectionError> {
+    use telos_semantic::generic_evidence::GenericConformanceEvidence;
+
+    let mut exporter = telos_semantic::metadata::MetadataExporter::new(
+        snapshot.store(),
+        Some(snapshot.declarations()),
+        Some(snapshot.callable_signatures().as_ref()),
+        None,
+        telos_type_meta::header::MetadataProfile::RuntimePublic,
+    )
+    .with_project_universe(projects);
+
+    let mut type_bindings = Vec::with_capacity(evidence.type_bindings.len());
+    for &(parameter, ty) in evidence.type_bindings.iter() {
+        let root = runtime_type_roots.get(&ty).copied().ok_or_else(|| {
+            ProjectionError::GenericEvidenceLayout(format!(
+                "attribute call evidence type {} has no runtime metadata root",
+                snapshot.store.format_type(ty)
+            ))
+        })?;
+        let stable_parameter = exporter
+            .export_type_parameter(parameter)
+            .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("attribute call evidence parameter export failed: {error}")))?;
+        let recipe = runtime_type_recipe_for(&snapshot.store, ty, root);
+        type_bindings.push((stable_parameter, recipe));
+    }
+
+    let mut conformance_slots = Vec::new();
+    for (conformance, proof) in evidence.conformances.iter() {
+        if matches!(proof, GenericConformanceEvidence::CompilerDerived(_)) {
+            continue;
+        }
+        let trait_owner = conformance.trait_ref.declaration.clone();
+        let mut trait_args = Vec::with_capacity(conformance.trait_ref.arguments.len());
+        for &arg_ty in &conformance.trait_ref.arguments {
+            let root = runtime_type_roots.get(&arg_ty).copied().ok_or_else(|| {
+                ProjectionError::GenericEvidenceLayout(format!(
+                    "attribute call evidence trait argument {} has no runtime metadata root",
+                    snapshot.store.format_type(arg_ty)
+                ))
+            })?;
+            trait_args.push(runtime_type_recipe_for(&snapshot.store, arg_ty, root));
+        }
+        let trait_args = trait_args.into_boxed_slice();
+        let Some(surface) = snapshot.trait_surfaces.get(&trait_owner) else {
+            continue;
+        };
+        let mut requirements = surface.members.keys().cloned().collect::<Vec<_>>();
+        requirements.sort_by(|left, right| (left.side, &left.selector).cmp(&(right.side, &right.selector)));
+        for requirement in requirements {
+            let slot_recipe = project_attribute_protocol_slot(
+                conformance,
+                proof,
+                &requirement,
+                &trait_owner.name,
+                scope,
+                snapshot,
+                projects,
+                runtime_type_roots,
+            )?;
+            conformance_slots.push(AttributeConformanceBindingLoweringSpec {
+                trait_owner: trait_owner.clone(),
+                trait_args: trait_args.clone(),
+                slot_recipe,
+            });
+        }
+    }
+
+    Ok(AttributeCallEvidenceLoweringSpec {
+        type_bindings: type_bindings.into_boxed_slice(),
+        conformance_slots: conformance_slots.into_boxed_slice(),
+    })
 }
 
 fn implementation_protocol_for_frame(
@@ -1682,13 +1797,20 @@ fn project_attribute_chain(
                 projects,
                 runtime_type_roots,
             )?;
+            let evidence = project_attribute_call_evidence(
+                &mediator.evidence,
+                AttributeWitnessAmbientScope::Callable(target),
+                snapshot,
+                projects,
+                runtime_type_roots,
+            )?;
             Ok(AttributeMediatorLoweringSpec {
                 application: mediator.application.id.clone(),
                 range: mediator.application.range,
                 tier: mediator.tier,
                 frame: mediator.frame,
                 value: attribute_runtime_value(values, mediator.value, "attribute mediator")?,
-                evidence: mediator.evidence.clone(),
+                evidence,
                 witness,
             })
         })
@@ -1712,12 +1834,19 @@ fn project_attribute_chain(
                 projects,
                 runtime_type_roots,
             )?;
+            let projected_evidence = project_attribute_call_evidence(
+                evidence,
+                AttributeWitnessAmbientScope::Callable(target),
+                snapshot,
+                projects,
+                runtime_type_roots,
+            )?;
             AttributeChainBodyLoweringSpec::Provided {
                 application: application.id.clone(),
                 range: application.range,
                 frame: *frame,
                 body: attribute_runtime_value(values, *body, "attribute provided body")?,
-                evidence: evidence.clone(),
+                evidence: projected_evidence,
                 witness,
             }
         }
@@ -3328,7 +3457,7 @@ pub(crate) fn project_module_lowering_with_source(
             }
             if let Some(plan) = expression.bilateral_dispatch.as_deref() {
                 bilateral_plans.insert(expression.range, Arc::new(plan.clone()));
-                project_bilateral_send_sites(expression, plan, snapshot, runtime_data_type_roots, &mut bilateral_send_sites)?;
+                project_bilateral_send_sites(expression, plan, snapshot, projects, runtime_data_type_roots, &mut bilateral_send_sites)?;
             }
             let is_associated_family = matches!(
                 expression.denotation.as_ref(),
@@ -3713,12 +3842,19 @@ pub(crate) fn project_module_lowering_with_source(
                     runtime_data_type_roots,
                 )
             };
+            let projected_evidence = project_attribute_call_evidence(
+                evidence,
+                AttributeWitnessAmbientScope::Storage(storage_owner),
+                snapshot,
+                projects,
+                runtime_data_type_roots,
+            )?;
             let spec = AttributeRepresentationLoweringSpec {
                 application: application.id.clone(),
                 range: application.range,
                 storage: storage.clone(),
                 representation: attribute_runtime_value(&attribute_values, representation, "attribute storage representation")?,
-                evidence: evidence.clone(),
+                evidence: projected_evidence,
                 physical_type: runtime_type_recipe_for(&snapshot.store, physical_type, physical_root),
                 initialize_witness: storage_witness("initialize(_)")?,
                 read_witness: storage_witness("read(_)")?,
@@ -3785,12 +3921,19 @@ pub(crate) fn project_module_lowering_with_source(
         }
 
         for registration in plan.registrations() {
+            let projected_evidence = project_attribute_call_evidence(
+                &registration.evidence,
+                AttributeWitnessAmbientScope::Callable(&registration.target),
+                snapshot,
+                projects,
+                runtime_data_type_roots,
+            )?;
             attribute_registrations.push(AttributeRegistrationLoweringSpec {
                 application: registration.application.id.clone(),
                 target: registration.target.clone(),
                 key: attribute_runtime_value(&attribute_values, registration.key, "registration key")?,
                 metadata: attribute_runtime_value(&attribute_values, registration.metadata, "registration metadata")?,
-                evidence: registration.evidence.clone(),
+                evidence: projected_evidence,
             });
         }
     }
@@ -3920,6 +4063,54 @@ pub(crate) fn project_module_lowering_with_source(
     })
 }
 
+fn project_call_boundary_send_site(
+    caller_surface: Option<RuntimeTypeRecipe>,
+    boundary: &telos_semantic::caller_contract::CallBoundaryAnalysis,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> Result<crate::chunk::ExecutableSendSite, ProjectionError> {
+    match boundary {
+        telos_semantic::caller_contract::CallBoundaryAnalysis::Proven(contract) => {
+            let caller_contract = match (contract.arguments, contract.result) {
+                (Some(arguments), Some(result)) => {
+                    match (runtime_data_type_roots.get(&arguments), runtime_data_type_roots.get(&result)) {
+                        (Some(&arg_root), Some(&res_root)) => Some(crate::chunk::ProvenCallSiteSpec {
+                            arguments: runtime_type_recipe_for(&snapshot.store, arguments, arg_root),
+                            result: runtime_type_recipe_for(&snapshot.store, result, res_root),
+                        }),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            Ok(crate::chunk::ExecutableSendSite::Proven {
+                caller_surface,
+                caller_contract,
+            })
+        }
+        telos_semantic::caller_contract::CallBoundaryAnalysis::Checked(contract) => {
+            let constructor = DataConstructorId::new(telos_semantic::caller_contract::message_declaration());
+            let construction = build_data_construction_spec(
+                snapshot,
+                projects,
+                &constructor,
+                contract.message_type,
+                MESSAGE_COMPONENT_COUNT,
+                None,
+                runtime_data_type_roots.get(&contract.message_type).copied(),
+            )?;
+            // Split `A` and `R` out of the caller Message once, here, so no
+            // send has to reverse-inspect the Message type.
+            let caller_contract = crate::chunk::CheckedCallSiteSpec::from_exact_message(construction).map_err(ProjectionError::DataTypeMetadata)?;
+            Ok(crate::chunk::ExecutableSendSite::Checked {
+                caller_contract: Arc::new(caller_contract),
+                caller_surface,
+            })
+        }
+    }
+}
+
 /// Projects one expression's [`CallBoundaryAnalysis`] into an explicit
 /// [`crate::chunk::ExecutableSendSite`] (`Proven` or `Checked { caller_contract }`),
 /// failing closed whenever a Checked contract cannot be projected or two
@@ -3937,30 +4128,10 @@ fn project_send_site(
     let caller_surface = expression.caller_surface
         .and_then(|surface| runtime_data_type_roots.get(&surface).map(|&root| runtime_type_recipe_for(&snapshot.store, surface, root)));
     match boundary {
-        telos_semantic::caller_contract::CallBoundaryAnalysis::Proven(contract) => {
+        telos_semantic::caller_contract::CallBoundaryAnalysis::Proven(_) => {
             if checked_send_site_types.contains_key(&site) {
                 return Err(ProjectionError::AmbiguousSendSite(site));
             }
-            let caller_contract = match (contract.arguments, contract.result) {
-                (Some(arguments), Some(result)) => {
-                    match (runtime_data_type_roots.get(&arguments), runtime_data_type_roots.get(&result)) {
-                        (Some(&arg_root), Some(&res_root)) => Some(crate::chunk::ProvenCallSiteSpec {
-                            arguments: runtime_type_recipe_for(&snapshot.store, arguments, arg_root),
-                            result: runtime_type_recipe_for(&snapshot.store, result, res_root),
-                        }),
-                        _ => None,
-                    }
-                }
-                _ => None,
-            };
-            send_sites.insert(
-                site,
-                crate::chunk::ExecutableSendSite::Proven {
-                    caller_surface,
-                    caller_contract,
-                },
-            );
-            Ok(())
         }
         telos_semantic::caller_contract::CallBoundaryAnalysis::Checked(contract) => {
             match checked_send_site_types.get(&site) {
@@ -3973,35 +4144,18 @@ fn project_send_site(
                     checked_send_site_types.insert(site, contract.message_type);
                 }
             }
-            let constructor = DataConstructorId::new(telos_semantic::caller_contract::message_declaration());
-            let construction = build_data_construction_spec(
-                snapshot,
-                projects,
-                &constructor,
-                contract.message_type,
-                MESSAGE_COMPONENT_COUNT,
-                None,
-                runtime_data_type_roots.get(&contract.message_type).copied(),
-            )?;
-            // Split `A` and `R` out of the caller Message once, here, so no
-            // send has to reverse-inspect the Message type.
-            let caller_contract = crate::chunk::CheckedCallSiteSpec::from_exact_message(construction).map_err(ProjectionError::DataTypeMetadata)?;
-            send_sites.insert(
-                site,
-                crate::chunk::ExecutableSendSite::Checked {
-                    caller_contract: Arc::new(caller_contract),
-                    caller_surface,
-                },
-            );
-            Ok(())
         }
     }
+    let projected = project_call_boundary_send_site(caller_surface, boundary, snapshot, projects, runtime_data_type_roots)?;
+    send_sites.insert(site, projected);
+    Ok(())
 }
 
 fn project_bilateral_send_sites(
     expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
     plan: &telos_semantic::bilateral::BilateralDispatchPlan,
     snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
     runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
     send_sites: &mut BTreeMap<(CallEnvironmentSite, BilateralOrientation), crate::chunk::ExecutableSendSite>,
 ) -> Result<(), ProjectionError> {
@@ -4012,20 +4166,14 @@ fn project_bilateral_send_sites(
     let reflected_surface = plan.right_type.and_then(|ty| runtime_data_type_roots.get(&ty).copied()).map(|root| {
         runtime_type_recipe_for(&snapshot.store, plan.right_type.expect("surface type was used to obtain the root"), root)
     });
-    send_sites.insert(
-        (site, BilateralOrientation::Direct),
-        crate::chunk::ExecutableSendSite::Proven {
-            caller_surface: direct_surface,
-            caller_contract: None,
-        },
-    );
-    send_sites.insert(
-        (site, BilateralOrientation::Reflected),
-        crate::chunk::ExecutableSendSite::Proven {
-            caller_surface: reflected_surface,
-            caller_contract: None,
-        },
-    );
+    if let Some(boundary) = plan.direct_boundary.as_ref() {
+        let projected = project_call_boundary_send_site(direct_surface, boundary, snapshot, projects, runtime_data_type_roots)?;
+        send_sites.insert((site, BilateralOrientation::Direct), projected);
+    }
+    if let Some(boundary) = plan.reflected_boundary.as_ref() {
+        let projected = project_call_boundary_send_site(reflected_surface, boundary, snapshot, projects, runtime_data_type_roots)?;
+        send_sites.insert((site, BilateralOrientation::Reflected), projected);
+    }
     Ok(())
 }
 
@@ -6799,15 +6947,28 @@ pub fn data_construction_type_roots(module: &ModuleId, snapshot: &SemanticSnapsh
             {
                 push_data_construction_root(*basis_type, &mut seen, &mut roots);
             }
-            if let Some(contract) = expression.call_boundary.as_ref().and_then(|boundary| boundary.checked()) {
-                push_data_construction_root(contract.message_type, &mut seen, &mut roots);
-            }
-            if let Some(contract) = expression.call_boundary.as_ref().and_then(|boundary| boundary.proven()) {
-                if let Some(arguments) = contract.arguments {
-                    push_data_construction_root(arguments, &mut seen, &mut roots);
+            let mut push_boundary_roots = |boundary: &telos_semantic::caller_contract::CallBoundaryAnalysis| {
+                if let Some(contract) = boundary.checked() {
+                    push_data_construction_root(contract.message_type, &mut seen, &mut roots);
                 }
-                if let Some(result) = contract.result {
-                    push_data_construction_root(result, &mut seen, &mut roots);
+                if let Some(contract) = boundary.proven() {
+                    if let Some(arguments) = contract.arguments {
+                        push_data_construction_root(arguments, &mut seen, &mut roots);
+                    }
+                    if let Some(result) = contract.result {
+                        push_data_construction_root(result, &mut seen, &mut roots);
+                    }
+                }
+            };
+            if let Some(boundary) = expression.call_boundary.as_ref() {
+                push_boundary_roots(boundary);
+            }
+            if let Some(plan) = expression.bilateral_dispatch.as_deref() {
+                if let Some(boundary) = plan.direct_boundary.as_ref() {
+                    push_boundary_roots(boundary);
+                }
+                if let Some(boundary) = plan.reflected_boundary.as_ref() {
+                    push_boundary_roots(boundary);
                 }
             }
         }
@@ -6953,7 +7114,12 @@ fn collect_attribute_call_evidence_type_roots(
             roots.push(ty);
         }
     }
-    for (_, proof) in evidence.conformances.iter() {
+    for (key, proof) in evidence.conformances.iter() {
+        for &arg_ty in &key.trait_ref.arguments {
+            if seen.insert(arg_ty) {
+                roots.push(arg_ty);
+            }
+        }
         collect_attribute_conformance_type_roots(proof, seen, roots);
     }
 }

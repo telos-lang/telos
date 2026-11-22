@@ -19,6 +19,28 @@ data MemoRule(
   ttl: Option<Duration>,
 )
 
+impl MemoRule {
+  /// Covers every cacheable selector with no expiry.
+  Self.all -> MemoRule {
+    MemoRule(pattern: Option<SelectorPattern>::None, ttl: Option<Duration>::None)
+  }
+
+  /// Covers every cacheable selector with entries expiring after `ttl`.
+  Self.all(ttl: Duration) -> MemoRule {
+    MemoRule(pattern: Option<SelectorPattern>::None, ttl: Option<Duration>::Some(ttl))
+  }
+
+  /// Covers selectors matching `pattern` with no expiry.
+  Self.matching(_ pattern: SelectorPattern) -> MemoRule {
+    MemoRule(pattern: Option<SelectorPattern>::Some(pattern), ttl: Option<Duration>::None)
+  }
+
+  /// Covers selectors matching `pattern` with entries expiring after `ttl`.
+  Self.matching(_ pattern: SelectorPattern, ttl: Duration) -> MemoRule {
+    MemoRule(pattern: Option<SelectorPattern>::Some(pattern), ttl: Option<Duration>::Some(ttl))
+  }
+}
+
 /// Identity of one cached call.
 ///
 /// `arguments` holds the selected arm's argument pack as `Any`. `Pack` is
@@ -89,7 +111,21 @@ class Memoize {
   /// A cache covering every cacheable selector with no expiry.
   Self.everything(capacity: Int, clock: Clock) -> Memoize {
     let rules = List<MemoRule>()
-    rules.append(MemoRule(pattern: Option<SelectorPattern>::None, ttl: Option<Duration>::None))
+    rules.append(MemoRule.all)
+    Memoize(rules: rules, capacity: capacity, clock: clock)
+  }
+
+  /// A cache covering selectors matching `pattern` with no expiry.
+  Self.forSelector(_ pattern: SelectorPattern, capacity: Int, clock: Clock) -> Memoize {
+    let rules = List<MemoRule>()
+    rules.append(MemoRule.matching(pattern))
+    Memoize(rules: rules, capacity: capacity, clock: clock)
+  }
+
+  /// A cache covering selectors matching `pattern` with entries expiring after `ttl`.
+  Self.forSelector(_ pattern: SelectorPattern, ttl: Duration, capacity: Int, clock: Clock) -> Memoize {
+    let rules = List<MemoRule>()
+    rules.append(MemoRule.matching(pattern, ttl: ttl))
     Memoize(rules: rules, capacity: capacity, clock: clock)
   }
 

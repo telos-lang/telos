@@ -4,3 +4,4 @@ expose .intercept_overhead
 expose .dispatch_paths
 expose .reflection_cost
 expose .memory_churn
+expose .cache_attributes

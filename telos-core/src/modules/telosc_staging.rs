@@ -35,6 +35,7 @@ pub(crate) struct StagedCompilerSections<'a> {
     pub semantic_world: &'a [u8],
     pub query_image: &'a [u8],
     pub metadata: &'a [u8],
+    pub attributes: Option<&'a [u8]>,
     pub executable: Option<&'a [u8]>,
 }
 
@@ -68,6 +69,12 @@ impl<'a> StagedCompilerSections<'a> {
         let metadata = container
             .require_section(SectionKind::Metadata)
             .map_err(|_| TeloscStagingError::Capability("missing METADATA section"))?;
+        let attributes = header
+            .capabilities
+            .contains(TeloscCapabilities::ATTRIBUTE_PUBLICATION)
+            .then(|| container.require_section(SectionKind::Attributes))
+            .transpose()
+            .map_err(|_| TeloscStagingError::Capability("missing ATTRIBUTES section"))?;
         let executable = header
             .capabilities
             .contains(TeloscCapabilities::PORTABLE_EXECUTABLE)
@@ -80,6 +87,7 @@ impl<'a> StagedCompilerSections<'a> {
             semantic_world,
             query_image,
             metadata,
+            attributes,
             executable,
         })
     }

@@ -26,6 +26,9 @@ use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscComp
 use crate::artifact::capture::{ExecutableImageCapture, PackageCaptureSource};
 use crate::artifact::validate::ValidatedExecutableImage;
 use crate::vm::VM;
+use telos_compiler_artifact::attribute::{
+    ATTRIBUTE_SECTION_SCHEMA_V1, AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableExecutableAttributeSectionV1,
+};
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
@@ -252,7 +255,7 @@ fn freeze_full_package(
         .filter(|id| id.project == compiled.entry.project)
         .cloned()
         .collect::<BTreeSet<_>>();
-    let (staged, admitted) = {
+    let (captured_executable, admitted) = {
         let mut vm = universe.new_vm().map_err(TeloscArtifactError::VmBootstrap)?;
         prefix.install_into(&mut vm).map_err(TeloscArtifactError::DriveExecution)?;
         // Publishing scope: package-owned identities export as the exact
@@ -262,7 +265,7 @@ fn freeze_full_package(
             Some((project, compiler.identity.clone())),
             vec![image.project],
         );
-        let staged = capture_package_executable(&mut vm, compiled, scope, Arc::clone(&image.snapshot))?;
+        let captured = capture_package_executable(&mut vm, compiled, scope, Arc::clone(&image.snapshot))?;
         // Admitted owners are named under the same publishing scope as the
         // captured image, so both sides agree on package identities.
         let admitted = crate::artifact::validate::admitted_conformance_owners(
@@ -273,8 +276,9 @@ fn freeze_full_package(
                 .map(|generation| generation.snapshot.as_ref())
                 .chain(std::iter::once(image.snapshot.as_ref())),
         );
-        (staged, admitted)
+        (captured, admitted)
     };
+    let staged = captured_executable.executable;
 
     let executable_limits = ExecutableImageLimitsV1::default();
     let mut budget = total_budget(limits);
@@ -293,22 +297,54 @@ fn freeze_full_package(
             vec![project],
         );
         crate::artifact::validate::validate_package_executable_image(decoded, &expected, &prefixes, &admitted, &image.snapshot, &executable_limits)
+            .and_then(|validated| {
+                validated.with_attributes(
+                    captured_executable.attributes.as_ref().cloned().map(Arc::new),
+                    Some(&image.snapshot.attribute_publications),
+                )
+            })
             .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
     }
 
     let view = TeloscContainerView::parse(&compiler.bytes, limits)?;
+    let existing_attributes = view.get_section(SectionKind::Attributes);
+    let merged_attributes_bytes = if let Some(executable_attributes) = captured_executable.attributes {
+        let mut attr_section = match existing_attributes {
+            Some(bytes) => AttributeArtifactSectionV1::decode(bytes, limits, &AttributeSectionLimitsV1::default())?,
+            None => AttributeArtifactSectionV1::default(),
+        };
+        attr_section.executable = Some(executable_attributes);
+        Some(attr_section.encode()?)
+    } else {
+        None
+    };
+
     let mut header = view.header().clone();
     header.capabilities |= HeaderCapabilities::PORTABLE_EXECUTABLE;
+    if merged_attributes_bytes.is_some() {
+        header.capabilities |= HeaderCapabilities::ATTRIBUTE_PUBLICATION;
+    }
     header.artifact_digest = ArtifactDigest::ZERO;
+    let added_sections = 1u32 + u32::from(merged_attributes_bytes.is_some() && existing_attributes.is_none());
     header.section_count = header
         .section_count
-        .checked_add(1)
+        .checked_add(added_sections)
         .ok_or(TeloscArtifactError::Capability("section count overflow"))?;
     let mut builder = TeloscContainerBuilder::new(header);
     for entry in view.directory() {
+        if entry.kind == SectionKind::Attributes && merged_attributes_bytes.is_some() {
+            continue;
+        }
         let payload = view.require_section(entry.kind).map_err(telos_compiler_artifact::ArtifactError::from)?;
         builder.add_section(entry.kind, entry.schema_version, entry.flags, payload.to_vec());
     }
+    let final_attributes_bytes = if let Some(bytes) = merged_attributes_bytes {
+        let len = bytes.len();
+        builder.add_section(SectionKind::Attributes, ATTRIBUTE_SECTION_SCHEMA_V1, SectionFlags::REQUIRED, bytes);
+        len
+    } else {
+        existing_attributes.map_or(0, <[u8]>::len)
+    };
     builder.add_section(
         SectionKind::Executable,
         staged.schema_version(),
@@ -319,6 +355,8 @@ fn freeze_full_package(
     let parsed = TeloscContainerView::parse(&bytes, limits)?;
     let mut summary = compiler.summary.clone();
     summary.capabilities = TeloscCapabilities::full_v1();
+    summary.capabilities.attribute_publication = final_attributes_bytes > 0;
+    summary.attributes_bytes = final_attributes_bytes;
     summary.executable_bytes = staged.payload().len();
     summary.artifact_digest = *parsed.header().artifact_digest.as_bytes();
     Ok(BuiltPackageTelosc {
@@ -329,6 +367,11 @@ fn freeze_full_package(
     })
 }
 
+struct CapturedPackageExecutable {
+    executable: StagedExecutableSectionV1,
+    attributes: Option<PortableExecutableAttributeSectionV1>,
+}
+
 /// Compiles every package module closure in `vm` (Universe plus installed
 /// dependencies) and records the emitted bytecode without running any
 /// package initializer.
@@ -337,7 +380,7 @@ fn capture_package_executable(
     compiled: &CompiledProgram,
     scope: BTreeSet<ModuleId>,
     snapshot: Arc<telos_semantic::snapshot::SemanticSnapshot>,
-) -> Result<StagedExecutableSectionV1, TeloscArtifactError> {
+) -> Result<CapturedPackageExecutable, TeloscArtifactError> {
     vm.materialize_program(compiled).map_err(TeloscArtifactError::ProgramExecution)?;
     let source = PackageCaptureSource {
         program: compiled,
@@ -374,8 +417,9 @@ fn capture_package_executable(
         capture.capture_class_layouts(vm, id);
     }
     capture.capture_detached_methods(vm);
-    let image = capture.finish(vm, &source).map_err(TeloscArtifactError::from)?;
-    StagedExecutableSectionV1::from_image(&image).map_err(TeloscArtifactError::Artifact)
+    let (image, attributes) = capture.finish_with_attributes(vm, &source).map_err(TeloscArtifactError::from)?;
+    let executable = StagedExecutableSectionV1::from_image(&image).map_err(TeloscArtifactError::Artifact)?;
+    Ok(CapturedPackageExecutable { executable, attributes })
 }
 
 /// Atomically writes a full package artifact after re-validating its bytes
@@ -582,6 +626,17 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
     let admitted = crate::artifact::validate::admitted_conformance_owners(base.generations().iter().map(|generation| generation.snapshot.as_ref()));
     let mut packages = Vec::with_capacity(blobs.len());
     for (index, (claim, (metadata, executable))) in claims.iter().zip(&decoded).enumerate() {
+        let generation = base
+            .generations()
+            .iter()
+            .find(|generation| {
+                generation
+                    .modules
+                    .interfaces()
+                    .keys()
+                    .any(|module| module.project == telos_modules::ProjectIdentity::Resolved(claim.project))
+            })
+            .ok_or(TeloscArtifactError::Capability("composed base has no package semantic snapshot"))?;
         let executable = match executable {
             Some(image) => {
                 let prefixes = std::iter::once(root.image())
@@ -593,18 +648,7 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
                             .filter_map(|(_, (_, image))| image.as_deref()),
                     )
                     .collect::<Vec<_>>();
-                let snapshot = base
-                    .generations()
-                    .iter()
-                    .find(|generation| {
-                        generation
-                            .modules
-                            .interfaces()
-                            .keys()
-                            .any(|module| module.project == telos_modules::ProjectIdentity::Resolved(claim.project))
-                    })
-                    .map(|generation| generation.snapshot.as_ref())
-                    .ok_or(TeloscArtifactError::Capability("composed base has no package semantic snapshot"))?;
+                let snapshot = generation.snapshot.as_ref();
                 Some(
                     crate::artifact::validate::validate_package_executable_image(
                         Arc::clone(image),
@@ -614,10 +658,23 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
                         snapshot,
                         &ExecutableImageLimitsV1::default(),
                     )
+                    .and_then(|validated| {
+                        validated.with_attributes(
+                            generation.executable_attributes.as_ref().cloned().map(Arc::new),
+                            Some(&snapshot.attribute_publications),
+                        )
+                    })
                     .map_err(|error| TeloscArtifactError::ExecutableValidation(error.into()))?,
                 )
             }
-            None => None,
+            None => {
+                if generation.executable_attributes.is_some() {
+                    return Err(TeloscArtifactError::Capability(
+                        "compiler-only package artifact must not carry executable attribute recipes",
+                    ));
+                }
+                None
+            }
         };
         packages.push(AdmittedPackage {
             identity: claim.identity.clone(),

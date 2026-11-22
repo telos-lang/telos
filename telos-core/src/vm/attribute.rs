@@ -846,26 +846,17 @@ impl VM {
                 );
                 (site_pack, site_result, site_key)
             }
-            Some(crate::chunk::ExecutableSendSite::Proven { caller_contract: None, .. }) | None => {
-                let (site_pack, site_result) = self.attribute_proven_route_site(
-                    selector,
-                    method,
-                    &type_arguments,
-                    &lanes,
-                    observed_pack_type,
-                    result_type,
-                    binding,
-                )?;
-                let site_key = self.call_key_type(
-                    surface,
-                    selector,
-                    &type_arguments,
-                    crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack),
-                    site_result,
-                    crate::typing::overlay::RuntimeCallEvidenceKind::ProvenCall,
-                    None,
-                );
-                (site_pack, site_result, site_key)
+            Some(crate::chunk::ExecutableSendSite::Proven { caller_contract: None, .. }) => {
+                return Err(RuntimeError::Internal(
+                    "attribute dynamic send site is Proven without a compiler caller_contract".into(),
+                )
+                .into());
+            }
+            None => {
+                return Err(RuntimeError::Internal(
+                    "attribute dynamic send site has no compiler boundary metadata".into(),
+                )
+                .into());
             }
         };
         Ok((
@@ -882,78 +873,6 @@ impl VM {
                 arm_key,
             },
         ))
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn attribute_proven_route_site(
-        &mut self,
-        selector: Symbol,
-        selected_method: ObjRef,
-        generics: &[RuntimeTypeRef],
-        arm_lanes: &[RuntimeTypeRef],
-        arm_pack: RuntimeTypeRef,
-        arm_result: RuntimeTypeRef,
-        binding: Option<&super::dispatch_world::WorldMethodBinding>,
-    ) -> PhResult<(RuntimeTypeRef, RuntimeTypeRef)> {
-        let Some(super::dispatch_world::WorldMethodBinding::Route { arms, .. }) = binding else {
-            return Ok((arm_pack, arm_result));
-        };
-        let candidates = arms.iter().copied().collect::<Option<Vec<_>>>().unwrap_or_else(|| vec![selected_method]);
-        if candidates.len() <= 1 {
-            return Ok((arm_pack, arm_result));
-        }
-        let arity = arm_lanes.len();
-        let mut lanes: Vec<Option<Vec<RuntimeTypeRef>>> = vec![Some(Vec::new()); arity];
-        let mut results: Option<Vec<RuntimeTypeRef>> = Some(Vec::new());
-        for &arm in &candidates {
-            let (arguments, result) = crate::primitive::route_reflection::instantiate_route_arm_contract(
-                self,
-                &candidates,
-                arm,
-                generics,
-                arity,
-                "attribute dynamic site",
-            )?;
-            for (lane, declared) in lanes.iter_mut().zip(arguments.iter()) {
-                match (lane.as_mut(), declared) {
-                    (Some(members), Some(declared)) => members.push(*declared),
-                    _ => *lane = None,
-                }
-            }
-            match (results.as_mut(), result) {
-                (Some(members), Some(result)) => members.push(result),
-                _ => results = None,
-            }
-        }
-        let join_types = |vm: &mut Self, mut members: Vec<RuntimeTypeRef>| -> RuntimeTypeRef {
-            let mut unique = Vec::with_capacity(members.len());
-            for member in members.drain(..) {
-                if !unique.contains(&member) {
-                    unique.push(member);
-                }
-            }
-            match unique.as_slice() {
-                [single] => *single,
-                _ => vm
-                    .runtime_typing_context
-                    .overlay
-                    .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Union(unique.into_boxed_slice())),
-            }
-        };
-        let joined_lanes = lanes
-            .into_iter()
-            .zip(arm_lanes.iter())
-            .map(|(members, fallback)| members.map_or(*fallback, |members| join_types(self, members)))
-            .collect::<Vec<_>>();
-        let site_pack = self.selector_pack_type(selector, &joined_lanes);
-        let site_result = match results {
-            Some(members) => join_types(self, members),
-            None => self
-                .runtime_typing_context
-                .overlay
-                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Any".into())),
-        };
-        Ok((site_pack, site_result))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -2870,6 +2789,8 @@ mod tests {
                 argument_types: Box::new([]),
                 result_type: int_type,
                 arm_pack,
+                site_pack: arm_pack,
+                site_result: int_type,
                 site_key,
                 arm_key,
             }),

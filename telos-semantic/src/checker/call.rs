@@ -5267,41 +5267,46 @@ fn apply_route_call(
     match application {
         Ok(RouteApplication::Static { arm }) => {
             let signature = arm_signatures[arm].clone();
-            let arm = &route.arms[arm];
-            ctx.dependencies.insert(arm.source_callable.clone());
-            ctx.record_consumed_callable_signature(&arm.source_callable, &signature);
-            let mut arm_target = entry_target;
-            arm_target.callable = Some(arm.source_callable.clone());
-            arm_target.target = Some(crate::identity::InvocationTargetId::Behavioral(arm.source_callable.clone()));
+            let selected_arm = &route.arms[arm];
+            ctx.dependencies.insert(selected_arm.source_callable.clone());
+            ctx.record_consumed_callable_signature(&selected_arm.source_callable, &signature);
+            let mut arm_target = entry_target.clone();
+            arm_target.callable = Some(selected_arm.source_callable.clone());
+            arm_target.target = Some(crate::identity::InvocationTargetId::Behavioral(selected_arm.source_callable.clone()));
             arm_target.signature = signature;
-            apply_resolved_callable_unnormalized(ctx, &arm_target, premise, &pre_analyzed, expected, call_range)
+            let call_result = apply_resolved_callable_unnormalized(ctx, &arm_target, premise, &pre_analyzed, expected, call_range);
+            if arm_signatures.len() > 1 {
+                // Static arm selection narrows the call's checked return knowledge
+                // to the selected arm, while `Site` must still reflect every
+                // non-generic arm admitted by the route entry (`CheckSuperSite`).
+                let site_arm_indices = arm_signatures
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(idx, sig)| (idx == arm || sig.generics.is_none()).then_some(idx))
+                    .collect::<Vec<_>>();
+                let mut route_site = proven_send_contract_for_target(ctx, &arm_target, &call_result.knowledge);
+                let joined_sig = join_route_arm_signature(ctx, &arm_signatures, &site_arm_indices, &site_arm_indices);
+                let mut site_target = entry_target;
+                site_target.callable = arm_target.callable.clone();
+                site_target.target = arm_target.target.clone();
+                let site_knowledge = joined_sig.return_type.clone();
+                site_target.signature = joined_sig;
+                let joined_contract = proven_send_contract_for_target(ctx, &site_target, &site_knowledge);
+                if joined_contract.arguments.is_some() {
+                    route_site.arguments = joined_contract.arguments;
+                }
+                if joined_contract.result.is_some() {
+                    route_site.result = joined_contract.result;
+                }
+                ctx.stage_proven_call(route_site);
+            }
+            call_result
         }
         Ok(RouteApplication::Residual { candidates, results, .. }) => {
             // Residual contract: each slot admits the union of candidate slot
             // types (coverage is already proven), and the caller sees the union
             // of least-covering results (TD-RESULT).
-            let mut residual = arm_signatures[candidates[0]].clone();
-            for (slot, parameter) in residual.parameters.iter_mut().enumerate() {
-                if parameter.rest != RestMode::None {
-                    continue;
-                }
-                let types = candidates
-                    .iter()
-                    .filter_map(|&arm| arm_signatures[arm].parameters.get(slot).and_then(|parameter| parameter.ty.ty()))
-                    .collect::<Vec<_>>();
-                let ty = ctx.store.union(&types);
-                *parameter = CallableParameter {
-                    ty: TypeKnowledge::assumed(ty, EvidenceOrigin::CallableSignature),
-                    contract: crate::dispatch::CallableParameterContract::Fixed(TypeKnowledge::assumed(ty, EvidenceOrigin::CallableSignature)),
-                    ..parameter.clone()
-                };
-            }
-            let result_types = results.iter().filter_map(|&arm| arm_signatures[arm].return_type.ty()).collect::<Vec<_>>();
-            residual.return_type = if result_types.len() == results.len() && !result_types.is_empty() {
-                TypeKnowledge::assumed(ctx.store.union(&result_types), EvidenceOrigin::CallableSignature)
-            } else {
-                TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence)
-            };
+            let residual = join_route_arm_signature(ctx, &arm_signatures, &candidates, &results);
             let mut residual_target = entry_target;
             let entry = route.entry.primary_callable();
             residual_target.callable = Some(entry.clone());
@@ -5354,26 +5359,69 @@ fn apply_route_call(
     }
 }
 
+fn join_route_arm_signature(
+    ctx: &mut CheckingContext<'_>,
+    arm_signatures: &[CallableSignature],
+    candidates: &[usize],
+    results: &[usize],
+) -> CallableSignature {
+    let mut joined = arm_signatures[candidates[0]].clone();
+    for (slot, parameter) in joined.parameters.iter_mut().enumerate() {
+        if parameter.rest != RestMode::None {
+            continue;
+        }
+        let types = candidates
+            .iter()
+            .filter_map(|&arm| arm_signatures[arm].parameters.get(slot).and_then(|parameter| parameter.ty.ty()))
+            .collect::<Vec<_>>();
+        let ty = ctx.store.union(&types);
+        *parameter = CallableParameter {
+            ty: TypeKnowledge::assumed(ty, EvidenceOrigin::CallableSignature),
+            contract: crate::dispatch::CallableParameterContract::Fixed(TypeKnowledge::assumed(ty, EvidenceOrigin::CallableSignature)),
+            ..parameter.clone()
+        };
+    }
+    let result_types = results.iter().filter_map(|&arm| arm_signatures[arm].return_type.ty()).collect::<Vec<_>>();
+    joined.return_type = if result_types.len() == results.len() && !result_types.is_empty() {
+        TypeKnowledge::assumed(ctx.store.union(&result_types), EvidenceOrigin::CallableSignature)
+    } else {
+        TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence)
+    };
+    joined
+}
+
 fn proven_send_contract_for_target(
     ctx: &mut CheckingContext<'_>,
     target: &CallableApplicationTarget,
     result_knowledge: &TypeKnowledge,
 ) -> crate::caller_contract::ProvenSendContract {
-    let instantiation = ctx
-        .current_expression_id()
-        .and_then(|id| ctx.peek_call_specialization(id))
-        .map(|spec| {
-            let mut inst = crate::types::instantiation::GenericInstantiation::default();
-            for (param, arg) in spec.bindings.iter() {
-                match *arg {
-                    crate::types::store::StaticArgument::Term(ty) => inst.bind_type(*param, ty),
-                    crate::types::store::StaticArgument::RecordRow(row) => inst.bind_row(*param, row),
-                    crate::types::store::StaticArgument::Value(value) => inst.bind_value(*param, value),
-                    crate::types::store::StaticArgument::DynamicType => inst.bind_dynamic(*param),
+    proven_send_contract_for_target_with_specialization(ctx, target, result_knowledge, true)
+}
+
+pub(crate) fn proven_send_contract_for_target_with_specialization(
+    ctx: &mut CheckingContext<'_>,
+    target: &CallableApplicationTarget,
+    result_knowledge: &TypeKnowledge,
+    apply_specialization: bool,
+) -> crate::caller_contract::ProvenSendContract {
+    let instantiation = if apply_specialization {
+        ctx.current_expression_id()
+            .and_then(|id| ctx.peek_call_specialization(id))
+            .map(|spec| {
+                let mut inst = crate::types::instantiation::GenericInstantiation::default();
+                for (param, arg) in spec.bindings.iter() {
+                    match *arg {
+                        crate::types::store::StaticArgument::Term(ty) => inst.bind_type(*param, ty),
+                        crate::types::store::StaticArgument::RecordRow(row) => inst.bind_row(*param, row),
+                        crate::types::store::StaticArgument::Value(value) => inst.bind_value(*param, value),
+                        crate::types::store::StaticArgument::DynamicType => inst.bind_dynamic(*param),
+                    }
                 }
-            }
-            inst
-        });
+                inst
+            })
+    } else {
+        None
+    };
     let materialize_exportable = |ctx: &mut CheckingContext<'_>, ty: Option<TypeId>| -> Option<TypeId> {
         let ty = ty?;
         let ty = if let Some(inst) = instantiation.as_ref() {

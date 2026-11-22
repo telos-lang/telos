@@ -148,6 +148,11 @@ class Retry {
     _exhausted = 0
   }
 
+  /// Creates an immediate retrying interceptor with `count` total attempts and `NoSleeper`.
+  Self.attempts(_ count: Int) -> Retry {
+    Retry(RetryPolicy.attempts(count), sleeper: NoSleeper())
+  }
+
   /// The policy every intercepted call follows.
   policy -> RetryPolicy {
     _policy

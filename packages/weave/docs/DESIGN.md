@@ -38,6 +38,7 @@ compile should be checked against.
 ```
 weave
 ├── support     Attempt, Packs, Viewer, Lru
+├── attributes  lru, cached, retry, metered, circuit_breaker, rate_limit
 ├── intercept   record, timing, histogram, tracing, memoize, retry, breaker, limiter,
 │               contracts, rewrite, transform, gate, weaver
 ├── mirror      type_text, mirror, method_index, surface_compat, conformance, snapshot
@@ -47,10 +48,60 @@ weave
 └── bench       bench
 ```
 
-Dependency direction: `support` ← everything; `mirror` ← `dispatch`; `intercept` and `mirror` are
-independent of each other except that tests combine them. `intercept` isolates its three
-dependencies on Universe declarations that do not exist yet in three files: `weaver.telos`
-(`Proxy`), `gate.telos` (`Proxy`, `Capability`), `transform.telos` (`MapResults`).
+Dependency direction: `support` ← everything; `attributes` depends on `support`, `errors`, and
+leaf state machines (`Budget`, `Circuit`, `TokenBucket`) from `intercept`; `mirror` ← `dispatch`;
+`intercept` and `mirror` are independent of each other except that tests combine them.
+
+## Declaration attributes (`weave.attributes`)
+
+Declaration attributes provide receiver-local policies directly on class members without proxy
+indirection or compiler special cases:
+
+```text
+declaration
+    ↓
+LayoutDerive          (validates static config via context.reject; reserves hidden slot)
+    ↓
+hidden receiver slot  (application-local DynamicLayoutSlot<R, State>, invisible to reflection)
+    ↓
+DynamicBehavior       (binds slot handle into frozen DeclarationIntercept<R> mediator)
+    ↓
+frozen declaration mediator chain
+    ↓
+hit  → prove `cached is Arm::Result` → return
+miss → invocation.proceed() → store on normal return → return
+```
+
+### Why `DeclarationIntercept<R>` instead of `Intercept<S>`
+
+`@lru` and `@cached` are **not** implemented through `Intercept<S>`. An attributed declaration on
+receiver `R` can be reached through multiple valid caller surfaces (the concrete class `R`, a
+superclass, a `trait`, or a structural `protocol`). `DeclarationIntercept<R>` is surface-polymorphic
+over `(S, Site, Arm)`, allowing every caller surface selecting that declaration to converge on the
+same receiver-local cache. Neither `S` nor `Site` enters the cache key, and selector text is
+unnecessary because cache ownership already belongs to one attribute application.
+
+### Two-layer boundary (`ATTR-STATIC-CONFIG`)
+
+Privileged attributes require closed compile-time configuration (`ATTR-STATIC-CONFIG`). Policies
+configured purely by static parameters (`@lru`, `@cached`, `@retry`, `@metered`,
+`@circuitBreaker`, `@rateLimit`) live in `weave.attributes`. Policies requiring live runtime
+collaborators (`Timing(histogram, clock:)`, `Tracing(tracer)`, `Memoize` with custom rules/TTL/
+invalidation/stats, `Contracts`, `Gate`, `Spy`, `Stubbing`, `Tape`) remain on `weave.intercept`
+and `Weave`.
+
+### Caching invariants (`WEAVE-CACHE-*`)
+
+| Invariant | Enforced by | Checked by |
+|---|---|---|
+| `WEAVE-CACHE-RECEIVER`, `WEAVE-CACHE-DECL`, `WEAVE-CACHE-HIDDEN` | `LayoutDerive` application-local `#cache` slot + `DynamicLayoutSlot` | `cache_attributes_test` (receiver isolation, multi-declaration, overload, reflection) |
+| `WEAVE-CACHE-TYPED` | `if cached is Arm::Result { return cached }` + `cache.remove(key)` fail-closed | `lru.telos`, `cached.telos` |
+| `WEAVE-CACHE-GENERICS`, `WEAVE-CACHE-ARGS` | `lruCallKey(typeArguments, arguments, arguments.hash)` with frozen hash in equality | `cache_attributes_test` (generic instantiations, positional + labeled packs) |
+| `WEAVE-CACHE-NO-SURFACE`, `WEAVE-CACHE-NO-SELECTOR` | `DeclarationIntercept<R>`, key omits `S`, `Site`, selector | `cache_attributes_test` (structural surface convergence, inheritance) |
+| `WEAVE-CACHE-SUCCESS`, `WEAVE-CACHE-ERROR` | `cache.put` runs strictly after `invocation.proceed()` | `cache_attributes_test` (error non-caching for `@lru` and `@cached`) |
+| `WEAVE-CACHE-BOUNDED`, `WEAVE-CACHE-LRU` | `weave.support.Lru<K, Any>` + elaboration-time `context.reject` for `capacity < 1` | `cache_attributes_test` (recency, capacity 1), `probes/lru_*_capacity.telos` |
+| `WEAVE-CACHE-NO-RESELECT`, `WEAVE-CACHE-CURSOR` | Frozen mediator `invocation.proceed()` only | `cache_attributes_test` (`@lru` + `@retry` and `@lru` + `@metered` both orders) |
+| `WEAVE-CACHE-NO-COMPILER-SPECIAL` | Pure Telos library code against `universe.attribute` only | Repository boundary |
 
 ## Feature-to-invariant coverage
 

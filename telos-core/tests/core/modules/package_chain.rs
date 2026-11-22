@@ -19,7 +19,7 @@ fn generic_reified_type_tests_survive_source_free_package_loading() {
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V10, PORTABLE_BYTECODE_ABI_V7};
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V15, PORTABLE_BYTECODE_ABI_V7};
     use telos_compiler_artifact::section::SectionKind;
     use telos_type_meta::allocation::AllocationBudget;
 
@@ -48,8 +48,8 @@ fn generic_reified_type_tests_survive_source_free_package_loading() {
         &mut budget,
     )
     .expect("decode reified membership executable");
-    // Proven send-site rows select schema 10, which keeps bytecode ABI 7.
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V10);
+    // Proven send-site contracts select schema 15, which keeps bytecode ABI 7.
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V15);
     assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V7);
     assert!(
         image
@@ -76,7 +76,7 @@ fn literal_reified_type_tests_match_source_after_package_loading_without_source(
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V10, PORTABLE_BYTECODE_ABI_V7};
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V15, PORTABLE_BYTECODE_ABI_V7};
     use telos_compiler_artifact::section::SectionKind;
     use telos_type_meta::allocation::AllocationBudget;
 
@@ -123,7 +123,7 @@ System.print(Probe.accept<((String) -> Bool)>(predicate))
         &mut budget,
     )
     .expect("decode executable");
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V10);
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V15);
     assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V7);
     assert!(
         image
@@ -612,7 +612,7 @@ fn checked_send_site_boundary_survives_source_free_package_loading() {
     use telos_compiler_artifact::container::TeloscContainerView;
     use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
     use telos_compiler_artifact::executable::prototype::PortableSendSiteKindV1;
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V10, PORTABLE_BYTECODE_ABI_V7};
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V15, PORTABLE_BYTECODE_ABI_V7};
     use telos_compiler_artifact::section::SectionKind;
     use telos_type_meta::allocation::AllocationBudget;
 
@@ -648,7 +648,7 @@ System.print(rejected)
         &mut budget,
     )
     .expect("decode executable");
-    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V10);
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V15);
     assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V7);
     let sites = image.prototypes.iter().flat_map(|prototype| &prototype.send_sites).collect::<Vec<_>>();
     assert!(sites.iter().any(|site| site.kind == PortableSendSiteKindV1::Proven), "proven rows persist");

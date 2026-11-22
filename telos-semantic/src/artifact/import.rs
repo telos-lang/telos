@@ -7149,12 +7149,34 @@ pub fn validate_and_import_semantic_world_into_type_store_with_module_world_and_
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
+    validate_and_import_semantic_world_into_type_store_with_attributes_and_module_world_and_project_universe_and_allocation_budget(
+        world,
+        None,
+        module_world,
+        projects,
+        receiving_type_store,
+        limits,
+        transaction,
+    )
+}
+
+/// Imports one semantic world and optional semantic attribute sidecar into a
+/// caller-owned receiving type generation.
+pub fn validate_and_import_semantic_world_into_type_store_with_attributes_and_module_world_and_project_universe_and_allocation_budget(
+    world: SemanticWorldV4,
+    attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
+    module_world: &telos_compiler_artifact::module_world_v5::ModuleWorldV5,
+    projects: &telos_modules::ProjectUniverse,
+    receiving_type_store: &mut TypeStore,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+) -> Result<ValidatedSemanticParts, ArtifactError> {
     let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = transaction.child(section_limit);
     let mut candidate = receiving_type_store.clone();
     let parts = validate_and_import_semantic_world_inner(
         world,
-        None,
+        attributes,
         Some(module_world),
         Some(projects),
         Some(&mut candidate),

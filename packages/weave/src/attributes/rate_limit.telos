@@ -1,0 +1,89 @@
+//! Receiver-local token-bucket rate limiting for declarations.
+
+from universe.attribute import Attribute
+from universe.attribute import CallableTarget
+from universe.attribute import DeclarationIntercept, DeclarationInvocation
+from universe.attribute import DynamicBehavior, DynamicContext, DynamicLayoutSlot
+from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
+from universe.callable.dispatch import CallSite, Intercepted
+from universe.time.clock import SystemClock
+from weave.errors import RateLimitedError
+from weave.intercept.limiter import TokenBucket
+
+
+/// Limits the call rate of this declaration per receiver using a token bucket.
+///
+/// Holds up to `capacity` tokens and refills `perSecond` tokens per second
+/// using `SystemClock.instance`. Calls when empty raise `RateLimitedError`.
+export data rateLimit(capacity: Int, perSecond: Int)
+
+impl Attribute for rateLimit {}
+
+
+impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for rateLimit {
+  deriveLayout(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    if self.capacity < 1 {
+      context.reject(
+        "@rateLimit capacity must be greater than zero; got \(self.capacity)"
+      )
+    }
+
+    if self.perSecond < 1 {
+      context.reject(
+        "@rateLimit perSecond must be greater than zero; got \(self.perSecond)"
+      )
+    }
+
+    let slot: LayoutSlot<R, TokenBucket> = context.reserve(#bucket)
+  }
+}
+
+
+/// Runtime mediator installed by one `@rateLimit` application.
+data rateLimitIntercept<R>(
+  _ capacity: Int,
+  _ perSecond: Int,
+  _ bucket: DynamicLayoutSlot<R, TokenBucket>,
+)
+
+
+impl<R> DeclarationIntercept<R> for rateLimitIntercept<R> {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let clock = SystemClock.instance
+    let bucket = invocation.layoutGetOrInit(
+      self.bucket,
+      || {
+        TokenBucket.of(
+          capacity: self.capacity,
+          perSecond: self.perSecond,
+          now: clock.now,
+        )
+      },
+    )
+
+    if not bucket.take(at: clock.now) {
+      throw RateLimitedError("\(invocation.selector) rate limited")
+    }
+
+    invocation.proceed()
+  }
+}
+
+
+impl<R, A, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for rateLimit {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    let slot: DynamicLayoutSlot<R, TokenBucket> = context.layout(#bucket)
+    context.intercept(rateLimitIntercept(self.capacity, self.perSecond, slot))
+  }
+}

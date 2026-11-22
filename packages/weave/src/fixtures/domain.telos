@@ -15,7 +15,7 @@
 //!   limiter and memoization tests.
 
 from universe.collection import MutMap
-from universe.pack import Pack, PositionalPackView
+from universe.pack import PositionalPackView
 from universe.time.testing import ManualClock
 from universe.time.duration import Duration
 

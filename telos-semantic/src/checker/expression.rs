@@ -6180,7 +6180,7 @@ fn plan_binary_site(
     let (typed, selection) = select_binary_operation(ctx, left_expr, left_typed, op, spec, right_expr, right_typed, expected, range);
     let plan = spec
         .is_bilateral()
-        .then(|| Box::new(build_bilateral_plan(spec, left_typed, right_typed, &typed, selection)));
+        .then(|| Box::new(build_bilateral_plan(ctx, spec, left_typed, right_typed, &typed, expected, selection)));
     (typed, plan)
 }
 
@@ -6190,6 +6190,10 @@ struct BinarySelection {
     direct: OrientationFact,
     /// Statically found reflected candidate, or why none was found.
     reflected: OrientationFact,
+    /// Resolved direct dispatch when found, for orientation boundary contracts.
+    direct_resolved: Option<Box<ResolvedDispatch>>,
+    /// Resolved reflected dispatch when found, for orientation boundary contracts.
+    reflected_resolved: Option<Box<ResolvedDispatch>>,
     /// Whether the reflected orientation is the statically selected one.
     chose_reflected: bool,
     /// Whether the reflected candidate has runtime priority over the direct one.
@@ -6280,11 +6284,39 @@ fn binary_entry_evidence(ctx: &mut CheckingContext<'_>, actual: &TypeKnowledge, 
 }
 
 #[inline(never)]
+fn bilateral_orientation_boundary(
+    ctx: &mut CheckingContext<'_>,
+    plan: &crate::bilateral::OrientationPlan,
+    resolved: Option<Box<ResolvedDispatch>>,
+    chosen: bool,
+    argument_label: Option<&str>,
+    argument_type: Option<TypeId>,
+    result_typed: &TypedExpression,
+    expected: &ExpectedType,
+) -> Option<crate::caller_contract::CallBoundaryAnalysis> {
+    if !plan.is_executable() {
+        return None;
+    }
+    if let Some(resolved) = resolved {
+        let target = CallableApplicationTarget::from_dispatch(resolved);
+        let contract = super::call::proven_send_contract_for_target_with_specialization(ctx, &target, &result_typed.knowledge, chosen);
+        if contract.arguments.is_some() && contract.result.is_some() {
+            return Some(crate::caller_contract::CallBoundaryAnalysis::Proven(contract));
+        }
+    }
+    let mut slots = crate::caller_contract::CallerArgumentSlots::default();
+    slots.push(argument_label, argument_type);
+    ctx.build_checked_call_boundary(&slots, expected.ty().or_else(|| result_typed.knowledge.ty()))
+}
+
+#[inline(never)]
 fn build_bilateral_plan(
+    ctx: &mut CheckingContext<'_>,
     spec: &crate::bilateral::BinaryOperatorSpec,
     left_typed: &TypedExpression,
     right_typed: &TypedExpression,
     result: &TypedExpression,
+    expected: &ExpectedType,
     selection: BinarySelection,
 ) -> crate::bilateral::BilateralDispatchPlan {
     use crate::bilateral::{
@@ -6330,6 +6362,26 @@ fn build_bilateral_plan(
     };
     let direct = orientation(spec.direct_selector(), selection.direct, !selection.chose_reflected);
     let reflected = orientation(spec.reflected_selector(), selection.reflected, selection.chose_reflected);
+    let direct_boundary = bilateral_orientation_boundary(
+        ctx,
+        &direct,
+        selection.direct_resolved,
+        !selection.chose_reflected,
+        None,
+        right_typed.knowledge.ty(),
+        result,
+        expected,
+    );
+    let reflected_boundary = bilateral_orientation_boundary(
+        ctx,
+        &reflected,
+        selection.reflected_resolved,
+        selection.chose_reflected,
+        spec.reflected_argument_label(),
+        left_typed.knowledge.ty(),
+        result,
+        expected,
+    );
     BilateralDispatchPlan {
         operator: spec.name,
         left_type: left_typed.knowledge.ty(),
@@ -6343,6 +6395,8 @@ fn build_bilateral_plan(
             CandidatePreference::DirectFirst
         },
         reflected_transform: spec.reflected.map_or(BilateralResultTransform::Identity, |reflected| reflected.transform),
+        direct_boundary,
+        reflected_boundary,
         // Filled by the caller with the dependencies captured around selection.
         validity: PlanValidity::default(),
     }
@@ -6371,6 +6425,8 @@ fn select_binary_operation(
         let selection = BinarySelection {
             direct: Err(crate::bilateral::ResidualReason::NoStaticRoute.into()),
             reflected: Err(crate::bilateral::ResidualReason::NoStaticRoute.into()),
+            direct_resolved: None,
+            reflected_resolved: None,
             chose_reflected: false,
             reflected_first: false,
         };
@@ -6382,12 +6438,20 @@ fn select_binary_operation(
         .map(|left_ty| ctx.resolve_dispatch_target(left_ty, &selector, left_typed.dispatch_lookup.clone()));
     let direct_normal = matches!(left_typed.dispatch_lookup, crate::dispatch::DispatchLookup::Normal);
     let direct_fact = orientation_fact(ctx, left_typed, &right_typed.knowledge, direct_normal, direct.as_ref());
+    let direct_resolved = match direct.as_ref() {
+        Some(ResolvedDispatchResult::Found(resolved)) => Some(resolved.clone()),
+        _ => None,
+    };
 
     let reflected_result = match (right_typed.knowledge.ty(), spec.reflected_selector()) {
         (Some(right_ty), Some(reflected_selector)) => Some(ctx.resolve_dispatch_target(right_ty, &reflected_selector, crate::dispatch::DispatchLookup::Normal)),
         _ => None,
     };
     let reflected_fact = orientation_fact(ctx, right_typed, &left_typed.knowledge, true, reflected_result.as_ref());
+    let reflected_resolved = match reflected_result.as_ref() {
+        Some(ResolvedDispatchResult::Found(resolved)) => Some(resolved.clone()),
+        _ => None,
+    };
 
     if let (Some(right_ty), Some(ResolvedDispatchResult::Found(reflected))) = (right_typed.knowledge.ty(), reflected_result.as_ref())
         && should_use_reflected_binary_target(ctx, &left_typed.knowledge, right_ty, &right_typed.knowledge, direct.as_ref(), reflected)
@@ -6412,6 +6476,8 @@ fn select_binary_operation(
         let selection = BinarySelection {
             direct: direct_fact,
             reflected: reflected_fact,
+            direct_resolved,
+            reflected_resolved,
             chose_reflected: true,
             reflected_first,
         };
@@ -6422,6 +6488,8 @@ fn select_binary_operation(
     let selection = BinarySelection {
         direct: direct_fact,
         reflected: reflected_fact,
+        direct_resolved,
+        reflected_resolved,
         chose_reflected: false,
         reflected_first: false,
     };

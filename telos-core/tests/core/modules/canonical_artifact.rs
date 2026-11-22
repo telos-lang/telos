@@ -1755,6 +1755,7 @@ fn writer_preserves_previous_output_when_bytes_are_invalid() {
             semantic_world_bytes: 0,
             query_image_bytes: 0,
             metadata_bytes: 0,
+            attributes_bytes: 0,
             executable_bytes: 0,
             artifact_digest: [0; 32],
         },

@@ -1,0 +1,12 @@
+// Question: does `@lru(-1)` fail during attribute elaboration with the capacity diagnostic?
+// Healthy: compile error `@lru capacity must be greater than zero; got -1` on `@lru(-1)`.
+from weave import lru
+
+class BadNegativeLru {
+  @lru(-1)
+  compute(_ x: Int) -> Int {
+    x
+  }
+}
+
+let _ = BadNegativeLru().compute(1)

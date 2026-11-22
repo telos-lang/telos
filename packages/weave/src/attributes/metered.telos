@@ -1,0 +1,78 @@
+//! Receiver-local call-budget metering for declarations.
+
+from universe.attribute import Attribute
+from universe.attribute import CallableTarget
+from universe.attribute import DeclarationIntercept, DeclarationInvocation
+from universe.attribute import DynamicBehavior, DynamicContext, DynamicLayoutSlot
+from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
+from universe.callable.dispatch import CallSite, Intercepted
+from weave.errors import RateLimitedError
+from weave.intercept.limiter import Budget
+
+
+/// Caps the total number of invocations of this declaration per receiver.
+///
+/// Once a receiver spends `limit` calls, subsequent calls raise
+/// `RateLimitedError` without invoking inner mediators or the body.
+export data metered(_ limit: Int)
+
+impl Attribute for metered {}
+
+
+impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for metered {
+  deriveLayout(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    if self.limit < 1 {
+      context.reject(
+        "@metered limit must be greater than zero; got \(self.limit)"
+      )
+    }
+
+    let slot: LayoutSlot<R, Budget> = context.reserve(#budget)
+  }
+}
+
+
+/// Runtime mediator installed by one `@metered` application.
+data meteredIntercept<R>(
+  _ limit: Int,
+  _ budget: DynamicLayoutSlot<R, Budget>,
+)
+
+
+impl<R> DeclarationIntercept<R> for meteredIntercept<R> {
+  intercept<S, Site, Arm>(
+    around invocation: DeclarationInvocation<R, S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= CallSite<S>,
+          Arm |= Intercepted<S>
+  {
+    let budget = invocation.layoutGetOrInit(
+      self.budget,
+      || {
+        Budget.of(self.limit)
+      },
+    )
+
+    if not budget.take {
+      throw RateLimitedError(
+        "\(invocation.selector) exceeds its call budget of \(self.limit)"
+      )
+    }
+
+    invocation.proceed()
+  }
+}
+
+
+impl<R, A, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for metered {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    let slot: DynamicLayoutSlot<R, Budget> = context.layout(#budget)
+    context.intercept(meteredIntercept(self.limit, slot))
+  }
+}

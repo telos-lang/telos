@@ -1,31 +1,91 @@
 # weave
 
-Typed interception, reflection mirrors and reflective dispatch for Telos.
+Typed interception, declaration attributes, reflection mirrors and reflective dispatch for Telos.
 
 `weave` is a library people can use, and a deliberate load test of the language's
-reflection, typed dispatch and typed interception. Every feature is built on the
-ratified surface (`docs/buildwork/ratified/typed-interception.md`, `typed-dispatch.md`,
-`reflection.md`, `methods.md`, `families.md`) and nothing else: no private hooks, no
-untyped escape hatches.
+reflection, typed dispatch, typed interception and ATTR001 declaration attributes. Every feature
+is built on the ratified surface (`docs/buildwork/ratified/typed-interception.md`,
+`typed-dispatch.md`, `reflection.md`, `methods.md`, `families.md`, and `universe.attribute`) and
+nothing else: no private hooks, no compiler special cases, no untyped escape hatches.
 
-> **Status (2026-11-19): the library type-checks; it does not yet build, and tests, example and
-> benches are blocked.** Blockers, each with a re-runnable probe, are in `probes/README.md`
-> (`scripts/probe.sh`). Originally the package was authored against the
-> ratified specifications and the declarations in `packages/universe`. Several of those
-> declarations are still stubs or absent (see `docs/DESIGN.md`, "What Universe must provide").
-> Expect a first compile to find syntax and checker disagreements; `docs/DESIGN.md` lists the
-> known risks.
+> **Status (2026-11-22):** `weave.attributes` (`@lru`, `@cached`, `@retry`, `@metered`,
+> `@circuitBreaker`, `@rateLimit`) is implemented on the generic ATTR001 protocols. Remaining
+> upstream blockers for full proxy-artifact builds and tests are tracked in `probes/README.md`
+> (`scripts/probe.sh`).
 
 ## What is in it
 
-| Module | Purpose | Reflection feature it leans on |
+| Module | Purpose | Language feature it leans on |
 |---|---|---|
-| `weave.intercept` | Aspects as typed interceptors: `Timing`, `Tracing`, `Memoize`, `Retry`, `CircuitBreaker`, `RateLimiter`, `Metered`, `Contracts`, `Rewrite`, `Gate`; transformers `Catching`, `Timed`, `Postponing`, `Quieting`; `Weave` stack builder | `Invocation<S, Site, Arm>`, `proceed`, `proceed(with:)`, `forward(to:)`, `message`, `Proxy(of:via:)`, `Proxy.transforming`, `Capability.attenuate`, reified `Arm::Result` |
+| `weave.attributes` | Declaration-attached policies: `@lru(capacity)`, `@cached`, `@retry(attempts)`, `@metered(limit)`, `@circuitBreaker(threshold:, cooldownMs:)`, `@rateLimit(capacity:, perSecond:)` | `LayoutDerive`, `DynamicBehavior`, `DeclarationIntercept<R>`, `DeclarationInvocation`, `DynamicLayoutSlot`, `CallableTarget`, `GetterTarget`, reified `Arm::Result` |
+| `weave.intercept` | Aspects as typed proxy interceptors: `Timing`, `Tracing`, `Memoize`, `Retry`, `CircuitBreaker`, `RateLimiter`, `Metered`, `Contracts`, `Rewrite`, `Gate`; transformers `Catching`, `Timed`, `Postponing`, `Quieting`; `Weave` stack builder | `Invocation<S, Site, Arm>`, `proceed`, `proceed(with:)`, `forward(to:)`, `message`, `Proxy(of:via:)`, `Proxy.transforming`, `Capability.attenuate`, reified `Arm::Result` |
 | `weave.mirror` | `Mirror`, `TypeText`, `MethodIndex`, `SurfaceCompat`, `Conformance`, `Inspector`, `SnapshotDiff` | `TypeDescriptor` (all 16 forms), `surface(viewedFrom:)`, `SurfaceDescriptor`, `MethodTable`, `DynamicMethod`, `isSubtype`, `Behavior` |
-| `weave.dispatch` | `Multimethod`, `Registry` (command bus), `Composite`/`Broadcast`/`Failover` (dNU), `Send` | `Message`, `resolveDynamic`, `DynamicMethod#invoke`, `perform<C>`, `doesNotUnderstand`, typed attributes |
+| `weave.dispatch` | `Multimethod`, `Registry` (command bus, `@Handles`), `Composite`/`Broadcast`/`Failover` (dNU), `Send` | `Message`, `resolveDynamic`, `DynamicMethod#invoke`, `perform<C>`, `doesNotUnderstand`, typed attributes |
 | `weave.testing` | `Spy`, `Stubbing`, `Tape`/`Replay`, and `Expect` (testkit assertion failures over doubles) | `Invocation#message` as a replayable value |
 | `weave.fixtures` | Sample banking and shape services shared by weave's tests, benchmarks and examples | n/a |
 | `weave.bench` | `Bench` harness with drift detection | n/a |
+
+## Declaration attributes
+
+Attach receiver-local policies directly to class declarations without wrapping instances in a proxy:
+
+```telos
+from weave import lru, cached
+
+class Compiler {
+  @lru(256)
+  parse(_ source: Source) -> SyntaxTree {
+    ParserRuntime.parse(source)
+  }
+
+  @cached
+  targetSchema -> Schema {
+    buildSchema()
+  }
+}
+```
+
+Additional declaration policies share the same root import surface:
+
+```telos
+from weave import lru, retry, metered, circuitBreaker, rateLimit
+
+class RemoteCatalog {
+  @lru(128)
+  @retry(3)
+  @circuitBreaker(threshold: 5, cooldownMs: 5000)
+  fetch(_ id: Int) -> Record {
+    client.get(id)
+  }
+
+  @rateLimit(capacity: 20, perSecond: 5)
+  @metered(1000)
+  search(_ query: String) -> List<Record> {
+    client.search(query)
+  }
+}
+```
+
+### `@lru` vs `Memoize` (and Attributes vs Proxy Weaving)
+
+| Need | Use | Why |
+|---|---|---|
+| Bounded per-receiver cache on one declaration | `@lru(capacity)` | Receiver-local hidden slot, shared across caller surfaces, preserves nominal class `R` |
+| One-value per-receiver getter cache | `@cached` | Targets `GetterTarget<R, T>`, preserves `foo` vs `foo()` distinction |
+| Multi-selector cache, TTL expiry, manual `invalidate`, hit/miss stats | `Memoize` via `Weave.of(...)` | Explicit proxy with runtime `Clock`, `MemoRule`s, and inspectable `store` |
+| Runtime-injected sinks (`Histogram`, `Tracer`, `CallLog`, `Revoker`) | `Weave.of(svc).with(...)` | Privileged attributes require compile-time static configuration (`ATTR-STATIC-CONFIG`) |
+
+### Caching semantics and guarantees
+
+- **Canonical spelling:** `@lru(capacity)` takes one positive `Int` capacity (no nullary `@lru` under `TDR-0036`). `@lru(0)` and negative capacities are rejected during attribute elaboration.
+- **Receiver-local hidden state:** Each receiver owns its own bounded cache per attribute application. Two instances never share entries; two decorated declarations on the same class never collide; cache storage is invisible to field reflection while `@lru(...)` metadata remains visible to declaration reflection.
+- **Key identity:** `@lru` keys on fixed generic type arguments plus the complete selected-arm argument `Pack` (with a pre-erasure frozen hash). Caller surface `S` and `Site` do not enter the key, so calls through concrete and structural surfaces share one cache.
+- **Successful returns only:** Raised errors unwind before insertion and are never cached; subsequent calls retry the underlying declaration.
+- **No implicit cloning:** Cached values are returned with ordinary Telos value/reference semantics. Prefer immutable/value-like results unless shared reference identity is intended.
+- **Key stability and purity:** Arguments participating in a key should maintain stable equality and hash behavior while retained. Apply `@lru` only when repeating a call with equivalent receiver state, generic arguments, and arguments is observationally equivalent to returning the cached result.
+- **No automatic invalidation:** Mutating fields elsewhere on the receiver does not invalidate cached entries. Include an explicit revision/version parameter in the method signature if results depend on mutable state.
+- **Composition order:** Attributes stack top-to-bottom through the frozen declaration mediator cursor (`invocation.proceed()`). A cache hit skips the decorated body and every mediator below `@lru`, while mediators above `@lru` still run.
+- **Target coverage:** `@cached` accepts getters (`GetterTarget<R, T>`); nullary methods (`foo() -> T`) should use `@lru(1)`. `@lru` targets `CallableTarget<R, A, Out>`. Verified coverage covers fixed-shape instance methods, generic instance methods, overloads, structural caller surfaces, and inheritance; rest-argument, class-side, and bilateral declarations track upstream ATTR001 runtime admission.
 
 ## A taste
 
@@ -78,11 +138,11 @@ type first with a reified test: `if cached is Arm::Result { return cached }`.
 
 ```
 Archon.toml
-src/        library (intercept, mirror, dispatch, testing, bench, support)
-tests/src/  twelve suites, run by `archon test`
+src/        library (attributes, intercept, mirror, dispatch, testing, bench, support)
+tests/src/  runtime suites, run by `archon test`
 benchmarks/ standalone scripts; see below
-examples/   service_stack
-scripts/    measure-memory.sh
+examples/   service_stack, cache_attributes
+scripts/    measure-memory.sh, probe.sh
 docs/DESIGN.md   design, spec-invariant coverage, what Universe must provide, risks
 docs/HANDOFF.md  handoff for remaining work
 ```
@@ -90,8 +150,10 @@ docs/HANDOFF.md  handoff for remaining work
 ## Running
 
 ```sh
-archon test                                              # twelve suites
+archon test                                              # runtime suites
+archon run --example cache_attributes
 archon run --example service_stack
+archon bench --bench cache_attributes       # @lru/@cached vs direct and Memoize
 archon bench --bench intercept_overhead     # layer and aspect cost
 archon bench --bench dispatch_paths         # reflective send ladder
 archon bench --bench reflection_cost        # descriptor and mirror cost

@@ -3653,6 +3653,89 @@ impl<'a> CheckingContext<'a> {
         }
     }
 
+    pub(crate) fn build_checked_call_boundary(
+        &mut self,
+        staged: &crate::caller_contract::CallerArgumentSlots,
+        expected_result: Option<TypeId>,
+    ) -> Option<crate::caller_contract::CallBoundaryAnalysis> {
+        let message = crate::caller_contract::message_declaration();
+        self.data_info(&message)?;
+        let Some(origin) = self.declaration_info(&message).map(|info| info.form) else {
+            self.publish_analysis_incident("checked send boundary cannot find Message static form");
+            return None;
+        };
+        let any = self.store.any();
+        let arguments = if let Some(slots) = staged.static_slots() {
+            let mut positionals = Vec::new();
+            let mut labeled = Vec::new();
+            let mut seen_labels = std::collections::HashSet::new();
+            let mut duplicate_label = false;
+            for slot in slots {
+                let ty = slot
+                    .ty
+                    .filter(|ty| self.store.is_proper_type(*ty) && crate::metadata::export::MetadataExporter::is_type_form_exportable(self.store, *ty))
+                    .unwrap_or(any);
+                match &slot.label {
+                    Some(label) => {
+                        if !seen_labels.insert(label.clone()) {
+                            duplicate_label = true;
+                            break;
+                        }
+                        labeled.push(crate::types::store::PackTypeElement {
+                            label: Some(label.clone()),
+                            ty,
+                        });
+                    }
+                    None => positionals.push(crate::types::store::PackTypeElement { label: None, ty }),
+                }
+            }
+            if duplicate_label {
+                // Malformed user call with duplicate labels falls back
+                // to the open top pack rather than aborting analysis.
+                self.store.classifier_of_kind(crate::types::id::KindId::COMPLETE_TYPE_PACK)
+            } else {
+                positionals.extend(labeled);
+                let Ok(arguments) = self.store.pack(positionals.into_boxed_slice()) else {
+                    self.publish_analysis_incident("checked send boundary failed to build caller Pack");
+                    return None;
+                };
+                arguments
+            }
+        } else {
+            // Dynamic-shape expansion packs (`*args`) have no static slot list;
+            // classify arguments at the open top pack `Pack<***: Any>` so the
+            // caller's expected result contract `R` is still preserved and enforced.
+            self.store.classifier_of_kind(crate::types::id::KindId::COMPLETE_TYPE_PACK)
+        };
+        let result = expected_result.filter(|ty| self.store.is_proper_type(*ty)).unwrap_or(any);
+        let selector_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
+        let Some(selector_type) = self.core_type(&selector_decl) else {
+            self.publish_analysis_incident("checked send boundary cannot resolve Selector core type");
+            return None;
+        };
+        let Ok(message_type) = self.store.apply_static_form(
+            origin,
+            &[
+                // The erased transport contract deliberately uses the broad
+                // Selector type. Exact selector identity still lives in the
+                // send-site/call-key path and may later refine this index.
+                crate::types::store::StaticArgument::Term(selector_type),
+                crate::types::store::StaticArgument::Term(arguments),
+                crate::types::store::StaticArgument::Term(result),
+            ],
+        ) else {
+            self.publish_analysis_incident("checked send boundary failed to instantiate Message<Selector, A, R>");
+            return None;
+        };
+        Some(crate::caller_contract::CallBoundaryAnalysis::Checked(
+            crate::caller_contract::CallerSendContract {
+                message_type,
+                arguments,
+                result,
+            },
+        ))
+    }
+
     /// Resolves the explicit [`CallBoundaryAnalysis`] (`Proven` or
     /// `Checked(CallerSendContract)`) for expression `id`, ready for
     /// [`Self::publish_expression_analysis`].
@@ -3672,85 +3755,9 @@ impl<'a> CheckingContext<'a> {
                 );
             }
             (Some(StagedCallBoundary::Unbound(staged)), false) => {
-                let message = crate::caller_contract::message_declaration();
-                if self.data_info(&message).is_none() {
-                    return;
+                if let Some(boundary) = self.build_checked_call_boundary(&staged, expected_result) {
+                    self.call_boundaries.insert(id, boundary);
                 }
-                let Some(origin) = self.declaration_info(&message).map(|info| info.form) else {
-                    self.publish_analysis_incident("checked send boundary cannot find Message static form");
-                    return;
-                };
-                let any = self.store.any();
-                let arguments = if let Some(slots) = staged.static_slots() {
-                    let mut positionals = Vec::new();
-                    let mut labeled = Vec::new();
-                    let mut seen_labels = std::collections::HashSet::new();
-                    let mut duplicate_label = false;
-                    for slot in slots {
-                        let ty = slot
-                            .ty
-                            .filter(|ty| self.store.is_proper_type(*ty) && crate::metadata::export::MetadataExporter::is_type_form_exportable(self.store, *ty))
-                            .unwrap_or(any);
-                        match &slot.label {
-                            Some(label) => {
-                                if !seen_labels.insert(label.clone()) {
-                                    duplicate_label = true;
-                                    break;
-                                }
-                                labeled.push(crate::types::store::PackTypeElement {
-                                    label: Some(label.clone()),
-                                    ty,
-                                });
-                            }
-                            None => positionals.push(crate::types::store::PackTypeElement { label: None, ty }),
-                        }
-                    }
-                    if duplicate_label {
-                        // Malformed user call with duplicate labels falls back
-                        // to the open top pack rather than aborting analysis.
-                        self.store.classifier_of_kind(crate::types::id::KindId::COMPLETE_TYPE_PACK)
-                    } else {
-                        positionals.extend(labeled);
-                        let Ok(arguments) = self.store.pack(positionals.into_boxed_slice()) else {
-                            self.publish_analysis_incident("checked send boundary failed to build caller Pack");
-                            return;
-                        };
-                        arguments
-                    }
-                } else {
-                    // Dynamic-shape expansion packs (`*args`) have no static slot list;
-                    // classify arguments at the open top pack `Pack<***: Any>` so the
-                    // caller's expected result contract `R` is still preserved and enforced.
-                    self.store.classifier_of_kind(crate::types::id::KindId::COMPLETE_TYPE_PACK)
-                };
-                let result = expected_result.filter(|ty| self.store.is_proper_type(*ty)).unwrap_or(any);
-                let selector_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
-                let Some(selector_type) = self.core_type(&selector_decl) else {
-                    self.publish_analysis_incident("checked send boundary cannot resolve Selector core type");
-                    return;
-                };
-                let Ok(message_type) = self.store.apply_static_form(
-                    origin,
-                    &[
-                        // The erased transport contract deliberately uses the broad
-                        // Selector type. Exact selector identity still lives in the
-                        // send-site/call-key path and may later refine this index.
-                        crate::types::store::StaticArgument::Term(selector_type),
-                        crate::types::store::StaticArgument::Term(arguments),
-                        crate::types::store::StaticArgument::Term(result),
-                    ],
-                ) else {
-                    self.publish_analysis_incident("checked send boundary failed to instantiate Message<Selector, A, R>");
-                    return;
-                };
-                self.call_boundaries.insert(
-                    id,
-                    crate::caller_contract::CallBoundaryAnalysis::Checked(crate::caller_contract::CallerSendContract {
-                        message_type,
-                        arguments,
-                        result,
-                    }),
-                );
             }
             (None, false) => {}
         }

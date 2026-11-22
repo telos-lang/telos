@@ -314,6 +314,10 @@ pub struct BilateralDispatchPlan {
     pub preference: CandidatePreference,
     /// Result transform for the reflected candidate.
     pub reflected_transform: BilateralResultTransform,
+    /// Compiler-established call boundary for the direct orientation, when executable.
+    pub direct_boundary: Option<crate::caller_contract::CallBoundaryAnalysis>,
+    /// Compiler-established call boundary for the reflected orientation, when executable.
+    pub reflected_boundary: Option<crate::caller_contract::CallBoundaryAnalysis>,
     /// Dependencies whose change invalidates this plan.
     pub validity: PlanValidity,
 }

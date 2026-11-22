@@ -3101,6 +3101,7 @@ impl<'vm> Compiler<'vm> {
             .is_some_and(|recipe| recipe.callable.selector.as_ref() == selector_text)
         {
             self.emit_invoke(1, selector, range, InvocationAuthority::Ordinary)?;
+            self.attach_bilateral_send_site_at_range(range, orientation);
             self.emit(Bytecode::DisarmBilateralCandidate, range);
             return Ok(Some(arm));
         }

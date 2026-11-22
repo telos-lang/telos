@@ -266,6 +266,7 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
     }
     for spec in lowering.attribute_representations.values_mut() {
         remap_static_constant_data_recipes(&mut spec.representation, pool_id);
+        remap_attribute_call_evidence(&mut spec.evidence, pool_id);
         spec.physical_type = remap_runtime_type_recipe(spec.physical_type, pool_id);
         remap_runtime_conformance_slot(&mut spec.initialize_witness.recipe, pool_id);
         remap_runtime_conformance_slot(&mut spec.read_witness.recipe, pool_id);
@@ -278,16 +279,25 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
         }
         for mediator in chain.mediators.iter_mut() {
             remap_static_constant_data_recipes(&mut mediator.value, pool_id);
+            remap_attribute_call_evidence(&mut mediator.evidence, pool_id);
             remap_runtime_conformance_slot(&mut mediator.witness.recipe, pool_id);
         }
-        if let crate::modules::semantic_lowering::AttributeChainBodyLoweringSpec::Provided { body, witness, .. } = &mut chain.body {
+        if let crate::modules::semantic_lowering::AttributeChainBodyLoweringSpec::Provided {
+            body,
+            evidence,
+            witness,
+            ..
+        } = &mut chain.body
+        {
             remap_static_constant_data_recipes(body, pool_id);
+            remap_attribute_call_evidence(evidence, pool_id);
             remap_runtime_conformance_slot(&mut witness.recipe, pool_id);
         }
     }
     for registration in lowering.attribute_registrations.iter_mut() {
         remap_static_constant_data_recipes(&mut registration.key, pool_id);
         remap_static_constant_data_recipes(&mut registration.metadata, pool_id);
+        remap_attribute_call_evidence(&mut registration.evidence, pool_id);
     }
     for reflection in lowering.declaration_reflections.values_mut() {
         let reflection = Arc::make_mut(reflection);
@@ -427,6 +437,27 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
             }
         }
     }
+}
+
+fn remap_attribute_call_evidence(
+    evidence: &mut crate::modules::semantic_lowering::AttributeCallEvidenceLoweringSpec,
+    pool_id: crate::typing::MetadataPoolId,
+) {
+    let mut bindings = evidence.type_bindings.to_vec();
+    for (_, recipe) in &mut bindings {
+        *recipe = remap_runtime_type_recipe(*recipe, pool_id);
+    }
+    evidence.type_bindings = bindings.into_boxed_slice();
+    let mut slots = evidence.conformance_slots.to_vec();
+    for slot in &mut slots {
+        let mut args = slot.trait_args.to_vec();
+        for arg in &mut args {
+            *arg = remap_runtime_type_recipe(*arg, pool_id);
+        }
+        slot.trait_args = args.into_boxed_slice();
+        remap_runtime_conformance_slot(&mut slot.slot_recipe, pool_id);
+    }
+    evidence.conformance_slots = slots.into_boxed_slice();
 }
 
 impl VM {

@@ -44,6 +44,11 @@ class Circuit {
     _rejected = 0
   }
 
+  /// Creates a circuit with explicit receiver dispatch.
+  Self.of(threshold: Int, cooldown: Duration, clock: Clock) -> Circuit {
+    Circuit(threshold: threshold, cooldown: cooldown, clock: clock)
+  }
+
   /// The current state, moving `Open` to `HalfOpen` once the cooldown passed.
   state -> BreakerState {
     match _state {
