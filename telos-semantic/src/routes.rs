@@ -881,17 +881,20 @@ fn certify_route_contract(
             arm_always: arm_always.into_boxed_slice(),
         });
     }
-    Ok((DeclaredRouteSet {
-        entry,
-        binder: RouteBinder::EMPTY,
-        arms: arms.into_boxed_slice(),
-        discriminating_slots: discriminating
-            .into_iter()
-            .map(|slot| u16::try_from(slot).unwrap_or(u16::MAX))
-            .collect::<Vec<_>>()
-            .into_boxed_slice(),
-        expected_slots: expected_slots.into_boxed_slice(),
-    }, canonical))
+    Ok((
+        DeclaredRouteSet {
+            entry,
+            binder: RouteBinder::EMPTY,
+            arms: arms.into_boxed_slice(),
+            discriminating_slots: discriminating
+                .into_iter()
+                .map(|slot| u16::try_from(slot).unwrap_or(u16::MAX))
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+            expected_slots: expected_slots.into_boxed_slice(),
+        },
+        canonical,
+    ))
 }
 
 /// Composes one receiver-relative route from a superclass effective route and
@@ -990,7 +993,10 @@ pub fn compose_effective_route(
         .map(|(parent_rank, arm)| (arm.arm.clone(), Some(*parent_rank)))
         .chain(local_arms.iter().map(|arm| ((*arm).clone(), None)))
         .collect::<Vec<_>>();
-    let order = certified.as_ref().map(|(_, order)| order.clone()).unwrap_or_else(|| (0..source_arms.len()).collect());
+    let order = certified
+        .as_ref()
+        .map(|(_, order)| order.clone())
+        .unwrap_or_else(|| (0..source_arms.len()).collect());
     let mut effective_arms = Vec::with_capacity(order.len());
     for (rank, index) in order.into_iter().enumerate() {
         let (source, inherited_rank) = &source_arms[index];

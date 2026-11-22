@@ -6,8 +6,8 @@ use crate::types::id::{KindId, TypeId, TypeParameterId};
 use crate::types::parameter::{GenericConstraint, TypeTerm};
 use crate::types::store::{TypeData, TypeStore};
 use crate::types::substitution::TypeSubstitution;
-use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use std::collections::BTreeMap;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 
 /// Per-variant GADT type equality environment.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]

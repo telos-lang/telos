@@ -24,14 +24,11 @@
 //! Output is deterministic (sorted class/selector order) so a re-run on an
 //! unchanged tree produces a byte-identical file.
 
-use telos_ast::ast::{
-    ClassMember, DelegatedAccessorKind, IndexAccessor, InitializerFactorySyntax, MemberSideSyntax, Statement,
-    Visibility,
-};
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::path::PathBuf;
+use telos_ast::ast::{ClassMember, DelegatedAccessorKind, IndexAccessor, InitializerFactorySyntax, MemberSideSyntax, Statement, Visibility};
 
 /// One harvested selector entry for a class.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

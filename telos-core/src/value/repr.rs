@@ -192,10 +192,7 @@ impl Value {
     }
 
     #[inline]
-    pub const fn adt_singleton_with_specialization(
-        variant: crate::adt::RuntimeVariantId,
-        specialization: crate::adt::RuntimeSumSpecializationId,
-    ) -> Self {
+    pub const fn adt_singleton_with_specialization(variant: crate::adt::RuntimeVariantId, specialization: crate::adt::RuntimeSumSpecializationId) -> Self {
         Self {
             payload: (variant.0 as u64) | (((specialization.0 as u64) + 1) << 32),
             meta: ValueTag::AdtSingleton as u64,

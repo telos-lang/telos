@@ -28,6 +28,7 @@ pub mod resolver;
 pub mod session;
 pub mod source;
 pub mod stabilization;
+pub mod testing;
 pub mod topology;
 
 // Re-export common types
@@ -105,4 +106,5 @@ pub use source::{
     classify_entry_ownership,
 };
 pub use stabilization::{ResolvedDocumentIdentity, ResolverGeneration};
+pub use testing::{EffectiveTestsWorld, PackageTestTarget, PackageTestTopology, TestTargetProvenance, TestWorldProvenance};
 pub use topology::{ModuleTopology, TopologyDelta, TopologyFingerprint, TopologyNode};

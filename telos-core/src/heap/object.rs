@@ -28,13 +28,11 @@ use crate::interner::Symbol;
 use crate::method::MethodObject;
 use crate::value::Value;
 use indexmap::IndexMap;
-use telos_semantic::types::family::FamilyOperationShape;
 use std::sync::Arc;
+use telos_semantic::types::family::FamilyOperationShape;
 
 use super::ArgumentPackBuilderObject;
-use super::reflection::{
-    ChildModuleTableObject, ExportTableObject, ModuleIdentityObject, PackageIdentityObject, ProjectIdentityObject, ProjectObject,
-};
+use super::reflection::{ChildModuleTableObject, ExportTableObject, ModuleIdentityObject, PackageIdentityObject, ProjectIdentityObject, ProjectObject};
 use super::{ClassId, FiberObject, ObjRef, RecordLiteralBuilderObject};
 
 /// The tagged payload stored at each live [`ObjRef`] in the [`super::Heap`].

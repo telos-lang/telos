@@ -146,8 +146,5 @@ fn protocol_rejects_exact_modifier_and_non_terminal_tails() {
 fn protocol_rejects_executable_member_bodies() {
     let bad = "protocol Bad {\n  area -> Int { 1 }\n}\n";
     let err = parse_source(bad, 0).expect_err("protocol member with body should fail");
-    assert!(
-        format!("{:?}", err.kind).contains("executable bodies"),
-        "unexpected error: {err:?}"
-    );
+    assert!(format!("{:?}", err.kind).contains("executable bodies"), "unexpected error: {err:?}");
 }

@@ -12,9 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use telos_compiler_artifact::limits::ValidationLimits;
-use telos_core::modules::canonical_artifact::{
-    build_full_universe_telosc, write_full_universe_telosc,
-};
+use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
 use telos_core::modules::canonical_universe::canonical_universe_program;
 
 fn universe_path() -> &'static Path {
@@ -30,10 +28,8 @@ fn universe_path() -> &'static Path {
                 }
             };
             if !path.is_file() {
-                let program =
-                    canonical_universe_program().expect("canonical universe program");
-                let built = build_full_universe_telosc(program, &ValidationLimits::default())
-                    .expect("build Universe");
+                let program = canonical_universe_program().expect("canonical universe program");
+                let built = build_full_universe_telosc(program, &ValidationLimits::default()).expect("build Universe");
                 write_full_universe_telosc(&path, &built).expect("write Universe");
             }
             (directory, path)
@@ -176,11 +172,7 @@ export class Node {
         "demo/Archon.toml",
         "[package]\nname = \"demo\"\nnamespace = \"demo\"\nversion = \"0.1.0\"\n\n[lib]\nroot = \"demo\"\n",
     );
-    write_file(
-        root,
-        "demo/src/.telos",
-        "expose .alpha\nexpose .beta\nexpose .model\nexpose .runtime_helpers\n",
-    );
+    write_file(root, "demo/src/.telos", "expose .alpha\nexpose .beta\nexpose .model\nexpose .runtime_helpers\n");
     write_file(root, "demo/src/alpha.telos", alpha_src);
     write_file(root, "demo/src/beta.telos", beta_src);
     write_file(root, "demo/src/model.telos", model_src);
@@ -192,11 +184,7 @@ export class Node {
         "app/Archon.toml",
         "[package]\nname = \"app\"\nnamespace = \"app\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"app\"\nentry = \"app.main\"\n",
     );
-    write_file(
-        root,
-        "app/src/.telos",
-        "expose .alpha\nexpose .beta\nexpose .model\nexpose .main\n",
-    );
+    write_file(root, "app/src/.telos", "expose .alpha\nexpose .beta\nexpose .model\nexpose .main\n");
     write_file(root, "app/src/alpha.telos", alpha_src);
     write_file(root, "app/src/beta.telos", beta_src);
     write_file(root, "app/src/model.telos", model_src);
@@ -237,12 +225,7 @@ struct TestHost {
 }
 
 impl TestHost {
-    fn start(
-        manifest_path: &Path,
-        toolchain_dir: &Path,
-        dist_dir: Option<PathBuf>,
-        limits: HostLimits,
-    ) -> Self {
+    fn start(manifest_path: &Path, toolchain_dir: &Path, dist_dir: Option<PathBuf>, limits: HostLimits) -> Self {
         let config = CatalogSourceConfig {
             manifest_path: Some(manifest_path.to_path_buf()),
             toolchain: Some(toolchain_dir.to_path_buf()),
@@ -253,26 +236,14 @@ impl TestHost {
         };
         let catalog = EnvironmentCatalogState::discover(&config, 1).expect("discover catalog");
         let max_body = limits.max_request_body_bytes;
-        let manager = Arc::new(SessionManager::from_initial_catalog(
-            catalog, config, limits,
-        ));
+        let manager = Arc::new(SessionManager::from_initial_catalog(catalog, config, limits));
         let token = "tok_test_0123456789abcdef0123456789abcdef".to_string();
 
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .expect("tokio runtime");
+        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("tokio runtime");
         let handle = rt.block_on(async {
-            start_system_server(
-                0,
-                Arc::clone(&manager),
-                token.clone(),
-                max_body,
-                &[],
-                dist_dir,
-            )
-            .await
-            .expect("start loopback test server")
+            start_system_server(0, Arc::clone(&manager), token.clone(), max_body, &[], dist_dir)
+                .await
+                .expect("start loopback test server")
         });
         let addr = handle.local_addr();
         let host_header = format!("127.0.0.1:{}", addr.port());
@@ -288,18 +259,9 @@ impl TestHost {
         }
     }
 
-    fn raw_request(
-        &self,
-        method: &str,
-        path: &str,
-        host_header: &str,
-        extra_headers: &[(&str, &str)],
-        body: &[u8],
-    ) -> RawHttpResponse {
+    fn raw_request(&self, method: &str, path: &str, host_header: &str, extra_headers: &[(&str, &str)], body: &[u8]) -> RawHttpResponse {
         let mut stream = TcpStream::connect(self.addr).expect("connect test host");
-        stream
-            .set_read_timeout(Some(Duration::from_secs(20)))
-            .expect("read timeout");
+        stream.set_read_timeout(Some(Duration::from_secs(20))).expect("read timeout");
 
         let mut req = format!("{method} {path} HTTP/1.1\r\nHost: {host_header}\r\n");
         let mut has_content_length = false;
@@ -314,9 +276,7 @@ impl TestHost {
         }
         req.push_str("Connection: close\r\n\r\n");
 
-        stream
-            .write_all(req.as_bytes())
-            .expect("write request head");
+        stream.write_all(req.as_bytes()).expect("write request head");
         if !body.is_empty() {
             let _ = stream.write_all(body);
         }
@@ -349,8 +309,7 @@ impl TestHost {
                         } else {
                             is_chunked = head.lines().any(|line| {
                                 line.split_once(':').is_some_and(|(name, val)| {
-                                    name.trim().eq_ignore_ascii_case("transfer-encoding")
-                                        && val.to_ascii_lowercase().contains("chunked")
+                                    name.trim().eq_ignore_ascii_case("transfer-encoding") && val.to_ascii_lowercase().contains("chunked")
                                 })
                             });
                         }
@@ -362,18 +321,12 @@ impl TestHost {
                     }
                     if is_chunked
                         && let Some(body_start) = header_end
-                        && (buf[body_start..] == *b"0\r\n\r\n"
-                            || buf[body_start..].ends_with(b"\r\n0\r\n\r\n"))
+                        && (buf[body_start..] == *b"0\r\n\r\n" || buf[body_start..].ends_with(b"\r\n0\r\n\r\n"))
                     {
                         break;
                     }
                 }
-                Err(err)
-                    if matches!(
-                        err.kind(),
-                        std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock
-                    ) =>
-                {
+                Err(err) if matches!(err.kind(), std::io::ErrorKind::Interrupted | std::io::ErrorKind::WouldBlock) => {
                     if let Some(total) = expected_total
                         && buf.len() >= total
                     {
@@ -382,14 +335,9 @@ impl TestHost {
                     continue;
                 }
                 Err(err)
-                    if matches!(
-                        err.kind(),
-                        std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted
-                    ) && (expected_total.is_some_and(|total| buf.len() >= total)
-                        || (is_chunked
-                            && header_end.is_some_and(|s| {
-                                buf[s..] == *b"0\r\n\r\n" || buf[s..].ends_with(b"\r\n0\r\n\r\n")
-                            }))) =>
+                    if matches!(err.kind(), std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted)
+                        && (expected_total.is_some_and(|total| buf.len() >= total)
+                            || (is_chunked && header_end.is_some_and(|s| buf[s..] == *b"0\r\n\r\n" || buf[s..].ends_with(b"\r\n0\r\n\r\n")))) =>
                 {
                     break;
                 }
@@ -403,13 +351,7 @@ impl TestHost {
         let cookie_val = cookie
             .map(str::to_string)
             .unwrap_or_else(|| format!("{SYSTEM_TOKEN_COOKIE_NAME}={}", self.token));
-        self.raw_request(
-            "GET",
-            path,
-            &self.host_header,
-            &[("Cookie", &cookie_val)],
-            b"",
-        )
+        self.raw_request("GET", path, &self.host_header, &[("Cookie", &cookie_val)], b"")
     }
 
     fn api_post(&self, path: &str, cookie: Option<&str>, payload: &JsonValue) -> RawHttpResponse {
@@ -421,11 +363,7 @@ impl TestHost {
             "POST",
             path,
             &self.host_header,
-            &[
-                ("Cookie", &cookie_val),
-                ("Origin", &self.origin),
-                ("Content-Type", "application/json"),
-            ],
+            &[("Cookie", &cookie_val), ("Origin", &self.origin), ("Content-Type", "application/json")],
             &body,
         )
     }
@@ -434,13 +372,7 @@ impl TestHost {
         let cookie_val = cookie
             .map(str::to_string)
             .unwrap_or_else(|| format!("{SYSTEM_TOKEN_COOKIE_NAME}={}", self.token));
-        self.raw_request(
-            "DELETE",
-            path,
-            &self.host_header,
-            &[("Cookie", &cookie_val), ("Origin", &self.origin)],
-            b"",
-        )
+        self.raw_request("DELETE", path, &self.host_header, &[("Cookie", &cookie_val), ("Origin", &self.origin)], b"")
     }
 }
 
@@ -460,10 +392,7 @@ struct RawHttpResponse {
 
 impl RawHttpResponse {
     fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str())
+        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
     }
 
     fn body_str(&self) -> &str {
@@ -476,10 +405,7 @@ impl RawHttpResponse {
 }
 
 fn parse_raw_response(raw: &[u8]) -> RawHttpResponse {
-    let sep = raw
-        .windows(4)
-        .position(|w| w == b"\r\n\r\n")
-        .expect("HTTP header separator");
+    let sep = raw.windows(4).position(|w| w == b"\r\n\r\n").expect("HTTP header separator");
     let head = std::str::from_utf8(&raw[..sep]).expect("utf-8 HTTP headers");
     let body = raw[sep + 4..].to_vec();
 
@@ -498,20 +424,11 @@ fn parse_raw_response(raw: &[u8]) -> RawHttpResponse {
             headers.push((k.trim().to_ascii_lowercase(), v.trim().to_string()));
         }
     }
-    RawHttpResponse {
-        status,
-        headers,
-        body,
-    }
+    RawHttpResponse { status, headers, body }
 }
 
 fn extract_cookie_pair(set_cookie: &str) -> String {
-    set_cookie
-        .split(';')
-        .next()
-        .expect("cookie name=value")
-        .trim()
-        .to_string()
+    set_cookie.split(';').next().expect("cookie name=value").trim().to_string()
 }
 
 fn create_session_json(host: &TestHost, cookie: Option<&str>) -> JsonValue {
@@ -520,9 +437,7 @@ fn create_session_json(host: &TestHost, cookie: Option<&str>) -> JsonValue {
     let envs_json = envs.json();
     let env = &envs_json["environments"][0];
     let env_id = env["environmentId"].as_str().unwrap();
-    let pkg_key = env["packages"][0]["identityKey"]
-        .as_str()
-        .unwrap();
+    let pkg_key = env["packages"][0]["identityKey"].as_str().unwrap();
 
     let created = host.api_post(
         "/_telos/system/v1/sessions",
@@ -532,12 +447,7 @@ fn create_session_json(host: &TestHost, cookie: Option<&str>) -> JsonValue {
             "rootPackageIdentityKey": pkg_key,
         }),
     );
-    assert_eq!(
-        created.status,
-        201,
-        "POST /sessions failed: {}",
-        created.body_str()
-    );
+    assert_eq!(created.status, 201, "POST /sessions failed: {}", created.body_str());
     created.json()
 }
 
@@ -551,12 +461,7 @@ fn security_matrix_enforces_loopback_host_origin_cookie_csp_limits_and_traversal
     let mut limits = HostLimits::default();
     limits.max_request_body_bytes = 256;
 
-    let host = TestHost::start(
-        &fx.demo_manifest,
-        &fx.toolchain_dir,
-        Some(fx.dist_dir.clone()),
-        limits,
-    );
+    let host = TestHost::start(&fx.demo_manifest, &fx.toolchain_dir, Some(fx.dist_dir.clone()), limits);
 
     // 1. HTML entry sets API-scoped HttpOnly SameSite=Strict cookie, no-store, nosniff, and strict CSP.
     let root_resp = host.raw_request("GET", "/", &host.host_header, &[], b"");
@@ -564,34 +469,18 @@ fn security_matrix_enforces_loopback_host_origin_cookie_csp_limits_and_traversal
     assert!(root_resp.header("access-control-allow-origin").is_none());
     assert_eq!(root_resp.header("cache-control"), Some("no-store"));
     assert_eq!(root_resp.header("x-content-type-options"), Some("nosniff"));
-    let csp = root_resp
-        .header("content-security-policy")
-        .expect("CSP header on index.html");
+    let csp = root_resp.header("content-security-policy").expect("CSP header on index.html");
     assert!(csp.contains("default-src 'none'"), "csp={csp}");
     assert!(csp.contains("script-src 'self'"), "csp={csp}");
-    let set_cookie = root_resp
-        .header("set-cookie")
-        .expect("Set-Cookie header on index.html");
+    let set_cookie = root_resp.header("set-cookie").expect("Set-Cookie header on index.html");
     assert!(set_cookie.contains("HttpOnly"), "set_cookie={set_cookie}");
-    assert!(
-        set_cookie.contains("SameSite=Strict"),
-        "set_cookie={set_cookie}"
-    );
-    assert!(
-        set_cookie.contains("Path=/_telos/system/v1"),
-        "set_cookie={set_cookie}"
-    );
+    assert!(set_cookie.contains("SameSite=Strict"), "set_cookie={set_cookie}");
+    assert!(set_cookie.contains("Path=/_telos/system/v1"), "set_cookie={set_cookie}");
     let cookie = extract_cookie_pair(set_cookie);
 
     // 2. `localhost:<port>` and foreign Host headers are rejected (`403 invalidHost`).
     let localhost_host = format!("localhost:{}", host.addr.port());
-    let bad_localhost = host.raw_request(
-        "GET",
-        "/_telos/system/v1/environments",
-        &localhost_host,
-        &[("Cookie", &cookie)],
-        b"",
-    );
+    let bad_localhost = host.raw_request("GET", "/_telos/system/v1/environments", &localhost_host, &[("Cookie", &cookie)], b"");
     assert_eq!(bad_localhost.status, 403);
     assert_eq!(bad_localhost.json()["error"]["code"], "invalidHost");
 
@@ -610,11 +499,7 @@ fn security_matrix_enforces_loopback_host_origin_cookie_csp_limits_and_traversal
         "POST",
         "/_telos/system/v1/sessions",
         &host.host_header,
-        &[
-            ("Cookie", &cookie),
-            ("Origin", "http://evil.example"),
-            ("Content-Type", "application/json"),
-        ],
+        &[("Cookie", &cookie), ("Origin", "http://evil.example"), ("Content-Type", "application/json")],
         b"{}",
     );
     assert_eq!(bad_origin.status, 403);
@@ -624,11 +509,7 @@ fn security_matrix_enforces_loopback_host_origin_cookie_csp_limits_and_traversal
         "POST",
         "/_telos/system/v1/sessions",
         &host.host_header,
-        &[
-            ("Cookie", &cookie),
-            ("Origin", "null"),
-            ("Content-Type", "application/json"),
-        ],
+        &[("Cookie", &cookie), ("Origin", "null"), ("Content-Type", "application/json")],
         b"{}",
     );
     assert_eq!(null_origin.status, 403);
@@ -642,10 +523,7 @@ fn security_matrix_enforces_loopback_host_origin_cookie_csp_limits_and_traversal
         b"{}",
     );
     assert_eq!(missing_origin_post.status, 403);
-    assert_eq!(
-        missing_origin_post.json()["error"]["code"],
-        "forbiddenOrigin"
-    );
+    assert_eq!(missing_origin_post.json()["error"]["code"], "forbiddenOrigin");
 
     let missing_origin_delete = host.raw_request(
         "DELETE",
@@ -655,10 +533,7 @@ fn security_matrix_enforces_loopback_host_origin_cookie_csp_limits_and_traversal
         b"",
     );
     assert_eq!(missing_origin_delete.status, 403);
-    assert_eq!(
-        missing_origin_delete.json()["error"]["code"],
-        "forbiddenOrigin"
-    );
+    assert_eq!(missing_origin_delete.json()["error"]["code"], "forbiddenOrigin");
 
     // 4. Cross-site Sec-Fetch-Site rejected even with valid cookie and Host.
     let cross_site = host.raw_request(
@@ -672,13 +547,7 @@ fn security_matrix_enforces_loopback_host_origin_cookie_csp_limits_and_traversal
     assert_eq!(cross_site.json()["error"]["code"], "forbiddenOrigin");
 
     // 5. Missing/wrong session credential rejected.
-    let no_cred = host.raw_request(
-        "GET",
-        "/_telos/system/v1/environments",
-        &host.host_header,
-        &[],
-        b"",
-    );
+    let no_cred = host.raw_request("GET", "/_telos/system/v1/environments", &host.host_header, &[], b"");
     assert_eq!(no_cred.status, 403);
     assert_eq!(no_cred.json()["error"]["code"], "forbiddenOrigin");
 
@@ -697,11 +566,7 @@ fn security_matrix_enforces_loopback_host_origin_cookie_csp_limits_and_traversal
         "POST",
         "/_telos/system/v1/sessions",
         &host.host_header,
-        &[
-            ("Cookie", &cookie),
-            ("Origin", &host.origin),
-            ("Content-Type", "text/plain"),
-        ],
+        &[("Cookie", &cookie), ("Origin", &host.origin), ("Content-Type", "text/plain")],
         b"hello",
     );
     assert_eq!(non_json.status, 415);
@@ -713,11 +578,7 @@ fn security_matrix_enforces_loopback_host_origin_cookie_csp_limits_and_traversal
         "POST",
         "/_telos/system/v1/sessions",
         &host.host_header,
-        &[
-            ("Cookie", &cookie),
-            ("Origin", &host.origin),
-            ("Content-Type", "application/json"),
-        ],
+        &[("Cookie", &cookie), ("Origin", &host.origin), ("Content-Type", "application/json")],
         &big_payload,
     );
     assert_eq!(oversized.status, 413);
@@ -745,20 +606,12 @@ fn catalog_replace_and_session_limits_and_close_lifecycle() {
     let mut limits = HostLimits::default();
     limits.max_active_sessions = 1;
 
-    let host = TestHost::start(
-        &fx.demo_manifest,
-        &fx.toolchain_dir,
-        None,
-        limits,
-    );
+    let host = TestHost::start(&fx.demo_manifest, &fx.toolchain_dir, None, limits);
 
     // 1. Discover environment and create first session (`201`).
     let envs = host.api_get("/_telos/system/v1/environments", None).json();
     let env_id = envs["environments"][0]["environmentId"].as_str().unwrap().to_string();
-    let pkg_key = envs["environments"][0]["packages"][0]["identityKey"]
-        .as_str()
-        .unwrap()
-        .to_string();
+    let pkg_key = envs["environments"][0]["packages"][0]["identityKey"].as_str().unwrap().to_string();
 
     let s1 = host.api_post(
         "/_telos/system/v1/sessions",
@@ -800,8 +653,7 @@ fn catalog_replace_and_session_limits_and_close_lifecycle() {
         locked: false,
         offline: true,
     };
-    let next_catalog =
-        EnvironmentCatalogState::discover(&next_config, 2).expect("discover updated catalog");
+    let next_catalog = EnvironmentCatalogState::discover(&next_config, 2).expect("discover updated catalog");
     host.manager.replace_catalog(next_catalog);
 
     let stale_cat = host.api_post(
@@ -824,12 +676,7 @@ fn catalog_replace_and_session_limits_and_close_lifecycle() {
 fn static_world_zero_execution_duplicate_names_queries_and_products() {
     let fx = setup_workspace_fixture();
     // Point the host at `app`, whose `main.telos` runs `while true { }` at top level.
-    let host = TestHost::start(
-        &fx.app_manifest,
-        &fx.toolchain_dir,
-        None,
-        HostLimits::default(),
-    );
+    let host = TestHost::start(&fx.app_manifest, &fx.toolchain_dir, None, HostLimits::default());
 
     // 1. Session creation & GET /browser finish promptly with zero VM execution.
     let sess = create_session_json(&host, None);
@@ -874,7 +721,10 @@ fn static_world_zero_execution_duplicate_names_queries_and_products() {
     // 3. Locate `Base`, `Derived`, their metaclasses, `Identifiable`, `answer`, `add`, and overriding `describe`.
     let base_decl = decls.iter().find(|d| d["name"] == "Base" && d["kind"] == "class").expect("Base class");
     let derived_decl = decls.iter().find(|d| d["name"] == "Derived" && d["kind"] == "class").expect("Derived class");
-    let ident_trait = decls.iter().find(|d| d["name"] == "Identifiable" && d["kind"] == "trait").expect("Identifiable trait");
+    let ident_trait = decls
+        .iter()
+        .find(|d| d["name"] == "Identifiable" && d["kind"] == "trait")
+        .expect("Identifiable trait");
     let fn_add = decls.iter().find(|d| d["name"] == "add" && d["kind"] == "function").expect("add fn");
     let const_answer = decls.iter().find(|d| d["name"] == "answer" && d["kind"] == "constant").expect("answer const");
 
@@ -1112,10 +962,7 @@ fn static_world_zero_execution_duplicate_names_queries_and_products() {
     assert_eq!(q_conf_false.json()["value"]["conforms"], false);
 
     // 7. Artifact product inspection: `known` for root package, `unavailable` for dep (`util`), `400` for unknown key.
-    let sem_prod = products
-        .iter()
-        .find(|p| p["kind"] == "semanticSnapshot")
-        .expect("semanticSnapshot product");
+    let sem_prod = products.iter().find(|p| p["kind"] == "semanticSnapshot").expect("semanticSnapshot product");
     let root_pkg_key = sess["rootPackageIdentityKey"].as_str().unwrap();
     let q_prod_ok = host.api_post(
         &queries_url,
@@ -1134,10 +981,7 @@ fn static_world_zero_execution_duplicate_names_queries_and_products() {
     assert_eq!(q_prod_ok.json()["outcome"], "known");
     assert_eq!(q_prod_ok.json()["value"]["value"]["hasErrors"], false);
 
-    assert!(
-        packages.iter().any(|p| p["name"] == "app"),
-        "root package app must be in browser packages"
-    );
+    assert!(packages.iter().any(|p| p["name"] == "app"), "root package app must be in browser packages");
     let other_pkg_key = modules
         .iter()
         .map(|m| m["packageIdentityKey"].as_str().unwrap())
@@ -1193,21 +1037,13 @@ fn cell_eval_idempotency_conflict_budget_recovery_and_passive_runtime_inspection
     let rt1 = sess["runtimeVersion"].as_str().unwrap().to_string();
     assert_eq!(rt1, "rt_1");
 
-    let browser = host
-        .api_get(&format!("/_telos/system/v1/sessions/{session_id}/browser"), None)
-        .json();
+    let browser = host.api_get(&format!("/_telos/system/v1/sessions/{session_id}/browser"), None).json();
     let decls = browser["declarations"].as_array().unwrap();
     let members = browser["members"].as_array().unwrap();
-    let base_decl_key = decls
-        .iter()
-        .find(|d| d["name"] == "Base" && d["kind"] == "class")
-        .unwrap()["identityKey"]
+    let base_decl_key = decls.iter().find(|d| d["name"] == "Base" && d["kind"] == "class").unwrap()["identityKey"]
         .as_str()
         .unwrap();
-    let derived_decl_key = decls
-        .iter()
-        .find(|d| d["name"] == "Derived" && d["kind"] == "class")
-        .unwrap()["identityKey"]
+    let derived_decl_key = decls.iter().find(|d| d["name"] == "Derived" && d["kind"] == "class").unwrap()["identityKey"]
         .as_str()
         .unwrap();
     let base_val_mem_key = members
@@ -1417,19 +1253,13 @@ joined"#,
     let snap2_json = host.api_get(&runtime_url, None).json();
 
     let classes1 = snap1_json["loadedClasses"].as_array().unwrap();
-    let derived_cls1 = classes1
-        .iter()
-        .find(|c| c["displayName"] == "Derived")
-        .expect("Derived in loadedClasses");
+    let derived_cls1 = classes1.iter().find(|c| c["displayName"] == "Derived").expect("Derived in loadedClasses");
     assert_eq!(
         derived_cls1["declarationIdentityKey"].as_str(),
         Some(derived_decl_key),
         "runtime Derived class must carry canonical declarationIdentityKey"
     );
-    let base_cls1 = classes1
-        .iter()
-        .find(|c| c["displayName"] == "Base")
-        .expect("Base in loadedClasses");
+    let base_cls1 = classes1.iter().find(|c| c["displayName"] == "Base").expect("Base in loadedClasses");
     assert_eq!(
         base_cls1["declarationIdentityKey"].as_str(),
         Some(base_decl_key),
@@ -1442,17 +1272,11 @@ joined"#,
         .find(|o| o["displayName"] == "Derived")
         .expect("joined Derived object in runtime snapshot");
     let slots = joined_obj1["ownDataSlots"].as_array().unwrap();
-    let base_slot = slots
-        .iter()
-        .find(|s| s["name"] == "_baseVal")
-        .expect("inherited _baseVal slot");
+    let base_slot = slots.iter().find(|s| s["name"] == "_baseVal").expect("inherited _baseVal slot");
     assert_eq!(base_slot["memberIdentityKey"].as_str(), Some(base_val_mem_key));
     assert_eq!(base_slot["value"]["scalar"]["value"], "10");
 
-    let own_slot = slots
-        .iter()
-        .find(|s| s["name"] == "_ownVal")
-        .expect("own _ownVal slot");
+    let own_slot = slots.iter().find(|s| s["name"] == "_ownVal").expect("own _ownVal slot");
     assert_eq!(own_slot["memberIdentityKey"].as_str(), Some(own_val_mem_key));
     assert_eq!(own_slot["value"]["scalar"]["value"], "20");
 
@@ -1473,14 +1297,8 @@ joined"#,
         .iter()
         .find(|o| o["displayName"] == "Derived")
         .unwrap();
-    assert_eq!(
-        derived_cls1["runtimeIdentityKey"],
-        derived_cls2["runtimeIdentityKey"]
-    );
-    assert_eq!(
-        joined_obj1["runtimeIdentityKey"],
-        joined_obj2["runtimeIdentityKey"]
-    );
+    assert_eq!(derived_cls1["runtimeIdentityKey"], derived_cls2["runtimeIdentityKey"]);
+    assert_eq!(joined_obj1["runtimeIdentityKey"], joined_obj2["runtimeIdentityKey"]);
 }
 
 #[test]
@@ -1512,12 +1330,7 @@ root"#,
         }),
     );
     assert_eq!(cell.status, 200, "cell: {}", cell.body_str());
-    assert_eq!(
-        cell.json()["outcome"],
-        "succeeded",
-        "cell={}",
-        cell.body_str()
-    );
+    assert_eq!(cell.json()["outcome"], "succeeded", "cell={}", cell.body_str());
 
     let rt = host.api_get(&format!("/_telos/system/v1/sessions/{session_id}/runtime"), None);
     assert_eq!(rt.status, 200);

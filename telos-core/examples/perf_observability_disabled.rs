@@ -1,7 +1,7 @@
-use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use serde_json::json;
 use std::path::PathBuf;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 
 #[path = "support/perf_workloads.rs"]
 mod perf_workloads;

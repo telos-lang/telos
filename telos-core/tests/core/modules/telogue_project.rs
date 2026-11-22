@@ -1,5 +1,5 @@
-use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use std::path::PathBuf;
+use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 
 #[test]
 fn telogue_project_compiles_from_declared_entry() {

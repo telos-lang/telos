@@ -469,6 +469,7 @@ fn static_value_metadata_data_and_variant() {
 
 #[test]
 fn static_constant_metadata_export_and_import_round_trip() {
+    use std::sync::Arc;
     use telos_modules::identity::ModuleId;
     use telos_semantic::analyze_single_module;
     use telos_semantic::metadata::SemanticMetadataImporter;
@@ -478,7 +479,6 @@ fn static_constant_metadata_export_and_import_round_trip() {
     use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
     use telos_type_meta::header::MetadataProfile;
     use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
-    use std::sync::Arc;
 
     let module = ModuleId::universe_root();
     let source: Arc<str> = Arc::from(
@@ -576,8 +576,8 @@ fn vector_with_value_extent(types: &mut TypeStore, element: TypeId, extent: i64)
 
 #[test]
 fn value_type_argument_round_trips_through_metadata() {
-    use telos_semantic::metadata::export::MetadataExporter;
     use telos_semantic::metadata::SemanticMetadataImporter;
+    use telos_semantic::metadata::export::MetadataExporter;
     use telos_semantic::static_constant::StaticConstantTable;
     use telos_semantic::static_value::StaticValueData;
     use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
@@ -614,8 +614,7 @@ fn value_type_argument_round_trips_through_metadata() {
     assert_ne!(three_value, four_value);
     assert_eq!(bundle.static_values[three_value.0 as usize].node, StaticValueNode::Int(StaticInt::Small(3)));
     assert_ne!(
-        bundle.types[three_id.0 as usize].structural_fingerprint,
-        bundle.types[four_id.0 as usize].structural_fingerprint,
+        bundle.types[three_id.0 as usize].structural_fingerprint, bundle.types[four_id.0 as usize].structural_fingerprint,
         "the value argument participates in the type fingerprint"
     );
 
@@ -655,17 +654,17 @@ fn value_type_argument_validation_fails_closed() {
 
     let mut old_schema = bundle.clone();
     old_schema.header.schema_version = 15;
-    assert!(
-        validate_metadata_bundle(&old_schema, &limits).is_err(),
-        "schema 15 has no value arguments"
-    );
+    assert!(validate_metadata_bundle(&old_schema, &limits).is_err(), "schema 15 has no value arguments");
 
     let mut dangling = bundle.clone();
     let TypeNode::Applied { arguments, .. } = &mut dangling.types[vector_id.0 as usize].form else {
         panic!("expected an applied type");
     };
     arguments[1] = StaticArgumentRef::Value(StaticValueNodeId(u32::MAX));
-    assert!(validate_metadata_bundle(&dangling, &limits).is_err(), "out-of-range value argument must be rejected");
+    assert!(
+        validate_metadata_bundle(&dangling, &limits).is_err(),
+        "out-of-range value argument must be rejected"
+    );
 
     let mut cyclic = bundle.clone();
     let TypeNode::Applied { arguments, .. } = &cyclic.types[vector_id.0 as usize].form else {
@@ -684,8 +683,8 @@ fn value_type_argument_validation_fails_closed() {
 
 #[test]
 fn exact_type_round_trips_through_metadata() {
-    use telos_semantic::metadata::export::MetadataExporter;
     use telos_semantic::metadata::SemanticMetadataImporter;
+    use telos_semantic::metadata::export::MetadataExporter;
     use telos_semantic::static_value::StaticValueData;
     use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
     use telos_type_meta::header::MetadataProfile;
@@ -708,8 +707,7 @@ fn exact_type_round_trips_through_metadata() {
     };
     assert_eq!(bundle.static_values[value.0 as usize].node, StaticValueNode::Int(StaticInt::Small(3)));
     assert_ne!(
-        bundle.types[three_id.0 as usize].structural_fingerprint,
-        bundle.types[four_id.0 as usize].structural_fingerprint,
+        bundle.types[three_id.0 as usize].structural_fingerprint, bundle.types[four_id.0 as usize].structural_fingerprint,
         "the value participates in the exact type fingerprint"
     );
 

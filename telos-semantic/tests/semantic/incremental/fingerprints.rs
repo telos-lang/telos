@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_ast::parse;
 use telos_common::modifier::ImplementationKind;
 use telos_common::range::SourceRange;
@@ -42,8 +44,6 @@ use telos_semantic::types::family::{FamilyMemberTypeKind, FamilyOperationShape};
 use telos_semantic::types::id::{KindId, TypeId, TypeParameterId};
 use telos_semantic::types::parameter::{GenericConstraint, GenericSignature, TypeParameterOwner, TypeTerm};
 use telos_semantic::types::store::TypeStore;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 fn module(name: &str) -> ModuleId {
     ModuleId {
@@ -641,10 +641,7 @@ fn declaration_surface_product_includes_callable_generic_contract() {
     right_signature.generics = Some(
         GenericSignature::new(TypeParameterOwner::Declaration(owner), Box::new([TypeParameterId(2)]))
             .with_parameter_kind_shapes(Box::new(["RecordFields".into()]))
-            .with_parameter_metadata(
-                Box::new([KindId::RECORD_ROW]),
-                Box::new([telos_semantic::types::variance::Variance::Invariant]),
-            ),
+            .with_parameter_metadata(Box::new([KindId::RECORD_ROW]), Box::new([telos_semantic::types::variance::Variance::Invariant])),
     );
     right.add_callable(DispatchSide::Instance, right_signature);
 
@@ -1569,7 +1566,11 @@ fn constructor_products_refresh_when_deriving_and_field_defaults_change() {
     let fourth = session
         .update(super::support::single_module_input(module.clone(), no_defaults, 4))
         .expect("semantic test update should succeed");
-    let empty_parent = fourth.snapshot.constructor_initializations.get(&default_only).expect("empty class keeps a zero-argument path");
+    let empty_parent = fourth
+        .snapshot
+        .constructor_initializations
+        .get(&default_only)
+        .expect("empty class keeps a zero-argument path");
     assert_eq!(empty_parent.origin, telos_semantic::ConstructorOrigin::DefaultOnly);
     assert!(empty_parent.default_fields.is_empty());
     assert_eq!(

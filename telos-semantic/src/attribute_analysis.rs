@@ -274,9 +274,34 @@ impl AttributedMember {
                 })
             }
             ClassMember::Field(field) => Some(Self::non_callable(AttributedMemberKind::Field, &field.name)),
-            ClassMember::Initializer(_) | ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Index(_) => Some(Self::non_callable(AttributedMemberKind::OtherCallable, "")),
+            ClassMember::Initializer(_) | ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Index(_) => {
+                Some(Self::non_callable(AttributedMemberKind::OtherCallable, ""))
+            }
             ClassMember::StoredProperty(property) => Some(Self::non_callable(AttributedMemberKind::StoredProperty, &property.name)),
             ClassMember::Delegation(_) | ClassMember::TypeMember(_) => None,
+        }
+    }
+
+    fn of_behavior_member(member: &telos_ast::ast::BehaviorMember) -> Self {
+        match member {
+            telos_ast::ast::BehaviorMember::Method(method) => {
+                let returns_unit = match method.return_annotation.as_ref().map(|annotation| &annotation.expr) {
+                    None | Some(telos_ast::ast::TypeAnnotationExpr::Unit { .. }) => true,
+                    Some(telos_ast::ast::TypeAnnotationExpr::Reference(symbol)) => symbol.root == "Unit" && symbol.members.is_empty(),
+                    Some(_) => false,
+                };
+                Self {
+                    kind: AttributedMemberKind::Method,
+                    name: method.name.clone(),
+                    is_class_side: false,
+                    parameter_count: method.params.len(),
+                    generic_parameter_count: method.generic_parameters.len(),
+                    returns_unit,
+                }
+            }
+            telos_ast::ast::BehaviorMember::Getter(_) | telos_ast::ast::BehaviorMember::Setter(_) | telos_ast::ast::BehaviorMember::Index(_) => {
+                Self::non_callable(AttributedMemberKind::OtherCallable, "")
+            }
         }
     }
 }
@@ -385,11 +410,7 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
             } else if let Some(cases) = data.cases() {
                 for case in cases {
                     let selector = telos_ast::selector::selector_from_variant(case);
-                    let callable = CallableId::method(
-                        declaration.clone(),
-                        selector,
-                        crate::identity::DispatchSide::Class,
-                    );
+                    let callable = CallableId::method(declaration.clone(), selector, crate::identity::DispatchSide::Class);
                     for attribute in &case.attributes {
                         append(
                             AttributeOwnerId::Callable(callable.clone()),
@@ -400,6 +421,23 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                         );
                     }
                 }
+            }
+            continue;
+        }
+        if let Statement::Function(function) = statement {
+            let Some(callable) = crate::module_functions::callable_id_for_function_in(module.clone(), &program.statements, function) else {
+                continue;
+            };
+            let owner = AttributeOwnerId::Callable(callable.clone());
+            let member = AttributedMember::of_behavior_member(&function.behavior);
+            for attribute in function.behavior.attributes() {
+                append(
+                    owner.clone(),
+                    attribute,
+                    AttributeAnalysisContext::ModuleInitialization,
+                    None,
+                    Some(member.clone()),
+                );
             }
             continue;
         }
@@ -531,6 +569,47 @@ mod tests {
         assert!(matches!(sites[2].id.owner, AttributeOwnerId::Callable(_)));
         assert_eq!(sites[3].id.context, AttributeAnalysisContext::ModuleInitialization);
         assert!(matches!(sites[3].id.owner, AttributeOwnerId::Field(_)));
+    }
+
+    #[test]
+    fn module_function_attributes_use_the_canonical_callable() {
+        let source = "@custom(1)\nfn check() -> Unit {}\n";
+        let found = sites(source);
+        let parsed = telos_ast::parse(source, 0);
+        let function = parsed
+            .program
+            .statements
+            .iter()
+            .find_map(|statement| match statement {
+                Statement::Function(function) => Some(function),
+                _ => None,
+            })
+            .unwrap();
+        let callable = crate::module_functions::callable_id_for_function_in(module(), &parsed.program.statements, function).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id.owner, AttributeOwnerId::Callable(callable));
+        assert_eq!(found[0].id.context, AttributeAnalysisContext::ModuleInitialization);
+        assert!(found[0].callable_context.is_none());
+    }
+
+    #[test]
+    fn property_shape_checks_require_a_generated_parameter_and_unit_result() {
+        let valid = sites("@property(1)\nfn check(value: Int) -> Unit {}\n");
+        assert!(crate::testing_attribute::check_property_site(&valid[0]).is_empty());
+
+        let nullary = sites("@property(1)\nfn check() -> Unit {}\n");
+        assert_eq!(crate::testing_attribute::check_property_site(&nullary[0]).len(), 1);
+
+        let non_unit = sites("@property(1)\nfn check(value: Int) -> Int { value }\n");
+        assert_eq!(crate::testing_attribute::check_property_site(&non_unit[0]).len(), 1);
+    }
+
+    #[test]
+    fn property_duplicate_occurrences_are_rejected() {
+        let found = sites("@property(1)\n@property(2)\nfn check(value: Int) -> Unit {}\n");
+        assert_eq!(found.len(), 2);
+        assert!(crate::testing_attribute::check_property_site(&found[0]).is_empty());
+        assert_eq!(crate::testing_attribute::check_property_site(&found[1]).len(), 1);
     }
 
     #[test]

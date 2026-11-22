@@ -37,9 +37,8 @@ pub fn install_module_function_primitive(
     holder: crate::heap::ClassId,
     callable: &telos_semantic::identity::CallableId,
 ) -> PhResult<crate::heap::ObjRef> {
-    let descriptor = module_function_primitive_for_callable(callable).ok_or_else(|| {
-        crate::error::PhError::StringError(format!("native module function {callable:?} has no exact canonical implementation"))
-    })?;
+    let descriptor = module_function_primitive_for_callable(callable)
+        .ok_or_else(|| crate::error::PhError::StringError(format!("native module function {callable:?} has no exact canonical implementation")))?;
     let module = callable.module();
     let selector = callable.selector.encode();
     let selector_symbol = vm.interner.intern(&selector);

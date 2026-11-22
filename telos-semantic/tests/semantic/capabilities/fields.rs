@@ -225,10 +225,7 @@ class Cell {
     let exit = constructor.exits.normal_returns.first().expect("constructor normal exit");
     let field = exit.flow.fields.values().next().expect("field exit state");
 
-    assert_eq!(
-        field.initialization,
-        telos_semantic::checker::flow::FieldInitialization::DefinitelyInitialized
-    );
+    assert_eq!(field.initialization, telos_semantic::checker::flow::FieldInitialization::DefinitelyInitialized);
     assert_eq!(field.current.ty(), Some(string_ty));
     assert_eq!(field.validity, telos_semantic::checker::flow::FieldContractValidity::Refuted);
     assert!(
@@ -259,10 +256,7 @@ class Cell {
     let exit = constructor.exits.normal_returns.first().expect("constructor normal exit");
     let field = exit.flow.fields.values().next().expect("field exit state");
 
-    assert_eq!(
-        field.initialization,
-        telos_semantic::checker::flow::FieldInitialization::DefinitelyInitialized
-    );
+    assert_eq!(field.initialization, telos_semantic::checker::flow::FieldInitialization::DefinitelyInitialized);
     assert_eq!(field.current.ty(), Some(int_ty));
     assert_eq!(field.current.status(), Some(telos_semantic::types::evidence::EvidenceStatus::Assumed));
     assert_eq!(field.validity, telos_semantic::checker::flow::FieldContractValidity::Assumed);
@@ -514,10 +508,7 @@ class Box {
     let constructor = f.callable("Box", "init call", DispatchSide::Instance);
     let exit = constructor.exits.normal_returns.first().expect("constructor exit");
     let field = exit.flow.fields.values().next().expect("field flow");
-    assert_eq!(
-        field.initialization,
-        telos_semantic::checker::flow::FieldInitialization::DefinitelyInitialized
-    );
+    assert_eq!(field.initialization, telos_semantic::checker::flow::FieldInitialization::DefinitelyInitialized);
     assert_eq!(field.validity, telos_semantic::checker::flow::FieldContractValidity::Validated);
 
     let read = f.callable("Box", "read", DispatchSide::Instance);
@@ -547,10 +538,7 @@ class Cell {
     let constructor = f.callable("Cell", "init call", DispatchSide::Instance);
     let exit = constructor.exits.normal_returns.first().expect("constructor exit");
     let field = exit.flow.fields.values().next().expect("field flow");
-    assert_eq!(
-        field.initialization,
-        telos_semantic::checker::flow::FieldInitialization::DefinitelyInitialized
-    );
+    assert_eq!(field.initialization, telos_semantic::checker::flow::FieldInitialization::DefinitelyInitialized);
     assert_eq!(field.validity, telos_semantic::checker::flow::FieldContractValidity::Validated);
 
     let read = f.callable("Cell", "read", DispatchSide::Instance);
@@ -580,10 +568,7 @@ class Cell {
     let constructor = f.callable("Cell", "init call", DispatchSide::Instance);
     let exit = constructor.exits.normal_returns.first().expect("constructor exit");
     let field = exit.flow.fields.values().next().expect("field flow");
-    assert_eq!(
-        field.initialization,
-        telos_semantic::checker::flow::FieldInitialization::DefinitelyInitialized
-    );
+    assert_eq!(field.initialization, telos_semantic::checker::flow::FieldInitialization::DefinitelyInitialized);
     assert_eq!(field.validity, telos_semantic::checker::flow::FieldContractValidity::Refuted);
 
     let read = f.callable("Cell", "read", DispatchSide::Instance);
@@ -798,29 +783,19 @@ class Source {
         ["_first", "_second"]
     );
 
-    let empty_factory = telos_semantic::CallableId::new(
-        f.decl("Empty"),
-        Selector::method("call", Vec::new()).unwrap(),
-        DispatchSide::Class,
-    );
+    let empty_factory = telos_semantic::CallableId::new(f.decl("Empty"), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     let empty = table.get(&empty_factory).expect("zero-field classes retain normal zero-argument construction");
     assert_eq!(empty.origin, telos_semantic::ConstructorOrigin::DefaultOnly);
     assert!(empty.default_fields.is_empty());
 
-    let mutable_factory = telos_semantic::CallableId::new(
-        f.decl("MutableOnly"),
-        Selector::method("call", Vec::new()).unwrap(),
-        DispatchSide::Class,
-    );
-    let mutable_only = table.get(&mutable_factory).expect("mutable unset storage does not require a constructor argument");
+    let mutable_factory = telos_semantic::CallableId::new(f.decl("MutableOnly"), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
+    let mutable_only = table
+        .get(&mutable_factory)
+        .expect("mutable unset storage does not require a constructor argument");
     assert_eq!(mutable_only.origin, telos_semantic::ConstructorOrigin::DefaultOnly);
     assert!(mutable_only.default_fields.is_empty());
 
-    let required_factory = telos_semantic::CallableId::new(
-        f.decl("Required"),
-        Selector::method("call", Vec::new()).unwrap(),
-        DispatchSide::Class,
-    );
+    let required_factory = telos_semantic::CallableId::new(f.decl("Required"), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     assert!(
         table.get(&required_factory).is_none(),
         "an immutable field without a default still requires an explicit initialization path"

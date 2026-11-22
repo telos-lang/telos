@@ -1,11 +1,11 @@
 //! Source-mutable and artifact-frozen ordered maps for callable analysis.
 
-use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::{Debug, Formatter};
 use std::hash::{Hash, Hasher};
 use std::ops::Index;
 use std::sync::Arc;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 
 /// Immutable-map construction failure for a callable analysis owner.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -287,8 +287,8 @@ impl<'a, K: Ord, V> IntoIterator for &'a AnalysisMap<K, V> {
 #[cfg(test)]
 mod tests {
     use super::{AnalysisMap, AnalysisMapBuildError, FrozenAnalysisMapMutation};
-    use telos_type_meta::allocation::AllocationBudget;
     use std::collections::BTreeMap;
+    use telos_type_meta::allocation::AllocationBudget;
 
     fn frozen_entries(budget: &mut AllocationBudget) -> AnalysisMap<u32, &'static str> {
         let mut entries = budget.vector(2).expect("entry buffer is budgeted");
@@ -397,9 +397,7 @@ mod tests {
         duplicate.push((1, "second"));
         assert_eq!(
             AnalysisMap::from_budgeted_entries(duplicate, &mut budget),
-            Err(AnalysisMapBuildError::Entries(
-                telos_type_meta::allocation::SortedMapEntriesError::DuplicateKey
-            ))
+            Err(AnalysisMapBuildError::Entries(telos_type_meta::allocation::SortedMapEntriesError::DuplicateKey))
         );
     }
 }

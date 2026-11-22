@@ -1,9 +1,9 @@
+use std::collections::{BTreeMap, BTreeSet};
 use telos_common::range::SourceRange;
 use telos_common::selector::Selector;
 use telos_modules::interface::{LinkedModuleInterface, LinkedModuleRoute, LinkedModuleRouteTarget, UnlinkedModuleInterface};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::{ModuleComponent, ModuleId, ModuleKind, ModulePath, ModuleQueryFacade, ProjectUniverse, SourceId, SourceLocation};
-use std::collections::{BTreeMap, BTreeSet};
 
 fn component(name: &str) -> ModuleComponent {
     ModuleComponent::from_identifier(name).expect("valid module component")
@@ -188,9 +188,9 @@ fn facade_with_topology_and_reverse_imports_accelerates_lookups() {
 
 #[test]
 fn unindexed_facade_records_fallback_scans_while_indexed_records_zero() {
+    use std::sync::atomic::{AtomicU64, Ordering};
     use telos_modules::stabilization::ResolverGeneration;
     use telos_modules::topology::ModuleTopology;
-    use std::sync::atomic::{AtomicU64, Ordering};
 
     let universe = ProjectUniverse::new();
     let root = ModuleId::universe(ModulePath::root());
@@ -271,9 +271,9 @@ fn unindexed_facade_records_fallback_scans_while_indexed_records_zero() {
 
 #[test]
 fn synthetic_large_scale_topology_query_work_count() {
+    use std::sync::atomic::{AtomicU64, Ordering};
     use telos_modules::stabilization::ResolverGeneration;
     use telos_modules::topology::ModuleTopology;
-    use std::sync::atomic::{AtomicU64, Ordering};
 
     let universe = ProjectUniverse::new();
     let root = ModuleId::universe(ModulePath::root());

@@ -7,6 +7,26 @@ import .specification as Specifications
 from .search import SearchEngine
 import ..strategies.strategy as StrategyModule
 from ..strategies.strategy import Strategy
+from universe.attribute import Attribute, CallableTarget, RegistrationContext, RegistrationDerive
+from universe.pack import CompletePack
+from universe.module import Module
+
+/// Marks a callable as a generated property.
+export data property()
+impl Attribute for property {}
+
+/// Canonical primary registration key and metadata for Hypothesis properties.
+export data PropertyRegistrationKey()
+export data PropertyRegistrationMetadata()
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for property {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(PropertyRegistrationKey(), target, metadata: PropertyRegistrationMetadata())
+  }
+}
 
 export class Property {
   /// Runs with a fresh random stream derived from the executing test context.

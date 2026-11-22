@@ -21,8 +21,8 @@ use crate::{ArtifactError, BinaryReader, BinaryWriter, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::identity::{
-    StableAssociatedStaticDomainDeclarationRef, StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableImplRef,
-    StableFieldRef, StableModuleRef, StableProjectRef, StableVariantRef,
+    StableAssociatedStaticDomainDeclarationRef, StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableFieldRef,
+    StableImplRef, StableModuleRef, StableProjectRef, StableVariantRef,
 };
 
 pub const SEMANTIC_WORLD_SCHEMA_V3: u32 = 3;
@@ -344,10 +344,7 @@ impl Wire for CallableSignatureRecordV1 {
             let flow = ReturnFlowV1::read(input)?;
             let lifecycle = NativeLifecycleSpecV1::read(input)?;
             let static_call_contract = StaticCallContractV1::read(input)?;
-            let (is_final, is_intrinsic) = if input
-                .semantic_world_schema
-                .is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V13)
-            {
+            let (is_final, is_intrinsic) = if input.semantic_world_schema.is_some_and(|schema| schema >= SEMANTIC_WORLD_SCHEMA_V13) {
                 (bool::read(input)?, bool::read(input)?)
             } else {
                 (false, matches!(&implementation, ImplementationKindV1::Intrinsic))
@@ -495,9 +492,63 @@ impl Wire for CallableBudgetKindV1 {
                 3 => Self::TypeDepth,
                 4 => Self::DiagnosticNotes,
                 5 => Self::ResidualNodes,
-                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18 | SEMANTIC_WORLD_SCHEMA_V19)) => Self::StaticFuel,
-                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18 | SEMANTIC_WORLD_SCHEMA_V19)) => Self::StaticSemanticBytes,
-                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18 | SEMANTIC_WORLD_SCHEMA_V19)) => Self::StaticCallDepth,
+                6 if matches!(
+                    input.semantic_world_schema,
+                    Some(
+                        SEMANTIC_WORLD_SCHEMA_V9
+                            | SEMANTIC_WORLD_SCHEMA_V10
+                            | SEMANTIC_WORLD_SCHEMA_V11
+                            | SEMANTIC_WORLD_SCHEMA_V12
+                            | SEMANTIC_WORLD_SCHEMA_V13
+                            | SEMANTIC_WORLD_SCHEMA_V14
+                            | SEMANTIC_WORLD_SCHEMA_V15
+                            | SEMANTIC_WORLD_SCHEMA_V16
+                            | SEMANTIC_WORLD_SCHEMA_V17
+                            | SEMANTIC_WORLD_SCHEMA_V18
+                            | SEMANTIC_WORLD_SCHEMA_V19
+                    )
+                ) =>
+                {
+                    Self::StaticFuel
+                }
+                7 if matches!(
+                    input.semantic_world_schema,
+                    Some(
+                        SEMANTIC_WORLD_SCHEMA_V9
+                            | SEMANTIC_WORLD_SCHEMA_V10
+                            | SEMANTIC_WORLD_SCHEMA_V11
+                            | SEMANTIC_WORLD_SCHEMA_V12
+                            | SEMANTIC_WORLD_SCHEMA_V13
+                            | SEMANTIC_WORLD_SCHEMA_V14
+                            | SEMANTIC_WORLD_SCHEMA_V15
+                            | SEMANTIC_WORLD_SCHEMA_V16
+                            | SEMANTIC_WORLD_SCHEMA_V17
+                            | SEMANTIC_WORLD_SCHEMA_V18
+                            | SEMANTIC_WORLD_SCHEMA_V19
+                    )
+                ) =>
+                {
+                    Self::StaticSemanticBytes
+                }
+                8 if matches!(
+                    input.semantic_world_schema,
+                    Some(
+                        SEMANTIC_WORLD_SCHEMA_V9
+                            | SEMANTIC_WORLD_SCHEMA_V10
+                            | SEMANTIC_WORLD_SCHEMA_V11
+                            | SEMANTIC_WORLD_SCHEMA_V12
+                            | SEMANTIC_WORLD_SCHEMA_V13
+                            | SEMANTIC_WORLD_SCHEMA_V14
+                            | SEMANTIC_WORLD_SCHEMA_V15
+                            | SEMANTIC_WORLD_SCHEMA_V16
+                            | SEMANTIC_WORLD_SCHEMA_V17
+                            | SEMANTIC_WORLD_SCHEMA_V18
+                            | SEMANTIC_WORLD_SCHEMA_V19
+                    )
+                ) =>
+                {
+                    Self::StaticCallDepth
+                }
                 _ => {
                     return Err(crate::CodecError::CorruptedData("invalid CallableBudgetKindV1 tag for semantic-world schema".into()).into());
                 }
@@ -1880,12 +1931,31 @@ impl Wire for DeclarationSurfaceRecordV1 {
             let instance_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let class_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let fields = Vec::<FieldSignatureV1>::read(input)?;
-            let stored_properties = if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18 | SEMANTIC_WORLD_SCHEMA_V19)) {
+            let stored_properties = if matches!(
+                input.semantic_world_schema,
+                Some(
+                    SEMANTIC_WORLD_SCHEMA_V11
+                        | SEMANTIC_WORLD_SCHEMA_V12
+                        | SEMANTIC_WORLD_SCHEMA_V13
+                        | SEMANTIC_WORLD_SCHEMA_V14
+                        | SEMANTIC_WORLD_SCHEMA_V15
+                        | SEMANTIC_WORLD_SCHEMA_V16
+                        | SEMANTIC_WORLD_SCHEMA_V17
+                        | SEMANTIC_WORLD_SCHEMA_V18
+                        | SEMANTIC_WORLD_SCHEMA_V19
+                )
+            ) {
                 Vec::<StoredPropertyFactV1>::read(input)?
             } else {
                 Vec::new()
             };
-            Ok(Self { declaration, instance_callables, class_callables, fields, stored_properties })
+            Ok(Self {
+                declaration,
+                instance_callables,
+                class_callables,
+                fields,
+                stored_properties,
+            })
         })
     }
 }
@@ -2165,10 +2235,7 @@ tagged!(StaticCallableDispatchV1 {
     1 => Assumed { conformance: GenericConformanceKeyV1, requirement: CallableRequirementIdentityV1 },
 });
 
-record!(StaticCallablePatternBindingV1 {
-    binding: u32,
-    slot: u32,
-});
+record!(StaticCallablePatternBindingV1 { binding: u32, slot: u32 });
 
 record!(StaticCallablePatternV1 {
     match_expression: u32,
@@ -3652,9 +3719,7 @@ impl SemanticWorldValidationView<'_> {
                 }
                 Ok(())
             }
-            SemanticDenotationV1::ModuleDescriptor { module } => {
-                crate::semantic::operational::validate_module(module, limits)
-            }
+            SemanticDenotationV1::ModuleDescriptor { module } => crate::semantic::operational::validate_module(module, limits),
         }
     }
 
@@ -3850,9 +3915,7 @@ impl SemanticWorldValidationView<'_> {
         limits: &ValidationLimits,
         allocations: &mut AllocationBudget,
     ) -> Result<(), ArtifactError> {
-        if bodies.len() > limits.max_semantic_entries_per_family
-            || bodies.windows(2).any(|pair| pair[0].callable >= pair[1].callable)
-        {
+        if bodies.len() > limits.max_semantic_entries_per_family || bodies.windows(2).any(|pair| pair[0].callable >= pair[1].callable) {
             return Err(invalid("static callable body owners are duplicated, unsorted, or exceed their limit"));
         }
         for body in bodies {
@@ -3865,14 +3928,12 @@ impl SemanticWorldValidationView<'_> {
                 .callable_analyses
                 .find_by_callable(&body.callable)
                 .ok_or_else(|| invalid("static callable body owner has no checked callable analysis"))?;
-            if body.program.parameter_count as usize != signature.parameters.len()
-                || body.program.local_count as usize > limits.max_semantic_entries_per_family
+            if body.program.parameter_count as usize != signature.parameters.len() || body.program.local_count as usize > limits.max_semantic_entries_per_family
             {
                 return Err(invalid("static callable body frame layout disagrees with its callable signature or limit"));
             }
             if matches!(body.lane, StaticCallableBodyLaneV1::PublicEntry)
-                && (signature.static_call_contract != StaticCallContractV1::DeclaredConst
-                    || signature.implementation != ImplementationKindV1::Telos)
+                && (signature.static_call_contract != StaticCallContractV1::DeclaredConst || signature.implementation != ImplementationKindV1::Telos)
             {
                 return Err(invalid("static callable public entry lacks a declared-const Telos signature"));
             }
@@ -3909,9 +3970,7 @@ impl SemanticWorldValidationView<'_> {
                 },
             )?;
 
-            let mut pattern_provenance = allocations
-                .vector::<(u32, u32)>(program.patterns.len())
-                .map_err(allocation_error)?;
+            let mut pattern_provenance = allocations.vector::<(u32, u32)>(program.patterns.len()).map_err(allocation_error)?;
             for pattern in &program.patterns {
                 let resolution = analysis
                     .match_resolutions
@@ -3925,15 +3984,14 @@ impl SemanticWorldValidationView<'_> {
                     .ok_or_else(|| invalid("static callable pattern references an absent checked match arm"))?;
                 if pattern.bindings.len() > limits.max_semantic_entries_per_family
                     || pattern.bindings.windows(2).any(|pair| pair[0].binding >= pair[1].binding)
-                    || pattern.bindings.iter().any(|binding| {
-                        binding.binding as usize >= analysis.bindings.len() || binding.slot >= program.local_count
-                    })
+                    || pattern
+                        .bindings
+                        .iter()
+                        .any(|binding| binding.binding as usize >= analysis.bindings.len() || binding.slot >= program.local_count)
                 {
                     return Err(invalid("static callable pattern bindings are unsorted, dangling, or out of range"));
                 }
-                let mut checked_bindings = allocations
-                    .vector::<u32>(arm.bindings.len())
-                    .map_err(allocation_error)?;
+                let mut checked_bindings = allocations.vector::<u32>(arm.bindings.len()).map_err(allocation_error)?;
                 checked_bindings.extend(arm.bindings.iter().map(|binding| binding.binding));
                 checked_bindings.sort_unstable();
                 if checked_bindings.windows(2).any(|pair| pair[0] == pair[1])
@@ -3963,17 +4021,14 @@ impl SemanticWorldValidationView<'_> {
                 if call.source.start > call.source.end || call.target.selector.is_empty() || call.target.selector.len() > limits.max_string_bytes {
                     return Err(invalid("static callable call-site identity or source range is invalid"));
                 }
-                if matches!(&call.dispatch, StaticCallableDispatchV1::Exact)
-                    && stable_callable_project(&call.target) == stable_callable_project(&body.callable)
+                if matches!(&call.dispatch, StaticCallableDispatchV1::Exact) && stable_callable_project(&call.target) == stable_callable_project(&body.callable)
                 {
                     let target_signature_index = self
                         .callable_signatures
                         .binary_search_by(|signature| signature.callable.cmp(&call.target))
                         .map_err(|_| invalid("local exact static callable target has no canonical callable signature"))?;
                     if self.callable_signatures[target_signature_index].implementation == ImplementationKindV1::Telos
-                        && bodies
-                            .binary_search_by(|target_body| target_body.callable.cmp(&call.target))
-                            .is_err()
+                        && bodies.binary_search_by(|target_body| target_body.callable.cmp(&call.target)).is_err()
                     {
                         return Err(invalid("local exact Telos static callable target has no portable body"));
                     }
@@ -4001,14 +4056,12 @@ impl SemanticWorldValidationView<'_> {
                             .ok_or_else(|| invalid("static callable specialization parameter has an absent kind"))?;
                         let owner_matches = match (&parameter.owner, &specialization.callable.owner) {
                             (crate::semantic::type_store::ParameterOwnerV1::Callable { owner }, _) => owner == &specialization.callable,
-                            (
-                                crate::semantic::type_store::ParameterOwnerV1::Declaration { owner },
-                                StableCallableOwnerRef::Declaration(call_owner),
-                            ) => owner == call_owner,
-                            (
-                                crate::semantic::type_store::ParameterOwnerV1::Declaration { owner },
-                                StableCallableOwnerRef::Variant(call_owner),
-                            ) => owner == &call_owner.owner,
+                            (crate::semantic::type_store::ParameterOwnerV1::Declaration { owner }, StableCallableOwnerRef::Declaration(call_owner)) => {
+                                owner == call_owner
+                            }
+                            (crate::semantic::type_store::ParameterOwnerV1::Declaration { owner }, StableCallableOwnerRef::Variant(call_owner)) => {
+                                owner == &call_owner.owner
+                            }
                             (crate::semantic::type_store::ParameterOwnerV1::Impl { owner }, StableCallableOwnerRef::Conformance(call_owner)) => {
                                 owner == call_owner
                             }
@@ -4035,7 +4088,9 @@ impl SemanticWorldValidationView<'_> {
                             }
                             StaticArgumentV1::Value { value } => {
                                 if value.0 as usize >= self.type_graph.values.values.len() || is_record_row_kind(kind) {
-                                    return Err(invalid("static callable specialization value disagrees with its parameter kind or paired value graph"));
+                                    return Err(invalid(
+                                        "static callable specialization value disagrees with its parameter kind or paired value graph",
+                                    ));
                                 }
                             }
                         }
@@ -4335,9 +4390,7 @@ impl SemanticWorldV4 {
                 return Err(invalid("trailing semantic world bytes"));
             }
             if schema < SEMANTIC_WORLD_SCHEMA_V17 {
-                world
-                    .structural_contracts
-                    .normalize_legacy_hierarchy_policy_rows(input.allocations)?;
+                world.structural_contracts.normalize_legacy_hierarchy_policy_rows(input.allocations)?;
             } else {
                 world.structural_contracts.validate_current_hierarchy_policy_coverage()?;
             }
@@ -5787,9 +5840,11 @@ fn validate_trait_surface(
         }
     }
 
-    if surface.associated_types.windows(2).any(|pair| {
-        (&pair[0].requirement.owner, pair[0].requirement.index) >= (&pair[1].requirement.owner, pair[1].requirement.index)
-    }) {
+    if surface
+        .associated_types
+        .windows(2)
+        .any(|pair| (&pair[0].requirement.owner, pair[0].requirement.index) >= (&pair[1].requirement.owner, pair[1].requirement.index))
+    {
         return Err(invalid("trait associated-type requirements must be unique and sorted"));
     }
     let mut declared_associated_index = 0usize;
@@ -6006,8 +6061,7 @@ fn validate_witness_plan(
             || failure.reason.len() > limits.max_string_bytes
             || failure.source.range.start > failure.source.range.end
             || failure.requirement.as_ref().is_some_and(|requirement| {
-                !trait_surface_reaches_owner(trait_surface, &requirement.owner)
-                    || !trait_surface_has_associated_type(trait_surface, requirement)
+                !trait_surface_reaches_owner(trait_surface, &requirement.owner) || !trait_surface_has_associated_type(trait_surface, requirement)
             })
         {
             return Err(invalid("witness associated-type failure is malformed"));
@@ -6125,11 +6179,9 @@ fn validate_derived_conformance_rule(
     }
     type_index(rule.target_template)?;
     let parameter_index = usize::try_from(rule.target_parameter.0).map_err(|_| invalid("derived rule target parameter exceeds address space"))?;
-    if type_graph
-        .parameters
-        .get(parameter_index)
-        .is_none_or(|parameter| !matches!(&parameter.owner, crate::semantic::type_store::ParameterOwnerV1::Impl { owner } if owner == &rule.head_id.source_impl))
-    {
+    if type_graph.parameters.get(parameter_index).is_none_or(
+        |parameter| !matches!(&parameter.owner, crate::semantic::type_store::ParameterOwnerV1::Impl { owner } if owner == &rule.head_id.source_impl),
+    ) {
         return Err(invalid("derived rule target parameter is not owned by its implementation"));
     }
     for argument in &rule.trait_ref.arguments {
@@ -6229,8 +6281,7 @@ fn validate_derived_conformance_rule(
             || failure.reason.len() > limits.max_string_bytes
             || failure.source.range.start > failure.source.range.end
             || failure.requirement.as_ref().is_some_and(|requirement| {
-                !trait_surface_reaches_owner(trait_surface, &requirement.owner)
-                    || !trait_surface_has_associated_type(trait_surface, requirement)
+                !trait_surface_reaches_owner(trait_surface, &requirement.owner) || !trait_surface_has_associated_type(trait_surface, requirement)
             })
         {
             return Err(invalid("derived rule associated-type failure is malformed"));
@@ -6899,7 +6950,11 @@ fn validate_declaration_surface(
             || property.backing_field.name.len() > limits.max_string_bytes
             || property.backing_field.owner != surface.declaration
             || property.backing_field.side
-                != if property.side == 0 { StableDispatchSide::Instance } else { StableDispatchSide::Class }
+                != if property.side == 0 {
+                    StableDispatchSide::Instance
+                } else {
+                    StableDispatchSide::Class
+                }
         {
             return Err(invalid("stored-property identity is invalid"));
         }
@@ -7405,15 +7460,9 @@ fn callable_evidence_kind(node: &CallableConformanceEvidenceNodeV1) -> u8 {
     }
 }
 
-fn validate_static_body_evidence_reference(
-    nodes: &[CallableConformanceEvidenceNodeV1],
-    ordinal: u32,
-    expected_kind: Option<u8>,
-) -> Result<(), ArtifactError> {
+fn validate_static_body_evidence_reference(nodes: &[CallableConformanceEvidenceNodeV1], ordinal: u32, expected_kind: Option<u8>) -> Result<(), ArtifactError> {
     let index = usize::try_from(ordinal).map_err(|_| invalid("static callable evidence ordinal exceeds address space"))?;
-    let node = nodes
-        .get(index)
-        .ok_or_else(|| invalid("static callable evidence reference is out of range"))?;
+    let node = nodes.get(index).ok_or_else(|| invalid("static callable evidence reference is out of range"))?;
     if expected_kind.is_some_and(|expected| callable_evidence_kind(node) != expected) {
         return Err(invalid("static callable evidence reference has the wrong node kind"));
     }
@@ -7894,7 +7943,6 @@ fn require_legacy_semantic_validation_allocation_accounting() -> Result<(), Arti
     Err(ArtifactError::Allocation(AllocationError::UnaccountedBoundary))
 }
 
-
 #[cfg(test)]
 mod budget_kind_wire_tests {
     use super::*;
@@ -7963,7 +8011,10 @@ mod constructor_initialization_fingerprint_wire_tests {
             depth: 0,
             semantic_world_schema: Some(SEMANTIC_WORLD_SCHEMA_V15),
         };
-        assert_eq!(read_constructor_input_fingerprint(&mut current_input).expect("V15 fingerprint decodes"), expected);
+        assert_eq!(
+            read_constructor_input_fingerprint(&mut current_input).expect("V15 fingerprint decodes"),
+            expected
+        );
         assert!(!current_input.reader.has_remaining());
 
         let legacy_value = u64::from_be_bytes(expected.0[8..].try_into().expect("fingerprint low half is eight bytes"));

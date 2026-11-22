@@ -210,14 +210,8 @@ pub fn block_call_with_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -
 pub fn block_call(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<Value> {
     if let Some(id) = receiver.as_obj() {
         if let Object::BoundMethod(bound) = vm.heap.get(id) {
-            let (binding, target, conformance_environment) =
-                (bound.world_binding(), bound.receiver, bound.conformance_environment);
-            return vm.invoke_world_binding_object_with_conformance_environment(
-                &binding,
-                target,
-                args,
-                conformance_environment,
-            );
+            let (binding, target, conformance_environment) = (bound.world_binding(), bound.receiver, bound.conformance_environment);
+            return vm.invoke_world_binding_object_with_conformance_environment(&binding, target, args, conformance_environment);
         }
     }
 

@@ -13,10 +13,10 @@
 //! names its fields exhaustively, so a new semantic field or variant stops
 //! compiling until this digest accounts for it.
 
-use telos_type_meta::stable_hash::StableHasher;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
+use telos_type_meta::stable_hash::StableHasher;
 
 use crate::db::ProductFingerprint;
 use crate::declaration_type::{DeclaredTypeFact, DeclaredTypeState};
@@ -650,10 +650,7 @@ impl<'store> PortableIdentity<'store> {
                 }
                 Err(_) => return unresolved("static variant", vid.raw()),
             },
-            StaticValueData::Sequence(_)
-            | StaticValueData::Record(_)
-            | StaticValueData::Pack(_)
-            | StaticValueData::LayoutSlot(_) => {
+            StaticValueData::Sequence(_) | StaticValueData::Record(_) | StaticValueData::Pack(_) | StaticValueData::LayoutSlot(_) => {
                 return unresolved("static value", id.raw());
             }
         }
@@ -774,7 +771,8 @@ impl<'store> PortableIdentity<'store> {
                     (p.mode as u8).hash(&mut p_hasher);
                     self.ty(p.element).hash(&mut p_hasher);
                     p_hasher.finish()
-                })).hash(&mut hasher);
+                }))
+                .hash(&mut hasher);
                 self.ty(*result).hash(&mut hasher);
             }
             KindData::StaticDomain(domain) => {

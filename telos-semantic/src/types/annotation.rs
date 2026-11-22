@@ -26,14 +26,14 @@ use crate::identity::{DeclarationId, DispatchSide, ModuleId};
 use crate::scalar::StaticInt;
 use crate::traits::{AssociatedTypeRequirementId, TraitRef, TraitSurfaceTable};
 use num_bigint::BigInt;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_ast::ast::{
     ClassifierSyntax, ExpansionMode, Expr, GenericArgumentSyntax, GenericConstraintSyntax, GenericParameterBoundSyntax, GenericParameterSyntax,
     ParameterAnnotationSyntax, ParameterDef, ProtocolMember, ProtocolMemberKind, RestMode, TypeAnnotation, TypeAnnotationExpr, VarianceSyntax,
     WhereClauseSyntax,
 };
 use telos_common::selector::{Selector, SelectorSlot};
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 /// Lexical type-level binding domain. Row binders cannot be represented as proper value type forms.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1316,8 +1316,7 @@ fn static_type_definition_for_application(
         return None;
     }
     let product = resolver.resolve_static_definition(&declaration)?;
-    (product.alias_info.is_none() && product.definition.signature.result_domain.as_kind() == Some(KindId::TYPE))
-        .then_some((declaration, product))
+    (product.alias_info.is_none() && product.definition.signature.result_domain.as_kind() == Some(KindId::TYPE)).then_some((declaration, product))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1372,15 +1371,7 @@ fn lower_scoped_static_type_application(
             ));
             return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
         };
-        let scoped_argument = scoped_ready_or_propagate!(lower_scoped_type_form(
-            store,
-            declarations,
-            resolver,
-            site,
-            binders,
-            argument,
-            diagnostics,
-        ));
+        let scoped_argument = scoped_ready_or_propagate!(lower_scoped_type_form(store, declarations, resolver, site, binders, argument, diagnostics,));
         let actual_kind = match scoped_kind(store, scoped_argument, binders) {
             TypeFormationOutcome::Ready(kind) => kind,
             TypeFormationOutcome::Dynamic => return TypeFormationOutcome::Dynamic,
@@ -1668,7 +1659,8 @@ fn lower_scoped_derived_projection(
 ) -> Option<TypeFormationOutcome<crate::types::id::ScopedTypeId>> {
     let owner = derived_surface_owner(&selector)?;
     let mut probe_diagnostics = Vec::new();
-    let TypeFormationOutcome::Ready(scoped_subject) = lower_scoped_type_form(store, declarations, resolver, site, binders, subject, &mut probe_diagnostics) else {
+    let TypeFormationOutcome::Ready(scoped_subject) = lower_scoped_type_form(store, declarations, resolver, site, binders, subject, &mut probe_diagnostics)
+    else {
         return None;
     };
     if !store.arena().has_free_bound(scoped_subject, 0) {
@@ -1771,9 +1763,17 @@ fn lower_scoped_type_form(
             range,
         } => {
             let canonical_selector = TypeMemberSelector::from_syntax(selector);
-            if let Some(lowered) =
-                lower_scoped_derived_projection(store, declarations, resolver, site, binders, subject, canonical_selector, arguments, diagnostics)
-            {
+            if let Some(lowered) = lower_scoped_derived_projection(
+                store,
+                declarations,
+                resolver,
+                site,
+                binders,
+                subject,
+                canonical_selector,
+                arguments,
+                diagnostics,
+            ) {
                 return lowered;
             }
             resolve_type_member_projection(store, declarations, resolver, site, subject, selector, arguments, *range, diagnostics)
@@ -1965,10 +1965,12 @@ fn lower_scoped_type_form(
                 scoped_origin,
                 IntrinsicTypeApplication::Pack,
                 VariadicApplicationDomain::Complete,
-            ) && arguments
-                .iter()
-                .all(|argument| matches!(argument, telos_ast::ast::GenericArgumentSyntax::Single(_) | telos_ast::ast::GenericArgumentSyntax::Labeled { .. }))
-            {
+            ) && arguments.iter().all(|argument| {
+                matches!(
+                    argument,
+                    telos_ast::ast::GenericArgumentSyntax::Single(_) | telos_ast::ast::GenericArgumentSyntax::Labeled { .. }
+                )
+            }) {
                 // Concrete structural Pack type: `Pack<A, B, label: C>`.
                 let mut elements = Vec::with_capacity(arguments.len());
                 for argument in arguments {
@@ -3334,16 +3336,18 @@ pub(crate) fn existential_rejection_message(trait_ref: &TraitRef, rejection: &cr
     let name = &trait_ref.declaration.name;
     match rejection {
         ExistentialRejection::ClassSideRequirement { requirement } => {
-            format!("`any {name}` is not dispatchable: class-side requirement `{:?}` has no receiver value", requirement.selector)
+            format!(
+                "`any {name}` is not dispatchable: class-side requirement `{:?}` has no receiver value",
+                requirement.selector
+            )
         }
         ExistentialRejection::SelfInInput { requirement } => format!(
             "`any {name}` is not dispatchable: requirement `{:?}` takes `Self` as an input, which the hidden concrete type cannot accept",
             requirement.selector
         ),
-        ExistentialRejection::UnboundAssociatedType { requirement } => format!(
-            "`any {name}` is not dispatchable: associated type `{}` is not bound",
-            requirement.index
-        ),
+        ExistentialRejection::UnboundAssociatedType { requirement } => {
+            format!("`any {name}` is not dispatchable: associated type `{}` is not bound", requirement.index)
+        }
     }
 }
 
@@ -3625,11 +3629,7 @@ pub fn resolve_type_form(
                 let mut canonical_arguments = Vec::with_capacity(arguments.len());
                 for (parameter, argument) in signature.parameters.iter().zip(arguments) {
                     let expected_kind = match &parameter.domain {
-                        crate::static_domain::StaticValueDomain::Kind(kind)
-                            if parameter.mode == GenericParameterMode::Single && *kind == KindId::TYPE =>
-                        {
-                            *kind
-                        }
+                        crate::static_domain::StaticValueDomain::Kind(kind) if parameter.mode == GenericParameterMode::Single && *kind == KindId::TYPE => *kind,
                         _ => {
                             diagnostics.push(SemanticDiagnostic::error_in(
                                 current_module.clone(),
@@ -3679,15 +3679,9 @@ pub fn resolve_type_form(
                     let mut values = resolver.static_values_store().unwrap_or_else(crate::static_value::StaticValueStore::new);
                     let mut budget = crate::types::outcome::QueryBudget::default();
                     let cancellation = crate::types::outcome::CancellationToken::new();
-                    let mut evaluator = crate::static_eval::StaticEvaluator::new(
-                        checked_body,
-                        &mut values,
-                        &mut budget,
-                        &cancellation,
-                        &static_args,
-                    )
-                    .with_type_store_mut(store)
-                    .with_static_definitions(&defs);
+                    let mut evaluator = crate::static_eval::StaticEvaluator::new(checked_body, &mut values, &mut budget, &cancellation, &static_args)
+                        .with_type_store_mut(store)
+                        .with_static_definitions(&defs);
                     let consts = resolver.static_constants_table();
                     if let Some(ref consts) = consts {
                         evaluator = evaluator.with_static_constants(consts);
@@ -3934,10 +3928,12 @@ pub fn resolve_type_form(
                 origin_ty,
                 IntrinsicTypeApplication::Pack,
                 VariadicApplicationDomain::Complete,
-            ) && arguments
-                .iter()
-                .all(|argument| matches!(argument, telos_ast::ast::GenericArgumentSyntax::Single(_) | telos_ast::ast::GenericArgumentSyntax::Labeled { .. }))
-            {
+            ) && arguments.iter().all(|argument| {
+                matches!(
+                    argument,
+                    telos_ast::ast::GenericArgumentSyntax::Single(_) | telos_ast::ast::GenericArgumentSyntax::Labeled { .. }
+                )
+            }) {
                 // Concrete structural Pack type: `Pack<A, B, label: C>`.
                 let mut elements = Vec::with_capacity(arguments.len());
                 for argument in arguments {
@@ -5057,143 +5053,148 @@ fn resolve_protocol_type_form(
         ));
         return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
     }
-    let resolve_protocol_param = |param: &ParameterDef, store: &mut TypeStore, diagnostics: &mut Vec<SemanticDiagnostic>| -> Result<CallableParameterType, TypeFormResolution> {
-        let label = param.label.clone().filter(|label| label != "_").map(Into::into);
-        let ty = if param.rest_mode == RestMode::None {
-            match &param.annotation {
-                Some(ParameterAnnotationSyntax::Type(ann)) => {
-                    let resolved = match resolve_type_form(store, declarations, resolver, site, ann, diagnostics) {
-                        TypeFormResolution::Ready(ty) => ty,
-                        other => return Err(other),
-                    };
-                    if store.kind_of(resolved) != KindId::TYPE {
+    let resolve_protocol_param =
+        |param: &ParameterDef, store: &mut TypeStore, diagnostics: &mut Vec<SemanticDiagnostic>| -> Result<CallableParameterType, TypeFormResolution> {
+            let label = param.label.clone().filter(|label| label != "_").map(Into::into);
+            let ty = if param.rest_mode == RestMode::None {
+                match &param.annotation {
+                    Some(ParameterAnnotationSyntax::Type(ann)) => {
+                        let resolved = match resolve_type_form(store, declarations, resolver, site, ann, diagnostics) {
+                            TypeFormResolution::Ready(ty) => ty,
+                            other => return Err(other),
+                        };
+                        if store.kind_of(resolved) != KindId::TYPE {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::KindExpectedType,
+                                "protocol parameter type must have kind Type",
+                                ann.range,
+                            ));
+                            return Err(TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType {
+                                actual: store.kind_of(resolved),
+                            }));
+                        }
+                        resolved
+                    }
+                    Some(ParameterAnnotationSyntax::RestLane(lane)) => {
                         diagnostics.push(SemanticDiagnostic::error_in(
                             current_module.clone(),
-                            DiagnosticCode::KindExpectedType,
-                            "protocol parameter type must have kind Type",
-                            ann.range,
+                            DiagnosticCode::AnnotationUnsupported,
+                            "rest lane annotation is only permitted on rest parameters",
+                            lane.range,
                         ));
-                        return Err(TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType {
-                            actual: store.kind_of(resolved),
-                        }));
+                        return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
                     }
-                    resolved
+                    None => store.any(),
                 }
-                Some(ParameterAnnotationSyntax::RestLane(lane)) => {
-                    diagnostics.push(SemanticDiagnostic::error_in(
-                        current_module.clone(),
-                        DiagnosticCode::AnnotationUnsupported,
-                        "rest lane annotation is only permitted on rest parameters",
-                        lane.range,
-                    ));
-                    return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
-                }
-                None => store.any(),
-            }
-        } else {
-            match &param.annotation {
-                None => store.any(),
-                Some(ParameterAnnotationSyntax::Type(ann)) => {
-                    let resolved = match resolve_type_form(store, declarations, resolver, site, ann, diagnostics) {
-                        TypeFormResolution::Ready(ty) => ty,
-                        other => return Err(other),
-                    };
-                    if store.kind_of(resolved) != KindId::TYPE {
-                        diagnostics.push(SemanticDiagnostic::error_in(
-                            current_module.clone(),
-                            DiagnosticCode::KindExpectedType,
-                            "protocol rest element type must have kind Type",
-                            ann.range,
-                        ));
-                        return Err(TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType {
-                            actual: store.kind_of(resolved),
-                        }));
+            } else {
+                match &param.annotation {
+                    None => store.any(),
+                    Some(ParameterAnnotationSyntax::Type(ann)) => {
+                        let resolved = match resolve_type_form(store, declarations, resolver, site, ann, diagnostics) {
+                            TypeFormResolution::Ready(ty) => ty,
+                            other => return Err(other),
+                        };
+                        if store.kind_of(resolved) != KindId::TYPE {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::KindExpectedType,
+                                "protocol rest element type must have kind Type",
+                                ann.range,
+                            ));
+                            return Err(TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType {
+                                actual: store.kind_of(resolved),
+                            }));
+                        }
+                        resolved
                     }
-                    resolved
-                }
-                Some(ParameterAnnotationSyntax::RestLane(lane)) => {
-                    let operand = match resolve_type_form(store, declarations, resolver, site, &lane.operand, diagnostics) {
-                        TypeFormResolution::Ready(ty) => ty,
-                        other => return Err(other),
-                    };
-                    let empty_pos = match store.type_pack(Box::default()) {
-                        Ok(p) => p,
-                        Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
-                    };
-                    let empty_lab = match store.labeled_type_pack(Box::default()) {
-                        Ok(p) => p,
-                        Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
-                    };
-                    match param.rest_mode {
-                        RestMode::Positional => match store.project_positionals(operand) {
-                            Ok(pos) => match store.pack_from_packs(pos, empty_lab) {
-                                Ok(pack) => pack,
-                                Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                    Some(ParameterAnnotationSyntax::RestLane(lane)) => {
+                        let operand = match resolve_type_form(store, declarations, resolver, site, &lane.operand, diagnostics) {
+                            TypeFormResolution::Ready(ty) => ty,
+                            other => return Err(other),
+                        };
+                        let empty_pos = match store.type_pack(Box::default()) {
+                            Ok(p) => p,
+                            Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                        };
+                        let empty_lab = match store.labeled_type_pack(Box::default()) {
+                            Ok(p) => p,
+                            Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                        };
+                        match param.rest_mode {
+                            RestMode::Positional => match store.project_positionals(operand) {
+                                Ok(pos) => match store.pack_from_packs(pos, empty_lab) {
+                                    Ok(pack) => pack,
+                                    Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                                },
+                                Err(error) => {
+                                    diagnostics.push(SemanticDiagnostic::error_in(
+                                        current_module.clone(),
+                                        DiagnosticCode::AnnotationUnsupported,
+                                        format!("invalid protocol rest lane: {error}"),
+                                        lane.range,
+                                    ));
+                                    return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+                                }
                             },
-                            Err(error) => {
-                                diagnostics.push(SemanticDiagnostic::error_in(
-                                    current_module.clone(),
-                                    DiagnosticCode::AnnotationUnsupported,
-                                    format!("invalid protocol rest lane: {error}"),
-                                    lane.range,
-                                ));
-                                return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
-                            }
-                        },
-                        RestMode::Labeled => match store.project_labeled(operand) {
-                            Ok(lab) => match store.pack_from_packs(empty_pos, lab) {
-                                Ok(pack) => pack,
-                                Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                            RestMode::Labeled => match store.project_labeled(operand) {
+                                Ok(lab) => match store.pack_from_packs(empty_pos, lab) {
+                                    Ok(pack) => pack,
+                                    Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                                },
+                                Err(error) => {
+                                    diagnostics.push(SemanticDiagnostic::error_in(
+                                        current_module.clone(),
+                                        DiagnosticCode::AnnotationUnsupported,
+                                        format!("invalid protocol rest lane: {error}"),
+                                        lane.range,
+                                    ));
+                                    return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+                                }
                             },
-                            Err(error) => {
-                                diagnostics.push(SemanticDiagnostic::error_in(
-                                    current_module.clone(),
-                                    DiagnosticCode::AnnotationUnsupported,
-                                    format!("invalid protocol rest lane: {error}"),
-                                    lane.range,
-                                ));
-                                return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
-                            }
-                        },
-                        RestMode::Complete => {
-                            if store.is_abstract_whole_pack_operand(operand) {
-                                operand
-                            } else {
-                                match store.project_complete(operand) {
-                                    Ok(complete) => match (store.project_positionals(complete), store.project_labeled(complete)) {
-                                        (Ok(pos), Ok(lab)) => match store.pack_from_packs(pos, lab) {
-                                            Ok(pack) => pack,
-                                            Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                            RestMode::Complete => {
+                                if store.is_abstract_whole_pack_operand(operand) {
+                                    operand
+                                } else {
+                                    match store.project_complete(operand) {
+                                        Ok(complete) => match (store.project_positionals(complete), store.project_labeled(complete)) {
+                                            (Ok(pos), Ok(lab)) => match store.pack_from_packs(pos, lab) {
+                                                Ok(pack) => pack,
+                                                Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                                            },
+                                            (Err(error), _) | (_, Err(error)) => {
+                                                return Err(TypeFormResolution::InternalFailure(error.to_string()));
+                                            }
                                         },
-                                        (Err(error), _) | (_, Err(error)) => {
-                                            return Err(TypeFormResolution::InternalFailure(error.to_string()));
+                                        Err(error) => {
+                                            diagnostics.push(SemanticDiagnostic::error_in(
+                                                current_module.clone(),
+                                                DiagnosticCode::AnnotationUnsupported,
+                                                format!("invalid protocol rest lane: {error}"),
+                                                lane.range,
+                                            ));
+                                            return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
                                         }
-                                    },
-                                    Err(error) => {
-                                        diagnostics.push(SemanticDiagnostic::error_in(
-                                            current_module.clone(),
-                                            DiagnosticCode::AnnotationUnsupported,
-                                            format!("invalid protocol rest lane: {error}"),
-                                            lane.range,
-                                        ));
-                                        return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
                                     }
                                 }
                             }
+                            RestMode::None => unreachable!(),
                         }
-                        RestMode::None => unreachable!(),
                     }
                 }
-            }
+            };
+            Ok(CallableParameterType {
+                label,
+                ty,
+                rest: param.rest_mode,
+            })
         };
-        Ok(CallableParameterType {
-            label,
-            ty,
-            rest: param.rest_mode,
-        })
-    };
 
-    let resolve_return = |ann: Option<&TypeAnnotation>, default_unit: bool, store: &mut TypeStore, diagnostics: &mut Vec<SemanticDiagnostic>| -> Result<TypeId, TypeFormResolution> {
+    let resolve_return = |ann: Option<&TypeAnnotation>,
+                          default_unit: bool,
+                          store: &mut TypeStore,
+                          diagnostics: &mut Vec<SemanticDiagnostic>|
+     -> Result<TypeId, TypeFormResolution> {
         let Some(ann) = ann else {
             return Ok(if default_unit { store.unit() } else { store.any() });
         };
@@ -5302,7 +5303,12 @@ fn resolve_protocol_type_form(
                     return early;
                 }
             }
-            ProtocolMemberKind::Setter { name, param, return_annotation, .. } => {
+            ProtocolMemberKind::Setter {
+                name,
+                param,
+                return_annotation,
+                ..
+            } => {
                 let p = match resolve_protocol_param(param, store, diagnostics) {
                     Ok(p) => p,
                     Err(early) => return early,
@@ -5345,7 +5351,12 @@ fn resolve_protocol_type_form(
                     }
                 }
             }
-            ProtocolMemberKind::Method { name, params, return_annotation, .. } => {
+            ProtocolMemberKind::Method {
+                name,
+                params,
+                return_annotation,
+                ..
+            } => {
                 let mut callable_params = Vec::with_capacity(params.len());
                 for param in params {
                     match resolve_protocol_param(param, store, diagnostics) {
@@ -5385,7 +5396,12 @@ fn resolve_protocol_type_form(
                     return early;
                 }
             }
-            ProtocolMemberKind::IndexSet { params, value, return_annotation, .. } => {
+            ProtocolMemberKind::IndexSet {
+                params,
+                value,
+                return_annotation,
+                ..
+            } => {
                 let mut callable_params = Vec::with_capacity(params.len() + 1);
                 for param in params {
                     match resolve_protocol_param(param, store, diagnostics) {
@@ -5738,7 +5754,10 @@ fn resolve_type_member_projection(
                                 diagnostics.push(SemanticDiagnostic::error_in(
                                     current_module.clone(),
                                     DiagnosticCode::AnnotationUnresolved,
-                                    format!("associated data `{}` cannot be specialized with its owner arguments: {error:?}", nested_decl.name),
+                                    format!(
+                                        "associated data `{}` cannot be specialized with its owner arguments: {error:?}",
+                                        nested_decl.name
+                                    ),
                                     range,
                                 ));
                                 return TypeFormResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
@@ -6326,14 +6345,7 @@ pub fn resolve_generic_signature(
                 continue;
             };
             for trait_bound in bounds {
-                let trait_res = resolve_trait_ref_for_conformance(
-                    store,
-                    declarations,
-                    &scoped_resolver,
-                    &where_site,
-                    &trait_bound.trait_type,
-                    diagnostics,
-                );
+                let trait_res = resolve_trait_ref_for_conformance(store, declarations, &scoped_resolver, &where_site, &trait_bound.trait_type, diagnostics);
                 let trait_ref = scoped_ready_or_propagate!(trait_res);
                 constraints.push(GenericConstraint::Conforms {
                     subject: TypeTerm::Canonical(subject),
@@ -6349,11 +6361,7 @@ pub fn resolve_generic_signature(
     if !constraints.is_empty() {
         let empty_surfaces = crate::traits::TraitSurfaceTable::new();
         let trait_surfaces = where_site.trait_surfaces.as_deref().unwrap_or(&empty_surfaces);
-        if let Ok(local_evidence) = crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-            &constraints,
-            owner.clone(),
-            trait_surfaces,
-        ) {
+        if let Ok(local_evidence) = crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&constraints, owner.clone(), trait_surfaces) {
             let combined = match site.generic_evidence.as_ref() {
                 Some(parent) => parent.try_compose(&local_evidence, trait_surfaces).unwrap_or(local_evidence),
                 None => local_evidence,
@@ -6556,9 +6564,7 @@ pub fn resolve_generic_signature(
             current_module.clone(),
             DiagnosticCode::AnnotationUnresolved,
             format!("generic signature is not publishable: {error:?}"),
-            params
-                .first()
-                .map_or(telos_common::range::SourceRange::default(), |parameter| parameter.range),
+            params.first().map_or(telos_common::range::SourceRange::default(), |parameter| parameter.range),
         ));
         return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
     }

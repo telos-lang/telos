@@ -2,10 +2,10 @@
 
 use super::descriptor::{ModuleFunctionPrimitiveDescriptor, PrimitiveDescriptor};
 use linkme::distributed_slice;
+use std::collections::HashSet;
 use telos_native_meta::PrimitiveKey;
 use telos_native_surface::NATIVE_SURFACES;
 use telos_semantic::identity::{CallableId, DispatchSide, module_behavior_declaration};
-use std::collections::HashSet;
 
 #[distributed_slice]
 pub static PRIMITIVES: [PrimitiveDescriptor];
@@ -96,16 +96,16 @@ pub fn validate_module_function_registry() {
         );
     }
 
-    let surfaced = telos_native_surface::NATIVE_MODULE_FUNCTIONS.iter().copied().collect::<std::collections::BTreeSet<_>>();
+    let surfaced = telos_native_surface::NATIVE_MODULE_FUNCTIONS
+        .iter()
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(registered, surfaced, "native module-function surface and implementation registries differ");
 }
 
 /// Finds one exact native module function only when the canonical module
 /// belongs to the built-in Universe project.
-pub fn module_function_primitive(
-    module: &telos_modules::ModuleId,
-    selector: &str,
-) -> Option<&'static ModuleFunctionPrimitiveDescriptor> {
+pub fn module_function_primitive(module: &telos_modules::ModuleId, selector: &str) -> Option<&'static ModuleFunctionPrimitiveDescriptor> {
     if !module.project.is_universe() {
         return None;
     }

@@ -1,8 +1,8 @@
 use super::vm_support;
+use std::collections::HashSet;
 use telos_core::heap::ObjRef;
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::collections::HashSet;
 
 fn as_bool(value: Value) -> bool {
     value.as_bool().unwrap_or(false)

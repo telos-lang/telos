@@ -199,7 +199,11 @@ fn project(vm: &mut VM, descriptor: Value, depth: usize) -> Projected<RuntimeTyp
                 return unsupported("only integer singleton types have an exact runtime type form");
             };
             let expected = StaticInt::Small(small);
-            metadata_node(vm, "integer Singleton", |form| matches!(form, TypeNode::ConstInt(value) if value.clone().normalized() == expected))
+            metadata_node(
+                vm,
+                "integer Singleton",
+                |form| matches!(form, TypeNode::ConstInt(value) if value.clone().normalized() == expected),
+            )
         }
         "Meta" => {
             let instance = project(vm, payload(vm, descriptor, 0, "Meta")?, next)?;
@@ -300,10 +304,11 @@ fn nominal(vm: &mut VM, declaration: &StableDeclarationRef) -> Projected<Runtime
     if let Some(class) = bound_class(vm, declaration) {
         return Ok(vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class }));
     }
-    find_metadata_node(vm, |form| matches!(form, TypeNode::Nominal { declaration: candidate } if candidate == declaration)).map_or_else(
-        || unsupported("nominal declaration has neither a runtime class nor a loaded metadata node"),
-        Ok,
+    find_metadata_node(
+        vm,
+        |form| matches!(form, TypeNode::Nominal { declaration: candidate } if candidate == declaration),
     )
+    .map_or_else(|| unsupported("nominal declaration has neither a runtime class nor a loaded metadata node"), Ok)
 }
 
 /// Runtime class bound to `declaration`, accepted only when the binding is
@@ -325,10 +330,15 @@ fn meta_declaration(vm: &VM) -> Projected<StableDeclarationRef> {
 /// Finds a loaded metadata node whose form satisfies `matches`.
 fn find_metadata_node(vm: &VM, matches: impl Fn(&TypeNode) -> bool) -> Option<RuntimeTypeRef> {
     vm.typing_registry.pools().iter().enumerate().find_map(|(pool, loaded)| {
-        loaded.bundle.types.iter().position(|record| matches(&record.form)).map(|node| RuntimeTypeRef::Base {
-            pool: MetadataPoolId(pool as u32),
-            node: TypeNodeId(node as u32),
-        })
+        loaded
+            .bundle
+            .types
+            .iter()
+            .position(|record| matches(&record.form))
+            .map(|node| RuntimeTypeRef::Base {
+                pool: MetadataPoolId(pool as u32),
+                node: TypeNodeId(node as u32),
+            })
     })
 }
 
@@ -634,13 +644,26 @@ mod tests {
             RuntimeTupleElement { label: None, ty: union },
         ])));
         let record = overlay.type_ref(RuntimeOverlayTypeNode::Record(Box::new([
-            RuntimeRecordField { key: FieldKey::symbol("x"), ty: a },
-            RuntimeRecordField { key: FieldKey::string("y z"), ty: tuple },
-            RuntimeRecordField { key: FieldKey::bool(true), ty: b },
+            RuntimeRecordField {
+                key: FieldKey::symbol("x"),
+                ty: a,
+            },
+            RuntimeRecordField {
+                key: FieldKey::string("y z"),
+                ty: tuple,
+            },
+            RuntimeRecordField {
+                key: FieldKey::bool(true),
+                ty: b,
+            },
         ])));
         let callable = overlay.type_ref(RuntimeOverlayTypeNode::Callable {
             parameters: Box::new([
-                RuntimeCallableParameter { label: None, ty: record, rest: false },
+                RuntimeCallableParameter {
+                    label: None,
+                    ty: record,
+                    rest: false,
+                },
                 RuntimeCallableParameter {
                     label: Some("named".into()),
                     ty: union,

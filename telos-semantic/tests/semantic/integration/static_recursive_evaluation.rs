@@ -1,4 +1,5 @@
 use crate::semantic::support::{WorkspaceAnalysisFixture, WorkspaceFixture};
+use std::sync::Arc;
 use telos_semantic::core_surface::identity::{CoreDeclarationIds, StructuralUniverseIds};
 use telos_semantic::db::{CancellationToken, QueryBudget};
 use telos_semantic::member_projection::{MemberDeclarationIdentity, MemberProjection, MemberProjectionSubject};
@@ -11,7 +12,6 @@ use telos_semantic::static_value::{StaticValueData, StaticValueStore};
 use telos_semantic::traits::{AssociatedTypeRequirementId, TraitRef};
 use telos_semantic::types::id::KindId;
 use telos_semantic::types::store::TypeStore;
-use std::sync::Arc;
 
 fn fixture() -> WorkspaceAnalysisFixture {
     WorkspaceFixture::new()
@@ -554,10 +554,7 @@ fn unresolved_associated_projection_becomes_member_projection_residual() {
         telos_semantic::traits::TraitRef::new(structural_ids.product.clone(), Vec::new()),
         telos_semantic::traits::AssociatedTypeRequirementId::new(structural_ids.product.clone(), 1),
     );
-    assert!(matches!(
-        types.get(projection),
-        telos_semantic::types::store::TypeData::AssociatedProjection(_)
-    ));
+    assert!(matches!(types.get(projection), telos_semantic::types::store::TypeData::AssociatedProjection(_)));
 
     let mut values = StaticValueStore::new();
     let mut residuals = telos_semantic::static_eval::StaticResidualStore::new();

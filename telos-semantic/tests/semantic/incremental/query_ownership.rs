@@ -1,5 +1,7 @@
 //! Regression coverage for DB-owned hierarchy, declaration-surface, and callable-signature queries.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_modules::interface::LinkedModuleInterface;
@@ -21,8 +23,6 @@ use telos_semantic::types::id::KindId;
 use telos_semantic::types::relation::MapTypeHierarchy;
 use telos_semantic::types::store::TypeStore;
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 fn module_id() -> ModuleId {
     ModuleId::resolved(

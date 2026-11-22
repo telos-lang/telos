@@ -13,6 +13,11 @@
 
 use std::collections::BTreeMap;
 use telos_compiler_artifact::test_catalog::{TestCatalogEntryV1, TestCatalogSectionV1};
+use telos_compiler_artifact::test_catalog_v2::{TestCatalogEntryV2, TestCatalogSectionV2};
+
+fn registration_id_hex(id: telos_compiler_artifact::test_catalog_v2::RegistrationIdV2) -> String {
+    id.0.iter().map(|byte| format!("{byte:02x}")).collect()
+}
 
 /// Host variable listing catalog entries the plan deselected (`\n`-delimited
 /// `Class::method`, leading and trailing newline); the runtime never starts them.
@@ -39,6 +44,67 @@ pub struct TestPlan {
     pub selected: Vec<TestCatalogEntryV1>,
     /// Entries the selection left out; they never start.
     pub deselected: Vec<TestCatalogEntryV1>,
+}
+
+/// A typed plan for the V2 catalog. Unlike [`TestPlan`], this plan keeps the
+/// canonical callable identity needed by direct artifact execution.
+#[derive(Debug, Eq, PartialEq)]
+pub struct TestPlanV2 {
+    /// Entries selected for execution.
+    pub selected: Vec<TestCatalogEntryV2>,
+    /// Entries excluded before runtime startup.
+    pub deselected: Vec<TestCatalogEntryV2>,
+}
+
+impl TestPlanV2 {
+    /// Selects V2 entries using explicit registration ids or a stable textual
+    /// identity filter. Explicit ids always take precedence over `filter`.
+    pub fn build(catalog: &TestCatalogSectionV2, filter: Option<&str>, ids: &[String]) -> Result<Self, PlanError> {
+        let by_id: BTreeMap<String, &TestCatalogEntryV2> = catalog
+            .registrations
+            .iter()
+            .map(|entry| (registration_id_hex(entry.registration_id), entry))
+            .collect();
+        let wanted = if ids.is_empty() {
+            None
+        } else {
+            Some(
+                ids.iter()
+                    .map(|id| by_id.get(&id.to_ascii_lowercase()).copied().ok_or_else(|| PlanError::UnknownId(id.clone())))
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
+        };
+        let mut selected = Vec::new();
+        let mut deselected = Vec::new();
+        for entry in &catalog.registrations {
+            let identity = format!("{}::{}::{}", entry.module, entry.owner, entry.selector);
+            let chosen = match &wanted {
+                Some(wanted) => wanted.iter().any(|candidate| candidate.registration_id == entry.registration_id),
+                None => filter.is_none_or(|filter| identity.contains(filter)),
+            };
+            if chosen {
+                selected.push(entry.clone());
+            } else {
+                deselected.push(entry.clone());
+            }
+        }
+        Ok(Self { selected, deselected })
+    }
+
+    /// Rejects a plan made for a different package artifact.
+    pub fn verify_against(&self, catalog: &TestCatalogSectionV2) -> Result<(), PlanError> {
+        let entries = catalog
+            .registrations
+            .iter()
+            .map(|entry| (entry.registration_id, entry))
+            .collect::<BTreeMap<_, _>>();
+        for entry in self.selected.iter().chain(&self.deselected) {
+            if entries.get(&entry.registration_id) != Some(&entry) {
+                return Err(PlanError::Stale(format!("{}::{}::{}", entry.module, entry.owner, entry.selector)));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl TestPlan {
@@ -90,7 +156,9 @@ impl TestPlan {
     /// and launch changes the package digest and therefore every id.
     pub fn verify_against(&self, artifact: &TestCatalogSectionV1) -> Result<(), PlanError> {
         for test in self.selected.iter().chain(&self.deselected) {
-            artifact.resolve(test.entry, test.test_id).map_err(|_| PlanError::Stale(test.display_name.clone()))?;
+            artifact
+                .resolve(test.entry, test.test_id)
+                .map_err(|_| PlanError::Stale(test.display_name.clone()))?;
         }
         Ok(())
     }
@@ -137,7 +205,10 @@ mod tests {
         let gamma = catalog.tests[2].test_id.to_hex();
         let plan = TestPlan::build(&catalog, "runtime", Some("alpha"), std::slice::from_ref(&gamma)).unwrap();
         assert_eq!(names(&plan.selected), ["Checks::gamma"]);
-        assert_eq!(TestPlan::build(&catalog, "runtime", None, &["00".repeat(16)]), Err(PlanError::UnknownId("00".repeat(16))));
+        assert_eq!(
+            TestPlan::build(&catalog, "runtime", None, &["00".repeat(16)]),
+            Err(PlanError::UnknownId("00".repeat(16)))
+        );
     }
 
     #[test]
@@ -158,5 +229,75 @@ mod tests {
         assert_eq!(variables[DESELECT_VARIABLE], "\nChecks::alpha\nChecks::gamma\n");
         let all = TestPlan::build(&catalog(), "runtime", None, &[]).unwrap();
         assert!(all.variables().is_empty(), "a full selection sends nothing");
+    }
+
+    fn catalog_v2() -> TestCatalogSectionV2 {
+        TestCatalogSectionV2::from_entries(
+            [3; 32],
+            [
+                (
+                    telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test,
+                    "tests/main".into(),
+                    "Checks".into(),
+                    "alpha()".into(),
+                    0,
+                    0,
+                ),
+                (
+                    telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property,
+                    "tests/main".into(),
+                    "Checks".into(),
+                    "prop(_)".into(),
+                    1,
+                    1,
+                ),
+            ],
+        )
+    }
+
+    #[test]
+    fn v2_plan_preserves_kind_and_identity() {
+        let catalog = catalog_v2();
+        let plan = TestPlanV2::build(&catalog, Some("prop(_)"), &[]).unwrap();
+        assert_eq!(plan.selected.len(), 1);
+        assert_eq!(
+            plan.selected[0].kind,
+            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property
+        );
+        assert_eq!(plan.selected[0].occurrence, 1);
+        assert_eq!(plan.selected[0].parameter_count, 1);
+        assert_eq!(plan.deselected.len(), 1);
+    }
+
+    #[test]
+    fn v2_plan_explicit_ids_override_filter_and_detect_stale_catalogs() {
+        let catalog = catalog_v2();
+        let id = registration_id_hex(catalog.registrations[1].registration_id);
+        let plan = TestPlanV2::build(&catalog, Some("alpha"), &[id]).unwrap();
+        assert_eq!(plan.selected[0].selector, "prop(_)");
+        assert_eq!(plan.verify_against(&catalog), Ok(()));
+
+        let rebuilt = TestCatalogSectionV2::from_entries(
+            [4; 32],
+            [
+                (
+                    telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test,
+                    "tests/main".into(),
+                    "Checks".into(),
+                    "alpha()".into(),
+                    0,
+                    0,
+                ),
+                (
+                    telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property,
+                    "tests/main".into(),
+                    "Checks".into(),
+                    "prop(_)".into(),
+                    1,
+                    1,
+                ),
+            ],
+        );
+        assert!(matches!(plan.verify_against(&rebuilt), Err(PlanError::Stale(_))));
     }
 }

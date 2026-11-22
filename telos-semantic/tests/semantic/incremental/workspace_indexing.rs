@@ -2,9 +2,11 @@
 //! and workspace-symbol verification.
 
 use super::support::{multi_module_input, single_module_input};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedModuleInterface};
+use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
@@ -16,8 +18,6 @@ use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::source::ParsedModuleUnit;
 use telos_semantic::source_index::{ImportBindingOrigin, SemanticOccurrence, SourceSiteKind, WorkspaceSymbolEntry};
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 #[derive(Debug, Eq, PartialEq)]
 struct EditorSnapshotProjection {
@@ -121,10 +121,7 @@ fn constructor_parameter_attachment_rebases_after_source_shift() {
     );
 
     let attachment_range = |snapshot: &telos_semantic::SemanticSnapshot, expected_source: &str| {
-        let analysis = snapshot
-            .callable_analyses
-            .get(&initializer)
-            .expect("hidden initializer analysis");
+        let analysis = snapshot.callable_analyses.get(&initializer).expect("hidden initializer analysis");
         let parameter = analysis
             .bindings
             .values()
@@ -143,8 +140,14 @@ fn constructor_parameter_attachment_rebases_after_source_shift() {
     let (initial_site_id, initial_site_range, initial_binding_range) = attachment_range(&initial.snapshot, source);
     let (updated_site_id, updated_site_range, updated_binding_range) = attachment_range(&updated.snapshot, &shifted_source);
     assert_eq!(initial_site_range, initial_binding_range, "initial source and analysis ranges agree");
-    assert_eq!(updated_binding_range, initial_binding_range, "presentation-only movement should retain the analysis binding range");
-    assert_eq!(initial_site_id, updated_site_id, "incremental source-site identity must survive the source shift");
+    assert_eq!(
+        updated_binding_range, initial_binding_range,
+        "presentation-only movement should retain the analysis binding range"
+    );
+    assert_eq!(
+        initial_site_id, updated_site_id,
+        "incremental source-site identity must survive the source shift"
+    );
     assert_ne!(
         updated_site_range, updated_binding_range,
         "shifted source attachment must tolerate the retained analysis range"
@@ -197,16 +200,24 @@ fn two_module_input_with_provider(
         Arc::new(ParsedModuleUnit::new(consumer.clone(), ModuleKind::Module, None, c_src, c_prog)),
     );
 
-    let export_foo = crate::route_fixture::binding_getter("Foo", SymbolId {
+    let export_foo = crate::route_fixture::binding_getter(
+        "Foo",
+        SymbolId {
             module: provider.clone(),
             name: "Foo".into(),
-        }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default());
+        },
+        telos_modules::interface::ModuleBindingSemantics::Declaration,
+        telos_common::range::SourceRange::default(),
+    );
 
     let p_mod = LinkedModule {
         interface: LinkedModuleInterface {
             module: provider.clone(),
             kind: ModuleKind::Module,
-            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Foo".into(), export_foo)]))),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                "Foo".into(),
+                export_foo,
+            )]))),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
@@ -816,15 +827,23 @@ fn make_fanout_input(provider_source: &str, consumer_sources: Vec<(usize, String
         Arc::new(ParsedModuleUnit::new(provider.clone(), ModuleKind::Module, None, p_src, p_prog)),
     );
 
-    let export_foo = crate::route_fixture::binding_getter("Foo", SymbolId {
+    let export_foo = crate::route_fixture::binding_getter(
+        "Foo",
+        SymbolId {
             module: provider.clone(),
             name: "Foo".into(),
-        }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default());
+        },
+        telos_modules::interface::ModuleBindingSemantics::Declaration,
+        telos_common::range::SourceRange::default(),
+    );
     let p_mod = LinkedModule {
         interface: LinkedModuleInterface {
             module: provider.clone(),
             kind: ModuleKind::Module,
-            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Foo".into(), export_foo)]))),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                "Foo".into(),
+                export_foo,
+            )]))),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {

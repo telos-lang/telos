@@ -5,8 +5,8 @@ use crate::primitive::expect_record;
 use crate::primitive::tuple::expect_index;
 use crate::value::Value;
 use crate::vm::VM;
-use telos_type_meta::stable_hash::StableHasher;
 use std::hash::{Hash, Hasher};
+use telos_type_meta::stable_hash::StableHasher;
 
 #[telos_native_macros::primitive(Record, "rawSize", visibility = internal)]
 pub fn record_raw_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {

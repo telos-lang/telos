@@ -1,9 +1,9 @@
+use std::sync::Arc;
 use telos_ast::parse;
 use telos_common::selector::Selector;
 use telos_modules::identity::ModuleId;
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::{analyze_single_module, checker::CallableAnalysisStatus};
-use std::sync::Arc;
 
 #[test]
 fn test_constructor_self_type_specialization_and_counterexample() {

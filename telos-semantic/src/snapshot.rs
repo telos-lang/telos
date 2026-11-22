@@ -380,6 +380,8 @@ pub struct SemanticSnapshot {
     pub privileged_attributes: Arc<BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>>,
     /// Canonical declaration-scoped attribute publications (reflection, artifacts, and incremental reuse).
     pub attribute_publications: Arc<BTreeMap<DeclarationId, Arc<crate::attribute_publication::AttributePublicationProduct>>>,
+    /// Canonical typed testing registrations emitted by completed attribute hooks.
+    pub testing_registrations: Arc<crate::testing_attribute::TestRegistrationProduct>,
     /// Imported attribute publication input fingerprints preserved across source-free artifacts.
     pub attribute_input_fingerprints: Arc<BTreeMap<DeclarationId, crate::db::InputFingerprint>>,
     /// Canonical declaration Pack contracts for attribute targets, by exact callable.
@@ -533,6 +535,7 @@ impl SemanticSnapshot {
             attribute_analyses: Arc::new(BTreeMap::new()),
             privileged_attributes: Arc::new(BTreeMap::new()),
             attribute_publications: Arc::new(BTreeMap::new()),
+            testing_registrations: Arc::new(crate::testing_attribute::TestRegistrationProduct::default()),
             attribute_input_fingerprints: Arc::new(BTreeMap::new()),
             attribute_argument_packs: Arc::new(BTreeMap::new()),
             class_wide_attribute_targets: Arc::default(),
@@ -614,6 +617,7 @@ impl SemanticSnapshot {
             attribute_analyses: Arc::new(BTreeMap::new()),
             privileged_attributes: Arc::new(BTreeMap::new()),
             attribute_publications: Arc::new(BTreeMap::new()),
+            testing_registrations: Arc::new(crate::testing_attribute::TestRegistrationProduct::default()),
             attribute_input_fingerprints: Arc::new(BTreeMap::new()),
             attribute_argument_packs: Arc::new(BTreeMap::new()),
             class_wide_attribute_targets: Arc::default(),

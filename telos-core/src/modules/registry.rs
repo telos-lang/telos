@@ -2,8 +2,8 @@
 
 use crate::error::PhError;
 use crate::heap::ObjRef;
-use telos_modules::ModuleId;
 use std::collections::HashMap;
+use telos_modules::ModuleId;
 
 /// Lifecycle state machine for module execution.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

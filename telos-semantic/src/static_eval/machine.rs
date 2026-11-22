@@ -9,8 +9,8 @@ use crate::checker::static_iteration::StaticIterationMode;
 use crate::db::{CancellationToken, QueryBudget};
 use crate::field_key::FieldKey;
 use crate::generic_evidence::{
-    ConformanceProofContext, GenericConformanceEvidence, GenericConformanceKey, GenericConformanceProof, GenericEquivalenceProof, GenericObligationProof, StructuralConformanceContext,
-    prove_conformance_with_context, prove_constraint,
+    ConformanceProofContext, GenericConformanceEvidence, GenericConformanceKey, GenericConformanceProof, GenericEquivalenceProof, GenericObligationProof,
+    StructuralConformanceContext, prove_conformance_with_context, prove_constraint,
 };
 use crate::identity::{BindingId, DeclarationId, ExpressionId};
 use crate::match_semantics::{PatternSiteKey, PatternSiteKind};
@@ -45,12 +45,12 @@ use crate::types::proof::{
 use crate::types::relation::{TypeHierarchy, check_subtype_bounded};
 use crate::types::substitution::TypeSubstitution;
 use num_bigint::BigInt;
+use std::collections::{BTreeMap, BTreeSet};
 use telos_ast::ast::{
-    BinaryOp, BracketLiteralElement, BracketLiteralExpr, Expr, ForIndexBinding, ForStatement, GenericArgumentSyntax, LexicalBlock, MatchArmBody,
-    MatchExpr, Pattern, ProductLabel, RecordLiteralEntry, Statement, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotationExpr,
+    BinaryOp, BracketLiteralElement, BracketLiteralExpr, Expr, ForIndexBinding, ForStatement, GenericArgumentSyntax, LexicalBlock, MatchArmBody, MatchExpr,
+    Pattern, ProductLabel, RecordLiteralEntry, Statement, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotationExpr,
 };
 use telos_common::range::SourceRange;
-use std::collections::{BTreeMap, BTreeSet};
 
 /// Condition evidence may refine a checked branch because escaped residuals
 /// retain trusted context, memo/residual identities include it, and
@@ -485,12 +485,7 @@ struct CallableFrame<'a> {
     program: &'a crate::static_callable::StaticCallableProgram,
     receiver: Option<StaticValueRef>,
     environment: StaticSpecializationEnvironmentKey,
-    evidence: std::sync::Arc<
-        BTreeMap<
-            crate::generic_evidence::GenericConformanceKey,
-            crate::generic_evidence::GenericConformanceEvidence,
-        >,
-    >,
+    evidence: std::sync::Arc<BTreeMap<crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>>,
 }
 
 /// Memo identity of one static call: the executing callable, its receiver and
@@ -542,7 +537,9 @@ fn is_rigid_closed_type(types: &crate::types::store::TypeStore, ty: TypeId) -> b
         TypeData::Never | TypeData::Unit | TypeData::ClassObject { .. } | TypeData::Nominal { .. } => true,
         TypeData::Applied { origin, arguments } => {
             is_rigid_closed_type(types, *origin)
-                && arguments.iter().all(|argument| matches!(argument, StaticArgument::Term(term) if is_rigid_closed_type(types, *term)))
+                && arguments
+                    .iter()
+                    .all(|argument| matches!(argument, StaticArgument::Term(term) if is_rigid_closed_type(types, *term)))
         }
         _ => false,
     }
@@ -566,7 +563,8 @@ fn charge_selector_slot_copy(
     if let Some((_, pack)) = values.selector_slots_to_flatten(owner, components).map_err(Stop::from)? {
         let count = values.pack_positionals(pack).map_err(Stop::from)?.len();
         charge_variable_work(budget, cancellation, count)?;
-        let bytes = u64::try_from(count).unwrap_or(u64::MAX)
+        let bytes = u64::try_from(count)
+            .unwrap_or(u64::MAX)
             .saturating_mul(crate::static_eval::value_cost::REFERENCE_BYTES);
         budget.charge_semantic_bytes(bytes).map_err(Stop::Budget)?;
     }
@@ -798,7 +796,11 @@ enum Work<'a> {
     EvaluateOperational(&'a crate::static_definition::OperationalNode),
     ApplyOperationalBinary(crate::static_definition::StaticBinaryOp),
     ApplyOperationalUnary(crate::static_definition::StaticUnaryOp),
-    AfterOperationalLogicalLeft(crate::static_definition::StaticBinaryOp, &'a crate::static_definition::OperationalNode, &'a crate::static_definition::OperationalNode),
+    AfterOperationalLogicalLeft(
+        crate::static_definition::StaticBinaryOp,
+        &'a crate::static_definition::OperationalNode,
+        &'a crate::static_definition::OperationalNode,
+    ),
     AfterOperationalCondition(
         &'a crate::static_definition::OperationalNode,
         &'a crate::static_definition::OperationalNode,
@@ -1312,10 +1314,7 @@ impl<'a> StaticEvaluator<'a> {
         std::mem::take(&mut self.application_memo)
     }
 
-    pub fn with_application_memo(
-        mut self,
-        memo: BTreeMap<StaticApplicationMemoKey, StaticMemoEntry<StaticMemoResult>>,
-    ) -> Self {
+    pub fn with_application_memo(mut self, memo: BTreeMap<StaticApplicationMemoKey, StaticMemoEntry<StaticMemoResult>>) -> Self {
         self.application_memo = memo;
         self
     }
@@ -2059,7 +2058,9 @@ impl<'a> StaticEvaluator<'a> {
         } else {
             self.owned_residuals.get_or_insert_with(StaticResidualStore::new)
         };
-        store.intern_with_trusted_context(data, trusted_context, &mut self.static_budget).map_err(Stop::from)
+        store
+            .intern_with_trusted_context(data, trusted_context, &mut self.static_budget)
+            .map_err(Stop::from)
     }
 
     fn finish_checked_construction(&mut self, id: ExpressionId, terms: Vec<StaticEvalTerm>) -> Result<StaticEvalTerm, Stop> {
@@ -2450,14 +2451,7 @@ impl<'a> StaticEvaluator<'a> {
 
         self.begin_memo_scope()?;
         let mut sub_evaluator = match (target_program, target_body) {
-            (Some(program), _) => StaticEvaluator::for_canonical_definition(
-                &product.definition,
-                program,
-                self.values,
-                self.budget,
-                self.cancellation,
-                args,
-            ),
+            (Some(program), _) => StaticEvaluator::for_canonical_definition(&product.definition, program, self.values, self.budget, self.cancellation, args),
             (None, Some(body)) => StaticEvaluator::new(body, self.values, self.budget, self.cancellation, args),
             (None, None) => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
         }
@@ -2519,7 +2513,10 @@ impl<'a> StaticEvaluator<'a> {
         self.memo_replayed_fuel = self.memo_replayed_fuel.saturating_add(sub_evaluator.memo_replayed_fuel);
         self.const_native_fuel = self.const_native_fuel.saturating_add(sub_evaluator.const_native_fuel);
 
-        let cost = if matches!(outcome, StaticEvalOutcome::Reduced(_) | StaticEvalOutcome::ReducedKinded(_) | StaticEvalOutcome::Symbolic(_)) {
+        let cost = if matches!(
+            outcome,
+            StaticEvalOutcome::Reduced(_) | StaticEvalOutcome::ReducedKinded(_) | StaticEvalOutcome::Symbolic(_)
+        ) {
             self.finish_memo_scope()?
         } else {
             return Err(match outcome {
@@ -2537,16 +2534,40 @@ impl<'a> StaticEvaluator<'a> {
         match outcome {
             StaticEvalOutcome::Reduced(v) => {
                 let term = StaticEvalTerm::Value(v);
-                if let Some(cost) = cost { self.application_memo.insert(memo_key, StaticMemoEntry { result: StaticMemoResult::Reduced(term), cost }); }
+                if let Some(cost) = cost {
+                    self.application_memo.insert(
+                        memo_key,
+                        StaticMemoEntry {
+                            result: StaticMemoResult::Reduced(term),
+                            cost,
+                        },
+                    );
+                }
                 Ok(term)
             }
             StaticEvalOutcome::ReducedKinded(ty) => {
                 let term = StaticEvalTerm::Kinded(ty);
-                if let Some(cost) = cost { self.application_memo.insert(memo_key, StaticMemoEntry { result: StaticMemoResult::Reduced(term), cost }); }
+                if let Some(cost) = cost {
+                    self.application_memo.insert(
+                        memo_key,
+                        StaticMemoEntry {
+                            result: StaticMemoResult::Reduced(term),
+                            cost,
+                        },
+                    );
+                }
                 Ok(term)
             }
             StaticEvalOutcome::Symbolic(r) => {
-                if let Some(cost) = cost { self.application_memo.insert(memo_key, StaticMemoEntry { result: StaticMemoResult::Symbolic(r), cost }); }
+                if let Some(cost) = cost {
+                    self.application_memo.insert(
+                        memo_key,
+                        StaticMemoEntry {
+                            result: StaticMemoResult::Symbolic(r),
+                            cost,
+                        },
+                    );
+                }
                 Ok(StaticEvalTerm::Residual(r))
             }
             StaticEvalOutcome::Invalid(err) => Err(Stop::invalid(err)),
@@ -2819,10 +2840,19 @@ impl<'a> StaticEvaluator<'a> {
                     &[]
                 }
             });
-        let root_condition_scopes = self.saved_frames.iter().rev()
+        let root_condition_scopes = self
+            .saved_frames
+            .iter()
+            .rev()
             .find(|frame| frame.application_key.as_ref() == Some(root_key))
             .map(|frame| frame.condition_proof_scopes.as_slice())
-            .unwrap_or_else(|| if self.current_application_key.as_ref() == Some(root_key) { self.condition_proof_scopes.as_slice() } else { &[] });
+            .unwrap_or_else(|| {
+                if self.current_application_key.as_ref() == Some(root_key) {
+                    self.condition_proof_scopes.as_slice()
+                } else {
+                    &[]
+                }
+            });
         let context = self.inherited_trusted_branch_context.overlay_branch_proofs(root_proofs.iter().copied());
         if CONDITION_EVIDENCE_ESCAPE_CHECKED {
             context.overlay_condition_conformances(root_condition_scopes.iter().flat_map(|scope| scope.keys()))
@@ -3090,16 +3120,16 @@ impl<'a> StaticEvaluator<'a> {
         };
         let root_call = self.root_call.take();
         if root_call.is_none() {
-        work.push(if let Some(program) = canonical_program {
-            Work::EvaluateOperational(&program.root)
-        } else {
-            match self.body.root_work() {
-                EvaluatorRootWork::Expression(expression) => Work::Evaluate(expression),
-                EvaluatorRootWork::Block(block) => Work::EvaluateBlock(block),
-                EvaluatorRootWork::TypeForm(annotation) => Work::EvaluateTypeForm(annotation),
-                EvaluatorRootWork::Operational(program) => Work::EvaluateOperational(&program.root),
-            }
-        });
+            work.push(if let Some(program) = canonical_program {
+                Work::EvaluateOperational(&program.root)
+            } else {
+                match self.body.root_work() {
+                    EvaluatorRootWork::Expression(expression) => Work::Evaluate(expression),
+                    EvaluatorRootWork::Block(block) => Work::EvaluateBlock(block),
+                    EvaluatorRootWork::TypeForm(annotation) => Work::EvaluateTypeForm(annotation),
+                    EvaluatorRootWork::Operational(program) => Work::EvaluateOperational(&program.root),
+                }
+            });
         }
         let mut stack = Vec::new();
         if let Some(call) = root_call {
@@ -3130,7 +3160,10 @@ impl<'a> StaticEvaluator<'a> {
             }
             // SEB-SEMANTIC-FUEL: continuation scheduling and diagnostic
             // bookkeeping are free; evaluating a guest node is not.
-            if matches!(item, Work::EvaluateOperational(_) | Work::Evaluate(_) | Work::EvaluateBlock(_) | Work::EvaluateTypeForm(_)) {
+            if matches!(
+                item,
+                Work::EvaluateOperational(_) | Work::Evaluate(_) | Work::EvaluateBlock(_) | Work::EvaluateTypeForm(_)
+            ) {
                 self.static_budget.charge_fuel(1).map_err(Stop::Budget)?;
             }
             match item {
@@ -3208,8 +3241,7 @@ impl<'a> StaticEvaluator<'a> {
                                 .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                             match analysis.denotation.as_ref() {
                                 Some(
-                                    crate::types::denotation::SemanticDenotation::TypeForm(_)
-                                    | crate::types::denotation::SemanticDenotation::StaticTerm(_),
+                                    crate::types::denotation::SemanticDenotation::TypeForm(_) | crate::types::denotation::SemanticDenotation::StaticTerm(_),
                                 ) if self.body.result_as_kind().is_some()
                                     || self.body.member_projections().is_some_and(|projections| projections.contains_key(&id)) =>
                                 {
@@ -3491,7 +3523,11 @@ impl<'a> StaticEvaluator<'a> {
                         }
                         Expr::AssociatedLookup(_) => {
                             let id = self.expression_id(expression.range())?;
-                            let analysis = self.body.expressions().get(&id).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                            let analysis = self
+                                .body
+                                .expressions()
+                                .get(&id)
+                                .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                             let (Some(crate::types::denotation::SemanticDenotation::AssociatedValue(denotation)), Some(result_type)) =
                                 (analysis.denotation.as_ref(), analysis.knowledge.ty())
                             else {
@@ -4015,7 +4051,10 @@ impl<'a> StaticEvaluator<'a> {
                     stack.push(self.values.intern_unit());
                 }
                 Work::AfterIf(if_expression) => {
-                    let observations = self.predicate_observations.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let observations = self
+                        .predicate_observations
+                        .pop()
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     if let Some(residual) = self.completed_residual_result.take() {
                         let condition = self.expression_id(if_expression.condition.range())?;
                         let expected = self.body.expressions().get(&condition).and_then(|analysis| analysis.knowledge.ty());
@@ -4044,10 +4083,15 @@ impl<'a> StaticEvaluator<'a> {
                     }
                 }
                 Work::PopConditionProofs => {
-                    self.condition_proof_scopes.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    self.condition_proof_scopes
+                        .pop()
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                 }
                 Work::AfterWhileCondition(while_expression) => {
-                    let observations = self.predicate_observations.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let observations = self
+                        .predicate_observations
+                        .pop()
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     if let Some(residual) = self.completed_residual_result.take() {
                         let condition = self.expression_id(while_expression.condition.range())?;
                         let expected = self.body.expressions().get(&condition).and_then(|analysis| analysis.knowledge.ty());
@@ -4356,7 +4400,9 @@ impl<'a> StaticEvaluator<'a> {
                     match (&binary.op, condition) {
                         (BinaryOp::And, false) | (BinaryOp::Or, true) => stack.push(self.values.intern_bool(*condition)),
                         (BinaryOp::And, true) => {
-                            let proofs = self.predicate_observations.last()
+                            let proofs = self
+                                .predicate_observations
+                                .last()
                                 .map(|observations| self.source_condition_proofs(&binary.left, true, observations))
                                 .unwrap_or_default();
                             self.condition_proof_scopes.push(proofs);
@@ -4415,7 +4461,10 @@ impl<'a> StaticEvaluator<'a> {
                                         }
                                         _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
                                     },
-                                    GenericArgumentSyntax::Labeled { .. } | GenericArgumentSyntax::Expansion(_) | GenericArgumentSyntax::Remainder(_) | GenericArgumentSyntax::InferenceHole { .. } => {
+                                    GenericArgumentSyntax::Labeled { .. }
+                                    | GenericArgumentSyntax::Expansion(_)
+                                    | GenericArgumentSyntax::Remainder(_)
+                                    | GenericArgumentSyntax::InferenceHole { .. } => {
                                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                                     }
                                 }
@@ -4433,7 +4482,10 @@ impl<'a> StaticEvaluator<'a> {
                                         Expr::TypeForm(annotation) => annotation.as_ref(),
                                         _ => return Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
                                     },
-                                    GenericArgumentSyntax::Labeled { .. } | GenericArgumentSyntax::Expansion(_) | GenericArgumentSyntax::Remainder(_) | GenericArgumentSyntax::InferenceHole { .. } => {
+                                    GenericArgumentSyntax::Labeled { .. }
+                                    | GenericArgumentSyntax::Expansion(_)
+                                    | GenericArgumentSyntax::Remainder(_)
+                                    | GenericArgumentSyntax::InferenceHole { .. } => {
                                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
                                     }
                                 };
@@ -4487,9 +4539,9 @@ impl<'a> StaticEvaluator<'a> {
                     *slot = Some(argument);
                 }
                 Work::EnterStaticApplication(application) => {
-                    let definitions = self.definitions.ok_or_else(|| {
-                        Stop::invalid(StaticEvalError::MissingStaticDefinition(application.target.clone()))
-                    })?;
+                    let definitions = self
+                        .definitions
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::MissingStaticDefinition(application.target.clone())))?;
                     let product = definitions
                         .get(&application.target)
                         .ok_or_else(|| Stop::invalid(StaticEvalError::MissingStaticDefinition(application.target.clone())))?;
@@ -4600,7 +4652,15 @@ impl<'a> StaticEvaluator<'a> {
                                 .map_err(Stop::from)?
                         };
                         let cost = self.finish_memo_scope()?;
-                        if let Some(cost) = cost { self.application_memo.insert(memo_key, StaticMemoEntry { result: StaticMemoResult::Symbolic(residual), cost }); }
+                        if let Some(cost) = cost {
+                            self.application_memo.insert(
+                                memo_key,
+                                StaticMemoEntry {
+                                    result: StaticMemoResult::Symbolic(residual),
+                                    cost,
+                                },
+                            );
+                        }
                         self.trace.pop();
                         self.complete_residual_result(residual)?;
                         continue;
@@ -4684,7 +4744,9 @@ impl<'a> StaticEvaluator<'a> {
                                 StaticMemoResult::Symbolic(residual)
                             }
                         };
-                        if let Some(cost) = cost { self.application_memo.insert(memo_key, StaticMemoEntry { result: memoized, cost }); }
+                        if let Some(cost) = cost {
+                            self.application_memo.insert(memo_key, StaticMemoEntry { result: memoized, cost });
+                        }
                     }
                     if matches!(disposition, Some(ControlDisposition::Invalid)) {
                         return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
@@ -4909,7 +4971,11 @@ impl<'a> StaticEvaluator<'a> {
                             .calls
                             .get(*site as usize)
                             .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                        work.push(Work::EnterStaticCall(std::borrow::Cow::Borrowed(call_site), receiver.is_some(), arguments.len()));
+                        work.push(Work::EnterStaticCall(
+                            std::borrow::Cow::Borrowed(call_site),
+                            receiver.is_some(),
+                            arguments.len(),
+                        ));
                         for argument in arguments.iter().rev() {
                             work.push(Work::EvaluateOperational(argument));
                         }
@@ -4964,7 +5030,9 @@ impl<'a> StaticEvaluator<'a> {
                     self.restore_frame()?;
                     stack.truncate(stack_base);
                     stack.push(result);
-                    if let Some(cost) = cost.filter(|_| self.effect_host.is_none()) { self.call_memo.insert(key, StaticMemoEntry { result, cost }); }
+                    if let Some(cost) = cost.filter(|_| self.effect_host.is_none()) {
+                        self.call_memo.insert(key, StaticMemoEntry { result, cost });
+                    }
                 }
                 Work::FinishComponentProjection(index) => {
                     let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
@@ -4972,7 +5040,10 @@ impl<'a> StaticEvaluator<'a> {
                     stack.push(component);
                 }
                 Work::AfterOperationalWhileCondition(condition, body, stack_base) => {
-                    let observations = self.predicate_observations.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let observations = self
+                        .predicate_observations
+                        .pop()
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let StaticValueData::Bool(proceed) = self.values.get(value).map_err(Stop::from)? else {
                         return Err(Stop::invalid(StaticEvalError::ExpectedBool));
@@ -5018,7 +5089,10 @@ impl<'a> StaticEvaluator<'a> {
                         match match_pattern_against_value(&pattern.pattern, value, self.values, &mut self.static_budget, self.cancellation) {
                             StaticPatternMatchOutcome::Matched(bindings) => {
                                 for (binding, slot) in pattern.bindings.iter() {
-                                    let bound = bindings.get(binding).copied().ok_or_else(|| Stop::invalid(StaticEvalError::UnboundBinding(*binding)))?;
+                                    let bound = bindings
+                                        .get(binding)
+                                        .copied()
+                                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnboundBinding(*binding)))?;
                                     let local = self
                                         .locals
                                         .get_mut(*slot as usize)
@@ -5046,27 +5120,21 @@ impl<'a> StaticEvaluator<'a> {
                     let r_data = self.values.get(right).map_err(Stop::from)?.clone();
                     let result = match op {
                         StaticBinaryOp::Add => match (&l_data, &r_data) {
-                            (StaticValueData::Int(l), StaticValueData::Int(r)) => {
-                                self.values.intern_int(l.to_bigint() + r.to_bigint())
-                            }
+                            (StaticValueData::Int(l), StaticValueData::Int(r)) => self.values.intern_int(l.to_bigint() + r.to_bigint()),
                             (StaticValueData::Float(l), StaticValueData::Float(r)) => {
                                 self.values.intern_float(crate::static_value::StaticFloat::from_f64(l.to_f64() + r.to_f64()))
                             }
                             _ => return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
                         },
                         StaticBinaryOp::Sub => match (&l_data, &r_data) {
-                            (StaticValueData::Int(l), StaticValueData::Int(r)) => {
-                                self.values.intern_int(l.to_bigint() - r.to_bigint())
-                            }
+                            (StaticValueData::Int(l), StaticValueData::Int(r)) => self.values.intern_int(l.to_bigint() - r.to_bigint()),
                             (StaticValueData::Float(l), StaticValueData::Float(r)) => {
                                 self.values.intern_float(crate::static_value::StaticFloat::from_f64(l.to_f64() - r.to_f64()))
                             }
                             _ => return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands)),
                         },
                         StaticBinaryOp::Mul => match (&l_data, &r_data) {
-                            (StaticValueData::Int(l), StaticValueData::Int(r)) => {
-                                self.values.intern_int(l.to_bigint() * r.to_bigint())
-                            }
+                            (StaticValueData::Int(l), StaticValueData::Int(r)) => self.values.intern_int(l.to_bigint() * r.to_bigint()),
                             (StaticValueData::Float(l), StaticValueData::Float(r)) => {
                                 self.values.intern_float(crate::static_value::StaticFloat::from_f64(l.to_f64() * r.to_f64()))
                             }
@@ -5166,11 +5234,13 @@ impl<'a> StaticEvaluator<'a> {
                     let val = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     if let StaticValueData::Int(number) = self.values.get(val).map_err(Stop::from)? {
                         let bits = integer_bits(number) as u64;
-                        self.static_budget.charge_cost(StaticEvalCost {
-                            fuel: bits.div_ceil(64).saturating_add(1),
-                            semantic_bytes: bits.div_ceil(8).saturating_add(16),
-                            ..Default::default()
-                        }).map_err(Stop::Budget)?;
+                        self.static_budget
+                            .charge_cost(StaticEvalCost {
+                                fuel: bits.div_ceil(64).saturating_add(1),
+                                semantic_bytes: bits.div_ceil(8).saturating_add(16),
+                                ..Default::default()
+                            })
+                            .map_err(Stop::Budget)?;
                     }
                     let val_data = self.values.get(val).map_err(Stop::from)?.clone();
                     let result = match op {
@@ -5200,7 +5270,9 @@ impl<'a> StaticEvaluator<'a> {
                             stack.push(self.values.intern_bool(*condition));
                         }
                         (StaticBinaryOp::And, true) => {
-                            let proofs = self.predicate_observations.last()
+                            let proofs = self
+                                .predicate_observations
+                                .last()
                                 .map(|observations| self.operational_condition_proofs(left_node, true, observations))
                                 .unwrap_or_default();
                             self.condition_proof_scopes.push(proofs);
@@ -5216,7 +5288,10 @@ impl<'a> StaticEvaluator<'a> {
                     }
                 }
                 Work::AfterOperationalCondition(condition_node, then_branch, else_branch) => {
-                    let observations = self.predicate_observations.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let observations = self
+                        .predicate_observations
+                        .pop()
+                        .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let condition = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
                     let StaticValueData::Bool(condition) = self.values.get(condition).map_err(Stop::from)? else {
                         return Err(Stop::invalid(StaticEvalError::ExpectedBool));
@@ -5449,7 +5524,10 @@ impl<'a> StaticEvaluator<'a> {
         }
         let range = expression.range();
         let (object, arguments): (Option<Operand<'a>>, Vec<&'a Expr>) = match expression {
-            Expr::MethodCall(call) => (Some(Operand::Expression(&call.object)), pack(&call.args).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?),
+            Expr::MethodCall(call) => (
+                Some(Operand::Expression(&call.object)),
+                pack(&call.args).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?,
+            ),
             Expr::GetProperty(get) => (Some(Operand::Expression(&get.object)), Vec::new()),
             Expr::Binary(binary) if !matches!(binary.op, BinaryOp::And | BinaryOp::Or) => (Some(Operand::Expression(&binary.left)), vec![&binary.right]),
             Expr::Unary(unary) => (Some(Operand::Expression(&unary.expr)), Vec::new()),
@@ -5514,7 +5592,10 @@ impl<'a> StaticEvaluator<'a> {
                 reason,
             })))
         })?;
-        let class_side = analysis.callable.as_ref().is_some_and(|callable| callable.side == crate::identity::DispatchSide::Class);
+        let class_side = analysis
+            .callable
+            .as_ref()
+            .is_some_and(|callable| callable.side == crate::identity::DispatchSide::Class);
         let receiver = if class_side { None } else { object };
         match call {
             crate::static_callable::CheckedCall::Component(index) => {
@@ -5619,8 +5700,15 @@ impl<'a> StaticEvaluator<'a> {
         let mut used_proof_goals = std::collections::BTreeSet::new();
         let mut context = crate::types::ProjectionNormalizationContext::new(
             crate::types::ProjectionNormalizationMode::Exact {
-                conformance_index, witness_plans, trait_surfaces, derived_rules: None, declarations, hierarchy,
-            }, self.budget, self.cancellation,
+                conformance_index,
+                witness_plans,
+                trait_surfaces,
+                derived_rules: None,
+                declarations,
+                hierarchy,
+            },
+            self.budget,
+            self.cancellation,
         )
         .with_proven_conformances(&proven_conformances)
         .with_used_proof_goals(&mut used_proof_goals);
@@ -5634,9 +5722,7 @@ impl<'a> StaticEvaluator<'a> {
             _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
         }?;
         if CONDITION_EVIDENCE_ESCAPE_CHECKED && !used_proof_goals.is_empty() {
-            self.inherited_trusted_branch_context = self
-                .inherited_trusted_branch_context
-                .overlay_condition_conformances(&used_proof_goals);
+            self.inherited_trusted_branch_context = self.inherited_trusted_branch_context.overlay_condition_conformances(&used_proof_goals);
         }
         Ok(res)
     }
@@ -5671,7 +5757,10 @@ impl<'a> StaticEvaluator<'a> {
         let StaticValueData::Data(data) = self.values.get(value).map_err(Stop::from)? else {
             return Err(Stop::invalid(StaticEvalError::InvalidOperationOperands));
         };
-        let data = self.values.get_data(*data).map_err(|error| Stop::invalid(StaticEvalError::ValueStore(error.to_string())))?;
+        let data = self
+            .values
+            .get_data(*data)
+            .map_err(|error| Stop::invalid(StaticEvalError::ValueStore(error.to_string())))?;
         data.components
             .get(index as usize)
             .map(|(_, component)| *component)
@@ -5753,15 +5842,7 @@ impl<'a> StaticEvaluator<'a> {
             })))
         };
         if let Some(staged) = crate::attribute_context::context_operation(&callable) {
-            let value = self.stage_context_operation(
-                &callable,
-                staged,
-                site,
-                receiver,
-                &arguments,
-                &caller_environment,
-                caller_evidence.as_ref(),
-            )?;
+            let value = self.stage_context_operation(&callable, staged, site, receiver, &arguments, &caller_environment, caller_evidence.as_ref())?;
             stack.push(value);
             return Ok(());
         }
@@ -5777,10 +5858,18 @@ impl<'a> StaticEvaluator<'a> {
             let cost = crate::static_eval::const_native_cost::cost(operation, receiver, &arguments, self.values).map_err(|error| match error {
                 crate::static_eval::const_native_cost::ConstNativeCostError::UnsupportedOperands => Stop::invalid(StaticEvalError::InvalidOperationOperands),
                 crate::static_eval::const_native_cost::ConstNativeCostError::Overflow => Stop::Budget(crate::types::outcome::BudgetReport::new(
-                    crate::types::outcome::BudgetKind::StaticFuel, self.static_budget.limits().max_fuel, u64::MAX,
+                    crate::types::outcome::BudgetKind::StaticFuel,
+                    self.static_budget.limits().max_fuel,
+                    u64::MAX,
                 )),
             })?;
-            self.static_budget.charge_cost(StaticEvalCost { fuel: cost.fuel, semantic_bytes: cost.semantic_bytes, ..Default::default() }).map_err(Stop::Budget)?;
+            self.static_budget
+                .charge_cost(StaticEvalCost {
+                    fuel: cost.fuel,
+                    semantic_bytes: cost.semantic_bytes,
+                    ..Default::default()
+                })
+                .map_err(Stop::Budget)?;
             self.const_native_fuel = self.const_native_fuel.saturating_add(cost.fuel);
             let result_type = match site.result_type {
                 Some(ty) => Some(self.substitute_specialization_type(ty, &caller_environment)?),
@@ -5988,10 +6077,7 @@ impl<'a> StaticEvaluator<'a> {
         &mut self,
         site: &crate::static_callable::StaticCallSite,
         caller_environment: &StaticSpecializationEnvironmentKey,
-        caller_evidence: &BTreeMap<
-            crate::generic_evidence::GenericConformanceKey,
-            crate::generic_evidence::GenericConformanceEvidence,
-        >,
+        caller_evidence: &BTreeMap<crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>,
     ) -> Result<crate::attribute_context::StagedCallEvidence, Stop> {
         use crate::checker::analysis::GenericCallConformanceSource;
         use crate::generic_evidence::GenericConformanceEvidence;
@@ -6017,12 +6103,7 @@ impl<'a> StaticEvaluator<'a> {
             let substituted = self.substitute_specialization_type(*ty, caller_environment)?;
             *ty = self.normalize_specialized_type(substituted)?;
         }
-        let normalized = StaticSpecializationEnvironmentKey::normalized(
-            std::iter::empty(),
-            type_bindings,
-            std::iter::empty(),
-        )
-        .map_err(Stop::from)?;
+        let normalized = StaticSpecializationEnvironmentKey::normalized(std::iter::empty(), type_bindings, std::iter::empty()).map_err(Stop::from)?;
 
         let mut conformances = BTreeMap::new();
         for binding in conformance_bindings {
@@ -6040,9 +6121,7 @@ impl<'a> StaticEvaluator<'a> {
                 GenericCallConformanceSource::Derived { evidence } => {
                     self.substitute_staged_conformance_evidence(GenericConformanceEvidence::Derived(evidence.clone()), caller_environment)?
                 }
-                GenericCallConformanceSource::CompilerDerived { evidence } => {
-                    GenericConformanceEvidence::CompilerDerived(evidence.clone())
-                }
+                GenericCallConformanceSource::CompilerDerived { evidence } => GenericConformanceEvidence::CompilerDerived(evidence.clone()),
             };
             let key = self.canonical_conformance_key(&binding.callee_conformance, caller_environment)?;
             if let Some(previous) = conformances.insert(key.clone(), evidence.clone())
@@ -6179,9 +6258,7 @@ impl<'a> StaticEvaluator<'a> {
         evidence: crate::generic_evidence::GenericConformanceEvidence,
         caller_environment: &StaticSpecializationEnvironmentKey,
     ) -> Result<crate::generic_evidence::GenericConformanceEvidence, Stop> {
-        use crate::generic_evidence::{
-            DerivedConformanceEvidence, DerivedConformanceOrigin, GenericConformanceEvidence, NestedGenericEvidence,
-        };
+        use crate::generic_evidence::{DerivedConformanceEvidence, DerivedConformanceOrigin, GenericConformanceEvidence, NestedGenericEvidence};
         if caller_environment.type_bindings().is_empty() {
             return Ok(evidence);
         }
@@ -6259,8 +6336,7 @@ impl<'a> StaticEvaluator<'a> {
                         let proof = self.substitute_staged_conformance_evidence(proof.clone(), caller_environment)?;
                         specialized.insert(key, proof);
                     }
-                    updated.trait_header_conformance_proofs =
-                        Some(crate::checker::analysis_map::AnalysisMap::from_source(specialized));
+                    updated.trait_header_conformance_proofs = Some(crate::checker::analysis_map::AnalysisMap::from_source(specialized));
                 }
 
                 Ok(GenericConformanceEvidence::Exact(std::sync::Arc::new(updated)))
@@ -6319,15 +6395,15 @@ impl<'a> StaticEvaluator<'a> {
     fn stage_context_operation(
         &mut self,
         callable: &crate::identity::CallableId,
-        staged: (crate::attribute_staging::PrivilegedProtocol, crate::attribute_context::AttributeContextOperation),
+        staged: (
+            crate::attribute_staging::PrivilegedProtocol,
+            crate::attribute_context::AttributeContextOperation,
+        ),
         site: &crate::static_callable::StaticCallSite,
         receiver: Option<StaticValueRef>,
         arguments: &[StaticValueRef],
         caller_environment: &StaticSpecializationEnvironmentKey,
-        caller_evidence: &BTreeMap<
-            crate::generic_evidence::GenericConformanceKey,
-            crate::generic_evidence::GenericConformanceEvidence,
-        >,
+        caller_evidence: &BTreeMap<crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>,
     ) -> Result<StaticValueRef, Stop> {
         let misuse = |reason: &str| {
             Stop::invalid(StaticEvalError::AttributeContextMisuse {
@@ -6347,7 +6423,10 @@ impl<'a> StaticEvaluator<'a> {
         };
         let evidence = self.staged_context_call_evidence(site, caller_environment, caller_evidence)?;
         let types = evaluator_type_store_ref(&self.canonical_types).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        let host = self.effect_host.as_deref_mut().ok_or_else(|| misuse("not inside a privileged attribute hook"))?;
+        let host = self
+            .effect_host
+            .as_deref_mut()
+            .ok_or_else(|| misuse("not inside a privileged attribute hook"))?;
         let call = crate::attribute_context::ContextCall {
             callable,
             protocol: staged.0,
@@ -6919,7 +6998,15 @@ impl<'a> StaticEvaluator<'a> {
                     .map_err(Stop::from)?
             };
             let cost = self.finish_memo_scope()?;
-            if let Some(cost) = cost { self.application_memo.insert(memo_key, StaticMemoEntry { result: StaticMemoResult::Symbolic(residual), cost }); }
+            if let Some(cost) = cost {
+                self.application_memo.insert(
+                    memo_key,
+                    StaticMemoEntry {
+                        result: StaticMemoResult::Symbolic(residual),
+                        cost,
+                    },
+                );
+            }
             self.complete_residual_result(residual)?;
             return Ok(());
         }
@@ -7260,8 +7347,14 @@ impl<'a> StaticEvaluator<'a> {
         if !self.static_budget.leave_call() {
             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
         }
-        let cost = self.static_budget.finish_cost_scope().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-        let before = self.memo_query_markers.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let cost = self
+            .static_budget
+            .finish_cost_scope()
+            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+        let before = self
+            .memo_query_markers
+            .pop()
+            .ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         // Query costs have their own policies (including resettable SCC
         // rounds), so only memoize bodies proven not to have touched them.
         Ok(match (before, self.budget.activity_marker()) {
@@ -7276,7 +7369,9 @@ impl<'a> StaticEvaluator<'a> {
             StaticValueCostError::Cancelled => Stop::Cancelled,
             StaticValueCostError::Store(error) => Stop::from(error),
             StaticValueCostError::Overflow => Stop::Budget(crate::types::outcome::BudgetReport::new(
-                crate::types::outcome::BudgetKind::StaticSemanticBytes, self.static_budget.limits().max_semantic_bytes, u64::MAX,
+                crate::types::outcome::BudgetKind::StaticSemanticBytes,
+                self.static_budget.limits().max_semantic_bytes,
+                u64::MAX,
             )),
         })?;
         self.static_budget.charge_semantic_bytes(bytes).map_err(Stop::Budget)
@@ -7289,7 +7384,9 @@ impl<'a> StaticEvaluator<'a> {
             StaticValueCostError::Cancelled => Stop::Cancelled,
             StaticValueCostError::Store(error) => Stop::from(error),
             StaticValueCostError::Overflow => Stop::Budget(crate::types::outcome::BudgetReport::new(
-                crate::types::outcome::BudgetKind::StaticSemanticBytes, memory_limit, u64::MAX,
+                crate::types::outcome::BudgetKind::StaticSemanticBytes,
+                memory_limit,
+                u64::MAX,
             )),
         };
         let scan = semantic_shallow_scan_fuel(self.values, value).map_err(map_error)?;
@@ -7405,9 +7502,7 @@ impl<'a> StaticEvaluator<'a> {
         observations: &BTreeMap<GenericConformanceKey, GenericConformanceEvidence>,
     ) -> BTreeMap<GenericConformanceKey, GenericConformanceEvidence> {
         match expression {
-            Expr::Unary(unary) if matches!(unary.op, telos_ast::ast::UnaryOp::Not) => {
-                self.source_condition_proofs(&unary.expr, !truth, observations)
-            }
+            Expr::Unary(unary) if matches!(unary.op, telos_ast::ast::UnaryOp::Not) => self.source_condition_proofs(&unary.expr, !truth, observations),
             Expr::Binary(binary) if matches!(binary.op, BinaryOp::And) && truth => {
                 let mut proofs = self.source_condition_proofs(&binary.left, true, observations);
                 proofs.extend(self.source_condition_proofs(&binary.right, true, observations));
@@ -7417,8 +7512,12 @@ impl<'a> StaticEvaluator<'a> {
             Expr::TypeForm(_) if truth => {
                 let mut predicates = self.body.proof_predicates().values().filter(|predicate| predicate.range == expression.range());
                 let Some(predicate) = predicates.next() else { return BTreeMap::new() };
-                if predicates.next().is_some() { return BTreeMap::new(); }
-                let ProofPredicateGoal::Conforms { key } = &predicate.goal else { return BTreeMap::new() };
+                if predicates.next().is_some() {
+                    return BTreeMap::new();
+                }
+                let ProofPredicateGoal::Conforms { key } = &predicate.goal else {
+                    return BTreeMap::new();
+                };
                 self.observed_nominal_conformance(key, observations).into_iter().collect()
             }
             _ => BTreeMap::new(),
@@ -7432,15 +7531,23 @@ impl<'a> StaticEvaluator<'a> {
         observations: &BTreeMap<GenericConformanceKey, GenericConformanceEvidence>,
     ) -> BTreeMap<GenericConformanceKey, GenericConformanceEvidence> {
         match expression {
-            OperationalNode::Unary { op: StaticUnaryOp::Not, operand } => self.operational_condition_proofs(operand, !truth, observations),
-            OperationalNode::Binary { op: StaticBinaryOp::And, left, right } if truth => {
+            OperationalNode::Unary {
+                op: StaticUnaryOp::Not,
+                operand,
+            } => self.operational_condition_proofs(operand, !truth, observations),
+            OperationalNode::Binary {
+                op: StaticBinaryOp::And,
+                left,
+                right,
+            } if truth => {
                 let mut proofs = self.operational_condition_proofs(left, true, observations);
                 proofs.extend(self.operational_condition_proofs(right, true, observations));
                 proofs
             }
-            OperationalNode::ProofPredicate { goal: ProofPredicateGoal::Conforms { key }, .. } if truth => {
-                self.observed_nominal_conformance(key, observations).into_iter().collect()
-            }
+            OperationalNode::ProofPredicate {
+                goal: ProofPredicateGoal::Conforms { key },
+                ..
+            } if truth => self.observed_nominal_conformance(key, observations).into_iter().collect(),
             _ => BTreeMap::new(),
         }
     }
@@ -7454,8 +7561,11 @@ impl<'a> StaticEvaluator<'a> {
         let (_, _, surfaces, _) = self.conformance?;
         let structural = crate::core_surface::identity::StructuralUniverseIds::new();
         let declaration = &key.trait_ref.declaration;
-        if declaration == &structural.product || declaration == &structural.ordered_product
-            || declaration == &structural.unordered_product || declaration == &structural.sum || !surfaces.contains(declaration)
+        if declaration == &structural.product
+            || declaration == &structural.ordered_product
+            || declaration == &structural.unordered_product
+            || declaration == &structural.sum
+            || !surfaces.contains(declaration)
         {
             return None;
         }
@@ -7861,7 +7971,10 @@ fn canonical_sequence_family(types: &crate::types::store::TypeStore, ty: TypeId)
         }
         declaration if *declaration == core.vector => (arguments.len() == 2
             && matches!(arguments.first(), Some(crate::types::store::StaticArgument::Term(_)))
-            && matches!(arguments.get(1), Some(crate::types::store::StaticArgument::Term(_) | crate::types::store::StaticArgument::Value(_))))
+            && matches!(
+                arguments.get(1),
+                Some(crate::types::store::StaticArgument::Term(_) | crate::types::store::StaticArgument::Value(_))
+            ))
         .then_some(SequenceLiteralFamily::Vector),
         _ => None,
     }
@@ -8004,7 +8117,16 @@ mod terminal_outcome_tests {
         let flat = values.intern_pack(vec![item], vec![]).unwrap();
         let backing = values.intern_pack(vec![item, item], vec![]).unwrap();
         let view = values.intern_pack_slice(backing, 1, 1, 0, 0).unwrap();
-        let components = |slots| (0..3).map(|index| (crate::identity::DataComponentId::new(owner.clone(), index), if index == 2 { slots } else { item })).collect::<Vec<_>>();
+        let components = |slots| {
+            (0..3)
+                .map(|index| {
+                    (
+                        crate::identity::DataComponentId::new(owner.clone(), index),
+                        if index == 2 { slots } else { item },
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
         let cancel = CancellationToken::new();
         let mut budget = StaticEvalBudget::default();
         assert!(charge_selector_slot_copy(&values, &mut budget, &cancel, &owner, &components(flat)).is_ok());
@@ -8012,8 +8134,14 @@ mod terminal_outcome_tests {
         assert!(charge_selector_slot_copy(&values, &mut budget, &cancel, &owner, &components(view)).is_ok());
         assert_eq!(budget.usage().semantic_bytes, crate::static_eval::value_cost::REFERENCE_BYTES);
         assert_eq!(budget.usage().fuel, 1);
-        let mut bounded = StaticEvalBudget::new(StaticEvalLimits { max_semantic_bytes: 0, ..StaticEvalLimits::default() });
-        assert!(matches!(charge_selector_slot_copy(&values, &mut bounded, &cancel, &owner, &components(view)), Err(Stop::Budget(_))));
+        let mut bounded = StaticEvalBudget::new(StaticEvalLimits {
+            max_semantic_bytes: 0,
+            ..StaticEvalLimits::default()
+        });
+        assert!(matches!(
+            charge_selector_slot_copy(&values, &mut bounded, &cancel, &owner, &components(view)),
+            Err(Stop::Budget(_))
+        ));
     }
 
     #[test]

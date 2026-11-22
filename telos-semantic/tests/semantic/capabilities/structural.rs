@@ -282,14 +282,8 @@ class Probe {
     let run = f.callable("Probe", "run", DispatchSide::Class);
     f.assert_binding_type(run, "x", int_ty);
     f.assert_binding_type(run, "y", some);
-    assert_eq!(
-        f.binding(run, "x").current.origin(),
-        Some(telos_semantic::EvidenceOrigin::PatternDecomposition)
-    );
-    assert_eq!(
-        f.binding(run, "y").current.origin(),
-        Some(telos_semantic::EvidenceOrigin::PatternDecomposition)
-    );
+    assert_eq!(f.binding(run, "x").current.origin(), Some(telos_semantic::EvidenceOrigin::PatternDecomposition));
+    assert_eq!(f.binding(run, "y").current.origin(), Some(telos_semantic::EvidenceOrigin::PatternDecomposition));
 }
 
 fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, telos_modules::ModuleId) {
@@ -467,12 +461,11 @@ class Probe {
     let unordered_ref = telos_semantic::traits::TraitRef::new(unordered_decl, Vec::new());
     let sum_ref = telos_semantic::traits::TraitRef::new(sum_decl, Vec::new());
 
-    let check_proof = |subject: telos_semantic::types::id::TypeId,
-                       trait_ref: &telos_semantic::traits::TraitRef,
-                       store: &mut telos_semantic::types::store::TypeStore| {
-        let term = telos_semantic::types::parameter::TypeTerm::Canonical(subject);
-        telos_semantic::generic_evidence::query_generic_conformance_proof(&term, trait_ref, None, None, None, None, None, None, None, Some(store))
-    };
+    let check_proof =
+        |subject: telos_semantic::types::id::TypeId, trait_ref: &telos_semantic::traits::TraitRef, store: &mut telos_semantic::types::store::TypeStore| {
+            let term = telos_semantic::types::parameter::TypeTerm::Canonical(subject);
+            telos_semantic::generic_evidence::query_generic_conformance_proof(&term, trait_ref, None, None, None, None, None, None, None, Some(store))
+        };
 
     // Unit: Product=Proven, OrderedProduct=Proven, UnorderedProduct=Missing, Sum=Missing
     assert!(matches!(
@@ -821,14 +814,8 @@ class Probe<T, S> {
 
     // G10: Generic / Stuck projections
     let stuck_kind = projector.project_product_kind(t_param_ty).expect("generic product kind");
-    assert!(matches!(
-        stuck_kind,
-        telos_semantic::member_projection::StaticMemberProjectionOutcome::Stuck(_)
-    ));
+    assert!(matches!(stuck_kind, telos_semantic::member_projection::StaticMemberProjectionOutcome::Stuck(_)));
 
     let stuck_sum = projector.project_sum_variants(s_param_ty).expect("generic sum variants");
-    assert!(matches!(
-        stuck_sum,
-        telos_semantic::member_projection::StaticMemberProjectionOutcome::Stuck(_)
-    ));
+    assert!(matches!(stuck_sum, telos_semantic::member_projection::StaticMemberProjectionOutcome::Stuck(_)));
 }

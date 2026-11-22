@@ -68,7 +68,12 @@ fn evaluate_type(fixture: &crate::semantic::support::WorkspaceAnalysisFixture, n
 #[test]
 fn projection_in_proven_conformance_branch_checks_and_reduces() {
     let fixture = WorkspaceFixture::new().module("main", LAWS).analyze();
-    let diagnostics = fixture.analysis.snapshot.all_diagnostics().map(|d| format!("{:?}: {}", d.code, d.message)).collect::<Vec<_>>();
+    let diagnostics = fixture
+        .analysis
+        .snapshot
+        .all_diagnostics()
+        .map(|d| format!("{:?}: {}", d.code, d.message))
+        .collect::<Vec<_>>();
     assert!(diagnostics.is_empty(), "unexpected diagnostics: {diagnostics:#?}");
 
     let expected = evaluate_type(&fixture, "Expected").expect("Bool type value");
@@ -218,7 +223,12 @@ type Result: Type = Selected<>
     let fixture = WorkspaceFixture::new().module("main", source).analyze();
     assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
 
-    let laws = fixture.analysis.snapshot.type_aliases.get(&fixture.decl("main", "Laws")).expect("checked law tuple alias");
+    let laws = fixture
+        .analysis
+        .snapshot
+        .type_aliases
+        .get(&fixture.decl("main", "Laws"))
+        .expect("checked law tuple alias");
     let rows = match fixture.analysis.snapshot.store().get(laws.form) {
         telos_semantic::types::store::TypeData::Tuple(tuple) => tuple.elements.iter().map(|entry| entry.ty).collect::<Vec<_>>(),
         other => panic!("expected a tuple of law rows, got {other:?}"),
@@ -230,7 +240,10 @@ type Result: Type = Selected<>
         .and_then(|definition| definition.checked_body.as_ref())
         .expect("checked static law resolver");
     assert!(
-        selected.static_iteration_lanes.values().any(|lane| lane.item_type_forms.as_deref().is_some_and(|forms| forms == rows)),
+        selected
+            .static_iteration_lanes
+            .values()
+            .any(|lane| lane.item_type_forms.as_deref().is_some_and(|forms| forms == rows)),
         "the checked iteration lane must preserve the ordered canonical row forms: {:?}",
         selected.static_iteration_lanes
     );
@@ -311,7 +324,11 @@ type Bare: Type = <Left as ProductLaw<Right>>::Output
     assert!(
         !diagnostics.is_empty() || bare.and_then(|definition| definition.checked_body.as_ref()).is_some(),
         "an unsupported projection must be rejected diagnostically or retain a checked static body; missing definitions are not evidence; source shard contains alias: {}; product exists: {}",
-        fixture.analysis.snapshot.semantic_structure_shards.get(fixture.module("main"))
+        fixture
+            .analysis
+            .snapshot
+            .semantic_structure_shards
+            .get(fixture.module("main"))
             .is_some_and(|shard| shard.alias_sources.contains_key(&fixture.decl("main", "Bare"))),
         bare.is_some(),
     );
@@ -345,7 +362,11 @@ type MissingChoiceResult: Type = MissingChoice<Left, Right>
 type MissingChoiceExpected: Type = String
 "#;
     let fixture = WorkspaceFixture::new().module("main", source).analyze();
-    assert!(diagnostics(&fixture).is_empty(), "the resolver and closed application should remain checked: {:#?}", diagnostics(&fixture));
+    assert!(
+        diagnostics(&fixture).is_empty(),
+        "the resolver and closed application should remain checked: {:#?}",
+        diagnostics(&fixture)
+    );
     assert_eq!(
         evaluate_type(&fixture, "MissingChoiceResult"),
         evaluate_type(&fixture, "MissingChoiceExpected"),
@@ -359,9 +380,13 @@ type MissingChoiceExpected: Type = String
     );
 }
 
-
 fn diagnostics(fixture: &crate::semantic::support::WorkspaceAnalysisFixture) -> Vec<String> {
-    fixture.analysis.snapshot.all_diagnostics().map(|d| format!("{:?}: {}", d.code, d.message)).collect()
+    fixture
+        .analysis
+        .snapshot
+        .all_diagnostics()
+        .map(|d| format!("{:?}: {}", d.code, d.message))
+        .collect()
 }
 
 #[test]
@@ -561,7 +586,10 @@ let exact: Product<KindA, KindB> = KindA()
         .find(|application| application.target == fixture.decl("main", "Product"))
         .expect("the evaluator retains the checked Product application");
     let application_expression = exact_body.expressions.get(&application.expression).expect("application expression row");
-    assert_eq!(source.get(application_expression.range.start..application_expression.range.end), Some("Product<KindA, KindB>"));
+    assert_eq!(
+        source.get(application_expression.range.start..application_expression.range.end),
+        Some("Product<KindA, KindB>")
+    );
 
     let resolve_callable_id = fixture
         .analysis
@@ -668,18 +696,17 @@ type Outer: Type {
         let mut budget = QueryBudget::default();
         let cancellation = CancellationToken::new();
         let mut types = std::sync::Arc::clone(&snapshot.store);
-        let mut evaluator =
-            StaticEvaluator::for_canonical_definition(&outer.definition, &program, &mut values, &mut budget, &cancellation, &[])
-                .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
-                .with_hierarchy(snapshot.hierarchy().as_ref())
-                .with_conformance(
-                    &snapshot.conformance_index,
-                    &snapshot.conformance_witness_plans,
-                    &snapshot.trait_surfaces,
-                    &snapshot.declarations,
-                )
-                .with_static_definitions(definitions)
-                .with_static_constants(snapshot.static_constants());
+        let mut evaluator = StaticEvaluator::for_canonical_definition(&outer.definition, &program, &mut values, &mut budget, &cancellation, &[])
+            .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+            .with_hierarchy(snapshot.hierarchy().as_ref())
+            .with_conformance(
+                &snapshot.conformance_index,
+                &snapshot.conformance_witness_plans,
+                &snapshot.trait_surfaces,
+                &snapshot.declarations,
+            )
+            .with_static_definitions(definitions)
+            .with_static_constants(snapshot.static_constants());
         evaluator.evaluate()
     };
 
@@ -797,19 +824,18 @@ type Outer: Type {
         let mut budget = QueryBudget::default();
         let cancellation = CancellationToken::new();
         let mut types = std::sync::Arc::clone(&snapshot.store);
-        let mut evaluator =
-            StaticEvaluator::for_canonical_definition(&outer.definition, &program, &mut values, &mut budget, &cancellation, &[])
-                .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
-                .with_hierarchy(snapshot.hierarchy().as_ref())
-                .with_conformance(
-                    &snapshot.conformance_index,
-                    &snapshot.conformance_witness_plans,
-                    &snapshot.trait_surfaces,
-                    &snapshot.declarations,
-                )
-                .with_static_definitions(definitions)
-                .with_static_constants(snapshot.static_constants())
-                .with_residuals(residuals);
+        let mut evaluator = StaticEvaluator::for_canonical_definition(&outer.definition, &program, &mut values, &mut budget, &cancellation, &[])
+            .with_semantic_tables_mut(std::sync::Arc::make_mut(&mut types), &snapshot.data_semantics, &snapshot.enum_semantics)
+            .with_hierarchy(snapshot.hierarchy().as_ref())
+            .with_conformance(
+                &snapshot.conformance_index,
+                &snapshot.conformance_witness_plans,
+                &snapshot.trait_surfaces,
+                &snapshot.declarations,
+            )
+            .with_static_definitions(definitions)
+            .with_static_constants(snapshot.static_constants())
+            .with_residuals(residuals);
         evaluator.specialize_residual(apply_residual, &empty_environment)
     };
     let missing_definition = specialize_with(&telos_semantic::static_definition::StaticDefinitionTable::new(), &mut residuals);
@@ -868,18 +894,10 @@ type Second: Int {
     let target_body = source_target.checked_body.as_ref().expect("checked Target body");
 
     let mut program_values = (**snapshot.static_values()).clone();
-    let bridge_program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(
-        bridge_body,
-        &mut program_values,
-        snapshot.store(),
-    )
-    .expect("canonical Bridge program");
-    let target_program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(
-        target_body,
-        &mut program_values,
-        snapshot.store(),
-    )
-    .expect("canonical Target program");
+    let bridge_program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(bridge_body, &mut program_values, snapshot.store())
+        .expect("canonical Bridge program");
+    let target_program = telos_semantic::static_definition::CanonicalStaticProgram::from_checked_body(target_body, &mut program_values, snapshot.store())
+        .expect("canonical Target program");
 
     // Bridge is canonical-only to force the descendant call through canonical authority.
     let mut bridge_with_program = (**source_bridge).clone();
@@ -927,10 +945,7 @@ type Second: Int {
     let memo = evaluator.take_application_memo();
     let checked_target_application = memo
         .keys()
-        .find(|key| {
-            key.application.definition == target_id
-                && key.authority == telos_semantic::static_eval::StaticApplicationMemoAuthority::CheckedSource
-        })
+        .find(|key| key.application.definition == target_id && key.authority == telos_semantic::static_eval::StaticApplicationMemoAuthority::CheckedSource)
         .map(|key| key.application.clone())
         .expect("First evaluation must memoize Target under CheckedSource authority");
 
@@ -966,8 +981,7 @@ type Second: Int {
     let second_memo = second_evaluator.take_application_memo();
     assert!(
         second_memo.keys().any(|key| {
-            key.application == checked_target_application
-                && key.authority == telos_semantic::static_eval::StaticApplicationMemoAuthority::Canonical
+            key.application == checked_target_application && key.authority == telos_semantic::static_eval::StaticApplicationMemoAuthority::Canonical
         }),
         "canonical Target evaluation must create a Canonical memo entry for the same application"
     );
@@ -1001,7 +1015,11 @@ let selected: Select<Input> = Output()
     );
     let literal_guard = source.replace("const valid: Bool = Validation<>", "const valid: Bool = true");
     let literal_fixture = WorkspaceFixture::new().module("main", literal_guard.as_str()).analyze();
-    assert!(diagnostics(&literal_fixture).is_empty(), "a literal constant guard must reduce: {:#?}", diagnostics(&literal_fixture));
+    assert!(
+        diagnostics(&literal_fixture).is_empty(),
+        "a literal constant guard must reduce: {:#?}",
+        diagnostics(&literal_fixture)
+    );
     let fixture = WorkspaceFixture::new().module("main", source).analyze();
     let constant_id = telos_semantic::static_constant::StaticConstantId::new(fixture.module("main").clone(), "valid");
     let constant = fixture.analysis.snapshot.static_constant(&constant_id).expect("checked validation constant");
@@ -1017,11 +1035,20 @@ let selected: Select<Input> = Output()
         "the checked body must retain the constant binding: {:?}",
         select.static_constant_bindings
     );
-    let guard = select.expressions.values().find(|expression| source.get(expression.range.start..expression.range.end) == Some("not valid"))
+    let guard = select
+        .expressions
+        .values()
+        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("not valid"))
         .expect("checked guard expression");
-    let operand = select.expressions.values().find(|expression| source.get(expression.range.start..expression.range.end) == Some("valid"))
+    let operand = select
+        .expressions
+        .values()
+        .find(|expression| source.get(expression.range.start..expression.range.end) == Some("valid"))
         .expect("checked guard operand");
-    assert!(guard.callable.is_some(), "the checked guard needs callable authority: {guard:?}; operand: {operand:?}");
+    assert!(
+        guard.callable.is_some(),
+        "the checked guard needs callable authority: {guard:?}; operand: {operand:?}"
+    );
     let expected = evaluate_type(&fixture, "Expected").expect("expected type must reduce");
     assert_eq!(evaluate_type(&fixture, "Exact"), Ok(expected));
     assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
@@ -1031,7 +1058,9 @@ let selected: Select<Input> = Output()
 fn concrete_static_type_application_reads_imported_constant() {
     let fixture = WorkspaceFixture::new()
         .module("validation", "type Validation: Bool = true\nconst valid: Bool = Validation<>\nexport valid\n")
-        .module("resolver", r#"
+        .module(
+            "resolver",
+            r#"
 from validation import valid
 data Input()
 data Output()
@@ -1041,11 +1070,15 @@ type Select<T: Type>: Type {
   throw Error("missing")
 }
 export Input, Output, Select
-"#)
-        .module("main", r#"
+"#,
+        )
+        .module(
+            "main",
+            r#"
 from resolver import Input, Output, Select
 let selected: Select<Input> = Output()
-"#)
+"#,
+        )
         .analyze();
     assert!(diagnostics(&fixture).is_empty(), "unexpected diagnostics: {:#?}", diagnostics(&fixture));
 }
@@ -1264,7 +1297,11 @@ type Resolve<A: Type, B: Type>: Type {
 }
 "#;
     let fixture = WorkspaceFixture::new().module("main", source).analyze();
-    assert!(diagnostics(&fixture).is_empty(), "open projection inside Conforms branch must typecheck: {:#?}", diagnostics(&fixture));
+    assert!(
+        diagnostics(&fixture).is_empty(),
+        "open projection inside Conforms branch must typecheck: {:#?}",
+        diagnostics(&fixture)
+    );
 }
 
 #[test]
@@ -1285,7 +1322,9 @@ type Escaping<A: Type, B: Type>: Type {
     let fixture = WorkspaceFixture::new().module("main", source).analyze();
     let diags = diagnostics(&fixture);
     assert!(
-        diags.iter().any(|d| d.contains("ProofRefinementEscape") || d.contains("escapes into joined context")),
+        diags
+            .iter()
+            .any(|d| d.contains("ProofRefinementEscape") || d.contains("escapes into joined context")),
         "escaping branch proof must be rejected with proof.refinement.escape, got: {diags:#?}"
     );
 }
@@ -1307,9 +1346,17 @@ type Independent<A: Type, B: Type>: Type {
 "#;
     let baseline = source.replace("(<A as ProductKind<B>>::Output)", "Int");
     let baseline_fixture = WorkspaceFixture::new().module("main", baseline.as_str()).analyze();
-    assert!(diagnostics(&baseline_fixture).is_empty(), "independent control case must be valid: {:#?}", diagnostics(&baseline_fixture));
+    assert!(
+        diagnostics(&baseline_fixture).is_empty(),
+        "independent control case must be valid: {:#?}",
+        diagnostics(&baseline_fixture)
+    );
     let fixture = WorkspaceFixture::new().module("main", source).analyze();
-    assert!(diagnostics(&fixture).is_empty(), "an unused branch-local proof must not taint a later result: {:#?}", diagnostics(&fixture));
+    assert!(
+        diagnostics(&fixture).is_empty(),
+        "an unused branch-local proof must not taint a later result: {:#?}",
+        diagnostics(&fixture)
+    );
 }
 
 #[test]

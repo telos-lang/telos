@@ -5,12 +5,8 @@
 //! before semantic route formation and is not the typed-route authority.
 
 fn eval_int(source: &str, binding: &str) -> i64 {
-    let (vm, module) = crate::vm_support::run_inline(source)
-        .unwrap_or_else(|error| panic!("typed-dispatch fixture failed: {error}"));
-    let symbol = vm
-        .interner
-        .find(binding)
-        .unwrap_or_else(|| panic!("missing fixture symbol `{binding}`"));
+    let (vm, module) = crate::vm_support::run_inline(source).unwrap_or_else(|error| panic!("typed-dispatch fixture failed: {error}"));
+    let symbol = vm.interner.find(binding).unwrap_or_else(|| panic!("missing fixture symbol `{binding}`"));
     let value = vm
         .heap
         .module(module)
@@ -97,7 +93,6 @@ let result = Forward().route(A1(), B1()) * 10 + Reverse().route(A1(), B1())
     assert_eq!(result, 33);
 }
 
-
 #[test]
 fn exact_before_rest_agrees_between_direct_and_dynamic_send() {
     use telos_core::value::Value;
@@ -132,9 +127,7 @@ let directRest = receiver.sum(1, 2, 3)
     let exact = vm.get_or_intern("sum(_,_)");
     let rest = vm.get_or_intern("sum(_,_,_)");
 
-    let dynamic_exact = vm
-        .send_dynamic(receiver, exact, &[Value::int(1), Value::int(2)])
-        .expect("Dynamic exact send");
+    let dynamic_exact = vm.send_dynamic(receiver, exact, &[Value::int(1), Value::int(2)]).expect("Dynamic exact send");
     let dynamic_rest = vm
         .send_dynamic(receiver, rest, &[Value::int(1), Value::int(2), Value::int(3)])
         .expect("Dynamic rest-backed send");
@@ -174,8 +167,7 @@ fn execute_error(source: &str) -> (telos_core::vm::VM, telos_core::error::VmDriv
     use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
     use telos_core::vm::VM;
 
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source)))
-        .expect("negative typed-dispatch fixture must compile");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("negative typed-dispatch fixture must compile");
     let mut vm = VM::new();
     let error = vm.run_compiled(&program).expect_err("negative typed-dispatch fixture must fail at runtime");
     (vm, error)
@@ -270,7 +262,6 @@ receiver.missing(1)
     );
 }
 
-
 #[test]
 fn bound_family_matches_direct_typed_route_selection() {
     let result = eval_int(
@@ -295,12 +286,10 @@ let result = directBase * 1000 + familyBase * 100 + directNarrow * 10 + familyNa
     );
 
     assert_eq!(
-        result,
-        1122,
+        result, 1122,
         "bound Family activation must share the same typed-arm selection as ordinary sends"
     );
 }
-
 
 #[test]
 fn warmed_route_head_cache_reselects_when_second_argument_changes() {
@@ -330,8 +319,7 @@ let result = caller.run(router, A(), B()) * 1000 + caller.run(router, A(), B1())
     );
 
     assert_eq!(
-        result,
-        213,
+        result, 213,
         "a warmed route-head inline cache must reselect the arm from every current argument, including the second slot"
     );
 }
@@ -355,14 +343,11 @@ let router = Router()
         "result",
     );
     assert_eq!(
-        result,
-        3241,
+        result, 3241,
         "a shared fixed slot typed by a foreign Universe class must link its predicate class and admit matching values"
     );
 
-    let (vm, error) = execute_error(&format!(
-        "{source_prefix}let result = router.route(Opaque.pass(B()), Opaque.pass(A()))\n"
-    ));
+    let (vm, error) = execute_error(&format!("{source_prefix}let result = router.route(Opaque.pass(B()), Opaque.pass(A()))\n"));
     let class = raised_class(&error, &vm).expect("shared foreign slot mismatch must raise a guest error");
     assert_eq!(
         vm.heap.class(class).name,

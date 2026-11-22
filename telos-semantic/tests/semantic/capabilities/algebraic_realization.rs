@@ -1,4 +1,5 @@
 use crate::semantic::support::Fixture;
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::ModuleId;
 use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
@@ -8,7 +9,6 @@ use telos_semantic::trait_dispatch::TraitDispatchSite;
 use telos_semantic::types::denotation::SemanticDenotation;
 use telos_semantic::types::parameter::TypeTerm;
 use telos_semantic::{SemanticAnalysis, session::SemanticWorkspaceSession};
-use std::sync::Arc;
 
 fn analyze_algebra_source(source: &str) -> (SemanticAnalysis, ModuleId, Arc<str>) {
     let root = tempfile::tempdir().expect("workspace tempdir");

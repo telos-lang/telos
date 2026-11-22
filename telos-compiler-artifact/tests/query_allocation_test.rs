@@ -1,9 +1,9 @@
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use telos_compiler_artifact::ArtifactError;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::query::{LegacyPortableQueryKeyV1, PortableQueryKindV1, QueryImageV2, QueryProductRefV2, QueryRootEntryV2};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct CountingAllocator;
 

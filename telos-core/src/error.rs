@@ -1,10 +1,10 @@
 use crate::compiler::lib::CompilerError;
 use crate::modules::ProgramCompileError;
 use crate::value::Value;
-use telos_ast::error::SyntaxError;
-use telos_common::selector::{Selector, SelectorPattern};
 use std::fmt::Display;
 use std::io;
+use telos_ast::error::SyntaxError;
+use telos_common::selector::{Selector, SelectorPattern};
 // use std::io::Error as IoError;
 use thiserror::Error;
 

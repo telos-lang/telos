@@ -474,12 +474,7 @@ fn reify_method_signature(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
     let handle = method_callable_signature_ref(vm, method)?;
     let result_override = vm.typing_registry.method_semantics.result_override(method);
     let is_proxy_stub = matches!(vm.heap.method(method).kind, crate::method::MethodKind::ProxyStub { .. });
-    crate::typing::descriptor_materialize::reify_callable_signature_with_result_override(
-        vm,
-        handle,
-        result_override,
-        is_proxy_stub,
-    )
+    crate::typing::descriptor_materialize::reify_callable_signature_with_result_override(vm, handle, result_override, is_proxy_stub)
         .map_err(|error| RuntimeError::Message(format!("method signature cannot be reified exactly: {error:?}")).into())
 }
 
@@ -704,8 +699,7 @@ pub(crate) fn reflected_method_is_final(vm: &VM, method: ObjRef) -> PhResult<boo
 
 fn implementation_kind_value(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
     use telos_native_meta::ImplementationProvenance as Provenance;
-    let method = inherited_alias_leaf(vm, method)
-        .ok_or_else(|| RuntimeError::Internal("inherited publication has no source method".into()))?;
+    let method = inherited_alias_leaf(vm, method).ok_or_else(|| RuntimeError::Internal("inherited publication has no source method".into()))?;
     match vm.heap.method(method).kind {
         crate::method::MethodKind::ModuleProjection(projection) => {
             let projection_kind = match projection {
@@ -1045,19 +1039,12 @@ fn viewer_origin_from_arg(vm: &VM, arg: Value) -> PhResult<RuntimeAccessOrigin> 
 }
 
 fn is_routable_selector(vm: &VM, owner: ClassId, selector_text: &str) -> bool {
-    let is_root_owner = owner == vm.universe.classes.any_class
-        || owner == vm.universe.classes.object_class
-        || owner == vm.universe.classes.value_class;
+    let is_root_owner = owner == vm.universe.classes.any_class || owner == vm.universe.classes.object_class || owner == vm.universe.classes.value_class;
     let is_reserved = crate::modules::semantic_lowering::RESERVED_ROOT_SELECTORS.contains(&selector_text);
     !(is_root_owner || is_reserved)
 }
 
-fn construct_surface_descriptor(
-    vm: &mut VM,
-    entries: Vec<Value>,
-    rest_entries: Vec<Value>,
-    closed: bool,
-) -> PhResult<Value> {
+fn construct_surface_descriptor(vm: &mut VM, entries: Vec<Value>, rest_entries: Vec<Value>, closed: bool) -> PhResult<Value> {
     let rooted = vm.stack.len();
     vm.stack.extend(entries.iter().copied());
     vm.stack.extend(rest_entries.iter().copied());
@@ -1139,10 +1126,7 @@ fn dispatch_route_for_pattern(vm: &mut VM, pattern: &SelectorPattern) -> PhResul
 }
 
 /// Converts a runtime structural surface row into a `SurfaceDescriptor` value.
-pub(crate) fn surface_descriptor_for_runtime_surface(
-    vm: &mut VM,
-    row: &crate::typing::overlay::RuntimeSurfaceRow,
-) -> PhResult<Value> {
+pub(crate) fn surface_descriptor_for_runtime_surface(vm: &mut VM, row: &crate::typing::overlay::RuntimeSurfaceRow) -> PhResult<Value> {
     let presence_owner = universe_declaration(&["reflect", "structural"], "Presence");
     let route_owner = routes_declaration("RouteDescriptor");
     let entry_owner = routes_declaration("SurfaceEntry");
@@ -1155,12 +1139,7 @@ pub(crate) fn surface_descriptor_for_runtime_surface(
                 .map_err(|_| RuntimeError::Internal(format!("surface entry selector `{}` is not canonical", entry.selector)))?;
             let selector_val = selector_value(vm, &selector)?;
             vm.stack.push(selector_val);
-            let presence = construct_variant(
-                vm,
-                &presence_owner,
-                if entry.optional { "Optional" } else { "Required" },
-                Vec::new(),
-            )?;
+            let presence = construct_variant(vm, &presence_owner, if entry.optional { "Optional" } else { "Required" }, Vec::new())?;
             vm.stack.push(presence);
             let mut routes = Vec::with_capacity(entry.arms.len());
             for arm in entry.arms.iter() {
@@ -1198,12 +1177,7 @@ pub(crate) fn surface_descriptor_for_runtime_surface(
                 .map_err(|_| RuntimeError::Internal(format!("surface rest pattern `{}` is not canonical", rest.pattern)))?;
             let route = dispatch_route_for_pattern(vm, &pattern)?;
             vm.stack.push(route);
-            let presence = construct_variant(
-                vm,
-                &presence_owner,
-                if rest.optional { "Optional" } else { "Required" },
-                Vec::new(),
-            )?;
+            let presence = construct_variant(vm, &presence_owner, if rest.optional { "Optional" } else { "Required" }, Vec::new())?;
             vm.stack.push(presence);
             let arm = rest
                 .arms
@@ -1249,10 +1223,7 @@ pub(crate) fn surface_descriptor_for_meta_surface(
         SurfaceRowTailRef::Closed => true,
         SurfaceRowTailRef::Open => false,
         SurfaceRowTailRef::Parameter(_) | SurfaceRowTailRef::Projection(_) => {
-            return Err(RuntimeError::Message(
-                "surface row with symbolic tail has no closed/open SurfaceDescriptor".into(),
-            )
-            .into());
+            return Err(RuntimeError::Message("surface row with symbolic tail has no closed/open SurfaceDescriptor".into()).into());
         }
     };
     let entries = row
@@ -1308,11 +1279,7 @@ pub(crate) fn surface_descriptor_for_meta_surface(
 /// `MethodObject` is installed on `class`. Missing callable metadata on a
 /// non-root class fails explicitly rather than silently fabricating absence.
 pub(crate) fn surface_descriptor_for_class(vm: &mut VM, class: ClassId, viewer: RuntimeAccessOrigin) -> PhResult<Value> {
-    let roots = [
-        vm.universe.classes.any_class,
-        vm.universe.classes.object_class,
-        vm.universe.classes.value_class,
-    ];
+    let roots = [vm.universe.classes.any_class, vm.universe.classes.object_class, vm.universe.classes.value_class];
     let mut exact_collected: Vec<(ClassId, String, Vec<ObjRef>)> = Vec::new();
     let mut abstract_exact_collected: Vec<(
         ClassId,
@@ -1628,7 +1595,12 @@ fn type_descriptor_surface_class(vm: &mut VM, descriptor: Value) -> PhResult<Opt
         }
         .into());
     };
-    if vm.runtime_variant_of(descriptor).and_then(|v| vm.adt_registry.variant_descriptor(v)).map(|d| &d.semantic_id.owner) != Some(&type_desc_owner) {
+    if vm
+        .runtime_variant_of(descriptor)
+        .and_then(|v| vm.adt_registry.variant_descriptor(v))
+        .map(|d| &d.semantic_id.owner)
+        != Some(&type_desc_owner)
+    {
         return Err(RuntimeError::Type {
             expected: "TypeDescriptor",
             found: descriptor.type_name(),
@@ -1843,10 +1815,7 @@ fn structural_value_eq(vm: &VM, left: Value, right: Value) -> bool {
         }
         let ll = left_pack.labeled_entries();
         let rl = right_pack.labeled_entries();
-        return ll
-            .into_iter()
-            .zip(rl)
-            .all(|((lk, lv), (rk, rv))| lk == rk && structural_value_eq(vm, lv, rv));
+        return ll.into_iter().zip(rl).all(|((lk, lv), (rk, rv))| lk == rk && structural_value_eq(vm, lv, rv));
     }
     if let (Some(lo), Some(ro)) = (left.as_obj(), right.as_obj())
         && let (Some(ld), Some(rd)) = (vm.heap.as_data(lo), vm.heap.as_data(ro))
@@ -1902,13 +1871,7 @@ fn require_type_descriptor_case(vm: &VM, value: Value) -> PhResult<String> {
 
 const MAX_DESCRIPTOR_SUBTYPE_DEPTH: usize = 128;
 
-fn is_callable_descriptor_subtype(
-    vm: &mut VM,
-    sub_sig: Value,
-    sup_sig: Value,
-    viewer: RuntimeAccessOrigin,
-    depth: usize,
-) -> PhResult<bool> {
+fn is_callable_descriptor_subtype(vm: &mut VM, sub_sig: Value, sup_sig: Value, viewer: RuntimeAccessOrigin, depth: usize) -> PhResult<bool> {
     let sig_owner = universe_declaration(&["reflect", "type_descriptor"], "CallableSignature");
     let sub_const = data_component(vm, sub_sig, &sig_owner, "isConst")
         .and_then(|v| v.as_bool())
@@ -1919,10 +1882,10 @@ fn is_callable_descriptor_subtype(
     if !sub_const && sup_const {
         return Ok(false);
     }
-    let sub_generics_pack = data_component(vm, sub_sig, &sig_owner, "generics")
-        .ok_or_else(|| RuntimeError::Internal("CallableSignature.generics is missing".into()))?;
-    let sup_generics_pack = data_component(vm, sup_sig, &sig_owner, "generics")
-        .ok_or_else(|| RuntimeError::Internal("CallableSignature.generics is missing".into()))?;
+    let sub_generics_pack =
+        data_component(vm, sub_sig, &sig_owner, "generics").ok_or_else(|| RuntimeError::Internal("CallableSignature.generics is missing".into()))?;
+    let sup_generics_pack =
+        data_component(vm, sup_sig, &sig_owner, "generics").ok_or_else(|| RuntimeError::Internal("CallableSignature.generics is missing".into()))?;
     let sub_generics = pack_positionals(vm, sub_generics_pack, "PositionalPack<GenericParameterDescriptor>")?;
     let sup_generics = pack_positionals(vm, sup_generics_pack, "PositionalPack<GenericParameterDescriptor>")?;
     if sub_generics.len() != sup_generics.len() {
@@ -1933,14 +1896,12 @@ fn is_callable_descriptor_subtype(
     }
     let sub_params = pack_positionals(
         vm,
-        data_component(vm, sub_sig, &sig_owner, "parameters")
-            .ok_or_else(|| RuntimeError::Internal("CallableSignature.parameters is missing".into()))?,
+        data_component(vm, sub_sig, &sig_owner, "parameters").ok_or_else(|| RuntimeError::Internal("CallableSignature.parameters is missing".into()))?,
         "PositionalPack<ParameterDescriptor>",
     )?;
     let sup_params = pack_positionals(
         vm,
-        data_component(vm, sup_sig, &sig_owner, "parameters")
-            .ok_or_else(|| RuntimeError::Internal("CallableSignature.parameters is missing".into()))?,
+        data_component(vm, sup_sig, &sig_owner, "parameters").ok_or_else(|| RuntimeError::Internal("CallableSignature.parameters is missing".into()))?,
         "PositionalPack<ParameterDescriptor>",
     )?;
     if sub_params.len() != sup_params.len() {
@@ -1990,20 +1951,12 @@ fn is_callable_descriptor_subtype(
             _ => return Ok(false),
         }
     }
-    let sub_result = data_component(vm, sub_sig, &sig_owner, "result")
-        .ok_or_else(|| RuntimeError::Internal("CallableSignature.result is missing".into()))?;
-    let sup_result = data_component(vm, sup_sig, &sig_owner, "result")
-        .ok_or_else(|| RuntimeError::Internal("CallableSignature.result is missing".into()))?;
+    let sub_result = data_component(vm, sub_sig, &sig_owner, "result").ok_or_else(|| RuntimeError::Internal("CallableSignature.result is missing".into()))?;
+    let sup_result = data_component(vm, sup_sig, &sig_owner, "result").ok_or_else(|| RuntimeError::Internal("CallableSignature.result is missing".into()))?;
     is_descriptor_subtype(vm, sub_result, sup_result, viewer, depth + 1)
 }
 
-fn is_surface_descriptor_subtype(
-    vm: &mut VM,
-    cand_surf: Value,
-    req_surf: Value,
-    viewer: RuntimeAccessOrigin,
-    depth: usize,
-) -> PhResult<bool> {
+fn is_surface_descriptor_subtype(vm: &mut VM, cand_surf: Value, req_surf: Value, viewer: RuntimeAccessOrigin, depth: usize) -> PhResult<bool> {
     let rooted = vm.stack.len();
     vm.stack.push(cand_surf);
     vm.stack.push(req_surf);
@@ -2015,8 +1968,8 @@ fn is_surface_descriptor_subtype(
         let route_owner = routes_declaration("RouteDescriptor");
 
         for req_entry in req_entries {
-            let sel_val = data_component(vm, req_entry, &entry_owner, "selector")
-                .ok_or_else(|| RuntimeError::Internal("SurfaceEntry.selector is missing".into()))?;
+            let sel_val =
+                data_component(vm, req_entry, &entry_owner, "selector").ok_or_else(|| RuntimeError::Internal("SurfaceEntry.selector is missing".into()))?;
             let selector = vm
                 .decode_selector_value(sel_val)
                 .ok_or_else(|| RuntimeError::Internal("SurfaceEntry.selector is not a Selector".into()))?;
@@ -2031,21 +1984,23 @@ fn is_surface_descriptor_subtype(
             if cand_presence.as_deref() == Some("Optional") && req_presence.as_deref() == Some("Required") {
                 return Ok(false);
             }
-            let req_final = data_component(vm, req_entry, &entry_owner, "isFinal").and_then(|v| v.as_bool()).unwrap_or(false);
-            let cand_final = data_component(vm, cand_entry, &entry_owner, "isFinal").and_then(|v| v.as_bool()).unwrap_or(false);
+            let req_final = data_component(vm, req_entry, &entry_owner, "isFinal")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let cand_final = data_component(vm, cand_entry, &entry_owner, "isFinal")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
             if req_final && !cand_final {
                 return Ok(false);
             }
             let req_routes = pack_positionals(
                 vm,
-                data_component(vm, req_entry, &entry_owner, "routes")
-                    .ok_or_else(|| RuntimeError::Internal("SurfaceEntry.routes is missing".into()))?,
+                data_component(vm, req_entry, &entry_owner, "routes").ok_or_else(|| RuntimeError::Internal("SurfaceEntry.routes is missing".into()))?,
                 "PositionalPack<RouteDescriptor>",
             )?;
             let cand_routes = pack_positionals(
                 vm,
-                data_component(vm, cand_entry, &entry_owner, "routes")
-                    .ok_or_else(|| RuntimeError::Internal("SurfaceEntry.routes is missing".into()))?,
+                data_component(vm, cand_entry, &entry_owner, "routes").ok_or_else(|| RuntimeError::Internal("SurfaceEntry.routes is missing".into()))?,
                 "PositionalPack<RouteDescriptor>",
             )?;
             for req_route in req_routes {
@@ -2068,12 +2023,12 @@ fn is_surface_descriptor_subtype(
 
         for req_r in req_rest {
             let req_presence = data_component(vm, req_r, &rest_owner, "presence").and_then(|v| variant_name(vm, v));
-            let req_route = data_component(vm, req_r, &rest_owner, "route")
-                .ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.route is missing".into()))?;
+            let req_route =
+                data_component(vm, req_r, &rest_owner, "route").ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.route is missing".into()))?;
             let req_decl = data_component(vm, req_r, &rest_owner, "declaration")
                 .ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.declaration is missing".into()))?;
-            let req_sig = data_component(vm, req_decl, &route_owner, "signature")
-                .ok_or_else(|| RuntimeError::Internal("RouteDescriptor.signature is missing".into()))?;
+            let req_sig =
+                data_component(vm, req_decl, &route_owner, "signature").ok_or_else(|| RuntimeError::Internal("RouteDescriptor.signature is missing".into()))?;
             let req_final = data_component(vm, req_r, &rest_owner, "isFinal").and_then(|v| v.as_bool()).unwrap_or(false);
 
             let mut covered = false;
@@ -2086,8 +2041,8 @@ fn is_surface_descriptor_subtype(
                 if req_final && !cand_final {
                     continue;
                 }
-                let cand_route = data_component(vm, cand_r, &rest_owner, "route")
-                    .ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.route is missing".into()))?;
+                let cand_route =
+                    data_component(vm, cand_r, &rest_owner, "route").ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry.route is missing".into()))?;
                 if !structural_value_eq(vm, cand_route, req_route) {
                     continue;
                 }
@@ -2111,13 +2066,7 @@ fn is_surface_descriptor_subtype(
     result
 }
 
-fn is_descriptor_subtype(
-    vm: &mut VM,
-    sub_desc: Value,
-    sup_desc: Value,
-    viewer: RuntimeAccessOrigin,
-    depth: usize,
-) -> PhResult<bool> {
+fn is_descriptor_subtype(vm: &mut VM, sub_desc: Value, sup_desc: Value, viewer: RuntimeAccessOrigin, depth: usize) -> PhResult<bool> {
     if depth > MAX_DESCRIPTOR_SUBTYPE_DEPTH {
         return Err(RuntimeError::Message("TypeDescriptor#isSubtype(of:viewedFrom:) recursion limit exceeded".into()).into());
     }
@@ -2312,10 +2261,7 @@ fn is_descriptor_subtype(
                     let ok = match variance.as_deref() {
                         Some("Covariant") => is_descriptor_subtype(vm, sub_arg, sup_arg, viewer, depth + 1)?,
                         Some("Contravariant") => is_descriptor_subtype(vm, sup_arg, sub_arg, viewer, depth + 1)?,
-                        _ => {
-                            is_descriptor_subtype(vm, sub_arg, sup_arg, viewer, depth + 1)?
-                                && is_descriptor_subtype(vm, sup_arg, sub_arg, viewer, depth + 1)?
-                        }
+                        _ => is_descriptor_subtype(vm, sub_arg, sup_arg, viewer, depth + 1)? && is_descriptor_subtype(vm, sup_arg, sub_arg, viewer, depth + 1)?,
                     };
                     if !ok {
                         return Ok(false);
@@ -2802,10 +2748,7 @@ fn method_raw_attributes(vm: &VM, method: ObjRef) -> Vec<Value> {
     direct
 }
 
-fn method_callable_reflection_apps(
-    vm: &VM,
-    method: ObjRef,
-) -> Box<[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec]> {
+fn method_callable_reflection_apps(vm: &VM, method: ObjRef) -> Box<[crate::modules::semantic_lowering::AttributeApplicationReflectionLoweringSpec]> {
     let leaf = inherited_alias_leaf(vm, method).unwrap_or(method);
     let Some(callable_ref) = vm.typing_registry.method_semantics.get(leaf) else {
         return Box::from([]);
@@ -2860,9 +2803,7 @@ fn reflection_apps_for_callable_ref(
         telos_type_meta::identity::StableDispatchSide::Class => telos_semantic::identity::DispatchSide::Class,
     };
     let callable_owner = match &stable.owner {
-        telos_type_meta::identity::StableCallableOwnerRef::Declaration(_) => {
-            telos_semantic::identity::CallableOwnerId::Declaration(decl_id)
-        }
+        telos_type_meta::identity::StableCallableOwnerRef::Declaration(_) => telos_semantic::identity::CallableOwnerId::Declaration(decl_id),
         telos_type_meta::identity::StableCallableOwnerRef::Variant(v) => {
             let Ok(v_sel) = Selector::try_decode_exact(&v.selector) else {
                 return Box::from([]);
@@ -2877,9 +2818,7 @@ fn reflection_apps_for_callable_ref(
     }
     if side == telos_semantic::identity::DispatchSide::Instance {
         for member in spec.storage_members.iter() {
-            if member.is_property
-                && selector_name.as_deref().or(Some(selector_text)) == Some(member.name.as_ref())
-            {
+            if member.is_property && selector_name.as_deref().or(Some(selector_text)) == Some(member.name.as_ref()) {
                 return member.applications.clone();
             }
         }
@@ -3021,10 +2960,7 @@ fn construct_attribute_application_descriptors(
                 descriptors.push(app_desc);
             }
         } else if !raw_values.is_empty() {
-            return Err(RuntimeError::Internal(
-                "missing authoritative attribute reflection provenance for attribute-bearing target".into(),
-            )
-            .into());
+            return Err(RuntimeError::Internal("missing authoritative attribute reflection provenance for attribute-bearing target".into()).into());
         }
         positional_pack(vm, descriptors)
     })();
@@ -3073,11 +3009,7 @@ fn resolve_method_descriptor_reflection_apps(
     let [decl_name] = stable_decl.path.as_ref() else {
         return None;
     };
-    let module_id = vm
-        .typing_registry
-        .runtime_module_identity(&stable_decl.module)
-        .cloned()
-        .or(applied_module_id)?;
+    let module_id = vm.typing_registry.runtime_module_identity(&stable_decl.module).cloned().or(applied_module_id)?;
     let module_record = vm.module_registry.get(&module_id)?;
     let decl_id = DeclarationId::new(module_id, decl_name.clone());
     let spec = vm
@@ -3099,9 +3031,7 @@ fn resolve_method_descriptor_reflection_apps(
         return Some(apps.clone());
     }
     for member in spec.storage_members.iter() {
-        if member.is_property
-            && selector_name.as_deref().or(Some(&selector_text)) == Some(member.name.as_ref())
-        {
+        if member.is_property && selector_name.as_deref().or(Some(&selector_text)) == Some(member.name.as_ref()) {
             return Some(member.applications.clone());
         }
     }
@@ -3159,7 +3089,8 @@ pub fn dynamic_method_attribute_applications(vm: &mut VM, receiver: &Value, _arg
         let descriptor = build_method_descriptor(vm, method, Some(route))?;
         vm.stack.push(descriptor);
         let md_owner = routes_declaration("MethodDescriptor");
-        let attributes_pack = data_component(vm, descriptor, &md_owner, "attributes").ok_or_else(|| RuntimeError::Internal("missing attributes on MethodDescriptor".into()))?;
+        let attributes_pack =
+            data_component(vm, descriptor, &md_owner, "attributes").ok_or_else(|| RuntimeError::Internal("missing attributes on MethodDescriptor".into()))?;
         let raw_attrs = pack_positionals(vm, attributes_pack, "PositionalPack<Any>")?;
         let apps = method_callable_reflection_apps(vm, method);
         let target = construct_variant(vm, &attribute_declaration("AttributeTargetDescriptor"), "Method", vec![descriptor])?;
@@ -3181,22 +3112,15 @@ fn storage_member_visible_to(
     let origin_allowed = |candidate_class: Option<ClassId>, candidate_origin: RuntimeAccessOrigin| match visibility {
         telos_common::modifier::Visibility::Public => true,
         telos_common::modifier::Visibility::Private => {
-            (owner_class.is_some() && candidate_class == owner_class)
-                || (candidate_origin.module.is_some() && candidate_origin.module == owner_origin.module)
+            (owner_class.is_some() && candidate_class == owner_class) || (candidate_origin.module.is_some() && candidate_origin.module == owner_origin.module)
         }
         telos_common::modifier::Visibility::Protected => {
             (owner_class.is_some() && candidate_class.is_some_and(|c| class_in_ancestry(vm, c, owner_class.unwrap())))
                 || (candidate_origin.module.is_some() && candidate_origin.module == owner_origin.module)
         }
-        telos_common::modifier::Visibility::Module => {
-            candidate_origin.module.is_some() && candidate_origin.module == owner_origin.module
-        }
-        telos_common::modifier::Visibility::Package => {
-            candidate_origin.package.is_some() && candidate_origin.package == owner_origin.package
-        }
-        telos_common::modifier::Visibility::Internal => {
-            candidate_origin.project.is_some() && candidate_origin.project == owner_origin.project
-        }
+        telos_common::modifier::Visibility::Module => candidate_origin.module.is_some() && candidate_origin.module == owner_origin.module,
+        telos_common::modifier::Visibility::Package => candidate_origin.package.is_some() && candidate_origin.package == owner_origin.package,
+        telos_common::modifier::Visibility::Internal => candidate_origin.project.is_some() && candidate_origin.project == owner_origin.project,
     };
     origin_allowed(None, viewer_origin) && origin_allowed(caller_authority.0, caller_authority.1)
 }
@@ -3220,11 +3144,10 @@ pub(crate) fn build_declaration_metadata_for_constructor(
     viewer_origin: RuntimeAccessOrigin,
     caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
 ) -> PhResult<Value> {
-    let stable_decl = crate::typing::descriptor_project::project_type_constructor_declaration(vm, constructor)
-        .map_err(|_| RuntimeError::Type {
-            expected: "TypeConstructor",
-            found: constructor.type_name(),
-        })?;
+    let stable_decl = crate::typing::descriptor_project::project_type_constructor_declaration(vm, constructor).map_err(|_| RuntimeError::Type {
+        expected: "TypeConstructor",
+        found: constructor.type_name(),
+    })?;
     let [decl_name] = stable_decl.path.as_ref() else {
         return Err(RuntimeError::Message("TypeConstructor path must have one component".into()).into());
     };
@@ -3278,12 +3201,7 @@ pub(crate) fn build_declaration_metadata_for_constructor(
         vm.stack.push(constructor);
         let decl_attrs_pack = positional_pack(vm, raw_decl_attrs.clone())?;
         vm.stack.push(decl_attrs_pack);
-        let decl_target = construct_variant(
-            vm,
-            &attribute_declaration("AttributeTargetDescriptor"),
-            "Declaration",
-            vec![constructor],
-        )?;
+        let decl_target = construct_variant(vm, &attribute_declaration("AttributeTargetDescriptor"), "Declaration", vec![constructor])?;
         vm.stack.push(decl_target);
         let decl_app_specs = spec.as_ref().map(|s| s.applications.as_ref());
         let decl_apps_pack = construct_attribute_application_descriptors(vm, decl_target, &raw_decl_attrs, decl_app_specs)?;
@@ -3295,14 +3213,7 @@ pub(crate) fn build_declaration_metadata_for_constructor(
             let member_owner = attribute_declaration("StorageMemberDescriptor");
             let target_owner = attribute_declaration("AttributeTargetDescriptor");
             for member in spec.storage_members.iter() {
-                if !storage_member_visible_to(
-                    vm,
-                    member.visibility,
-                    owner_class,
-                    owner_origin,
-                    viewer_origin,
-                    caller_authority,
-                ) {
+                if !storage_member_visible_to(vm, member.visibility, owner_class, owner_origin, viewer_origin, caller_authority) {
                     continue;
                 }
                 let member_sym = vm.get_or_intern(&member.name);
@@ -3318,15 +3229,9 @@ pub(crate) fn build_declaration_metadata_for_constructor(
                     vec![constructor, Value::int(i64::from(member.source_index))],
                 )?;
                 vm.stack.push(member_target);
-                let member_apps_pack =
-                    construct_attribute_application_descriptors(vm, member_target, &raw_member_attrs, Some(&member.applications))?;
+                let member_apps_pack = construct_attribute_application_descriptors(vm, member_target, &raw_member_attrs, Some(&member.applications))?;
                 vm.stack.push(member_apps_pack);
-                let kind_val = construct_variant(
-                    vm,
-                    &kind_owner,
-                    if member.is_property { "Property" } else { "Field" },
-                    Vec::new(),
-                )?;
+                let kind_val = construct_variant(vm, &kind_owner, if member.is_property { "Property" } else { "Field" }, Vec::new())?;
                 vm.stack.push(kind_val);
                 let logical_type = reify_declared_logical_type(vm, member.logical_type)?;
                 vm.stack.push(logical_type);
@@ -3412,12 +3317,7 @@ pub(crate) fn build_declaration_metadata_for_constructor(
                     .unwrap_or_default();
                 let var_attrs_pack = positional_pack(vm, raw_var_attrs.clone())?;
                 vm.stack.push(var_attrs_pack);
-                let var_target = construct_variant(
-                    vm,
-                    &target_owner,
-                    "DataVariant",
-                    vec![constructor, Value::int(i64::from(variant.source_index))],
-                )?;
+                let var_target = construct_variant(vm, &target_owner, "DataVariant", vec![constructor, Value::int(i64::from(variant.source_index))])?;
                 vm.stack.push(var_target);
                 let var_apps_pack = construct_attribute_application_descriptors(vm, var_target, &raw_var_attrs, Some(&variant.applications))?;
                 vm.stack.push(var_apps_pack);
@@ -3813,12 +3713,7 @@ enum GenericPhase {
 fn inherited_alias_leaf(vm: &VM, mut method: ObjRef) -> Option<ObjRef> {
     let mut depth = 0usize;
     while matches!(vm.heap.method(method).kind, crate::method::MethodKind::InheritedAlias) {
-        method = vm
-            .heap
-            .method(method)
-            .inherited_alias
-            .as_ref()
-            .and_then(|alias| alias.delegate)?;
+        method = vm.heap.method(method).inherited_alias.as_ref().and_then(|alias| alias.delegate)?;
         depth += 1;
         if depth > 1024 {
             return None;

@@ -3,8 +3,8 @@
 use crate::heap::ClassId;
 use crate::product::ProductLayoutId;
 use crate::typing::handle::RuntimeTypeRef;
-use telos_semantic::identity::{DataComponentId, DeclarationId};
 use std::collections::HashMap;
+use telos_semantic::identity::{DataComponentId, DeclarationId};
 
 /// Identifies an interned concrete data descriptor in [`RuntimeDataRegistry`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -200,10 +200,7 @@ impl RuntimeDataRegistry {
             if let (Some(old), Some(new)) = (existing.fixed_descriptor, fixed_descriptor) {
                 let old_descriptor = self.descriptor(old).ok_or("data declaration references an unknown descriptor")?;
                 let new_descriptor = self.descriptor(new).ok_or("data declaration references an unknown descriptor")?;
-                if old != new
-                    || old_descriptor.layout != new_descriptor.layout
-                    || old_descriptor.component_slots != new_descriptor.component_slots
-                {
+                if old != new || old_descriptor.layout != new_descriptor.layout || old_descriptor.component_slots != new_descriptor.component_slots {
                     return Err("data declaration fixed descriptor layout changed after registration");
                 }
             }

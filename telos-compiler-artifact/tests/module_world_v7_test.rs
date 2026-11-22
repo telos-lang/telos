@@ -2,9 +2,7 @@ use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::module_world::{ArtifactModuleId, BindingSemanticsV1, SpanV1};
 use telos_compiler_artifact::module_world_v5::{ModuleV3, ModuleWorldV5};
 use telos_compiler_artifact::module_world_v6::{FunctionExportV1, ModuleWorldV6};
-use telos_compiler_artifact::module_world_v7::{
-    BindingAccessV1, MODULE_WORLD_SCHEMA_V7, ModuleRouteV1, ModuleWorldV7, RoutePatternV1, RouteTargetV1,
-};
+use telos_compiler_artifact::module_world_v7::{BindingAccessV1, MODULE_WORLD_SCHEMA_V7, ModuleRouteV1, ModuleWorldV7, RoutePatternV1, RouteTargetV1};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
@@ -15,10 +13,7 @@ fn package_world() -> ModuleWorldV5 {
         version: "1.0.0".into(),
         artifact_fingerprint: Fingerprint128([3; 16]),
     };
-    let identity = StableModuleRef {
-        project,
-        path: Box::new([]),
-    };
+    let identity = StableModuleRef { project, path: Box::new([]) };
     let module = ModuleV3 {
         identity,
         path: vec![],
@@ -75,9 +70,7 @@ fn module_world_v7_round_trips_exact_route_metadata() {
             ModuleRouteV1 {
                 module: ArtifactModuleId(0),
                 public_selector: "parse(_)".into(),
-                target: RouteTargetV1::LocalFunction {
-                    selector: "parse(_)".into(),
-                },
+                target: RouteTargetV1::LocalFunction { selector: "parse(_)".into() },
                 span: SpanV1 { start: 15, end: 30 },
             },
         ],
@@ -113,12 +106,7 @@ fn module_world_v7_lifts_v6_with_function_exports() {
     let lifted = ModuleWorldV7::decode_any_with_allocation_budget(&bytes, &limits, &mut budget).expect("lifts to v7");
     assert_eq!(lifted.routes.len(), 1);
     assert_eq!(lifted.routes[0].public_selector, "parse(_)");
-    assert_eq!(
-        lifted.routes[0].target,
-        RouteTargetV1::LocalFunction {
-            selector: "parse(_)".into()
-        }
-    );
+    assert_eq!(lifted.routes[0].target, RouteTargetV1::LocalFunction { selector: "parse(_)".into() });
 }
 
 #[test]
@@ -147,9 +135,7 @@ fn module_world_v7_rejects_non_canonical_selector_spelling() {
         routes: vec![ModuleRouteV1 {
             module: ArtifactModuleId(0),
             public_selector: "foo( _ )".into(),
-            target: RouteTargetV1::LocalFunction {
-                selector: "foo(_)".into(),
-            },
+            target: RouteTargetV1::LocalFunction { selector: "foo(_)".into() },
             span: SpanV1 { start: 1, end: 10 },
         }],
         route_patterns: vec![],
@@ -165,9 +151,7 @@ fn module_world_v7_rejects_unsorted_routes() {
             ModuleRouteV1 {
                 module: ArtifactModuleId(0),
                 public_selector: "parse(_)".into(),
-                target: RouteTargetV1::LocalFunction {
-                    selector: "parse(_)".into(),
-                },
+                target: RouteTargetV1::LocalFunction { selector: "parse(_)".into() },
                 span: SpanV1 { start: 1, end: 10 },
             },
             ModuleRouteV1 {

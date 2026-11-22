@@ -1,11 +1,11 @@
 //! Integration tests for LSP `telos/analysisStatus` status notifications.
 
+use std::fs;
+use std::sync::Arc;
 use telos_lsp::analysis_service::{AnalysisEvent, AnalysisService, WorkspaceScanRequest};
 use telos_lsp::analysis_status::AnalysisPhase;
 use telos_lsp::workspace_scan::AnalysisMode;
 use telos_modules::SourceRevision;
-use std::fs;
-use std::sync::Arc;
 
 #[test]
 fn analysis_status_transitions_and_session_increment() {

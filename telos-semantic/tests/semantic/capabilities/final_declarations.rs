@@ -17,21 +17,11 @@ base class Point {
     );
 
     let ping_id = fixture.callable_id("Point", "ping", DispatchSide::Instance);
-    let ping_sig = fixture
-        .analysis
-        .snapshot
-        .callable_signatures
-        .get(&ping_id)
-        .expect("ping signature");
+    let ping_sig = fixture.analysis.snapshot.callable_signatures.get(&ping_id).expect("ping signature");
     assert!(ping_sig.is_final);
 
     let pong_id = fixture.callable_id("Point", "pong", DispatchSide::Instance);
-    let pong_sig = fixture
-        .analysis
-        .snapshot
-        .callable_signatures
-        .get(&pong_id)
-        .expect("pong signature");
+    let pong_sig = fixture.analysis.snapshot.callable_signatures.get(&pong_id).expect("pong signature");
     assert!(!pong_sig.is_final);
 }
 
@@ -155,7 +145,10 @@ impl Base {
     );
 
     let diagnostics = fixture.diagnostics(DiagnosticCode::FinalMemberOverridden);
-    assert!(!diagnostics.is_empty(), "inherent impl replacement of final ping must emit FinalMemberOverridden");
+    assert!(
+        !diagnostics.is_empty(),
+        "inherent impl replacement of final ping must emit FinalMemberOverridden"
+    );
 }
 
 #[test]
@@ -177,8 +170,7 @@ impl Base for Impl {
     let all_diags: Vec<_> = fixture.analysis.snapshot.all_diagnostics().collect();
     assert!(
         all_diags.iter().any(|d| {
-            d.message.contains("cannot redefine final trait member")
-                || d.labels.iter().any(|l| l.message.contains("cannot redefine final trait member"))
+            d.message.contains("cannot redefine final trait member") || d.labels.iter().any(|l| l.message.contains("cannot redefine final trait member"))
         }),
         "redefining final trait member in conformance must be rejected, got: {all_diags:#?}"
     );
@@ -224,8 +216,7 @@ impl Base for Impl {}
     let all_diags: Vec<_> = fixture.analysis.snapshot.all_diagnostics().collect();
     assert!(
         all_diags.iter().any(|d| {
-            d.message.contains("cannot redefine final trait member")
-                || d.labels.iter().any(|l| l.message.contains("cannot redefine final trait member"))
+            d.message.contains("cannot redefine final trait member") || d.labels.iter().any(|l| l.message.contains("cannot redefine final trait member"))
         }),
         "inherent method redefining final trait member must be rejected, got: {all_diags:#?}"
     );

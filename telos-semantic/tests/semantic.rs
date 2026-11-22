@@ -22,19 +22,14 @@ mod export_invalidation;
 mod audit_probes;
 
 pub(crate) mod route_fixture {
+    use std::collections::BTreeMap;
     use telos_common::range::SourceRange;
     use telos_common::selector::Selector;
     use telos_modules::authority::ModuleAuthorityMap;
     use telos_modules::interface::{LinkedModuleRoute, LinkedModuleRouteTarget, ModuleBindingAccess, ModuleBindingSemantics};
     use telos_modules::linker::SymbolId;
-    use std::collections::BTreeMap;
 
-    pub(crate) fn binding_getter(
-        name: impl Into<String>,
-        symbol: SymbolId,
-        semantics: ModuleBindingSemantics,
-        range: SourceRange,
-    ) -> LinkedModuleRoute {
+    pub(crate) fn binding_getter(name: impl Into<String>, symbol: SymbolId, semantics: ModuleBindingSemantics, range: SourceRange) -> LinkedModuleRoute {
         let name = name.into();
         let public_selector = Selector::getter(&name).expect("test getter selector is valid");
         LinkedModuleRoute {
@@ -48,17 +43,10 @@ pub(crate) mod route_fixture {
         }
     }
 
-    pub(crate) fn getter_routes(
-        routes: ModuleAuthorityMap<String, LinkedModuleRoute>,
-    ) -> ModuleAuthorityMap<Selector, LinkedModuleRoute> {
+    pub(crate) fn getter_routes(routes: ModuleAuthorityMap<String, LinkedModuleRoute>) -> ModuleAuthorityMap<Selector, LinkedModuleRoute> {
         let routes = routes
             .iter()
-            .map(|(name, route)| {
-                (
-                    Selector::getter(name).expect("test getter selector is valid"),
-                    route.clone(),
-                )
-            })
+            .map(|(name, route)| (Selector::getter(name).expect("test getter selector is valid"), route.clone()))
             .collect::<BTreeMap<_, _>>();
         ModuleAuthorityMap::Source(routes)
     }
@@ -94,11 +82,7 @@ fn forked_stores_have_distinct_ids_and_identical_prefix() {
     let scoped_id = baseline_store
         .arena_mut()
         .intern_scoped(telos_semantic::types::type_lambda::ScopedTypeData::Free(num_id));
-    let lambda_type = baseline_store.lambda(
-        vec![telos_semantic::KindId::TYPE].into_boxed_slice(),
-        scoped_id,
-        telos_semantic::KindId::TYPE,
-    );
+    let lambda_type = baseline_store.lambda(vec![telos_semantic::KindId::TYPE].into_boxed_slice(), scoped_id, telos_semantic::KindId::TYPE);
     let telos_semantic::TypeData::Lambda(lambda_id) = baseline_store.get(lambda_type) else {
         panic!("expected baseline type lambda");
     };
@@ -137,11 +121,7 @@ fn forked_stores_have_distinct_ids_and_identical_prefix() {
     let scoped_a = fork_a
         .arena_mut()
         .intern_scoped(telos_semantic::types::type_lambda::ScopedTypeData::Free(type_a));
-    let lambda_a_type = fork_a.lambda(
-        vec![telos_semantic::KindId::TYPE].into_boxed_slice(),
-        scoped_a,
-        telos_semantic::KindId::TYPE,
-    );
+    let lambda_a_type = fork_a.lambda(vec![telos_semantic::KindId::TYPE].into_boxed_slice(), scoped_a, telos_semantic::KindId::TYPE);
     let telos_semantic::TypeData::Lambda(lambda_a) = fork_a.get(lambda_a_type) else {
         panic!("expected fork A type lambda");
     };
@@ -160,11 +140,7 @@ fn forked_stores_have_distinct_ids_and_identical_prefix() {
     let scoped_b = fork_b
         .arena_mut()
         .intern_scoped(telos_semantic::types::type_lambda::ScopedTypeData::Bound { depth: 0, index: 0 });
-    let lambda_b_type = fork_b.lambda(
-        vec![telos_semantic::KindId::TYPE].into_boxed_slice(),
-        scoped_b,
-        telos_semantic::KindId::TYPE,
-    );
+    let lambda_b_type = fork_b.lambda(vec![telos_semantic::KindId::TYPE].into_boxed_slice(), scoped_b, telos_semantic::KindId::TYPE);
     let telos_semantic::TypeData::Lambda(lambda_b) = fork_b.get(lambda_b_type) else {
         panic!("expected fork B type lambda");
     };

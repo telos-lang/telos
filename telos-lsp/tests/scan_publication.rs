@@ -1,6 +1,6 @@
+use std::fs;
 use telos_lsp::analysis_service::{AnalysisEvent, AnalysisService, WorkspaceScanRequest};
 use telos_lsp::workspace_scan::AnalysisMode;
-use std::fs;
 
 #[test]
 fn workspace_scan_publishes_its_snapshot_to_request_readers() {

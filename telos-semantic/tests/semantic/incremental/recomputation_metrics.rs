@@ -1,10 +1,13 @@
 //! Semantic work-count publication and cold/incremental metric evidence.
 
 use super::support::multi_module_input;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::graph::{SemanticEdgeKind, SemanticNodeId};
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedModuleInterface};
+use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
@@ -22,9 +25,6 @@ use telos_semantic::surface::MemberSurface;
 use telos_semantic::types::evidence::TypeKnowledge;
 use telos_semantic::types::parameter::{GenericSignature, TypeTerm};
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::sync::Arc;
 
 fn module(name: &str) -> ModuleId {
     ModuleId::resolved(
@@ -238,10 +238,7 @@ fn a6_incremental_cross_module_inheritance_cycle_matches_cold_analysis() {
     let hierarchy_dependencies = session
         .db()
         .index()
-        .dependencies_of(&QueryKey::HierarchyEdge(telos_semantic::identity::DeclarationId::new(
-            module("a"),
-            "A".into(),
-        )))
+        .dependencies_of(&QueryKey::HierarchyEdge(telos_semantic::identity::DeclarationId::new(module("a"), "A".into())))
         .expect("cross-module hierarchy dependencies");
     assert!(
         hierarchy_dependencies
@@ -291,10 +288,15 @@ fn cross_module_inheritance_input(b_cycle: bool, generation: u64) -> SemanticWor
     let export = |module: &ModuleId, name: &str| {
         (
             name.into(),
-            crate::route_fixture::binding_getter(name, SymbolId {
+            crate::route_fixture::binding_getter(
+                name,
+                SymbolId {
                     module: module.clone(),
                     name: name.into(),
-                }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+                },
+                telos_modules::interface::ModuleBindingSemantics::Declaration,
+                telos_common::range::SourceRange::default(),
+            ),
         )
     };
     let a_module = LinkedModule {
@@ -450,8 +452,7 @@ fn a6_cross_module_alias_relowers_when_provider_shell_changes() {
 fn cross_module_alias_input(provider_source: &str, generation: u64) -> SemanticWorkspaceInput {
     let provider = module("alias_provider");
     let consumer = module("alias_consumer");
-    let consumer_source: Arc<str> =
-        Arc::from("import alias_provider.Number\ntype Local = Number\nclass Consumer { Self.use(_ value: Local) -> Int { 1 } }\n");
+    let consumer_source: Arc<str> = Arc::from("import alias_provider.Number\ntype Local = Number\nclass Consumer { Self.use(_ value: Local) -> Int { 1 } }\n");
     let provider_source: Arc<str> = Arc::from(provider_source.to_owned());
     let mut sources = BTreeMap::new();
     for (module_id, source) in [(provider.clone(), provider_source), (consumer.clone(), consumer_source)] {
@@ -461,10 +462,15 @@ fn cross_module_alias_input(provider_source: &str, generation: u64) -> SemanticW
             Arc::new(ParsedModuleUnit::new(module_id, ModuleKind::Module, None, source, program)),
         );
     }
-    let provider_export = crate::route_fixture::binding_getter("Number", SymbolId {
+    let provider_export = crate::route_fixture::binding_getter(
+        "Number",
+        SymbolId {
             module: provider.clone(),
             name: "Number".into(),
-        }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default());
+        },
+        telos_modules::interface::ModuleBindingSemantics::Declaration,
+        telos_common::range::SourceRange::default(),
+    );
     let linked = Arc::new(LinkedProgram {
         universe: Arc::new(telos_modules::project::ProjectUniverse::new()),
         modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
@@ -474,7 +480,10 @@ fn cross_module_alias_input(provider_source: &str, generation: u64) -> SemanticW
                     interface: LinkedModuleInterface {
                         module: provider.clone(),
                         kind: ModuleKind::Module,
-                        routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Number".into(), provider_export)]))),
+                        routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                            "Number".into(),
+                            provider_export,
+                        )]))),
                         metadata: ModuleMetadata::default(),
                     },
                     bindings: ModuleBindingLayout {
@@ -541,10 +550,15 @@ fn unused_public_export_input(extra_export: bool, generation: u64) -> SemanticWo
     let export = |module: &ModuleId, name: &str| {
         (
             name.into(),
-            crate::route_fixture::binding_getter(name, SymbolId {
+            crate::route_fixture::binding_getter(
+                name,
+                SymbolId {
                     module: module.clone(),
                     name: name.into(),
-                }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+                },
+                telos_modules::interface::ModuleBindingSemantics::Declaration,
+                telos_common::range::SourceRange::default(),
+            ),
         )
     };
     let provider_exports = if extra_export {
@@ -877,15 +891,23 @@ fn high_fanout_input(provider_source: &str, generation: u64) -> SemanticWorkspac
         )),
     );
 
-    let provider_export = crate::route_fixture::binding_getter("Provider", SymbolId {
+    let provider_export = crate::route_fixture::binding_getter(
+        "Provider",
+        SymbolId {
             module: provider.clone(),
             name: "Provider".into(),
-        }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default());
+        },
+        telos_modules::interface::ModuleBindingSemantics::Declaration,
+        telos_common::range::SourceRange::default(),
+    );
     let provider_module = LinkedModule {
         interface: LinkedModuleInterface {
             module: provider.clone(),
             kind: ModuleKind::Module,
-            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Provider".into(), provider_export)]))),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                "Provider".into(),
+                provider_export,
+            )]))),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
@@ -1487,10 +1509,15 @@ fn parity_input(step: usize, generation: u64) -> SemanticWorkspaceInput {
     let export = |owner: &ModuleId, name: &str| {
         (
             name.into(),
-            crate::route_fixture::binding_getter(name, SymbolId {
+            crate::route_fixture::binding_getter(
+                name,
+                SymbolId {
                     module: owner.clone(),
                     name: name.into(),
-                }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+                },
+                telos_modules::interface::ModuleBindingSemantics::Declaration,
+                telos_common::range::SourceRange::default(),
+            ),
         )
     };
     let provider_exports = if step == 2 {

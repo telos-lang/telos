@@ -269,15 +269,12 @@ fn push_import_read_requirement(
     }
     if let SymbolicImportTarget::Binding { symbol, .. } = target {
         let declaration = DeclarationId::new(symbol.module.clone(), symbol.name.clone());
-        if source_index
-            .declaration_source(&declaration)
-            .is_some_and(|source| {
-                matches!(
-                    source.kind,
-                    SourceDeclarationKind::Trait | SourceDeclarationKind::TypeAlias | SourceDeclarationKind::IntrinsicType
-                )
-            })
-        {
+        if source_index.declaration_source(&declaration).is_some_and(|source| {
+            matches!(
+                source.kind,
+                SourceDeclarationKind::Trait | SourceDeclarationKind::TypeAlias | SourceDeclarationKind::IntrinsicType
+            )
+        }) {
             let provenance = &mut requirements.last_mut().expect("runtime import requirement was appended").provenance;
             provenance.product = telos_modules::RuntimeRequirementProduct::CanonicalIdentity;
             provenance.timing = telos_modules::RuntimeRequirementTiming::BeforeSourceExecution;
@@ -1224,8 +1221,7 @@ fn collect_pattern_syntax_roots(pattern: &telos_ast::ast::Pattern, roots: &mut V
             roots.extend(["Tuple".to_owned(), "Error".to_owned()]);
             for entry in entries {
                 let child = match entry {
-                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
-                    | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
+                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
                 };
                 collect_pattern_syntax_roots(child, roots);
             }
@@ -1255,8 +1251,8 @@ fn collect_pattern_syntax_roots(pattern: &telos_ast::ast::Pattern, roots: &mut V
             }
         }
         Pattern::Variant(variant) => {
-            if let telos_ast::ast::VariantPatternMode::ExactCall { arguments }
-            | telos_ast::ast::VariantPatternMode::CallablePattern { prefix: arguments, .. } = &variant.mode
+            if let telos_ast::ast::VariantPatternMode::ExactCall { arguments } | telos_ast::ast::VariantPatternMode::CallablePattern { prefix: arguments, .. } =
+                &variant.mode
             {
                 for argument in arguments {
                     collect_pattern_syntax_roots(&argument.pattern, roots);
@@ -1752,7 +1748,8 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                             classes,
                         })
                         | crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Surface {
-                            classes, ..
+                            classes,
+                            ..
                         }) => {
                             for declaration in classes.iter() {
                                 push_declaration_read_requirement(module_id, declaration, test.source_range, &mut generated_requirements);
@@ -1891,7 +1888,8 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                             supported_attribute_sites
                                 .iter()
                                 .find(|site| {
-                                    site.id.attribute_name.as_ref() == attribute.name && (site.expression.range() == argument.range()
+                                    site.id.attribute_name.as_ref() == attribute.name
+                                        && (site.expression.range() == argument.range()
                                             || (site.id.is_construction() && site.expression.range() == attribute.range))
                                 })
                                 .map(|site| site.id.context)
@@ -1919,7 +1917,8 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                         let mut uncovered = Vec::new();
                         for argument in &attribute.args {
                             let site = supported_attribute_sites.iter().find(|site| {
-                                site.id.attribute_name.as_ref() == attribute.name && (site.expression.range() == argument.range()
+                                site.id.attribute_name.as_ref() == attribute.name
+                                    && (site.expression.range() == argument.range()
                                         || (site.id.is_construction() && site.expression.range() == attribute.range))
                             });
                             let covered = attribute_argument_has_closed_runtime_dependencies(site.and_then(|site| attribute_analyses.get(&site.id)));

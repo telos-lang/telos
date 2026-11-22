@@ -1,10 +1,10 @@
 //! Workspace inputs and source overlay change models (Spec 12.3).
 
 use crate::identity::ModuleId;
-use telos_modules::identity::SourceLocation;
-use telos_modules::source::ModuleKind;
 use std::path::PathBuf;
 use std::sync::Arc;
+use telos_modules::identity::SourceLocation;
+use telos_modules::source::ModuleKind;
 
 #[derive(Clone, Debug)]
 pub struct WorkspaceRootInput {

@@ -1,7 +1,6 @@
 use super::{
-    ProjectionError, attribute_data_construction_type_roots, attribute_storage_physical_type, anonymous_product_type_roots,
-    data_construction_type_roots, project_module_lowering_with_source, route_expected_type_roots, runtime_type_recipe_for,
-    static_data_construction_type_roots,
+    ProjectionError, anonymous_product_type_roots, attribute_data_construction_type_roots, attribute_storage_physical_type, data_construction_type_roots,
+    project_module_lowering_with_source, route_expected_type_roots, runtime_type_recipe_for, static_data_construction_type_roots,
 };
 use crate::typing::{MetadataPoolId, RuntimeTypeRecipe, RuntimeTypeRef};
 use std::collections::{BTreeMap, BTreeSet};
@@ -150,8 +149,7 @@ fn analyze_representation_source(source: &str) -> (tempfile::TempDir, crate::mod
     std::fs::write(source_dir.join(".telos"), "expose .main\n").expect("write package source index");
     std::fs::write(source_dir.join("main.telos"), source).expect("write source fixture");
 
-    let mut analyzed = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Project(project_dir.path().to_path_buf()))
-        .expect("source fixture analyzes");
+    let mut analyzed = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Project(project_dir.path().to_path_buf())).expect("source fixture analyzes");
     if let Some(main) = analyzed.sources.keys().find(|module| module.path.to_string() == "main").cloned() {
         analyzed.entry = main;
     }
@@ -173,11 +171,7 @@ fn fixture_runtime_data_roots(module: &ModuleId, snapshot: &SemanticSnapshot) ->
     types.extend(static_data_construction_type_roots(module, snapshot)?);
     types.extend(attribute_data_construction_type_roots(module, snapshot)?);
     types.extend(route_expected_type_roots(module, snapshot));
-    Ok(types
-        .into_iter()
-        .enumerate()
-        .map(|(ordinal, ty)| (ty, runtime_root(ordinal)))
-        .collect())
+    Ok(types.into_iter().enumerate().map(|(ordinal, ty)| (ty, runtime_root(ordinal))).collect())
 }
 
 fn fixture_runtime_source_roots(
@@ -269,7 +263,10 @@ fn represented_data_component_projects_its_checked_physical_type_root() {
         &application.id.owner,
         AttributeOwnerId::DataComponent(owner) if owner == component
     ));
-    let data = snapshot.data_semantics.get(&component.owner).expect("canonical DataInfo for the represented component");
+    let data = snapshot
+        .data_semantics
+        .get(&component.owner)
+        .expect("canonical DataInfo for the represented component");
     let component_info = data
         .components
         .get(component.index as usize)
@@ -379,7 +376,10 @@ fn represented_instance_field_projects_its_checked_physical_type_root() {
         &application.id.owner,
         AttributeOwnerId::Field(owner) if owner == field
     ));
-    let field_info = snapshot.field_signatures.get(field).expect("canonical signature for represented instance field");
+    let field_info = snapshot
+        .field_signatures
+        .get(field)
+        .expect("canonical signature for represented instance field");
     let logical_type = field_info.declared_type.canonical_type().expect("checked logical field type");
 
     let layout = application
@@ -472,9 +472,15 @@ fn represented_generic_instance_field_projects_physical_root_for_concrete_owner_
     let [application] = applications.as_slice() else {
         panic!("generic concrete-owner fixture should produce one privileged instance-field application");
     };
-    assert!(application.is_admitted(), "generic instance-field application was not admitted: {application:#?}");
+    assert!(
+        application.is_admitted(),
+        "generic instance-field application was not admitted: {application:#?}"
+    );
 
-    let storage = application.storage.clone().expect("generic instance-field application has canonical storage identity");
+    let storage = application
+        .storage
+        .clone()
+        .expect("generic instance-field application has canonical storage identity");
     let AttributeStorageId::Field(field) = &storage else {
         panic!("generic representation fixture must identify a FieldId, got {storage:?}");
     };
@@ -485,7 +491,10 @@ fn represented_generic_instance_field_projects_physical_root_for_concrete_owner_
         &application.id.owner,
         AttributeOwnerId::Field(owner) if owner == field
     ));
-    let field_info = snapshot.field_signatures.get(field).expect("canonical signature for generic represented instance field");
+    let field_info = snapshot
+        .field_signatures
+        .get(field)
+        .expect("canonical signature for generic represented instance field");
     let logical_type = field_info.declared_type.canonical_type().expect("checked logical field type");
 
     let layout = application
@@ -507,7 +516,11 @@ fn represented_generic_instance_field_projects_physical_root_for_concrete_owner_
     };
 
     let physical_type = attribute_storage_physical_type(evidence, snapshot).expect("checked Physical binding and initialize result agree");
-    assert_eq!(snapshot.store().format_type(physical_type), "String", "checked Physical binding specializes to String");
+    assert_eq!(
+        snapshot.store().format_type(physical_type),
+        "String",
+        "checked Physical binding specializes to String"
+    );
     assert_ne!(physical_type, logical_type, "fixture must distinguish logical Int from physical String");
 
     let attribute_roots = attribute_data_construction_type_roots(&module, snapshot).expect("attribute runtime-root census");
@@ -581,7 +594,10 @@ fn represented_generic_physical_type_template_root_survives_projection() {
     };
     assert!(application.is_admitted(), "generic Physical application was not admitted: {application:#?}");
 
-    let storage = application.storage.clone().expect("generic Physical application has canonical storage identity");
+    let storage = application
+        .storage
+        .clone()
+        .expect("generic Physical application has canonical storage identity");
     let AttributeStorageId::Field(field) = &storage else {
         panic!("generic Physical fixture must identify a FieldId, got {storage:?}");
     };

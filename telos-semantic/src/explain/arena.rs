@@ -3,9 +3,9 @@
 use super::node::{ExplanationNode, ExplanationStep};
 use crate::identity::ExplanationId;
 use crate::types::evidence::{EvidenceOrigin, EvidenceStatus};
-use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 
 /// Immutable-map construction failure for an imported explanation arena.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

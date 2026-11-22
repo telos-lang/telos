@@ -7,6 +7,8 @@
 
 #![allow(dead_code)]
 
+use std::collections::HashSet;
+use std::sync::Arc;
 use telos_ast::parse_source;
 use telos_common::selector::Selector;
 use telos_modules::identity::ModuleId;
@@ -22,8 +24,6 @@ use telos_semantic::types::id::TypeId;
 use telos_semantic::types::proof::{FrozenMatchArmResolution, FrozenMatchResolution};
 use telos_semantic::types::store::TypeData;
 use telos_semantic::workspace::SemanticAnalysis;
-use std::collections::HashSet;
-use std::sync::Arc;
 
 /// A minimal standalone module containing one ADT test program.
 pub struct AdtCase {

@@ -5826,7 +5826,7 @@ impl<'a> CheckingContext<'a> {
                 let effective = std::sync::Arc::new(effective);
                 self.dispatch.make_mut().register_effective_route((*effective).clone());
                 Some(effective)
-            },
+            }
             Err(errors) => {
                 let candidates = route
                     .arms
@@ -5919,7 +5919,10 @@ impl<'a> CheckingContext<'a> {
                 // rows. An absent source callable has no signature product
                 // and must not be demanded as one.
                 if is_query_owned_module(probe.module())
-                    && !matches!(self.resolve_internal_module_route(probe.module(), &probe.selector), ModuleRouteResolution::Unavailable)
+                    && !matches!(
+                        self.resolve_internal_module_route(probe.module(), &probe.selector),
+                        ModuleRouteResolution::Unavailable
+                    )
                 {
                     self.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(probe.module().clone(), probe.selector.clone()));
                 }

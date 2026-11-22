@@ -28,7 +28,17 @@ fn run(args: &[&str]) -> Output {
 
 #[test]
 fn test_compact_mode() {
-    let output = run(&["--diagnostic-detail", "compact", "--color", "never", "--plain", "dev", "check", "--source", SOURCE]);
+    let output = run(&[
+        "--diagnostic-detail",
+        "compact",
+        "--color",
+        "never",
+        "--plain",
+        "dev",
+        "check",
+        "--source",
+        SOURCE,
+    ]);
     assert_eq!(output.status.code(), Some(65));
 
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -40,7 +50,17 @@ fn test_compact_mode() {
 
 #[test]
 fn test_explain_mode() {
-    let output = run(&["--diagnostic-detail", "explain", "--color", "never", "--plain", "dev", "check", "--source", SOURCE]);
+    let output = run(&[
+        "--diagnostic-detail",
+        "explain",
+        "--color",
+        "never",
+        "--plain",
+        "dev",
+        "check",
+        "--source",
+        SOURCE,
+    ]);
     assert_eq!(output.status.code(), Some(65));
 
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -52,7 +72,17 @@ fn test_explain_mode() {
 
 #[test]
 fn test_trace_mode() {
-    let output = run(&["--diagnostic-detail", "trace", "--color", "never", "--plain", "dev", "check", "--source", SOURCE]);
+    let output = run(&[
+        "--diagnostic-detail",
+        "trace",
+        "--color",
+        "never",
+        "--plain",
+        "dev",
+        "check",
+        "--source",
+        SOURCE,
+    ]);
     assert_eq!(output.status.code(), Some(65));
 
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -63,7 +93,16 @@ fn test_trace_mode() {
 
 #[test]
 fn test_json_structure() {
-    let output = run(&["--diagnostic-detail", "trace", "--diagnostic-format", "json", "dev", "check", "--source", SOURCE]);
+    let output = run(&[
+        "--diagnostic-detail",
+        "trace",
+        "--diagnostic-format",
+        "json",
+        "dev",
+        "check",
+        "--source",
+        SOURCE,
+    ]);
     assert_eq!(output.status.code(), Some(65));
 
     let stdout = String::from_utf8_lossy(&output.stdout);

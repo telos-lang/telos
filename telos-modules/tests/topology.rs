@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use telos_modules::fingerprint::interface_fingerprint;
 use telos_modules::interface::{DeclarationSurface, ModuleBindingSemantics, UnlinkedModuleInterface};
 use telos_modules::metadata::ModuleMetadata;
@@ -6,7 +7,6 @@ use telos_modules::source::ModuleKind;
 use telos_modules::stabilization::ResolverGeneration;
 use telos_modules::topology::ModuleTopology;
 use telos_modules::{ModuleComponent, ModuleId, ModulePath, ProjectUniverse, SourceId, SourceLocation};
-use std::collections::{BTreeMap, BTreeSet};
 
 fn component(name: &str) -> ModuleComponent {
     ModuleComponent::from_identifier(name).expect("valid module component")
@@ -305,8 +305,8 @@ fn topology_detect_cycle_and_descendants() {
 
 #[test]
 fn import_resolution_product_deterministic_fingerprint() {
-    use telos_modules::identity::{ImportSiteId, ImportSiteLocalId};
     use std::sync::Arc;
+    use telos_modules::identity::{ImportSiteId, ImportSiteLocalId};
 
     let importer = ModuleId::universe(path("client"));
     let site = ImportSiteId::new(importer.clone(), ImportSiteLocalId::new(0));

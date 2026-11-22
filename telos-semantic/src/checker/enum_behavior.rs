@@ -9,8 +9,8 @@ use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::enum_requirements::{EnumRequirement, EnumRequirementId};
 use crate::identity::{CallableOwnerId, DeclarationId, DispatchSide, VariantId};
 use crate::signature::CallableSemanticSignature;
-use telos_ast::ast::EnumDef;
 use std::collections::{BTreeMap, HashSet};
+use telos_ast::ast::EnumDef;
 
 /// Canonical semantic product containing all behavior declared on an enum root and its cases.
 #[derive(Clone, Debug, PartialEq)]

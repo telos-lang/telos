@@ -6,6 +6,7 @@
 
 use crate::cli::{CompileArgs, Documentation, Emit, InputArgs, RunArgs, VerifyArgs};
 use crate::error::CliError;
+use std::path::{Path, PathBuf};
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::limits::ValidationLimits;
@@ -20,7 +21,6 @@ use telos_core::toolchain::{
     check_package, document_package,
 };
 use telos_modules::{ModuleComponent, ModulePath};
-use std::path::{Path, PathBuf};
 
 /// Compatibility label of direct invocations. There is no installed toolchain
 /// to resolve under, so the toolchain and the named Universe share this label.

@@ -2,13 +2,8 @@
 
 use crate::system::assets::serve_static_asset;
 use crate::system::identity::{is_valid_session_id, is_valid_uuid};
-use crate::system::protocol::{
-    ApiErrorBodyDto, ApiErrorCodeDto, ApiErrorInnerDto, CreateSessionRequestDto,
-    EvaluateCellRequestDto, QueryRequestDto,
-};
-use crate::system::security::{
-    SecurityPolicy, build_auth_cookie_header, validate_request_headers,
-};
+use crate::system::protocol::{ApiErrorBodyDto, ApiErrorCodeDto, ApiErrorInnerDto, CreateSessionRequestDto, EvaluateCellRequestDto, QueryRequestDto};
+use crate::system::security::{SecurityPolicy, build_auth_cookie_header, validate_request_headers};
 use crate::system::session_manager::{HostApiError, SessionManager};
 use bytes::Bytes;
 use http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS};
@@ -88,11 +83,7 @@ pub async fn start_system_server(
     let listener = TcpListener::bind(bind_addr).await?;
     let local_addr = listener.local_addr()?;
 
-    let mut policy = SecurityPolicy::for_loopback_port(
-        local_addr.port(),
-        process_token.clone(),
-        max_request_body_bytes,
-    );
+    let mut policy = SecurityPolicy::for_loopback_port(local_addr.port(), process_token.clone(), max_request_body_bytes);
     for origin in extra_allowed_origins {
         policy.allow_extra_origin(origin.clone());
     }
@@ -144,9 +135,7 @@ async fn handle_request(state: Arc<ServerState>, req: Request<Incoming>) -> Resp
     let path = req.uri().path().to_string();
     let method = req.method().clone();
 
-    if let Err(rejection) =
-        validate_request_headers(&state.policy, &method, &path, req.headers())
-    {
+    if let Err(rejection) = validate_request_headers(&state.policy, &method, &path, req.headers()) {
         return json_response(rejection.status, &rejection.to_error_body());
     }
 
@@ -154,12 +143,7 @@ async fn handle_request(state: Arc<ServerState>, req: Request<Incoming>) -> Resp
         return handle_api_request(state, req).await;
     }
 
-    if let Some(asset_resp) = serve_static_asset(
-        state.dist_dir.as_deref(),
-        &method,
-        &path,
-        &state.auth_cookie_header,
-    ) {
+    if let Some(asset_resp) = serve_static_asset(state.dist_dir.as_deref(), &method, &path, &state.auth_cookie_header) {
         return asset_resp;
     }
 
@@ -195,10 +179,7 @@ async fn handle_api_request(state: Arc<ServerState>, req: Request<Incoming>) -> 
             Ok(v) => v,
             Err(resp) => return resp,
         };
-        return match state
-            .manager
-            .create_session(&body.environment_id, &body.root_package_identity_key)
-        {
+        return match state.manager.create_session(&body.environment_id, &body.root_package_identity_key) {
             Ok(session) => json_response(StatusCode::CREATED, &session),
             Err(err) => api_error_response(err),
         };
@@ -248,12 +229,7 @@ async fn handle_api_request(state: Arc<ServerState>, req: Request<Incoming>) -> 
                 }
                 return match state
                     .manager
-                    .evaluate_cell(
-                        session_id,
-                        cell_req.request_id,
-                        cell_req.expected_runtime_version,
-                        cell_req.source,
-                    )
+                    .evaluate_cell(session_id, cell_req.request_id, cell_req.expected_runtime_version, cell_req.source)
                     .await
                 {
                     Ok(res) => json_response(StatusCode::OK, &res),
@@ -288,10 +264,7 @@ async fn handle_api_request(state: Arc<ServerState>, req: Request<Incoming>) -> 
     ))
 }
 
-async fn read_json_body<T: DeserializeOwned>(
-    req: Request<Incoming>,
-    max_bytes: usize,
-) -> Result<T, Response<Full<Bytes>>> {
+async fn read_json_body<T: DeserializeOwned>(req: Request<Incoming>, max_bytes: usize) -> Result<T, Response<Full<Bytes>>> {
     if let Some(len_header) = req
         .headers()
         .get(CONTENT_LENGTH)
@@ -340,9 +313,7 @@ fn api_error_response(error: HostApiError) -> Response<Full<Bytes>> {
 }
 
 fn json_response<T: Serialize>(status: StatusCode, payload: &T) -> Response<Full<Bytes>> {
-    let bytes = serde_json::to_vec(payload).unwrap_or_else(|_| {
-        br#"{"error":{"code":"internal","message":"Response serialization failed."}}"#.to_vec()
-    });
+    let bytes = serde_json::to_vec(payload).unwrap_or_else(|_| br#"{"error":{"code":"internal","message":"Response serialization failed."}}"#.to_vec());
     Response::builder()
         .status(status)
         .header(CONTENT_TYPE, HeaderValue::from_static("application/json; charset=utf-8"))

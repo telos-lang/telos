@@ -352,7 +352,10 @@ impl<'input> Lexer<'input> {
             };
             Ok(match axis {
                 Some(axis) => Token::Imaginary { coefficient, axis },
-                None => Token::NumericSuffix { coefficient, suffix: suffix.to_string() },
+                None => Token::NumericSuffix {
+                    coefficient,
+                    suffix: suffix.to_string(),
+                },
             })
         });
         if res.is_err() {

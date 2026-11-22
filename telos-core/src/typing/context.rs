@@ -4,8 +4,8 @@ use crate::heap::ObjRef;
 use crate::typing::capability::{TypingCapabilities, TypingCapability};
 use crate::typing::handle::{MetadataPoolId, RuntimeSemanticHandle};
 use crate::typing::overlay::RuntimeTypingOverlay;
-use telos_type_meta::header::MetadataProfile;
 use std::collections::HashMap;
+use telos_type_meta::header::MetadataProfile;
 
 /// Runtime typing context data attached to typing context objects.
 #[derive(Clone, Debug)]

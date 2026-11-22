@@ -11,11 +11,11 @@ use crate::modules::canonical_artifact::TeloscArtifactError;
 use crate::modules::compile::{ProgramCompileError, ProgramSemanticDiagnostics};
 use crate::modules::package_image::PackageCompilerImageError;
 use crate::toolchain::PlanExecutionError;
+use serde_json::{Value, json};
+use std::path::Path;
 use telos_compiler_artifact::error::{ArtifactError, ContainerError, ValidationError};
 use telos_diagnostics::{RenderConfig, ReportNote, ReportSection, ReportSectionKind, Severity, format_diagnostic};
 use telos_semantic::DiagnosticDetail;
-use serde_json::{Value, json};
-use std::path::Path;
 
 /// Stable phase of a toolchain operation, retained as subordinate context.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -579,8 +579,8 @@ fn child_context<'a>(context: &ToolchainDiagnosticContext<'a>) -> ToolchainDiagn
 #[cfg(test)]
 mod tests {
     use super::*;
-    use telos_compiler_artifact::section::SectionKind;
     use std::path::PathBuf;
+    use telos_compiler_artifact::section::SectionKind;
 
     #[test]
     fn artifact_schema_errors_keep_section_and_schema_fields_in_text_and_json() {

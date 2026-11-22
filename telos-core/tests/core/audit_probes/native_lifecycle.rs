@@ -1,7 +1,7 @@
 //! Native method call lifecycle and error traceback audit probes.
 
 use telos_core::{
-    error::{VmDriveError, VmDriveResult, RuntimeError},
+    error::{RuntimeError, VmDriveError, VmDriveResult},
     heap::Object,
     method::{ArgumentView, CallOutcome, MethodObject, Signature, SignatureKind},
     value::Value,
@@ -124,21 +124,28 @@ fn native_error_provenance_follows_escaping_producer() {
     let receiver = Value::int(1);
     let selector = vm.get_or_intern("auditOuterSuccessFail()");
     let error = vm.send_dynamic(receiver, selector, &[]).expect_err("outer failure");
-    let VmDriveError::Guest(error) = error else { panic!("expected guest error, got {error:?}") };
+    let VmDriveError::Guest(error) = error else {
+        panic!("expected guest error, got {error:?}")
+    };
     let origin = error.native_origin().expect("outer origin");
     assert_eq!(vm.resolve_symbol(origin.selector), "auditOuterSuccessFail()");
     assert_eq!(vm.resolve_symbol(origin.class), "Int");
 
     let selector = vm.get_or_intern("auditOuterFailureFail()");
     let error = vm.send_dynamic(receiver, selector, &[]).expect_err("inner failure");
-    let VmDriveError::Guest(error) = error else { panic!("expected guest error, got {error:?}") };
+    let VmDriveError::Guest(error) = error else {
+        panic!("expected guest error, got {error:?}")
+    };
     let origin = error.native_origin().expect("inner origin");
     assert_eq!(vm.resolve_symbol(origin.selector), "auditFail()");
     assert_eq!(vm.resolve_symbol(origin.class), "Int");
 
     let mut vm = VM::new_kernel();
     let class = vm.universe.classes.int_class;
-    for (name, f) in [("auditOk()", ok as fn(&mut VM, &Value, &[Value]) -> VmDriveResult<Value>), ("auditFail()", fail)] {
+    for (name, f) in [
+        ("auditOk()", ok as fn(&mut VM, &Value, &[Value]) -> VmDriveResult<Value>),
+        ("auditFail()", fail),
+    ] {
         let selector = vm.get_or_intern(name);
         let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_positional_primitive(
             selector,
@@ -164,12 +171,16 @@ fn native_error_provenance_follows_escaping_producer() {
     }
     let selector = vm.get_or_intern("auditShapeSuccessFail()");
     let error = vm.send_dynamic(receiver, selector, &[]).expect_err("shape outer failure");
-    let VmDriveError::Guest(error) = error else { panic!("expected guest error, got {error:?}") };
+    let VmDriveError::Guest(error) = error else {
+        panic!("expected guest error, got {error:?}")
+    };
     let origin = error.native_origin().expect("shape outer origin");
     assert_eq!(vm.resolve_symbol(origin.selector), "auditShapeSuccessFail()");
     let selector = vm.get_or_intern("auditShapeFailureFail()");
     let error = vm.send_dynamic(receiver, selector, &[]).expect_err("shape inner failure");
-    let VmDriveError::Guest(error) = error else { panic!("expected guest error, got {error:?}") };
+    let VmDriveError::Guest(error) = error else {
+        panic!("expected guest error, got {error:?}")
+    };
     let origin = error.native_origin().expect("shape inner origin");
     assert_eq!(vm.resolve_symbol(origin.selector), "auditFail()");
 }

@@ -98,9 +98,7 @@ impl SemanticDenotation {
             Self::StaticDomain(id) => Self::StaticDomain(*id),
             Self::StaticTerm(id) => Self::StaticTerm(*id),
             Self::StaticApplication(id) => Self::StaticApplication(id.clone_with_allocation_budget(allocations)?),
-            Self::ModuleDescriptor(module) => {
-                Self::ModuleDescriptor(module.clone_with_allocation_budget(allocations)?)
-            }
+            Self::ModuleDescriptor(module) => Self::ModuleDescriptor(module.clone_with_allocation_budget(allocations)?),
             Self::AssociatedValue(box_val) => {
                 let cloned_val = match box_val.as_ref() {
                     AssociatedValueDenotation::Exact {

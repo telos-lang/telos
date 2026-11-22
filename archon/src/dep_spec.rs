@@ -1,8 +1,8 @@
 //! Typed dependency specification parsing, classification, and path normalization.
 
+use std::path::{Path, PathBuf};
 use telos_modules::identity::ModuleComponent;
 use telos_modules::manifest::PackageName;
-use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 /// Target section of `Archon.toml`.

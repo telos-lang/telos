@@ -12,20 +12,211 @@
 //! result check is syntactic; policy attributes (`@timeout`, `@tag`) and their
 //! orphan diagnostics do not exist yet.
 
-use crate::attribute_analysis::{AttributeArgumentSite, AttributedMemberKind};
+use crate::attribute_analysis::{AttributeAnalysisContext, AttributeArgumentSite, AttributedMemberKind};
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
-use crate::identity::DeclarationId;
+use crate::identity::{CallableId, DeclarationId, ModuleId};
+use crate::static_value::StaticValueRef;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// Reconstructs catalog-only registrations against the canonical imported
+/// callable-signature table. Catalog rows deliberately do not manufacture
+/// executable attribute values or source ranges.
+pub fn import_catalog_product(
+    catalog: &telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2,
+    signatures: &crate::signature::CallableSignatureTable,
+    limits: &telos_compiler_artifact::limits::ValidationLimits,
+) -> Result<TestRegistrationProduct, telos_compiler_artifact::error::ArtifactError> {
+    catalog.validate(limits)?;
+    let mut entries = Vec::with_capacity(catalog.registrations.len());
+    for row in &catalog.registrations {
+        let (selector_text, local) = crate::identity::split_source_callable_selector(&row.selector).ok_or_else(|| {
+            telos_compiler_artifact::error::ArtifactError::Validation(telos_compiler_artifact::error::ValidationError::ReferentialIntegrity(
+                "test catalog v2 callable selector has malformed local identity".into(),
+            ))
+        })?;
+        let mut matches = signatures.iter().filter(|(callable, signature)| {
+            callable.local == local
+                && callable.selector.encode() == selector_text
+                && callable.module().path.components().iter().map(|c| c.as_str()).collect::<Vec<_>>().join("/") == row.module
+                && signature.owner.name.as_ref() == row.owner
+                && signature.parameters.len() == row.parameter_count as usize
+        });
+        let Some((callable, signature)) = matches.next() else {
+            return Err(telos_compiler_artifact::error::ArtifactError::Validation(
+                telos_compiler_artifact::error::ValidationError::ReferentialIntegrity("test catalog v2 callable does not resolve canonically".into()),
+            ));
+        };
+        if matches.next().is_some() {
+            return Err(telos_compiler_artifact::error::ArtifactError::Validation(
+                telos_compiler_artifact::error::ValidationError::ReferentialIntegrity("test catalog v2 callable identity is ambiguous".into()),
+            ));
+        }
+        entries.push(TestRegistration {
+            kind: match row.kind {
+                telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => TestRegistrationKind::Test,
+                telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property => TestRegistrationKind::Property,
+            },
+            callable: callable.clone(),
+            module: callable.module().clone(),
+            owner: signature.owner.clone(),
+            source: None,
+            occurrence: row.occurrence,
+            key: None,
+            metadata: None,
+            parameter_count: row.parameter_count as usize,
+        });
+    }
+    Ok(TestRegistrationProduct { entries: entries.into() })
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+
+    #[test]
+    fn imported_catalog_rejects_unknown_callable_before_publication() {
+        let catalog = telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2::from_entries(
+            [0; 32],
+            [(
+                telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test,
+                "pkg/mod".into(),
+                "Missing".into(),
+                "run()".into(),
+                0,
+                0,
+            )],
+        );
+        let signatures = crate::signature::CallableSignatureTable::new();
+        let result = import_catalog_product(&catalog, &signatures, &telos_compiler_artifact::limits::ValidationLimits::default());
+        assert!(result.is_err());
+    }
+}
 
 /// Attribute name the compiler recognizes.
 pub const TEST_ATTRIBUTE_NAME: &str = "test";
+pub const PROPERTY_ATTRIBUTE_NAME: &str = "property";
 
 /// Project-relative module of testkit that declares the `test` marker.
 const TEST_MARKER_MODULE: &str = "registration";
+const PROPERTY_MARKER_MODULE: &str = "property/property";
 
 /// Whether `declaration` is testkit's `@test` marker type.
 pub fn is_test_marker(declaration: &DeclarationId) -> bool {
     let components = declaration.module.path.components();
     declaration.name.as_ref() == TEST_ATTRIBUTE_NAME && components.len() == 1 && components[0].as_str() == TEST_MARKER_MODULE
+}
+
+/// Whether `declaration` is Hypothesis' library-defined `@property` marker.
+pub fn is_property_marker(declaration: &DeclarationId) -> bool {
+    let components = declaration.module.path.components();
+    declaration.name.as_ref() == "property" && components.iter().map(|component| component.as_str()).collect::<Vec<_>>().join("/") == PROPERTY_MARKER_MODULE
+}
+
+/// Primary testing registration kind emitted by a library-owned attribute.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum TestRegistrationKind {
+    Test,
+    Property,
+}
+
+/// One completed typed registration publication, keyed by canonical callable identity.
+#[derive(Clone, Debug)]
+pub struct TestRegistration {
+    pub kind: TestRegistrationKind,
+    pub callable: CallableId,
+    pub module: ModuleId,
+    pub owner: DeclarationId,
+    /// `None` for catalog-only registrations imported without source spans.
+    pub source: Option<telos_common::range::SourceRange>,
+    pub occurrence: u32,
+    /// Imported catalog rows do not carry executable attribute values.
+    pub key: Option<StaticValueRef>,
+    pub metadata: Option<StaticValueRef>,
+    pub parameter_count: usize,
+}
+
+/// Deterministic semantic registration product. Invalid or non-published
+/// applications are intentionally absent.
+#[derive(Clone, Debug, Default)]
+pub struct TestRegistrationProduct {
+    pub entries: Arc<[TestRegistration]>,
+}
+
+pub fn build_registration_product(
+    analyses: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_analysis::AttributeArgumentAnalysis>>,
+    privileged: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>,
+    signatures: &crate::signature::CallableSignatureTable,
+    store: &crate::types::store::TypeStore,
+) -> TestRegistrationProduct {
+    use crate::attribute_analysis::AttributeOwnerId;
+    use crate::attribute_context::{HookOutcome, StagedHookEffect};
+    let mut entries = Vec::new();
+    for (id, analysis) in analyses {
+        if !id.is_construction() || id.context != AttributeAnalysisContext::ModuleInitialization {
+            continue;
+        }
+        let AttributeOwnerId::Callable(callable) = &id.owner else { continue };
+        let Some(app) = privileged.get(id) else { continue };
+        let Some((key, metadata)) = app.hooks.iter().find_map(|hook| {
+            let HookOutcome::Completed(effects) = &hook.outcome else { return None };
+            effects.iter().find_map(|effect| match effect {
+                StagedHookEffect::Publish { key, metadata, .. } => Some((*key, *metadata)),
+                _ => None,
+            })
+        }) else {
+            continue;
+        };
+        let Some(attribute_type) = analysis
+            .analysis
+            .exits
+            .normal_returns
+            .last()
+            .and_then(|result| result.publication_knowledge().ty())
+        else {
+            continue;
+        };
+        let Some(attribute_decl) = store.nominal_origin_declaration(attribute_type) else {
+            continue;
+        };
+        let kind = if is_test_marker(attribute_decl) {
+            TestRegistrationKind::Test
+        } else if is_property_marker(attribute_decl) {
+            TestRegistrationKind::Property
+        } else {
+            continue;
+        };
+        let Some(signature) = signatures.get(callable) else { continue };
+        let owner = callable.owner.declaration().clone();
+        entries.push(TestRegistration {
+            kind,
+            callable: callable.clone(),
+            module: owner.module.clone(),
+            owner,
+            source: Some(analysis.analysis.body_range),
+            occurrence: id.occurrence,
+            key: Some(key),
+            metadata: Some(metadata),
+            parameter_count: signature.parameters.len(),
+        });
+    }
+    entries.sort_by(|left, right| (left.callable.clone(), left.kind, left.occurrence).cmp(&(right.callable.clone(), right.kind, right.occurrence)));
+    let mut accepted = Vec::new();
+    let mut index = 0;
+    while index < entries.len() {
+        let mut end = index + 1;
+        while end < entries.len() && entries[end].callable == entries[index].callable {
+            end += 1;
+        }
+        // A callable is atomic: duplicate publications or mixed primary kinds
+        // produce no registration rather than an arbitrarily selected entry.
+        if end - index == 1 {
+            accepted.push(entries[index].clone());
+        }
+        index = end;
+    }
+    accepted.sort_by(|left, right| (left.kind, &left.module, &left.callable).cmp(&(right.kind, &right.module, &right.callable)));
+    TestRegistrationProduct { entries: accepted.into() }
 }
 
 /// Diagnostics for one `@test` occurrence on `site`; empty when it is well formed.
@@ -44,13 +235,19 @@ pub fn check_test_site(site: &AttributeArgumentSite) -> Vec<SemanticDiagnostic> 
             if member.is_class_side {
                 diagnostics.push(error(
                     DiagnosticCode::TestingIllegalTestTarget,
-                    format!("`@test` method `{}` is class-side; tests are discovered on instances, so declare it without `Self.`", member.name),
+                    format!(
+                        "`@test` method `{}` is class-side; tests are discovered on instances, so declare it without `Self.`",
+                        member.name
+                    ),
                 ));
             }
             if member.parameter_count != 0 {
                 diagnostics.push(error(
                     DiagnosticCode::TestingIllegalTestTarget,
-                    format!("`@test` method `{}` must take no parameters, but declares {}", member.name, member.parameter_count),
+                    format!(
+                        "`@test` method `{}` must take no parameters, but declares {}",
+                        member.name, member.parameter_count
+                    ),
                 ));
             }
             if member.generic_parameter_count != 0 {
@@ -90,6 +287,36 @@ pub fn check_test_site(site: &AttributeArgumentSite) -> Vec<SemanticDiagnostic> 
     diagnostics
 }
 
+/// Diagnostics for the baseline Hypothesis property callable contract.
+pub fn check_property_site(site: &AttributeArgumentSite) -> Vec<SemanticDiagnostic> {
+    let range = site.expression.range();
+    let error = |message: String| SemanticDiagnostic::error_in(site.module.clone(), DiagnosticCode::TestingIllegalPropertyTarget, message, range);
+    let Some(member) = site.member.as_ref() else { return Vec::new() };
+    let mut diagnostics = Vec::new();
+    if member.kind != AttributedMemberKind::Method {
+        diagnostics.push(error("`@property` applies to callables with generated parameters returning `Unit`".to_string()));
+    } else {
+        if member.parameter_count == 0 {
+            diagnostics.push(error(format!(
+                "`@property` callable `{}` must declare at least one generated parameter",
+                member.name
+            )));
+        }
+        if member.generic_parameter_count != 0 {
+            diagnostics.push(error(format!("`@property` callable `{}` must not be generic", member.name)));
+        }
+        if !member.returns_unit {
+            diagnostics.push(error(format!("`@property` callable `{}` must return `Unit`", member.name)));
+        }
+    }
+    if site.id.occurrence > 0 {
+        diagnostics.push(error(
+            "this declaration is already registered as a property; remove the duplicate `@property`".to_string(),
+        ));
+    }
+    diagnostics
+}
+
 /// One `@test` registration found in a completed snapshot, named path-free.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct TestTarget {
@@ -101,6 +328,10 @@ pub struct TestTarget {
     pub selector: String,
     /// Occurrence of the `@test` attribute on that method.
     pub occurrence: u32,
+    /// Whether the registration belongs to a receiverless module callable.
+    /// V1 artifact projection omits these entries because its wire shape is
+    /// class-oriented; semantic registration retains them.
+    pub is_module_function: bool,
 }
 
 /// Collects the `@test` registrations of the modules selected by `in_scope`.
@@ -110,23 +341,18 @@ pub struct TestTarget {
 /// static checks do, so the catalog and the diagnostics agree on what a test is.
 /// Only instance-side methods are reported; other shapes were rejected earlier.
 pub fn collect_test_targets(snapshot: &crate::snapshot::SemanticSnapshot, in_scope: impl Fn(&crate::identity::ModuleId) -> bool) -> Vec<TestTarget> {
-    use crate::attribute_analysis::{AttributeAnalysisContext, AttributeOwnerId};
     let mut targets = Vec::new();
-    for (id, product) in snapshot.attribute_analyses.iter() {
-        if !id.is_construction() || id.attribute_name.as_ref() != TEST_ATTRIBUTE_NAME || id.context != AttributeAnalysisContext::ModuleInitialization {
-            continue;
-        }
-        let AttributeOwnerId::Callable(callable) = &id.owner else { continue };
-        let constructed = product.analysis.exits.normal_returns.last().and_then(|result| result.publication_knowledge().ty());
-        let is_test = constructed
-            .and_then(|ty| snapshot.store.nominal_origin_declaration(ty))
-            .is_some_and(is_test_marker);
-        let declaration = callable.owner.declaration();
-        if !is_test || !in_scope(&declaration.module) {
+    for registration in snapshot
+        .testing_registrations
+        .entries
+        .iter()
+        .filter(|registration| registration.kind == TestRegistrationKind::Test)
+    {
+        if !in_scope(&registration.module) {
             continue;
         }
         targets.push(TestTarget {
-            module: declaration
+            module: registration
                 .module
                 .path
                 .components()
@@ -134,9 +360,10 @@ pub fn collect_test_targets(snapshot: &crate::snapshot::SemanticSnapshot, in_sco
                 .map(|component| component.as_str())
                 .collect::<Vec<_>>()
                 .join("/"),
-            owner: declaration.name.to_string(),
-            selector: callable.selector.encode(),
-            occurrence: id.occurrence,
+            owner: registration.owner.name.to_string(),
+            selector: registration.callable.selector.encode(),
+            occurrence: registration.occurrence,
+            is_module_function: registration.callable.is_module_function(),
         });
     }
     targets.sort();

@@ -1,9 +1,9 @@
+use std::sync::Arc;
 use telos_modules::ModuleId;
 use telos_semantic::db::{
     BudgetKind, CancellationToken, DependencyIndex, DependencyRecorder, InputFingerprint, ProductFingerprint, QueryBudget, QueryKey, QueryOutcome,
     QueryScheduler, QueryValue, SemanticDb,
 };
-use std::sync::Arc;
 
 fn module() -> ModuleId {
     ModuleId::universe_root()

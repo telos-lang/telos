@@ -6,11 +6,11 @@ use crate::heap::{ClassId, Object};
 use crate::modules::semantic_lowering::EnumLoweringSpec;
 use crate::value::Value;
 use crate::vm::VM;
+use std::collections::BTreeMap;
 use telos_modules::DeclarationId;
 use telos_semantic::core_surface::CoreDeclarationIds;
 use telos_semantic::enum_semantics::VariantShape;
 use telos_semantic::identity::VariantId;
-use std::collections::BTreeMap;
 
 struct RuntimeEnumClassBinding {
     root: ClassId,
@@ -43,7 +43,13 @@ impl VM {
             .typing_classes
             .get(class_name)
             .ok_or_else(|| RuntimeError::Internal(format!("missing {class_name} runtime class")))?;
-        crate::typing::reify::reify_runtime_type_form(&mut self.runtime_typing_context, handle, &self.typing_registry, &mut self.heap, descriptor_class)
+        crate::typing::reify::reify_runtime_type_form(
+            &mut self.runtime_typing_context,
+            handle,
+            &self.typing_registry,
+            &mut self.heap,
+            descriptor_class,
+        )
     }
 
     /// Allocates the guest `Selector` value for an encoded selector symbol.
@@ -54,7 +60,9 @@ impl VM {
     /// Human-readable selector text for native diagnostics. Never sends guest messages.
     fn selector_display(&self, selector: crate::interner::Symbol) -> String {
         let text = self.resolve_symbol(selector);
-        telos_common::selector::Selector::try_decode_exact(text).map(|parsed| parsed.to_string()).unwrap_or_else(|_| text.to_owned())
+        telos_common::selector::Selector::try_decode_exact(text)
+            .map(|parsed| parsed.to_string())
+            .unwrap_or_else(|_| text.to_owned())
     }
 
     /// Wraps a constructed structured error as the ordinary raise envelope.
@@ -88,7 +96,11 @@ impl VM {
             self.stack.push(selector_value);
             let error = self.construct_variant_value(variant, vec![descriptor, selector_value])?;
             self.stack.push(error);
-            let rendered = format!("{} does not support {}", self.heap.class(receiver.class(self)).name, self.selector_display(selector));
+            let rendered = format!(
+                "{} does not support {}",
+                self.heap.class(receiver.class(self)).name,
+                self.selector_display(selector)
+            );
             Ok(Self::raise_structured(error, rendered))
         })();
         self.stack.truncate(original_len);
@@ -99,12 +111,7 @@ impl VM {
     ///
     /// `left` and `right` are the original operands in source order, never the
     /// receiver/argument orientation of the last attempted candidate.
-    pub(crate) fn unsupported_operands_error(
-        &mut self,
-        operator: crate::interner::Symbol,
-        left: Value,
-        right: Value,
-    ) -> crate::error::PhResult<RuntimeError> {
+    pub(crate) fn unsupported_operands_error(&mut self, operator: crate::interner::Symbol, left: Value, right: Value) -> crate::error::PhResult<RuntimeError> {
         let variant = self.unsupported_variant(false)?;
         let original_len = self.stack.len();
         self.stack.push(left);
@@ -169,12 +176,7 @@ impl VM {
     /// may differ from the runtime receiver's class. `receiver` is retained so
     /// module functions can recover the exact synthetic `Module<m>` holder
     /// descriptor used by method reflection.
-    pub(crate) fn unimplemented_error(
-        &mut self,
-        holder: ClassId,
-        receiver: Value,
-        selector: crate::interner::Symbol,
-    ) -> crate::error::PhResult<RuntimeError> {
+    pub(crate) fn unimplemented_error(&mut self, holder: ClassId, receiver: Value, selector: crate::interner::Symbol) -> crate::error::PhResult<RuntimeError> {
         let identity = CoreDeclarationIds::default().unimplemented;
         let descriptor_id = self
             .data_registry
@@ -206,15 +208,24 @@ impl VM {
         expected: crate::typing::RuntimeTypeRef,
     ) -> crate::error::PhResult<RuntimeError> {
         let ids = CoreDeclarationIds::default();
-        let data = self.data_registry.descriptor_by_declaration(&ids.type_error)
+        let data = self
+            .data_registry
+            .descriptor_by_declaration(&ids.type_error)
             .ok_or_else(|| RuntimeError::Internal("canonical TypeError is not registered".into()))?;
         let name = if assigned { "Assigned" } else { "Argument" };
-        let slots = if assigned { vec![telos_common::selector::SelectorSlot::Positional] } else {
-            vec![telos_common::selector::SelectorSlot::Positional, telos_common::selector::SelectorSlot::Positional]
+        let slots = if assigned {
+            vec![telos_common::selector::SelectorSlot::Positional]
+        } else {
+            vec![
+                telos_common::selector::SelectorSlot::Positional,
+                telos_common::selector::SelectorSlot::Positional,
+            ]
         };
         let variant_selector = telos_common::selector::Selector::method(name, slots)
             .map_err(|error| RuntimeError::Internal(format!("invalid TypeCheckSite selector: {error}")))?;
-        let variant = self.adt_registry.variant_by_semantic(&VariantId::new(ids.type_check_site, variant_selector))
+        let variant = self
+            .adt_registry
+            .variant_by_semantic(&VariantId::new(ids.type_check_site, variant_selector))
             .ok_or_else(|| RuntimeError::Internal(format!("canonical TypeCheckSite::{name} is not registered")))?;
         let original_len = self.stack.len();
         self.stack.push(actual);
@@ -226,7 +237,11 @@ impl VM {
             self.stack.push(actual_descriptor);
             let selector_value = self.selector_error_value(selector)?;
             self.stack.push(selector_value);
-            let args = if assigned { vec![selector_value] } else { vec![selector_value, Value::int(i64::from(slot))] };
+            let args = if assigned {
+                vec![selector_value]
+            } else {
+                vec![selector_value, Value::int(i64::from(slot))]
+            };
             let site = self.construct_variant_value(variant, args)?;
             self.stack.push(site);
             let error = self.construct_data_value(data, vec![expected_descriptor, actual_descriptor, site])?;
@@ -249,11 +264,15 @@ impl VM {
         expected: crate::typing::RuntimeTypeRef,
     ) -> crate::error::PhResult<RuntimeError> {
         let ids = CoreDeclarationIds::default();
-        let data = self.data_registry.descriptor_by_declaration(&ids.type_error)
+        let data = self
+            .data_registry
+            .descriptor_by_declaration(&ids.type_error)
             .ok_or_else(|| RuntimeError::Internal("canonical TypeError is not registered".into()))?;
         let variant_selector = telos_common::selector::Selector::method("Result", vec![telos_common::selector::SelectorSlot::Positional])
             .map_err(|error| RuntimeError::Internal(format!("invalid TypeCheckSite selector: {error}")))?;
-        let variant = self.adt_registry.variant_by_semantic(&VariantId::new(ids.type_check_site, variant_selector))
+        let variant = self
+            .adt_registry
+            .variant_by_semantic(&VariantId::new(ids.type_check_site, variant_selector))
             .ok_or_else(|| RuntimeError::Internal("canonical TypeCheckSite::Result is not registered".into()))?;
         let original_len = self.stack.len();
         self.stack.push(actual);
@@ -271,7 +290,10 @@ impl VM {
             self.stack.push(error);
             let expected_text = crate::typing::inspect::display(&self.runtime_typing_context, &self.typing_registry, &self.heap, expected);
             let actual_text = crate::typing::inspect::display(&self.runtime_typing_context, &self.typing_registry, &self.heap, actual_type);
-            let rendered = format!("expected {expected_text}, got {actual_text} as the result of {}", self.selector_display(selector));
+            let rendered = format!(
+                "expected {expected_text}, got {actual_text} as the result of {}",
+                self.selector_display(selector)
+            );
             Ok(Self::raise_structured(error, rendered))
         })();
         self.stack.truncate(original_len);
@@ -620,11 +642,7 @@ impl VM {
                     crate::adt::RuntimeAdtRepresentation::NativeOption => Value::none(),
                     crate::adt::RuntimeAdtRepresentation::NativeBool => {
                         if let telos_common::selector::SelectorBase::Named(name) = &var_spec.id.selector.base {
-                            if name == "True" {
-                                Value::bool(true)
-                            } else {
-                                Value::bool(false)
-                            }
+                            if name == "True" { Value::bool(true) } else { Value::bool(false) }
                         } else {
                             Value::bool(false)
                         }
@@ -680,7 +698,8 @@ impl VM {
                             id: telos_semantic::identity::VariantFieldId::new(some_id, 0),
                             slot: 0,
                             local_name: "value".into(),
-                        }].into(),
+                        }]
+                        .into(),
                         layout: None,
                     },
                     crate::modules::semantic_lowering::VariantLoweringSpec {
@@ -689,7 +708,8 @@ impl VM {
                         payload_fields: vec![].into(),
                         layout: None,
                     },
-                ].into(),
+                ]
+                .into(),
             };
             self.register_enum_from_spec(&spec)?;
         } else if ids.is_bool(owner) {
@@ -720,7 +740,8 @@ impl VM {
                         payload_fields: vec![].into(),
                         layout: None,
                     },
-                ].into(),
+                ]
+                .into(),
             };
             self.register_enum_from_spec(&spec)?;
         }
@@ -1058,8 +1079,7 @@ mod structured_error_tests {
             },
             path: Box::new([]),
         };
-        vm.typing_registry
-            .register_module_identity(runtime_module, stable_module.clone());
+        vm.typing_registry.register_module_identity(runtime_module, stable_module.clone());
 
         let holder = vm.ensure_module_behavior_class(module);
         let selector = vm.interner.intern("stub");

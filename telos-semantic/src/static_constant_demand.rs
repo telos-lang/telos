@@ -20,13 +20,13 @@ use crate::type_alias::TypeAliasTable;
 use crate::types::annotation::{ProjectedRecordKeyResolver, TypeFormationSite, TypeResolver, resolve_type_annotation};
 use crate::types::relation::TypeHierarchy;
 use crate::types::store::TypeStore;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use telos_ast::ast::TypeAnnotation;
 use telos_modules::identity::ImportSiteId;
 use telos_modules::linker::LinkedProgram;
 use telos_modules::resolver::ImportResolutionProduct;
 use telos_modules::topology::ModuleTopology;
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 /// Control result for constant/key work that may suspend on an exact semantic owner.
 pub(crate) enum StaticDemandOutcome<T> {

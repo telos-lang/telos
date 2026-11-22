@@ -1,6 +1,8 @@
 //! Retained package documentation: embedding, retention filtering, optional
 //! and source-free loading, and presentation-only authority (`DOCS003.C4`).
 
+use std::path::Path;
+use std::sync::Arc;
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::header::TeloscCapabilities;
@@ -18,8 +20,6 @@ use telos_core::modules::{
 use telos_semantic::documentation::{DocumentationOwnerId, ResolvedDocDirective};
 use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
-use std::path::Path;
-use std::sync::Arc;
 
 fn full_universe(limits: &ValidationLimits, scratch: &Path) -> Arc<LoadedUniverseArtifact> {
     let path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH")

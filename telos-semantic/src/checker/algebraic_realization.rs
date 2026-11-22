@@ -15,10 +15,10 @@ use crate::traits::{TraitRef, TraitSurfaceMember};
 use crate::types::environment::TypeEnvironment;
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge};
 use crate::types::parameter::TypeTerm;
+use std::sync::Arc;
 use telos_ast::ast::{BinaryExpr, BinaryOp, Expr, ImaginaryAxis, ImaginaryCoefficient};
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath};
-use std::sync::Arc;
 
 #[derive(Clone)]
 enum RealizationSource {
@@ -815,9 +815,7 @@ fn evidence_contains_proof_condition_assumption(evidence: &GenericConformanceEvi
                     crate::generic_evidence::NestedGenericEvidence::Equivalent | crate::generic_evidence::NestedGenericEvidence::Subtype => None,
                 }));
             }
-            GenericConformanceEvidence::Exact(_)
-            | GenericConformanceEvidence::Assumed(_)
-            | GenericConformanceEvidence::CompilerDerived(_) => {}
+            GenericConformanceEvidence::Exact(_) | GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => {}
         }
     }
     false

@@ -1,8 +1,8 @@
 //! Artifact export, import, and lowering for checked operational static templates (`PERF003.C2.P7.T7.B`).
 
 use super::import::{
-    import_generic_conformance_key_with_allocation_budget, import_generic_signature_with_allocation_budget,
-    import_stable_declaration_with_allocation_budget, import_stable_module_with_allocation_budget, import_stable_selector_with_allocation_budget,
+    import_generic_conformance_key_with_allocation_budget, import_generic_signature_with_allocation_budget, import_stable_declaration_with_allocation_budget,
+    import_stable_module_with_allocation_budget, import_stable_selector_with_allocation_budget,
 };
 use crate::identity::VariantId;
 use crate::metadata::stable_identity::{to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_module_with_context};
@@ -326,8 +326,7 @@ fn lower_expr_with_path(
             Ok(OperationalNode::Constant(val))
         }
         Expr::Var { .. } => {
-            let analysis = find_expression_analysis(body, expr.range(), iteration_path)
-                .ok_or_else(|| referential("missing expression analysis for var"))?;
+            let analysis = find_expression_analysis(body, expr.range(), iteration_path).ok_or_else(|| referential("missing expression analysis for var"))?;
             if let Some(crate::types::denotation::SemanticDenotation::TypeForm(ty) | crate::types::denotation::SemanticDenotation::StaticTerm(ty)) =
                 analysis.denotation.as_ref()
             {
@@ -356,8 +355,7 @@ fn lower_expr_with_path(
             if let Some(application) = checked_application_for_range(body, expr.range())? {
                 return lower_application_node(body, application, &mut std::collections::BTreeSet::new());
             }
-            let analysis = find_expression_analysis(body, expr.range(), iteration_path)
-                .ok_or_else(|| referential("unresolved type form expression"))?;
+            let analysis = find_expression_analysis(body, expr.range(), iteration_path).ok_or_else(|| referential("unresolved type form expression"))?;
             if let Some(crate::types::denotation::SemanticDenotation::TypeForm(ty) | crate::types::denotation::SemanticDenotation::StaticTerm(ty)) =
                 analysis.denotation.as_ref()
             {
@@ -451,8 +449,8 @@ fn lower_expr_with_path(
             })
         }
         Expr::Assignment(assignment) => {
-            let analysis = find_expression_analysis(body, expr.range(), iteration_path)
-                .ok_or_else(|| referential("missing expression analysis for assignment"))?;
+            let analysis =
+                find_expression_analysis(body, expr.range(), iteration_path).ok_or_else(|| referential("missing expression analysis for assignment"))?;
             let binding = analysis.binding_write.ok_or_else(|| referential("missing binding_write on assignment"))?;
             let slot = body
                 .local_slots
@@ -686,7 +684,9 @@ fn register_extra_type_root(
         owner: owner.clone(),
         product_subkey: *ordinal,
     };
-    *ordinal = ordinal.checked_add(1).ok_or_else(|| referential("proof predicate type-root ordinal overflow"))?;
+    *ordinal = ordinal
+        .checked_add(1)
+        .ok_or_else(|| referential("proof predicate type-root ordinal overflow"))?;
     type_context.register_type_root(type_context.expected_lineage(), key, ty)?;
     Ok(())
 }
@@ -868,8 +868,13 @@ pub(crate) fn register_static_callable_program_roots(
                     walk(argument, static_context, type_context, owner, ordinal)?;
                 }
             }
-            OperationalNode::ReadParameter(_) | OperationalNode::ReadLocal(_) | OperationalNode::ReadStaticConstant(_) | OperationalNode::ReadReceiver
-            | OperationalNode::Break | OperationalNode::Continue | OperationalNode::Raise => {}
+            OperationalNode::ReadParameter(_)
+            | OperationalNode::ReadLocal(_)
+            | OperationalNode::ReadStaticConstant(_)
+            | OperationalNode::ReadReceiver
+            | OperationalNode::Break
+            | OperationalNode::Continue
+            | OperationalNode::Raise => {}
             OperationalNode::WriteLocal(_, value) | OperationalNode::Unary { operand: value, .. } => {
                 walk(value, static_context, type_context, owner, ordinal)?;
             }
@@ -877,7 +882,11 @@ pub(crate) fn register_static_callable_program_roots(
                 walk(left, static_context, type_context, owner, ordinal)?;
                 walk(right, static_context, type_context, owner, ordinal)?;
             }
-            OperationalNode::If { condition, then_branch, else_branch } => {
+            OperationalNode::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
                 walk(condition, static_context, type_context, owner, ordinal)?;
                 walk(then_branch, static_context, type_context, owner, ordinal)?;
                 if let Some(else_branch) = else_branch {
@@ -943,8 +952,8 @@ pub(crate) fn static_callable_artifact_lanes(
     scope: &super::projection::ArtifactProjectionScope,
 ) -> Result<std::collections::BTreeMap<crate::identity::CallableId, telos_compiler_artifact::semantic::world::StaticCallableBodyLaneV1>, ArtifactError> {
     use crate::signature::StaticCallContract;
-    use telos_common::modifier::ImplementationKind;
     use crate::static_callable::{StaticCallDispatch, StaticCallableLowering};
+    use telos_common::modifier::ImplementationKind;
     use telos_common::modifier::Visibility;
     use telos_compiler_artifact::semantic::world::StaticCallableBodyLaneV1 as Lane;
 
@@ -954,9 +963,10 @@ pub(crate) fn static_callable_artifact_lanes(
         if !scope.owns_callable(callable) || signature.static_call_contract != StaticCallContract::DeclaredConst {
             continue;
         }
-        let surface_public = snapshot.surfaces.get(&signature.owner).is_some_and(|surface| {
-            surface.surface(signature.side).callable_visibility.get(&signature.selector).copied() == Some(Visibility::Public)
-        });
+        let surface_public = snapshot
+            .surfaces
+            .get(&signature.owner)
+            .is_some_and(|surface| surface.surface(signature.side).callable_visibility.get(&signature.selector).copied() == Some(Visibility::Public));
         let conditional_target = match &callable.owner {
             crate::identity::CallableOwnerId::Declaration(owner) => Some(crate::impls::InherentImplTarget::Declaration(owner.clone())),
             crate::identity::CallableOwnerId::Variant(variant) => Some(crate::impls::InherentImplTarget::ExactEnumCase(variant.clone())),
@@ -981,7 +991,10 @@ pub(crate) fn static_callable_artifact_lanes(
             continue;
         }
         let Some(StaticCallableLowering::Program(_)) = snapshot.static_callable_programs.get(callable) else {
-            return Err(referential(format!("public declared-const callable `{}` has no executable static body", callable.selector.encode())));
+            return Err(referential(format!(
+                "public declared-const callable `{}` has no executable static body",
+                callable.selector.encode()
+            )));
         };
         lanes.insert(callable.clone(), Lane::PublicEntry);
         pending.push(callable.clone());
@@ -1086,7 +1099,11 @@ pub(crate) fn static_callable_artifact_lanes(
                     pending.push(target);
                 }
                 Some(StaticCallableLowering::Blocked(block)) => {
-                    return Err(referential(format!("static callable artifact closure reaches blocked body `{}`: {}", target.selector.encode(), block.reason)));
+                    return Err(referential(format!(
+                        "static callable artifact closure reaches blocked body `{}`: {}",
+                        target.selector.encode(),
+                        block.reason
+                    )));
                 }
                 None if signature.implementation == ImplementationKind::Telos && has_source_body => {
                     return Err(referential("static callable artifact closure has an unlowered Telos body"));
@@ -1144,7 +1161,11 @@ fn export_target(target: &OperationalTarget, type_context: &TypeExportContext<'_
     }
 }
 
-pub(crate) fn export_op(node: &OperationalNode, static_context: &StaticExportContext, type_context: &TypeExportContext<'_>) -> Result<OperationalOpV1, ArtifactError> {
+pub(crate) fn export_op(
+    node: &OperationalNode,
+    static_context: &StaticExportContext,
+    type_context: &TypeExportContext<'_>,
+) -> Result<OperationalOpV1, ArtifactError> {
     Ok(match node {
         OperationalNode::Constant(val) => OperationalOpV1::Constant {
             value: static_context.value(*val)?,

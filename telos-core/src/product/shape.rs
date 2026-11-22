@@ -5,9 +5,9 @@
 //! across all instances rather than copied per value.
 
 use crate::interner::Symbol;
-use telos_semantic::field_key::FieldKey;
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use telos_semantic::field_key::FieldKey;
 
 /// Identifies an interned concrete product shape in [`ProductShapeRegistry`].
 #[repr(transparent)]

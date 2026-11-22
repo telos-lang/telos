@@ -1,7 +1,7 @@
-use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
-use telos_core::vm::VM;
 use std::fs;
 use std::thread;
+use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
+use telos_core::vm::VM;
 use tempfile::TempDir;
 
 fn minimal_project() -> TempDir {

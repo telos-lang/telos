@@ -103,9 +103,9 @@ fn canonical_module_for_uri(snapshot: &SemanticSnapshot, uri: &Url) -> Option<Mo
 mod tests {
     use super::*;
     use crate::documents::DocumentStore;
+    use std::path::PathBuf;
     use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
     use telos_semantic::SemanticWorkspaceSession;
-    use std::path::PathBuf;
 
     fn source() -> (Url, SourceLocation) {
         let path = PathBuf::from("/workspace/request.telos");

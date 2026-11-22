@@ -1,11 +1,11 @@
 //! Formal control-flow graph representation for callable bodies (Spec 04.5).
 
 use crate::identity::{FlowEdgeId, FlowNodeId, PredicateId};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use telos_ast::ast::{BlockExpr, Expr, MethodCallExpr, PackItem, Statement};
 use telos_common::range::SourceRange;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap};
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum FlowNodeKind {

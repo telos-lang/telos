@@ -8,11 +8,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use serde_json::json;
 use telos_lsp::diagnostics::{SemanticDiagnosticSource, semantic_diagnostic_to_lsp_diagnostic_with_snapshot};
 use telos_lsp::line_index::LineIndex;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_semantic::{DiagnosticCode, SemanticDiagnostic};
-use serde_json::json;
 use tower_lsp::lsp_types::Url;
 
 use support::TestLsp;

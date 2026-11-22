@@ -607,9 +607,7 @@ impl StructuralPrimaryContractsV2 {
         let schema = input.reader.read_u32()?;
         if !matches!(
             schema,
-            STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2
-                | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3
-                | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4
+            STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2 | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3 | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4
         ) {
             return Err(invalid("unsupported structural contract schema"));
         }
@@ -838,10 +836,7 @@ impl StructuralPrimaryContractsV2 {
     /// Adds open-by-default policy rows for runtime class shells omitted by
     /// legacy schemas. Existing V1 hierarchy rows are already decoded with the
     /// same legacy-open policy.
-    pub(crate) fn normalize_legacy_hierarchy_policy_rows(
-        &mut self,
-        allocations: &mut AllocationBudget,
-    ) -> Result<(), ArtifactError> {
+    pub(crate) fn normalize_legacy_hierarchy_policy_rows(&mut self, allocations: &mut AllocationBudget) -> Result<(), ArtifactError> {
         let capacity = self
             .hierarchy_edges
             .len()

@@ -25,7 +25,11 @@ pub fn module_class_new(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhR
 #[telos_native_macros::primitive(Module, "attributeRegistrations()", types = "<K, M>() -> Unknown", effects = pure)]
 pub fn module_attribute_registrations(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let Some(Object::Module(module)) = receiver.as_obj().map(|id| vm.heap.get(id)) else {
-        return Err(RuntimeError::Type { expected: "Module", found: receiver.type_name() }.into());
+        return Err(RuntimeError::Type {
+            expected: "Module",
+            found: receiver.type_name(),
+        }
+        .into());
     };
     let key_type = vm
         .current_native_generic_type(0)
@@ -67,7 +71,10 @@ fn registration_entry(vm: &mut VM, registration: &RuntimeAttributeRegistration) 
     };
     let module = Value::obj(ReflectionCache::get_or_create_module_identity(vm, &owner.module));
     let name = Value::symbol(vm.interner.intern(&owner.name));
-    let owner = vm.construct_registered_data_named(&universe_declaration(&["type", "identity"], "DeclarationRef"), [("module", module), ("name", name)])?;
+    let owner = vm.construct_registered_data_named(
+        &universe_declaration(&["type", "identity"], "DeclarationRef"),
+        [("module", module), ("name", name)],
+    )?;
     vm.push_temp_root(owner);
     let selector = vm.selector_data_value(&callable.selector)?;
     let target = vm.construct_registered_data_named(

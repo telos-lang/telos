@@ -16,14 +16,15 @@ pub mod attribute_analysis;
 pub mod attribute_context;
 pub mod attribute_publication;
 pub mod attribute_staging;
-pub mod testing_attribute;
-pub mod bottom_intrinsic;
 pub mod bilateral;
+pub mod bottom_intrinsic;
 pub mod caller_contract;
 pub mod canonical_baseline;
 pub mod canonical_image;
 pub mod checker;
+pub mod class_instantiation;
 mod conformance_identity;
+pub mod const_native;
 pub mod contracts;
 pub mod control_summary;
 pub mod core_surface;
@@ -38,7 +39,6 @@ pub mod dispatch;
 pub mod documentation;
 pub mod editor;
 pub mod effects;
-pub mod class_instantiation;
 pub mod enum_requirements;
 pub mod enum_semantics;
 pub mod explain;
@@ -77,19 +77,17 @@ pub mod scope;
 pub mod semantic_shard;
 pub mod session;
 pub mod signature;
-pub mod typing_builtins;
 pub mod snapshot;
 pub mod source;
 pub mod source_index;
 pub mod stable_identity;
+pub mod static_callable;
 pub mod static_case;
 pub mod static_constant;
 mod static_constant_demand;
 pub mod static_definition;
 pub mod static_domain;
 pub mod static_eval;
-pub mod const_native;
-pub mod static_callable;
 pub mod static_intrinsic;
 pub mod static_key;
 pub mod static_value;
@@ -97,11 +95,13 @@ pub mod structural;
 pub mod structural_reflection;
 pub mod surface;
 pub mod termination;
+pub mod testing_attribute;
 pub mod tooling;
 pub mod trait_dispatch;
 pub mod traits;
 pub mod type_alias;
 pub mod types;
+pub mod typing_builtins;
 pub mod workspace;
 pub mod workspace_inputs;
 
@@ -121,6 +121,7 @@ pub use checker::{
     FamilyApplicationSelection, SpecializedAssociatedMember, StatementControl, TypeCheckReport, TypedExpression, check_class, check_class_bodies,
     check_statement, register_class_surface, synthesize_expr, synthesize_typed_expr,
 };
+pub use class_instantiation::{ClassAbstractRequirement, ClassInstantiationProduct, ClassInstantiationTable};
 pub use contracts::{ConditionKind, ContractCondition, ContractSpec};
 pub use control_summary::{ControlFacts, DivergenceKnowledge, DivergenceOpaqueReason, ExitSummary, RaiseKnowledge, RaiseOpaqueReason};
 pub use core_surface::*;
@@ -147,7 +148,6 @@ pub use effects::{
     EffectAtom, EffectKnowledge, EffectOpaqueReason, EffectSet, adapt_effect_atom, adapt_effect_spec, infer_interprocedural_effects_scc,
     infer_intraprocedural_effects,
 };
-pub use class_instantiation::{ClassAbstractRequirement, ClassInstantiationProduct, ClassInstantiationTable};
 pub use enum_requirements::{CaseRequirementResult, CaseRequirementStatus, EnumRequirement, EnumRequirementId, EnumRequirementTable};
 pub use enum_semantics::{
     EnumInfo, EnumSemanticTable, VariantConstructorParameter, VariantConstructorSignature, VariantFieldSemantic, VariantInfo, VariantShape, VariantVisibility,
@@ -171,11 +171,9 @@ pub use match_semantics::*;
 pub use member_projection::*;
 pub use module_bindings::{ModuleBindingFact, ModuleBindingPhase, ModuleStaticBindingCatalog, ModuleStaticBindingIndex, ModuleStaticBindingSeed};
 pub use module_functions::{
-    ModuleBehaviorCollection, ModuleBehaviorRoute, ModuleBehaviorSurface, ModuleBehaviorTarget,
-    ModuleFunctionCollection, ModuleFunctionDecl, ModuleFunctionFamily, ModuleFunctionTable,
-    callable_id_for_function, selector_for_function,
+    ModuleBehaviorCollection, ModuleBehaviorRoute, ModuleBehaviorSurface, ModuleBehaviorTarget, ModuleFunctionCollection, ModuleFunctionDecl,
+    ModuleFunctionFamily, ModuleFunctionTable, callable_id_for_function, selector_for_function,
 };
-pub use telos_modules::WorkspaceSourceBatchMutation;
 pub use prelude::PreludeTypeMap;
 pub use presentation::{
     AdvisoryPresenter, CallablePresentation, FieldPresentation, FormalContractRelation, FormalFactRef, FormalFactSite, FormalFactStatus, FormalPresentation,
@@ -216,6 +214,7 @@ pub use structural::{
     OrderedProductEntry, OrderedProductForm, OrderedProductOrigin, OrderedProductStructure, SpecializedVariantStructure, StructuralClassification,
     StructuralClassifier, SumStructure, SumStructureError, UnorderedProductForm,
 };
+pub use telos_modules::WorkspaceSourceBatchMutation;
 pub use termination::{
     RankingMeasure, TerminationBlockedReason, TerminationCounterevidence, TerminationEvidence, TerminationKnowledge, TerminationRequirement,
     analyze_callable_termination, check_cfg_acyclicity,

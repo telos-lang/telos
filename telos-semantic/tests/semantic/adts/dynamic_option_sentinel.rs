@@ -24,8 +24,14 @@ class Probe {
     let payload = fixture.expression(store, "payload");
     let stored = fixture.expression(store, "slot");
 
-    assert!(matches!(&payload.knowledge, TypeKnowledge::Dynamic(_)), "parameter should stay raw Dynamic: {payload:#?}");
-    assert!(matches!(&stored.knowledge, TypeKnowledge::Dynamic(_)), "read after assignment should stay raw Dynamic: {stored:#?}");
+    assert!(
+        matches!(&payload.knowledge, TypeKnowledge::Dynamic(_)),
+        "parameter should stay raw Dynamic: {payload:#?}"
+    );
+    assert!(
+        matches!(&stored.knowledge, TypeKnowledge::Dynamic(_)),
+        "read after assignment should stay raw Dynamic: {stored:#?}"
+    );
     assert!(
         matches!(&fixture.binding(store, "slot").current, TypeKnowledge::Dynamic(_)),
         "the mutable local should retain the raw dynamic payload after assignment: {:#?}",
@@ -57,7 +63,10 @@ class Probe {
 
     let store = fixture.callable("Probe", "store", DispatchSide::Instance);
     let payload = fixture.expression(store, "payload");
-    assert!(matches!(&payload.knowledge, TypeKnowledge::Dynamic(_)), "method payload should remain raw Dynamic: {payload:#?}");
+    assert!(
+        matches!(&payload.knowledge, TypeKnowledge::Dynamic(_)),
+        "method payload should remain raw Dynamic: {payload:#?}"
+    );
 }
 
 #[test]
@@ -88,10 +97,20 @@ class Probe {
         matches!(&slot.current, TypeKnowledge::Known(_)),
         "after the typed assignment the binding should retain the current Int value knowledge: {slot:#?}"
     );
-    assert_eq!(fixture.analysis.snapshot.store.format_type(slot.current.ty().expect("current slot type")), "Int");
+    assert_eq!(
+        fixture.analysis.snapshot.store.format_type(slot.current.ty().expect("current slot type")),
+        "Int"
+    );
 
     let read = fixture.expression(store, "slot");
-    assert_eq!(fixture.analysis.snapshot.store.format_type(read.knowledge.ty().expect("read after typed assignment")), "Int");
+    assert_eq!(
+        fixture
+            .analysis
+            .snapshot
+            .store
+            .format_type(read.knowledge.ty().expect("read after typed assignment")),
+        "Int"
+    );
 }
 
 #[test]

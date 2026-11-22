@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use telos_lsp::backend::Backend;
 use serde_json::{Value, json};
+use telos_lsp::backend::Backend;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower_lsp::lsp_types::Url;
 use tower_lsp::{LspService, Server};

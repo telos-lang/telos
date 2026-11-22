@@ -128,12 +128,7 @@ pub(crate) fn runtime_type_kind_matches_base_kind(
 }
 
 /// Compares two runtime types for canonical `TypeId` identity in `TypeStore`.
-pub(crate) fn canonical_type_eq(
-    context: &TypingContextData,
-    registry: &RuntimeTypingRegistry,
-    left: RuntimeTypeRef,
-    right: RuntimeTypeRef,
-) -> Option<bool> {
+pub(crate) fn canonical_type_eq(context: &TypingContextData, registry: &RuntimeTypingRegistry, left: RuntimeTypeRef, right: RuntimeTypeRef) -> Option<bool> {
     let mut adapter = RuntimeTypes::new(context, registry);
     let left_id = adapter.ty(left)?;
     let right_id = adapter.ty(right)?;
@@ -168,20 +163,11 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
         }
     }
 
-    fn lookup_callable_record(
-        &self,
-        owner_class: ClassId,
-        is_class_side: bool,
-        selector: &str,
-    ) -> Option<(MetadataPoolId, &CallableSemanticRecord)> {
+    fn lookup_callable_record(&self, owner_class: ClassId, is_class_side: bool, selector: &str) -> Option<(MetadataPoolId, &CallableSemanticRecord)> {
         let mut current = Some(owner_class);
         while let Some(class_id) = current {
             if let Some((pool, decl)) = inspect::declaration_record_for_class(self.registry, class_id) {
-                let callables = if is_class_side {
-                    &decl.class_callables
-                } else {
-                    &decl.instance_callables
-                };
+                let callables = if is_class_side { &decl.class_callables } else { &decl.instance_callables };
                 if let Some(loaded) = self.registry.get_pool(pool) {
                     for rec in loaded.bundle.callables.iter() {
                         if rec.callable.selector.as_ref() == selector && callables.contains(&rec.callable) {
@@ -195,12 +181,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
         None
     }
 
-    fn class_substitution(
-        &self,
-        adapter: &mut RuntimeTypes<'_>,
-        class_id: ClassId,
-        current_ty: Option<TypeId>,
-    ) -> TypeSubstitution {
+    fn class_substitution(&self, adapter: &mut RuntimeTypes<'_>, class_id: ClassId, current_ty: Option<TypeId>) -> TypeSubstitution {
         class_substitution_for_registry(self.registry, adapter, class_id, current_ty)
     }
 
@@ -275,17 +256,15 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
             if is_class_side {
                 None
             } else {
-                self.registry
-                    .declaration_for_nominal(start_class)
-                    .and_then(|decl| {
-                        let [name] = decl.path.as_ref() else { return None };
-                        let module = self
-                            .registry
-                            .runtime_module_identity(&decl.module)
-                            .cloned()
-                            .or_else(|| from_stable_module(&decl.module).ok())?;
-                        Some(store.nominal(DeclarationId::new(module, name.clone())))
-                    })
+                self.registry.declaration_for_nominal(start_class).and_then(|decl| {
+                    let [name] = decl.path.as_ref() else { return None };
+                    let module = self
+                        .registry
+                        .runtime_module_identity(&decl.module)
+                        .cloned()
+                        .or_else(|| from_stable_module(&decl.module).ok())?;
+                    Some(store.nominal(DeclarationId::new(module, name.clone())))
+                })
             }
         });
         let mut adapter = RuntimeTypes::new_borrowed(self.context, self.registry, self.parameter_records, self.static_domains, self_ty);
@@ -296,11 +275,7 @@ impl<'a> RuntimeBehavioralHierarchy<'a> {
             let mut visited_classes = HashSet::new();
             let any_meta = self.heap.class(self.any_class).class;
             let object_meta = self.heap.class(self.object_class).class;
-            let first_walk_class = if is_class_side {
-                self.heap.class(start_class).class
-            } else {
-                start_class
-            };
+            let first_walk_class = if is_class_side { self.heap.class(start_class).class } else { start_class };
             let mut current_walk = Some(first_walk_class);
             let mut current_instance = Some(start_class);
             let mut current_ty = self_ty;
@@ -463,11 +438,7 @@ fn class_substitution_for_registry(
     subst
 }
 
-pub(crate) fn viewer_access_origin(
-    viewer: Option<&ModuleId>,
-    module_registry: &ModuleRegistry,
-    heap: &Heap,
-) -> RuntimeAccessOrigin {
+pub(crate) fn viewer_access_origin(viewer: Option<&ModuleId>, module_registry: &ModuleRegistry, heap: &Heap) -> RuntimeAccessOrigin {
     viewer
         .and_then(|id| module_registry.get(id).map(|entry| (id, entry.object)))
         .map(|(id, module_obj)| {
@@ -721,11 +692,7 @@ pub(crate) fn method_callable_satisfies_target(
     let (map, decl_to_class) = build_hierarchy(&mut adapter, heap);
     let viewer_origin = viewer_access_origin(viewer, module_registry, heap);
 
-    let self_ty = if is_class_side {
-        None
-    } else {
-        receiver_type.and_then(|raw| adapter.ty(raw))
-    };
+    let self_ty = if is_class_side { None } else { receiver_type.and_then(|raw| adapter.ty(raw)) };
     let right_id = match right_target {
         CallableTarget::Reified(target) => adapter.ty(target)?,
         CallableTarget::Surface { term, .. } => adapter.surface_type_term(term)?,
@@ -747,13 +714,9 @@ pub(crate) fn method_callable_satisfies_target(
         }
         let subst = class_substitution_for_registry(registry, &mut adapter, cls, current_ty);
         let matches_decl = declaring_class.is_some_and(|holder| holder == cls);
-        let matches_owner = owner_decl_id.as_ref().is_some_and(|owner| {
-            registry
-                .declaration_for_nominal(cls)
-                .and_then(|d| adapter.declaration(d))
-                .as_ref()
-                == Some(owner)
-        });
+        let matches_owner = owner_decl_id
+            .as_ref()
+            .is_some_and(|owner| registry.declaration_for_nominal(cls).and_then(|d| adapter.declaration(d)).as_ref() == Some(owner));
         if matches_decl || matches_owner {
             matched_subst = Some(subst);
             break;
@@ -788,13 +751,7 @@ pub(crate) fn method_callable_satisfies_target(
     };
 
     let subst = matched_subst.unwrap_or_default();
-    let mut arm_adapter = RuntimeTypes::new_borrowed(
-        context,
-        registry,
-        hierarchy.parameter_records,
-        hierarchy.static_domains,
-        self_ty,
-    );
+    let mut arm_adapter = RuntimeTypes::new_borrowed(context, registry, hierarchy.parameter_records, hierarchy.static_domains, self_ty);
     std::mem::swap(&mut arm_adapter.store, &mut adapter.store);
     let arm_opt = hierarchy.lower_callable_record_arm(&mut arm_adapter, pool, &rec, &subst, result_override);
     std::mem::swap(&mut arm_adapter.store, &mut adapter.store);
@@ -1181,11 +1138,7 @@ impl<'a> RuntimeTypes<'a> {
                         .collect::<Option<Vec<_>>>()?;
                     self.value_store.intern_data_reconstructed(decl, constructor, res_ty, comp_values).ok()?
                 }
-                StaticValueNode::Variant {
-                    variant,
-                    result_type,
-                    fields,
-                } => {
+                StaticValueNode::Variant { variant, result_type, fields } => {
                     let res_ty = self.ty(RuntimeTypeRef::Base { pool, node: result_type })?;
                     let var_id = self.variant(&variant)?;
                     let field_values = fields
@@ -1330,17 +1283,13 @@ impl<'a> RuntimeTypes<'a> {
                     .find(|case| case.name == data.constructor.case_name)
                     .map(|case| (record_pool, case.parameter_kinds.clone()))
             })
-            .and_then(|(record_pool, kinds)| {
-                kinds.iter().map(|&kind_id| self.kind(record_pool, kind_id)).collect::<Option<Box<[_]>>>()
-            });
+            .and_then(|(record_pool, kinds)| kinds.iter().map(|&kind_id| self.kind(record_pool, kind_id)).collect::<Option<Box<[_]>>>());
 
         let const_int_domain = self.store.intern_static_domain(StaticDomainData::ConstInt);
         let mut arguments = Vec::with_capacity(data.arguments.len());
         for (index, argument) in data.arguments.iter().enumerate() {
             let expected_kind = declared_param_kinds.as_ref().and_then(|kinds| kinds.get(index).copied());
-            let is_const_int_param = expected_kind.is_some_and(|k| {
-                matches!(self.store.get_kind(k), KindData::StaticDomain(dom) if *dom == const_int_domain)
-            });
+            let is_const_int_param = expected_kind.is_some_and(|k| matches!(self.store.get_kind(k), KindData::StaticDomain(dom) if *dom == const_int_domain));
             let arg = if is_const_int_param
                 && let StaticArgumentRef::Term(node) = argument
                 && let Some(entry) = self.registry.get_pool(pool).and_then(|p| p.bundle.types.get(node.0 as usize))
@@ -1377,384 +1326,147 @@ impl<'a> RuntimeTypes<'a> {
         if self.memo.len() >= MAX_RUNTIME_TYPES_CACHE || !self.active_types.insert(ty) {
             return None;
         }
-        let result = (|| {
-            match ty {
-                RuntimeTypeRef::Base { pool, node } => {
-                    let entry = self.registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?;
-                    let form = entry.form.clone();
-                    let kind_node = entry.kind;
-                    let child = |node| RuntimeTypeRef::Base { pool, node };
-                    Some(match form {
-                        TypeNode::Any => self.store.any(),
-                        TypeNode::Never => self.store.never(),
-                        TypeNode::Unit => self.store.unit(),
-                        TypeNode::ConstInt(value) => self.store.exact_int(value),
-                        TypeNode::Exact(value) => {
-                            let val_ref = self.static_value(pool, value)?;
-                            self.store.exact(&self.value_store, val_ref).ok()?
-                        }
-                        TypeNode::StaticData(data) => self.static_data(pool, data)?,
-                        TypeNode::Nominal { declaration } => {
-                            let owner = self.declaration(&declaration)?;
-                            let kind = self.kind(pool, kind_node).unwrap_or(KindId::TYPE);
-                            self.store.nominal_form(owner, kind)
-                        }
-                        TypeNode::Applied { origin, arguments } => {
-                            let origin = self.ty(child(origin))?;
-                            let arguments = arguments
-                                .iter()
-                                .map(|argument| self.static_arg(pool, argument))
-                                .collect::<Option<Box<[_]>>>()?;
-                            let kind = self.kind(pool, kind_node).unwrap_or(KindId::TYPE);
-                            self.store.intern_with_kind(TypeData::Applied { origin, arguments }, kind)
-                        }
-                        TypeNode::TypeForm(kind) => {
-                            let kind = self.kind(pool, kind)?;
-                            self.store.type_form(kind)
-                        }
-                        TypeNode::BoundType(level) => self.store.intern_with_kind(TypeData::BoundType(level), KindId::TYPE),
-                        TypeNode::Union(members) => {
-                            let members = members.iter().map(|member| self.ty(child(*member))).collect::<Option<Vec<_>>>()?;
-                            self.store.union(&members)
-                        }
-                        TypeNode::Tuple(elements) => {
-                            let elements = elements
-                                .iter()
-                                .map(|element| {
-                                    Some(TupleTypeElement {
-                                        label: element.label.clone(),
-                                        ty: self.ty(child(element.ty))?,
-                                    })
-                                })
-                                .collect::<Option<Box<[_]>>>()?;
-                            self.store.tuple(elements)
-                        }
-                        TypeNode::OpenTuple(open) => {
-                            let elements = open
-                                .elements
-                                .iter()
-                                .map(|element| {
-                                    Some(TupleTypeElement {
-                                        label: element.label.clone(),
-                                        ty: self.ty(child(element.ty))?,
-                                    })
-                                })
-                                .collect::<Option<Box<[_]>>>()?;
-                            let pos = self.tuple_remainder(pool, open.positional_remainder)?;
-                            let lab = self.tuple_remainder(pool, open.labeled_remainder)?;
-                            self.store.open_tuple(elements, pos, lab)
-                        }
-                        TypeNode::Pack(pack) => {
-                            let elements = pack
-                                .elements
-                                .iter()
-                                .map(|element| {
-                                    Some(TupleTypeElement {
-                                        label: element.label.clone(),
-                                        ty: self.ty(child(element.ty))?,
-                                    })
-                                })
-                                .collect::<Option<Box<[_]>>>()?;
-                            let pos = self.tuple_remainder(pool, pack.positional_remainder)?;
-                            let lab = self.tuple_remainder(pool, pack.labeled_remainder)?;
-                            self.store.open_pack(elements, pos, lab).ok()?
-                        }
-                        TypeNode::Record(fields) => {
-                            let fields = fields
-                                .iter()
-                                .map(|field| {
-                                    Some(RecordRowField {
-                                        key: from_field_key_ref(&field.key),
-                                        ty: self.ty(child(field.ty))?,
-                                        presence: Self::presence(field.presence),
-                                    })
-                                })
-                                .collect::<Option<Vec<_>>>()?;
-                            self.store.record_row_type_checked(fields, RecordRowTail::Closed).ok()?
-                        }
-                        TypeNode::OpenRecord(open) => {
-                            let fields = open
-                                .fields
-                                .iter()
-                                .map(|field| {
-                                    Some(RecordRowField {
-                                        key: from_field_key_ref(&field.key),
-                                        ty: self.ty(child(field.ty))?,
-                                        presence: Self::presence(field.presence),
-                                    })
-                                })
-                                .collect::<Option<Vec<_>>>()?;
-                            let tail = RecordRowTail::Parameter(self.intern_parameter(&open.tail)?);
-                            self.store.record_row_type_checked(fields, tail).ok()?
-                        }
-                        TypeNode::AnonymousRecord(anon) => {
-                            let fields = anon
-                                .fields
-                                .iter()
-                                .map(|field| {
-                                    Some(RecordRowField {
-                                        key: from_field_key_ref(&field.key),
-                                        ty: self.ty(child(field.ty))?,
-                                        presence: Self::presence(field.presence),
-                                    })
-                                })
-                                .collect::<Option<Vec<_>>>()?;
-                            let tail = match anon.remainder {
-                                AnonymousRecordRemainderRef::Unconstrained => RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained {
-                                    key_type: self.store.field_key_type_from_core(),
-                                }),
-                                AnonymousRecordRemainderRef::Typed(val) => RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
-                                    key_type: self.store.field_key_type_from_core(),
-                                    value_type: self.ty(child(val))?,
-                                }),
-                            };
-                            self.store.record_row_type_checked(fields, tail).ok()?
-                        }
-                        TypeNode::GeneralRecord(general) => {
-                            let row = self.general_record_row(pool, general)?;
-                            self.store.intern_with_kind(TypeData::Record(row), KindId::TYPE)
-                        }
-                        TypeNode::Callable(callable) => {
-                            let parameters = callable
-                                .parameters
-                                .iter()
-                                .map(|parameter| {
-                                    Some(CallableParameterType {
-                                        label: parameter.label.clone(),
-                                        ty: self.ty(child(parameter.ty))?,
-                                        rest: if parameter.rest {
-                                            telos_ast::ast::RestMode::Positional
-                                        } else {
-                                            telos_ast::ast::RestMode::None
-                                        },
-                                    })
-                                })
-                                .collect::<Option<Box<[_]>>>()?;
-                            let return_type = self.ty(child(callable.return_type))?;
-                            self.store.callable(CallableType { parameters, return_type })
-                        }
-                        TypeNode::Parameter(param_ref) => {
-                            let id = self.intern_parameter(&param_ref)?;
-                            if self.store.type_parameter(id).kind == KindId::RECORD_ROW {
-                                return None;
-                            }
-                            self.store.parameter_form(id)
-                        }
-                        TypeNode::TypePack(elements) => {
-                            let elements = elements.iter().map(|&el| self.ty(child(el))).collect::<Option<Box<[_]>>>()?;
-                            self.store.type_pack(elements).ok()?
-                        }
-                        TypeNode::LabeledTypePack(elements) => {
-                            let elements = elements
-                                .iter()
-                                .map(|el| {
-                                    Some(LabeledTypePackElement {
-                                        label: el.label.clone(),
-                                        element: self.ty(child(el.element))?,
-                                    })
-                                })
-                                .collect::<Option<Box<[_]>>>()?;
-                            self.store.labeled_type_pack(elements).ok()?
-                        }
-                        TypeNode::CompleteTypePack { positionals, labeled } => {
-                            let pos = self.ty(child(positionals))?;
-                            let lab = self.ty(child(labeled))?;
-                            self.store.complete_type_pack(pos, lab).ok()?
-                        }
-                        TypeNode::TypePackConcat(segments) => {
-                            let segments = segments.iter().map(|&seg| self.ty(child(seg))).collect::<Option<Vec<_>>>()?;
-                            self.store.type_pack_concat(&segments).ok()?
-                        }
-                        TypeNode::LabeledTypePackConcat(segments) => {
-                            let segments = segments.iter().map(|&seg| self.ty(child(seg))).collect::<Option<Vec<_>>>()?;
-                            self.store.labeled_type_pack_concat(&segments).ok()?
-                        }
-                        TypeNode::TupleFromPacks { positionals, labeled } => {
-                            let pos = self.ty(child(positionals))?;
-                            let lab = self.ty(child(labeled))?;
-                            self.store.tuple_from_packs(pos, lab).ok()?
-                        }
-                        TypeNode::PackFromPacks { positionals, labeled } => {
-                            let pos = self.ty(child(positionals))?;
-                            let lab = self.ty(child(labeled))?;
-                            self.store.pack_from_packs(pos, lab).ok()?
-                        }
-                        TypeNode::CallableFromPacks {
-                            positionals,
-                            labeled,
-                            return_type,
-                        } => {
-                            let pos = self.ty(child(positionals))?;
-                            let lab = self.ty(child(labeled))?;
-                            let ret = self.ty(child(return_type))?;
-                            self.store.callable_from_packs(pos, lab, ret).ok()?
-                        }
-                        TypeNode::StaticApplication(application) => {
-                            let definition = self.declaration(&application.definition)?;
-                            let arguments = application
-                                .arguments
-                                .iter()
-                                .map(|&arg| self.ty(child(arg)))
-                                .collect::<Option<Box<[_]>>>()?;
-                            let result_kind = self.kind(pool, kind_node).unwrap_or(KindId::TYPE);
-                            self.store.intern_with_kind(
-                                TypeData::StaticApplication {
-                                    definition,
-                                    arguments,
-                                    result_kind,
-                                },
-                                result_kind,
-                            )
-                        }
-                        TypeNode::Surface(ref row) | TypeNode::RecursiveSurface(ref row) => {
-                            let is_recursive = matches!(form, TypeNode::RecursiveSurface(_));
-                            let mut entries = Vec::with_capacity(row.entries.len());
-                            for entry in row.entries.iter() {
-                                let selector = telos_common::selector::Selector::try_decode_exact(&entry.selector).ok()?;
-                                let mut arms = Vec::with_capacity(entry.arms.len());
-                                for arm in entry.arms.iter() {
-                                    arms.push(telos_semantic::types::row::SurfaceRouteArm {
-                                        signature: self.ty(child(arm.signature))?,
-                                        is_final: arm.is_final,
-                                        routable: arm.routable,
-                                    });
-                                }
-                                entries.push(telos_semantic::types::row::SurfaceRowEntry {
-                                    selector,
-                                    optional: entry.optional,
-                                    arms: arms.into_boxed_slice(),
-                                });
-                            }
-                            let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
-                            for rest in row.rest_entries.iter() {
-                                let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(&rest.pattern).ok()?;
-                                let mut arms = Vec::with_capacity(rest.arms.len());
-                                for arm in rest.arms.iter() {
-                                    arms.push(telos_semantic::types::row::SurfaceRouteArm {
-                                        signature: self.ty(child(arm.signature))?,
-                                        is_final: arm.is_final,
-                                        routable: arm.routable,
-                                    });
-                                }
-                                rest_entries.push(telos_semantic::types::row::SurfaceRestEntry {
-                                    pattern,
-                                    optional: rest.optional,
-                                    arms: arms.into_boxed_slice(),
-                                });
-                            }
-                            let tail = match &row.tail {
-                                telos_type_meta::type_node::SurfaceRowTailRef::Closed => telos_semantic::types::row::SurfaceRowTail::Closed,
-                                telos_type_meta::type_node::SurfaceRowTailRef::Open => telos_semantic::types::row::SurfaceRowTail::Open,
-                                telos_type_meta::type_node::SurfaceRowTailRef::Projection(proj) => {
-                                    telos_semantic::types::row::SurfaceRowTail::Projection(self.ty(child(*proj))?)
-                                }
-                                telos_type_meta::type_node::SurfaceRowTailRef::Parameter(_) => return None,
-                            };
-                            let row_data = telos_semantic::types::row::SurfaceRowData::new(entries, rest_entries, tail).ok()?;
-                            if is_recursive {
-                                let row_id = self.store.intern_surface_row(row_data);
-                                self.store.recursive_surface(row_id)
-                            } else {
-                                self.store.surface(row_data)
-                            }
-                        }
-                        TypeNode::SurfaceSelf(depth) => self.store.surface_self(depth),
-                        TypeNode::SelfType(_) => return self.self_replacement,
-                        TypeNode::TypeMemberProjection(proj) if proj.arguments.is_empty() => {
-                            let subject = self.ty(child(proj.subject))?;
-                            match &proj.selector {
-                                TypeMemberSelectorRef::Named(name) if name.as_ref() == "Positionals" => {
-                                    self.store.project_positionals(subject).ok()?
-                                }
-                                TypeMemberSelectorRef::Named(name) if name.as_ref() == "Labeled" => {
-                                    self.store.project_labeled(subject).ok()?
-                                }
-                                _ => return None,
-                            }
-                        }
-                        TypeNode::TypeLambda(_)
-                        | TypeNode::AssociatedProjection { .. }
-                        | TypeNode::TypeMemberProjection(_) => return None,
-                    })
-                }
-                RuntimeTypeRef::Overlay(id) => match self.context.overlay.type_node(id)?.clone() {
-                    RuntimeOverlayTypeNode::Nominal { class } => {
-                        let stable = self.registry.declaration_for_nominal(class)?;
-                        let declaration = self.declaration(stable)?;
-                        let kind = crate::typing::inspect::declaration_record_for_class(self.registry, class)
-                            .and_then(|(pool, record)| self.kind(pool, record.kind))
-                            .unwrap_or(KindId::TYPE);
-                        Some(self.store.nominal_form(declaration, kind))
+        let result = (|| match ty {
+            RuntimeTypeRef::Base { pool, node } => {
+                let entry = self.registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?;
+                let form = entry.form.clone();
+                let kind_node = entry.kind;
+                let child = |node| RuntimeTypeRef::Base { pool, node };
+                Some(match form {
+                    TypeNode::Any => self.store.any(),
+                    TypeNode::Never => self.store.never(),
+                    TypeNode::Unit => self.store.unit(),
+                    TypeNode::ConstInt(value) => self.store.exact_int(value),
+                    TypeNode::Exact(value) => {
+                        let val_ref = self.static_value(pool, value)?;
+                        self.store.exact(&self.value_store, val_ref).ok()?
                     }
-                    RuntimeOverlayTypeNode::Applied { origin, arguments } => {
-                        let origin = self.ty(origin)?;
-                        let arguments = arguments
-                            .iter()
-                            .map(|argument| self.overlay_static_arg(argument))
-                            .collect::<Option<Box<[_]>>>()?;
-                        Some(self.store.intern_with_kind(TypeData::Applied { origin, arguments }, KindId::TYPE))
+                    TypeNode::StaticData(data) => self.static_data(pool, data)?,
+                    TypeNode::Nominal { declaration } => {
+                        let owner = self.declaration(&declaration)?;
+                        let kind = self.kind(pool, kind_node).unwrap_or(KindId::TYPE);
+                        self.store.nominal_form(owner, kind)
                     }
-                    RuntimeOverlayTypeNode::Union(members) => {
-                        let members = members.iter().map(|member| self.ty(*member)).collect::<Option<Vec<_>>>()?;
-                        Some(self.store.union(&members))
+                    TypeNode::Applied { origin, arguments } => {
+                        let origin = self.ty(child(origin))?;
+                        let arguments = arguments.iter().map(|argument| self.static_arg(pool, argument)).collect::<Option<Box<[_]>>>()?;
+                        let kind = self.kind(pool, kind_node).unwrap_or(KindId::TYPE);
+                        self.store.intern_with_kind(TypeData::Applied { origin, arguments }, kind)
                     }
-                    RuntimeOverlayTypeNode::Tuple(elements) => {
+                    TypeNode::TypeForm(kind) => {
+                        let kind = self.kind(pool, kind)?;
+                        self.store.type_form(kind)
+                    }
+                    TypeNode::BoundType(level) => self.store.intern_with_kind(TypeData::BoundType(level), KindId::TYPE),
+                    TypeNode::Union(members) => {
+                        let members = members.iter().map(|member| self.ty(child(*member))).collect::<Option<Vec<_>>>()?;
+                        self.store.union(&members)
+                    }
+                    TypeNode::Tuple(elements) => {
                         let elements = elements
                             .iter()
                             .map(|element| {
                                 Some(TupleTypeElement {
                                     label: element.label.clone(),
-                                    ty: self.ty(element.ty)?,
+                                    ty: self.ty(child(element.ty))?,
                                 })
                             })
                             .collect::<Option<Box<[_]>>>()?;
-                        Some(self.store.tuple(elements))
+                        self.store.tuple(elements)
                     }
-                    RuntimeOverlayTypeNode::Pack(elements) => {
-                        let elements = elements
+                    TypeNode::OpenTuple(open) => {
+                        let elements = open
+                            .elements
                             .iter()
                             .map(|element| {
                                 Some(TupleTypeElement {
                                     label: element.label.clone(),
-                                    ty: self.ty(element.ty)?,
+                                    ty: self.ty(child(element.ty))?,
                                 })
                             })
                             .collect::<Option<Box<[_]>>>()?;
-                        self.store.pack(elements).ok()
+                        let pos = self.tuple_remainder(pool, open.positional_remainder)?;
+                        let lab = self.tuple_remainder(pool, open.labeled_remainder)?;
+                        self.store.open_tuple(elements, pos, lab)
                     }
-                    RuntimeOverlayTypeNode::OpenPack {
-                        elements,
-                        positional_remainder,
-                        labeled_remainder,
-                    } => {
-                        let elements = elements
+                    TypeNode::Pack(pack) => {
+                        let elements = pack
+                            .elements
                             .iter()
                             .map(|element| {
                                 Some(TupleTypeElement {
                                     label: element.label.clone(),
-                                    ty: self.ty(element.ty)?,
+                                    ty: self.ty(child(element.ty))?,
                                 })
                             })
                             .collect::<Option<Box<[_]>>>()?;
-                        let positional_remainder = match positional_remainder {
-                            crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainder::None,
-                            crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainder::Unconstrained,
-                            crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainder::Typed(self.ty(ty)?),
+                        let pos = self.tuple_remainder(pool, pack.positional_remainder)?;
+                        let lab = self.tuple_remainder(pool, pack.labeled_remainder)?;
+                        self.store.open_pack(elements, pos, lab).ok()?
+                    }
+                    TypeNode::Record(fields) => {
+                        let fields = fields
+                            .iter()
+                            .map(|field| {
+                                Some(RecordRowField {
+                                    key: from_field_key_ref(&field.key),
+                                    ty: self.ty(child(field.ty))?,
+                                    presence: Self::presence(field.presence),
+                                })
+                            })
+                            .collect::<Option<Vec<_>>>()?;
+                        self.store.record_row_type_checked(fields, RecordRowTail::Closed).ok()?
+                    }
+                    TypeNode::OpenRecord(open) => {
+                        let fields = open
+                            .fields
+                            .iter()
+                            .map(|field| {
+                                Some(RecordRowField {
+                                    key: from_field_key_ref(&field.key),
+                                    ty: self.ty(child(field.ty))?,
+                                    presence: Self::presence(field.presence),
+                                })
+                            })
+                            .collect::<Option<Vec<_>>>()?;
+                        let tail = RecordRowTail::Parameter(self.intern_parameter(&open.tail)?);
+                        self.store.record_row_type_checked(fields, tail).ok()?
+                    }
+                    TypeNode::AnonymousRecord(anon) => {
+                        let fields = anon
+                            .fields
+                            .iter()
+                            .map(|field| {
+                                Some(RecordRowField {
+                                    key: from_field_key_ref(&field.key),
+                                    ty: self.ty(child(field.ty))?,
+                                    presence: Self::presence(field.presence),
+                                })
+                            })
+                            .collect::<Option<Vec<_>>>()?;
+                        let tail = match anon.remainder {
+                            AnonymousRecordRemainderRef::Unconstrained => RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained {
+                                key_type: self.store.field_key_type_from_core(),
+                            }),
+                            AnonymousRecordRemainderRef::Typed(val) => RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed {
+                                key_type: self.store.field_key_type_from_core(),
+                                value_type: self.ty(child(val))?,
+                            }),
                         };
-                        let labeled_remainder = match labeled_remainder {
-                            crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainder::None,
-                            crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainder::Unconstrained,
-                            crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainder::Typed(self.ty(ty)?),
-                        };
-                        self.store.open_pack(elements, positional_remainder, labeled_remainder).ok()
+                        self.store.record_row_type_checked(fields, tail).ok()?
                     }
-                    RuntimeOverlayTypeNode::Callable { parameters, return_type } => {
-                        let parameters = parameters
+                    TypeNode::GeneralRecord(general) => {
+                        let row = self.general_record_row(pool, general)?;
+                        self.store.intern_with_kind(TypeData::Record(row), KindId::TYPE)
+                    }
+                    TypeNode::Callable(callable) => {
+                        let parameters = callable
+                            .parameters
                             .iter()
                             .map(|parameter| {
                                 Some(CallableParameterType {
                                     label: parameter.label.clone(),
-                                    ty: self.ty(parameter.ty)?,
+                                    ty: self.ty(child(parameter.ty))?,
                                     rest: if parameter.rest {
                                         telos_ast::ast::RestMode::Positional
                                     } else {
@@ -1763,34 +1475,87 @@ impl<'a> RuntimeTypes<'a> {
                                 })
                             })
                             .collect::<Option<Box<[_]>>>()?;
-                        let return_type = self.ty(return_type)?;
-                        Some(self.store.callable(CallableType { parameters, return_type }))
+                        let return_type = self.ty(child(callable.return_type))?;
+                        self.store.callable(CallableType { parameters, return_type })
                     }
-                    RuntimeOverlayTypeNode::Record(fields) => {
-                        let fields = fields
+                    TypeNode::Parameter(param_ref) => {
+                        let id = self.intern_parameter(&param_ref)?;
+                        if self.store.type_parameter(id).kind == KindId::RECORD_ROW {
+                            return None;
+                        }
+                        self.store.parameter_form(id)
+                    }
+                    TypeNode::TypePack(elements) => {
+                        let elements = elements.iter().map(|&el| self.ty(child(el))).collect::<Option<Box<[_]>>>()?;
+                        self.store.type_pack(elements).ok()?
+                    }
+                    TypeNode::LabeledTypePack(elements) => {
+                        let elements = elements
                             .iter()
-                            .map(|field| {
-                                Some(RecordRowField {
-                                    key: field.key.clone(),
-                                    ty: self.ty(field.ty)?,
-                                    presence: StructuralMemberPresence::Required,
+                            .map(|el| {
+                                Some(LabeledTypePackElement {
+                                    label: el.label.clone(),
+                                    element: self.ty(child(el.element))?,
                                 })
                             })
-                            .collect::<Option<Vec<_>>>()?;
-                        self.store.record_row_type_checked(fields, RecordRowTail::Closed).ok()
+                            .collect::<Option<Box<[_]>>>()?;
+                        self.store.labeled_type_pack(elements).ok()?
                     }
-                    RuntimeOverlayTypeNode::Special(name) if &*name == "Any" => Some(self.store.any()),
-                    RuntimeOverlayTypeNode::Special(name) if &*name == "Never" => Some(self.store.never()),
-                    RuntimeOverlayTypeNode::Special(name) if &*name == "Unit" => Some(self.store.unit()),
-                    RuntimeOverlayTypeNode::SelfType(_) => return self.self_replacement,
-                    RuntimeOverlayTypeNode::Surface(row) => {
+                    TypeNode::CompleteTypePack { positionals, labeled } => {
+                        let pos = self.ty(child(positionals))?;
+                        let lab = self.ty(child(labeled))?;
+                        self.store.complete_type_pack(pos, lab).ok()?
+                    }
+                    TypeNode::TypePackConcat(segments) => {
+                        let segments = segments.iter().map(|&seg| self.ty(child(seg))).collect::<Option<Vec<_>>>()?;
+                        self.store.type_pack_concat(&segments).ok()?
+                    }
+                    TypeNode::LabeledTypePackConcat(segments) => {
+                        let segments = segments.iter().map(|&seg| self.ty(child(seg))).collect::<Option<Vec<_>>>()?;
+                        self.store.labeled_type_pack_concat(&segments).ok()?
+                    }
+                    TypeNode::TupleFromPacks { positionals, labeled } => {
+                        let pos = self.ty(child(positionals))?;
+                        let lab = self.ty(child(labeled))?;
+                        self.store.tuple_from_packs(pos, lab).ok()?
+                    }
+                    TypeNode::PackFromPacks { positionals, labeled } => {
+                        let pos = self.ty(child(positionals))?;
+                        let lab = self.ty(child(labeled))?;
+                        self.store.pack_from_packs(pos, lab).ok()?
+                    }
+                    TypeNode::CallableFromPacks {
+                        positionals,
+                        labeled,
+                        return_type,
+                    } => {
+                        let pos = self.ty(child(positionals))?;
+                        let lab = self.ty(child(labeled))?;
+                        let ret = self.ty(child(return_type))?;
+                        self.store.callable_from_packs(pos, lab, ret).ok()?
+                    }
+                    TypeNode::StaticApplication(application) => {
+                        let definition = self.declaration(&application.definition)?;
+                        let arguments = application.arguments.iter().map(|&arg| self.ty(child(arg))).collect::<Option<Box<[_]>>>()?;
+                        let result_kind = self.kind(pool, kind_node).unwrap_or(KindId::TYPE);
+                        self.store.intern_with_kind(
+                            TypeData::StaticApplication {
+                                definition,
+                                arguments,
+                                result_kind,
+                            },
+                            result_kind,
+                        )
+                    }
+                    TypeNode::Surface(ref row) | TypeNode::RecursiveSurface(ref row) => {
+                        let is_recursive = matches!(form, TypeNode::RecursiveSurface(_));
                         let mut entries = Vec::with_capacity(row.entries.len());
                         for entry in row.entries.iter() {
                             let selector = telos_common::selector::Selector::try_decode_exact(&entry.selector).ok()?;
                             let mut arms = Vec::with_capacity(entry.arms.len());
                             for arm in entry.arms.iter() {
                                 arms.push(telos_semantic::types::row::SurfaceRouteArm {
-                                    signature: self.ty(arm.signature)?,
+                                    signature: self.ty(child(arm.signature))?,
                                     is_final: arm.is_final,
                                     routable: arm.routable,
                                 });
@@ -1807,7 +1572,7 @@ impl<'a> RuntimeTypes<'a> {
                             let mut arms = Vec::with_capacity(rest.arms.len());
                             for arm in rest.arms.iter() {
                                 arms.push(telos_semantic::types::row::SurfaceRouteArm {
-                                    signature: self.ty(arm.signature)?,
+                                    signature: self.ty(child(arm.signature))?,
                                     is_final: arm.is_final,
                                     routable: arm.routable,
                                 });
@@ -1818,26 +1583,195 @@ impl<'a> RuntimeTypes<'a> {
                                 arms: arms.into_boxed_slice(),
                             });
                         }
-                        let tail = if row.closed {
-                            telos_semantic::types::row::SurfaceRowTail::Closed
-                        } else {
-                            telos_semantic::types::row::SurfaceRowTail::Open
+                        let tail = match &row.tail {
+                            telos_type_meta::type_node::SurfaceRowTailRef::Closed => telos_semantic::types::row::SurfaceRowTail::Closed,
+                            telos_type_meta::type_node::SurfaceRowTailRef::Open => telos_semantic::types::row::SurfaceRowTail::Open,
+                            telos_type_meta::type_node::SurfaceRowTailRef::Projection(proj) => {
+                                telos_semantic::types::row::SurfaceRowTail::Projection(self.ty(child(*proj))?)
+                            }
+                            telos_type_meta::type_node::SurfaceRowTailRef::Parameter(_) => return None,
                         };
                         let row_data = telos_semantic::types::row::SurfaceRowData::new(entries, rest_entries, tail).ok()?;
-                        if row.is_recursive {
+                        if is_recursive {
                             let row_id = self.store.intern_surface_row(row_data);
-                            Some(self.store.recursive_surface(row_id))
+                            self.store.recursive_surface(row_id)
                         } else {
-                            Some(self.store.surface(row_data))
+                            self.store.surface(row_data)
                         }
                     }
-                    RuntimeOverlayTypeNode::SurfaceSelf(depth) => Some(self.store.surface_self(depth)),
-                    RuntimeOverlayTypeNode::Special(_)
-                    | RuntimeOverlayTypeNode::TypeLambda { .. }
-                    | RuntimeOverlayTypeNode::CallKey(_)
-                    | RuntimeOverlayTypeNode::SurfaceOf(_) => None,
-                },
+                    TypeNode::SurfaceSelf(depth) => self.store.surface_self(depth),
+                    TypeNode::SelfType(_) => return self.self_replacement,
+                    TypeNode::TypeMemberProjection(proj) if proj.arguments.is_empty() => {
+                        let subject = self.ty(child(proj.subject))?;
+                        match &proj.selector {
+                            TypeMemberSelectorRef::Named(name) if name.as_ref() == "Positionals" => self.store.project_positionals(subject).ok()?,
+                            TypeMemberSelectorRef::Named(name) if name.as_ref() == "Labeled" => self.store.project_labeled(subject).ok()?,
+                            _ => return None,
+                        }
+                    }
+                    TypeNode::TypeLambda(_) | TypeNode::AssociatedProjection { .. } | TypeNode::TypeMemberProjection(_) => return None,
+                })
             }
+            RuntimeTypeRef::Overlay(id) => match self.context.overlay.type_node(id)?.clone() {
+                RuntimeOverlayTypeNode::Nominal { class } => {
+                    let stable = self.registry.declaration_for_nominal(class)?;
+                    let declaration = self.declaration(stable)?;
+                    let kind = crate::typing::inspect::declaration_record_for_class(self.registry, class)
+                        .and_then(|(pool, record)| self.kind(pool, record.kind))
+                        .unwrap_or(KindId::TYPE);
+                    Some(self.store.nominal_form(declaration, kind))
+                }
+                RuntimeOverlayTypeNode::Applied { origin, arguments } => {
+                    let origin = self.ty(origin)?;
+                    let arguments = arguments
+                        .iter()
+                        .map(|argument| self.overlay_static_arg(argument))
+                        .collect::<Option<Box<[_]>>>()?;
+                    Some(self.store.intern_with_kind(TypeData::Applied { origin, arguments }, KindId::TYPE))
+                }
+                RuntimeOverlayTypeNode::Union(members) => {
+                    let members = members.iter().map(|member| self.ty(*member)).collect::<Option<Vec<_>>>()?;
+                    Some(self.store.union(&members))
+                }
+                RuntimeOverlayTypeNode::Tuple(elements) => {
+                    let elements = elements
+                        .iter()
+                        .map(|element| {
+                            Some(TupleTypeElement {
+                                label: element.label.clone(),
+                                ty: self.ty(element.ty)?,
+                            })
+                        })
+                        .collect::<Option<Box<[_]>>>()?;
+                    Some(self.store.tuple(elements))
+                }
+                RuntimeOverlayTypeNode::Pack(elements) => {
+                    let elements = elements
+                        .iter()
+                        .map(|element| {
+                            Some(TupleTypeElement {
+                                label: element.label.clone(),
+                                ty: self.ty(element.ty)?,
+                            })
+                        })
+                        .collect::<Option<Box<[_]>>>()?;
+                    self.store.pack(elements).ok()
+                }
+                RuntimeOverlayTypeNode::OpenPack {
+                    elements,
+                    positional_remainder,
+                    labeled_remainder,
+                } => {
+                    let elements = elements
+                        .iter()
+                        .map(|element| {
+                            Some(TupleTypeElement {
+                                label: element.label.clone(),
+                                ty: self.ty(element.ty)?,
+                            })
+                        })
+                        .collect::<Option<Box<[_]>>>()?;
+                    let positional_remainder = match positional_remainder {
+                        crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainder::None,
+                        crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainder::Unconstrained,
+                        crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainder::Typed(self.ty(ty)?),
+                    };
+                    let labeled_remainder = match labeled_remainder {
+                        crate::typing::overlay::RuntimePackRemainder::None => AnonymousTupleRemainder::None,
+                        crate::typing::overlay::RuntimePackRemainder::Unconstrained => AnonymousTupleRemainder::Unconstrained,
+                        crate::typing::overlay::RuntimePackRemainder::Typed(ty) => AnonymousTupleRemainder::Typed(self.ty(ty)?),
+                    };
+                    self.store.open_pack(elements, positional_remainder, labeled_remainder).ok()
+                }
+                RuntimeOverlayTypeNode::Callable { parameters, return_type } => {
+                    let parameters = parameters
+                        .iter()
+                        .map(|parameter| {
+                            Some(CallableParameterType {
+                                label: parameter.label.clone(),
+                                ty: self.ty(parameter.ty)?,
+                                rest: if parameter.rest {
+                                    telos_ast::ast::RestMode::Positional
+                                } else {
+                                    telos_ast::ast::RestMode::None
+                                },
+                            })
+                        })
+                        .collect::<Option<Box<[_]>>>()?;
+                    let return_type = self.ty(return_type)?;
+                    Some(self.store.callable(CallableType { parameters, return_type }))
+                }
+                RuntimeOverlayTypeNode::Record(fields) => {
+                    let fields = fields
+                        .iter()
+                        .map(|field| {
+                            Some(RecordRowField {
+                                key: field.key.clone(),
+                                ty: self.ty(field.ty)?,
+                                presence: StructuralMemberPresence::Required,
+                            })
+                        })
+                        .collect::<Option<Vec<_>>>()?;
+                    self.store.record_row_type_checked(fields, RecordRowTail::Closed).ok()
+                }
+                RuntimeOverlayTypeNode::Special(name) if &*name == "Any" => Some(self.store.any()),
+                RuntimeOverlayTypeNode::Special(name) if &*name == "Never" => Some(self.store.never()),
+                RuntimeOverlayTypeNode::Special(name) if &*name == "Unit" => Some(self.store.unit()),
+                RuntimeOverlayTypeNode::SelfType(_) => return self.self_replacement,
+                RuntimeOverlayTypeNode::Surface(row) => {
+                    let mut entries = Vec::with_capacity(row.entries.len());
+                    for entry in row.entries.iter() {
+                        let selector = telos_common::selector::Selector::try_decode_exact(&entry.selector).ok()?;
+                        let mut arms = Vec::with_capacity(entry.arms.len());
+                        for arm in entry.arms.iter() {
+                            arms.push(telos_semantic::types::row::SurfaceRouteArm {
+                                signature: self.ty(arm.signature)?,
+                                is_final: arm.is_final,
+                                routable: arm.routable,
+                            });
+                        }
+                        entries.push(telos_semantic::types::row::SurfaceRowEntry {
+                            selector,
+                            optional: entry.optional,
+                            arms: arms.into_boxed_slice(),
+                        });
+                    }
+                    let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
+                    for rest in row.rest_entries.iter() {
+                        let pattern = telos_common::selector::SelectorPattern::try_decode_pattern(&rest.pattern).ok()?;
+                        let mut arms = Vec::with_capacity(rest.arms.len());
+                        for arm in rest.arms.iter() {
+                            arms.push(telos_semantic::types::row::SurfaceRouteArm {
+                                signature: self.ty(arm.signature)?,
+                                is_final: arm.is_final,
+                                routable: arm.routable,
+                            });
+                        }
+                        rest_entries.push(telos_semantic::types::row::SurfaceRestEntry {
+                            pattern,
+                            optional: rest.optional,
+                            arms: arms.into_boxed_slice(),
+                        });
+                    }
+                    let tail = if row.closed {
+                        telos_semantic::types::row::SurfaceRowTail::Closed
+                    } else {
+                        telos_semantic::types::row::SurfaceRowTail::Open
+                    };
+                    let row_data = telos_semantic::types::row::SurfaceRowData::new(entries, rest_entries, tail).ok()?;
+                    if row.is_recursive {
+                        let row_id = self.store.intern_surface_row(row_data);
+                        Some(self.store.recursive_surface(row_id))
+                    } else {
+                        Some(self.store.surface(row_data))
+                    }
+                }
+                RuntimeOverlayTypeNode::SurfaceSelf(depth) => Some(self.store.surface_self(depth)),
+                RuntimeOverlayTypeNode::Special(_)
+                | RuntimeOverlayTypeNode::TypeLambda { .. }
+                | RuntimeOverlayTypeNode::CallKey(_)
+                | RuntimeOverlayTypeNode::SurfaceOf(_) => None,
+            },
         })();
         self.active_types.remove(&ty);
         if let Some(id) = result {
@@ -1880,11 +1814,7 @@ impl<'a> RuntimeTypes<'a> {
         let mut entries = Vec::with_capacity(spec.entries.len());
         for entry in spec.entries.iter() {
             let selector = Selector::try_decode_exact(&entry.selector).ok()?;
-            let arms = entry
-                .arms
-                .iter()
-                .map(|arm| self.surface_arm_spec(arm))
-                .collect::<Option<Box<[_]>>>()?;
+            let arms = entry.arms.iter().map(|arm| self.surface_arm_spec(arm)).collect::<Option<Box<[_]>>>()?;
             entries.push(SurfaceRowEntry {
                 selector,
                 optional: entry.optional,
@@ -1893,11 +1823,7 @@ impl<'a> RuntimeTypes<'a> {
         }
         let mut rest_entries = Vec::with_capacity(spec.rest_entries.len());
         for rest in spec.rest_entries.iter() {
-            let arms = rest
-                .arms
-                .iter()
-                .map(|arm| self.surface_arm_spec(arm))
-                .collect::<Option<Box<[_]>>>()?;
+            let arms = rest.arms.iter().map(|arm| self.surface_arm_spec(arm)).collect::<Option<Box<[_]>>>()?;
             rest_entries.push(SurfaceRestEntry {
                 pattern: rest.pattern.clone(),
                 optional: rest.optional,
@@ -2042,10 +1968,7 @@ impl<'a> RuntimeTypes<'a> {
             SurfaceTypeTerm::RecursiveSelf(depth) => Some(self.store.surface_self(*depth)),
             SurfaceTypeTerm::Applied { origin, arguments } => {
                 let origin = self.surface_type_term(origin)?;
-                let arguments = arguments
-                    .iter()
-                    .map(|arg| self.surface_static_arg(arg))
-                    .collect::<Option<Box<[_]>>>()?;
+                let arguments = arguments.iter().map(|arg| self.surface_static_arg(arg)).collect::<Option<Box<[_]>>>()?;
                 Some(self.store.intern_with_kind(TypeData::Applied { origin, arguments }, KindId::TYPE))
             }
             SurfaceTypeTerm::ExactCase {
@@ -2059,10 +1982,7 @@ impl<'a> RuntimeTypes<'a> {
                 self.store.exact_case_type(&VariantId::new(owner, sel), enum_ty).ok()
             }
             SurfaceTypeTerm::Union(members) => {
-                let members = members
-                    .iter()
-                    .map(|member| self.surface_type_term(member))
-                    .collect::<Option<Vec<_>>>()?;
+                let members = members.iter().map(|member| self.surface_type_term(member)).collect::<Option<Vec<_>>>()?;
                 Some(self.store.union(&members))
             }
             SurfaceTypeTerm::Tuple {
@@ -2134,9 +2054,7 @@ mod tests {
     use telos_semantic::field_key::FieldKey;
     use telos_semantic::metadata::stable_identity::to_stable_declaration;
     use telos_type_meta::bundle::SemanticMetadataBundle;
-    use telos_type_meta::declaration::{
-        DeclarationTypeFlags, DeclarationTypeRecord, StaticDomainCaseRecord, StaticDomainDeclarationRecord,
-    };
+    use telos_type_meta::declaration::{DeclarationTypeFlags, DeclarationTypeRecord, StaticDomainCaseRecord, StaticDomainDeclarationRecord};
     use telos_type_meta::fingerprint::Fingerprint128;
     use telos_type_meta::header::*;
     use telos_type_meta::identity::{StableModuleRef, StableProjectRef, StableVariantFieldRef, StableVariantRef};
@@ -2236,12 +2154,7 @@ mod tests {
             self.decl_with_kind(declaration, KindNodeId(0), superclass_template)
         }
 
-        fn decl_with_kind(
-            &mut self,
-            declaration: StableDeclarationRef,
-            kind: KindNodeId,
-            superclass_template: Option<TypeNodeId>,
-        ) -> TypeNodeId {
+        fn decl_with_kind(&mut self, declaration: StableDeclarationRef, kind: KindNodeId, superclass_template: Option<TypeNodeId>) -> TypeNodeId {
             let form = self.ty_with_kind(
                 kind,
                 TypeNode::Nominal {
@@ -2563,10 +2476,9 @@ mod tests {
                 tail: None,
             })]),
         });
-        let ov_pack = context.overlay.type_ref(RuntimeOverlayTypeNode::Pack(Box::new([RuntimeTupleElement {
-            label: None,
-            ty: r(exact_3),
-        }])));
+        let ov_pack = context
+            .overlay
+            .type_ref(RuntimeOverlayTypeNode::Pack(Box::new([RuntimeTupleElement { label: None, ty: r(exact_3) }])));
 
         assert_eq!(subtype(&context, &registry, &heap, ov_dyn, r(dyn_carrier)), Some(true));
         assert_eq!(subtype(&context, &registry, &heap, ov_val, r(val_carrier)), Some(true));

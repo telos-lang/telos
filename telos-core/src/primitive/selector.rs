@@ -13,16 +13,13 @@ use crate::vm::VM;
 use telos_common::selector::{Selector, SelectorSlot, is_selector_pattern_syntax};
 
 fn string_argument(vm: &VM, arg: &Value) -> PhResult<String> {
-    arg.as_obj()
-        .and_then(|id| vm.heap.as_string(id))
-        .map(|string| string.value())
-        .ok_or_else(|| {
-            RuntimeError::Type {
-                expected: "String",
-                found: arg.type_name(),
-            }
-            .into()
-        })
+    arg.as_obj().and_then(|id| vm.heap.as_string(id)).map(|string| string.value()).ok_or_else(|| {
+        RuntimeError::Type {
+            expected: "String",
+            found: arg.type_name(),
+        }
+        .into()
+    })
 }
 
 fn receiver_selector(vm: &VM, receiver: &Value) -> PhResult<Selector> {

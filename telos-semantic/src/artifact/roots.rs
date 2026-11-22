@@ -10,9 +10,9 @@ use crate::snapshot::SemanticSnapshot;
 use crate::static_value::StaticExportContext;
 use crate::types::parameter::{GenericConstraint, GenericSignature, TypeTerm};
 use crate::types::store::artifact::TypeExportContext;
+use std::collections::BTreeMap;
 use telos_compiler_artifact::semantic::type_store::{CanonicalRootFamilyTag as Family, CanonicalTypeRootKey, StableOwnerRef};
 use telos_compiler_artifact::{ArtifactError, ValidationError};
-use std::collections::BTreeMap;
 
 struct Roots<'borrow, 'identity> {
     types: &'borrow mut TypeExportContext<'identity>,
@@ -1405,7 +1405,11 @@ pub fn register_semantic_world_roots_scoped(
             callables.sort_by(|left, right| left.0.cmp(right.0));
             let mut fields = members.fields.iter().collect::<Vec<_>>();
             fields.sort_by(|left, right| left.0.cmp(right.0));
-            for knowledge in callables.into_iter().map(|(_, knowledge)| knowledge).chain(fields.into_iter().map(|(_, knowledge)| knowledge)) {
+            for knowledge in callables
+                .into_iter()
+                .map(|(_, knowledge)| knowledge)
+                .chain(fields.into_iter().map(|(_, knowledge)| knowledge))
+            {
                 r.knowledge(knowledge)?;
             }
         }
@@ -1647,7 +1651,10 @@ pub fn register_semantic_world_roots_scoped(
         }
         let mut r = Roots::new(
             types,
-            StableOwnerRef::ConformanceHead(super::identity::to_stable_conformance_head_with_context(&rule.head_id, types.identity_context())),
+            StableOwnerRef::ConformanceHead(super::identity::to_stable_conformance_head_with_context(
+                &rule.head_id,
+                types.identity_context(),
+            )),
             Family::TraitAndConformance,
         );
         r.store = Some(&snapshot.store);
@@ -1834,7 +1841,9 @@ fn register_static_value_type_roots(
 ) -> Result<(), ArtifactError> {
     use crate::static_value::StaticValueData;
     if depth > 128 {
-        return Err(ArtifactError::LimitExceeded("static value depth limit exceeded while registering attribute roots".into()));
+        return Err(ArtifactError::LimitExceeded(
+            "static value depth limit exceeded while registering attribute roots".into(),
+        ));
     }
     if !seen.insert(value.value_id()) {
         return Ok(());
@@ -1910,10 +1919,7 @@ fn register_static_value_type_roots(
     Ok(())
 }
 
-fn register_staged_call_evidence_roots(
-    roots: &mut Roots<'_, '_>,
-    evidence: &crate::attribute_context::StagedCallEvidence,
-) -> Result<(), ArtifactError> {
+fn register_staged_call_evidence_roots(roots: &mut Roots<'_, '_>, evidence: &crate::attribute_context::StagedCallEvidence) -> Result<(), ArtifactError> {
     for &(param, ty) in evidence.type_bindings.iter() {
         roots.parameter(param)?;
         roots.ty(ty)?;
@@ -1958,9 +1964,9 @@ fn register_attribute_publication_roots_scoped(
                 r.ty(priv_app.host)?;
                 for proto in priv_app.protocols.iter() {
                     r.ty(proto.view.ty)?;
-                    r.generic_conformance_evidence(&crate::generic_evidence::GenericConformanceEvidence::Exact(
-                        std::sync::Arc::clone(&proto.evidence),
-                    ))?;
+                    r.generic_conformance_evidence(&crate::generic_evidence::GenericConformanceEvidence::Exact(std::sync::Arc::clone(
+                        &proto.evidence,
+                    )))?;
                 }
                 if let Some(cfg) = priv_app.configuration {
                     register_static_value_type_roots(&mut r, &snapshot.static_values, cfg, &mut seen_values, 0)?;
@@ -2014,12 +2020,7 @@ fn register_attribute_publication_roots_scoped(
         if let Some(ty) = analysis.analysis.exits.normal_returns.last().and_then(|res| res.publication_knowledge().ty()) {
             let stable_module = to_stable_module_with_context(id.module(), types.identity_context());
             let start_ordinal = *next_module_ordinals.entry(stable_module.clone()).or_insert(ATTRIBUTE_ROOT_SUBKEY_BASE);
-            let mut r = Roots::new_with_ordinal(
-                types,
-                StableOwnerRef::Module(stable_module.clone()),
-                Family::StaticDefAndBinding,
-                start_ordinal,
-            );
+            let mut r = Roots::new_with_ordinal(types, StableOwnerRef::Module(stable_module.clone()), Family::StaticDefAndBinding, start_ordinal);
             r.ty(ty)?;
             next_module_ordinals.insert(stable_module, r.next_ordinal());
         }
@@ -2038,9 +2039,9 @@ mod tests {
     use crate::types::evidence::{EvidenceOrigin, EvidenceStatus, TypeKnowledge, UnknownReason};
     use crate::types::store::TypeStore;
     use crate::types::store::artifact::TypeExportContext;
+    use std::sync::Arc;
     use telos_common::range::SourceRange;
     use telos_common::selector::Selector;
-    use std::sync::Arc;
 
     fn callable_analysis(callable: CallableId) -> CallableAnalysis {
         CallableAnalysis {

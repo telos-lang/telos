@@ -12,8 +12,8 @@ use crate::markdown::{LinkResolution, SemanticLinks, UrlClass, classify_url};
 use crate::path::SitePath;
 use crate::placement::{PageKey, place};
 use crate::route::Router;
-use telos_compiler_artifact::presentation::{PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1};
 use std::collections::BTreeMap;
+use telos_compiler_artifact::presentation::{PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1};
 use telos_doc::{DocMemberSide, ReferenceTarget, parse_reference_target};
 
 /// A resolved in-site target.

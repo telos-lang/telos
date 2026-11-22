@@ -1,8 +1,8 @@
 //! Rich diagnostic reporting for Archon commands using `telos-diagnostics`.
 
-use telos_diagnostics::{Label, LabelKind, RenderConfig, ReportNote, ReportSection, ReportSectionKind, Severity, SourceSnippet, format_diagnostic};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use telos_diagnostics::{Label, LabelKind, RenderConfig, ReportNote, ReportSection, ReportSectionKind, Severity, SourceSnippet, format_diagnostic};
 
 /// A structured Archon diagnostic report.
 #[derive(Clone, Debug)]

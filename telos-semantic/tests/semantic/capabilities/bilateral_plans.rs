@@ -1,8 +1,8 @@
 use crate::semantic::support::Fixture;
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_semantic::bilateral::{
-    BilateralResultTransform, CandidateBinding, CandidatePreference, DeclineEvidence, EntryEvidence, OrientationPlan, RefutationEvidence,
-    ResidualReason, ResultEvidence,
+    BilateralResultTransform, CandidateBinding, CandidatePreference, DeclineEvidence, EntryEvidence, OrientationPlan, RefutationEvidence, ResidualReason,
+    ResultEvidence,
 };
 use telos_semantic::checker::analysis::SemanticDependency;
 use telos_semantic::identity::{CallableId, DispatchSide};
@@ -49,8 +49,14 @@ class Probe {
     assert_eq!(plan.preference, CandidatePreference::DirectFirst);
     assert_eq!(plan.reflected_transform, BilateralResultTransform::Identity);
     assert_eq!(plan.result_type, Some(f.ty("DirectResult")));
-    assert_eq!(admitted_callable(&plan.direct), &CallableId::new(operand.clone(), plus_direct(), DispatchSide::Instance));
-    assert_eq!(admitted_callable(&plan.reflected), &CallableId::new(operand, plus_reflected(), DispatchSide::Instance));
+    assert_eq!(
+        admitted_callable(&plan.direct),
+        &CallableId::new(operand.clone(), plus_direct(), DispatchSide::Instance)
+    );
+    assert_eq!(
+        admitted_callable(&plan.reflected),
+        &CallableId::new(operand, plus_reflected(), DispatchSide::Instance)
+    );
     match &plan.direct {
         OrientationPlan::Admitted { result, entry, .. } => {
             assert_eq!(*result, ResultEvidence::StaticallyProven(f.ty("DirectResult")));
@@ -60,7 +66,12 @@ class Probe {
     }
     match &plan.reflected {
         OrientationPlan::Admitted { result, .. } => {
-            assert_eq!(*result, ResultEvidence::RuntimeChecked { expected: Some(f.ty("DirectResult")) });
+            assert_eq!(
+                *result,
+                ResultEvidence::RuntimeChecked {
+                    expected: Some(f.ty("DirectResult"))
+                }
+            );
         }
         other => panic!("{other:#?}"),
     }
@@ -88,7 +99,10 @@ class Probe {
     );
     let run = f.callable("Probe", "run", DispatchSide::Instance);
     let plan = f.expression(run, "1 + right").bilateral_dispatch.as_ref().expect("bilateral plan");
-    assert_eq!(admitted_callable(&plan.reflected), &CallableId::new(f.decl("Operand"), plus_reflected(), DispatchSide::Instance));
+    assert_eq!(
+        admitted_callable(&plan.reflected),
+        &CallableId::new(f.decl("Operand"), plus_reflected(), DispatchSide::Instance)
+    );
     match &plan.reflected {
         OrientationPlan::Admitted { result, .. } => assert_eq!(*result, ResultEvidence::StaticallyProven(f.ty("ReflectedResult"))),
         other => panic!("{other:#?}"),
@@ -128,8 +142,14 @@ class Probe {
     let run = f.callable("Probe", "run", DispatchSide::Instance);
     let plan = f.expression(run, "left + right").bilateral_dispatch.as_ref().expect("bilateral plan");
     assert_eq!(plan.preference, CandidatePreference::ReflectedFirst);
-    assert_eq!(admitted_callable(&plan.reflected), &CallableId::new(f.decl("SubOperand"), plus_reflected(), DispatchSide::Instance));
-    assert_eq!(admitted_callable(&plan.direct), &CallableId::new(f.decl("BaseOperand"), plus_direct(), DispatchSide::Instance));
+    assert_eq!(
+        admitted_callable(&plan.reflected),
+        &CallableId::new(f.decl("SubOperand"), plus_reflected(), DispatchSide::Instance)
+    );
+    assert_eq!(
+        admitted_callable(&plan.direct),
+        &CallableId::new(f.decl("BaseOperand"), plus_direct(), DispatchSide::Instance)
+    );
 }
 
 #[test]
@@ -300,7 +320,10 @@ class Probe {
             proof: RefutationEvidence::ClosedReceiverMiss { .. }
         }
     ));
-    assert_eq!(admitted_callable(&plan.reflected), &CallableId::new(f.decl("Operand"), plus_reflected(), DispatchSide::Instance));
+    assert_eq!(
+        admitted_callable(&plan.reflected),
+        &CallableId::new(f.decl("Operand"), plus_reflected(), DispatchSide::Instance)
+    );
     assert!(plan.reflected.is_executable());
 }
 
@@ -381,5 +404,8 @@ class Probe {
     );
     let run = f.callable("Probe", "run", DispatchSide::Instance);
     let plan = f.expression(run, "a + b").bilateral_dispatch.as_ref().expect("bilateral plan");
-    assert!(!plan.validity.dependencies.is_empty(), "a plan that consulted dispatch must publish what it read");
+    assert!(
+        !plan.validity.dependencies.is_empty(),
+        "a plan that consulted dispatch must publish what it read"
+    );
 }

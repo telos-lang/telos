@@ -1,9 +1,9 @@
+use std::sync::Arc;
 use telos_core::bytecode::Bytecode;
 use telos_core::error::{PhError, RuntimeError, VmDriveError};
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::sync::Arc;
 
 #[test]
 fn uninitialized_binding_is_not_none() {

@@ -11,8 +11,9 @@ use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, Prototy
 use super::semantic::*;
 use super::{
     EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6,
-    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10, EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
-    PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6, PORTABLE_BYTECODE_ABI_V7, VM_OPERAND_FRAME_ABI_V1,
+    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10, EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12,
+    EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4,
+    PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6, PORTABLE_BYTECODE_ABI_V7, VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
@@ -102,9 +103,10 @@ impl ExecutableImageV1 {
     pub fn requires_executable_schema_v14(&self) -> bool {
         self.prototypes.iter().any(|prototype| {
             prototype.send_sites.iter().any(|site| site.caller_surface.is_some())
-                || prototype.resolved_call_environments.iter().any(|site| {
-                    matches!(prototype.code.get(site.instruction as usize), Some(PortableInstructionV1::SuperSend { .. }))
-                })
+                || prototype
+                    .resolved_call_environments
+                    .iter()
+                    .any(|site| matches!(prototype.code.get(site.instruction as usize), Some(PortableInstructionV1::SuperSend { .. })))
         }) || self.constants.iter().any(|constant| {
             matches!(
                 constant,
@@ -116,16 +118,20 @@ impl ExecutableImageV1 {
 
     pub fn requires_executable_schema_v15(&self) -> bool {
         self.prototypes.iter().any(|prototype| {
-            prototype.send_sites.iter().any(|site| site.proven_arguments.is_some() || site.proven_result.is_some())
+            prototype
+                .send_sites
+                .iter()
+                .any(|site| site.proven_arguments.is_some() || site.proven_result.is_some())
         })
     }
 
     /// Reports whether variant-construction specialization rows or generic
     /// trait-requirement call environments require schema 13.
     pub fn requires_executable_schema_v13(&self) -> bool {
-        self.semantic_pools.iter().any(|pool| {
-            !pool.variant_constructions.is_empty() || pool.trait_requirement_invocations.iter().any(|row| row.call_environment.is_some())
-        }) || self.prototypes.iter().any(|prototype| !prototype.variant_constructions.is_empty())
+        self.semantic_pools
+            .iter()
+            .any(|pool| !pool.variant_constructions.is_empty() || pool.trait_requirement_invocations.iter().any(|row| row.call_environment.is_some()))
+            || self.prototypes.iter().any(|prototype| !prototype.variant_constructions.is_empty())
     }
 
     /// Reports whether structural-surface type tests or resolved
@@ -340,9 +346,13 @@ impl ExecutableImageV1 {
             EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V4,
             EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V5,
             EXECUTABLE_SCHEMA_V8 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V6,
-            EXECUTABLE_SCHEMA_V9 | EXECUTABLE_SCHEMA_V10 | EXECUTABLE_SCHEMA_V11 | EXECUTABLE_SCHEMA_V12 | EXECUTABLE_SCHEMA_V13 | EXECUTABLE_SCHEMA_V14 | super::EXECUTABLE_SCHEMA_V15 => {
-                self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V7
-            }
+            EXECUTABLE_SCHEMA_V9
+            | EXECUTABLE_SCHEMA_V10
+            | EXECUTABLE_SCHEMA_V11
+            | EXECUTABLE_SCHEMA_V12
+            | EXECUTABLE_SCHEMA_V13
+            | EXECUTABLE_SCHEMA_V14
+            | super::EXECUTABLE_SCHEMA_V15 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V7,
             _ => false,
         };
         if !compatible_abi
@@ -384,16 +394,23 @@ impl ExecutableImageV1 {
             return Err(invalid("proxy-creation evidence requires executable schema 11"));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V12 && self.requires_executable_schema_v12() {
-            return Err(invalid("structural-surface type tests and resolved call environments require executable schema 12"));
+            return Err(invalid(
+                "structural-surface type tests and resolved call environments require executable schema 12",
+            ));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V13 && self.requires_executable_schema_v13() {
-            return Err(invalid("variant-construction specializations and generic trait-requirement call environments require executable schema 13"));
+            return Err(invalid(
+                "variant-construction specializations and generic trait-requirement call environments require executable schema 13",
+            ));
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V14 && self.requires_executable_schema_v14() {
             return Err(invalid("caller surfaces and specialized super sends require executable schema 14"));
         }
         if self.compatibility.executable_schema < super::EXECUTABLE_SCHEMA_V15
-            && self.prototypes.iter().flat_map(|prototype| &prototype.send_sites)
+            && self
+                .prototypes
+                .iter()
+                .flat_map(|prototype| &prototype.send_sites)
                 .any(|site| site.proven_arguments.is_some() || site.proven_result.is_some())
         {
             return Err(invalid("proven site contracts require executable schema 15"));
@@ -589,7 +606,12 @@ impl ExecutableImageV1 {
             }
             // Schema 12 persists the surface table; older images predate it and
             // fail at execution instead of at load.
-            for (instruction_index, instruction) in prototype.code.iter().enumerate().filter(|_| self.compatibility.executable_schema >= EXECUTABLE_SCHEMA_V12) {
+            for (instruction_index, instruction) in prototype
+                .code
+                .iter()
+                .enumerate()
+                .filter(|_| self.compatibility.executable_schema >= EXECUTABLE_SCHEMA_V12)
+            {
                 if let PortableInstructionV1::TypeTestSurface { index: surface, .. } = instruction {
                     if (*surface as usize) >= semantic_pool.type_test_surfaces.len() {
                         return Err(invalid(format!(

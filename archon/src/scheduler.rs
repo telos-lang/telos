@@ -53,9 +53,7 @@ impl<'a> WorkspaceBuildExecutor<'a> {
         output_dir: PathBuf,
     ) -> Self {
         let actual_jobs = if jobs == 0 {
-            std::thread::available_parallelism()
-                .map(|n| n.get())
-                .unwrap_or(4)
+            std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4)
         } else {
             jobs
         };
@@ -70,20 +68,12 @@ impl<'a> WorkspaceBuildExecutor<'a> {
     }
 
     /// Computes the union of required library `NodeId`s across `members` for `op`.
-    pub fn compute_required_libraries(
-        &self,
-        members: &[WorkspaceMemberId],
-        op: WorkspaceOperation,
-    ) -> Vec<NodeId> {
+    pub fn compute_required_libraries(&self, members: &[WorkspaceMemberId], op: WorkspaceOperation) -> Vec<NodeId> {
         Self::compute_required_libraries_for_graph(&self.graph, members, op)
     }
 
     /// Computes the union of required library `NodeId`s across `members` for `op` directly from a graph.
-    pub fn compute_required_libraries_for_graph(
-        graph: &ResolvedPackageGraph,
-        members: &[WorkspaceMemberId],
-        op: WorkspaceOperation,
-    ) -> Vec<NodeId> {
+    pub fn compute_required_libraries_for_graph(graph: &ResolvedPackageGraph, members: &[WorkspaceMemberId], op: WorkspaceOperation) -> Vec<NodeId> {
         let mut required = HashSet::new();
 
         for &m_id in members {
@@ -108,20 +98,12 @@ impl<'a> WorkspaceBuildExecutor<'a> {
             }
         }
 
-        graph
-            .normal_topo_order
-            .iter()
-            .copied()
-            .filter(|id| required.contains(id))
-            .collect()
+        graph.normal_topo_order.iter().copied().filter(|id| required.contains(id)).collect()
     }
 
     /// Compiles all required libraries sequentially or in bounded parallel jobs,
     /// ensuring each library `NodeId` is compiled at most once.
-    pub fn compile_libraries(
-        &self,
-        library_nodes: &[NodeId],
-    ) -> Result<BTreeMap<NodeId, BuiltPackage>, crate::cli::ArchonError> {
+    pub fn compile_libraries(&self, library_nodes: &[NodeId]) -> Result<BTreeMap<NodeId, BuiltPackage>, crate::cli::ArchonError> {
         let built: Arc<Mutex<BTreeMap<NodeId, BuiltPackage>>> = Arc::new(Mutex::new(BTreeMap::new()));
         let project_graph = ProjectGraph::from_resolved((*self.graph).clone());
 
@@ -133,9 +115,7 @@ impl<'a> WorkspaceBuildExecutor<'a> {
                 }
             }
 
-            self.realized
-                .get(node_id)
-                .expect("all required libraries must be realized");
+            self.realized.get(node_id).expect("all required libraries must be realized");
 
             // No package lock here: the compiler takes the package's state lock
             // (`<root>/.telos/lock`) itself, and a second lock on that file from
@@ -150,9 +130,7 @@ impl<'a> WorkspaceBuildExecutor<'a> {
             }
 
             let origin = package_origin(&project_graph.nodes[node_id.index()]);
-            let built_pkg = builder
-                .build_single_library(node_id.index(), origin)
-                .map_err(crate::cli::ArchonError::Build)?;
+            let built_pkg = builder.build_single_library(node_id.index(), origin).map_err(crate::cli::ArchonError::Build)?;
 
             let mut guard = built.lock().unwrap();
             guard.insert(node_id, built_pkg);
@@ -263,19 +241,11 @@ root = "pkg_a"
         });
 
         // Build/Check op: should ONLY require pkg_b (normal dependency)
-        let build_libs = WorkspaceBuildExecutor::compute_required_libraries_for_graph(
-            &graph,
-            &[WorkspaceMemberId(0)],
-            WorkspaceOperation::Build,
-        );
+        let build_libs = WorkspaceBuildExecutor::compute_required_libraries_for_graph(&graph, &[WorkspaceMemberId(0)], WorkspaceOperation::Build);
         assert_eq!(build_libs, vec![NodeId(1)]);
 
         // Test op: should require pkg_b AND pkg_c (dev dependency)
-        let test_libs = WorkspaceBuildExecutor::compute_required_libraries_for_graph(
-            &graph,
-            &[WorkspaceMemberId(0)],
-            WorkspaceOperation::Test,
-        );
+        let test_libs = WorkspaceBuildExecutor::compute_required_libraries_for_graph(&graph, &[WorkspaceMemberId(0)], WorkspaceOperation::Test);
         assert_eq!(test_libs, vec![NodeId(1), NodeId(2)]);
     }
 }

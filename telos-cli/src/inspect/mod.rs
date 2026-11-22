@@ -22,13 +22,13 @@ use crate::cli::{Format, InspectArgs, InspectCommand, Topic};
 use crate::error::CliError;
 use container::artifact_meta;
 use loader::ArtifactLoader;
+use protocol::InspectionEnvelope;
+use std::fmt::Write as _;
+use std::path::Path;
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_diagnostics::style::RenderConfig;
-use protocol::InspectionEnvelope;
-use std::fmt::Write as _;
-use std::path::Path;
 
 // ---------------------------------------------------------------------------
 // Legacy inspection interface (retained for backward compatibility)

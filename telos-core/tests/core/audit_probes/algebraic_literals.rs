@@ -1,11 +1,11 @@
 //! Runtime probes for contextual algebraic basis values and native suffix literals.
 
+use std::fs;
 use telos_core::heap::ObjRef;
 use telos_core::modules::compile::{CompiledProgram, EntrySelection, ProgramAnalyzer, ProgramCompiler};
 use telos_core::typing::inspect;
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::fs;
 use tempfile::TempDir;
 
 fn compile(source: &str) -> (TempDir, CompiledProgram) {
@@ -745,11 +745,8 @@ let result = (Unit<SampleKind>(SampleKind(), Expr("unit")) * Argument(Expr("argu
     let limits = telos_compiler_artifact::limits::ValidationLimits::default();
     let scratch = TempDir::new().expect("scratch directory for canonical Universe artifact");
     let universe = super::super::modules_package_chain_support::full_universe(&limits, scratch.path());
-    let analyzed = ProgramAnalyzer::analyze_entry_selection_with_image(
-        EntrySelection::Inline(source.into()),
-        universe.formal_image.clone(),
-    )
-    .expect("covering impl source analyzes against the canonical image");
+    let analyzed = ProgramAnalyzer::analyze_entry_selection_with_image(EntrySelection::Inline(source.into()), universe.formal_image.clone())
+        .expect("covering impl source analyzes against the canonical image");
     assert!(!analyzed.semantic.has_errors(), "{:#?}", analyzed.semantic.diagnostics);
 
     let mut direct_application = None;
@@ -773,8 +770,7 @@ let result = (Unit<SampleKind>(SampleKind(), Expr("unit")) * Argument(Expr("argu
         }
     }
     let (direct_range, direct_specialization, direct_capability) = direct_application.expect("concrete covering operator application");
-    let (caller, forwarded_range, forwarded_specialization, forwarded_capability) =
-        forwarded_application.expect("generic caller forwards its Like evidence");
+    let (caller, forwarded_range, forwarded_specialization, forwarded_capability) = forwarded_application.expect("generic caller forwards its Like evidence");
 
     let evidence_layout = |callable: &telos_semantic::identity::CallableId| {
         use telos_semantic::generic_evidence::GenericEvidenceEnvironment;
@@ -810,8 +806,7 @@ let result = (Unit<SampleKind>(SampleKind(), Expr("unit")) * Argument(Expr("argu
         }
         constraints.extend(domain.constraints.iter().cloned());
         constraints.extend(generics.constraints.iter().cloned());
-        GenericEvidenceEnvironment::try_from_constraints(&constraints, generics.owner.clone(), &snapshot.trait_surfaces)
-            .expect("canonical evidence layout")
+        GenericEvidenceEnvironment::try_from_constraints(&constraints, generics.owner.clone(), &snapshot.trait_surfaces).expect("canonical evidence layout")
     };
 
     let program = ProgramCompiler::compile_analyzed(&analyzed).expect("call-environment projection");
@@ -862,15 +857,13 @@ let result = (Unit<SampleKind>(SampleKind(), Expr("unit")) * Argument(Expr("argu
     }
     let materialize_conformance = |store: &mut telos_semantic::types::store::TypeStore,
                                    conformance: &telos_semantic::generic_evidence::GenericConformanceKey| {
-        use telos_semantic::types::instantiation::{materialize_type, RowMaterializationMode};
+        use telos_semantic::types::instantiation::{RowMaterializationMode, materialize_type};
 
         let subject = match &conformance.subject {
-            telos_semantic::types::parameter::TypeTerm::Canonical(ty) => {
-                telos_semantic::types::parameter::TypeTerm::Canonical(
-                    materialize_type(store, *ty, &direct_instantiation, RowMaterializationMode::PreserveUnboundStableTail)
-                        .expect("checker-selected call bindings instantiate the body evidence key"),
-                )
-            }
+            telos_semantic::types::parameter::TypeTerm::Canonical(ty) => telos_semantic::types::parameter::TypeTerm::Canonical(
+                materialize_type(store, *ty, &direct_instantiation, RowMaterializationMode::PreserveUnboundStableTail)
+                    .expect("checker-selected call bindings instantiate the body evidence key"),
+            ),
             other => other.clone(),
         };
         let mut arguments = Vec::new();
@@ -913,7 +906,10 @@ let result = (Unit<SampleKind>(SampleKind(), Expr("unit")) * Argument(Expr("argu
         let telos_core::typing::RuntimeConformanceSlotRecipe::Selection { callable, .. } = &direct_recipe.conformance_slots[*slot as usize] else {
             panic!("direct slot must select its exact witness: key={slot_key:?}")
         };
-        assert_eq!(callable, expected_callable, "direct slot identity must match its symbolic body key {slot_key:?}");
+        assert_eq!(
+            callable, expected_callable,
+            "direct slot identity must match its symbolic body key {slot_key:?}"
+        );
     }
 
     let caller_layout = evidence_layout(&caller);
@@ -954,8 +950,14 @@ let result = (Unit<SampleKind>(SampleKind(), Expr("unit")) * Argument(Expr("argu
     assert_eq!(kind_slots.len(), 2, "both constrained owner coordinates must be forwarded");
     assert_eq!(like_slots.len(), 1, "method-local evidence must be forwarded separately");
     assert_ne!(kind_slots[0].0, kind_slots[1].0, "declaration and impl evidence use distinct target slots");
-    assert!(kind_slots.iter().all(|(target, _)| *target != like_slots[0].0), "owner and method-local target slots are distinct");
-    assert!(kind_slots.iter().all(|(_, caller_slot)| *caller_slot != like_slots[0].1), "owner and method-local caller slots are distinct");
+    assert!(
+        kind_slots.iter().all(|(target, _)| *target != like_slots[0].0),
+        "owner and method-local target slots are distinct"
+    );
+    assert!(
+        kind_slots.iter().all(|(_, caller_slot)| *caller_slot != like_slots[0].1),
+        "owner and method-local caller slots are distinct"
+    );
 
     let mut vm = universe.new_vm().expect("canonical artifact VM");
     vm.run_compiled(&program).expect("covering impl package executes");

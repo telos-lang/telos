@@ -7,13 +7,13 @@
 
 #![deny(missing_docs)]
 
-use crate::static_value::{StaticValueData, StaticValueId};
 use super::id::{KindId, StaticDomainId, TypeId};
-use crate::identity::DeclarationId;
 use super::kind::{KindApplicationError, KindData};
 use super::relation::{TypeHierarchy, is_subtype};
 use super::store::{StaticArgument, StaticDomainData, TypeStore};
+use crate::identity::DeclarationId;
 use crate::static_domain::StaticValueDomain;
+use crate::static_value::{StaticValueData, StaticValueId};
 
 /// A hierarchy with no class inheritance, for fits whose classifiers never involve classes.
 #[derive(Clone, Copy, Debug, Default)]
@@ -255,7 +255,10 @@ mod tests {
         let type_classifier = store.type_classifier();
         let int = store.nominal(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
         // Vector: (Type, Int) -> Type
-        let vector = store.arrow_kind(Box::new([ParameterClassifier::single(type_classifier), ParameterClassifier::single(int)]), type_classifier);
+        let vector = store.arrow_kind(
+            Box::new([ParameterClassifier::single(type_classifier), ParameterClassifier::single(int)]),
+            type_classifier,
+        );
         let unit = store.unit();
         let three = store.const_int(3);
 

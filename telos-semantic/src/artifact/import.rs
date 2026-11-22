@@ -726,7 +726,10 @@ pub(super) fn import_generic_signature_with_allocation_budget(
     Ok(reconstructed)
 }
 
-pub(super) fn import_parameter_owner_with_allocation_budget(owner: &ParameterOwnerV1, allocations: &mut AllocationBudget) -> Result<TypeParameterOwner, ArtifactError> {
+pub(super) fn import_parameter_owner_with_allocation_budget(
+    owner: &ParameterOwnerV1,
+    allocations: &mut AllocationBudget,
+) -> Result<TypeParameterOwner, ArtifactError> {
     Ok(match owner {
         ParameterOwnerV1::Declaration { owner } => TypeParameterOwner::Declaration(import_stable_declaration_with_allocation_budget(owner, allocations)?),
         ParameterOwnerV1::Callable { owner } => TypeParameterOwner::Callable(import_stable_callable_with_allocation_budget(owner, allocations)?),
@@ -2632,7 +2635,9 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                                         return Err(referential("assumed trait dispatch requirement is not in the trait's surface"));
                                     }
                                 }
-                                None if !trait_surface_is_foreign(owned_modules, &conformance.trait_ref.declaration) => return Err(referential("assumed trait dispatch unknown trait surface")),
+                                None if !trait_surface_is_foreign(owned_modules, &conformance.trait_ref.declaration) => {
+                                    return Err(referential("assumed trait dispatch unknown trait surface"));
+                                }
                                 None => {}
                             }
                         }
@@ -2656,7 +2661,9 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                                         return Err(referential("existential trait dispatch requirement is not in the trait's surface"));
                                     }
                                 }
-                                None if !trait_surface_is_foreign(owned_modules, &trait_ref.declaration) => return Err(referential("existential trait dispatch unknown trait surface")),
+                                None if !trait_surface_is_foreign(owned_modules, &trait_ref.declaration) => {
+                                    return Err(referential("existential trait dispatch unknown trait surface"));
+                                }
                                 None => {}
                             }
                         }
@@ -2699,7 +2706,10 @@ pub(crate) fn import_callable_expression_dispatch_authority(
                                     }
                                 }
                                 None if !trait_surface_is_foreign(owned_modules, &exact_trait_ref.declaration) => {
-                                    return Err(referential(format!("evidenced trait dispatch unknown trait surface `{:?}`", exact_trait_ref.declaration)));
+                                    return Err(referential(format!(
+                                        "evidenced trait dispatch unknown trait surface `{:?}`",
+                                        exact_trait_ref.declaration
+                                    )));
                                 }
                                 None => {}
                             }
@@ -7114,11 +7124,34 @@ pub fn validate_and_import_semantic_world_with_attributes_and_module_world_and_p
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
-    validate_and_import_semantic_world_with_optional_module_world_and_attributes(
+    validate_and_import_semantic_world_with_optional_module_world_and_attributes_and_catalog(
         world,
         attributes,
         Some(module_world),
         Some(projects),
+        None,
+        limits,
+        transaction,
+    )
+}
+
+/// As above, additionally reconstructs the optional typed Catalog V2 product
+/// against the canonical imported callable signatures.
+pub fn validate_and_import_semantic_world_with_attributes_module_world_projects_and_catalog(
+    world: SemanticWorldV4,
+    attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
+    module_world: &telos_compiler_artifact::module_world_v5::ModuleWorldV5,
+    projects: &telos_modules::ProjectUniverse,
+    catalog: Option<&telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2>,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+) -> Result<ValidatedSemanticParts, ArtifactError> {
+    validate_and_import_semantic_world_with_optional_module_world_and_attributes_and_catalog(
+        world,
+        attributes,
+        Some(module_world),
+        Some(projects),
+        catalog,
         limits,
         transaction,
     )
@@ -7179,6 +7212,7 @@ pub fn validate_and_import_semantic_world_into_type_store_with_attributes_and_mo
         attributes,
         Some(module_world),
         Some(projects),
+        None,
         Some(&mut candidate),
         None,
         &[],
@@ -7284,6 +7318,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_and
         attributes,
         Some(module_world),
         Some(projects),
+        None,
         Some(&mut type_candidate),
         Some(&mut static_candidate),
         upstream_witness_fingerprints,
@@ -7360,6 +7395,26 @@ fn validate_and_import_semantic_world_with_optional_module_world_and_attributes(
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
+    validate_and_import_semantic_world_with_optional_module_world_and_attributes_and_catalog(
+        world,
+        attributes,
+        module_world,
+        projects,
+        None,
+        limits,
+        transaction,
+    )
+}
+
+fn validate_and_import_semantic_world_with_optional_module_world_and_attributes_and_catalog(
+    world: SemanticWorldV4,
+    attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
+    module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
+    projects: Option<&telos_modules::ProjectUniverse>,
+    catalog: Option<&telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2>,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+) -> Result<ValidatedSemanticParts, ArtifactError> {
     let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = transaction.child(section_limit);
     let parts = validate_and_import_semantic_world_inner(
@@ -7367,6 +7422,7 @@ fn validate_and_import_semantic_world_with_optional_module_world_and_attributes(
         attributes,
         module_world,
         projects,
+        catalog,
         None,
         None,
         &[],
@@ -7393,6 +7449,7 @@ fn validate_and_import_semantic_world_inner(
     attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
     module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
     projects: Option<&telos_modules::ProjectUniverse>,
+    catalog: Option<&telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2>,
     receiving_type_store: Option<&mut TypeStore>,
     receiving_static_values: Option<&mut StaticValueStore>,
     upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
@@ -7408,6 +7465,7 @@ fn validate_and_import_semantic_world_inner(
             attributes,
             module_world,
             projects,
+            catalog,
             receiving_type_store,
             receiving_static_values,
             upstream_witness_fingerprints,
@@ -7426,6 +7484,7 @@ fn validate_and_import_semantic_world_inner_scoped(
     attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
     module_world: Option<&telos_compiler_artifact::module_world_v5::ModuleWorldV5>,
     projects: Option<&telos_modules::ProjectUniverse>,
+    catalog: Option<&telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2>,
     mut receiving_type_store: Option<&mut TypeStore>,
     mut receiving_static_values: Option<&mut StaticValueStore>,
     upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
@@ -8489,6 +8548,11 @@ fn validate_and_import_semantic_world_inner_scoped(
     let snap_sources = allocations.arc(BTreeMap::new()).map_err(allocation_error)?;
     let snap_presentation_sources = allocations.arc(BTreeMap::new()).map_err(allocation_error)?;
     let snap_dispatch = allocations.arc(dispatch_resolver).map_err(allocation_error)?;
+    let testing_registrations = match catalog {
+        Some(catalog) => crate::testing_attribute::import_catalog_product(catalog, &callable_signatures, limits)?,
+        None => crate::testing_attribute::TestRegistrationProduct::default(),
+    };
+    let testing_registrations = allocations.arc(testing_registrations).map_err(allocation_error)?;
     let snap_callable_signatures = allocations.arc(callable_signatures).map_err(allocation_error)?;
     let snap_constructor_initializations = allocations.arc(constructor_initializations).map_err(allocation_error)?;
     let snap_callable_definitions = allocations.arc(callable_definitions_map).map_err(allocation_error)?;
@@ -8566,6 +8630,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         attribute_analyses: Arc::new(BTreeMap::new()),
         privileged_attributes: allocations.arc(imported_attributes.privileged).map_err(allocation_error)?,
         attribute_publications: allocations.arc(imported_attributes.publications).map_err(allocation_error)?,
+        testing_registrations,
         attribute_input_fingerprints: allocations.arc(imported_attributes.input_fingerprints).map_err(allocation_error)?,
         attribute_argument_packs: allocations.arc(imported_attributes.argument_packs).map_err(allocation_error)?,
         class_wide_attribute_targets: allocations.arc(imported_attributes.class_wide_targets).map_err(allocation_error)?,
@@ -11126,10 +11191,7 @@ fn recertify_effective_declaration_routes(
         let Some(owner) = callable.try_declaration_owner() else { continue };
         let entry = callable.entry();
         groups.entry(entry.clone()).or_default().push(signature);
-        local_entries
-            .entry(owner.clone())
-            .or_default()
-            .insert((entry.side, entry.selector.clone()));
+        local_entries.entry(owner.clone()).or_default().insert((entry.side, entry.selector.clone()));
     }
 
     let hierarchy_limit = hierarchy.traversal_limit();
@@ -11239,21 +11301,9 @@ fn recertify_effective_declaration_routes(
 
             let composed = {
                 let mut env = crate::routes::RouteRelationEnv { store, hierarchy: &hierarchy };
-                crate::routes::compose_effective_route(
-                    &mut env,
-                    receiver.clone(),
-                    side,
-                    selector.clone(),
-                    parent_route.as_deref(),
-                    &local,
-                )
+                crate::routes::compose_effective_route(&mut env, receiver.clone(), side, selector.clone(), parent_route.as_deref(), &local)
             }
-            .map_err(|errors| {
-                referential(format!(
-                    "imported effective route failed composition for {}: {errors:?}",
-                    selector.encode()
-                ))
-            })?;
+            .map_err(|errors| referential(format!("imported effective route failed composition for {}: {errors:?}", selector.encode())))?;
             let key = composed.key.clone();
             let route = allocations.arc(composed).map_err(allocation_error)?;
             if effective.insert(key, route).is_some() {

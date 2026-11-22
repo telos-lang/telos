@@ -23,11 +23,11 @@ use crate::modules::semantic_lowering::{AnonymousProductConstructionKind, Anonym
 use crate::typing::{RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef, instantiate_type_recipe};
 use crate::value::Value;
 use crate::vm::VM;
-use telos_semantic::field_key::FieldKey;
-use telos_semantic::scalar::StaticInt;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 use std::sync::Arc;
+use telos_semantic::field_key::FieldKey;
+use telos_semantic::scalar::StaticInt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ProductBuildError {

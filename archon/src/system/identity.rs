@@ -25,13 +25,7 @@ pub fn generate_random_token(prefix: &str) -> String {
 
 /// Validates a single-segment opaque session identifier (defense in depth).
 pub fn is_valid_session_id(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 256
-        && value != "."
-        && value != ".."
-        && !value
-            .chars()
-            .any(|c| c == '/' || c == '\\' || c.is_control())
+    !value.is_empty() && value.len() <= 256 && value != "." && value != ".." && !value.chars().any(|c| c == '/' || c == '\\' || c.is_control())
 }
 
 /// Validates an RFC 4122 hyphenated UUID string without needing an extra crate.

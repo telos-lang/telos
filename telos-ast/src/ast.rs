@@ -978,10 +978,7 @@ pub enum ProtocolTail {
     /// Terminal `...`: anonymous open selector-row tail (`protocol P { member -> T; ... }`).
     Open(SourceRange),
     /// Terminal `**R`: captured/open selector-row tail (`protocol P { member -> T; **R }`).
-    Variable {
-        ty: Box<TypeAnnotation>,
-        range: SourceRange,
-    },
+    Variable { ty: Box<TypeAnnotation>, range: SourceRange },
 }
 
 impl ProtocolTail {
@@ -1764,15 +1761,9 @@ pub struct GenericParameterSyntax {
 #[derive(Debug, Clone, PartialEq)]
 pub enum GenericParameterBoundSyntax {
     /// `T <: Upper`.
-    Subtype {
-        upper: TypeAnnotation,
-        range: SourceRange,
-    },
+    Subtype { upper: TypeAnnotation, range: SourceRange },
     /// `T |= Trait + OtherTrait`.
-    Conforms {
-        bounds: Vec<TraitRequirementSyntax>,
-        range: SourceRange,
-    },
+    Conforms { bounds: Vec<TraitRequirementSyntax>, range: SourceRange },
 }
 
 impl GenericParameterBoundSyntax {
@@ -2032,7 +2023,9 @@ pub enum StaticDefinitionBody {
     Expression(Box<Expr>),
     Block(LexicalBlock),
     /// A top-level compiler-owned `intrinsic type` with no static body.
-    Intrinsic { range: SourceRange },
+    Intrinsic {
+        range: SourceRange,
+    },
 }
 
 impl StaticDefinitionBody {
@@ -2592,14 +2585,13 @@ pub fn selector_for_behavior_member(member: &BehaviorMember) -> Option<Selector>
                 .iter()
                 .filter(|parameter| parameter.rest_mode == RestMode::None)
                 .map(|parameter| {
-                    parameter.label.as_deref().map_or(
-                        SelectorSlot::Positional,
-                        |label| if label == "_" {
+                    parameter.label.as_deref().map_or(SelectorSlot::Positional, |label| {
+                        if label == "_" {
                             SelectorSlot::Positional
                         } else {
                             SelectorSlot::Label(label.to_owned())
-                        },
-                    )
+                        }
+                    })
                 })
                 .collect::<Vec<_>>();
             Selector::method(&method.name, slots).ok()
@@ -2611,14 +2603,13 @@ pub fn selector_for_behavior_member(member: &BehaviorMember) -> Option<Selector>
                 .params
                 .iter()
                 .map(|parameter| {
-                    parameter.label.as_deref().map_or(
-                        SelectorSlot::Positional,
-                        |label| if label == "_" {
+                    parameter.label.as_deref().map_or(SelectorSlot::Positional, |label| {
+                        if label == "_" {
                             SelectorSlot::Positional
                         } else {
                             SelectorSlot::Label(label.to_owned())
-                        },
-                    )
+                        }
+                    })
                 })
                 .collect::<Vec<_>>();
             match index.accessor {
@@ -2709,7 +2700,9 @@ pub struct SetterDef {
 /// The factory selector named by an initializer declaration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InitializerFactorySyntax {
-    Primary { self_range: SourceRange },
+    Primary {
+        self_range: SourceRange,
+    },
     Named {
         name: String,
         name_range: SourceRange,
@@ -2766,11 +2759,7 @@ pub enum PropertyBackingSyntax {
         require_mutable: bool,
     },
     /// Declare backing storage as part of the property declaration.
-    Fused {
-        field: String,
-        field_range: SourceRange,
-        mutable: bool,
-    },
+    Fused { field: String, field_range: SourceRange, mutable: bool },
 }
 
 /// A first-class stored property declaration.

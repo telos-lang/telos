@@ -20,6 +20,7 @@ pub(crate) mod declaration_signature;
 pub mod enum_behavior;
 pub mod enum_declaration;
 pub mod exhaustiveness;
+pub mod existential_coercion;
 pub mod expected;
 pub mod expression;
 pub mod field_lifecycle;
@@ -40,7 +41,6 @@ pub mod statement;
 pub mod static_body;
 pub mod static_iteration;
 pub mod type_member_declaration;
-pub mod existential_coercion;
 pub mod type_test;
 pub mod typed_expr;
 
@@ -59,7 +59,9 @@ pub use analysis::{
     RealizationEvaluationPlan, SequenceConstructionPlan, SequenceExpansionResolution, SequenceLiteralFamily, SequenceLiteralResolution,
     SequenceLiteralResolutionIndex,
 };
-pub use annotation_elaboration::{AnnotationElaboration, AnnotationElaborationFailure, InferenceHoleOrigin, annotation_contains_inference_hole, elaborate_annotation};
+pub use annotation_elaboration::{
+    AnnotationElaboration, AnnotationElaborationFailure, InferenceHoleOrigin, annotation_contains_inference_hole, elaborate_annotation,
+};
 pub use associated::{
     AssociatedResolution, AssociatedResolutionIndex, AssociatedResolutionKind, CallableReferenceResolution, CallableReferenceResolutionIndex,
     CallableReferenceResolutionKind, FamilyApplicationCandidate, FamilyApplicationKind, FamilyApplicationResolution, FamilyApplicationResolutionIndex,

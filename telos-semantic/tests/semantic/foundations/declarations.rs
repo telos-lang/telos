@@ -75,9 +75,7 @@ fn option_case_behavior_classes_are_not_semantic_declarations() {
 fn unit_is_not_a_separate_intrinsic_semantic_declaration() {
     let mut store = TypeStore::new();
     let declarations = bootstrap_universe_declarations(&mut store, &universe_declaration);
-    let unit_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("unit").unwrap(),
-    ]));
+    let unit_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("unit").unwrap()]));
     let unit = DeclarationId::new(unit_module, "Unit".into());
 
     assert!(
@@ -109,18 +107,14 @@ fn runtime_structural_declarations_bind_canonical_platform_owners() {
         let expected_runtime_form = store.nominal_type(declaration.clone());
         assert_eq!(declarations.runtime_form(&mut store, &declaration), Some(expected_runtime_form));
     }
-    let unit_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("unit").unwrap(),
-    ]));
+    let unit_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("unit").unwrap()]));
     let unit = DeclarationId::new(unit_module, "Unit".into());
     assert_eq!(declarations.runtime_form(&mut store, &unit), None);
 }
 
 #[test]
 fn runtime_owner_registration_preserves_intrinsic_semantic_application() {
-    use telos_semantic::declarations::{
-        DeclarationSemanticForm, DeclarationTypeBinding, DeclarationTypeInfo, IntrinsicRuntimeOwner, IntrinsicTypeApplication,
-    };
+    use telos_semantic::declarations::{DeclarationSemanticForm, DeclarationTypeBinding, DeclarationTypeInfo, IntrinsicRuntimeOwner, IntrinsicTypeApplication};
 
     let mut store = TypeStore::new();
     let mut declarations = telos_semantic::declarations::DeclarationTypeTable::new();
@@ -247,10 +241,7 @@ fn intrinsic_structural_source_facades_bind_existing_authorities_without_nominal
         ))
     };
     let facades = [
-        (
-            DeclarationId::new(source_module(&["tuple"]), "TypePack".into()),
-            KindId::TYPE_PACK,
-        ),
+        (DeclarationId::new(source_module(&["tuple"]), "TypePack".into()), KindId::TYPE_PACK),
         (
             DeclarationId::new(source_module(&["tuple"]), "LabeledTypePack".into()),
             KindId::LABELED_TYPE_PACK,
@@ -259,10 +250,7 @@ fn intrinsic_structural_source_facades_bind_existing_authorities_without_nominal
             DeclarationId::new(source_module(&["tuple"]), "CompleteTypePack".into()),
             KindId::COMPLETE_TYPE_PACK,
         ),
-        (
-            DeclarationId::new(source_module(&["record"]), "RecordFields".into()),
-            KindId::RECORD_ROW,
-        ),
+        (DeclarationId::new(source_module(&["record"]), "RecordFields".into()), KindId::RECORD_ROW),
     ];
 
     for (declaration, expected_kind) in &facades {

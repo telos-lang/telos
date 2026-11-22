@@ -1,16 +1,14 @@
 //! Parsed AST source index for native universe classes and members.
 
-use telos_ast::ast::{
-    ClassDef, ClassMember, DependencyDecl, ImplementationKind, ImportDecl, MemberBody, MethodDef, Program, RestMode, Statement, Visibility,
-};
+use std::collections::{BTreeSet, HashMap};
+use std::sync::Arc;
+use telos_ast::ast::{ClassDef, ClassMember, DependencyDecl, ImplementationKind, ImportDecl, MemberBody, MethodDef, Program, RestMode, Statement, Visibility};
 use telos_common::range::SourceRange;
 use telos_modules::builtin::UniverseSourceProvider;
 use telos_modules::identity::{ModuleId, ModulePath};
 use telos_modules::source::{ModuleKind, ParsedModuleUnit};
 use telos_modules::{FilesystemSourceProvider, ModuleResolver, ProjectUniverse};
 use telos_native_meta::{NativeDispatch, NativeVisibility, UNIVERSE_CLASS_RELATIONS, UniverseKey};
-use std::collections::{BTreeSet, HashMap};
-use std::sync::Arc;
 
 /// Deterministic VM-free record for one canonical universe source module.
 #[derive(Clone, Debug)]
@@ -409,9 +407,7 @@ impl NativeSourceIndex {
                     let identity = source_universe_identity(module, &class_def.name);
                     self.index_class(module, class_def, identity)?;
                 }
-                Statement::Data(data_def)
-                    if !data_def.domain_facade && data_def.implementation == ImplementationKind::Intrinsic =>
-                {
+                Statement::Data(data_def) if !data_def.domain_facade && data_def.implementation == ImplementationKind::Intrinsic => {
                     let identity = source_universe_identity(module, &data_def.name);
                     self.index_intrinsic_runtime_data(module, data_def, identity)?;
                 }
@@ -445,7 +441,10 @@ impl NativeSourceIndex {
             .selector()
             .ok_or_else(|| format!("native module function at {:?} has no canonical selector", function.range()))?;
         if !module.project.is_universe() {
-            return Err(format!("native module function {} is outside the canonical Universe project", selector.encode()));
+            return Err(format!(
+                "native module function {} is outside the canonical Universe project",
+                selector.encode()
+            ));
         }
 
         let typed = match &function.behavior {
@@ -524,7 +523,22 @@ impl NativeSourceIndex {
         data_def: &telos_ast::ast::DataDef,
         source_identity: SourceUniverseIdentity,
     ) -> Result<(), String> {
-        let Some(key @ (UniverseKey::Tuple | UniverseKey::Record | UniverseKey::Pack | UniverseKey::Message | UniverseKey::Selector | UniverseKey::MethodTable | UniverseKey::DispatchRoute | UniverseKey::ImplementationKind | UniverseKey::RouteSetDescriptor | UniverseKey::SurfaceDescriptor | UniverseKey::MethodDescriptor | UniverseKey::TypeConstructor | UniverseKey::TypeDescriptor)) = source_identity.canonical_key() else {
+        let Some(
+            key @ (UniverseKey::Tuple
+            | UniverseKey::Record
+            | UniverseKey::Pack
+            | UniverseKey::Message
+            | UniverseKey::Selector
+            | UniverseKey::MethodTable
+            | UniverseKey::DispatchRoute
+            | UniverseKey::ImplementationKind
+            | UniverseKey::RouteSetDescriptor
+            | UniverseKey::SurfaceDescriptor
+            | UniverseKey::MethodDescriptor
+            | UniverseKey::TypeConstructor
+            | UniverseKey::TypeDescriptor),
+        ) = source_identity.canonical_key()
+        else {
             if source_identity == SourceUniverseIdentity::NotUniverseName {
                 if data_def.is_sum() {
                     return self.index_enum(module, data_def, source_identity);

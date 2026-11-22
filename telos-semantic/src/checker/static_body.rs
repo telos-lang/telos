@@ -20,10 +20,10 @@ use crate::types::annotation::TypeResolver;
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
 use crate::types::store::TypeData;
 use crate::types::type_member::{ProjectionSubject, TypeMemberArgument};
-use telos_ast::ast::{Expr, TypeAnnotationExpr};
-use telos_common::range::SourceRange;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use telos_ast::ast::{Expr, TypeAnnotationExpr};
+use telos_common::range::SourceRange;
 
 /// Checks a static body using the caller's ordinary checker context.
 ///
@@ -682,8 +682,7 @@ fn analyze_static_body_inner(
     // Tier-0 knot: the canonical `Type` alias is compiler-owned (see
     // `static_definition`); its body `TypeForm<Kind::Type>` needs `Kind`'s
     // static cases and is never evaluated.
-    let is_canonical_type_alias = crate::typing_builtins::TypingBuiltins::shared()
-        .and_then(|builtins| builtins.classify(&definition.id))
+    let is_canonical_type_alias = crate::typing_builtins::TypingBuiltins::shared().and_then(|builtins| builtins.classify(&definition.id))
         == Some(crate::typing_builtins::TypingBuiltin::TypeAlias);
     let typed_result = match &definition.body {
         StaticDefinitionBodyRepr::TypeForm(_) if is_canonical_type_alias => None,

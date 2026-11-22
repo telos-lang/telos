@@ -1,5 +1,5 @@
 use telos_ast::ast::{
-    Expr, GenericConstraintSyntax, ImplementationKind, PathSegment, StaticDefinitionBody, ClassifierSyntax, StaticParameterSyntax, StaticSymbolRef,
+    ClassifierSyntax, Expr, GenericConstraintSyntax, ImplementationKind, PathSegment, StaticDefinitionBody, StaticParameterSyntax, StaticSymbolRef,
     TypeAnnotation, TypeAnnotationExpr, TypeDefinitionDef, VarianceSyntax, WhereClauseSyntax,
 };
 use telos_common::range::SourceRange;

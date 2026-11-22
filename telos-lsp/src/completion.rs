@@ -221,9 +221,7 @@ fn is_type_data_symbol(db: &telos_semantic::SemanticSnapshot, symbol: &telos_sem
             .and_then(|module| module.structure.import_origin(site))
             .and_then(|origin| match &origin.remote_target {
                 telos_semantic::SemanticTargetId::Declaration(declaration) => Some(declaration.clone()),
-                telos_semantic::SemanticTargetId::ModuleBinding(symbol) => {
-                    Some(telos_semantic::DeclarationId::new(symbol.module.clone(), symbol.name.clone()))
-                }
+                telos_semantic::SemanticTargetId::ModuleBinding(symbol) => Some(telos_semantic::DeclarationId::new(symbol.module.clone(), symbol.name.clone())),
                 _ => None,
             }),
         _ => None,
@@ -262,9 +260,7 @@ pub(crate) fn is_generic_kind_position(program: &Program, offset: usize) -> bool
             parameters_match(&class.generic_parameters, offset)
                 || class.members.iter().any(|member| match member {
                     telos_ast::ast::ClassMember::Method(method) => parameters_match(&method.generic_parameters, offset),
-                    telos_ast::ast::ClassMember::Initializer(initializer) => {
-                        parameters_match(&initializer.generic_parameters, offset)
-                    }
+                    telos_ast::ast::ClassMember::Initializer(initializer) => parameters_match(&initializer.generic_parameters, offset),
                     telos_ast::ast::ClassMember::Index(index) => parameters_match(&index.generic_parameters, offset),
                     _ => false,
                 })
@@ -479,8 +475,7 @@ fn collect_pattern_names(pattern: &Pattern, out: &mut Vec<String>) {
         Pattern::Name { name, .. } => out.push(name.clone()),
         Pattern::Tuple { entries, .. } => entries.iter().for_each(|entry| {
             let pattern = match entry {
-                telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
-                | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
+                telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
             };
             collect_pattern_names(pattern, out);
         }),

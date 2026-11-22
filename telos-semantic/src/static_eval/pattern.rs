@@ -2,9 +2,9 @@
 
 use super::error::StaticEvalError;
 use crate::db::CancellationToken;
-use crate::static_eval::budget::StaticEvalBudget;
 use crate::identity::BindingId;
 use crate::match_semantics::PatternResolution;
+use crate::static_eval::budget::StaticEvalBudget;
 use crate::static_value::{StaticValueData, StaticValueRef, StaticValueStore};
 use crate::types::outcome::BudgetReport;
 use std::collections::BTreeMap;
@@ -108,7 +108,9 @@ pub(crate) fn match_pattern_against_value<R, S, K>(
 
                 let mut all_bindings = BTreeMap::new();
                 for (i, field_pat) in candidate.fields.iter().enumerate() {
-                    if cancellation.is_cancelled() { return StaticPatternMatchOutcome::Cancelled; }
+                    if cancellation.is_cancelled() {
+                        return StaticPatternMatchOutcome::Cancelled;
+                    }
                     if let Err(report) = budget.charge_fuel(variant_value.fields.len() as u64) {
                         return StaticPatternMatchOutcome::BudgetExceeded(report);
                     }
@@ -199,9 +201,7 @@ pub(crate) fn match_pattern_against_value<R, S, K>(
                         .ok()
                         .or_else(|| {
                             let key_str = crate::field_key::FieldKey::string(field_pat.label.as_ref());
-                            record_fields
-                                .binary_search_by(|f| f.key.canonical_cmp(&key_str))
-                                .ok()
+                            record_fields.binary_search_by(|f| f.key.canonical_cmp(&key_str)).ok()
                         })
                         .map(|idx| record_fields[idx].value);
                     let Some(field_val) = field_val else {

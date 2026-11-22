@@ -1,4 +1,5 @@
 use num_bigint::BigInt;
+use std::sync::Arc;
 use telos_semantic::core_surface::universe_declaration;
 use telos_semantic::data_semantics::DataSemanticTable;
 use telos_semantic::enum_semantics::EnumSemanticTable;
@@ -6,7 +7,6 @@ use telos_semantic::materialization::{DeferredStructuralKind, MaterializationCap
 use telos_semantic::static_value::{StaticFloat, StaticInt, StaticSequenceFamily, StaticValueData, StaticValueStore, StaticValueStoreError};
 use telos_semantic::types::store::{StaticArgument, TupleTypeElement, TypeData};
 use telos_semantic::types::{KindId, TypeId, TypeStore};
-use std::sync::Arc;
 
 fn array_type(types: &mut TypeStore, element: TypeId) -> TypeId {
     let origin_kind = types.arrow_kind(vec![KindId::TYPE].into_boxed_slice(), KindId::TYPE);

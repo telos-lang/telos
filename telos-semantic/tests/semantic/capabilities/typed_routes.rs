@@ -41,9 +41,12 @@ class R {
 "#,
     );
     f.assert_no_diagnostic(DiagnosticCode::RouteUntestable);
-    let errors = f.analysis.snapshot.all_diagnostics().filter(|diagnostic| {
-        diagnostic.primary.module == f.module && diagnostic.severity == telos_semantic::diagnostic::DiagnosticSeverity::Error
-    }).collect::<Vec<_>>();
+    let errors = f
+        .analysis
+        .snapshot
+        .all_diagnostics()
+        .filter(|diagnostic| diagnostic.primary.module == f.module && diagnostic.severity == telos_semantic::diagnostic::DiagnosticSeverity::Error)
+        .collect::<Vec<_>>();
     assert!(errors.is_empty(), "unexpected fixture errors: {errors:#?}");
 }
 
@@ -52,7 +55,10 @@ fn never_has_no_executable_route_predicate() {
     let mut store = telos_semantic::types::TypeStore::new();
     let never = store.never();
     let hierarchy = telos_semantic::types::relation::MapTypeHierarchy::new();
-    let mut env = telos_semantic::routes::RouteRelationEnv { store: &mut store, hierarchy: &hierarchy };
+    let mut env = telos_semantic::routes::RouteRelationEnv {
+        store: &mut store,
+        hierarchy: &hierarchy,
+    };
     assert!(env.slot_predicate(never).is_none());
 }
 
@@ -63,9 +69,9 @@ fn nominal_and_any_route_forms_without_universe_bootstrap() {
     use telos_semantic::dispatch::{CallableParameter, CallableSignature};
     use telos_semantic::identity::{CallableLocalId, DeclarationId, DispatchEntryId, DispatchSide, ModuleId};
     use telos_semantic::routes::{RouteCandidate, RouteRelationEnv, form_declared_route_set};
+    use telos_semantic::types::TypeStore;
     use telos_semantic::types::evidence::{EvidenceOrigin, TypeKnowledge};
     use telos_semantic::types::relation::MapTypeHierarchy;
-    use telos_semantic::types::TypeStore;
 
     let mut store = TypeStore::new();
     let any_id = CoreDeclarationIds::default().any;
@@ -86,7 +92,10 @@ fn nominal_and_any_route_forms_without_universe_bootstrap() {
     };
     let mut hierarchy = MapTypeHierarchy::new();
     hierarchy.insert(foo_id, any_id);
-    let mut env = RouteRelationEnv { store: &mut store, hierarchy: &hierarchy };
+    let mut env = RouteRelationEnv {
+        store: &mut store,
+        hierarchy: &hierarchy,
+    };
     let route = form_declared_route_set(&mut env, entry.clone(), &[candidate(0, foo), candidate(1, any)]).expect("Foo and Any form an ordered route");
     let expected = &route.expected_slots[0];
     assert_eq!(expected.atoms.len(), 1);
@@ -95,7 +104,11 @@ fn nominal_and_any_route_forms_without_universe_bootstrap() {
 
     let never = env.store.never();
     let errors = form_declared_route_set(&mut env, entry.clone(), &[candidate(0, never), candidate(1, any)]).unwrap_err();
-    assert!(errors.iter().any(|error| matches!(error, telos_semantic::routes::RouteFormationError::Untestable { arm: 0, slot: 0 })));
+    assert!(
+        errors
+            .iter()
+            .any(|error| matches!(error, telos_semantic::routes::RouteFormationError::Untestable { arm: 0, slot: 0 }))
+    );
 
     let selector2 = Selector::method("g", vec![SelectorSlot::Positional, SelectorSlot::Positional]).unwrap();
     let entry2 = DispatchEntryId::new(
@@ -116,5 +129,9 @@ fn nominal_and_any_route_forms_without_universe_bootstrap() {
         range: None,
     };
     let errors = form_declared_route_set(&mut env, entry2.clone(), &[candidate2(0, foo), candidate2(1, any)]).unwrap_err();
-    assert!(errors.iter().any(|error| matches!(error, telos_semantic::routes::RouteFormationError::Untestable { slot: 0, .. })));
+    assert!(
+        errors
+            .iter()
+            .any(|error| matches!(error, telos_semantic::routes::RouteFormationError::Untestable { slot: 0, .. }))
+    );
 }

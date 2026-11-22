@@ -27,14 +27,9 @@ impl NodeId {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ResolvedPackageSource {
     /// A member package declared in the workspace.
-    WorkspaceMember {
-        member: WorkspaceMemberId,
-        canonical_root: PathBuf,
-    },
+    WorkspaceMember { member: WorkspaceMemberId, canonical_root: PathBuf },
     /// The root package of a standalone project.
-    StandaloneRoot {
-        canonical_root: PathBuf,
-    },
+    StandaloneRoot { canonical_root: PathBuf },
     /// An external local path dependency.
     Path {
         canonical_root: PathBuf,
@@ -96,24 +91,16 @@ pub struct ResolvedNode {
 impl ResolvedNode {
     /// Iterates over normal (production) dependencies: `(alias, target_id)`.
     pub fn dependencies(&self) -> impl Iterator<Item = (&ModuleComponent, NodeId)> {
-        self.edges.iter().filter_map(|e| {
-            if e.kind == DependencyKind::Normal {
-                Some((&e.alias, e.target))
-            } else {
-                None
-            }
-        })
+        self.edges
+            .iter()
+            .filter_map(|e| if e.kind == DependencyKind::Normal { Some((&e.alias, e.target)) } else { None })
     }
 
     /// Iterates over development dependencies: `(alias, target_id)`.
     pub fn dev_dependencies(&self) -> impl Iterator<Item = (&ModuleComponent, NodeId)> {
-        self.edges.iter().filter_map(|e| {
-            if e.kind == DependencyKind::Dev {
-                Some((&e.alias, e.target))
-            } else {
-                None
-            }
-        })
+        self.edges
+            .iter()
+            .filter_map(|e| if e.kind == DependencyKind::Dev { Some((&e.alias, e.target)) } else { None })
     }
 }
 
@@ -136,9 +123,7 @@ impl ResolvedPackageGraph {
 
     /// Primary root node (standalone root or first workspace member root).
     pub fn root(&self) -> NodeId {
-        self.standalone_root
-            .or_else(|| self.member_roots.values().next().copied())
-            .unwrap_or(NodeId(0))
+        self.standalone_root.or_else(|| self.member_roots.values().next().copied()).unwrap_or(NodeId(0))
     }
 
     /// Looks up a node by normalized package name.
@@ -177,11 +162,7 @@ impl ResolvedPackageGraph {
             }
         }
 
-        self.normal_topo_order
-            .iter()
-            .copied()
-            .filter(|id| visited.contains(id))
-            .collect()
+        self.normal_topo_order.iter().copied().filter(|id| visited.contains(id)).collect()
     }
 
     /// Computes the test/dev overlay closure for a root package:
@@ -207,12 +188,7 @@ impl ResolvedPackageGraph {
             }
         }
 
-        let mut order: Vec<NodeId> = self
-            .normal_topo_order
-            .iter()
-            .copied()
-            .filter(|id| visited.contains(id))
-            .collect();
+        let mut order: Vec<NodeId> = self.normal_topo_order.iter().copied().filter(|id| visited.contains(id)).collect();
 
         if !order.contains(&root) && visited.contains(&root) {
             order.push(root);
@@ -298,26 +274,25 @@ impl ProjectGraph {
                         .clone()
                         .or_else(|| node.source.canonical_root().map(|p| p.to_path_buf()))
                         .unwrap_or_default(),
-                    manifest: node.manifest.clone().unwrap_or_else(|| {
-                        Manifest {
-                            package: telos_modules::manifest::PackageDecl {
-                                name: node.name.clone(),
-                                namespace: node.namespace.clone(),
-                                version: node.version.clone(),
-                                default_run: None,
-                                metadata: telos_modules::manifest::PackageMetadata::default(),
-                            },
-                            lib: Some(node.namespace.clone()),
-                            bins: Vec::new(),
-                            tests: Vec::new(),
-                            examples: Vec::new(),
-                            benches: Vec::new(),
-                            development_worlds: Default::default(),
-                            dependencies: Default::default(),
-                            dev_dependencies: Default::default(),
-                            dependency_entries: Vec::new(),
-                            dev_dependency_entries: Vec::new(),
-                        }
+                    manifest: node.manifest.clone().unwrap_or_else(|| Manifest {
+                        package: telos_modules::manifest::PackageDecl {
+                            name: node.name.clone(),
+                            namespace: node.namespace.clone(),
+                            version: node.version.clone(),
+                            default_run: None,
+                            autotests: true,
+                            metadata: telos_modules::manifest::PackageMetadata::default(),
+                        },
+                        lib: Some(node.namespace.clone()),
+                        bins: Vec::new(),
+                        tests: Vec::new(),
+                        examples: Vec::new(),
+                        benches: Vec::new(),
+                        development_worlds: Default::default(),
+                        dependencies: Default::default(),
+                        dev_dependencies: Default::default(),
+                        dependency_entries: Vec::new(),
+                        dev_dependency_entries: Vec::new(),
                     }),
                     source: node.source.clone(),
                     dependencies,
@@ -357,9 +332,7 @@ impl ProjectGraph {
 
     /// Finds a node index by package name.
     pub fn find_by_package_name(&self, name: &str) -> Option<usize> {
-        self.nodes
-            .iter()
-            .position(|node| node.manifest.package.name.as_str() == name)
+        self.nodes.iter().position(|node| node.manifest.package.name.as_str() == name)
     }
 
     /// Builds a reverse adjacency index mapping each node to the parents that import it.

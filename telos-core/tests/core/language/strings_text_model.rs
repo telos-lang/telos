@@ -215,7 +215,10 @@ let rangeStr = match rangeOpt {
 
     let (vm, module) = run_standalone(source).expect("search_trim_strip executes");
 
-    assert_eq!(slot(&vm, module, "trimmedStr").map(|v| v.to_string(&vm)), Some("--hello world.telos".to_string()));
+    assert_eq!(
+        slot(&vm, module, "trimmedStr").map(|v| v.to_string(&vm)),
+        Some("--hello world.telos".to_string())
+    );
     assert_eq!(
         slot(&vm, module, "trimmedStartStr").map(|v| v.to_string(&vm)),
         Some("--hello world.telos  ".to_string())

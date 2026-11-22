@@ -1,9 +1,9 @@
+use std::fs;
+use std::sync::Arc;
 use telos_modules::{
     ModuleId, NullDependencyProvider, ProjectUniverse, SourceId, SourceLocation, SourceProvider, SourceRevision, WorkspaceModuleSession,
     WorkspaceSourceBatchMutation,
 };
-use std::fs;
-use std::sync::Arc;
 use tempfile::TempDir;
 
 fn location(path: &std::path::Path) -> SourceLocation {
@@ -706,11 +706,7 @@ fn exact_reverse_edge_replacement_leaves_no_stale_dependency() {
 
     let mut session = WorkspaceModuleSession::new();
     session
-        .set_overlay(
-            location(&root.join(".telos")),
-            Arc::from("export A\nexport B\nexport C\n"),
-            SourceRevision(1),
-        )
+        .set_overlay(location(&root.join(".telos")), Arc::from("export A\nexport B\nexport C\n"), SourceRevision(1))
         .unwrap();
     let b_loc = location(&file_b);
     let c_loc = location(&file_c);

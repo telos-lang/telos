@@ -1,8 +1,8 @@
 //! Deterministic advisory callable summary products.
 
-use telos_type_meta::stable_hash::StableHasher;
 use std::hash::Hash;
 use std::sync::Arc;
+use telos_type_meta::stable_hash::StableHasher;
 
 use crate::db::ProductFingerprint;
 use crate::identity::CallableId;

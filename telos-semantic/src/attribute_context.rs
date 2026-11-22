@@ -123,7 +123,10 @@ fn registry() -> &'static BTreeMap<CallableId, (PrivilegedProtocol, AttributeCon
                 .find(|protocol| context_type_name(*protocol) == *owner)
                 .expect("every context row names a phase context");
             let selector = Selector::try_decode_exact(selector).expect("canonical context selector");
-            registry.insert(CallableId::new(attribute_declaration(owner), selector, DispatchSide::Instance), (protocol, *operation));
+            registry.insert(
+                CallableId::new(attribute_declaration(owner), selector, DispatchSide::Instance),
+                (protocol, *operation),
+            );
         }
         registry
     })
@@ -160,7 +163,12 @@ pub struct StagedCallEvidence {
     pub type_bindings: Box<[(TypeParameterId, TypeId)]>,
     /// Canonical conformance obligations discharged at the call site, paired
     /// with the exact proof selected by semantic checking.
-    pub conformances: Box<[(crate::generic_evidence::GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence)]>,
+    pub conformances: Box<
+        [(
+            crate::generic_evidence::GenericConformanceKey,
+            crate::generic_evidence::GenericConformanceEvidence,
+        )],
+    >,
 }
 
 /// One normalized context effect recorded by a hook. Every effect targets the
@@ -286,7 +294,9 @@ pub trait AttributeEffectHost {
 /// type whose applied type is `ty`.
 pub fn intern_handle(values: &mut StaticValueStore, types: &TypeStore, ty: TypeId) -> Option<StaticValueRef> {
     let owner = types.nominal_origin_declaration(ty)?.clone();
-    values.intern_data_reconstructed(owner.clone(), DataConstructorId::new(owner), ty, Vec::new()).ok()
+    values
+        .intern_data_reconstructed(owner.clone(), DataConstructorId::new(owner), ty, Vec::new())
+        .ok()
 }
 
 /// Records the effects of one hook invocation.
@@ -349,7 +359,13 @@ impl AttributeEffectHost for HookRecorder {
             return Err(misuse("context is not the one issued to this hook"));
         }
         let argument = |index: usize| call.arguments.get(index).copied().ok_or_else(|| misuse("missing operand"));
-        let target_is_issued = |value: StaticValueRef| if value == self.target { Ok(()) } else { Err(misuse("target is not this hook's declaration")) };
+        let target_is_issued = |value: StaticValueRef| {
+            if value == self.target {
+                Ok(())
+            } else {
+                Err(misuse("target is not this hook's declaration"))
+            }
+        };
         let effect = match call.operation {
             Op::Reject => {
                 let message = argument(0)?;
@@ -364,7 +380,11 @@ impl AttributeEffectHost for HookRecorder {
                 let key = symbol_text(values, key_value).ok_or_else(|| misuse("slot key is not a static Symbol"))?;
                 let logical = slot_logical(types, call.result_type).ok_or_else(|| misuse("slot type is not closed"))?;
                 let result_type = call.result_type.ok_or_else(|| misuse("slot type is not closed"))?;
-                let class = if call.operation == Op::DynamicLayout { "DynamicLayoutSlot" } else { "LayoutSlot" };
+                let class = if call.operation == Op::DynamicLayout {
+                    "DynamicLayoutSlot"
+                } else {
+                    "LayoutSlot"
+                };
                 if types.nominal_origin_declaration(result_type) != Some(&attribute_declaration(class)) {
                     return Err(misuse("invalid layout slot result type"));
                 }

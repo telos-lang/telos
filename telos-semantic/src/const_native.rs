@@ -131,7 +131,10 @@ impl ConstNativeRegistry {
             let mut operations = BTreeMap::new();
             let mut typed_entries = BTreeMap::new();
             for (owner, selector, operation) in ROWS {
-                if telos_native_surface::native_typed_arms(*owner, NativeDispatch::Instance, selector).next().is_some() {
+                if telos_native_surface::native_typed_arms(*owner, NativeDispatch::Instance, selector)
+                    .next()
+                    .is_some()
+                {
                     if let Ok(selector) = Selector::try_decode_exact(selector) {
                         typed_entries.insert(
                             crate::identity::DispatchEntryId::new(universe_declaration(*owner), selector, DispatchSide::Instance),
@@ -228,7 +231,10 @@ fn ordering_variant(ordering: std::cmp::Ordering) -> VariantId {
         std::cmp::Ordering::Equal => "Equal",
         std::cmp::Ordering::Greater => "Greater",
     };
-    VariantId::new(CoreDeclarationIds::default().ordering, Selector::getter(name).expect("valid Ordering variant selector"))
+    VariantId::new(
+        CoreDeclarationIds::default().ordering,
+        Selector::getter(name).expect("valid Ordering variant selector"),
+    )
 }
 
 /// Applies a registered static implementation to static operands.

@@ -26,6 +26,10 @@ use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscComp
 use crate::artifact::capture::{ExecutableImageCapture, PackageCaptureSource};
 use crate::artifact::validate::ValidatedExecutableImage;
 use crate::vm::VM;
+use std::collections::BTreeSet;
+use std::io::Write as _;
+use std::path::Path;
+use std::sync::Arc;
 use telos_compiler_artifact::attribute::{
     ATTRIBUTE_SECTION_SCHEMA_V1, AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableExecutableAttributeSectionV1,
 };
@@ -43,10 +47,6 @@ use telos_semantic::metadata::stable_identity::artifact_scope::ArtifactIdentityS
 use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_module};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
-use std::collections::BTreeSet;
-use std::io::Write as _;
-use std::path::Path;
-use std::sync::Arc;
 
 fn total_budget(limits: &ValidationLimits) -> AllocationBudget {
     AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX))
@@ -120,9 +120,7 @@ fn capture_resolved_graph(
     let telos_modules::ResolvedProjectRealization::Source { source_root, entry, .. } = &root_spec.realization else {
         return Err(TeloscArtifactError::Capability("resolved package graph root must be realized from source"));
     };
-    let entry_path = entry
-        .clone()
-        .unwrap_or_else(telos_modules::ModulePath::root);
+    let entry_path = entry.clone().unwrap_or_else(telos_modules::ModulePath::root);
     let (package_name, package_version, source_root) = (root_spec.name.clone(), root_spec.version.clone(), source_root.clone());
 
     let mut projects = prefix.base.projects().as_ref().clone();
@@ -444,6 +442,7 @@ struct AdmittedPackage {
     identity: StableProjectRef,
     project: ResolvedProjectId,
     metadata: Arc<telos_type_meta::SemanticMetadataBundle>,
+    test_catalog_v2: Option<telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2>,
     executable: Option<ValidatedExecutableImage>,
 }
 
@@ -680,6 +679,7 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
             identity: claim.identity.clone(),
             project: claim.project,
             metadata: Arc::clone(metadata),
+            test_catalog_v2: generation.test_catalog_v2.clone(),
             executable,
         });
     }
@@ -763,8 +763,7 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
                 .any(|id| id.project == telos_modules::ProjectIdentity::Resolved(package.project))
         })
         .ok_or_else(|| crate::error::RuntimeError::Internal("composed base has no package generation".into()))?;
-    let upstream_static_contracts =
-        super::telosc_compiler_wire::AdmittedPrefixStaticContracts::new(&base.generations()[..generation_index]);
+    let upstream_static_contracts = super::telosc_compiler_wire::AdmittedPrefixStaticContracts::new(&base.generations()[..generation_index]);
     let linked = generation.modules.linked();
     let identity = StableIdentityContext::publishing(base.projects().as_ref(), package.project, &package.identity);
     let mut lowerings = std::collections::BTreeMap::new();
@@ -772,15 +771,9 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
         if id.project != telos_modules::ProjectIdentity::Resolved(package.project) {
             continue;
         }
-        let runtime_data_type_roots = super::semantic_lowering::runtime_data_type_roots_from_metadata(
-            id,
-            &generation.snapshot,
-            &identity,
-            &package.metadata,
-        )
-        .map_err(|error| {
-            crate::error::RuntimeError::Internal(format!("artifact Data type-root projection failed for {id}: {error}"))
-        })?;
+        let runtime_data_type_roots =
+            super::semantic_lowering::runtime_data_type_roots_from_metadata(id, &generation.snapshot, &identity, &package.metadata)
+                .map_err(|error| crate::error::RuntimeError::Internal(format!("artifact Data type-root projection failed for {id}: {error}")))?;
         let static_constants = super::semantic_lowering::project_static_constants(
             id,
             &generation.snapshot,
@@ -789,24 +782,15 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
             &upstream_static_contracts,
             true,
         )
-        .map_err(|error| {
-            crate::error::RuntimeError::Internal(format!("artifact static-constant projection failed for {id}: {error}"))
-        })?;
+        .map_err(|error| crate::error::RuntimeError::Internal(format!("artifact static-constant projection failed for {id}: {error}")))?;
         // Typed route arms are executable authority: the validator recertified
         // every package arm against this snapshot, and materialization binds
         // each runtime arm to its lowering by source callable and canonical
         // rank. Project the complete arm table from the admitted snapshot and
         // the artifact's route expected-type roots, failing closed on any
         // missing root, exactly as the Universe artifact path does.
-        let runtime_route_type_roots = super::semantic_lowering::runtime_route_type_roots_from_metadata(
-            id,
-            &generation.snapshot,
-            &identity,
-            &package.metadata,
-        )
-        .map_err(|error| {
-            crate::error::RuntimeError::Internal(format!("artifact route type-root projection failed for {id}: {error}"))
-        })?;
+        let runtime_route_type_roots = super::semantic_lowering::runtime_route_type_roots_from_metadata(id, &generation.snapshot, &identity, &package.metadata)
+            .map_err(|error| crate::error::RuntimeError::Internal(format!("artifact route type-root projection failed for {id}: {error}")))?;
         let route_arms = super::semantic_lowering::project_route_arms(&generation.snapshot, id, &runtime_route_type_roots)
             .map_err(|error| crate::error::RuntimeError::Internal(format!("artifact typed-route projection failed for {id}: {error}")))?;
         lowerings.insert(id.clone(), (static_constants, route_arms));
@@ -821,9 +805,9 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
             .map(|(id, module)| {
                 let mut lowering = super::semantic_lowering::ModuleLoweringSemantics::new(id.clone());
                 if id.project == telos_modules::ProjectIdentity::Resolved(package.project) {
-                    let (static_constants, route_arms) = lowerings.remove(id).ok_or_else(|| {
-                        crate::error::RuntimeError::Internal(format!("artifact lowering is missing for package module {id}"))
-                    })?;
+                    let (static_constants, route_arms) = lowerings
+                        .remove(id)
+                        .ok_or_else(|| crate::error::RuntimeError::Internal(format!("artifact lowering is missing for package module {id}")))?;
                     lowering.static_constants = static_constants;
                     lowering.route_arms = route_arms;
                 }
@@ -906,6 +890,55 @@ pub fn load_package_telosc_from_bytes(
 }
 
 impl LoadedPackageArtifact {
+    /// The authenticated typed registration catalog carried by the target package.
+    ///
+    /// The catalog is retained separately from executable installation so a host
+    /// runner can plan direct entries before guest code starts.
+    pub fn test_catalog_v2(&self) -> Option<&telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2> {
+        self.target().test_catalog_v2.as_ref()
+    }
+
+    /// Resolves one authenticated catalog row against the admitted semantic
+    /// registration product. This deliberately returns the canonical callable
+    /// identity; callers must not reconstruct one from display strings.
+    pub fn resolve_test_catalog_entry(
+        &self,
+        entry: &telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2,
+    ) -> Option<telos_semantic::identity::CallableId> {
+        let package = self.target();
+        let generation = self.set.base.generations().iter().find(|generation| {
+            generation
+                .modules
+                .interfaces()
+                .keys()
+                .any(|id| id.project == telos_modules::ProjectIdentity::Resolved(package.project))
+        })?;
+        let (selector, local) = telos_semantic::identity::split_source_callable_selector(&entry.selector)?;
+        let expected_kind = match entry.kind {
+            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => telos_semantic::testing_attribute::TestRegistrationKind::Test,
+            telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property => telos_semantic::testing_attribute::TestRegistrationKind::Property,
+        };
+        let mut matches = generation.snapshot.testing_registrations.entries.iter().filter(|registration| {
+            registration.kind == expected_kind
+                && registration.callable.local == local
+                && registration.callable.selector.encode() == selector
+                && registration
+                    .module
+                    .path
+                    .components()
+                    .iter()
+                    .map(|component| component.as_str())
+                    .collect::<Vec<_>>()
+                    .join("/")
+                    == entry.module
+                && registration.owner.name.as_ref() == entry.owner
+                && registration.occurrence == entry.occurrence
+                && registration.parameter_count == entry.parameter_count as usize
+        });
+        let registration = matches.next()?;
+        matches.next().is_none().then(|| registration.callable.clone())
+    }
+
     /// Whether the artifact carries installable package bytecode.
     pub fn is_executable(&self) -> bool {
         self.target().executable.is_some()

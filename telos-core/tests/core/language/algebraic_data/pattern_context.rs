@@ -1,10 +1,10 @@
 //! Shared executable-pattern context scenarios.
 
 use super::vm_support::{compile_inline, run_inline};
+use std::sync::Arc;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::sync::Arc;
 
 fn slot(vm: &telos_core::vm::VM, module: telos_core::heap::ObjRef, name: &str) -> Option<Value> {
     vm.heap.module(module).get(vm.interner.find(name)?)

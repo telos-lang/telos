@@ -453,8 +453,10 @@ impl VM {
                         .runtime_typing_context
                         .overlay
                         .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class });
-                    let law_environment =
-                        RuntimeTypeEnvironment::new(vec![(law.result_map_parameter.clone(), result_map), (law.surface_parameter.clone(), key.surface)]);
+                    let law_environment = RuntimeTypeEnvironment::new(vec![
+                        (law.result_map_parameter.clone(), result_map),
+                        (law.surface_parameter.clone(), key.surface),
+                    ]);
                     ProxyStubDelivery::Intercept {
                         interceptor_slot: INTERCEPTOR_SLOT,
                         handler: Arc::clone(&handler),
@@ -498,12 +500,13 @@ impl VM {
                 let stub_result_override = match (key.mode, key.transform) {
                     (ProxySynthesisMode::Transforming, Some(result_map)) => {
                         crate::primitive::route_reflection::arm_result_template(self, target_method).map(|source_result| {
-                            let applied = self.runtime_typing_context.overlay.type_ref(
-                                crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
+                            let applied = self
+                                .runtime_typing_context
+                                .overlay
+                                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
                                     origin: result_map,
                                     arguments: Box::new([crate::typing::overlay::RuntimeStaticArgument::Term(source_result)]),
-                                },
-                            );
+                                });
                             let empty_env = RuntimeTypeEnvironment::new(Vec::new());
                             crate::typing::environment::instantiate_type_recipe(
                                 RuntimeTypeRecipe::Template(applied),
@@ -613,13 +616,9 @@ impl VM {
                     .get(creator_env)
                     .cloned()
                     .ok_or_else(|| RuntimeError::Internal("missing creator runtime type environment".into()))?;
-                let resolved = crate::typing::environment::instantiate_ground_type_recipe(
-                    recipe,
-                    &env,
-                    &mut self.runtime_typing_context,
-                    &self.typing_registry,
-                )
-                .ok_or_else(|| RuntimeError::Message("Proxy.transforming could not ground its result transform at this call site".into()))?;
+                let resolved =
+                    crate::typing::environment::instantiate_ground_type_recipe(recipe, &env, &mut self.runtime_typing_context, &self.typing_registry)
+                        .ok_or_else(|| RuntimeError::Message("Proxy.transforming could not ground its result transform at this call site".into()))?;
                 (Some(resolved), Some(law))
             }
             None => (None, None),
@@ -676,9 +675,7 @@ impl VM {
                 access_origin,
                 mode,
                 handler: handler.as_ref().map(|handler| handler.witness.clone()),
-                roles: handler
-                    .as_ref()
-                    .map(|handler| (handler.site_parameter.clone(), handler.arm_parameter.clone())),
+                roles: handler.as_ref().map(|handler| (handler.site_parameter.clone(), handler.arm_parameter.clone())),
                 live: handler.as_ref().map(|handler| handler.live.clone()),
                 transform,
                 shape,
@@ -783,7 +780,9 @@ impl VM {
                     receiver_idx,
                 )
             }
-            ProxyStubDelivery::Forward => self.begin_proxy_forward(target, selector, arguments, receiver_idx, spec.access_class, spec.access_origin, checked_return),
+            ProxyStubDelivery::Forward => {
+                self.begin_proxy_forward(target, selector, arguments, receiver_idx, spec.access_class, spec.access_origin, checked_return)
+            }
         }
     }
 
@@ -801,7 +800,15 @@ impl VM {
         checked_return: Option<crate::frame::CheckedReturnBoundary>,
     ) -> VmDriveResult<()> {
         self.stack[receiver_idx] = target;
-        let resolved = self.resolve_interception_target(target, selector, &arguments, GenericSupply::Infer, access_class, access_origin, "proxy target send")?;
+        let resolved = self.resolve_interception_target(
+            target,
+            selector,
+            &arguments,
+            GenericSupply::Infer,
+            access_class,
+            access_origin,
+            "proxy target send",
+        )?;
         let layout = self.invocation_layout_for_selector(selector, arguments.len())?;
         let frames_before = self.frames.len();
         let view = ArgumentView::from_layout(receiver_idx, layout, access_class, access_origin);
@@ -823,7 +830,12 @@ impl VM {
             }
             CallOutcome::EnteredControl => {
                 if let Some(boundary) = checked_return
-                    && let Some(control) = self.control_stack.records.iter_mut().rev().find(|control| control.callback_floor == frames_before)
+                    && let Some(control) = self
+                        .control_stack
+                        .records
+                        .iter_mut()
+                        .rev()
+                        .find(|control| control.callback_floor == frames_before)
                 {
                     control.checked_return = Some(boundary);
                 }

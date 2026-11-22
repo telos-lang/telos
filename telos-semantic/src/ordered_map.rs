@@ -1,11 +1,11 @@
 //! Source-mutable and artifact-frozen ordered map backing.
 
-use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::ops::Index;
 use std::sync::Arc;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 
 #[derive(Clone, Debug)]
 pub struct OrderedMap<K, V> {

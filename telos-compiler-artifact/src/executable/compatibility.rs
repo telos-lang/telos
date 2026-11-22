@@ -3,8 +3,9 @@
 use crate::executable::constant::{MethodSignatureV1, StableClassRefV1};
 use crate::executable::{
     EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7,
-    EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10, EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13, EXECUTABLE_SCHEMA_V14, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3,
-    PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6, PORTABLE_BYTECODE_ABI_V7, VM_OPERAND_FRAME_ABI_V1,
+    EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9, EXECUTABLE_SCHEMA_V10, EXECUTABLE_SCHEMA_V11, EXECUTABLE_SCHEMA_V12, EXECUTABLE_SCHEMA_V13,
+    EXECUTABLE_SCHEMA_V14, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5,
+    PORTABLE_BYTECODE_ABI_V6, PORTABLE_BYTECODE_ABI_V7, VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire, record, tagged};
 use crate::{ArtifactError, BinaryWriter, ValidationLimits};
@@ -237,7 +238,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, EXECUTABLE_SCHEMA_V14, PORTABLE_BYTECODE_ABI_V7)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            EXECUTABLE_SCHEMA_V14,
+            PORTABLE_BYTECODE_ABI_V7,
+        )
     }
 
     /// Builds schema 15 compatibility with compiler-proven site contracts and
@@ -247,7 +254,13 @@ impl ExecutableCompatibilityV1 {
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
-        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, super::EXECUTABLE_SCHEMA_V15, PORTABLE_BYTECODE_ABI_V7)
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            super::EXECUTABLE_SCHEMA_V15,
+            PORTABLE_BYTECODE_ABI_V7,
+        )
     }
 
     fn current_for_schema(

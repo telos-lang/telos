@@ -3,10 +3,10 @@
 use crate::identity::{DeclarationId, ModuleId};
 use crate::prelude::PreludeTypeMap;
 use crate::types::annotation::{ModuleRouteResolution, TypeResolver};
-use telos_modules::linker::{LinkedProgram, LinkedReadSpec, SemanticLinkedProgram, SymbolicImportTarget};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, RwLock};
+use telos_modules::linker::{LinkedProgram, LinkedReadSpec, SemanticLinkedProgram, SymbolicImportTarget};
 
 #[derive(Clone, Debug, Default)]
 struct AssociatedTypeMemberProducts {
@@ -152,10 +152,7 @@ impl LinkedTypeResolver {
     }
 
     /// Attaches the current source-backed internal module behavior surfaces.
-    pub fn with_module_behaviors(
-        mut self,
-        module_behaviors: Arc<BTreeMap<ModuleId, Arc<crate::module_functions::ModuleBehaviorSurface>>>,
-    ) -> Self {
+    pub fn with_module_behaviors(mut self, module_behaviors: Arc<BTreeMap<ModuleId, Arc<crate::module_functions::ModuleBehaviorSurface>>>) -> Self {
         self.module_behaviors = Some(module_behaviors);
         self
     }
@@ -243,12 +240,7 @@ impl LinkedTypeResolver {
     }
 
     fn is_known_declaration(&self, decl: &DeclarationId) -> bool {
-        self.known_declarations.contains(decl)
-            || self
-                .static_definitions
-                .read()
-                .ok()
-                .is_some_and(|defs| defs.contains_key(decl))
+        self.known_declarations.contains(decl) || self.static_definitions.read().ok().is_some_and(|defs| defs.contains_key(decl))
     }
 }
 
@@ -473,8 +465,7 @@ impl TypeResolver for LinkedTypeResolver {
                                 return Some(decl);
                             }
                         }
-                        telos_modules::interface::LinkedModuleRouteTarget::Module(_)
-                        | telos_modules::interface::LinkedModuleRouteTarget::Function { .. } => {}
+                        telos_modules::interface::LinkedModuleRouteTarget::Module(_) | telos_modules::interface::LinkedModuleRouteTarget::Function { .. } => {}
                     }
                 }
             }

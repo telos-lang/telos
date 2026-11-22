@@ -1,8 +1,9 @@
 //! Incremental invalidation for contextual algebraic realization capabilities.
 
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedModuleInterface};
+use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
@@ -11,7 +12,6 @@ use telos_semantic::db::{CancellationToken, QueryBudget};
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::session::{SemanticWorkspaceSession, SemanticWorkspaceUpdate};
 use telos_semantic::snapshot::SemanticSnapshot;
-use std::sync::Arc;
 
 fn module() -> ModuleId {
     ModuleId::resolved(
@@ -88,17 +88,24 @@ fn input(module: ModuleId, source: &str, generation: u64) -> telos_semantic::wor
     let export = |name: &str| {
         (
             name.into(),
-            crate::route_fixture::binding_getter(name, SymbolId {
+            crate::route_fixture::binding_getter(
+                name,
+                SymbolId {
                     module: algebra.clone(),
                     name: name.into(),
-                }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+                },
+                telos_modules::interface::ModuleBindingSemantics::Declaration,
+                telos_common::range::SourceRange::default(),
+            ),
         )
     };
     let algebra_module = LinkedModule {
         interface: LinkedModuleInterface {
             module: algebra.clone(),
             kind: ModuleKind::Module,
-            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(["RealizeBasis", "Basis", "I"].into_iter().map(export).collect())),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(
+                ["RealizeBasis", "Basis", "I"].into_iter().map(export).collect(),
+            )),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {

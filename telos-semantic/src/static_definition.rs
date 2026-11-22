@@ -14,10 +14,10 @@ use crate::types::annotation::{
 use crate::types::id::{KindId, TypeParameterId};
 use crate::types::parameter::{GenericSignature, TypeParameterOwner};
 use crate::types::store::{TypeData, TypeStore};
-use telos_ast::ast::{Expr, GenericConstraintSyntax, LexicalBlock, StaticDefinitionBody, TypeAnnotation, TypeDefinitionDef, WhereClauseSyntax};
-use telos_common::range::SourceRange;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use telos_ast::ast::{Expr, GenericConstraintSyntax, LexicalBlock, StaticDefinitionBody, TypeAnnotation, TypeDefinitionDef, WhereClauseSyntax};
+use telos_common::range::SourceRange;
 
 /// A parameter of a static definition with its semantic static domain.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -679,8 +679,7 @@ pub fn resolve_static_definition(
                 // maps to the store's proper-type classifier, so `TypeForm<Kind::Type>`
                 // (which needs `Kind`'s static cases) is never evaluated during bootstrap.
                 let is_canonical_type_alias = generic_signature.is_none()
-                    && crate::typing_builtins::TypingBuiltins::shared()
-                        .and_then(|builtins| builtins.classify(&declaration_id))
+                    && crate::typing_builtins::TypingBuiltins::shared().and_then(|builtins| builtins.classify(&declaration_id))
                         == Some(crate::typing_builtins::TypingBuiltin::TypeAlias);
                 let form_outcome = if is_canonical_type_alias {
                     TypeFormationOutcome::Ready(store.type_classifier())

@@ -10,11 +10,11 @@ use crate::identity::{DeclarationId, WorkspaceId};
 use crate::snapshot::SemanticSnapshot;
 use crate::type_alias::{TypeAliasInfo, TypeAliasTable};
 use crate::types::id::{KindId, TypeId};
-use telos_modules::identity::{ModuleId, SourceId, SourceLocation};
-use telos_modules::session::{SourceRevision, WorkspaceSourceBatchMutation};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use telos_modules::identity::{ModuleId, SourceId, SourceLocation};
+use telos_modules::session::{SourceRevision, WorkspaceSourceBatchMutation};
 
 #[test]
 fn blocked_nominal_shell_is_retired_while_alias_shell_remains_authoritative() {

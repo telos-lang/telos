@@ -195,10 +195,7 @@ class Probe {
     let map_call = fixture.expression(run, "Map<Dynamic, Dynamic>()");
 
     fixture.assert_expression_ready(map_call);
-    assert!(
-        map_call.callable.is_some(),
-        "the canonical primary factory must be selected: {map_call:#?}"
-    );
+    assert!(map_call.callable.is_some(), "the canonical primary factory must be selected: {map_call:#?}");
     let result_type = map_call.knowledge.ty().expect("known explicit Dynamic Map result");
     let TypeData::Applied { origin, arguments } = fixture.analysis.snapshot.store.get(result_type) else {
         panic!(
@@ -207,10 +204,7 @@ class Probe {
         );
     };
     assert_eq!(*origin, fixture.ty("Map"));
-    assert_eq!(
-        arguments.as_ref(),
-        &[StaticArgument::DynamicType, StaticArgument::DynamicType]
-    );
+    assert_eq!(arguments.as_ref(), &[StaticArgument::DynamicType, StaticArgument::DynamicType]);
     fixture.assert_no_diagnostic(DiagnosticCode::GenericInferenceUnderconstrained);
     fixture.assert_no_diagnostic(DiagnosticCode::GenericInferenceConflict);
 }

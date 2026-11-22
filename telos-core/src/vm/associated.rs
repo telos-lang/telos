@@ -102,15 +102,9 @@ impl VM {
                             ))
                         })?
                         .object;
-                    let method = self
-                        .detached_method_objects
-                        .get(callable)
-                        .copied()
-                        .ok_or_else(|| {
-                            RuntimeError::Message(format!(
-                                "detached module function `{}` in `{}` is unavailable",
-                                callable.selector, module_id
-                            ))
+                    let method =
+                        self.detached_method_objects.get(callable).copied().ok_or_else(|| {
+                            RuntimeError::Message(format!("detached module function `{}` in `{}` is unavailable", callable.selector, module_id))
                         })?;
                     // Resolve module behavior through the captured world's module
                     // behavior row (TD-WORLD-MODULE-TABLE, TD-WORLD-DIRECT-BINDING-LATEST).

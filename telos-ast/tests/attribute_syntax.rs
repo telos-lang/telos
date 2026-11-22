@@ -185,8 +185,8 @@ fn attribute_on_expansion_is_rejected() {
 #[test]
 fn component_attributes_contribute_to_structural_hash() {
     use std::hash::Hasher;
-    use telos_type_meta::stable_hash::StableHasher;
     use telos_ast::structural_hash::StructuralHash;
+    use telos_type_meta::stable_hash::StableHasher;
     let fingerprint = |source: &str| {
         let definition = data(source);
         let mut hasher = StableHasher::new();
@@ -195,7 +195,10 @@ fn component_attributes_contribute_to_structural_hash() {
     };
     assert_ne!(fingerprint("data p(@bits(3) flags: Int)\n"), fingerprint("data p(@bits(5) flags: Int)\n"));
     assert_ne!(fingerprint("data p(@bits(3) flags: Int)\n"), fingerprint("data p(flags: Int)\n"));
-    assert_eq!(fingerprint("data p(@bits(3) flags: Int)\n"), fingerprint("data p(\n  @bits(3)\n  flags: Int\n)\n"));
+    assert_eq!(
+        fingerprint("data p(@bits(3) flags: Int)\n"),
+        fingerprint("data p(\n  @bits(3)\n  flags: Int\n)\n")
+    );
 }
 
 fn first_member_attribute(source: &str) -> telos_ast::ast::Attribute {
@@ -265,7 +268,11 @@ fn builtin_attributes_are_positional_only() {
 fn retired_construct_attribute_is_an_ordinary_parse_error() {
     let kinds = error_kinds("@construct\nclass Point {\n  _x: Int\n}\n");
     assert!(!kinds.is_empty());
-    assert!(kinds.iter().all(|kind| !matches!(kind, SyntaxErrorKind::Message(message) if message.contains("attr.retired"))));
+    assert!(
+        kinds
+            .iter()
+            .all(|kind| !matches!(kind, SyntaxErrorKind::Message(message) if message.contains("attr.retired")))
+    );
 }
 
 fn generated_impls(source: &str) -> Vec<telos_ast::ast::ImplDef> {
@@ -335,8 +342,14 @@ fn hash_does_not_imply_eq() {
 #[test]
 fn derivation_request_order_does_not_change_elaboration() {
     // ATTR-DERIVATION-SET.
-    let mut left: Vec<_> = generated_impls("data p(_ x: Int) deriving (Eq, Hash)\n").iter().map(implemented_trait).collect();
-    let mut right: Vec<_> = generated_impls("data p(_ x: Int) deriving (Hash, Eq)\n").iter().map(implemented_trait).collect();
+    let mut left: Vec<_> = generated_impls("data p(_ x: Int) deriving (Eq, Hash)\n")
+        .iter()
+        .map(implemented_trait)
+        .collect();
+    let mut right: Vec<_> = generated_impls("data p(_ x: Int) deriving (Hash, Eq)\n")
+        .iter()
+        .map(implemented_trait)
+        .collect();
     left.sort();
     right.sort();
     assert_eq!(left, ["Eq", "Hash"]);
@@ -375,7 +388,11 @@ fn identity_class_derives_root_identity_witnesses() {
     let impls = generated_impls("class Session {\n  _id: Int\n} deriving (Init, Eq, Hash)\n");
     let names: Vec<_> = impls.iter().map(implemented_trait).collect();
     assert_eq!(names, ["Eq", "Hash"]);
-    assert!(impls.iter().all(|definition| definition.members.is_empty() && definition.where_clause.is_none()));
+    assert!(
+        impls
+            .iter()
+            .all(|definition| definition.members.is_empty() && definition.where_clause.is_none())
+    );
 }
 
 #[test]
@@ -387,7 +404,10 @@ fn class_with_custom_equality_cannot_derive_identity_evidence() {
 
 #[test]
 fn unknown_and_inapplicable_derivations_are_rejected() {
-    assert_eq!(error_kinds("data p(_ x: Int) deriving Ord\n"), [SyntaxErrorKind::UnknownDerivation { name: "Ord".into() }]);
+    assert_eq!(
+        error_kinds("data p(_ x: Int) deriving Ord\n"),
+        [SyntaxErrorKind::UnknownDerivation { name: "Ord".into() }]
+    );
     assert_eq!(error_kinds("data p(_ x: Int) deriving Init\n")[0].code(), "attr.deriving.inapplicable");
     assert_eq!(error_kinds("data p(*Base) deriving Eq\n")[0].code(), "attr.deriving.inapplicable");
     assert_eq!(error_kinds("data d {\n  A\n  B\n} deriving Hash\n")[0].code(), "attr.deriving.inapplicable");

@@ -1,6 +1,7 @@
-from universe.attribute import Attribute
+from universe.attribute import Attribute, CallableTarget, NullaryMethodTarget, RegistrationContext, RegistrationDerive
 from universe.message import Message
-from universe.pack import Pack, PositionalPackView
+from universe.module import Module
+from universe.pack import CompletePack, Pack, PositionalPackView
 from universe.reflect.routes import DynamicMethod
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorKind
@@ -9,10 +10,32 @@ from .suite import Suite
 
 /// Marks a class method as a test: `@test` on a nullary method returning `Unit`.
 ///
-/// Discovery is library reflection over `Behavior.methods`; module-level
-/// functions cannot carry attributes, so tests live in classes.
+/// Legacy discovery is library reflection over `Behavior.methods`; static
+/// registration additionally supports receiverless module callables.
 data test()
 impl Attribute for test {}
+
+/// Canonical primary registration key and metadata for ordinary tests.
+export data TestRegistrationKey()
+export data TestRegistrationMetadata()
+
+impl<R> RegistrationDerive<NullaryMethodTarget<R, Unit>> for test {
+  register(
+    _ target: NullaryMethodTarget<R, Unit>,
+    _ context: RegistrationContext<NullaryMethodTarget<R, Unit>>,
+  ) -> Unit {
+    context.publish(TestRegistrationKey(), target, metadata: TestRegistrationMetadata())
+  }
+}
+
+impl<R, A, Out> RegistrationDerive<CallableTarget<R, A, Out>> for test {
+  register(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: RegistrationContext<CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    context.publish(TestRegistrationKey(), target, metadata: TestRegistrationMetadata())
+  }
+}
 
 /// Observational description of one discovered `@test` method.
 ///

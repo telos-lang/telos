@@ -119,9 +119,7 @@ fn assert_external_linked_binding_route(
         .iter()
         .position(|module| module.identity.path.last().is_some_and(|part| part.as_ref() == owner_module))
         .unwrap_or_else(|| panic!("artifact has no route-owning module `{owner_module}`"));
-    let selector = telos_common::selector::Selector::getter(public_name)
-        .expect("valid getter name")
-        .encode();
+    let selector = telos_common::selector::Selector::getter(public_name).expect("valid getter name").encode();
     let route = world
         .linked_routes
         .iter()
@@ -183,7 +181,11 @@ fn assert_linked_function_route(
         ModuleRefV1::External { module } => base.external_modules.get(module.0 as usize).expect("external function route module"),
     };
     assert_eq!(resolved_module, target_module, "linked function target preserves stable module identity");
-    assert_eq!(selector.as_str(), target_selector.encode(), "linked function target preserves exact selector identity");
+    assert_eq!(
+        selector.as_str(),
+        target_selector.encode(),
+        "linked function target preserves exact selector identity"
+    );
 }
 
 fn module_function_callable(module: &StableModuleRef, selector: &str) -> StableCallableRef {
@@ -236,25 +238,10 @@ fn p11_module_functions_execute_from_source_denied_v8_package_chain() {
     let provider_authority = authority_of(&provider_bytes, &limits);
     let api = module_named(&provider_authority, "api");
 
-    let identity_selector =
-        telos_common::selector::Selector::method("identity", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+    let identity_selector = telos_common::selector::Selector::method("identity", [telos_common::selector::SelectorSlot::Positional]).unwrap();
     let answer_selector = telos_common::selector::Selector::getter("answer").unwrap();
-    assert_linked_function_route(
-        &provider_bytes,
-        &limits,
-        "api",
-        identity_selector.clone(),
-        &api,
-        identity_selector.clone(),
-    );
-    assert_linked_function_route(
-        &provider_bytes,
-        &limits,
-        "api",
-        answer_selector.clone(),
-        &api,
-        answer_selector,
-    );
+    assert_linked_function_route(&provider_bytes, &limits, "api", identity_selector.clone(), &api, identity_selector.clone());
+    assert_linked_function_route(&provider_bytes, &limits, "api", answer_selector.clone(), &api, answer_selector);
 
     let consumer_bytes = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_bytes), &limits)
         .expect("build consumer over exact module-function routes")
@@ -339,23 +326,11 @@ fn p11_reexported_generic_module_function_keeps_provider_origin_source_free() {
     let bridge_bytes = build_full_package_telosc(&bridge, &universe, std::slice::from_ref(&provider_bytes), &limits)
         .expect("build exact selector alias artifact")
         .bytes;
-    assert_linked_function_route(
-        &bridge_bytes,
-        &limits,
-        "relay",
-        public.clone(),
-        &api,
-        canonical.clone(),
-    );
+    assert_linked_function_route(&bridge_bytes, &limits, "relay", public.clone(), &api, canonical.clone());
 
-    let consumer_bytes = build_full_package_telosc(
-        &consumer,
-        &universe,
-        &[provider_bytes.clone(), bridge_bytes.clone()],
-        &limits,
-    )
-    .expect("build leaf over re-exported generic module function")
-    .bytes;
+    let consumer_bytes = build_full_package_telosc(&consumer, &universe, &[provider_bytes.clone(), bridge_bytes.clone()], &limits)
+        .expect("build leaf over re-exported generic module function")
+        .bytes;
     let consumer_authority = authority_of(&consumer_bytes, &limits);
     let provider_callable = module_function_callable(&api, &canonical.encode());
     let environment = consumer_authority
@@ -378,13 +353,8 @@ fn p11_reexported_generic_module_function_keeps_provider_origin_source_free() {
     );
 
     remove_package_source(&root);
-    let loaded = load_package_telosc_from_bytes(
-        &consumer_bytes,
-        &universe,
-        &[provider_bytes, bridge_bytes],
-        &limits,
-    )
-    .expect("load two-hop module-function artifact chain after source denial");
+    let loaded = load_package_telosc_from_bytes(&consumer_bytes, &universe, &[provider_bytes, bridge_bytes], &limits)
+        .expect("load two-hop module-function artifact chain after source denial");
     assert_eq!(loaded.modules(), consumer_authority.modules);
     assert_eq!(
         run_loaded(&loaded, &universe),
@@ -433,15 +403,12 @@ fn p11_labeled_module_function_executes_from_source_denied_v8_package_chain() {
         ],
     )
     .unwrap();
-    assert_eq!(scale_selector.encode(), "scale(_,by)", "labeled module function selector renders positional then label");
-    assert_linked_function_route(
-        &provider_bytes,
-        &limits,
-        "api",
-        scale_selector.clone(),
-        &api,
-        scale_selector.clone(),
+    assert_eq!(
+        scale_selector.encode(),
+        "scale(_,by)",
+        "labeled module function selector renders positional then label"
     );
+    assert_linked_function_route(&provider_bytes, &limits, "api", scale_selector.clone(), &api, scale_selector.clone());
 
     let consumer_bytes = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_bytes), &limits)
         .expect("build consumer over labeled module-function route")
@@ -567,21 +534,14 @@ fn f04_static_constant_getter_stays_lazy_after_source_denied_install() {
         .bytes;
     remove_package_source(&root);
 
-    let loaded = load_package_telosc_from_bytes(&provider_bytes, &universe, &[], &limits)
-        .expect("load provider through the source-free package artifact path");
+    let loaded = load_package_telosc_from_bytes(&provider_bytes, &universe, &[], &limits).expect("load provider through the source-free package artifact path");
     let api_id = telos_modules::ModuleId::resolved(
         loaded.project,
-        telos_modules::ModulePath::from_components(vec![
-            telos_modules::ModuleComponent::from_identifier("api").expect("valid module component"),
-        ]),
+        telos_modules::ModulePath::from_components(vec![telos_modules::ModuleComponent::from_identifier("api").expect("valid module component")]),
     );
     let mut vm = universe.new_vm().expect("source-free Universe VM");
     loaded.install_into(&mut vm).expect("materialize source-free provider routes");
-    let api_object = vm
-        .module_registry
-        .get(&api_id)
-        .expect("provider api module materialized")
-        .object;
+    let api_object = vm.module_registry.get(&api_id).expect("provider api module materialized").object;
     let delayed = vm.interner.intern("delayed");
     let receiver = Value::obj(api_object);
 
@@ -602,10 +562,7 @@ fn f04_static_constant_getter_stays_lazy_after_source_denied_install() {
     let second = vm.send_dynamic(receiver, delayed, &[]).expect("repeated dynamic Getter read");
     assert_eq!(first, second, "repeated reads reuse the owner-cached value");
     assert!(
-        matches!(
-            vm.heap.get(first.as_obj().expect("static vector is heap-backed")),
-            Object::Vector(_)
-        ),
+        matches!(vm.heap.get(first.as_obj().expect("static vector is heap-backed")), Object::Vector(_)),
         "the source-free Getter returns the artifact-backed Vector"
     );
 }

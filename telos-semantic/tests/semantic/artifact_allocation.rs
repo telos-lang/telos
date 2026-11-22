@@ -1,3 +1,6 @@
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use telos_compiler_artifact::ArtifactError;
 use telos_compiler_artifact::error::QueryImageError;
 use telos_compiler_artifact::limits::ValidationLimits;
@@ -9,9 +12,6 @@ use telos_semantic::artifact::import::import_callable_flow_graph_with_allocation
 use telos_semantic::artifact::query::validate_query_image_closure_with_allocation_budget;
 use telos_semantic::checker::flow::graph::{FlowEdgeKind, FlowGraph, FlowNodeKind};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 struct CountingAllocator;
 

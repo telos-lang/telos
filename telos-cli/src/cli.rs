@@ -1,9 +1,9 @@
 //! Argument model of the `telos` command line.
 
 use clap::{ArgAction, Args, Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
 use telos_core::diagnostics::style::ColorMode;
 use telos_semantic::DiagnosticDetail;
-use std::path::PathBuf;
 
 pub(crate) fn version_report(verbose: bool) -> Result<String, String> {
     let build = telos_toolchain_info::BuildMetadata {

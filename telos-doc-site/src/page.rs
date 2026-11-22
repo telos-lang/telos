@@ -10,10 +10,10 @@ use crate::path::SitePath;
 use crate::placement::{MemberGroup, PageKey};
 use crate::route::Router;
 use crate::{CompilerDiagnostic, PackageLabel, SiteDiagnostic};
+use std::collections::BTreeMap;
 use telos_compiler_artifact::presentation::{
     DocumentationCoverageV1, DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocReferenceV1,
 };
-use std::collections::BTreeMap;
 
 const CSP: &str = "default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'";
 

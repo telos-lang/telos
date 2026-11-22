@@ -1,11 +1,9 @@
 use std::hash::{DefaultHasher, Hasher};
 
 use telos_ast::{
-    StructuralHash, parse_source,
-    ast::{
-        BehaviorMember, Expr, FunctionDef, ImplementationKind, MemberBody, Statement,
-        selector_for_function,
-    },
+    StructuralHash,
+    ast::{BehaviorMember, Expr, FunctionDef, ImplementationKind, MemberBody, Statement, selector_for_function},
+    parse_source,
 };
 use telos_common::selector::{Selector, SelectorKind, SelectorKindPattern, SelectorSlot};
 
@@ -139,24 +137,15 @@ fn getter_and_zero_argument_method_functions_keep_distinct_selector_forms() {
     let getter = parse_function("fn pi -> Float { 3.14 }\n");
     let method = parse_function("fn pi() -> Float { 3.14 }\n");
 
-    assert_eq!(
-        selector_for_function(&getter).unwrap(),
-        Selector::getter("pi").unwrap()
-    );
-    assert_eq!(
-        selector_for_function(&method).unwrap(),
-        Selector::method("pi", []).unwrap()
-    );
+    assert_eq!(selector_for_function(&getter).unwrap(), Selector::getter("pi").unwrap());
+    assert_eq!(selector_for_function(&method).unwrap(), Selector::method("pi", []).unwrap());
     assert_ne!(structural_hash(&getter), structural_hash(&method));
 }
 
 #[test]
 fn setter_and_index_and_operator_module_functions_parse() {
     let setter = parse_function("fn mode=(_ value: Mode) -> Unit { }\n");
-    assert_eq!(
-        selector_for_function(&setter).unwrap(),
-        Selector::setter("mode").unwrap()
-    );
+    assert_eq!(selector_for_function(&setter).unwrap(), Selector::setter("mode").unwrap());
     assert!(matches!(setter.behavior, BehaviorMember::Setter(_)));
 
     let index_get = parse_function("fn [_ key: Symbol] -> Option<Value> { Option.None }\n");
@@ -196,10 +185,7 @@ fn const_and_implementation_modifiers_are_preserved_independently() {
     assert!(!native_getter.behavior.is_const());
     assert_eq!(native_getter.behavior.implementation(), ImplementationKind::Native);
     assert!(matches!(native_getter.behavior.body(), MemberBody::Declaration));
-    assert_eq!(
-        selector_for_function(&native_getter).unwrap(),
-        Selector::getter("platformName").unwrap()
-    );
+    assert_eq!(selector_for_function(&native_getter).unwrap(), Selector::getter("platformName").unwrap());
 
     let const_native = parse_function("const native fn pageSize() -> Int\n");
     assert!(const_native.behavior.is_const());
@@ -282,23 +268,50 @@ fn functions_are_rejected_outside_module_scope() {
     }
 
     let error = parse_source("fn outer() -> Unit {\n  fn inner() -> Unit {}\n}\n", 0).expect_err("nested function must fail");
-    assert!(error.to_string().contains("declaration.fn-not-top-level"), "unexpected nested-function diagnostic: {error}");
+    assert!(
+        error.to_string().contains("declaration.fn-not-top-level"),
+        "unexpected nested-function diagnostic: {error}"
+    );
 }
 
 #[test]
 fn module_functions_require_typed_parameters_and_an_explicit_result() {
     for (source, expected) in [
-        ("fn untyped(value) -> Int { value }\n", "module function parameters require explicit type annotations"),
-        ("fn no_result(value: Int) { value }\n", "module functions require an explicit `-> Type` result annotation"),
+        (
+            "fn untyped(value) -> Int { value }\n",
+            "module function parameters require explicit type annotations",
+        ),
+        (
+            "fn no_result(value: Int) { value }\n",
+            "module functions require an explicit `-> Type` result annotation",
+        ),
         ("fn no_result() { 1 }\n", "module functions require an explicit `-> Type` result annotation"),
-        ("fn no_result_getter { 1 }\n", "module function getters require an explicit `-> Type` result annotation"),
+        (
+            "fn no_result_getter { 1 }\n",
+            "module function getters require an explicit `-> Type` result annotation",
+        ),
         ("native fn no_result()\n", "module functions require an explicit `-> Type` result annotation"),
-        ("intrinsic fn no_result_getter\n", "module function getters require an explicit `-> Type` result annotation"),
-        ("fn mode=(_ value: Mode) { }\n", "module functions require an explicit `-> Type` result annotation"),
-        ("fn mode=(_ value) -> Unit { }\n", "module function parameters require explicit type annotations"),
+        (
+            "intrinsic fn no_result_getter\n",
+            "module function getters require an explicit `-> Type` result annotation",
+        ),
+        (
+            "fn mode=(_ value: Mode) { }\n",
+            "module functions require an explicit `-> Type` result annotation",
+        ),
+        (
+            "fn mode=(_ value) -> Unit { }\n",
+            "module function parameters require explicit type annotations",
+        ),
         ("fn [key] -> Int { 1 }\n", "parameters require explicit type annotations"),
-        ("fn [_ key: Symbol] { Option.None }\n", "index getters require an explicit `-> Type` result annotation"),
-        ("fn [_ key: Symbol]=(_ value) -> Unit { }\n", "module function parameters require explicit type annotations"),
+        (
+            "fn [_ key: Symbol] { Option.None }\n",
+            "index getters require an explicit `-> Type` result annotation",
+        ),
+        (
+            "fn [_ key: Symbol]=(_ value) -> Unit { }\n",
+            "module function parameters require explicit type annotations",
+        ),
     ] {
         let error = parse_source(source, 0).expect_err("signature rule must reject");
         assert!(error.to_string().contains(expected), "unexpected diagnostic for {source:?}: {error}");
@@ -318,8 +331,14 @@ fn import_and_export_items_preserve_exact_selectors_and_patterns() {
     let telos_ast::ast::DependencyDecl::Import(telos_ast::ast::ImportDecl::Selective(import)) = &program.preamble.dependencies[0] else {
         panic!("expected selective import");
     };
-    assert_eq!(import.items[0].selector.normalize().unwrap(), telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::getter("getValue").unwrap()));
-    assert_eq!(import.items[1].selector.normalize().unwrap(), telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::setter("putValue").unwrap()));
+    assert_eq!(
+        import.items[0].selector.normalize().unwrap(),
+        telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::getter("getValue").unwrap())
+    );
+    assert_eq!(
+        import.items[1].selector.normalize().unwrap(),
+        telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::setter("putValue").unwrap())
+    );
     assert!(matches!(
         import.items[2].selector.normalize().unwrap(),
         telos_ast::ast::NormalizedSelectorSpec::Pattern(pattern)
@@ -334,8 +353,14 @@ fn import_and_export_items_preserve_exact_selectors_and_patterns() {
     let [Statement::Export(export), Statement::Export(family_export), Statement::Let(_)] = &program.statements[..] else {
         panic!("expected explicit exports followed by a binding");
     };
-    assert_eq!(export.items[0].selector.normalize().unwrap(), telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::getter("getValue").unwrap()));
-    assert_eq!(export.items[1].selector.normalize().unwrap(), telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::setter("putValue").unwrap()));
+    assert_eq!(
+        export.items[0].selector.normalize().unwrap(),
+        telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::getter("getValue").unwrap())
+    );
+    assert_eq!(
+        export.items[1].selector.normalize().unwrap(),
+        telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::setter("putValue").unwrap())
+    );
     assert!(matches!(
         export.items[2].selector.normalize().unwrap(),
         telos_ast::ast::NormalizedSelectorSpec::Pattern(pattern)

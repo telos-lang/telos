@@ -1,11 +1,11 @@
 //! Canonical source-visible prelude type policy.
 
 use crate::identity::DeclarationId;
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
 use telos_modules::builtin::UniverseSourceProvider;
 use telos_modules::builtin_interface::UniverseSourceDeclarationCatalog;
 use telos_modules::{ModuleComponent, ModuleId, ModulePath};
-use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock};
 
 static CANONICAL_UNIVERSE_PRELUDE: OnceLock<Arc<PreludeTypeMap>> = OnceLock::new();
 
@@ -279,7 +279,12 @@ impl PreludeTypeMap {
         }
 
         if let Some(builtins) = crate::typing_builtins::TypingBuiltins::shared() {
-            for (name, identity) in [("Any", &builtins.any), ("Never", &builtins.never), ("Dynamic", &builtins.dynamic), ("Type", &builtins.type_alias)] {
+            for (name, identity) in [
+                ("Any", &builtins.any),
+                ("Never", &builtins.never),
+                ("Dynamic", &builtins.dynamic),
+                ("Type", &builtins.type_alias),
+            ] {
                 entries.insert(name.into(), identity.clone());
             }
         }

@@ -5,9 +5,7 @@ use crate::cli::ArchonError;
 use crate::graph::ResolvedPackageGraph;
 use crate::system::catalog::{CatalogRootPackage, EnvironmentEntry};
 use crate::system::identity::{ArtifactProductTarget, StaticIdentityRegistry};
-use crate::system::protocol::{
-    BrowserDeclarationDto, BrowserMemberDto, BrowserRelationKindDto, BrowserSnapshotDto,
-};
+use crate::system::protocol::{BrowserDeclarationDto, BrowserMemberDto, BrowserRelationKindDto, BrowserSnapshotDto};
 use crate::system::static_projection::project_static_browser_snapshot;
 use crate::target::{library_target, select_run_target};
 use serde_json::{Value as JsonValue, json};
@@ -44,14 +42,9 @@ pub struct StaticWorld {
 impl StaticWorld {
     /// Builds one isolated static world for `root_pkg` using `Builder::analyze` without
     /// instantiating a VM or executing any package initializers.
-    pub fn build_for_root(
-        env: &EnvironmentEntry,
-        root_pkg: &CatalogRootPackage,
-        session_id: &str,
-    ) -> Result<Arc<Self>, ArchonError> {
+    pub fn build_for_root(env: &EnvironmentEntry, root_pkg: &CatalogRootPackage, session_id: &str) -> Result<Arc<Self>, ArchonError> {
         let closure_node_ids = env.resolved_graph.production_closure(&[root_pkg.node_id]);
-        let closure_filter: BTreeSet<crate::graph::NodeId> =
-            closure_node_ids.iter().copied().collect();
+        let closure_filter: BTreeSet<crate::graph::NodeId> = closure_node_ids.iter().copied().collect();
 
         let root_node = env
             .graph
@@ -65,8 +58,7 @@ impl StaticWorld {
             select_run_target(&root_node.manifest, None)?
         };
 
-        let mut builder =
-            Builder::new(&env.toolchain, &env.graph, env.output_dir.clone());
+        let mut builder = Builder::new(&env.toolchain, &env.graph, env.output_dir.clone());
         let image = Arc::new(builder.analyze(root_pkg.node_index, &selected_target)?);
 
         project_static_browser_snapshot(

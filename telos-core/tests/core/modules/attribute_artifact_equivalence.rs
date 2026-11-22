@@ -27,8 +27,7 @@ fn shared_universe(limits: &ValidationLimits) -> Arc<LoadedUniverseArtifact> {
 }
 
 fn run_source_path(pkg_dir: &Path) -> Vec<u8> {
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(pkg_dir.to_path_buf()))
-        .expect("Path A clean source compile");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(pkg_dir.to_path_buf())).expect("Path A clean source compile");
     let mut vm = VM::new();
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -37,19 +36,11 @@ fn run_source_path(pkg_dir: &Path) -> Vec<u8> {
     captured.bytes()
 }
 
-fn run_incremental_path(
-    universe: &LoadedUniverseArtifact,
-    pkg_dir: &Path,
-    edited_file: &Path,
-    updated_source: &str,
-) -> Vec<u8> {
+fn run_incremental_path(universe: &LoadedUniverseArtifact, pkg_dir: &Path, edited_file: &Path, updated_source: &str) -> Vec<u8> {
     let original = std::fs::read_to_string(edited_file).expect("read original file");
     std::fs::write(edited_file, updated_source).expect("write incremental edit");
-    let analyzed = ProgramAnalyzer::analyze_entry_selection_with_image(
-        EntrySelection::Project(pkg_dir.to_path_buf()),
-        Arc::clone(&universe.formal_image),
-    )
-    .expect("Path B incremental analysis after edit");
+    let analyzed = ProgramAnalyzer::analyze_entry_selection_with_image(EntrySelection::Project(pkg_dir.to_path_buf()), Arc::clone(&universe.formal_image))
+        .expect("Path B incremental analysis after edit");
     std::fs::write(edited_file, original).expect("restore original file");
     let program = ProgramCompiler::compile_analyzed(&analyzed).expect("Path B incremental compile");
     let mut vm = VM::new();
@@ -60,11 +51,7 @@ fn run_incremental_path(
     captured.bytes()
 }
 
-fn assert_semantic_attribute_publication_present(
-    artifact_bytes: &[u8],
-    limits: &ValidationLimits,
-    expected_decl_name: &str,
-) {
+fn assert_semantic_attribute_publication_present(artifact_bytes: &[u8], limits: &ValidationLimits, expected_decl_name: &str) {
     let container = TeloscContainerView::parse(artifact_bytes, limits).expect("parse package container");
     assert!(
         container.header().capabilities.contains(TeloscCapabilities::ATTRIBUTE_PUBLICATION),
@@ -73,8 +60,7 @@ fn assert_semantic_attribute_publication_present(
     let attrs_section = container
         .require_section(SectionKind::Attributes)
         .expect("attributed package must carry ATTRIBUTES section");
-    let decoded = AttributeArtifactSectionV1::decode(attrs_section, limits, &AttributeSectionLimitsV1::default())
-        .expect("decode AttributeArtifactSectionV1");
+    let decoded = AttributeArtifactSectionV1::decode(attrs_section, limits, &AttributeSectionLimitsV1::default()).expect("decode AttributeArtifactSectionV1");
     assert!(
         decoded
             .semantic_modules
@@ -85,12 +71,7 @@ fn assert_semantic_attribute_publication_present(
     );
 }
 
-fn assert_four_path_equivalence(
-    provider_files: &[(&str, &str)],
-    consumer_main: &str,
-    expected_decl_name: &str,
-    expected_stdout: &[u8],
-) {
+fn assert_four_path_equivalence(provider_files: &[(&str, &str)], consumer_main: &str, expected_decl_name: &str, expected_stdout: &[u8]) {
     let limits = ValidationLimits::default();
     let universe = shared_universe(&limits);
     let scratch = tempfile::tempdir().expect("scratch directory");
@@ -114,29 +95,19 @@ fn assert_four_path_equivalence(
     assert_eq!(stdout_b, expected_stdout, "Path B stdout mismatch");
 
     // Build provider & consumer artifacts
-    let provider_artifact = build_full_package_telosc(&provider_dir, &universe, &[], &limits)
-        .expect("build provider artifact");
+    let provider_artifact = build_full_package_telosc(&provider_dir, &universe, &[], &limits).expect("build provider artifact");
     assert_semantic_attribute_publication_present(&provider_artifact.bytes, &limits, expected_decl_name);
 
-    let consumer_artifact = build_full_package_telosc(
-        &consumer_dir,
-        &universe,
-        std::slice::from_ref(&provider_artifact.bytes),
-        &limits,
-    )
-    .expect("build consumer artifact");
+    let consumer_artifact =
+        build_full_package_telosc(&consumer_dir, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits).expect("build consumer artifact");
 
     // Path C: source-free semantic artifact (delete provider source, load consumer over source-free provider)
     remove_package_source(&provider_dir);
-    let _loaded_provider = load_package_telosc_from_bytes(&provider_artifact.bytes, &universe, &[], &limits)
-        .expect("Path C load provider artifact source-free");
-    let loaded_consumer_with_provider = load_package_telosc_from_bytes(
-        &consumer_artifact.bytes,
-        &universe,
-        std::slice::from_ref(&provider_artifact.bytes),
-        &limits,
-    )
-    .expect("Path C load consumer over source-free provider");
+    let _loaded_provider =
+        load_package_telosc_from_bytes(&provider_artifact.bytes, &universe, &[], &limits).expect("Path C load provider artifact source-free");
+    let loaded_consumer_with_provider =
+        load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+            .expect("Path C load consumer over source-free provider");
     let mut vm_c = universe.new_vm().expect("Path C VM");
     let out_c = BufferedOutput::new();
     let cap_c = out_c.handle();
@@ -146,13 +117,8 @@ fn assert_four_path_equivalence(
 
     // Path D: source-free executable artifact (delete consumer source too)
     remove_package_source(&consumer_dir);
-    let loaded_d = load_package_telosc_from_bytes(
-        &consumer_artifact.bytes,
-        &universe,
-        std::slice::from_ref(&provider_artifact.bytes),
-        &limits,
-    )
-    .expect("Path D load consumer & provider source-free");
+    let loaded_d = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("Path D load consumer & provider source-free");
     let mut vm_d = universe.new_vm().expect("Path D VM");
     let out_d = BufferedOutput::new();
     let cap_d = out_d.handle();
@@ -445,8 +411,8 @@ fn hostile_attribute_artifact_matrix_rejects_before_vm_mutation() {
     );
 
     // 5. Corrupt AttributeArtifactSectionV1 (duplicate module publication)
-    let mut section = AttributeArtifactSectionV1::decode(&attrs_bytes, &limits, &AttributeSectionLimitsV1::default())
-        .expect("decode valid AttributeArtifactSectionV1");
+    let mut section =
+        AttributeArtifactSectionV1::decode(&attrs_bytes, &limits, &AttributeSectionLimitsV1::default()).expect("decode valid AttributeArtifactSectionV1");
     if let Some(first) = section.semantic_modules.first().cloned() {
         section.semantic_modules.push(first);
     }
@@ -503,7 +469,10 @@ System.print(Tagged().read())
         plain_scratch.path(),
         "plain_fast",
         &[],
-        &[(".telos", "expose .main\n"), ("main.telos", "class Plain { add(_ x: Int) -> Int = x + 1 }\nSystem.print(Plain().add(4))\n")],
+        &[
+            (".telos", "expose .main\n"),
+            ("main.telos", "class Plain { add(_ x: Int) -> Int = x + 1 }\nSystem.print(Plain().add(4))\n"),
+        ],
     );
     let plain_built = build_full_package_telosc(&plain_pkg, &universe, &[], &limits).expect("build plain");
     let plain_view = TeloscContainerView::parse(&plain_built.bytes, &limits).expect("plain view");

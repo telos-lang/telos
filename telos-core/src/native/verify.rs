@@ -192,9 +192,7 @@ pub fn verify_native_module_functions(
         for descriptor in descriptors {
             let key = descriptor.key;
             let Some(anchor) = ast_index.module_functions.values().find(|anchor| {
-                anchor.key.module.project.is_universe()
-                    && anchor.key.module.path.to_string() == key.module_path
-                    && anchor.key.selector == key.selector
+                anchor.key.module.project.is_universe() && anchor.key.module.path.to_string() == key.module_path && anchor.key.selector == key.selector
             }) else {
                 return Err(NativeContractError::MissingNativeModuleFunctionAnchor {
                     key,

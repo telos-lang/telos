@@ -1,9 +1,9 @@
+use std::path::Path;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_core::modules::build_full_package_telosc;
 use telos_core::modules::canonical_artifact::{TeloscArtifactError, load_universe_telosc};
 use telos_core::modules::compile::ProgramCompileError;
 use telos_core::modules::package_image::PackageCompilerImageError;
-use std::path::Path;
 
 #[test]
 fn package_build_retains_semantic_snapshot_until_the_executable_boundary() {

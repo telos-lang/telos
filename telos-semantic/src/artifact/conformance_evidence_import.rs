@@ -211,7 +211,10 @@ fn reconstruct_exact(
     allocations: &mut AllocationBudget,
 ) -> Result<ImportedExactConformanceEvidence, ArtifactError> {
     let source_head = owners.conformance_head(&record.source_head)?;
-    let source_impl = source_head.source_impl.clone_with_allocation_budget(allocations).map_err(ArtifactError::Allocation)?;
+    let source_impl = source_head
+        .source_impl
+        .clone_with_allocation_budget(allocations)
+        .map_err(ArtifactError::Allocation)?;
     // Certified P7 resolves Exact evidence against source witness plans that
     // were already reconstructed earlier in canonical witness order. The
     // native source-plan fingerprint is intentionally unavailable until T4,
@@ -414,7 +417,10 @@ pub(crate) fn reconstruct_derived_rule(
     allocations: &mut AllocationBudget,
 ) -> Result<ImportedDerivedConformanceRule, ArtifactError> {
     let head_id = owners.conformance_head(&rule.head_id)?;
-    let impl_id = head_id.source_impl.clone_with_allocation_budget(allocations).map_err(ArtifactError::Allocation)?;
+    let impl_id = head_id
+        .source_impl
+        .clone_with_allocation_budget(allocations)
+        .map_err(ArtifactError::Allocation)?;
     let source_module = owners.module(&rule.source_module)?;
     if impl_id.module != source_module {
         return Err(invalid("derived conformance rule implementation disagrees with its source module"));

@@ -53,14 +53,14 @@ use crate::interner::Symbol;
 use crate::modules::{BindingRef, CompileBindings};
 use crate::value::Value;
 use crate::vm::{ClassKey, VM};
-use telos_ast::ast::{BindingKind, ClosureParameters, Expr, MethodCallExpr, Pattern, Program, Statement};
-use telos_common::range::{EmptySourceRange, SourceRange};
-use telos_modules::DeclarationId;
-use telos_semantic::identity::{CallableId, ImplId, ImplLocalId, VariantId};
 use state::FunctionState;
 use state::LoopContext;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
+use telos_ast::ast::{BindingKind, ClosureParameters, Expr, MethodCallExpr, Pattern, Program, Statement};
+use telos_common::range::{EmptySourceRange, SourceRange};
+use telos_modules::DeclarationId;
+use telos_semantic::identity::{CallableId, ImplId, ImplLocalId, VariantId};
 
 /// Projects an executable member body into the compiler's statement-based
 /// closure input. Expression bodies remain explicit in the AST and become a
@@ -71,10 +71,7 @@ pub(super) fn member_body_statements(body: telos_ast::ast::MemberBody) -> Option
         telos_ast::ast::MemberBody::Block(statements) => Some(statements),
         telos_ast::ast::MemberBody::Expression(expr) => {
             let range = expr.range();
-            Some(vec![Statement::Return(telos_ast::ast::ReturnStatement {
-                value: Some(expr),
-                range,
-            })])
+            Some(vec![Statement::Return(telos_ast::ast::ReturnStatement { value: Some(expr), range })])
         }
     }
 }
@@ -324,33 +321,27 @@ impl<'vm> Compiler<'vm> {
     }
 
     /// Reports whether the invocation at the given range and interpolation site targets a class-side callable.
-    pub(crate) fn is_class_side_invocation(
-        &self,
-        range: SourceRange,
-        interpolation_site: Option<telos_ast::ast::InterpolationSiteId>,
-    ) -> bool {
-        let Some(lowering) = self.lowering() else { return false; };
+    pub(crate) fn is_class_side_invocation(&self, range: SourceRange, interpolation_site: Option<telos_ast::ast::InterpolationSiteId>) -> bool {
+        let Some(lowering) = self.lowering() else {
+            return false;
+        };
         lowering.trait_requirement_invocations.iter().any(|(site, spec)| {
             site.range == range
                 && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
                 && spec.requirement.side == telos_semantic::identity::DispatchSide::Class
-        })
-        || lowering.existential_requirement_invocations.iter().any(|(site, spec)| {
+        }) || lowering.existential_requirement_invocations.iter().any(|(site, spec)| {
             site.range == range
                 && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
                 && spec.requirement.side == telos_semantic::identity::DispatchSide::Class
-        })
-        || lowering.trait_invocations.iter().any(|(site, spec)| {
+        }) || lowering.trait_invocations.iter().any(|(site, spec)| {
             site.range == range
                 && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
                 && spec.selection.requirement.side == telos_semantic::identity::DispatchSide::Class
-        })
-        || lowering.conditional_invocations.iter().any(|(site, spec)| {
+        }) || lowering.conditional_invocations.iter().any(|(site, spec)| {
             site.range == range
                 && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
                 && spec.side == telos_semantic::identity::DispatchSide::Class
-        })
-        || lowering.associated.iter().any(|(site, spec)| {
+        }) || lowering.associated.iter().any(|(site, spec)| {
             site.range == range
                 && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
                 && matches!(spec, crate::modules::semantic_lowering::AssociatedLoweringSpec::InvokeResolvedAssociated {
@@ -535,14 +526,7 @@ impl<'vm> Compiler<'vm> {
         } else {
             state::ActivationReceiverMode::Block
         };
-        self.compile_block_with_receiver_mode(
-            statements,
-            name_sym,
-            params,
-            receiver_mode,
-            is_constructor,
-            constructor_name,
-        )
+        self.compile_block_with_receiver_mode(statements, name_sym, params, receiver_mode, is_constructor, constructor_name)
     }
 
     pub(crate) fn compile_block_with_receiver_mode(
@@ -558,7 +542,10 @@ impl<'vm> Compiler<'vm> {
             && self.lowering().is_some_and(|lowering| {
                 statements.iter().any(|statement| {
                     let outer = statement.range();
-                    lowering.bottom_intrinsics.keys().any(|inner| outer.start <= inner.start && inner.end <= outer.end)
+                    lowering
+                        .bottom_intrinsics
+                        .keys()
+                        .any(|inner| outer.start <= inner.start && inner.end <= outer.end)
                 })
             });
         // Intern parameter and receiver names before pushing the function state.
@@ -582,13 +569,7 @@ impl<'vm> Compiler<'vm> {
             state::ActivationReceiverMode::Block => enclosing_has_source_self,
         };
         let captures_source_self = matches!(receiver_mode, state::ActivationReceiverMode::Block) && enclosing_has_source_self;
-        let mut func_state = FunctionState::new(
-            receiver_mode,
-            is_constructor,
-            has_source_self,
-            captures_source_self,
-            constructor_name,
-        );
+        let mut func_state = FunctionState::new(receiver_mode, is_constructor, has_source_self, captures_source_self, constructor_name);
 
         // Pre-compute product optimization plan for this body
         let planner = product_opt::ProductPlanner::new(self.lowering(), self.product_optimization_mode);
@@ -840,9 +821,11 @@ impl<'vm> Compiler<'vm> {
         let pending = std::mem::take(&mut self.pending_route_predicates);
         for entry in pending {
             let ready = force
-                || entry.slots.iter().flat_map(|(_, classes)| classes.iter()).all(|class| {
-                    class.module != current_module || self.unit_route_classes.get(class.name.as_ref()).copied().unwrap_or(true)
-                });
+                || entry
+                    .slots
+                    .iter()
+                    .flat_map(|(_, classes)| classes.iter())
+                    .all(|class| class.module != current_module || self.unit_route_classes.get(class.name.as_ref()).copied().unwrap_or(true));
             if !ready {
                 self.pending_route_predicates.push(entry);
                 continue;
@@ -928,8 +911,9 @@ impl<'vm> Compiler<'vm> {
                 telos_ast::ast::Pattern::Tuple { entries, .. } => {
                     for entry in entries {
                         match entry {
-                            telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
-                            | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => collect_pattern(pattern, out),
+                            telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => {
+                                collect_pattern(pattern, out)
+                            }
                         }
                     }
                 }
@@ -1007,7 +991,10 @@ impl<'vm> Compiler<'vm> {
         // The checker never analyzes statements control flow cannot reach, so
         // they carry no lowering facts. Keep only what the surrounding stack
         // discipline expects: dead code is never executed.
-        if self.lowering().is_some_and(|lowering| lowering.unreachable_statements.contains(&statement.range())) {
+        if self
+            .lowering()
+            .is_some_and(|lowering| lowering.unreachable_statements.contains(&statement.range()))
+        {
             let range = statement.range();
             match statement {
                 Statement::Return(_) => {
@@ -1225,10 +1212,7 @@ impl<'vm> Compiler<'vm> {
             // members are not runtime class members and default lowering is
             // introduced by later trait-surface tasks.
             Statement::Trait(trait_def) => {
-                let module_owner = telos_modules::DeclarationId::new(
-                    self.vm.heap.module(self.module).id.clone(),
-                    trait_def.name.clone().into_boxed_str(),
-                );
+                let module_owner = telos_modules::DeclarationId::new(self.vm.heap.module(self.module).id.clone(), trait_def.name.clone().into_boxed_str());
                 self.checked_attribute_plan(&module_owner, trait_def.range, false)?;
                 for attr in &trait_def.attributes {
                     if class_decl::COMPILER_ONLY_ATTRS.contains(&attr.name.as_str()) {

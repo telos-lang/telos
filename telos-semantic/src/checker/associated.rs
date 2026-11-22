@@ -15,9 +15,9 @@ use crate::types::id::{KindId, TypeId};
 use crate::types::parameter::TypeParameterOwner;
 use crate::types::relation::is_subtype;
 use crate::types::store::{CallableParameterType, CallableType, TypeData, TypeStore};
+use std::collections::HashSet;
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorPattern, SelectorSlot};
-use std::collections::HashSet;
 
 /// A specialized member belonging to an associated family or lookup outcome.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -753,11 +753,18 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
             ScopedTypeData::Bound { .. } => false,
             ScopedTypeData::Free(ty) => contains_type_parameter_with(store, projections, *ty),
             ScopedTypeData::Applied { origin, arguments } => {
-                scoped_contains_any_type_parameter(store, projections, *origin) || arguments.iter().any(|&argument| scoped_contains_any_type_parameter(store, projections, argument))
+                scoped_contains_any_type_parameter(store, projections, *origin)
+                    || arguments
+                        .iter()
+                        .any(|&argument| scoped_contains_any_type_parameter(store, projections, argument))
             }
-            ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().any(|&argument| scoped_contains_any_type_parameter(store, projections, argument)),
+            ScopedTypeData::StaticApplication { arguments, .. } => arguments
+                .iter()
+                .any(|&argument| scoped_contains_any_type_parameter(store, projections, argument)),
             ScopedTypeData::Union(members) => members.iter().any(|&member| scoped_contains_any_type_parameter(store, projections, member)),
-            ScopedTypeData::Tuple(elements) => elements.iter().any(|element| scoped_contains_any_type_parameter(store, projections, element.ty)),
+            ScopedTypeData::Tuple(elements) => elements
+                .iter()
+                .any(|element| scoped_contains_any_type_parameter(store, projections, element.ty)),
             ScopedTypeData::Record(fields) => fields.iter().any(|field| scoped_contains_any_type_parameter(store, projections, field.ty)),
             ScopedTypeData::OpenRecord(record) => {
                 let tail_contains = match record.tail {
@@ -770,7 +777,11 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
                         scoped_contains_any_type_parameter(store, projections, key_type) || scoped_contains_any_type_parameter(store, projections, value_type)
                     }
                 };
-                tail_contains || record.fields.iter().any(|field| scoped_contains_any_type_parameter(store, projections, field.ty))
+                tail_contains
+                    || record
+                        .fields
+                        .iter()
+                        .any(|field| scoped_contains_any_type_parameter(store, projections, field.ty))
             }
             ScopedTypeData::RecordRow(row) => {
                 row.fields.iter().any(|field| scoped_contains_any_type_parameter(store, projections, field.ty))
@@ -780,7 +791,8 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
                             scoped_contains_any_type_parameter(store, projections, key_type)
                         }
                         ScopedRecordRowTail::Anonymous(crate::types::type_lambda::ScopedAnonymousRecordRemainder::Typed { key_type, value_type }) => {
-                            scoped_contains_any_type_parameter(store, projections, key_type) || scoped_contains_any_type_parameter(store, projections, value_type)
+                            scoped_contains_any_type_parameter(store, projections, key_type)
+                                || scoped_contains_any_type_parameter(store, projections, value_type)
                         }
                         ScopedRecordRowTail::FreeParameter(_) => true,
                         ScopedRecordRowTail::Projection(projection) => contains_type_parameter_with(store, projections, projection),
@@ -794,7 +806,9 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
                     || scoped_contains_any_type_parameter(store, projections, callable.return_type)
             }
             ScopedTypeData::Pack(pack) => {
-                pack.elements.iter().any(|element| scoped_contains_any_type_parameter(store, projections, element.ty))
+                pack.elements
+                    .iter()
+                    .any(|element| scoped_contains_any_type_parameter(store, projections, element.ty))
                     || match pack.positional_remainder {
                         ScopedPackRemainder::Typed(ty) => scoped_contains_any_type_parameter(store, projections, ty),
                         ScopedPackRemainder::None | ScopedPackRemainder::Unconstrained => false,
@@ -807,7 +821,9 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
             ScopedTypeData::TypePack(elements) | ScopedTypeData::TypePackConcat(elements) => {
                 elements.iter().any(|&element| scoped_contains_any_type_parameter(store, projections, element))
             }
-            ScopedTypeData::LabeledTypePack(elements) => elements.iter().any(|element| scoped_contains_any_type_parameter(store, projections, element.element)),
+            ScopedTypeData::LabeledTypePack(elements) => elements
+                .iter()
+                .any(|element| scoped_contains_any_type_parameter(store, projections, element.element)),
             ScopedTypeData::LabeledTypePackConcat(segments) => segments.iter().any(|&segment| scoped_contains_any_type_parameter(store, projections, segment)),
             ScopedTypeData::CompleteTypePack { positionals, labeled }
             | ScopedTypeData::TupleFromPacks { positionals, labeled }
@@ -826,13 +842,11 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
             ScopedTypeData::PackProjection { subject, .. } => scoped_contains_any_type_parameter(store, projections, *subject),
             ScopedTypeData::TypeMemberProjection(proj) => {
                 let subj = match proj.subject {
-                    crate::types::type_lambda::ScopedProjectionSubject::Type(ty)
-                    | crate::types::type_lambda::ScopedProjectionSubject::RecordRow(ty) => ty,
+                    crate::types::type_lambda::ScopedProjectionSubject::Type(ty) | crate::types::type_lambda::ScopedProjectionSubject::RecordRow(ty) => ty,
                 };
                 scoped_contains_any_type_parameter(store, projections, subj)
                     || proj.arguments.iter().any(|arg| match arg {
-                        crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty)
-                        | crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(ty) => {
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty) | crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(ty) => {
                             scoped_contains_any_type_parameter(store, projections, *ty)
                         }
                         crate::types::type_lambda::ScopedTypeMemberArgument::Const(_) => false,
@@ -880,10 +894,12 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
         }
         TypeData::Record(row_id) => {
             let row = store.record_row(*row_id);
-            row.fields.iter().any(|f| contains_type_parameter_with(store, projections, f.ty)) || matches!(row.tail, crate::types::row::RecordRowTail::Parameter(_))
+            row.fields.iter().any(|f| contains_type_parameter_with(store, projections, f.ty))
+                || matches!(row.tail, crate::types::row::RecordRowTail::Parameter(_))
         }
         TypeData::Callable(call) => {
-            call.parameters.iter().any(|p| contains_type_parameter_with(store, projections, p.ty)) || contains_type_parameter_with(store, projections, call.return_type)
+            call.parameters.iter().any(|p| contains_type_parameter_with(store, projections, p.ty))
+                || contains_type_parameter_with(store, projections, call.return_type)
         }
         TypeData::Family(fam_id) => {
             let fam = store.get_family(*fam_id);
@@ -896,7 +912,11 @@ fn contains_type_parameter_with(store: &TypeStore, projections: bool, ty: TypeId
         }
         TypeData::AssociatedProjection(projection) if projections => {
             contains_type_parameter_with(store, projections, projection.subject)
-                || projection.trait_ref.arguments.iter().any(|&argument| contains_type_parameter_with(store, projections, argument))
+                || projection
+                    .trait_ref
+                    .arguments
+                    .iter()
+                    .any(|&argument| contains_type_parameter_with(store, projections, argument))
         }
         // `T::Surface` and other type-member projections carry their
         // subject's parameters, as the scoped form above already treats them.

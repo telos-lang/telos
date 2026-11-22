@@ -16,10 +16,7 @@ pub enum ProofJustification {
     /// Established by evaluating a compiler-owned proof predicate expression.
     Predicate(ExpressionId),
     /// Established by an enclosing generic declaration or where-clause contract.
-    Lexical {
-        owner: TypeParameterOwner,
-        ordinal: u32,
-    },
+    Lexical { owner: TypeParameterOwner, ordinal: u32 },
     /// Conjunction: all subordinate justifications must hold.
     All(Box<[ProofJustificationId]>),
     /// Disjunction: at least one branch justification holds across joined paths.
@@ -55,12 +52,10 @@ impl ProofJustificationArena {
     pub fn import_from(&mut self, other: &Self, id: ProofJustificationId) -> ProofJustificationId {
         match other.get(id) {
             Some(ProofJustification::Predicate(expr)) => self.intern(ProofJustification::Predicate(*expr)),
-            Some(ProofJustification::Lexical { owner, ordinal }) => {
-                self.intern(ProofJustification::Lexical {
-                    owner: owner.clone(),
-                    ordinal: *ordinal,
-                })
-            }
+            Some(ProofJustification::Lexical { owner, ordinal }) => self.intern(ProofJustification::Lexical {
+                owner: owner.clone(),
+                ordinal: *ordinal,
+            }),
             Some(ProofJustification::All(children)) => {
                 let remapped = children.iter().map(|child| self.import_from(other, *child)).collect::<Vec<_>>();
                 self.intern(ProofJustification::All(remapped.into_boxed_slice()))
@@ -330,13 +325,13 @@ impl ProofFactSet {
     }
 }
 
-fn merged_origins(
-    left: &BTreeMap<ProofFact, ExpressionId>,
-    right: &BTreeMap<ProofFact, ExpressionId>,
-) -> BTreeMap<ProofFact, ExpressionId> {
+fn merged_origins(left: &BTreeMap<ProofFact, ExpressionId>, right: &BTreeMap<ProofFact, ExpressionId>) -> BTreeMap<ProofFact, ExpressionId> {
     let mut merged = left.clone();
     for (fact, origin) in right {
-        merged.entry(fact.clone()).and_modify(|existing| *existing = (*existing).min(*origin)).or_insert(*origin);
+        merged
+            .entry(fact.clone())
+            .and_modify(|existing| *existing = (*existing).min(*origin))
+            .or_insert(*origin);
     }
     merged
 }
@@ -373,7 +368,13 @@ mod tests {
         let forward = ProofFact::equal(TypeId(2), TypeId(9));
         let reverse = ProofFact::equal(TypeId(9), TypeId(2));
         assert_eq!(forward, reverse);
-        assert_eq!(forward, ProofFact::Equal { left: TypeId(2), right: TypeId(9) });
+        assert_eq!(
+            forward,
+            ProofFact::Equal {
+                left: TypeId(2),
+                right: TypeId(9)
+            }
+        );
     }
 
     #[test]

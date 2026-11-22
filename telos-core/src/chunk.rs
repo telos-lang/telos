@@ -107,10 +107,7 @@ impl CheckedCallSiteSpec {
         }
     }
 
-    fn split_overlay(
-        message_construction: Arc<DataConstructionLoweringSpec>,
-        node: &crate::typing::overlay::RuntimeOverlayTypeNode,
-    ) -> Result<Self, String> {
+    fn split_overlay(message_construction: Arc<DataConstructionLoweringSpec>, node: &crate::typing::overlay::RuntimeOverlayTypeNode) -> Result<Self, String> {
         use crate::typing::overlay::RuntimeStaticArgument;
         if message_construction.constructor.owner != telos_semantic::caller_contract::message_declaration() {
             return Err("checked caller contract is not a Message".into());
@@ -1349,7 +1346,14 @@ mod tests {
         assert!(CheckedCallSiteSpec::split(message_construction(message.clone(), root), &two_indices, pool, TypeNodeId(4)).is_err());
         // An artifact-relocated contract must name an installed pool.
         let registry = crate::typing::registry::RuntimeTypingRegistry::default();
-        assert!(CheckedCallSiteSpec::from_relocated_message(message_construction(message.clone(), root), &registry, &crate::typing::overlay::RuntimeTypingOverlay::default()).is_err());
+        assert!(
+            CheckedCallSiteSpec::from_relocated_message(
+                message_construction(message.clone(), root),
+                &registry,
+                &crate::typing::overlay::RuntimeTypingOverlay::default()
+            )
+            .is_err()
+        );
         // A source contract without its exact bundle cannot be split.
         assert!(CheckedCallSiteSpec::from_exact_message(message_construction(message, root)).is_err());
     }
@@ -1378,7 +1382,10 @@ mod tests {
         assert_eq!(spec.arguments, RuntimeTypeRecipe::Template(arguments));
         assert_eq!(spec.result, RuntimeTypeRecipe::Template(result));
         // A non-applied overlay root and a non-Message owner stay rejected.
-        assert!(CheckedCallSiteSpec::from_relocated_message(message_construction(message.clone(), RuntimeTypeRecipe::Template(result)), &registry, &overlay).is_err());
+        assert!(
+            CheckedCallSiteSpec::from_relocated_message(message_construction(message.clone(), RuntimeTypeRecipe::Template(result)), &registry, &overlay)
+                .is_err()
+        );
         let other = DeclarationId::new(message.module.clone(), "Other".into());
         assert!(CheckedCallSiteSpec::from_relocated_message(message_construction(other, RuntimeTypeRecipe::Template(root)), &registry, &overlay).is_err());
     }

@@ -128,9 +128,7 @@ fn evidence_requires_missing_runtime_slot(evidence: &GenericConformanceEvidence)
                     crate::generic_evidence::NestedGenericEvidence::Equivalent | crate::generic_evidence::NestedGenericEvidence::Subtype => None,
                 }));
             }
-            GenericConformanceEvidence::Exact(_)
-            | GenericConformanceEvidence::Assumed(_)
-            | GenericConformanceEvidence::CompilerDerived(_) => {}
+            GenericConformanceEvidence::Exact(_) | GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => {}
         }
     }
     false
@@ -274,9 +272,7 @@ fn resolve_implicit_iteration(
     let Some(item_requirement) = iterable_surface.associated_type_by_name("Item").map(|item| item.requirement.clone()) else {
         return Err(UnresolvedApplicationReason::DispatchMissing.into());
     };
-    let Some(cursor_requirement) = iterable_surface
-        .associated_type_by_name("Cursor")
-        .map(|item| item.requirement.clone()) else {
+    let Some(cursor_requirement) = iterable_surface.associated_type_by_name("Cursor").map(|item| item.requirement.clone()) else {
         return Err(UnresolvedApplicationReason::DispatchMissing.into());
     };
     let iter_sel = Selector::getter("iter").ok();

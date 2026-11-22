@@ -5,8 +5,8 @@
 //! requirement target before an environment is interned.
 
 use crate::heap::ObjRef;
-use telos_semantic::traits::TraitRequirementId;
 use std::collections::HashMap;
+use telos_semantic::traits::TraitRequirementId;
 
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]

@@ -1,9 +1,9 @@
 //! Source-mutable and artifact-frozen ordered sets for callable analysis.
 
-use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedSet, SortedSetEntriesError};
 use std::collections::BTreeSet;
 use std::fmt::{Debug, Formatter};
 use std::sync::Arc;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedSet, SortedSetEntriesError};
 
 /// Immutable-set construction failure for a callable analysis owner.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -203,8 +203,8 @@ impl<'a, T: Ord> IntoIterator for &'a AnalysisSet<T> {
 #[cfg(test)]
 mod tests {
     use super::{AnalysisSet, AnalysisSetBuildError, FrozenAnalysisSetMutation};
-    use telos_type_meta::allocation::{AllocationBudget, AllocationError};
     use std::collections::BTreeSet;
+    use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 
     fn frozen_entries(budget: &mut AllocationBudget) -> AnalysisSet<u32> {
         let mut entries = budget.vector(2).expect("set entry buffer is budgeted");

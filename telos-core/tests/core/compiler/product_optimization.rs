@@ -1,5 +1,6 @@
 //! Representation-aware product optimization and scalar replacement integration tests.
 
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_core::bytecode::Bytecode;
 use telos_core::compiler::lib::product_opt::*;
@@ -10,7 +11,6 @@ use telos_core::value::Value;
 use telos_core::vm::VM;
 use telos_modules::DeclarationId;
 use telos_semantic::identity::BindingId;
-use std::sync::Arc;
 
 fn run_inline_with_mode(source: &str, mode: ProductOptimizationMode) -> Result<(VM, telos_core::heap::ObjRef), telos_core::error::VmDriveError> {
     let mut vm = VM::new();

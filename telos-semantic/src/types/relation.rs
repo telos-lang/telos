@@ -9,9 +9,9 @@ use crate::core_surface::CoreDeclarationIds;
 use crate::declarations::GenericSupertypeTemplate;
 use crate::field_key::FieldKey;
 use crate::identity::{DeclarationId, ModuleId};
-use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 
 /// Environment for querying class hierarchies and module declaration relations.
 pub trait TypeHierarchy {
@@ -214,10 +214,7 @@ impl MapTypeHierarchy {
         }
         Box::new(hierarchies.into_iter().rev().flat_map(|hierarchy| {
             let local = hierarchy.inheritance_policies.iter();
-            let frozen = hierarchy
-                .frozen_inheritance_policies
-                .iter()
-                .flat_map(|entries| entries.iter());
+            let frozen = hierarchy.frozen_inheritance_policies.iter().flat_map(|entries| entries.iter());
             local.chain(frozen)
         }))
     }
@@ -282,12 +279,7 @@ impl MapTypeHierarchy {
     }
 
     /// Registers a direct superclass edge and its declaration-owned policy.
-    pub fn insert_with_inheritance_policy(
-        &mut self,
-        class: DeclarationId,
-        superclass: DeclarationId,
-        policy: ClassInheritancePolicy,
-    ) {
+    pub fn insert_with_inheritance_policy(&mut self, class: DeclarationId, superclass: DeclarationId, policy: ClassInheritancePolicy) {
         let policy_owner = class.clone();
         self.insert(class, superclass);
         self.insert_inheritance_policy(policy_owner, policy);
@@ -859,8 +851,7 @@ fn check_subtype_impl(
                 }
             }
             (TypeData::Exact(sub_val), TypeData::TypeForm(expected_kind)) => {
-                if let Some(crate::static_value::StaticValueData::Type(term)) =
-                    store.value_data(sub_val).cloned()
+                if let Some(crate::static_value::StaticValueData::Type(term)) = store.value_data(sub_val).cloned()
                     && store.kind_of(term) == expected_kind
                 {
                     RelationOutcome::proven(())
@@ -1101,10 +1092,9 @@ fn check_subtype_impl(
             ) => check_existential_upcast(store, hierarchy, sub, sup, &sub_ref, &sub_associated, &sup_ref, &sup_associated),
             (_, TypeData::Existential { trait_ref, associated }) => check_existential_pack(store, hierarchy, sub, sup, &trait_ref, &associated),
             (TypeData::Unit, TypeData::Unit) => RelationOutcome::proven(()),
-            (
-                TypeData::Surface(sub_row) | TypeData::RecursiveSurface(sub_row),
-                TypeData::Surface(sup_row) | TypeData::RecursiveSurface(sup_row),
-            ) => check_surface_row_subtype(store, hierarchy, sub_row, sup_row, sub, sup, budget, cancellation, visited, depth),
+            (TypeData::Surface(sub_row) | TypeData::RecursiveSurface(sub_row), TypeData::Surface(sup_row) | TypeData::RecursiveSurface(sup_row)) => {
+                check_surface_row_subtype(store, hierarchy, sub_row, sup_row, sub, sup, budget, cancellation, visited, depth)
+            }
             // Nominal behavior relates to protocols through its viewer surface
             // (PROT-NOT-CONFORMANCE: `<:` only, never `|=`).
             (TypeData::Nominal { .. } | TypeData::Applied { .. } | TypeData::ExactCase { .. }, TypeData::Surface(_) | TypeData::RecursiveSurface(_)) => {
@@ -1168,7 +1158,10 @@ fn check_surface_row_subtype(
         // A closed supertype admits nothing beyond its own entries.
         if !sub_closed
             || sub_data.entries.iter().any(|entry| sup_data.find_entry(&entry.selector).is_none())
-            || sub_data.rest_entries.iter().any(|rest| !sup_data.rest_entries.iter().any(|candidate| candidate.pattern == rest.pattern))
+            || sub_data
+                .rest_entries
+                .iter()
+                .any(|rest| !sup_data.rest_entries.iter().any(|candidate| candidate.pattern == rest.pattern))
         {
             return mismatch();
         }

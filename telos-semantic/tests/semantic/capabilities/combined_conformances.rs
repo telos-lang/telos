@@ -173,10 +173,7 @@ impl<T> Marker + Applied<T> for Value {}
 "#,
     );
     let diagnostics = fixture.diagnostics(DiagnosticCode::ImplUnusedTypeParameter);
-    assert!(
-        !diagnostics.is_empty(),
-        "Marker cannot determine T from its own target or trait reference"
-    );
+    assert!(!diagnostics.is_empty(), "Marker cannot determine T from its own target or trait reference");
 }
 
 #[test]
@@ -357,6 +354,9 @@ impl<T> First + Second for T where T |= Guard {}
             TraitRef::new(fixture.decl(name), Vec::new()),
         );
         let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&key, &mut context);
-        assert!(matches!(proof, telos_semantic::generic_evidence::GenericConformanceProof::Proven(_)), "{name}: {proof:?}");
+        assert!(
+            matches!(proof, telos_semantic::generic_evidence::GenericConformanceProof::Proven(_)),
+            "{name}: {proof:?}"
+        );
     }
 }

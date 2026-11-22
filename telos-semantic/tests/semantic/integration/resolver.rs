@@ -1,13 +1,13 @@
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedModuleInterface};
+use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::{ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::project::ProjectUniverse;
 use telos_modules::source::ModuleKind;
 use telos_semantic::types::TypeResolver;
 use telos_semantic::{DeclarationId, LinkedTypeResolver};
-use std::collections::{BTreeMap, HashSet};
-use std::sync::Arc;
 
 fn module(project: ResolvedProjectId, path: &[&str]) -> ModuleId {
     ModuleId::resolved(
@@ -47,10 +47,15 @@ fn resolver_fixture() -> (LinkedTypeResolver, ModuleId, DeclarationId) {
             kind: ModuleKind::Module,
             routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                 "Leaf".into(),
-                crate::route_fixture::binding_getter("Leaf", SymbolId {
+                crate::route_fixture::binding_getter(
+                    "Leaf",
+                    SymbolId {
                         module: imported.clone(),
                         name: "Leaf".into(),
-                    }, telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default()),
+                    },
+                    telos_modules::interface::ModuleBindingSemantics::Declaration,
+                    Default::default(),
+                ),
             )]))),
             metadata: ModuleMetadata::default(),
         },
@@ -61,10 +66,7 @@ fn resolver_fixture() -> (LinkedTypeResolver, ModuleId, DeclarationId) {
 
     let linked = Arc::new(LinkedProgram {
         universe: Arc::new(ProjectUniverse::new()),
-        modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
-            (current.clone(), linked_current),
-            (imported.clone(), linked_imported),
-        ])),
+        modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(current.clone(), linked_current), (imported.clone(), linked_imported)])),
         graphs: Default::default(),
         entry: current.clone(),
         initialization_order: vec![current.clone()],

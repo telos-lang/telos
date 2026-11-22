@@ -1,9 +1,9 @@
 //! Deterministic, versioned binary encoding for generation manifests.
 
+use std::collections::BTreeMap;
 use telos_compiler_artifact::codec::{BinaryReader, BinaryWriter};
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::error::CodecError;
-use std::collections::BTreeMap;
 use telos_producer_fingerprint::ProducerFingerprints;
 use thiserror::Error;
 

@@ -7,12 +7,12 @@
 mod type_diagnostics;
 
 use crate::semantic::support::{Fixture, WorkspaceFixture, assert_source_contract, binding, known, union};
+use std::path::Path;
 use telos_ast::parse;
 use telos_semantic::checker::BindingConsistency;
 use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::DispatchSide;
 use telos_semantic::types::evidence::EvidenceStatus;
-use std::path::Path;
 
 const GOLDEN_01: &str = include_str!("../../golden/generic_self_chain.telos");
 const GOLDEN_02: &str = include_str!("../../golden/flow_pattern_publication.telos");

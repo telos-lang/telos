@@ -1,5 +1,6 @@
 //! Formal fixed-return regressions for canonical native callables.
 
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_semantic::advisory::{AdvisoryAgreement, AdvisoryConfidence, AdvisoryFact, ValueShape, compare_expression};
@@ -7,7 +8,6 @@ use telos_semantic::checker::analysis::CallableAnalysis;
 use telos_semantic::identity::DeclarationId;
 use telos_semantic::types::{EvidenceOrigin, EvidenceStatus, TypeKnowledge};
 use telos_semantic::workspace::analyze_single_module;
-use std::sync::Arc;
 
 fn module_id() -> ModuleId {
     ModuleId::resolved(

@@ -63,7 +63,10 @@ fn source_free_package_routes_keep_every_certified_arm() {
         .expect("loaded entry module");
     let binding = |vm: &mut telos_core::vm::VM, name: &str| {
         let symbol = vm.get_or_intern(name);
-        vm.heap.module(module).get(symbol).unwrap_or_else(|| panic!("missing source-free binding {name}"))
+        vm.heap
+            .module(module)
+            .get(symbol)
+            .unwrap_or_else(|| panic!("missing source-free binding {name}"))
     };
     let chain = binding(&mut vm, "chain");
     let shared = binding(&mut vm, "shared");

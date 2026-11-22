@@ -6,11 +6,11 @@ use crate::modules::semantic_lowering::{
     ExecutableInvocationTarget, ForIterationLoweringSpec, ForIterationRequirementSpec,
 };
 use crate::typing::{LoadedSemanticMetadata, MetadataPoolId, RuntimeTypeRecipe, RuntimeTypeRef, RuntimeTypingRegistry, TypingContextData};
+use std::collections::{BTreeMap, BTreeSet};
 use telos_common::range::SourceRange;
 use telos_modules::{DeclarationId, ModuleId};
 use telos_semantic::identity::ImplId;
 use telos_semantic::signature::{ConstructorInitializationProduct, ConstructorInitializationTable};
-use std::collections::{BTreeMap, BTreeSet};
 
 fn format_set_difference<T: std::fmt::Debug + Ord>(src: &BTreeSet<T>, art: &BTreeSet<T>) -> String {
     format!(
@@ -781,10 +781,14 @@ pub fn compare_compiled_programs(src: &CompiledProgram, art: &CompiledProgram) -
         }
         let block_mismatch = src_mod.lowering.block_types.len() != art_mod.lowering.block_types.len()
             || src_mod.lowering.block_types.iter().any(|(range, &src_recipe)| {
-                art_mod.lowering.block_types.get(range).is_none_or(|&art_recipe| match runtime_type_parity.as_ref() {
-                    Some(types) => !types.recipe(src_recipe, art_recipe),
-                    None => src_recipe != art_recipe,
-                })
+                art_mod
+                    .lowering
+                    .block_types
+                    .get(range)
+                    .is_none_or(|&art_recipe| match runtime_type_parity.as_ref() {
+                        Some(types) => !types.recipe(src_recipe, art_recipe),
+                        None => src_recipe != art_recipe,
+                    })
             });
         if block_mismatch {
             report.differences.push(format!("Lowering block types mismatch for {:?}", id));
@@ -950,14 +954,14 @@ pub fn assert_compile_error_parity(src_err: &ProgramCompileError, art_err: &Prog
 #[cfg(test)]
 mod tests {
     use super::{constructor_table_difference, partition_constructor_products};
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
     use telos_common::selector::Selector;
     use telos_modules::ModuleId;
     use telos_modules::identity::{ModulePath, ResolvedProjectId};
     use telos_semantic::db::ProductFingerprint;
     use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
     use telos_semantic::signature::{ConstructorInitializationProduct, ConstructorInitializationTable, ConstructorOrigin};
-    use std::collections::BTreeSet;
-    use std::sync::Arc;
 
     fn product(module: &ModuleId, name: &str, fingerprint: u64) -> ConstructorInitializationProduct {
         let owner = DeclarationId::new(module.clone(), name.into());

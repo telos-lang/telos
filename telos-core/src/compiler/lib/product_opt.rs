@@ -7,11 +7,11 @@ use crate::bytecode::Bytecode;
 use crate::compiler::lib::Compiler;
 use crate::compiler::lib::error::CompilerError;
 use crate::modules::semantic_lowering::{AssociatedLoweringSpec, DataConstructionLoweringSpec, LoweringSiteKind, ModuleLoweringSemantics};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_ast::ast::{Expr, MatchExpr, PackItem, Pattern, Program, Statement};
 use telos_common::range::SourceRange;
 use telos_semantic::identity::{BindingId, DataConstructorId, VariantId};
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 /// Maximum number of flattened scalar leaves allowed for a virtual product.
 pub(crate) const MAX_VIRTUAL_PRODUCT_LEAVES: usize = 8;

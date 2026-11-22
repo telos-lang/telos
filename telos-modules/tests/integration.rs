@@ -1,9 +1,9 @@
+use std::fs;
 use telos_ast::ast::{ImportPath, ImportRoot, PathSegment};
 use telos_modules::{
     FilesystemSourceProvider, Manifest, ModuleComponent, ModuleId, ModuleKind, ModulePath, ModuleResolutionError, ModuleResolver, ProjectIdentity,
     ProjectUniverse, SourceProvider, World, discover_owning_project,
 };
-use std::fs;
 use tempfile::TempDir;
 
 #[test]

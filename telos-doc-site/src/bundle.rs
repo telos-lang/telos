@@ -19,14 +19,14 @@ use crate::model::{Entry, PageModel, SiteModel};
 use crate::page::strip_summary;
 use crate::path::SitePath;
 use crate::placement::{MemberGroup, PageKey, Section, place};
+use serde_json::{Map, Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 use telos_compiler_artifact::presentation::{
     PortableApiBinderOwnerV1, PortableApiDeclarationShapeV1, PortableApiEntityRefV1, PortableApiGroupRoleV1, PortableApiMemberKindV1, PortableApiMutabilityV1,
     PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationshipKind, PortableApiSignature, PortableApiSignatureElementV1, PortableApiSymbol,
     PortableApiSymbolKind, PortableApiTokenRoleV1, PortableDocDirectiveV1, PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1,
 };
 use telos_type_meta::identity::StableDispatchSide;
-use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, BTreeSet};
 
 /// The only bundle schema this crate writes.
 pub const BUNDLE_SCHEMA: u32 = 2;
@@ -604,9 +604,7 @@ fn api_graph(
             telos_compiler_artifact::presentation::PortableApiFoundationV1::Any => Some("top"),
             telos_compiler_artifact::presentation::PortableApiFoundationV1::Never => Some("bottom"),
             telos_compiler_artifact::presentation::PortableApiFoundationV1::Dynamic => Some("outside"),
-            telos_compiler_artifact::presentation::PortableApiFoundationV1::Unit | telos_compiler_artifact::presentation::PortableApiFoundationV1::Type => {
-                None
-            }
+            telos_compiler_artifact::presentation::PortableApiFoundationV1::Unit | telos_compiler_artifact::presentation::PortableApiFoundationV1::Type => None,
         };
         if let Some(lattice) = lattice {
             node.insert("lattice".into(), json!(lattice));
@@ -830,9 +828,7 @@ fn api_entity_qualified_name(entity: &PortableApiEntityRefV1) -> String {
                 telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) => {
                     api_entity_qualified_name(&PortableApiEntityRefV1::Declaration(owner.clone()))
                 }
-                telos_type_meta::identity::StableCallableOwnerRef::Variant(owner) => {
-                    api_entity_qualified_name(&PortableApiEntityRefV1::Variant(owner.clone()))
-                }
+                telos_type_meta::identity::StableCallableOwnerRef::Variant(owner) => api_entity_qualified_name(&PortableApiEntityRefV1::Variant(owner.clone())),
                 telos_type_meta::identity::StableCallableOwnerRef::Conformance(owner) => format!("conformance {}", owner.local_id),
             };
             format!("{owner}::{}", callable.selector)

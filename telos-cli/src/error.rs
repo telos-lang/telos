@@ -1,5 +1,6 @@
 //! Driver errors and the exit-status classes they map to.
 
+use serde_json::json;
 use telos_core::diagnostics::toolchain::{DiagnosticFormat, ToolchainDiagnosticContext, render_plan_execution_error, render_telosc_artifact_error};
 use telos_core::error::PhError;
 use telos_core::modules::canonical_artifact::TeloscArtifactError;
@@ -7,7 +8,6 @@ use telos_core::modules::compile::ProgramCompileError;
 use telos_core::toolchain::{PlanExecutionError, PlanValidationError};
 use telos_diagnostics::{RenderConfig, ReportNote, Severity, format_diagnostic};
 use telos_semantic::DiagnosticDetail;
-use serde_json::json;
 use thiserror::Error;
 
 /// Distinguishable exit statuses of the driver.

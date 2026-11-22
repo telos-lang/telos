@@ -30,8 +30,8 @@ use telos_type_meta::declaration::{
 };
 use telos_type_meta::field_key::FieldKeyRef;
 use telos_type_meta::generic::{GenericConstraintRef, GenericParameterModeRef, StableTypeParameterOwnerRef, StableTypeParameterRef, VarianceRef};
-use telos_type_meta::kind::{BinderModeRef, KindNode, KindNodeId};
 use telos_type_meta::identity::{StableDeclarationRef, StableProjectRef};
+use telos_type_meta::kind::{BinderModeRef, KindNode, KindNodeId};
 use telos_type_meta::scalar::StaticInt;
 use telos_type_meta::type_node::{
     AnonymousRecordRemainderRef, CallableTypeRef, RecordFieldRef, StaticArgumentRef, StructuralMemberPresenceRef, TupleElementRef, TypeNode, TypeNodeId,
@@ -293,7 +293,11 @@ impl Planner<'_> {
     }
 
     fn form(&self, id: TypeNodeId) -> Result<&TypeNode, ReifyBlock> {
-        self.bundle.types.get(id.0 as usize).map(|entry| &entry.form).ok_or(ReifyBlock::DanglingNode(id))
+        self.bundle
+            .types
+            .get(id.0 as usize)
+            .map(|entry| &entry.form)
+            .ok_or(ReifyBlock::DanglingNode(id))
     }
 
     fn kind(&self, id: KindNodeId, depth: usize) -> Result<KindPlan, ReifyBlock> {
@@ -732,7 +736,9 @@ pub fn plan_constructor(bundle: &SemanticMetadataBundle, declaration: &StableDec
     let form = if record.algebraic.is_some() {
         FormPlan::Data
     } else {
-        FormPlan::Class { inheritable: !record.flags.is_final }
+        FormPlan::Class {
+            inheritable: !record.flags.is_final,
+        }
     };
     let mut parameters = Vec::new();
     if let Some(signature) = record.generic_signature {
@@ -741,7 +747,11 @@ pub fn plan_constructor(bundle: &SemanticMetadataBundle, declaration: &StableDec
             .get(signature.0 as usize)
             .ok_or(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))?;
         for id in signature.parameters.iter() {
-            let parameter = bundle.parameters.iter().find(|record| &record.id == id).ok_or_else(|| ReifyBlock::DanglingParameter(Box::new(id.clone())))?;
+            let parameter = bundle
+                .parameters
+                .iter()
+                .find(|record| &record.id == id)
+                .ok_or_else(|| ReifyBlock::DanglingParameter(Box::new(id.clone())))?;
             if parameter.mode != GenericParameterModeRef::Single {
                 return Err(ReifyBlock::Unsupported(UnsupportedForm::PackParameter));
             }
@@ -763,7 +773,11 @@ pub fn plan_constructor(bundle: &SemanticMetadataBundle, declaration: &StableDec
                     *subject,
                     BoundPlan::Conforms {
                         head: trait_application.declaration.clone(),
-                        arguments: trait_application.arguments.iter().map(|argument| planner.node(*argument, 0)).collect::<Result<Vec<_>, _>>()?,
+                        arguments: trait_application
+                            .arguments
+                            .iter()
+                            .map(|argument| planner.node(*argument, 0))
+                            .collect::<Result<Vec<_>, _>>()?,
                     },
                 ),
                 GenericConstraintRef::Equivalent { .. } => return Err(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape)),
@@ -886,7 +900,10 @@ mod tests {
             class_callables: Box::new([]),
             instance_fields: Box::new([]),
             class_fields: Box::new([]),
-            flags: DeclarationTypeFlags { is_trait, ..DeclarationTypeFlags::default() },
+            flags: DeclarationTypeFlags {
+                is_trait,
+                ..DeclarationTypeFlags::default()
+            },
             algebraic: None,
             source: None,
         }
@@ -922,18 +939,26 @@ mod tests {
         }
 
         fn nominal(&mut self, declaration: &StableDeclarationRef) -> TypeNodeId {
-            self.node(TypeNode::Nominal { declaration: declaration.clone() })
+            self.node(TypeNode::Nominal {
+                declaration: declaration.clone(),
+            })
         }
 
         fn kind(&mut self, node: KindNode) -> KindNodeId {
-            self.kinds.push(telos_type_meta::kind::KindNodeEntry { node, structural_fingerprint: Fingerprint128::ZERO });
+            self.kinds.push(telos_type_meta::kind::KindNodeEntry {
+                node,
+                structural_fingerprint: Fingerprint128::ZERO,
+            });
             KindNodeId(self.kinds.len() as u32 - 1)
         }
 
         /// Declares `declaration` with one generic parameter per `(name, kind, variance)`; returns the parameter refs.
         fn generic(&mut self, declaration: &StableDeclarationRef, params: &[(&str, KindNodeId, VarianceRef)]) -> Vec<StableTypeParameterRef> {
             let refs = (0..params.len() as u32)
-                .map(|index| StableTypeParameterRef { owner: StableTypeParameterOwnerRef::Declaration(declaration.clone()), index })
+                .map(|index| StableTypeParameterRef {
+                    owner: StableTypeParameterOwnerRef::Declaration(declaration.clone()),
+                    index,
+                })
                 .collect::<Vec<_>>();
             for (id, (name, kind, variance)) in refs.iter().zip(params) {
                 self.parameters.push(telos_type_meta::generic::TypeParameterRecord {
@@ -948,7 +973,12 @@ mod tests {
             refs
         }
 
-        fn signature(&mut self, declaration: &StableDeclarationRef, parameters: Vec<StableTypeParameterRef>, constraints: Vec<GenericConstraintRef>) -> telos_type_meta::generic::GenericSignatureRecordId {
+        fn signature(
+            &mut self,
+            declaration: &StableDeclarationRef,
+            parameters: Vec<StableTypeParameterRef>,
+            constraints: Vec<GenericConstraintRef>,
+        ) -> telos_type_meta::generic::GenericSignatureRecordId {
             self.signatures.push(telos_type_meta::generic::GenericSignatureRecord {
                 owner: StableTypeParameterOwnerRef::Declaration(declaration.clone()),
                 parameters: parameters.into_boxed_slice(),
@@ -996,15 +1026,30 @@ mod tests {
     fn every_non_known_slot_is_an_explicit_block_never_a_type() {
         let bundle = Fixture::new().bundle();
         assert_eq!(
-            plan_published_slot(&bundle, &PublishedTypeSlot::Dynamic { reason: DynamicReasonRef::ExplicitEscape }),
+            plan_published_slot(
+                &bundle,
+                &PublishedTypeSlot::Dynamic {
+                    reason: DynamicReasonRef::ExplicitEscape
+                }
+            ),
             Err(ReifyBlock::Dynamic(DynamicReasonRef::ExplicitEscape))
         );
         assert_eq!(
-            plan_published_slot(&bundle, &PublishedTypeSlot::Unknown { reason: UnknownReasonRef::InferenceFailed }),
+            plan_published_slot(
+                &bundle,
+                &PublishedTypeSlot::Unknown {
+                    reason: UnknownReasonRef::InferenceFailed
+                }
+            ),
             Err(ReifyBlock::Unknown(UnknownReasonRef::InferenceFailed))
         );
         assert_eq!(
-            plan_published_slot(&bundle, &PublishedTypeSlot::Unavailable { reason: MetadataUnavailableReason::StrippedByProfile }),
+            plan_published_slot(
+                &bundle,
+                &PublishedTypeSlot::Unavailable {
+                    reason: MetadataUnavailableReason::StrippedByProfile
+                }
+            ),
             Err(ReifyBlock::Unavailable(MetadataUnavailableReason::StrippedByProfile))
         );
     }
@@ -1012,7 +1057,10 @@ mod tests {
     #[test]
     fn dangling_node_is_reported_not_panicked() {
         let bundle = Fixture::new().bundle();
-        assert_eq!(plan_published_slot(&bundle, &known(TypeNodeId(9))), Err(ReifyBlock::DanglingNode(TypeNodeId(9))));
+        assert_eq!(
+            plan_published_slot(&bundle, &known(TypeNodeId(9))),
+            Err(ReifyBlock::DanglingNode(TypeNodeId(9)))
+        );
     }
 
     #[test]
@@ -1066,8 +1114,14 @@ mod tests {
         let mut fixture = Fixture::new();
         let list_origin = fixture.nominal(&list);
         let int_node = fixture.nominal(&int);
-        let inner = fixture.node(TypeNode::Applied { origin: list_origin, arguments: Box::new([StaticArgumentRef::Term(int_node)]) });
-        let outer = fixture.node(TypeNode::Applied { origin: list_origin, arguments: Box::new([StaticArgumentRef::Term(inner)]) });
+        let inner = fixture.node(TypeNode::Applied {
+            origin: list_origin,
+            arguments: Box::new([StaticArgumentRef::Term(int_node)]),
+        });
+        let outer = fixture.node(TypeNode::Applied {
+            origin: list_origin,
+            arguments: Box::new([StaticArgumentRef::Term(inner)]),
+        });
         let bundle = fixture.bundle();
         assert_eq!(
             plan_type_node(&bundle, outer),
@@ -1080,7 +1134,10 @@ mod tests {
         let list = declaration(&["collection"], "List");
         let mut fixture = Fixture::new();
         let origin = fixture.nominal(&list);
-        let node = fixture.node(TypeNode::Applied { origin, arguments: Box::new([StaticArgumentRef::DynamicType]) });
+        let node = fixture.node(TypeNode::Applied {
+            origin,
+            arguments: Box::new([StaticArgumentRef::DynamicType]),
+        });
         let bundle = fixture.bundle();
         assert_eq!(plan_type_node(&bundle, node), Err(ReifyBlock::DynamicArgument));
     }
@@ -1095,14 +1152,20 @@ mod tests {
             arguments: Box::new([StaticArgumentRef::Value(telos_type_meta::static_value::StaticValueNodeId(0))]),
         });
         let bundle = fixture.bundle();
-        assert_eq!(plan_type_node(&bundle, node), Err(ReifyBlock::Unsupported(UnsupportedForm::StaticValueArgument)));
+        assert_eq!(
+            plan_type_node(&bundle, node),
+            Err(ReifyBlock::Unsupported(UnsupportedForm::StaticValueArgument))
+        );
     }
 
     #[test]
     fn application_head_must_be_nominal() {
         let mut fixture = Fixture::new();
         let head = fixture.node(TypeNode::Any);
-        let node = fixture.node(TypeNode::Applied { origin: head, arguments: Box::new([]) });
+        let node = fixture.node(TypeNode::Applied {
+            origin: head,
+            arguments: Box::new([]),
+        });
         let bundle = fixture.bundle();
         assert_eq!(plan_type_node(&bundle, node), Err(ReifyBlock::NonNominalHead(head)));
     }
@@ -1115,11 +1178,17 @@ mod tests {
         fixture.declarations.push(record_for(comparable.clone(), true));
         let origin = fixture.nominal(&comparable);
         let int_node = fixture.nominal(&int);
-        let node = fixture.node(TypeNode::Applied { origin, arguments: Box::new([StaticArgumentRef::Term(int_node)]) });
+        let node = fixture.node(TypeNode::Applied {
+            origin,
+            arguments: Box::new([StaticArgumentRef::Term(int_node)]),
+        });
         let bundle = fixture.bundle();
         assert_eq!(
             plan_type_node(&bundle, node),
-            Ok(DescriptorPlan::Existential { head: comparable, arguments: vec![applied(&int, vec![])] })
+            Ok(DescriptorPlan::Existential {
+                head: comparable,
+                arguments: vec![applied(&int, vec![])]
+            })
         );
     }
 
@@ -1131,11 +1200,18 @@ mod tests {
         let (a, b) = (fixture.nominal(&string), fixture.nominal(&int));
         let node = fixture.node(TypeNode::Union(Box::new([a, b])));
         let bundle = fixture.bundle();
-        assert_eq!(plan_type_node(&bundle, node), Ok(DescriptorPlan::Union(vec![applied(&string, vec![]), applied(&int, vec![])])));
+        assert_eq!(
+            plan_type_node(&bundle, node),
+            Ok(DescriptorPlan::Union(vec![applied(&string, vec![]), applied(&int, vec![])]))
+        );
     }
 
     fn element(ty: TypeNodeId, label: Option<&str>, presence: StructuralMemberPresenceRef) -> TupleElementRef {
-        TupleElementRef { label: label.map(Into::into), ty, presence }
+        TupleElementRef {
+            label: label.map(Into::into),
+            ty,
+            presence,
+        }
     }
 
     #[test]
@@ -1150,13 +1226,26 @@ mod tests {
         let labeled = fixture.node(TypeNode::Tuple(Box::new([element(int_node, Some("x"), StructuralMemberPresenceRef::Required)])));
         let optional = fixture.node(TypeNode::Tuple(Box::new([element(int_node, None, StructuralMemberPresenceRef::Optional)])));
         let bundle = fixture.bundle();
-        assert_eq!(plan_type_node(&bundle, plain), Ok(DescriptorPlan::Tuple(vec![applied(&int, vec![]), applied(&int, vec![])])));
-        assert_eq!(plan_type_node(&bundle, labeled), Err(ReifyBlock::Unsupported(UnsupportedForm::LabeledTupleElement)));
-        assert_eq!(plan_type_node(&bundle, optional), Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement)));
+        assert_eq!(
+            plan_type_node(&bundle, plain),
+            Ok(DescriptorPlan::Tuple(vec![applied(&int, vec![]), applied(&int, vec![])]))
+        );
+        assert_eq!(
+            plan_type_node(&bundle, labeled),
+            Err(ReifyBlock::Unsupported(UnsupportedForm::LabeledTupleElement))
+        );
+        assert_eq!(
+            plan_type_node(&bundle, optional),
+            Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement))
+        );
     }
 
     fn field(name: &str, ty: TypeNodeId, presence: StructuralMemberPresenceRef) -> RecordFieldRef {
-        RecordFieldRef { key: FieldKeyRef::Symbol(name.into()), ty, presence }
+        RecordFieldRef {
+            key: FieldKeyRef::Symbol(name.into()),
+            ty,
+            presence,
+        }
     }
 
     #[test]
@@ -1181,13 +1270,24 @@ mod tests {
             plan_type_node(&bundle, closed),
             Ok(DescriptorPlan::Record {
                 fields: vec![
-                    RecordFieldPlan { key: FieldKeyRef::Symbol("y".into()), ty: applied(&int, vec![]), presence: PresencePlan::Required },
-                    RecordFieldPlan { key: FieldKeyRef::Symbol("x".into()), ty: applied(&int, vec![]), presence: PresencePlan::Optional },
+                    RecordFieldPlan {
+                        key: FieldKeyRef::Symbol("y".into()),
+                        ty: applied(&int, vec![]),
+                        presence: PresencePlan::Required
+                    },
+                    RecordFieldPlan {
+                        key: FieldKeyRef::Symbol("x".into()),
+                        ty: applied(&int, vec![]),
+                        presence: PresencePlan::Optional
+                    },
                 ],
                 tail: RowTailPlan::Closed,
             })
         );
-        assert!(matches!(plan_type_node(&bundle, open), Ok(DescriptorPlan::Record { tail: RowTailPlan::Open, .. })));
+        assert!(matches!(
+            plan_type_node(&bundle, open),
+            Ok(DescriptorPlan::Record { tail: RowTailPlan::Open, .. })
+        ));
         assert_eq!(plan_type_node(&bundle, typed), Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail)));
     }
 
@@ -1198,8 +1298,14 @@ mod tests {
         let mut fixture = Fixture::new();
         let origin = fixture.nominal(&meta);
         let int_node = fixture.nominal(&int);
-        let good = fixture.node(TypeNode::Applied { origin, arguments: Box::new([StaticArgumentRef::Term(int_node)]) });
-        let bad = fixture.node(TypeNode::Applied { origin, arguments: Box::new([]) });
+        let good = fixture.node(TypeNode::Applied {
+            origin,
+            arguments: Box::new([StaticArgumentRef::Term(int_node)]),
+        });
+        let bad = fixture.node(TypeNode::Applied {
+            origin,
+            arguments: Box::new([]),
+        });
         let bundle = fixture.bundle();
         assert_eq!(plan_type_node(&bundle, good), Ok(DescriptorPlan::Meta(Box::new(applied(&int, vec![])))));
         assert_eq!(plan_type_node(&bundle, bad), Err(ReifyBlock::MalformedMeta(bad)));
@@ -1210,7 +1316,10 @@ mod tests {
         let user_meta = declaration(&["my", "module"], "Meta");
         let mut fixture = Fixture::new();
         let origin = fixture.nominal(&user_meta);
-        let node = fixture.node(TypeNode::Applied { origin, arguments: Box::new([]) });
+        let node = fixture.node(TypeNode::Applied {
+            origin,
+            arguments: Box::new([]),
+        });
         let bundle = fixture.bundle();
         assert_eq!(plan_type_node(&bundle, node), Ok(applied(&user_meta, Vec::new())));
     }
@@ -1233,7 +1342,10 @@ mod tests {
         }));
         let bundle = fixture.bundle();
         assert_eq!(plan_type_node(&bundle, declared), Ok(DescriptorPlan::Parameter { owner, index: 1 }));
-        assert_eq!(plan_type_node(&bundle, callable_owned), Err(ReifyBlock::Unsupported(UnsupportedForm::NonDeclarationParameter)));
+        assert_eq!(
+            plan_type_node(&bundle, callable_owned),
+            Err(ReifyBlock::Unsupported(UnsupportedForm::NonDeclarationParameter))
+        );
     }
 
     #[test]
@@ -1244,13 +1356,25 @@ mod tests {
         let (int_node, string_node) = (fixture.nominal(&int), fixture.nominal(&string));
         let plain = fixture.node(TypeNode::Callable(CallableTypeRef {
             parameters: Box::new([
-                CallableParamRef { label: None, ty: int_node, rest: false },
-                CallableParamRef { label: Some("name".into()), ty: string_node, rest: false },
+                CallableParamRef {
+                    label: None,
+                    ty: int_node,
+                    rest: false,
+                },
+                CallableParamRef {
+                    label: Some("name".into()),
+                    ty: string_node,
+                    rest: false,
+                },
             ]),
             return_type: string_node,
         }));
         let rest = fixture.node(TypeNode::Callable(CallableTypeRef {
-            parameters: Box::new([CallableParamRef { label: None, ty: int_node, rest: true }]),
+            parameters: Box::new([CallableParamRef {
+                label: None,
+                ty: int_node,
+                rest: true,
+            }]),
             return_type: int_node,
         }));
         let bundle = fixture.bundle();
@@ -1259,7 +1383,10 @@ mod tests {
             Ok(DescriptorPlan::Callable(CallablePlan {
                 parameters: vec![
                     ParameterPlan::Positional(applied(&int, vec![])),
-                    ParameterPlan::Labeled { label: "name".into(), ty: applied(&string, vec![]) },
+                    ParameterPlan::Labeled {
+                        label: "name".into(),
+                        ty: applied(&string, vec![])
+                    },
                 ],
                 result: Box::new(applied(&string, vec![])),
             }))
@@ -1297,9 +1424,17 @@ mod tests {
         let bundle = fixture.bundle();
         assert_eq!(
             plan_constructor(&bundle, &int),
-            Ok(ConstructorPlan { declaration: int, name: "Int".into(), form: FormPlan::Class { inheritable: true }, parameters: vec![] })
+            Ok(ConstructorPlan {
+                declaration: int,
+                name: "Int".into(),
+                form: FormPlan::Class { inheritable: true },
+                parameters: vec![]
+            })
         );
-        assert_eq!(plan_constructor(&bundle, &float).map(|plan| plan.form), Ok(FormPlan::Class { inheritable: false }));
+        assert_eq!(
+            plan_constructor(&bundle, &float).map(|plan| plan.form),
+            Ok(FormPlan::Class { inheritable: false })
+        );
     }
 
     #[test]
@@ -1333,9 +1468,15 @@ mod tests {
             vec![
                 GenericConstraintRef::Conforms {
                     subject: k_node,
-                    trait_application: telos_type_meta::generic::StableTraitApplicationRef { declaration: hashable.clone(), arguments: Box::new([]) },
+                    trait_application: telos_type_meta::generic::StableTraitApplicationRef {
+                        declaration: hashable.clone(),
+                        arguments: Box::new([]),
+                    },
                 },
-                GenericConstraintRef::Subtype { lower: v_node, upper: int_node },
+                GenericConstraintRef::Subtype {
+                    lower: v_node,
+                    upper: int_node,
+                },
             ],
         );
         let mut record = record_for(map.clone(), false);
@@ -1351,7 +1492,10 @@ mod tests {
                     name: "K".into(),
                     kind: KindPlan::Type,
                     variance: VariancePlan::Invariant,
-                    bounds: vec![BoundPlan::Conforms { head: hashable, arguments: vec![] }],
+                    bounds: vec![BoundPlan::Conforms {
+                        head: hashable,
+                        arguments: vec![]
+                    }],
                 },
                 TypeParameterPlan {
                     name: "V".into(),
@@ -1370,7 +1514,10 @@ mod tests {
         let type_kind = fixture.kind(KindNode::Type);
         let type_form = fixture.node(TypeNode::TypeForm(type_kind));
         let arrow = fixture.kind(KindNode::Arrow {
-            parameters: Box::new([telos_type_meta::kind::ParameterNode { mode: BinderModeRef::Single, element: type_form }]),
+            parameters: Box::new([telos_type_meta::kind::ParameterNode {
+                mode: BinderModeRef::Single,
+                element: type_form,
+            }]),
             result: type_form,
         });
         let refs = fixture.generic(&functor, &[("F", arrow, VarianceRef::Invariant)]);
@@ -1381,7 +1528,10 @@ mod tests {
         let bundle = fixture.bundle();
         assert_eq!(
             plan_constructor(&bundle, &functor).map(|plan| plan.parameters[0].kind.clone()),
-            Ok(KindPlan::Arrow { parameters: vec![(BinderPlan::Single, KindPlan::Type)], result: Box::new(KindPlan::Type) })
+            Ok(KindPlan::Arrow {
+                parameters: vec![(BinderPlan::Single, KindPlan::Type)],
+                result: Box::new(KindPlan::Type)
+            })
         );
     }
 

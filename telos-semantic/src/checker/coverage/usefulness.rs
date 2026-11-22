@@ -468,13 +468,18 @@ pub(crate) fn summarize_pattern(
             let Some(case) = cases.iter().find(|case| matches!(&case.head, ConstructorHead::Tuple { .. })) else {
                 return PatternSpaceSummary::Empty;
             };
-            let summaries = case.fields.iter().enumerate().map(|(index, child_subject)| {
-                fields
-                    .iter()
-                    .find(|(component_index, _)| *component_index == index)
-                    .map(|(_, child)| summarize_pattern(declarations, store, hierarchy, rigids, enum_table, arena, *child, child_subject, control))
-                    .unwrap_or(PatternSpaceSummary::Opaque(child_subject.canonical))
-            }).collect();
+            let summaries = case
+                .fields
+                .iter()
+                .enumerate()
+                .map(|(index, child_subject)| {
+                    fields
+                        .iter()
+                        .find(|(component_index, _)| *component_index == index)
+                        .map(|(_, child)| summarize_pattern(declarations, store, hierarchy, rigids, enum_table, arena, *child, child_subject, control))
+                        .unwrap_or(PatternSpaceSummary::Opaque(child_subject.canonical))
+                })
+                .collect();
             PatternSpaceSummary::Tuple(summaries)
         }
         CoveragePattern::List { .. } => PatternSpaceSummary::List,

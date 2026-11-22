@@ -16,9 +16,9 @@ use crate::types::id::{KindId, TypeId};
 use crate::types::parameter::TypeTerm;
 use crate::types::store::TypeStore;
 use crate::types::type_member::{ConstTerm, TypeMemberArgument, TypeMemberSelector};
+use std::collections::BTreeMap;
 use telos_type_meta::fingerprint::{Fingerprint128, FingerprintBuilder};
 use telos_type_meta::header::MetadataProfile;
-use std::collections::BTreeMap;
 
 /// Computes query-product fingerprints without publishing query-only type nodes
 /// as an artifact metadata bundle.

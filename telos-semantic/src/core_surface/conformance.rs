@@ -4,12 +4,12 @@ use crate::declarations::{DeclarationTypeTable, lower_kind_spec};
 use crate::identity::{DeclarationId, ModuleId};
 use crate::types::native::resolve_native_type_form;
 use crate::types::store::TypeStore;
+use std::collections::HashMap;
 use telos_ast::ast::{ImplementationKind, Statement};
 use telos_modules::{ModuleComponent, ModulePath, UniverseSourceProvider};
 use telos_native_meta::TypeExprSpec;
 use telos_native_meta::universe::{UNIVERSE_BINDINGS, UNIVERSE_CLASS_RELATIONS, UNIVERSE_TYPE_FORMS, UniverseBindingKind, UniverseKey};
 use telos_native_surface::NATIVE_SURFACES;
-use std::collections::HashMap;
 
 #[derive(Clone, Debug, Default)]
 pub struct ConformanceReport {
@@ -117,9 +117,7 @@ fn validate_source_declaration_conformance(
         };
 
         let expected_kind = match binding.key {
-            UniverseKey::Option | UniverseKey::Result | UniverseKey::Ordering | UniverseKey::Bool | UniverseKey::ExportKind => {
-                SourceNominalKind::Enum
-            }
+            UniverseKey::Option | UniverseKey::Result | UniverseKey::Ordering | UniverseKey::Bool | UniverseKey::ExportKind => SourceNominalKind::Enum,
             _ => SourceNominalKind::Class,
         };
         if source.kind != expected_kind {
@@ -184,8 +182,7 @@ fn validate_source_declaration_conformance(
 
         if let (Some(native_form), Some(signature)) = (native_form, info.generic_signature.as_ref()) {
             for (index, (native_parameter, semantic_parameter)) in native_form.parameters.iter().zip(signature.parameters.iter()).enumerate() {
-                let (native_kind, native_value_classifier) =
-                    crate::declarations::lower_kind_spec_with_classifier(store, &native_parameter.kind);
+                let (native_kind, native_value_classifier) = crate::declarations::lower_kind_spec_with_classifier(store, &native_parameter.kind);
                 let semantic_data = store.type_parameter(*semantic_parameter);
                 if native_kind != semantic_data.kind || native_value_classifier != semantic_data.value_classifier {
                     failures.push(format!(

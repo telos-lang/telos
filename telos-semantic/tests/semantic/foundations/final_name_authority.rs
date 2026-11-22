@@ -203,7 +203,10 @@ class Probe {
     let diagnostics = name_unresolved_diagnostics(&fixture);
 
     assert!(value_read.callable.is_none(), "failed lexical authority must not fall through: {value_read:#?}");
-    assert!(value_read.binding_read.is_some(), "the failed local is still the selected binding: {value_read:#?}");
+    assert!(
+        value_read.binding_read.is_some(),
+        "the failed local is still the selected binding: {value_read:#?}"
+    );
     assert_eq!(diagnostics.len(), 1, "only the original miss owns a diagnostic: {diagnostics:#?}");
     assert_eq!(diagnostics[0].primary_range, unresolved_initializer.range);
 }
@@ -424,9 +427,7 @@ fn module_alias_receiver_is_not_a_lexical_value_miss() {
     assert!(diagnostics.is_empty(), "a module alias receiver is a namespace, not a value: {diagnostics:#?}");
 }
 
-fn workspace_name_unresolved_diagnostics(
-    fixture: &crate::semantic::support::WorkspaceAnalysisFixture,
-) -> Vec<&telos_semantic::diagnostic::SemanticDiagnostic> {
+fn workspace_name_unresolved_diagnostics(fixture: &crate::semantic::support::WorkspaceAnalysisFixture) -> Vec<&telos_semantic::diagnostic::SemanticDiagnostic> {
     fixture
         .analysis
         .snapshot
@@ -450,7 +451,7 @@ fn imported_value_input(
     client_source: &str,
     generation: u64,
 ) -> telos_semantic::workspace::SemanticWorkspaceInput {
-    use telos_modules::interface::{LinkedModuleInterface};
+    use telos_modules::interface::LinkedModuleInterface;
     use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedReadSpec, ModuleBindingLayout, SymbolId};
     use telos_modules::metadata::ModuleMetadata;
     use telos_modules::source::{ModuleKind, ParsedModuleUnit};
@@ -466,15 +467,23 @@ fn imported_value_input(
         );
     }
     let provider_binding = if provider_source.contains("let value") { "value" } else { "other" };
-    let provider_export = crate::route_fixture::binding_getter(provider_binding, SymbolId {
+    let provider_export = crate::route_fixture::binding_getter(
+        provider_binding,
+        SymbolId {
             module: provider.clone(),
             name: provider_binding.into(),
-        }, telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default());
+        },
+        telos_modules::interface::ModuleBindingSemantics::Declaration,
+        Default::default(),
+    );
     let provider_linked = LinkedModule {
         interface: LinkedModuleInterface {
             module: provider.clone(),
             kind: ModuleKind::Module,
-            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(provider_binding.into(), provider_export)]))),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                provider_binding.into(),
+                provider_export,
+            )]))),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {

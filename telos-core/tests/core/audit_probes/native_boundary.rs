@@ -1,7 +1,7 @@
 //! Native boundary admission and activation-depth audit probes.
 
 use telos_core::{
-    error::{PhError, VmDriveError, VmDriveResult, RuntimeError},
+    error::{PhError, RuntimeError, VmDriveError, VmDriveResult},
     heap::Object,
     method::{MethodObject, SignatureKind},
     value::Value,
@@ -47,7 +47,9 @@ fn native_only_recursion_is_bounded_separately() {
     let result = vm.send_dynamic(Value::int(1), selector, &[Value::int(0)]);
 
     let err = result.expect_err("native recursion must be bounded");
-    let VmDriveError::Guest(err) = err else { panic!("expected guest error, got {err:?}") };
+    let VmDriveError::Guest(err) = err else {
+        panic!("expected guest error, got {err:?}")
+    };
     let (underlying, origin) = err.into_underlying();
     assert!(origin.is_some());
     assert!(matches!(

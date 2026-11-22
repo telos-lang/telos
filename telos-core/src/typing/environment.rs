@@ -323,9 +323,8 @@ fn instantiate_scoped_type(
         return None;
     }
     let form = registry.get_pool(pool)?.bundle.scoped_types.get(node.0 as usize)?.form.clone();
-    let recurse = |node, context: &mut crate::typing::context::TypingContextData| {
-        instantiate_scoped_type(pool, node, arguments, env, context, registry, mode, depth + 1)
-    };
+    let recurse =
+        |node, context: &mut crate::typing::context::TypingContextData| instantiate_scoped_type(pool, node, arguments, env, context, registry, mode, depth + 1);
     match form {
         ScopedTypeNode::Bound { depth: 0, index } => arguments.get(index as usize).copied(),
         ScopedTypeNode::Free(free) => instantiate_type_ref(RuntimeTypeRef::Base { pool, node: free }, env, context, registry, mode, depth + 1),
@@ -536,16 +535,12 @@ fn instantiate_type_ref(
                     let positional_remainder = match positional_remainder {
                         RuntimePackRemainder::None => RuntimePackRemainder::None,
                         RuntimePackRemainder::Unconstrained => RuntimePackRemainder::Unconstrained,
-                        RuntimePackRemainder::Typed(ty) => {
-                            RuntimePackRemainder::Typed(instantiate_type_ref(ty, env, context, registry, mode, depth + 1)?)
-                        }
+                        RuntimePackRemainder::Typed(ty) => RuntimePackRemainder::Typed(instantiate_type_ref(ty, env, context, registry, mode, depth + 1)?),
                     };
                     let labeled_remainder = match labeled_remainder {
                         RuntimePackRemainder::None => RuntimePackRemainder::None,
                         RuntimePackRemainder::Unconstrained => RuntimePackRemainder::Unconstrained,
-                        RuntimePackRemainder::Typed(ty) => {
-                            RuntimePackRemainder::Typed(instantiate_type_ref(ty, env, context, registry, mode, depth + 1)?)
-                        }
+                        RuntimePackRemainder::Typed(ty) => RuntimePackRemainder::Typed(instantiate_type_ref(ty, env, context, registry, mode, depth + 1)?),
                     };
                     Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::OpenPack {
                         elements: instantiated.into_boxed_slice(),
@@ -608,7 +603,10 @@ fn instantiate_type_ref(
                     let inner = instantiate_type_ref(inner, env, context, registry, mode, depth + 1)?;
                     Some(match inner {
                         RuntimeTypeRef::Overlay(inner_id)
-                            if matches!(context.overlay.type_node(inner_id), Some(crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceOf(_))) =>
+                            if matches!(
+                                context.overlay.type_node(inner_id),
+                                Some(crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceOf(_))
+                            ) =>
                         {
                             inner
                         }
@@ -654,18 +652,14 @@ fn instantiate_type_ref(
                             arms: arms.into_boxed_slice(),
                         });
                     }
-                    Some(
-                        context
-                            .overlay
-                            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Surface(
-                                crate::typing::overlay::RuntimeSurfaceRow {
-                                    is_recursive: row.is_recursive,
-                                    entries: entries.into_boxed_slice(),
-                                    rest_entries: rest_entries.into_boxed_slice(),
-                                    closed: row.closed,
-                                },
-                            )),
-                    )
+                    Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Surface(
+                        crate::typing::overlay::RuntimeSurfaceRow {
+                            is_recursive: row.is_recursive,
+                            entries: entries.into_boxed_slice(),
+                            rest_entries: rest_entries.into_boxed_slice(),
+                            closed: row.closed,
+                        },
+                    )))
                 }
                 crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceSelf(_) => Some(ty),
                 crate::typing::overlay::RuntimeOverlayTypeNode::TypeLambda { .. } | crate::typing::overlay::RuntimeOverlayTypeNode::SelfType(_) => {
@@ -889,9 +883,7 @@ fn instantiate_type_ref(
                         )?),
                     };
 
-                    if matches!(positional_remainder, RuntimePackRemainder::None)
-                        && matches!(labeled_remainder, RuntimePackRemainder::None)
-                    {
+                    if matches!(positional_remainder, RuntimePackRemainder::None) && matches!(labeled_remainder, RuntimePackRemainder::None) {
                         Some(
                             context
                                 .overlay
@@ -1156,10 +1148,7 @@ fn instantiate_type_ref(
                     let already_surface = match subject {
                         RuntimeTypeRef::Overlay(inner_id) => matches!(
                             context.overlay.type_node(inner_id),
-                            Some(
-                                crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceOf(_)
-                                    | crate::typing::overlay::RuntimeOverlayTypeNode::Surface(_)
-                            )
+                            Some(crate::typing::overlay::RuntimeOverlayTypeNode::SurfaceOf(_) | crate::typing::overlay::RuntimeOverlayTypeNode::Surface(_))
                         ),
                         RuntimeTypeRef::Base { pool: sp, node: sn } => matches!(
                             registry.get_pool(sp).and_then(|p| p.bundle.types.get(sn.0 as usize)).map(|e| &e.form),
@@ -1177,8 +1166,7 @@ fn instantiate_type_ref(
                     let closed = match &row.tail {
                         telos_type_meta::type_node::SurfaceRowTailRef::Closed => true,
                         telos_type_meta::type_node::SurfaceRowTailRef::Open => false,
-                        telos_type_meta::type_node::SurfaceRowTailRef::Parameter(_)
-                        | telos_type_meta::type_node::SurfaceRowTailRef::Projection(_) => {
+                        telos_type_meta::type_node::SurfaceRowTailRef::Parameter(_) | telos_type_meta::type_node::SurfaceRowTailRef::Projection(_) => {
                             return if mode == RecipeInstantiationMode::Ground { None } else { Some(ty) };
                         }
                     };
@@ -1228,18 +1216,14 @@ fn instantiate_type_ref(
                     if !changed {
                         Some(ty)
                     } else {
-                        Some(
-                            context
-                                .overlay
-                                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Surface(
-                                    crate::typing::overlay::RuntimeSurfaceRow {
-                                        is_recursive,
-                                        entries: entries.into_boxed_slice(),
-                                        rest_entries: rest_entries.into_boxed_slice(),
-                                        closed,
-                                    },
-                                )),
-                        )
+                        Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Surface(
+                            crate::typing::overlay::RuntimeSurfaceRow {
+                                is_recursive,
+                                entries: entries.into_boxed_slice(),
+                                rest_entries: rest_entries.into_boxed_slice(),
+                                closed,
+                            },
+                        )))
                     }
                 }
                 telos_type_meta::type_node::TypeNode::SurfaceSelf(_) => Some(ty),
@@ -2014,7 +1998,15 @@ mod tests {
         );
         let conflicting_environment = RuntimeTypeEnvironment::new(vec![(parameter, int_type)]);
         assert!(
-            ground_mapped_result(result_projection, env.bindings[0].0.clone(), arm, &conflicting_environment, &mut context, &registry).is_none(),
+            ground_mapped_result(
+                result_projection,
+                env.bindings[0].0.clone(),
+                arm,
+                &conflicting_environment,
+                &mut context,
+                &registry
+            )
+            .is_none(),
             "late Arm binding must not overwrite a conflicting exact binding"
         );
     }

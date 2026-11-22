@@ -1,7 +1,7 @@
-use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceMutation};
-use telos_semantic::SemanticWorkspaceSession;
 use std::fs;
 use std::sync::Arc;
+use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceMutation};
+use telos_semantic::SemanticWorkspaceSession;
 use tower_lsp::lsp_types::Url;
 
 #[test]

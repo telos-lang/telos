@@ -540,12 +540,7 @@ impl StaticValueStore {
         self.import_value_nested(source, reference, false)
     }
 
-    fn import_value_nested(
-        &mut self,
-        source: &StaticValueStore,
-        reference: StaticValueRef,
-        allow_pack: bool,
-    ) -> Result<StaticValueRef, StaticValueStoreError> {
+    fn import_value_nested(&mut self, source: &StaticValueStore, reference: StaticValueRef, allow_pack: bool) -> Result<StaticValueRef, StaticValueStoreError> {
         if reference.store == self.id {
             self.get(reference)?;
             return Ok(reference);
@@ -1449,12 +1444,7 @@ impl StaticValueStore {
     }
 
     /// Interns an application-owned `LayoutSlot<R, T>` handle.
-    pub fn intern_layout_slot(
-        &mut self,
-        application: crate::attribute_analysis::AttributeApplicationId,
-        key: &str,
-        result_type: TypeId,
-    ) -> StaticValueRef {
+    pub fn intern_layout_slot(&mut self, application: crate::attribute_analysis::AttributeApplicationId, key: &str, result_type: TypeId) -> StaticValueRef {
         let node = StaticLayoutSlotValue {
             application,
             key: key.into(),
@@ -1533,11 +1523,7 @@ impl StaticValueStore {
             return Err(StaticValueStoreError::InvalidDataComponents);
         }
         let _ = self.pack_positionals(pack)?;
-        if view.positional_start == 0
-            && view.positional_len as usize == backing.positionals.len()
-            && view.labeled_start == 0
-            && backing.labels.is_empty()
-        {
+        if view.positional_start == 0 && view.positional_len as usize == backing.positionals.len() && view.labeled_start == 0 && backing.labels.is_empty() {
             return Ok(None);
         }
         Ok(Some((index, pack)))

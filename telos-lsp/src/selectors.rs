@@ -5,9 +5,7 @@
 //! [`Selector`] values. This module provides AST-to-Selector conversion
 //! powered by `telos_common::selector`.
 
-use telos_ast::ast::{
-    ClassMember, FieldDef, GetterDef, IndexMethodDef, MethodDef, NormalizedSelectorSpec, PackItem, PackLabel, SelectorSpecSyntax, SetterDef,
-};
+use telos_ast::ast::{ClassMember, FieldDef, GetterDef, IndexMethodDef, MethodDef, NormalizedSelectorSpec, PackItem, PackLabel, SelectorSpecSyntax, SetterDef};
 pub use telos_common::selector::{
     Selector, SelectorBase, SelectorError, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot, decode_label_component, encode_label_component,
 };

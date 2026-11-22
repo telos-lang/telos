@@ -4,8 +4,8 @@ use crate::heap::ClassId;
 use crate::typing::handle::{MetadataPoolId, RuntimeCallableSignatureRef, RuntimeDeclarationMetadataRef, RuntimeFieldSignatureRef};
 use crate::typing::loader::{LoadedSemanticMetadata, RuntimeNominalBindingTable};
 use crate::typing::side_table::{MethodImplementationIndex, MethodSemanticIndex};
-use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableFieldRef, StableModuleRef};
 use std::sync::Arc;
+use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableFieldRef, StableModuleRef};
 
 /// Central runtime typing registry owned by the VM.
 #[derive(Clone, Debug, Default)]

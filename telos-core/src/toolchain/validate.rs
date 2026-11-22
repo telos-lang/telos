@@ -8,8 +8,8 @@ use super::plan::{
     BuildAction, DependencyKind, OutputRequest, PackageOrigin, PlanProjectId, ProjectInputAuthority, RequestedTarget, ResolvedBuildPlan,
     ResolvedPackageIdentity, UniverseAuthority,
 };
-use telos_compiler_artifact::digest::ArtifactDigest;
 use std::collections::BTreeMap;
+use telos_compiler_artifact::digest::ArtifactDigest;
 use thiserror::Error;
 
 /// Reason a [`ResolvedBuildPlan`] is not an executable authority graph.
@@ -463,8 +463,8 @@ mod tests {
     use super::super::plan::*;
     use super::*;
     use crate::compiler::attributes::CompileMode;
-    use telos_modules::{ModuleComponent, ModulePath};
     use std::path::PathBuf;
+    use telos_modules::{ModuleComponent, ModulePath};
 
     fn component(name: &str) -> ModuleComponent {
         ModuleComponent::from_identifier(name).expect("test component")

@@ -83,13 +83,22 @@ trait WithAssociated {
     assert!(existential_dispatchability(surface("Clean"), store, &[]).is_empty());
 
     let rejections = existential_dispatchability(surface("SelfInput"), store, &[]);
-    assert!(matches!(rejections.as_slice(), [ExistentialRejection::SelfInInput { requirement }] if format!("{:?}", requirement.selector).contains("same")), "{rejections:?}");
+    assert!(
+        matches!(rejections.as_slice(), [ExistentialRejection::SelfInInput { requirement }] if format!("{:?}", requirement.selector).contains("same")),
+        "{rejections:?}"
+    );
 
     let rejections = existential_dispatchability(surface("ClassSide"), store, &[]);
-    assert!(matches!(rejections.as_slice(), [ExistentialRejection::ClassSideRequirement { .. }]), "{rejections:?}");
+    assert!(
+        matches!(rejections.as_slice(), [ExistentialRejection::ClassSideRequirement { .. }]),
+        "{rejections:?}"
+    );
 
     let rejections = existential_dispatchability(surface("WithAssociated"), store, &[]);
-    assert!(matches!(rejections.as_slice(), [ExistentialRejection::UnboundAssociatedType { .. }]), "{rejections:?}");
+    assert!(
+        matches!(rejections.as_slice(), [ExistentialRejection::UnboundAssociatedType { .. }]),
+        "{rejections:?}"
+    );
 }
 
 const HIERARCHY: &str = r#"
@@ -109,7 +118,12 @@ class Bare {}
 
 fn diagnostics(extra: &str) -> Vec<String> {
     let fixture = Fixture::new(&format!("{HIERARCHY}\n{extra}"));
-    fixture.analysis.snapshot.all_diagnostics().map(|diagnostic| format!("{diagnostic:?}")).collect()
+    fixture
+        .analysis
+        .snapshot
+        .all_diagnostics()
+        .map(|diagnostic| format!("{diagnostic:?}"))
+        .collect()
 }
 
 #[test]
@@ -281,8 +295,14 @@ class Probe {
 }
 "#
     ));
-    assert!(existential_sites(&fixture, "Probe", "wrong").is_empty(), "any Parent must not select Other.other");
-    assert!(existential_sites(&fixture, "Probe", "narrow").is_empty(), "any Parent must not select Child.pong");
+    assert!(
+        existential_sites(&fixture, "Probe", "wrong").is_empty(),
+        "any Parent must not select Other.other"
+    );
+    assert!(
+        existential_sites(&fixture, "Probe", "narrow").is_empty(),
+        "any Parent must not select Child.pong"
+    );
     assert_eq!(existential_sites(&fixture, "Probe", "known").len(), 1);
 }
 
@@ -315,7 +335,9 @@ class Caller {
 "#,
     );
     assert!(
-        !fixture.diagnostics(telos_semantic::diagnostic::DiagnosticCode::TraitDispatchAmbiguous).is_empty(),
+        !fixture
+            .diagnostics(telos_semantic::diagnostic::DiagnosticCode::TraitDispatchAmbiguous)
+            .is_empty(),
         "an existential must report the same ambiguity as exact and bounded receivers: {:#?}",
         fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>()
     );
@@ -335,7 +357,12 @@ class Probe {
 "#
     ));
     let unavailable = fixture.diagnostics(DiagnosticCode::TypeTestRuntimeTestUnavailable);
-    assert_eq!(unavailable.len(), 1, "only the undecided test lacks a sound runtime plan: {:#?}", fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>());
+    assert_eq!(
+        unavailable.len(),
+        1,
+        "only the undecided test lacks a sound runtime plan: {:#?}",
+        fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>()
+    );
     assert!(
         fixture.diagnostics(DiagnosticCode::TypeTestInvalidTargetKind).is_empty() && fixture.diagnostics(DiagnosticCode::TypeTestDynamicTarget).is_empty(),
         "any Tr is a proper Type target"
@@ -344,7 +371,9 @@ class Probe {
 
 fn not_dispatchable(source: &str) -> usize {
     let fixture = Fixture::new(source);
-    fixture.diagnostics(telos_semantic::diagnostic::DiagnosticCode::ExistentialNotDispatchable).len()
+    fixture
+        .diagnostics(telos_semantic::diagnostic::DiagnosticCode::ExistentialNotDispatchable)
+        .len()
 }
 
 const UNDISPATCHABLE: &str = r#"
@@ -370,7 +399,13 @@ fn formation_of_undispatchable_existential_is_diagnosed_where_surfaces_are_visib
         let count = not_dispatchable(&format!("{UNDISPATCHABLE}\n{extra}"));
         assert!(count >= 1, "{position}: an undispatchable `any` annotation must be diagnosed");
     }
-    assert_eq!(not_dispatchable(&format!("{UNDISPATCHABLE}\nclass P {{\n  Self.f(_ v: Int) -> Int {{\n    let x: any Clean = v\n    1\n  }}\n}}\n")), 0, "dispatchable stays clean");
+    assert_eq!(
+        not_dispatchable(&format!(
+            "{UNDISPATCHABLE}\nclass P {{\n  Self.f(_ v: Int) -> Int {{\n    let x: any Clean = v\n    1\n  }}\n}}\n"
+        )),
+        0,
+        "dispatchable stays clean"
+    );
 }
 
 #[test]
@@ -414,9 +449,17 @@ fn signature_formation_diagnostic_follows_edits_to_the_named_trait() {
     let first = session.update(single_module_input(module.clone(), &undispatchable, 1)).expect("first update");
     assert_eq!(incremental_not_dispatchable(&first.snapshot), 2, "parameter and field are both diagnosed");
     let second = session.update(single_module_input(module.clone(), &dispatchable, 2)).expect("second update");
-    assert_eq!(incremental_not_dispatchable(&second.snapshot), 0, "making the trait dispatchable clears the signature diagnostics");
+    assert_eq!(
+        incremental_not_dispatchable(&second.snapshot),
+        0,
+        "making the trait dispatchable clears the signature diagnostics"
+    );
     let third = session.update(single_module_input(module, &undispatchable, 3)).expect("third update");
-    assert_eq!(incremental_not_dispatchable(&third.snapshot), 2, "and breaking it again restores them without duplicates");
+    assert_eq!(
+        incremental_not_dispatchable(&third.snapshot),
+        2,
+        "and breaking it again restores them without duplicates"
+    );
 }
 
 fn coercion_kinds(extra: &str) -> Vec<telos_semantic::checker::existential_coercion::ExistentialCoercionKind> {
@@ -428,7 +471,13 @@ fn coercion_kinds(extra: &str) -> Vec<telos_semantic::checker::existential_coerc
         .snapshot
         .callable_analyses
         .iter()
-        .flat_map(|(_, analysis)| analysis.existential_coercions.values().map(|coercion| (coercion.source_range, coercion.kind)).collect::<Vec<_>>())
+        .flat_map(|(_, analysis)| {
+            analysis
+                .existential_coercions
+                .values()
+                .map(|coercion| (coercion.source_range, coercion.kind))
+                .collect::<Vec<_>>()
+        })
         .collect();
     kinds.sort_by_key(|(range, _)| (range.start, range.end));
     kinds.into_iter().map(|(_, kind)| kind).collect()
@@ -480,16 +529,28 @@ fn pack_dependency_refreshes_when_the_conformance_changes() {
 
     let module = ModuleId::resolved(ResolvedProjectId::from_raw(612), ModulePath::root());
     let source = |conforms: bool| {
-        let impl_block = if conforms { "impl Clean for Boom {\n  message -> String { \"x\" }\n}\n" } else { "" };
+        let impl_block = if conforms {
+            "impl Clean for Boom {\n  message -> String { \"x\" }\n}\n"
+        } else {
+            ""
+        };
         format!("trait Clean {{\n  message -> String\n}}\nclass Boom {{}}\n{impl_block}class Probe {{\n  Self.pack(_ boom: Boom) -> any Clean {{ boom }}\n}}\n")
     };
     let coercions = |snapshot: &telos_semantic::snapshot::SemanticSnapshot| -> usize {
-        snapshot.callable_analyses.iter().map(|(_, analysis)| analysis.existential_coercions.len()).sum()
+        snapshot
+            .callable_analyses
+            .iter()
+            .map(|(_, analysis)| analysis.existential_coercions.len())
+            .sum()
     };
     let mut session = SemanticWorkspaceSession::new();
-    let first = session.update(single_module_input(module.clone(), &source(true), 1)).expect("conforming update");
+    let first = session
+        .update(single_module_input(module.clone(), &source(true), 1))
+        .expect("conforming update");
     assert_eq!(coercions(&first.snapshot), 1);
-    let second = session.update(single_module_input(module.clone(), &source(false), 2)).expect("non-conforming update");
+    let second = session
+        .update(single_module_input(module.clone(), &source(false), 2))
+        .expect("non-conforming update");
     assert_eq!(coercions(&second.snapshot), 0, "removing the conformance removes the pack record");
     assert!(second.snapshot.all_diagnostics().next().is_some(), "and the pack is refused");
     let third = session.update(single_module_input(module, &source(true), 3)).expect("conforming again");
@@ -504,20 +565,37 @@ fn union_pack_records_one_coercion_and_follows_each_member_conformance() {
 
     let module = ModuleId::resolved(ResolvedProjectId::from_raw(613), ModulePath::root());
     let source = |other_conforms: bool| {
-        let other = if other_conforms { "impl Clean for Other {\n  message -> String { \"o\" }\n}\n" } else { "" };
+        let other = if other_conforms {
+            "impl Clean for Other {\n  message -> String { \"o\" }\n}\n"
+        } else {
+            ""
+        };
         format!(
             "trait Clean {{\n  message -> String\n}}\nclass Boom {{}}\nclass Other {{}}\nimpl Clean for Boom {{\n  message -> String {{ \"b\" }}\n}}\n{other}class Probe {{\n  Self.u(_ value: Boom | Other) -> any Clean {{ value }}\n}}\n"
         )
     };
     let coercions = |snapshot: &telos_semantic::snapshot::SemanticSnapshot| -> usize {
-        snapshot.callable_analyses.iter().map(|(_, analysis)| analysis.existential_coercions.len()).sum()
+        snapshot
+            .callable_analyses
+            .iter()
+            .map(|(_, analysis)| analysis.existential_coercions.len())
+            .sum()
     };
     let mut session = SemanticWorkspaceSession::new();
     let first = session.update(single_module_input(module.clone(), &source(true), 1)).expect("both conform");
-    assert!(first.snapshot.all_diagnostics().next().is_none(), "{:#?}", first.snapshot.all_diagnostics().collect::<Vec<_>>());
+    assert!(
+        first.snapshot.all_diagnostics().next().is_none(),
+        "{:#?}",
+        first.snapshot.all_diagnostics().collect::<Vec<_>>()
+    );
     assert_eq!(coercions(&first.snapshot), 1);
-    let second = session.update(single_module_input(module, &source(false), 2)).expect("one member stops conforming");
-    assert!(second.snapshot.all_diagnostics().next().is_some(), "a union with a non-conforming member does not pack");
+    let second = session
+        .update(single_module_input(module, &source(false), 2))
+        .expect("one member stops conforming");
+    assert!(
+        second.snapshot.all_diagnostics().next().is_some(),
+        "a union with a non-conforming member does not pack"
+    );
     assert_eq!(coercions(&second.snapshot), 0);
 }
 
@@ -530,17 +608,21 @@ fn generic_pack_refreshes_when_generic_bound_changes() {
     let module = ModuleId::resolved(ResolvedProjectId::from_raw(614), ModulePath::root());
     let source = |bounded: bool| {
         let where_clause = if bounded { "where T |= Clean" } else { "" };
-        format!(
-            "trait Clean {{\n  message -> String\n}}\nclass Probe {{\n  Self.pack<T>(_ value: T) -> any Clean {where_clause} {{\n    value\n  }}\n}}\n"
-        )
+        format!("trait Clean {{\n  message -> String\n}}\nclass Probe {{\n  Self.pack<T>(_ value: T) -> any Clean {where_clause} {{\n    value\n  }}\n}}\n")
     };
     let coercions = |snapshot: &telos_semantic::snapshot::SemanticSnapshot| -> usize {
-        snapshot.callable_analyses.iter().map(|(_, analysis)| analysis.existential_coercions.len()).sum()
+        snapshot
+            .callable_analyses
+            .iter()
+            .map(|(_, analysis)| analysis.existential_coercions.len())
+            .sum()
     };
     let mut session = SemanticWorkspaceSession::new();
     let first = session.update(single_module_input(module.clone(), &source(true), 1)).expect("bounded update");
     assert_eq!(coercions(&first.snapshot), 1);
-    let second = session.update(single_module_input(module.clone(), &source(false), 2)).expect("unbounded update");
+    let second = session
+        .update(single_module_input(module.clone(), &source(false), 2))
+        .expect("unbounded update");
     assert_eq!(coercions(&second.snapshot), 0, "removing the bound removes the pack record");
     let third = session.update(single_module_input(module, &source(true), 3)).expect("bounded again");
     assert_eq!(coercions(&third.snapshot), 1, "restoring it restores the pack record");
@@ -564,5 +646,9 @@ type AnyIter = any Iter<Item = Int>;
         .filter(|d| d.code == telos_semantic::DiagnosticCode::ExistentialNotDispatchable)
         .collect();
     assert!(!diags.is_empty(), "associated-type bindings in `any` types must be diagnosed");
-    assert!(diags.iter().all(|d| d.message.contains("associated-type bindings in `any` types are not supported yet")));
+    assert!(
+        diags
+            .iter()
+            .all(|d| d.message.contains("associated-type bindings in `any` types are not supported yet"))
+    );
 }

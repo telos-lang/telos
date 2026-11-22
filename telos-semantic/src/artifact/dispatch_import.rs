@@ -14,13 +14,13 @@ use crate::diagnostic::SemanticSourceSpan;
 use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, FieldId};
 use crate::signature::{CallableSemanticSignature, FieldSemanticSignature, StoredPropertyBackingOrigin, StoredPropertyProduct};
 use crate::types::evidence::TypeKnowledge;
+use std::sync::Arc;
 use telos_common::modifier::Visibility;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::semantic::aggregates::VisibilityV1;
 use telos_compiler_artifact::semantic::world::{DeclarationSurfaceRecordV1, DispatchCallableFactV1, FieldSignatureV1};
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
-use std::sync::Arc;
 
 /// One declaration-owned callable admitted to the final dispatch surface.
 #[derive(Clone, Debug)]
@@ -160,7 +160,8 @@ pub(crate) fn reconstruct_dispatch_authority(
                 return Err(invalid("stored-property backing identity disagrees with its declaration surface"));
             }
             let getter = owners.callable(&row.getter)?;
-            if getter.side != side || !matches!(&getter.owner, CallableOwnerId::Declaration(owner) if owner == &declaration)
+            if getter.side != side
+                || !matches!(&getter.owner, CallableOwnerId::Declaration(owner) if owner == &declaration)
                 || callables.signature(&getter).is_none()
             {
                 return Err(invalid("stored-property getter is not a canonical declaration callable"));
@@ -170,7 +171,8 @@ pub(crate) fn reconstruct_dispatch_authority(
                 .as_ref()
                 .map(|stable| {
                     let setter = owners.callable(stable)?;
-                    if setter.side != side || !matches!(&setter.owner, CallableOwnerId::Declaration(owner) if owner == &declaration)
+                    if setter.side != side
+                        || !matches!(&setter.owner, CallableOwnerId::Declaration(owner) if owner == &declaration)
                         || callables.signature(&setter).is_none()
                     {
                         return Err(invalid("stored-property setter is not a canonical declaration callable"));
@@ -182,7 +184,11 @@ pub(crate) fn reconstruct_dispatch_authority(
                 owner: declaration.clone(),
                 side,
                 property_name: allocations.boxed_str(&row.property_name).map_err(ArtifactError::Allocation)?,
-                backing_field: FieldId::new(declaration.clone(), allocations.boxed_str(&row.backing_field.name).map_err(ArtifactError::Allocation)?, side),
+                backing_field: FieldId::new(
+                    declaration.clone(),
+                    allocations.boxed_str(&row.backing_field.name).map_err(ArtifactError::Allocation)?,
+                    side,
+                ),
                 getter,
                 setter,
                 backing_origin: match row.backing_origin {

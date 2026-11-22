@@ -197,7 +197,6 @@ pub struct StableVariantFieldRef {
     pub index: u32,
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,9 +226,6 @@ mod tests {
 
         assert_eq!(StableCallableOwnerRef::Declaration(main).enclosing_declaration(), None);
         assert_eq!(StableCallableOwnerRef::Declaration(behavior).enclosing_declaration(), None);
-        assert_eq!(
-            StableCallableOwnerRef::Declaration(nominal.clone()).enclosing_declaration(),
-            Some(&nominal)
-        );
+        assert_eq!(StableCallableOwnerRef::Declaration(nominal.clone()).enclosing_declaration(), Some(&nominal));
     }
 }

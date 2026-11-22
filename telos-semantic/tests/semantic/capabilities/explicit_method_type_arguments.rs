@@ -66,7 +66,10 @@ fn labeled_pack_annotation_forms_and_rejects_duplicates() {
     let ok = Fixture::new("class Probe {\n  Self.take(_ p: Pack<String, amount: Int>) -> Int { 1 }\n}\n");
     ok.assert_no_error_diagnostics();
     let bad = Fixture::new("class Probe {\n  Self.take(_ p: Pack<amount: Int, amount: Int>) -> Int { 1 }\n}\n");
-    assert!(!bad.diagnostics(DiagnosticCode::AnnotationUnsupported).is_empty(), "duplicate labels must be diagnosed");
+    assert!(
+        !bad.diagnostics(DiagnosticCode::AnnotationUnsupported).is_empty(),
+        "duplicate labels must be diagnosed"
+    );
 }
 
 /// A type parameter the signature never mentions can still be supplied explicitly.

@@ -5,6 +5,9 @@ use crate::heap::{ObjRef, RuntimeExportRef};
 use crate::modules::compile::{EntrySelection, ProgramCompiler};
 use crate::modules::linkage::{BindingRef, CompileBindings, LinkedImportInfo, RuntimeLinkedRead, TopLevelBindingInfo, TopLevelBindingKind};
 use crate::vm::VM;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
 use telos_ast::ast::{DependencyDecl, ImportDecl, ImportRoot, Program};
 use telos_modules::builtin::UniverseSourceProvider;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ProjectIdentity, ResolvedProjectId, SyntheticProjectIdAllocator};
@@ -13,9 +16,6 @@ use telos_modules::project::{ProjectUniverse, discover_owning_project};
 use telos_modules::resolver::ModuleResolver;
 use telos_modules::source::FilesystemSourceProvider;
 use telos_modules::stabilization::ResolverGeneration;
-use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::Arc;
 
 /// Persistent execution context coordinating module resolution, artifact compilation,
 /// and live VM module linkage across cell and file execution boundaries.
@@ -278,7 +278,10 @@ impl ModuleExecutionContext {
                 for (name, route) in iface.getter_routes() {
                     let (target_module, target_name, semantics) = match &route.target {
                         telos_modules::UnlinkedModuleRouteTarget::LocalBinding { name, semantics, access }
-                            if *access == telos_modules::ModuleBindingAccess::Get => (id.clone(), name.as_ref(), *semantics),
+                            if *access == telos_modules::ModuleBindingAccess::Get =>
+                        {
+                            (id.clone(), name.as_ref(), *semantics)
+                        }
                         telos_modules::UnlinkedModuleRouteTarget::CanonicalBinding {
                             module,
                             name,
@@ -288,11 +291,7 @@ impl ModuleExecutionContext {
                         _ => continue,
                     };
                     let sym = vm.interner.intern(name);
-                    let target_obj = vm
-                        .module_registry
-                        .get(&target_module)
-                        .map(|record| record.object)
-                        .unwrap_or(obj_ref);
+                    let target_obj = vm.module_registry.get(&target_module).map(|record| record.object).unwrap_or(obj_ref);
                     let target_sym = vm.interner.intern(target_name);
                     if semantics == telos_modules::ModuleBindingSemantics::StaticConstant {
                         let reference = crate::modules::RuntimeStaticConstantRef {
@@ -337,9 +336,9 @@ impl ModuleExecutionContext {
                             .map_err(|e| RuntimeError::Internal(format!("failed to compile builtin module {id}: {e}")))?;
                         vm.heap.module_mut(obj_ref).closure = Some(closure);
                         vm.run_in_module(obj_ref, closure).map_err(|error| match error {
-                            crate::error::VmDriveError::Guest(error) => crate::error::VmDriveError::Guest(
-                                RuntimeError::Internal(format!("failed to initialize builtin module {id}: {error}")).into(),
-                            ),
+                            crate::error::VmDriveError::Guest(error) => {
+                                crate::error::VmDriveError::Guest(RuntimeError::Internal(format!("failed to initialize builtin module {id}: {error}")).into())
+                            }
                             fatal @ crate::error::VmDriveError::Fatal(_) => fatal,
                             res @ crate::error::VmDriveError::Resource(_) => res,
                         })?;

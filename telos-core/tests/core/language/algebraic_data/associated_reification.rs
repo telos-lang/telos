@@ -1,12 +1,12 @@
 //! Exact associated reference reification tests (Part 4).
 
+use std::sync::Arc;
 use telos_common::selector::SelectorSlot;
 use telos_core::bytecode::Bytecode;
 use telos_core::error::PhError;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::sync::Arc;
 
 fn run_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef), telos_core::error::VmDriveError> {
     let mut vm = VM::new();

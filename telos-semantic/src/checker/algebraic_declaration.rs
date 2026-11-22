@@ -27,9 +27,9 @@ use crate::types::evidence::TypeKnowledge;
 use crate::types::id::{KindId, TypeId, TypeParameterId};
 use crate::types::kind::KindData;
 use crate::types::store::TypeStore;
-use telos_ast::ast::{AlgebraicDef, CasePayloadSyntax, DataProductContributionSyntax, ProductShapeSyntax};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use telos_ast::ast::{AlgebraicDef, CasePayloadSyntax, DataProductContributionSyntax, ProductShapeSyntax};
 
 /// Builds complete semantic metadata and products for an [`AlgebraicDef`].
 pub fn build_algebraic_semantics(

@@ -1,4 +1,5 @@
 use super::support::{multi_module_input, single_module_input};
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_modules::linker::SymbolId;
@@ -9,7 +10,6 @@ use telos_semantic::module_bindings::ModuleBindingPhase;
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::static_constant::{StaticConstantId, StaticConstantProduct};
 use telos_semantic::static_value::{StaticInt, StaticSequenceFamily, StaticValueData};
-use std::sync::Arc;
 
 fn module(name: &str) -> ModuleId {
     ModuleId::resolved(

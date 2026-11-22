@@ -620,7 +620,10 @@ impl ExecutableImageCapture {
                         ))
                     })?;
                 slots.push(telos_compiler_artifact::attribute::PortableHiddenSlotRecipeV1 {
-                    application: portable_attribute_application_id(application, vm.pending_metadata_project_universe.as_deref().expect("artifact VM has project authority")),
+                    application: portable_attribute_application_id(
+                        application,
+                        vm.pending_metadata_project_universe.as_deref().expect("artifact VM has project authority"),
+                    ),
                     key: slot_key.to_string(),
                     reservation_ordinal,
                 });
@@ -1177,9 +1180,7 @@ impl ExecutableImageCapture {
                     .ok_or_else(|| self.unsupported(module, owner, index, "runtime inherited method alias without target"))?;
                 let target = match target {
                     crate::method::InheritedMethodAliasTarget::Direct => InheritedAliasTargetV1::Direct,
-                    crate::method::InheritedMethodAliasTarget::RouteArm { parent_rank } => {
-                        InheritedAliasTargetV1::RouteArm { parent_rank }
-                    }
+                    crate::method::InheritedMethodAliasTarget::RouteArm { parent_rank } => InheritedAliasTargetV1::RouteArm { parent_rank },
                 };
                 MethodBodyV1::InheritedAlias { target }
             }
@@ -1389,8 +1390,13 @@ impl ExecutableImageCapture {
         &mut self,
         vm: &mut VM,
         canonical: &dyn CaptureSource,
-    ) -> Result<(ExecutableImageV1, Option<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>), ExecutableCaptureError>
-    {
+    ) -> Result<
+        (
+            ExecutableImageV1,
+            Option<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>,
+        ),
+        ExecutableCaptureError,
+    > {
         if let Some(error) = self.failure.take() {
             self.release_roots(vm);
             return Err(error);
@@ -1526,12 +1532,7 @@ impl ExecutableImageCapture {
                 .chain(lowering.attribute_publication_chains.iter().map(|((_, c), s)| (c, s)))
                 .find(|(cid, _)| to_stable_callable_with_context(cid, &identity) == stable_callable)
                 .map(|(_, spec)| spec)
-                .ok_or_else(|| {
-                    ExecutableCaptureError::Codec(format!(
-                        "missing AttributeExecutableChainLoweringSpec for `{}`",
-                        stable_callable.selector
-                    ))
-                })?;
+                .ok_or_else(|| ExecutableCaptureError::Codec(format!("missing AttributeExecutableChainLoweringSpec for `{}`", stable_callable.selector)))?;
             let chain = project_attribute_chain(chain_spec, &mut projector, &identity).map_err(map_proj)?;
             method_chains.push(PortableMethodAttributeChainEntryV1 {
                 constant_id: new_const.0,
@@ -1593,12 +1594,7 @@ impl ExecutableImageCapture {
             }
         }
 
-        if hidden_layouts.is_empty()
-            && method_chains.is_empty()
-            && representations.is_empty()
-            && registrations.is_empty()
-            && reflections.is_empty()
-        {
+        if hidden_layouts.is_empty() && method_chains.is_empty() && representations.is_empty() && registrations.is_empty() && reflections.is_empty() {
             return Ok(None);
         }
 
@@ -1752,9 +1748,7 @@ fn project_executable_call_evidence(
     projector: &mut super::semantic::SemanticPoolProjector<'_>,
     identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
 ) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableExecutableCallEvidenceV1> {
-    use telos_compiler_artifact::attribute::{
-        PortableExecutableCallEvidenceV1, PortableExecutableConformanceBindingV1, PortableExecutableTypeBindingV1,
-    };
+    use telos_compiler_artifact::attribute::{PortableExecutableCallEvidenceV1, PortableExecutableConformanceBindingV1, PortableExecutableTypeBindingV1};
     use telos_semantic::metadata::stable_identity::to_stable_declaration_with_context;
 
     let mut type_bindings = Vec::with_capacity(evidence.type_bindings.len());
@@ -1873,8 +1867,7 @@ fn project_static_descriptor(
 ) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableStaticDescriptorV1> {
     use crate::modules::semantic_lowering::StaticConstantRuntimeDescriptor as S;
     use telos_compiler_artifact::attribute::{
-        PortableSequenceKindV1, PortableStaticDescriptorLabeledEntryV1, PortableStaticDescriptorRecordEntryV1,
-        PortableStaticDescriptorV1 as P,
+        PortableSequenceKindV1, PortableStaticDescriptorLabeledEntryV1, PortableStaticDescriptorRecordEntryV1, PortableStaticDescriptorV1 as P,
     };
     use telos_semantic::materialization::SequenceMaterializationKind;
 
@@ -1946,7 +1939,9 @@ fn project_static_descriptor(
         } => P::LayoutSlot {
             application: telos_semantic::artifact::attribute_export::export_application_id(application, identity),
             key: key.to_string(),
-            dynamic_type: dynamic_type.map(|r| projector.runtime_type_recipe(crate::typing::RuntimeTypeRecipe::Closed(r))).transpose()?,
+            dynamic_type: dynamic_type
+                .map(|r| projector.runtime_type_recipe(crate::typing::RuntimeTypeRecipe::Closed(r)))
+                .transpose()?,
         },
     })
 }
@@ -2002,10 +1997,20 @@ fn project_attribute_chain(
                 declaration: recv.declaration.clone(),
                 parameters: recv.parameters.iter().map(super::semantic::portable_type_parameter).collect(),
                 matches_initiating: recv.matches_initiating,
-                evidence: recv.evidence.iter().map(|evidence| evidence.map(|evidence| match evidence {
-                    crate::modules::semantic_lowering::AttributeForwardEvidence::Initiating(slot) => PortableAttributeForwardEvidenceV1::Initiating { slot },
-                    crate::modules::semantic_lowering::AttributeForwardEvidence::Receiver(slot) => PortableAttributeForwardEvidenceV1::Receiver { slot },
-                })).collect(),
+                evidence: recv
+                    .evidence
+                    .iter()
+                    .map(|evidence| {
+                        evidence.map(|evidence| match evidence {
+                            crate::modules::semantic_lowering::AttributeForwardEvidence::Initiating(slot) => {
+                                PortableAttributeForwardEvidenceV1::Initiating { slot }
+                            }
+                            crate::modules::semantic_lowering::AttributeForwardEvidence::Receiver(slot) => {
+                                PortableAttributeForwardEvidenceV1::Receiver { slot }
+                            }
+                        })
+                    })
+                    .collect(),
             });
             portable_recipes.push(PortableAttributeForwardRecipeV1 { environment, receiver });
         }
@@ -2062,9 +2067,7 @@ fn project_reflection_apps(
         .map(|app| telos_compiler_artifact::attribute::PortableAttributeApplicationReflectionSpecV1 {
             source_ordinal: app.source_ordinal,
             stage: match app.stage {
-                telos_semantic::attribute_publication::AttributeStageKind::Static => {
-                    telos_compiler_artifact::attribute::PortableAttributeStageKindV1::Static
-                }
+                telos_semantic::attribute_publication::AttributeStageKind::Static => telos_compiler_artifact::attribute::PortableAttributeStageKindV1::Static,
                 telos_semantic::attribute_publication::AttributeStageKind::RuntimeRetained => {
                     telos_compiler_artifact::attribute::PortableAttributeStageKindV1::RuntimeRetained
                 }
@@ -2082,7 +2085,10 @@ fn project_declaration_reflection(
     spec: &crate::modules::semantic_lowering::DeclarationReflectionLoweringSpec,
     projector: &mut super::semantic::SemanticPoolProjector<'_>,
     identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
-    to_decl: &dyn Fn(&telos_semantic::identity::DeclarationId, &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>) -> telos_type_meta::identity::StableDeclarationRef,
+    to_decl: &dyn Fn(
+        &telos_semantic::identity::DeclarationId,
+        &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+    ) -> telos_type_meta::identity::StableDeclarationRef,
 ) -> super::semantic::ProjectionResult<telos_compiler_artifact::attribute::PortableDeclarationReflectionSpecV1> {
     use telos_compiler_artifact::attribute::*;
 

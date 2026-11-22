@@ -64,7 +64,8 @@ fn adt_incr_match_analysis_uses_one_shared_query_index() {
 fn adt_incr_match_analysis_records_alias_union_dependency() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
-    let source = "data Choice { A B }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 _ => 0 } } }\n";
+    let source =
+        "data Choice { A B }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 _ => 0 } } }\n";
     let update = session
         .update(single_module_input(module.clone(), source, 1))
         .expect("semantic test update should succeed");

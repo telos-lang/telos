@@ -7,27 +7,24 @@ use crate::cli::ArchonError;
 use crate::graph::{NodeId, ResolvedPackageGraph};
 use crate::system::identity::{ArtifactProductTarget, StaticIdentityRegistry, StaticMemberTarget};
 use crate::system::protocol::{
-    BrowserArtifactProductDto, BrowserDeclarationDto, BrowserDeclarationKindDto, BrowserMemberDto,
-    BrowserMemberKindDto, BrowserModuleDto, BrowserRelationDto, BrowserRelationKindDto,
-    BrowserSnapshotDto, CallableParameterViewDto, CallableSelectorDto, MemberSignatureViewDto,
-    PackageChoiceDto, ParameterContractDto, PublishedTypeFactDto, ReturnValidationDto,
-    SelectorBaseDto, SelectorSlotDto, SignatureEvidenceDto, SignatureUnknownReasonDto,
+    BrowserArtifactProductDto, BrowserDeclarationDto, BrowserDeclarationKindDto, BrowserMemberDto, BrowserMemberKindDto, BrowserModuleDto, BrowserRelationDto,
+    BrowserRelationKindDto, BrowserSnapshotDto, CallableParameterViewDto, CallableSelectorDto, MemberSignatureViewDto, PackageChoiceDto, ParameterContractDto,
+    PublishedTypeFactDto, ReturnValidationDto, SelectorBaseDto, SelectorSlotDto, SignatureEvidenceDto, SignatureUnknownReasonDto,
 };
 use crate::system::static_world::{StaticWorld, build_artifact_product_payloads};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
-use telos_compiler_artifact::presentation::{
-    DocumentationRetentionV1, PortableApiDeclarationShapeV1, PortableApiEntityRefV1,
-    PortableApiMemberKindV1, PortableApiRelationshipKind, PortableApiSymbolKind,
-};
 use telos_common::selector::{SelectorBase, SelectorSlot};
+use telos_compiler_artifact::presentation::{
+    DocumentationRetentionV1, PortableApiDeclarationShapeV1, PortableApiEntityRefV1, PortableApiMemberKindV1, PortableApiRelationshipKind,
+    PortableApiSymbolKind,
+};
 use telos_core::modules::package_image::PackageCompilerImage;
 use telos_modules::{ModuleId, ProjectIdentity, ResolvedProjectId};
 use telos_semantic::api_surface::build_api_surface;
 use telos_semantic::identity::{CallableId, DeclarationId, FieldId};
 use telos_semantic::metadata::stable_identity::{
-    StableIdentityContext, artifact_scope, from_stable_callable, from_stable_declaration,
-    from_stable_dispatch_side, from_stable_module,
+    StableIdentityContext, artifact_scope, from_stable_callable, from_stable_declaration, from_stable_dispatch_side, from_stable_module,
 };
 
 pub fn project_static_browser_snapshot(
@@ -42,13 +39,9 @@ pub fn project_static_browser_snapshot(
     let mut package_dtos = Vec::new();
 
     // Register root and closure projects in deterministic order.
-    let root_package_identity_key = identity
-        .packages
-        .get_or_insert(ProjectIdentity::Resolved(root_project_id));
+    let root_package_identity_key = identity.packages.get_or_insert(ProjectIdentity::Resolved(root_project_id));
     for proj_meta in image.projects.projects() {
-        let key = identity
-            .packages
-            .get_or_insert(ProjectIdentity::Resolved(proj_meta.id));
+        let key = identity.packages.get_or_insert(ProjectIdentity::Resolved(proj_meta.id));
         let version = resolved_graph
             .nodes
             .iter()
@@ -82,12 +75,7 @@ pub fn project_static_browser_snapshot(
     for module_id in &scope_modules {
         let mod_key = identity.modules.get_or_insert(module_id.clone());
         let pkg_key = identity.packages.get_or_insert(module_id.project);
-        let path = module_id
-            .path
-            .components()
-            .iter()
-            .map(|c| c.as_str().to_string())
-            .collect();
+        let path = module_id.path.components().iter().map(|c| c.as_str().to_string()).collect();
         module_dtos.push(BrowserModuleDto {
             identity_key: mod_key,
             package_identity_key: pkg_key,
@@ -95,19 +83,10 @@ pub fn project_static_browser_snapshot(
         });
     }
 
-    let _artifact_scope = artifact_scope::ArtifactIdentityScope::enter(
-        &image.snapshot.module_products.universe,
-        None,
-    );
+    let _artifact_scope = artifact_scope::ArtifactIdentityScope::enter(&image.snapshot.module_products.universe, None);
     let id_ctx = StableIdentityContext::new(&image.snapshot.module_products.universe);
-    let api_surface = build_api_surface(
-        &image.snapshot,
-        &scope_modules,
-        DocumentationRetentionV1::All,
-        &|_, _| true,
-        &id_ctx,
-    )
-    .map_err(|e| ArchonError::Run(format!("API surface projection failed: {e}")))?;
+    let api_surface = build_api_surface(&image.snapshot, &scope_modules, DocumentationRetentionV1::All, &|_, _| true, &id_ctx)
+        .map_err(|e| ArchonError::Run(format!("API surface projection failed: {e}")))?;
 
     let mut declaration_dtos = Vec::new();
     let mut declaration_by_key = HashMap::new();
@@ -144,9 +123,7 @@ pub fn project_static_browser_snapshot(
                     (PortableApiSymbolKind::Trait, _) => BrowserDeclarationKindDto::Trait,
                     (PortableApiSymbolKind::TypeAlias, _) => BrowserDeclarationKindDto::TypeAlias,
                     (_, PortableApiDeclarationShapeV1::DataSum) => BrowserDeclarationKindDto::DataSum,
-                    (_, PortableApiDeclarationShapeV1::DataProduct) => {
-                        BrowserDeclarationKindDto::DataProduct
-                    }
+                    (_, PortableApiDeclarationShapeV1::DataProduct) => BrowserDeclarationKindDto::DataProduct,
                     (PortableApiSymbolKind::Data, _) => BrowserDeclarationKindDto::DataProduct,
                     _ => BrowserDeclarationKindDto::Class,
                 };
@@ -155,10 +132,7 @@ pub fn project_static_browser_snapshot(
                 let Ok(decl_id) = from_stable_declaration(stable_decl) else {
                     continue;
                 };
-                let meta_decl = DeclarationId::new(
-                    decl_id.module.clone(),
-                    format!("{}.metaclass", decl_id.name).into(),
-                );
+                let meta_decl = DeclarationId::new(decl_id.module.clone(), format!("{}.metaclass", decl_id.name).into());
                 pkg_key = identity.packages.get_or_insert(decl_id.module.project);
                 mod_key = identity.modules.get_or_insert(decl_id.module.clone());
                 wire_key = identity.declarations.get_or_insert(meta_decl);
@@ -206,27 +180,17 @@ pub fn project_static_browser_snapshot(
             name: sym.name.to_string(),
             kind: decl_kind,
         };
-        if !matches!(
-            decl_kind,
-            BrowserDeclarationKindDto::Function | BrowserDeclarationKindDto::Constant
-        ) {
+        if !matches!(decl_kind, BrowserDeclarationKindDto::Function | BrowserDeclarationKindDto::Constant) {
             declaration_by_key.insert(wire_key.clone(), decl_dto.clone());
         }
         declaration_dtos.push(decl_dto);
 
         // Emit members belonging to nominal declarations and metaclasses.
         let member_owner_decl_id = match &sym.entity {
-            PortableApiEntityRefV1::Declaration(stable_decl) => {
-                from_stable_declaration(stable_decl).ok()
-            }
-            PortableApiEntityRefV1::Metaclass(stable_decl) => {
-                from_stable_declaration(stable_decl).ok().map(|decl_id| {
-                    DeclarationId::new(
-                        decl_id.module,
-                        format!("{}.metaclass", decl_id.name).into(),
-                    )
-                })
-            }
+            PortableApiEntityRefV1::Declaration(stable_decl) => from_stable_declaration(stable_decl).ok(),
+            PortableApiEntityRefV1::Metaclass(stable_decl) => from_stable_declaration(stable_decl)
+                .ok()
+                .map(|decl_id| DeclarationId::new(decl_id.module, format!("{}.metaclass", decl_id.name).into())),
             _ => None,
         };
         if let Some(owner_decl_id) = member_owner_decl_id {
@@ -248,8 +212,7 @@ pub fn project_static_browser_snapshot(
                         | PortableApiMemberKindV1::VariantField
                         | PortableApiMemberKindV1::DataComponent
                 ) {
-                    field_member_keys
-                        .insert((wire_key.clone(), member.name.to_string()), mem_key.clone());
+                    field_member_keys.insert((wire_key.clone(), member.name.to_string()), mem_key.clone());
                 }
 
                 if let Some(parent_ref) = &member.parent {
@@ -351,8 +314,7 @@ pub fn project_static_browser_snapshot(
     }
 
     // Project inspectable compiler artifact products.
-    let product_payloads =
-        build_artifact_product_payloads(&image, &api_surface, closure_node_ids, resolved_graph);
+    let product_payloads = build_artifact_product_payloads(&image, &api_surface, closure_node_ids, resolved_graph);
     let mut artifact_product_dtos = Vec::new();
     let mut artifact_products = HashMap::new();
     for (kind, label, value) in product_payloads {
@@ -418,9 +380,7 @@ pub fn project_static_browser_snapshot(
 
 fn map_member_kind(kind: PortableApiMemberKindV1) -> BrowserMemberKindDto {
     match kind {
-        PortableApiMemberKindV1::InstanceField | PortableApiMemberKindV1::ClassField => {
-            BrowserMemberKindDto::Field
-        }
+        PortableApiMemberKindV1::InstanceField | PortableApiMemberKindV1::ClassField => BrowserMemberKindDto::Field,
         PortableApiMemberKindV1::VariantField => BrowserMemberKindDto::VariantField,
         PortableApiMemberKindV1::Constructor => BrowserMemberKindDto::Constructor,
         PortableApiMemberKindV1::Method => BrowserMemberKindDto::Method,
@@ -434,11 +394,7 @@ fn map_member_kind(kind: PortableApiMemberKindV1) -> BrowserMemberKindDto {
     }
 }
 
-fn project_member_signature(
-    image: &PackageCompilerImage,
-    entity: &PortableApiEntityRefV1,
-    _kind: &PortableApiMemberKindV1,
-) -> Option<MemberSignatureViewDto> {
+fn project_member_signature(image: &PackageCompilerImage, entity: &PortableApiEntityRefV1, _kind: &PortableApiMemberKindV1) -> Option<MemberSignatureViewDto> {
     match entity {
         PortableApiEntityRefV1::Callable(stable_callable) => {
             let callable_id: CallableId = from_stable_callable(stable_callable).ok()?;
@@ -477,10 +433,7 @@ fn project_member_signature(
                 side: format!("{:?}", callable_id.side),
                 selector,
                 parameters,
-                declared_return: type_fact_from_option(
-                    &image.snapshot.store,
-                    sig.declared_return.canonical_type(),
-                ),
+                declared_return: type_fact_from_option(&image.snapshot.store, sig.declared_return.canonical_type()),
                 inferred_return: None,
                 return_validation: ReturnValidationDto::Simple("Unchecked".to_string()),
             })
@@ -493,20 +446,14 @@ fn project_member_signature(
             Some(MemberSignatureViewDto::Field {
                 side: format!("{:?}", field_id.side),
                 mutable: field_sig.mutable,
-                declared_type: type_fact_from_option(
-                    &image.snapshot.store,
-                    field_sig.declared_type.canonical_type(),
-                ),
+                declared_type: type_fact_from_option(&image.snapshot.store, field_sig.declared_type.canonical_type()),
             })
         }
         _ => None,
     }
 }
 
-fn type_fact_from_option(
-    store: &telos_semantic::types::store::TypeStore,
-    ty: Option<telos_semantic::types::TypeId>,
-) -> PublishedTypeFactDto {
+fn type_fact_from_option(store: &telos_semantic::types::store::TypeStore, ty: Option<telos_semantic::types::TypeId>) -> PublishedTypeFactDto {
     match ty {
         Some(ty_id) => PublishedTypeFactDto::Known {
             display_text: store.format_type(ty_id),

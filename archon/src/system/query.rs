@@ -1,8 +1,7 @@
 //! Epistemic static and artifact query execution with strict snapshot version checks.
 
 use crate::system::protocol::{
-    ArtifactProductQueryDto, BrowserDeclarationKindDto, BrowserRelationKindDto,
-    KnownQueryValueDto, QueryRequestDto, QueryResponseDto, SemanticQueryDto,
+    ArtifactProductQueryDto, BrowserDeclarationKindDto, BrowserRelationKindDto, KnownQueryValueDto, QueryRequestDto, QueryResponseDto, SemanticQueryDto,
 };
 use crate::system::static_world::StaticWorld;
 use std::collections::HashSet;
@@ -39,11 +38,7 @@ pub enum QueryError {
     InvalidRequest { message: String },
 }
 
-pub fn execute_query(
-    world: &StaticWorld,
-    request: QueryRequestDto,
-    mut budget: QueryExecutionBudget,
-) -> Result<QueryResponseDto, QueryError> {
+pub fn execute_query(world: &StaticWorld, request: QueryRequestDto, mut budget: QueryExecutionBudget) -> Result<QueryResponseDto, QueryError> {
     let snap_ver = &world.snapshot_version;
 
     match request {
@@ -78,19 +73,12 @@ pub fn execute_query(
             }
             if world.identity.packages.resolve(&package_identity_key).is_none() {
                 return Err(QueryError::InvalidRequest {
-                    message: "Unknown or non-package identity key in productInspection query."
-                        .to_string(),
+                    message: "Unknown or non-package identity key in productInspection query.".to_string(),
                 });
             }
-            if world
-                .identity
-                .artifact_products
-                .resolve(&product_identity_key)
-                .is_none()
-            {
+            if world.identity.artifact_products.resolve(&product_identity_key).is_none() {
                 return Err(QueryError::InvalidRequest {
-                    message: "Unknown or non-artifact-product identity key in productInspection query."
-                        .to_string(),
+                    message: "Unknown or non-artifact-product identity key in productInspection query.".to_string(),
                 });
             }
             if package_identity_key != world.root_package_identity_key {
@@ -117,23 +105,12 @@ pub fn execute_query(
     }
 }
 
-fn execute_semantic_query(
-    world: &StaticWorld,
-    query: SemanticQueryDto,
-    budget: &mut QueryExecutionBudget,
-) -> Result<QueryResponseDto, QueryError> {
+fn execute_semantic_query(world: &StaticWorld, query: SemanticQueryDto, budget: &mut QueryExecutionBudget) -> Result<QueryResponseDto, QueryError> {
     let snap_ver = &world.snapshot_version;
 
     match query {
-        SemanticQueryDto::DeclarationLookup {
-            declaration_identity_key,
-        } => {
-            if world
-                .identity
-                .declarations
-                .resolve(&declaration_identity_key)
-                .is_none()
-            {
+        SemanticQueryDto::DeclarationLookup { declaration_identity_key } => {
+            if world.identity.declarations.resolve(&declaration_identity_key).is_none() {
                 return Err(QueryError::InvalidRequest {
                     message: "Unknown or non-nominal declaration identity key.".to_string(),
                 });
@@ -145,14 +122,10 @@ fn execute_semantic_query(
             };
             Ok(QueryResponseDto::Known {
                 snapshot_version: snap_ver.clone(),
-                value: KnownQueryValueDto::Declaration {
-                    declaration: decl.clone(),
-                },
+                value: KnownQueryValueDto::Declaration { declaration: decl.clone() },
             })
         }
-        SemanticQueryDto::MemberLookup {
-            member_identity_key,
-        } => {
+        SemanticQueryDto::MemberLookup { member_identity_key } => {
             if world.identity.members.resolve(&member_identity_key).is_none() {
                 return Err(QueryError::InvalidRequest {
                     message: "Unknown or non-member identity key.".to_string(),
@@ -165,9 +138,7 @@ fn execute_semantic_query(
             };
             Ok(QueryResponseDto::Known {
                 snapshot_version: snap_ver.clone(),
-                value: KnownQueryValueDto::Member {
-                    member: member.clone(),
-                },
+                value: KnownQueryValueDto::Member { member: member.clone() },
             })
         }
         SemanticQueryDto::RelationCheck {
@@ -194,37 +165,22 @@ fn execute_semantic_query(
                         && world.member_by_key.contains_key(&target_identity_key)
                 }
                 _ => {
-                    world
-                        .identity
-                        .declarations
-                        .resolve(&source_identity_key)
-                        .is_some()
+                    world.identity.declarations.resolve(&source_identity_key).is_some()
                         && world.declaration_by_key.contains_key(&source_identity_key)
-                        && world
-                            .identity
-                            .declarations
-                            .resolve(&target_identity_key)
-                            .is_some()
+                        && world.identity.declarations.resolve(&target_identity_key).is_some()
                         && world.declaration_by_key.contains_key(&target_identity_key)
                 }
             };
             if !valid_endpoints {
                 return Err(QueryError::InvalidRequest {
-                    message: "Relation query endpoint key is unknown or has the wrong identity kind."
-                        .to_string(),
+                    message: "Relation query endpoint key is unknown or has the wrong identity kind.".to_string(),
                 });
             }
 
             // Compute direct or transitive closure strictly within the queried relation kind;
             // distinct relations (`metaclassInheritance`, `classInheritance`, `traitRefinement`, etc.)
             // are never conflated or derived from each other.
-            let holds = check_relation_kind(
-                world,
-                relation_kind,
-                &source_identity_key,
-                &target_identity_key,
-                budget,
-            );
+            let holds = check_relation_kind(world, relation_kind, &source_identity_key, &target_identity_key, budget);
             match holds {
                 Ok(holds) => Ok(QueryResponseDto::Known {
                     snapshot_version: snap_ver.clone(),
@@ -245,21 +201,12 @@ fn execute_semantic_query(
             type_identity_key,
             trait_identity_key,
         } => {
-            if world
-                .identity
-                .declarations
-                .resolve(&type_identity_key)
-                .is_none()
+            if world.identity.declarations.resolve(&type_identity_key).is_none()
                 || !world.declaration_by_key.contains_key(&type_identity_key)
-                || world
-                    .identity
-                    .declarations
-                    .resolve(&trait_identity_key)
-                    .is_none()
+                || world.identity.declarations.resolve(&trait_identity_key).is_none()
             {
                 return Err(QueryError::InvalidRequest {
-                    message: "Conformance check endpoint key is unknown or not a nominal declaration."
-                        .to_string(),
+                    message: "Conformance check endpoint key is unknown or not a nominal declaration.".to_string(),
                 });
             }
             let Some(trait_decl) = world.declaration_by_key.get(&trait_identity_key) else {
@@ -269,15 +216,10 @@ fn execute_semantic_query(
             };
             if trait_decl.kind != BrowserDeclarationKindDto::Trait {
                 return Err(QueryError::InvalidRequest {
-                    message: "conformanceCheck traitIdentityKey must identify a trait declaration."
-                        .to_string(),
+                    message: "conformanceCheck traitIdentityKey must identify a trait declaration.".to_string(),
                 });
             }
-            if world.image.snapshot.has_errors()
-                && !world
-                    .conformance_pairs
-                    .contains_key(&(type_identity_key.clone(), trait_identity_key.clone()))
-            {
+            if world.image.snapshot.has_errors() && !world.conformance_pairs.contains_key(&(type_identity_key.clone(), trait_identity_key.clone())) {
                 return Ok(QueryResponseDto::Unknown {
                     snapshot_version: snap_ver.clone(),
                     reason: Some("Semantic snapshot contains errors; conformance could not be proven.".to_string()),
@@ -300,17 +242,8 @@ fn execute_semantic_query(
     }
 }
 
-fn check_relation_kind(
-    world: &StaticWorld,
-    kind: BrowserRelationKindDto,
-    source: &str,
-    target: &str,
-    budget: &mut QueryExecutionBudget,
-) -> Result<bool, ()> {
-    if world
-        .relation_edges
-        .contains(&(kind, source.to_string(), target.to_string()))
-    {
+fn check_relation_kind(world: &StaticWorld, kind: BrowserRelationKindDto, source: &str, target: &str, budget: &mut QueryExecutionBudget) -> Result<bool, ()> {
+    if world.relation_edges.contains(&(kind, source.to_string(), target.to_string())) {
         return Ok(true);
     }
 

@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use telos_common::modifier::ImplementationKind;
 use telos_common::selector::Selector;
 use telos_modules::identity::ModuleId;
@@ -12,7 +13,6 @@ use telos_semantic::types::id::{KindId, VariantTypeId};
 use telos_semantic::types::parameter::{TypeParameterData, TypeParameterOwner, TypeTerm};
 use telos_semantic::types::relation::MapTypeHierarchy;
 use telos_semantic::types::store::TypeStore;
-use std::collections::HashMap;
 
 #[test]
 fn adt_req_00_requirement_identity_is_owner_and_selector_qualified() {

@@ -1,12 +1,12 @@
 use anyhow::{Context, anyhow, bail};
 use clap::{Args, Parser, Subcommand};
-use telos_compiler_artifact::limits::ValidationLimits;
-use telos_toolchain_info::{ComponentPaths, GenerationVersions, build_manifest, source_revision, write_generation_manifest};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_toolchain_info::{ComponentPaths, GenerationVersions, build_manifest, source_revision, write_generation_manifest};
 
 #[derive(Debug, Parser)]
 #[command(name = "cargo xtask", about = "Repository build and release tasks")]

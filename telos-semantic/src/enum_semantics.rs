@@ -6,8 +6,8 @@ use crate::surface::MemberVisibility;
 use crate::types::case_environment::CaseTypeEnvironment;
 use crate::types::id::{TypeId, VariantTypeId};
 use crate::types::parameter::GenericSignature;
-use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use std::sync::Arc;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 
 /// Structural shape of an enum variant: singleton value vs constructor.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

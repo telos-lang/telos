@@ -252,7 +252,10 @@ fn reconstruct_plan(
     }
 
     let head_id = owners.conformance_head(&record.head_id)?;
-    let impl_id = head_id.source_impl.clone_with_allocation_budget(allocations).map_err(ArtifactError::Allocation)?;
+    let impl_id = head_id
+        .source_impl
+        .clone_with_allocation_budget(allocations)
+        .map_err(ArtifactError::Allocation)?;
     let source_module = owners.module(&record.source_module)?;
     let contribution = conformances
         .get(&head_id)

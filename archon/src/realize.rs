@@ -59,8 +59,7 @@ pub fn realize_nodes(
 
         let node = graph.node(id);
         match &node.source {
-            ResolvedPackageSource::WorkspaceMember { canonical_root, .. }
-            | ResolvedPackageSource::StandaloneRoot { canonical_root } => {
+            ResolvedPackageSource::WorkspaceMember { canonical_root, .. } | ResolvedPackageSource::StandaloneRoot { canonical_root } => {
                 let manifest = node.manifest.clone().expect("local node has manifest");
                 let state_dir = canonical_root.join(".telos");
                 realized.nodes.insert(
@@ -112,12 +111,13 @@ pub fn realize_nodes(
                 } else if let Some(existing) = cache.probe(&key) {
                     existing
                 } else {
-                    let reg_backend = registries.get(registry).or_else(|| registries.default_registry()).ok_or_else(|| {
-                        ResolveError::RegistryUnavailable {
+                    let reg_backend = registries
+                        .get(registry)
+                        .or_else(|| registries.default_registry())
+                        .ok_or_else(|| ResolveError::RegistryUnavailable {
                             alias: node.name.as_str().to_string(),
                             registry: registry.to_string(),
-                        }
-                    })?;
+                        })?;
                     let release_meta = reg_backend.exact_release(&node.name, version)?;
                     cache.materialize(reg_backend.as_ref(), &release_meta)?
                 };
@@ -166,9 +166,9 @@ mod tests {
     use crate::cache::PackageSourceCache;
     use crate::graph::{NodeId, ResolvedNode, ResolvedPackageGraph, ResolvedPackageSource};
     use crate::registry::RegistryManager;
+    use crate::registry::SourceDigest;
     use std::collections::BTreeMap;
     use std::fs;
-    use crate::registry::SourceDigest;
     use tempfile::tempdir;
 
     #[test]
@@ -274,10 +274,7 @@ root = "member_a"
             nodes: vec![node0, node1],
             member_roots: BTreeMap::from([(crate::workspace::WorkspaceMemberId(0), NodeId(0))]),
             standalone_root: None,
-            by_package: BTreeMap::from([
-                (PackageName::new("member_a"), NodeId(0)),
-                (PackageName::new("unmaterialized_pkg"), NodeId(1)),
-            ]),
+            by_package: BTreeMap::from([(PackageName::new("member_a"), NodeId(0)), (PackageName::new("unmaterialized_pkg"), NodeId(1))]),
             normal_topo_order: vec![NodeId(1), NodeId(0)],
         };
 

@@ -57,8 +57,6 @@ mod generic_conformance;
 mod inherent_impl;
 #[path = "iteration.rs"]
 mod iteration;
-#[path = "range_last_option.rs"]
-mod range_last_option;
 #[path = "maps.rs"]
 mod maps;
 #[path = "native_decline.rs"]
@@ -69,6 +67,8 @@ mod numeric_values;
 mod option;
 #[path = "protocol_type_tests.rs"]
 mod protocol_type_tests;
+#[path = "range_last_option.rs"]
+mod range_last_option;
 #[path = "record_patterns.rs"]
 mod record_patterns;
 #[path = "record_spread.rs"]

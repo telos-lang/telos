@@ -2,9 +2,9 @@
 
 use crate::checker::analysis::{AnalysisStatus, ExpressionAnalysisIndex};
 use crate::identity::{CallableId, DispatchSide, ExpressionId};
+use std::collections::BTreeMap;
 use telos_common::selector::Selector;
 use telos_native_meta::{NativeDispatch, UniverseKey};
-use std::collections::BTreeMap;
 use thiserror::Error;
 
 /// A compiler-owned operation that the static evaluator may execute.
@@ -54,7 +54,8 @@ impl StaticIntrinsicRegistry {
     /// callable key; subsequent authorization compares the complete `CallableId`.
     pub fn from_canonical_core() -> Result<Self, StaticIntrinsicRegistryError> {
         let owner = crate::core_surface::universe_declaration(UniverseKey::Number);
-        let decode = |text: &str| Selector::try_decode_exact(text).map_err(|error| StaticIntrinsicRegistryError::InvalidNumberAdditionSelector(error.to_string()));
+        let decode =
+            |text: &str| Selector::try_decode_exact(text).map_err(|error| StaticIntrinsicRegistryError::InvalidNumberAdditionSelector(error.to_string()));
         if let Some(arm) = telos_native_surface::native_typed_arms(UniverseKey::Number, NativeDispatch::Instance, "+(_)").next() {
             let entry = crate::identity::DispatchEntryId::new(owner, decode(arm.selector())?, DispatchSide::Instance);
             return Ok(Self {

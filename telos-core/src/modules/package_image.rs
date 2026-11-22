@@ -4,6 +4,9 @@ use super::canonical_artifact::LoadedUniverseArtifact;
 use super::compile::{ProgramCompileError, ProgramSemanticDiagnostics, link_analyze_finalize_for_package_image};
 use super::package_identity::package_source_digest;
 use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscCompilerWire};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::sync::Arc;
 use telos_compiler_artifact::header::TeloscHeaderV2;
 use telos_compiler_artifact::identity::{PackageIdentityAbi, package_identity_fingerprint};
 use telos_compiler_artifact::limits::ValidationLimits;
@@ -18,9 +21,6 @@ use telos_semantic::canonical_image::{
 use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_project_with_context};
 use telos_semantic::snapshot::SemanticSnapshot;
 use telos_type_meta::identity::StableProjectRef;
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
-use std::sync::Arc;
 use thiserror::Error;
 
 /// A package's owned semantic products captured over one immutable artifact base.
@@ -128,10 +128,7 @@ impl PackageCompilerImage {
             .as_deref()
             .ok_or_else(|| PackageCompilerImageError::Project("package publication requires a version".into()))?
             .to_owned();
-        let entry_path = resolved_project
-            .entry
-            .clone()
-            .unwrap_or_else(telos_modules::ModulePath::root);
+        let entry_path = resolved_project.entry.clone().unwrap_or_else(telos_modules::ModulePath::root);
         let source_root = resolved_project.source_root.clone();
         Self::capture_from_resolved_root(
             ResolvedPackageRoot {

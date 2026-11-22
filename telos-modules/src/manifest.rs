@@ -91,6 +91,9 @@ pub enum ManifestError {
     /// Multi-package workspaces are reserved and not yet supported.
     #[error("multi-package `[workspace]` is not yet supported")]
     WorkspaceNotYetSupported,
+    /// An explicit and inferred integration target share one normalized identity.
+    #[error("explicit and inferred test targets collide at `{name}`")]
+    TestTargetCollision { name: String },
 }
 
 fn invalid(field: impl Into<String>, reason: impl Into<String>) -> ManifestError {
@@ -192,6 +195,9 @@ pub enum World {
 pub struct ModuleIdentity(Vec<ModuleComponent>);
 
 impl ModuleIdentity {
+    pub(crate) fn from_components(components: Vec<ModuleComponent>) -> Self {
+        Self(components)
+    }
     fn parse(field: &str, text: &str) -> Result<Self, ManifestError> {
         let components = text
             .split('.')
@@ -343,6 +349,8 @@ pub struct PackageDecl {
     pub version: Version,
     /// Binary selected by a bare `archon run`.
     pub default_run: Option<String>,
+    /// Whether conventional integration-test roots are inferred.
+    pub autotests: bool,
     /// Descriptive fields.
     pub metadata: PackageMetadata,
 }
@@ -822,12 +830,18 @@ struct RawPackage {
     version: Option<String>,
     #[serde(rename = "default-run")]
     default_run: Option<String>,
+    #[serde(default = "default_true")]
+    autotests: bool,
     #[serde(default)]
     authors: Vec<String>,
     description: Option<String>,
     license: Option<String>,
     homepage: Option<String>,
     repository: Option<String>,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Deserialize)]
@@ -1031,6 +1045,10 @@ impl Manifest {
     pub fn source_directory(&self, world: World) -> Option<&Path> {
         match world {
             World::Production => Some(Path::new(SOURCE_DIRECTORY)),
+            World::Development(DevelopmentKind::Tests) => self
+                .development_world(DevelopmentKind::Tests)
+                .map(|world| world.path.as_path())
+                .or(Some(Path::new("tests"))),
             World::Development(kind) => self.development_world(kind).map(|world| world.path.as_path()),
         }
     }
@@ -1078,7 +1096,14 @@ impl Manifest {
                 default_entry,
             ),
             World::Development(kind) => {
-                let development = self.development_world(kind)?;
+                let effective_tests = (kind == DevelopmentKind::Tests).then(|| self.effective_tests_world().ok()?).flatten();
+                let (development_namespace, _development_path) = if let Some(development) = self.development_world(kind) {
+                    (development.namespace.clone(), development.path.clone())
+                } else if let Some(effective) = effective_tests {
+                    (effective.namespace, effective.path)
+                } else {
+                    return None;
+                };
                 let mut dependencies = declared(&self.dependencies);
                 dependencies.extend(declared(&self.dev_dependencies));
                 if self.lib.is_some() {
@@ -1092,9 +1117,9 @@ impl Manifest {
                     _ => None,
                 };
                 (
-                    development.namespace.to_string(),
-                    development.namespace.to_string(),
-                    development.namespace.clone(),
+                    development_namespace.to_string(),
+                    development_namespace.to_string(),
+                    development_namespace.clone(),
                     entry,
                     dependencies,
                     None,
@@ -1112,7 +1137,11 @@ impl Manifest {
             license: package.metadata.license.clone(),
             homepage: package.metadata.homepage.clone(),
             repository: package.metadata.repository.clone(),
-            source: self.source_directory(world)?.to_path_buf(),
+            source: match world {
+                World::Production => PathBuf::from(SOURCE_DIRECTORY),
+                World::Development(DevelopmentKind::Tests) => self.effective_tests_world().ok()??.path,
+                World::Development(kind) => self.source_directory(World::Development(kind))?.to_path_buf(),
+            },
             entry,
             default_entry,
             dependencies,
@@ -1149,6 +1178,7 @@ fn validate_package(raw: RawPackage, authority: ManifestAuthority) -> Result<Pac
         namespace,
         version,
         default_run: raw.default_run,
+        autotests: raw.autotests,
         metadata: PackageMetadata {
             authors: raw.authors,
             description: raw.description,

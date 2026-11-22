@@ -5359,12 +5359,7 @@ fn apply_route_call(
     }
 }
 
-fn join_route_arm_signature(
-    ctx: &mut CheckingContext<'_>,
-    arm_signatures: &[CallableSignature],
-    candidates: &[usize],
-    results: &[usize],
-) -> CallableSignature {
+fn join_route_arm_signature(ctx: &mut CheckingContext<'_>, arm_signatures: &[CallableSignature], candidates: &[usize], results: &[usize]) -> CallableSignature {
     let mut joined = arm_signatures[candidates[0]].clone();
     for (slot, parameter) in joined.parameters.iter_mut().enumerate() {
         if parameter.rest != RestMode::None {
@@ -5405,20 +5400,18 @@ pub(crate) fn proven_send_contract_for_target_with_specialization(
     apply_specialization: bool,
 ) -> crate::caller_contract::ProvenSendContract {
     let instantiation = if apply_specialization {
-        ctx.current_expression_id()
-            .and_then(|id| ctx.peek_call_specialization(id))
-            .map(|spec| {
-                let mut inst = crate::types::instantiation::GenericInstantiation::default();
-                for (param, arg) in spec.bindings.iter() {
-                    match *arg {
-                        crate::types::store::StaticArgument::Term(ty) => inst.bind_type(*param, ty),
-                        crate::types::store::StaticArgument::RecordRow(row) => inst.bind_row(*param, row),
-                        crate::types::store::StaticArgument::Value(value) => inst.bind_value(*param, value),
-                        crate::types::store::StaticArgument::DynamicType => inst.bind_dynamic(*param),
-                    }
+        ctx.current_expression_id().and_then(|id| ctx.peek_call_specialization(id)).map(|spec| {
+            let mut inst = crate::types::instantiation::GenericInstantiation::default();
+            for (param, arg) in spec.bindings.iter() {
+                match *arg {
+                    crate::types::store::StaticArgument::Term(ty) => inst.bind_type(*param, ty),
+                    crate::types::store::StaticArgument::RecordRow(row) => inst.bind_row(*param, row),
+                    crate::types::store::StaticArgument::Value(value) => inst.bind_value(*param, value),
+                    crate::types::store::StaticArgument::DynamicType => inst.bind_dynamic(*param),
                 }
-                inst
-            })
+            }
+            inst
+        })
     } else {
         None
     };
@@ -6635,9 +6628,7 @@ fn seed_conformance_inferred_generics(
             })
             .collect();
         let unsolved_slice: Vec<TypeParameterId> = unsolved_params.iter().copied().collect();
-        let has_unsolved_arg = template_args
-            .iter()
-            .any(|&arg| type_contains_any_parameter(ctx.store, arg, &unsolved_slice));
+        let has_unsolved_arg = template_args.iter().any(|&arg| type_contains_any_parameter(ctx.store, arg, &unsolved_slice));
         if !has_unsolved_arg {
             continue;
         }
@@ -6648,13 +6639,7 @@ fn seed_conformance_inferred_generics(
                 continue;
             }
             let mut impl_bindings = std::collections::HashMap::new();
-            if !crate::impls::match_impl_domain_head(
-                ctx.store,
-                contribution.target_head,
-                resolved_subject,
-                &contribution.impl_id,
-                &mut impl_bindings,
-            ) {
+            if !crate::impls::match_impl_domain_head(ctx.store, contribution.target_head, resolved_subject, &contribution.impl_id, &mut impl_bindings) {
                 continue;
             }
             let mut concrete_ok = true;
@@ -6775,16 +6760,12 @@ fn match_unsolved_template_against_concrete(
                     (ls, rs) => ls == rs,
                 };
                 if subject_ok
-                    && left_proj
-                        .arguments
-                        .iter()
-                        .zip(right_proj.arguments.iter())
-                        .all(|(la, ra)| match (la, ra) {
-                            (crate::types::type_member::TypeMemberArgument::Type(lt), crate::types::type_member::TypeMemberArgument::Type(rt)) => {
-                                match_unsolved_template_against_concrete(store, *lt, *rt, unsolved, &mut saved)
-                            }
-                            (la, ra) => la == ra,
-                        })
+                    && left_proj.arguments.iter().zip(right_proj.arguments.iter()).all(|(la, ra)| match (la, ra) {
+                        (crate::types::type_member::TypeMemberArgument::Type(lt), crate::types::type_member::TypeMemberArgument::Type(rt)) => {
+                            match_unsolved_template_against_concrete(store, *lt, *rt, unsolved, &mut saved)
+                        }
+                        (la, ra) => la == ra,
+                    })
                 {
                     *inferred = saved;
                     return true;
@@ -6812,15 +6793,9 @@ fn match_unsolved_template_against_concrete(
         }
         (TypeData::Callable(left), TypeData::Callable(right)) => {
             left.parameters.len() == right.parameters.len()
-                && left
-                    .parameters
-                    .iter()
-                    .zip(right.parameters.iter())
-                    .all(|(lp, rp)| {
-                        lp.label == rp.label
-                            && lp.rest == rp.rest
-                            && match_unsolved_template_against_concrete(store, lp.ty, rp.ty, unsolved, inferred)
-                    })
+                && left.parameters.iter().zip(right.parameters.iter()).all(|(lp, rp)| {
+                    lp.label == rp.label && lp.rest == rp.rest && match_unsolved_template_against_concrete(store, lp.ty, rp.ty, unsolved, inferred)
+                })
                 && match_unsolved_template_against_concrete(store, left.return_type, right.return_type, unsolved, inferred)
         }
         _ => false,

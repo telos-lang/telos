@@ -13,12 +13,12 @@ use crate::diagnostic::SemanticDiagnostic;
 use crate::identity::DeclarationId;
 use crate::static_definition::StaticDefinitionSignature;
 use crate::types::parameter::TypeParameterOwner;
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::semantic::aggregates::StructuralPrimaryContractsV2;
 use telos_compiler_artifact::semantic::world::StaticDefinitionRecordV1;
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
-use std::sync::Arc;
 
 /// Exact P7 static-definition semantic authority, independent of source AST.
 #[derive(Clone, Debug)]

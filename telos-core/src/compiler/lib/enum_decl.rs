@@ -5,11 +5,11 @@ use crate::compiler::lib::Compiler;
 use crate::compiler::lib::error::CompilerError;
 use crate::modules::semantic_lowering::{EnumLoweringSpec, VariantFieldLoweringSpec, VariantLoweringSpec};
 use crate::value::Value;
+use std::sync::Arc;
 use telos_ast::ast::EnumDef;
 use telos_modules::DeclarationId;
 use telos_semantic::enum_semantics::VariantShape;
 use telos_semantic::identity::{VariantFieldId, VariantId};
-use std::sync::Arc;
 
 impl<'vm> Compiler<'vm> {
     /// Compiles an enum declaration into runtime enum root and variant behavior classes.

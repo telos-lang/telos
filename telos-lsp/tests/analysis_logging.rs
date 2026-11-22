@@ -1,11 +1,11 @@
 //! Integration tests for LSP `telos/analysisLog` structured notifications.
 
+use std::fs;
+use std::sync::Arc;
 use telos_lsp::analysis_service::{AnalysisEvent, AnalysisService, WorkspaceScanRequest};
 use telos_lsp::analysis_status::AnalysisPhase;
 use telos_lsp::workspace_scan::AnalysisMode;
 use telos_modules::SourceRevision;
-use std::fs;
-use std::sync::Arc;
 
 #[test]
 fn structured_analysis_log_events_emitted_with_session_sequence() {

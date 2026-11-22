@@ -14,9 +14,9 @@
 //! channel separate from program output. Those events keep the distinctions the
 //! sentinel format collapses into `fail`: timed out, crashed, and cancelled.
 
-use telos_core::vm::{HostEventSink, RuntimeOutput};
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
+use telos_core::vm::{HostEventSink, RuntimeOutput};
 
 /// Marks a protocol record line.
 pub const RECORD_PREFIX: &str = "##archon-test";
@@ -142,7 +142,14 @@ pub fn parse_event(payload: &str) -> Option<EventRecord> {
     let case = unescape_field(fields.next()?);
     let ordinal = fields.next()?.parse().ok()?;
     let detail = unescape_field(fields.next().unwrap_or(""));
-    Some(EventRecord { kind, run, suite, case, ordinal, detail })
+    Some(EventRecord {
+        kind,
+        run,
+        suite,
+        case,
+        ordinal,
+        detail,
+    })
 }
 
 impl EventRecord {
@@ -157,7 +164,11 @@ impl EventRecord {
             EventKind::Cancelled => CaseStatus::Cancelled(self.detail.clone()),
             EventKind::RunStarted | EventKind::TestStarted | EventKind::RunFinished => return None,
         };
-        Some(CaseRecord { suite: self.suite.clone(), case: self.case.clone(), status })
+        Some(CaseRecord {
+            suite: self.suite.clone(),
+            case: self.case.clone(),
+            status,
+        })
     }
 }
 
@@ -429,10 +440,16 @@ mod tests {
     #[test]
     fn events_decode_kinds_escapes_and_reject_malformed_payloads() {
         let timed_out = parse_event(&event("timed_out", "s", "c", 3, "Body")).expect("timed_out decodes");
-        assert_eq!((timed_out.kind, timed_out.ordinal, timed_out.run.as_str()), (EventKind::TimedOut, 3, "wire-run"));
+        assert_eq!(
+            (timed_out.kind, timed_out.ordinal, timed_out.run.as_str()),
+            (EventKind::TimedOut, 3, "wire-run")
+        );
         assert_eq!(timed_out.case_record().map(|record| record.status), Some(CaseStatus::TimedOut("Body".into())));
         let escaped = parse_event(&event("failed", "su\\tite", "ca\\nse", 0, "a\\\\b")).expect("escapes decode");
-        assert_eq!((escaped.suite.as_str(), escaped.case.as_str(), escaped.detail.as_str()), ("su\tite", "ca\nse", "a\\b"));
+        assert_eq!(
+            (escaped.suite.as_str(), escaped.case.as_str(), escaped.detail.as_str()),
+            ("su\tite", "ca\nse", "a\\b")
+        );
         assert_eq!(parse_event(&event("run_started", "", "", 0, "")).and_then(|event| event.case_record()), None);
         assert!(parse_event("v2\tpassed\tr\ts\tc\t0\t").is_none(), "unknown version");
         assert!(parse_event(&event("wat", "s", "c", 0, "")).is_none(), "unknown kind");
@@ -458,9 +475,21 @@ mod tests {
     #[test]
     fn abnormal_outcomes_fail_the_report_with_their_own_label() {
         let records = vec![
-            CaseRecord { suite: "a".into(), case: "slow".into(), status: CaseStatus::TimedOut("Body".into()) },
-            CaseRecord { suite: "a".into(), case: "boom".into(), status: CaseStatus::Crashed("Panic".into()) },
-            CaseRecord { suite: "a".into(), case: "stop".into(), status: CaseStatus::Cancelled("stopped".into()) },
+            CaseRecord {
+                suite: "a".into(),
+                case: "slow".into(),
+                status: CaseStatus::TimedOut("Body".into()),
+            },
+            CaseRecord {
+                suite: "a".into(),
+                case: "boom".into(),
+                status: CaseStatus::Crashed("Panic".into()),
+            },
+            CaseRecord {
+                suite: "a".into(),
+                case: "stop".into(),
+                status: CaseStatus::Cancelled("stopped".into()),
+            },
         ];
         let report = TargetReport::aggregate("runtime", &records, None);
         assert!(report.failed.is_empty() && !report.is_success());

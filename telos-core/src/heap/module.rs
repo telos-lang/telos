@@ -10,9 +10,9 @@ use crate::heap::ObjRef;
 use crate::interner::Symbol;
 use crate::modules::{BindingRef, RuntimeLinkedRead, RuntimeStaticConstantRef};
 use crate::value::Value;
-pub use telos_modules::{ModuleId, ModuleKind};
 use std::collections::HashMap;
 use std::sync::Arc;
+pub use telos_modules::{ModuleId, ModuleKind};
 
 /// Hard limit on the number of globals a single module may declare.
 pub const MAX_GLOBALS: usize = 1 << 16; // = 65,536

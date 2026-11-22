@@ -5,9 +5,8 @@
 
 use super::identity::StableOwnerCatalog;
 use super::import::{
-    CallableEvidenceImporter, allocation_error, import_generic_conformance_key_with_allocation_budget,
-    import_stable_callable_with_allocation_budget, import_stable_declaration_with_allocation_budget,
-    import_stable_field_identity_with_allocation_budget, import_stable_module_with_allocation_budget,
+    CallableEvidenceImporter, allocation_error, import_generic_conformance_key_with_allocation_budget, import_stable_callable_with_allocation_budget,
+    import_stable_declaration_with_allocation_budget, import_stable_field_identity_with_allocation_budget, import_stable_module_with_allocation_budget,
     import_stable_variant_with_allocation_budget, referential,
 };
 use crate::attribute_analysis::{AttributeAnalysisContext, AttributeApplicationId, AttributeArgumentId, AttributeOwnerId, AttributeStorageId};
@@ -30,11 +29,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::attribute::{
-    PortableAttributeAnalysisContextV1, PortableAttributeApplicationIdV1, PortableAttributeArgumentIdV1,
-    PortableAttributeEffectKindV1, PortableAttributeOwnerV1, PortableAttributeStageKindV1, PortableAttributeStaticValueV1,
-    PortableAttributeStorageIdV1, PortableHookOutcomeV1, PortableModuleAttributeSemanticV1, PortablePrivilegedApplicationV1,
-    PortablePrivilegedProtocolV1, PortableStagedCallEvidenceV1, PortableStagedHookEffectV1, PortableTargetViewKindV1,
-    PortableWrapperFrameV1,
+    PortableAttributeAnalysisContextV1, PortableAttributeApplicationIdV1, PortableAttributeArgumentIdV1, PortableAttributeEffectKindV1,
+    PortableAttributeOwnerV1, PortableAttributeStageKindV1, PortableAttributeStaticValueV1, PortableAttributeStorageIdV1, PortableHookOutcomeV1,
+    PortableModuleAttributeSemanticV1, PortablePrivilegedApplicationV1, PortablePrivilegedProtocolV1, PortableStagedCallEvidenceV1, PortableStagedHookEffectV1,
+    PortableTargetViewKindV1, PortableWrapperFrameV1,
 };
 use telos_compiler_artifact::semantic::static_value::{FieldKeyV1, SequenceFamilyV1};
 use telos_compiler_artifact::{ArtifactError, ValidationLimits};
@@ -116,12 +114,7 @@ pub(crate) fn import_semantic_attributes(
 
                 let attribute_type = wire_app.attribute_type.map(|ty| type_relocation.ty(ty)).transpose()?;
                 let host = wire_app.host.map(|ty| type_relocation.ty(ty)).transpose()?;
-                let effects = wire_app
-                    .effects
-                    .iter()
-                    .map(import_effect_kind)
-                    .collect::<Vec<_>>()
-                    .into_boxed_slice();
+                let effects = wire_app.effects.iter().map(import_effect_kind).collect::<Vec<_>>().into_boxed_slice();
 
                 let privileged = match &wire_app.privileged {
                     Some(wire_priv) => {
@@ -256,17 +249,8 @@ fn import_privileged_application(
 ) -> Result<PrivilegedAttributeApplication, ArtifactError> {
     let attribute_type = type_relocation.ty(wire.attribute_type)?;
     let host = type_relocation.ty(wire.host)?;
-    let storage = wire
-        .storage
-        .as_ref()
-        .map(|s| import_storage_id(s, allocations))
-        .transpose()?;
-    let protocol_heads = wire
-        .protocol_heads
-        .iter()
-        .map(import_protocol)
-        .collect::<Vec<_>>()
-        .into_boxed_slice();
+    let storage = wire.storage.as_ref().map(|s| import_storage_id(s, allocations)).transpose()?;
+    let protocol_heads = wire.protocol_heads.iter().map(import_protocol).collect::<Vec<_>>().into_boxed_slice();
 
     let mut protocols = Vec::with_capacity(wire.protocols.len());
     for proto in &wire.protocols {
@@ -363,11 +347,7 @@ fn import_hook_effect(
             representation: import_attribute_static_value(representation, type_relocation, static_values, limits, allocations, 0)?,
             evidence: import_staged_call_evidence(evidence, type_relocation, type_store, source_plan_fingerprints, limits, allocations)?,
         },
-        PortableStagedHookEffectV1::Transform {
-            frame,
-            transformer,
-            evidence,
-        } => StagedHookEffect::Transform {
+        PortableStagedHookEffectV1::Transform { frame, transformer, evidence } => StagedHookEffect::Transform {
             frame: import_wrapper_frame(frame),
             transformer: import_attribute_static_value(transformer, type_relocation, static_values, limits, allocations, 0)?,
             evidence: import_staged_call_evidence(evidence, type_relocation, type_store, source_plan_fingerprints, limits, allocations)?,
@@ -462,15 +442,18 @@ fn import_attribute_static_value(
         PortableAttributeStaticValueV1::Tuple { elements } => {
             let mut elems = Vec::with_capacity(elements.len());
             for elem in elements {
-                elems.push(import_attribute_static_value(elem, type_relocation, static_values, limits, allocations, depth + 1)?);
+                elems.push(import_attribute_static_value(
+                    elem,
+                    type_relocation,
+                    static_values,
+                    limits,
+                    allocations,
+                    depth + 1,
+                )?);
             }
             static_values.intern_tuple(elems).map_err(store_err)?
         }
-        PortableAttributeStaticValueV1::Sequence {
-            family,
-            result_type,
-            elements,
-        } => {
+        PortableAttributeStaticValueV1::Sequence { family, result_type, elements } => {
             let family = match family {
                 SequenceFamilyV1::Array => StaticSequenceFamily::Array,
                 SequenceFamilyV1::Vector => StaticSequenceFamily::Vector,
@@ -478,11 +461,16 @@ fn import_attribute_static_value(
             let result_type = type_relocation.ty(*result_type)?;
             let mut elems = Vec::with_capacity(elements.len());
             for elem in elements {
-                elems.push(import_attribute_static_value(elem, type_relocation, static_values, limits, allocations, depth + 1)?);
+                elems.push(import_attribute_static_value(
+                    elem,
+                    type_relocation,
+                    static_values,
+                    limits,
+                    allocations,
+                    depth + 1,
+                )?);
             }
-            static_values
-                .intern_sequence_reconstructed(family, result_type, elems)
-                .map_err(store_err)?
+            static_values.intern_sequence_reconstructed(family, result_type, elems).map_err(store_err)?
         }
         PortableAttributeStaticValueV1::Record { entries } => {
             let mut fields = Vec::with_capacity(entries.len());
@@ -520,11 +508,7 @@ fn import_attribute_static_value(
                 .intern_data_reconstructed(owner.clone(), DataConstructorId::new(owner), result_type, comp_vals)
                 .map_err(store_err)?
         }
-        PortableAttributeStaticValueV1::Variant {
-            variant,
-            result_type,
-            fields,
-        } => {
+        PortableAttributeStaticValueV1::Variant { variant, result_type, fields } => {
             let variant = import_stable_variant_with_allocation_budget(variant, allocations)?;
             let mut field_vals = Vec::with_capacity(fields.len());
             for field in fields {
@@ -539,7 +523,14 @@ fn import_attribute_static_value(
         PortableAttributeStaticValueV1::Pack { positionals, labeled } => {
             let mut pos = Vec::with_capacity(positionals.len());
             for item in positionals {
-                pos.push(import_attribute_static_value(item, type_relocation, static_values, limits, allocations, depth + 1)?);
+                pos.push(import_attribute_static_value(
+                    item,
+                    type_relocation,
+                    static_values,
+                    limits,
+                    allocations,
+                    depth + 1,
+                )?);
             }
             let mut lab = Vec::with_capacity(labeled.len());
             for entry in labeled {
@@ -549,11 +540,7 @@ fn import_attribute_static_value(
             }
             static_values.intern_pack(pos, lab).map_err(store_err)?
         }
-        PortableAttributeStaticValueV1::LayoutSlot {
-            application,
-            key,
-            result_type,
-        } => {
+        PortableAttributeStaticValueV1::LayoutSlot { application, key, result_type } => {
             let application = import_application_id(application, allocations)?;
             let result_type = type_relocation.ty(*result_type)?;
             static_values.intern_layout_slot(application, key, result_type)
@@ -567,9 +554,7 @@ pub fn import_owner(wire: &PortableAttributeOwnerV1, allocations: &mut Allocatio
         PortableAttributeOwnerV1::Declaration { declaration } => {
             AttributeOwnerId::Declaration(import_stable_declaration_with_allocation_budget(declaration, allocations)?)
         }
-        PortableAttributeOwnerV1::Callable { callable } => {
-            AttributeOwnerId::Callable(import_stable_callable_with_allocation_budget(callable, allocations)?)
-        }
+        PortableAttributeOwnerV1::Callable { callable } => AttributeOwnerId::Callable(import_stable_callable_with_allocation_budget(callable, allocations)?),
         PortableAttributeOwnerV1::Field { field } => AttributeOwnerId::Field(import_stable_field_identity_with_allocation_budget(
             &field.owner,
             field.side,
@@ -586,10 +571,7 @@ pub fn import_owner(wire: &PortableAttributeOwnerV1, allocations: &mut Allocatio
     })
 }
 
-pub fn import_application_id(
-    wire: &PortableAttributeApplicationIdV1,
-    allocations: &mut AllocationBudget,
-) -> Result<AttributeApplicationId, ArtifactError> {
+pub fn import_application_id(wire: &PortableAttributeApplicationIdV1, allocations: &mut AllocationBudget) -> Result<AttributeApplicationId, ArtifactError> {
     Ok(AttributeApplicationId {
         owner: import_owner(&wire.owner, allocations)?,
         declaration: import_stable_declaration_with_allocation_budget(&wire.declaration, allocations)?,
@@ -745,10 +727,7 @@ mod tests {
         );
         let input = crate::SemanticWorkspaceInput::new(linked, sources, generation)
             .with_semantic_linked(semantic_linked)
-            .with_interfaces(BTreeMap::from([
-                (attr_mod, Arc::new(attr_unlinked)),
-                (module.clone(), Arc::new(unlinked)),
-            ]));
+            .with_interfaces(BTreeMap::from([(attr_mod, Arc::new(attr_unlinked)), (module.clone(), Arc::new(unlinked))]));
         session.update(input).unwrap().snapshot
     }
 
@@ -804,22 +783,12 @@ class OtherWidget {
         };
         let encoded = wire_section.encode().unwrap();
         let mut decode_budget = AllocationBudget::new(16 * 1024 * 1024);
-        let decoded = AttributeArtifactSectionV1::decode_with_allocation_budget(
-            &encoded,
-            &limits,
-            &AttributeSectionLimitsV1::default(),
-            &mut decode_budget,
-        )
-        .unwrap();
+        let decoded =
+            AttributeArtifactSectionV1::decode_with_allocation_budget(&encoded, &limits, &AttributeSectionLimitsV1::default(), &mut decode_budget).unwrap();
         assert_eq!(decoded, wire_section);
 
         let mut import_budget = AllocationBudget::new(16 * 1024 * 1024);
-        let (reconstructed_store, type_relocation) = TypeStore::import_type_graph_with_allocation_budget(
-            &type_graph,
-            &limits,
-            &mut import_budget,
-        )
-        .unwrap();
+        let (reconstructed_store, type_relocation) = TypeStore::import_type_graph_with_allocation_budget(&type_graph, &limits, &mut import_budget).unwrap();
         let mut decl_table = crate::declarations::DeclarationTypeTable::new();
         for decl in [widget_decl.clone(), other_decl.clone()] {
             decl_table.insert(snapshot.declarations.get(&decl).unwrap().clone());
@@ -849,62 +818,70 @@ class OtherWidget {
         // Hostile case 1: tampered product_digest must fail closed without replaying hooks.
         let mut tampered_digest = decoded.clone();
         tampered_digest.semantic_modules[0].publications[0].product_digest ^= 1;
-        assert!(import_semantic_attributes(
-            &tampered_digest.semantic_modules,
-            None,
-            &decl_table,
-            &type_relocation,
-            &reconstructed_store,
-            &mut StaticValueStore::new(),
-            &[],
-            &limits,
-            &mut AllocationBudget::new(16 * 1024 * 1024),
-        )
-        .is_err());
+        assert!(
+            import_semantic_attributes(
+                &tampered_digest.semantic_modules,
+                None,
+                &decl_table,
+                &type_relocation,
+                &reconstructed_store,
+                &mut StaticValueStore::new(),
+                &[],
+                &limits,
+                &mut AllocationBudget::new(16 * 1024 * 1024),
+            )
+            .is_err()
+        );
 
         // Hostile case 2: duplicate declaration owner fails closed.
         let mut dup_owner = decoded.clone();
         let first_pub = dup_owner.semantic_modules[0].publications[0].clone();
         dup_owner.semantic_modules[0].publications.push(first_pub);
-        assert!(import_semantic_attributes(
-            &dup_owner.semantic_modules,
-            None,
-            &decl_table,
-            &type_relocation,
-            &reconstructed_store,
-            &mut StaticValueStore::new(),
-            &[],
-            &limits,
-            &mut AllocationBudget::new(16 * 1024 * 1024),
-        )
-        .is_err());
+        assert!(
+            import_semantic_attributes(
+                &dup_owner.semantic_modules,
+                None,
+                &decl_table,
+                &type_relocation,
+                &reconstructed_store,
+                &mut StaticValueStore::new(),
+                &[],
+                &limits,
+                &mut AllocationBudget::new(16 * 1024 * 1024),
+            )
+            .is_err()
+        );
 
         // Hostile case 3: unknown declaration owner fails closed.
         let mut unknown_decl = decoded.clone();
         unknown_decl.semantic_modules[0].publications[0].owner.path = Box::new(["Phantom".into()]);
-        assert!(import_semantic_attributes(
-            &unknown_decl.semantic_modules,
-            None,
-            &decl_table,
-            &type_relocation,
-            &reconstructed_store,
-            &mut StaticValueStore::new(),
-            &[],
-            &limits,
-            &mut AllocationBudget::new(16 * 1024 * 1024),
-        )
-        .is_err());
+        assert!(
+            import_semantic_attributes(
+                &unknown_decl.semantic_modules,
+                None,
+                &decl_table,
+                &type_relocation,
+                &reconstructed_store,
+                &mut StaticValueStore::new(),
+                &[],
+                &limits,
+                &mut AllocationBudget::new(16 * 1024 * 1024),
+            )
+            .is_err()
+        );
 
         // Hostile case 4: schema mismatch fails closed.
         let mut bad_schema = encoded.clone();
         bad_schema[0] = (ATTRIBUTE_SECTION_SCHEMA_V1 + 99) as u8;
-        assert!(AttributeArtifactSectionV1::decode_with_allocation_budget(
-            &bad_schema,
-            &limits,
-            &AttributeSectionLimitsV1::default(),
-            &mut AllocationBudget::new(16 * 1024 * 1024),
-        )
-        .is_err());
+        assert!(
+            AttributeArtifactSectionV1::decode_with_allocation_budget(
+                &bad_schema,
+                &limits,
+                &AttributeSectionLimitsV1::default(),
+                &mut AllocationBudget::new(16 * 1024 * 1024),
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1031,8 +1008,8 @@ export class Unrelated {
             "AttributePublication must record its own DeclarationShell dependency"
         );
         assert!(
-            deps.iter().all(|edge| crate::artifact::query_root_is_reusable(edge.dependency.kind())
-                || edge.dependency.kind() == crate::db::QueryKind::HierarchyEdge),
+            deps.iter()
+                .all(|edge| crate::artifact::query_root_is_reusable(edge.dependency.kind()) || edge.dependency.kind() == crate::db::QueryKind::HierarchyEdge),
             "every recorded dependency of AttributePublication must be export-eligible: {deps:?}"
         );
 
@@ -1061,10 +1038,7 @@ export class Unrelated {
             .and_then(|p| p.as_attribute_publication())
             .expect("Decorated AttributePublication remains ready on unrelated edit")
             .clone();
-        assert!(
-            Arc::ptr_eq(&pub1, &pub2),
-            "unrelated body edit must reuse cached AttributePublication product"
-        );
+        assert!(Arc::ptr_eq(&pub1, &pub2), "unrelated body edit must reuse cached AttributePublication product");
 
         // Editing attributes on Decorated must invalidate Decorated's AttributePublication.
         let source_v3 = r#"

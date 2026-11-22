@@ -1,11 +1,9 @@
+use std::sync::Arc;
 use telos_ast::parse;
 use telos_common::selector::Selector;
 use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, ModuleId, SemanticTargetId};
-use telos_semantic::{
-    AccessContext, EditorMemberTarget, ReceiverAlternative, ReceiverMode, ResolvedReceiver, SemanticWorkspaceSession, analyze_single_module,
-};
-use std::sync::Arc;
+use telos_semantic::{AccessContext, EditorMemberTarget, ReceiverAlternative, ReceiverMode, ResolvedReceiver, SemanticWorkspaceSession, analyze_single_module};
 
 #[test]
 fn editor_facade_returns_canonical_members_and_targets() {

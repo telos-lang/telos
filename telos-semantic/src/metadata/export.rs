@@ -23,6 +23,7 @@ use crate::types::rigid::LocalType;
 use crate::types::store::{AnonymousTupleRemainder, StaticArgument, StaticDomainData, StructuralMemberPresence, TypeData, TypeStore};
 use crate::types::type_lambda::ScopedTypeData;
 use crate::types::variance::Variance;
+use std::collections::{BTreeMap, HashMap};
 use telos_type_meta::bundle::{RuntimeTypeFormKey, RuntimeTypeFormRoot, SemanticMetadataBundle};
 use telos_type_meta::declaration::{
     AlgebraicDeclarationRecord, AlgebraicPhaseRef, AlgebraicShapeRef, CallableParameterRecord, CallableParameterRoleRef, CallableSemanticRecord,
@@ -51,7 +52,6 @@ use telos_type_meta::type_node::{
     GeneralRecordTailRef, GeneralRecordTypeRef, OpenRecordTypeRef, OpenTupleTypeRef, PackTypeRef, RecordFieldRef, RecordRowRef, SelfRoleRef, SelfTypeRef,
     StaticArgumentRef, StaticConstructorRef, StaticDataRef, StructuralMemberPresenceRef, TupleElementRef, TypeNode, TypeNodeEntry, TypeNodeId,
 };
-use std::collections::{BTreeMap, HashMap};
 
 type GenericSignatureKey = (TypeParameterOwner, Box<[TypeParameterId]>, Box<[GenericConstraint]>);
 
@@ -309,10 +309,7 @@ impl<'a> MetadataExporter<'a> {
         }
     }
 
-    pub fn with_static_definitions(
-        mut self,
-        definitions: &'a crate::static_definition::StaticDefinitionTable,
-    ) -> Self {
+    pub fn with_static_definitions(mut self, definitions: &'a crate::static_definition::StaticDefinitionTable) -> Self {
         self.static_definitions = Some(definitions);
         self
     }
@@ -427,12 +424,10 @@ impl<'a> MetadataExporter<'a> {
         loop {
             match self.store.get_kind(current) {
                 KindData::StaticDomain(_) => return AlgebraicPhaseRef::TypeOnly,
-                KindData::Arrow { result, .. } => {
-                    match self.store.get(*result) {
-                        TypeData::TypeForm(k) => current = *k,
-                        _ => return AlgebraicPhaseRef::Runtime,
-                    }
-                }
+                KindData::Arrow { result, .. } => match self.store.get(*result) {
+                    TypeData::TypeForm(k) => current = *k,
+                    _ => return AlgebraicPhaseRef::Runtime,
+                },
                 _ => return AlgebraicPhaseRef::Runtime,
             }
         }
@@ -950,10 +945,7 @@ impl<'a> MetadataExporter<'a> {
                             BinderMode::Complete => telos_type_meta::kind::BinderModeRef::Complete,
                             BinderMode::Fields => telos_type_meta::kind::BinderModeRef::Fields,
                         };
-                        Ok(telos_type_meta::kind::ParameterNode {
-                            mode,
-                            element: el_node,
-                        })
+                        Ok(telos_type_meta::kind::ParameterNode { mode, element: el_node })
                     })
                     .collect::<Result<Vec<_>, MetadataExportError>>()?;
                 let r_node = self.export_type_form(result)?;
@@ -1441,9 +1433,7 @@ impl<'a> MetadataExporter<'a> {
             ScopedTypeData::PackProjection { subject, lane } => ScopedTypeNode::PackProjection {
                 subject: self.export_scoped_type_with_binders(subject, binder_kinds)?,
                 lane: match lane {
-                    crate::types::type_lambda::ScopedPackProjectionLane::Positionals => {
-                        telos_type_meta::scoped_type::ScopedPackProjectionLaneRef::Positionals
-                    }
+                    crate::types::type_lambda::ScopedPackProjectionLane::Positionals => telos_type_meta::scoped_type::ScopedPackProjectionLaneRef::Positionals,
                     crate::types::type_lambda::ScopedPackProjectionLane::Labeled => telos_type_meta::scoped_type::ScopedPackProjectionLaneRef::Labeled,
                     crate::types::type_lambda::ScopedPackProjectionLane::Complete => telos_type_meta::scoped_type::ScopedPackProjectionLaneRef::Complete,
                 },
@@ -1463,9 +1453,9 @@ impl<'a> MetadataExporter<'a> {
                 let mut arguments = Vec::with_capacity(projection.arguments.len());
                 for argument in projection.arguments.iter() {
                     arguments.push(match argument {
-                        crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty) => telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef::Type(
-                            self.export_scoped_type_with_binders(*ty, binder_kinds)?,
-                        ),
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty) => {
+                            telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef::Type(self.export_scoped_type_with_binders(*ty, binder_kinds)?)
+                        }
                         crate::types::type_lambda::ScopedTypeMemberArgument::Const(crate::types::type_member::ConstTerm::Int(i)) => {
                             telos_type_meta::scoped_type::ScopedTypeMemberArgumentRef::ConstInt(i.clone())
                         }
@@ -1483,10 +1473,9 @@ impl<'a> MetadataExporter<'a> {
                     }),
                 })
             }
-            ScopedTypeData::Surface(_)
-            | ScopedTypeData::SurfaceRow(_)
-            | ScopedTypeData::RecursiveSurface(_)
-            | ScopedTypeData::SurfaceSelf(_) => return Err(MetadataExportError::QueryOnlyTypeProjection),
+            ScopedTypeData::Surface(_) | ScopedTypeData::SurfaceRow(_) | ScopedTypeData::RecursiveSurface(_) | ScopedTypeData::SurfaceSelf(_) => {
+                return Err(MetadataExportError::QueryOnlyTypeProjection);
+            }
             ScopedTypeData::Lambda(lam_id) => {
                 let lam_data = self.store.arena().get_lambda(lam_id).clone();
                 let p_kinds = lam_data.parameter_kinds.iter().map(|&pk| self.export_kind(pk)).collect::<Result<Vec<_>, _>>()?;
@@ -2716,12 +2705,8 @@ impl<'a> MetadataExporter<'a> {
         let tail = match row.tail {
             crate::types::row::SurfaceRowTail::Closed => telos_type_meta::type_node::SurfaceRowTailRef::Closed,
             crate::types::row::SurfaceRowTail::Open => telos_type_meta::type_node::SurfaceRowTailRef::Open,
-            crate::types::row::SurfaceRowTail::Parameter(param) => {
-                telos_type_meta::type_node::SurfaceRowTailRef::Parameter(self.export_type_parameter(param)?)
-            }
-            crate::types::row::SurfaceRowTail::Projection(proj) => {
-                telos_type_meta::type_node::SurfaceRowTailRef::Projection(self.export_type_form(proj)?)
-            }
+            crate::types::row::SurfaceRowTail::Parameter(param) => telos_type_meta::type_node::SurfaceRowTailRef::Parameter(self.export_type_parameter(param)?),
+            crate::types::row::SurfaceRowTail::Projection(proj) => telos_type_meta::type_node::SurfaceRowTailRef::Projection(self.export_type_form(proj)?),
         };
         Ok(telos_type_meta::type_node::SurfaceRowRef {
             entries: entries.into_boxed_slice(),
@@ -3274,7 +3259,8 @@ impl<'a> MetadataExporter<'a> {
 
         if let Some((constants, value_store)) = self.static_constant_table {
             let context = self.identity_context.expect("metadata export requires identity context");
-            let mut value_exporter = crate::metadata::static_value::StaticValueTableExporter::sharing(value_store, context, std::rc::Rc::clone(&self.static_values));
+            let mut value_exporter =
+                crate::metadata::static_value::StaticValueTableExporter::sharing(value_store, context, std::rc::Rc::clone(&self.static_values));
             let mut constant_records = Vec::new();
             let package_scope = self.package_projection.as_ref().map(|(scope, _)| scope.clone());
             let mut products = constants
@@ -3492,20 +3478,13 @@ impl<'a> MetadataExporter<'a> {
                         let arguments = arguments.clone();
                         self.check_type(origin) && arguments.iter().all(|arg| self.check_static_arg(arg))
                     }
-                    TypeData::StaticApplication {
-                        arguments,
-                        result_kind,
-                        ..
-                    } => {
+                    TypeData::StaticApplication { arguments, result_kind, .. } => {
                         let result_kind = *result_kind;
                         let arguments = arguments.clone();
                         self.check_kind(result_kind) && arguments.iter().all(|arg| self.check_type(*arg))
                     }
                     TypeData::ExactCase { enum_type, .. } => self.check_type(*enum_type),
-                    TypeData::Union(members)
-                    | TypeData::TypePack(members)
-                    | TypeData::TypePackConcat(members)
-                    | TypeData::LabeledTypePackConcat(members) => {
+                    TypeData::Union(members) | TypeData::TypePack(members) | TypeData::TypePackConcat(members) | TypeData::LabeledTypePackConcat(members) => {
                         let members = members.clone();
                         members.iter().all(|member| self.check_type(*member))
                     }
@@ -3515,9 +3494,7 @@ impl<'a> MetadataExporter<'a> {
                     }
                     TypeData::CompleteTypePack { positionals, labeled }
                     | TypeData::TupleFromPacks { positionals, labeled }
-                    | TypeData::PackFromPacks { positionals, labeled } => {
-                        self.check_type(*positionals) && self.check_type(*labeled)
-                    }
+                    | TypeData::PackFromPacks { positionals, labeled } => self.check_type(*positionals) && self.check_type(*labeled),
                     TypeData::CallableFromPacks {
                         positionals,
                         labeled,
@@ -3630,9 +3607,7 @@ impl<'a> MetadataExporter<'a> {
                     KindData::Type | KindData::Bound { .. } | KindData::StaticDomain(_) => true,
                     KindData::Parameter(_) | KindData::SelectorRow => false,
                     KindData::Row { field } => self.check_type(field),
-                    KindData::Arrow { parameters, result } => {
-                        parameters.iter().all(|p| self.check_type(p.element)) && self.check_type(result)
-                    }
+                    KindData::Arrow { parameters, result } => parameters.iter().all(|p| self.check_type(p.element)) && self.check_type(result),
                     KindData::PackRepr { element, .. } => self.check_type(element),
                 }
             }
@@ -3655,9 +3630,7 @@ impl<'a> MetadataExporter<'a> {
                 match self.store.arena().get_scoped(scoped_id).clone() {
                     ScopedTypeData::Bound { .. } => true,
                     ScopedTypeData::Free(ty) => self.check_type(ty),
-                    ScopedTypeData::Applied { origin, arguments } => {
-                        self.check_scoped(origin) && arguments.iter().all(|&arg| self.check_scoped(arg))
-                    }
+                    ScopedTypeData::Applied { origin, arguments } => self.check_scoped(origin) && arguments.iter().all(|&arg| self.check_scoped(arg)),
                     ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().all(|&arg| self.check_scoped(arg)),
                     ScopedTypeData::Union(members)
                     | ScopedTypeData::TypePack(members)
@@ -3678,11 +3651,8 @@ impl<'a> MetadataExporter<'a> {
                     }
                     ScopedTypeData::RecordRow(row) => {
                         let tail_ok = match row.tail {
-                            crate::types::type_lambda::ScopedRecordRowTail::Closed
-                            | crate::types::type_lambda::ScopedRecordRowTail::Bound { .. } => true,
-                            crate::types::type_lambda::ScopedRecordRowTail::FreeParameter(p) => {
-                                self.check_kind(self.store.type_parameter(p).kind)
-                            }
+                            crate::types::type_lambda::ScopedRecordRowTail::Closed | crate::types::type_lambda::ScopedRecordRowTail::Bound { .. } => true,
+                            crate::types::type_lambda::ScopedRecordRowTail::FreeParameter(p) => self.check_kind(self.store.type_parameter(p).kind),
                             crate::types::type_lambda::ScopedRecordRowTail::Projection(p) => self.check_type(p),
                             crate::types::type_lambda::ScopedRecordRowTail::Anonymous(rem) => match rem {
                                 crate::types::row::AnonymousRecordRemainder::Unconstrained { .. } => true,
@@ -3691,25 +3661,18 @@ impl<'a> MetadataExporter<'a> {
                         };
                         tail_ok && row.fields.iter().all(|f| self.check_scoped(f.ty))
                     }
-                    ScopedTypeData::Callable(call) => {
-                        call.parameters.iter().all(|p| self.check_scoped(p.ty)) && self.check_scoped(call.return_type)
-                    }
+                    ScopedTypeData::Callable(call) => call.parameters.iter().all(|p| self.check_scoped(p.ty)) && self.check_scoped(call.return_type),
                     ScopedTypeData::Pack(pack) => {
                         let rem_ok = |check: &mut Self, rem: crate::types::type_lambda::ScopedPackRemainder| match rem {
-                            crate::types::type_lambda::ScopedPackRemainder::None
-                            | crate::types::type_lambda::ScopedPackRemainder::Unconstrained => true,
+                            crate::types::type_lambda::ScopedPackRemainder::None | crate::types::type_lambda::ScopedPackRemainder::Unconstrained => true,
                             crate::types::type_lambda::ScopedPackRemainder::Typed(s) => check.check_scoped(s),
                         };
-                        pack.elements.iter().all(|e| self.check_scoped(e.ty))
-                            && rem_ok(self, pack.positional_remainder)
-                            && rem_ok(self, pack.labeled_remainder)
+                        pack.elements.iter().all(|e| self.check_scoped(e.ty)) && rem_ok(self, pack.positional_remainder) && rem_ok(self, pack.labeled_remainder)
                     }
                     ScopedTypeData::LabeledTypePack(els) => els.iter().all(|e| self.check_scoped(e.element)),
                     ScopedTypeData::CompleteTypePack { positionals, labeled }
                     | ScopedTypeData::TupleFromPacks { positionals, labeled }
-                    | ScopedTypeData::PackFromPacks { positionals, labeled } => {
-                        self.check_scoped(positionals) && self.check_scoped(labeled)
-                    }
+                    | ScopedTypeData::PackFromPacks { positionals, labeled } => self.check_scoped(positionals) && self.check_scoped(labeled),
                     ScopedTypeData::CallableFromPacks {
                         positionals,
                         labeled,

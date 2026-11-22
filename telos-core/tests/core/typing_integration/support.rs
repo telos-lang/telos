@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use std::sync::Arc;
 use telos_ast::parse;
 use telos_common::selector::SelectorBase;
 use telos_core::error::PhError;
@@ -21,7 +22,6 @@ use telos_semantic::types::row::RecordRowTail;
 use telos_semantic::types::specialization::{ReceiverSpecialization, SpecializationControl, specialize_receiver_to_owner};
 use telos_semantic::types::store::{TypeData, TypeStore};
 use telos_semantic::{analyze_single_module, causal_trace};
-use std::sync::Arc;
 
 const EITHER_SOURCE: &str = include_str!("sources/either.telos");
 const EITHER_SEMANTIC_PROBES: &str = include_str!("sources/either_semantic_probes.telos");
@@ -238,7 +238,10 @@ impl Fixture {
 
     pub fn assert_unary_constructor_kind(&self, kind: KindId) {
         match self.analysis.snapshot.store.get_kind(kind) {
-            KindData::Arrow { parameters, result } if parameters.len() == 1 && parameters[0].element == self.analysis.snapshot.store.type_classifier() && *result == self.analysis.snapshot.store.type_classifier() => {}
+            KindData::Arrow { parameters, result }
+                if parameters.len() == 1
+                    && parameters[0].element == self.analysis.snapshot.store.type_classifier()
+                    && *result == self.analysis.snapshot.store.type_classifier() => {}
             other => panic!(
                 "expected unary constructor kind Type -> Type, got {other:?} ({})",
                 self.analysis.snapshot.store.format_kind(kind)

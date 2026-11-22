@@ -21,15 +21,15 @@ use crate::types::annotation::TypeResolver;
 use crate::types::outcome::BlockReason;
 use crate::types::relation::TypeHierarchy;
 use crate::types::store::TypeStore;
+use std::collections::{BTreeMap, BTreeSet};
+use std::hash::Hash;
+use std::sync::Arc;
+use std::time::Instant;
 use telos_ast::ast::{ClassDef, Statement};
 use telos_common::range::SourceRange;
 use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface, UnlinkedModuleInterface};
 use telos_modules::linker::LinkedProgram;
 use telos_type_meta::stable_hash::StableHasher;
-use std::collections::{BTreeMap, BTreeSet};
-use std::hash::Hash;
-use std::sync::Arc;
-use std::time::Instant;
 
 /// Borrowed formal inputs used when a query must evaluate a missing prerequisite.
 ///
@@ -263,7 +263,10 @@ fn semantic_dependency_from_query_key(key: &QueryKey) -> Option<crate::checker::
         QueryKey::LinkedName(module, name) => Some(crate::checker::analysis::SemanticDependency::LinkedName(module.clone(), name.clone())),
         QueryKey::PublicExport(module, name) => Some(crate::checker::analysis::SemanticDependency::PublicExport(module.clone(), name.clone())),
         QueryKey::ModuleBehaviorCatalog(module) => Some(crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(module.clone())),
-        QueryKey::ModuleBehaviorRoute(module, selector) => Some(crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module.clone(), selector.clone())),
+        QueryKey::ModuleBehaviorRoute(module, selector) => Some(crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(
+            module.clone(),
+            selector.clone(),
+        )),
         QueryKey::ModuleStaticBindingCatalog(module) => Some(crate::checker::analysis::SemanticDependency::ModuleStaticBindingCatalog(module.clone())),
         QueryKey::ModuleStaticBindings(module) => Some(crate::checker::analysis::SemanticDependency::ModuleStaticBindings(module.clone())),
         QueryKey::StaticConstant(id) => Some(crate::checker::analysis::SemanticDependency::StaticConstant(id.clone())),
@@ -648,8 +651,8 @@ pub fn query_advisory_module(
 }
 
 fn attachment_fingerprint(attachment: &CallableSourceAttachment) -> u64 {
-    use telos_type_meta::stable_hash::StableHasher;
     use std::hash::{Hash, Hasher};
+    use telos_type_meta::stable_hash::StableHasher;
     let mut hasher = StableHasher::new();
     attachment.callable.hash(&mut hasher);
     attachment.expression_sites.hash(&mut hasher);
@@ -946,13 +949,12 @@ pub fn query_hierarchy_edge(
     } else {
         2
     };
-    let inheritance_policy = class_def.map_or_else(
-        crate::types::relation::ClassInheritancePolicy::default,
-        |class_def| crate::types::relation::ClassInheritancePolicy {
+    let inheritance_policy = class_def.map_or_else(crate::types::relation::ClassInheritancePolicy::default, |class_def| {
+        crate::types::relation::ClassInheritancePolicy {
             is_base: class_def.is_base,
             is_sealed: class_def.is_sealed,
-        },
-    );
+        }
+    });
     let input_fingerprint = crate::db::fingerprint::hierarchy_edge_direct_input_fingerprint(
         &class_decl,
         form,
@@ -976,9 +978,15 @@ pub fn query_hierarchy_edge(
     let (super_decl, mut captured_dependencies) = if let Some(class_def) = class_def {
         crate::checker::context::resolve_source_class_superclass(&class_decl, class_def, resolver)
     } else if enum_definition_for(&unit, &class_decl).is_some() {
-        (Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::SumData)), BTreeSet::new())
+        (
+            Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::SumData)),
+            BTreeSet::new(),
+        )
     } else if data_definition_for(&unit, &class_decl).is_some() {
-        (Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Data)), BTreeSet::new())
+        (
+            Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Data)),
+            BTreeSet::new(),
+        )
     } else {
         let any = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any);
         let object = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object);
@@ -1099,13 +1107,8 @@ pub fn query_hierarchy_edge(
     } else {
         HierarchyEdgeProduct::new_with_policy(class_decl.clone(), effective_super_decl, inheritance_policy)
     });
-    let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(
-        &class_decl,
-        form,
-        product.super_decl.as_ref(),
-        superclass_syntax,
-        inheritance_policy,
-    );
+    let product_fingerprint =
+        crate::db::fingerprint::hierarchy_edge_product_fingerprint(&class_decl, form, product.super_decl.as_ref(), superclass_syntax, inheritance_policy);
     let dependencies = recorder.finish();
     if let Err(error) = publish_current_product(
         db,
@@ -1145,14 +1148,12 @@ pub fn query_bootstrap_hierarchy_edge(
     }
     db.metrics().record_miss();
 
-    let product = Arc::new(HierarchyEdgeProduct::new_with_policy(class_decl.clone(), super_decl.clone(), inheritance_policy));
-    let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(
-        &class_decl,
-        0,
-        super_decl.as_ref(),
-        None,
+    let product = Arc::new(HierarchyEdgeProduct::new_with_policy(
+        class_decl.clone(),
+        super_decl.clone(),
         inheritance_policy,
-    );
+    ));
+    let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(&class_decl, 0, super_decl.as_ref(), None, inheritance_policy);
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
@@ -2630,15 +2631,27 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             }
         }
         crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(module) => {
-            let surface = inputs.module_behaviors.and_then(|surfaces| surfaces.get(module)).cloned()
-                .or_else(|| inputs.sources.get(module).map(|source| Arc::new(crate::module_functions::ModuleBehaviorSurface::collect(module.clone(), &source.program).table)));
-            let Some(surface) = surface else { return QueryOutcome::Blocked(BlockReason::SuppressedDependency) };
+            let surface = inputs.module_behaviors.and_then(|surfaces| surfaces.get(module)).cloned().or_else(|| {
+                inputs
+                    .sources
+                    .get(module)
+                    .map(|source| Arc::new(crate::module_functions::ModuleBehaviorSurface::collect(module.clone(), &source.program).table))
+            });
+            let Some(surface) = surface else {
+                return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
+            };
             unit_outcome(query_module_behavior_catalog(db, surface))
         }
         crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module, selector) => {
-            let surface = inputs.module_behaviors.and_then(|surfaces| surfaces.get(module)).cloned()
-                .or_else(|| inputs.sources.get(module).map(|source| Arc::new(crate::module_functions::ModuleBehaviorSurface::collect(module.clone(), &source.program).table)));
-            let Some(surface) = surface else { return QueryOutcome::Blocked(BlockReason::SuppressedDependency) };
+            let surface = inputs.module_behaviors.and_then(|surfaces| surfaces.get(module)).cloned().or_else(|| {
+                inputs
+                    .sources
+                    .get(module)
+                    .map(|source| Arc::new(crate::module_functions::ModuleBehaviorSurface::collect(module.clone(), &source.program).table))
+            });
+            let Some(surface) = surface else {
+                return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
+            };
             unit_outcome(query_module_behavior_route(db, &surface, selector.clone()))
         }
     };
@@ -3018,9 +3031,8 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
         Some(parent.clone())
     });
     let (computed_surface, mut computed_diagnostics, mut captured_dependencies, generated_signatures, effective_routes) = {
-        let mut context = crate::checker::context::CheckingContext::new_with_dispatch_ref(
-            store, hierarchy, resolver, declarations, &parent_dispatch, decl_id.module.clone(),
-        );
+        let mut context =
+            crate::checker::context::CheckingContext::new_with_dispatch_ref(store, hierarchy, resolver, declarations, &parent_dispatch, decl_id.module.clone());
         if let Some(field_signatures) = field_signatures {
             context.attach_field_signatures(field_signatures);
         }
@@ -3035,7 +3047,8 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
             // published through this product.
             generated_signatures.extend(signatures.into_values().filter(|signature| {
                 !class_def.members.iter().any(|member| {
-                    crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member).is_some_and(|callable| callable == signature.callable)
+                    crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member)
+                        .is_some_and(|callable| callable == signature.callable)
                 })
             }));
         } else {
@@ -3128,7 +3141,11 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
     let surface_key = QueryKey::DeclarationSurface(declaration.clone());
     let generated = db
         .product(&surface_key)
-        .and_then(|product| product.as_declaration_surface_product().map(|product| product.generated_callable_signatures.clone()))
+        .and_then(|product| {
+            product
+                .as_declaration_surface_product()
+                .map(|product| product.generated_callable_signatures.clone())
+        })
         .ok_or_else(|| format!("declaration surface {declaration:?} is not published"))?;
     for signature in generated.iter() {
         let query_start = Instant::now();
@@ -3150,7 +3167,10 @@ pub fn publish_generated_declaration_callable_signatures(db: &mut SemanticDb, de
             key,
             input_fingerprint,
             product_fingerprint,
-            SemanticProduct::CallableSignature(Arc::new(crate::db::product::CallableSignatureProduct::new(Arc::new(signature.clone()), Arc::from([])))),
+            SemanticProduct::CallableSignature(Arc::new(crate::db::product::CallableSignatureProduct::new(
+                Arc::new(signature.clone()),
+                Arc::from([]),
+            ))),
             recorder.finish(),
         )?;
     }
@@ -3430,14 +3450,16 @@ pub fn query_callable_signature_with_inputs(
         (Arc::new(signature), dependencies, diagnostics)
     } else if let Some(class_def) = class_definition_for(&unit, callable.declaration_owner()) {
         if let Some(member) = class_def.members.iter().find(|member| {
-            crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member).is_some_and(|candidate| candidate == callable)
+            crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member)
+                .is_some_and(|candidate| candidate == callable)
         }) {
             db.metrics().record_provider_execution(crate::db::QueryKind::CallableSignature);
             let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, callable.module().clone());
             if let Some(table) = trait_surfaces {
                 context.attach_trait_surface_table(table);
             }
-            let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_member_in(&mut context, callable.declaration_owner(), &class_def.members, member)
+            let Some(signature) =
+                crate::checker::declaration_signature::semantic_signature_for_member_in(&mut context, callable.declaration_owner(), &class_def.members, member)
             else {
                 return query_failure(db, key, format!("source member cannot publish callable signature {callable:?}"));
             };
@@ -3511,7 +3533,12 @@ pub fn query_callable_signature_with_inputs(
 fn generated_declaration_signature(db: &SemanticDb, callable: &CallableId) -> Option<Arc<CallableSemanticSignature>> {
     let product = db.product(&QueryKey::DeclarationSurface(callable.declaration_owner().clone()))?;
     let product = product.as_declaration_surface_product()?;
-    product.generated_callable_signatures.iter().find(|signature| &signature.callable == callable).cloned().map(Arc::new)
+    product
+        .generated_callable_signatures
+        .iter()
+        .find(|signature| &signature.callable == callable)
+        .cloned()
+        .map(Arc::new)
 }
 
 /// Evaluates or retrieves canonical declaration knowledge for one source field.
@@ -3721,11 +3748,7 @@ pub fn query_field_signature_with_inputs<'a>(
             );
             dependency_context.semantic_dependencies_snapshot()
         };
-        Some(field_initializer_context_input_fingerprint(
-            &dependencies,
-            inference,
-            store,
-        ))
+        Some(field_initializer_context_input_fingerprint(&dependencies, inference, store))
     } else {
         None
     };
@@ -3754,14 +3777,7 @@ pub fn query_field_signature_with_inputs<'a>(
 
     db.metrics().record_provider_execution(crate::db::QueryKind::FieldSignature);
     let mut context = if let Some(inference) = initializer_inference.as_ref() {
-        crate::checker::CheckingContext::new_with_dispatch_ref(
-            store,
-            hierarchy,
-            resolver,
-            declarations,
-            inference.dispatch,
-            field.owner.module.clone(),
-        )
+        crate::checker::CheckingContext::new_with_dispatch_ref(store, hierarchy, resolver, declarations, inference.dispatch, field.owner.module.clone())
     } else {
         crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, field.owner.module.clone())
     };
@@ -3778,30 +3794,25 @@ pub fn query_field_signature_with_inputs<'a>(
         context.current_class = Some(field.owner.clone());
         context.current_side = field.side;
     }
-    let initializer_mode = initializer_inference.as_ref().map_or(
-        crate::checker::declaration_signature::StoredPropertyInitializerMode::Ignore,
-        |inference| {
+    let initializer_mode = initializer_inference
+        .as_ref()
+        .map_or(crate::checker::declaration_signature::StoredPropertyInitializerMode::Ignore, |inference| {
             if inference.cyclic_fields.is_some_and(|fields| fields.contains(&field)) {
                 crate::checker::declaration_signature::StoredPropertyInitializerMode::DependenciesOnly
             } else {
                 crate::checker::declaration_signature::StoredPropertyInitializerMode::Infer
             }
-        },
-    );
-    let Some(signature) = crate::checker::declaration_signature::semantic_field_signature_for_member_with_initializer_mode(
-        &mut context,
-        &field.owner,
-        member,
-        initializer_mode,
-    ) else {
+        });
+    let Some(signature) =
+        crate::checker::declaration_signature::semantic_field_signature_for_member_with_initializer_mode(&mut context, &field.owner, member, initializer_mode)
+    else {
         return query_failure(db, key, format!("source member cannot publish field signature {field:?}"));
     };
 
     let mut captured_dependencies = context.semantic_dependencies_snapshot();
     if let Some(cyclic_fields) = initializer_inference.as_ref().and_then(|inference| inference.cyclic_fields) {
-        captured_dependencies.retain(|dependency| {
-            !matches!(dependency, crate::checker::analysis::SemanticDependency::FieldSignature(field) if cyclic_fields.contains(field))
-        });
+        captured_dependencies
+            .retain(|dependency| !matches!(dependency, crate::checker::analysis::SemanticDependency::FieldSignature(field) if cyclic_fields.contains(field)));
     }
     let signature_diagnostics = Arc::<[SemanticDiagnostic]>::from(context.diagnostics.into_boxed_slice());
 
@@ -4033,9 +4044,7 @@ pub(crate) fn declaration_signature_id_for_body(
     if let Some(factory) = constructor_initializations.and_then(|products| {
         products
             .iter()
-            .find_map(|(_, product)| {
-                (product.initializer == *callable).then(|| product.factory.clone())
-            })
+            .find_map(|(_, product)| (product.initializer == *callable).then(|| product.factory.clone()))
     }) {
         return Some(factory);
     }
@@ -4062,21 +4071,19 @@ pub(crate) fn declaration_signature_id_for_body(
         return Some(callable.clone());
     }
     if let Some(class_def) = class_definition_for(unit, callable.declaration_owner()) {
-        if class_def
-            .members
-            .iter()
-            .any(|member| crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member).as_ref() == Some(callable))
-        {
+        if class_def.members.iter().any(|member| {
+            crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member).as_ref()
+                == Some(callable)
+        }) {
             return Some(callable.clone());
         }
 
         if callable.side == crate::identity::DispatchSide::Instance {
             let class_side = CallableId::new(callable.owner.clone(), callable.selector.clone(), crate::identity::DispatchSide::Class);
-            if class_def
-                .members
-                .iter()
-                .any(|member| crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member).as_ref() == Some(&class_side))
-            {
+            if class_def.members.iter().any(|member| {
+                crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member).as_ref()
+                    == Some(&class_side)
+            }) {
                 return Some(class_side);
             }
         }
@@ -4273,13 +4280,9 @@ pub fn compute_public_export_fact(
 ) -> crate::types::annotation::ModuleRouteResolution<crate::db::product::PublicExportFact> {
     match resolver.resolve_module_route(module, selector) {
         crate::types::annotation::ModuleRouteResolution::Unavailable => crate::types::annotation::ModuleRouteResolution::Unavailable,
-        crate::types::annotation::ModuleRouteResolution::AvailableAbsent => {
-            crate::types::annotation::ModuleRouteResolution::AvailableAbsent
-        }
+        crate::types::annotation::ModuleRouteResolution::AvailableAbsent => crate::types::annotation::ModuleRouteResolution::AvailableAbsent,
         crate::types::annotation::ModuleRouteResolution::AvailablePresent(route) => {
-            crate::types::annotation::ModuleRouteResolution::AvailablePresent(crate::db::product::PublicExportFact::Present(
-                route.target,
-            ))
+            crate::types::annotation::ModuleRouteResolution::AvailablePresent(crate::db::product::PublicExportFact::Present(route.target))
         }
     }
 }
@@ -4367,7 +4370,14 @@ pub fn query_module_behavior_catalog(
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
-    if let Err(error) = publish_current_product(db, key.clone(), input, product, SemanticProduct::ModuleBehaviorCatalog(surface.clone()), Vec::new()) {
+    if let Err(error) = publish_current_product(
+        db,
+        key.clone(),
+        input,
+        product,
+        SemanticProduct::ModuleBehaviorCatalog(surface.clone()),
+        Vec::new(),
+    ) {
         return query_failure(db, key, error);
     }
     QueryOutcome::Ready(surface)
@@ -4382,8 +4392,15 @@ pub fn query_module_behavior_route(
     use crate::db::product::{ModuleBehaviorRouteFact, ModuleBehaviorRouteProduct};
     let query_start = Instant::now();
     let key = QueryKey::ModuleBehaviorRoute(surface.module().clone(), selector.clone());
-    let fact = surface.by_selector(&selector).cloned().map_or(ModuleBehaviorRouteFact::Absent, ModuleBehaviorRouteFact::Present);
-    let product = Arc::new(ModuleBehaviorRouteProduct { module: surface.module().clone(), selector, fact });
+    let fact = surface
+        .by_selector(&selector)
+        .cloned()
+        .map_or(ModuleBehaviorRouteFact::Absent, ModuleBehaviorRouteFact::Present);
+    let product = Arc::new(ModuleBehaviorRouteProduct {
+        module: surface.module().clone(),
+        selector,
+        fact,
+    });
     let (input, fingerprint) = crate::db::fingerprint::module_behavior_route_fingerprints(&product);
     if validate_reuse_timed(db, &key, input, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_module_behavior_route()) {
@@ -4395,7 +4412,14 @@ pub fn query_module_behavior_route(
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
-    if let Err(error) = publish_current_product(db, key.clone(), input, fingerprint, SemanticProduct::ModuleBehaviorRoute(product.clone()), Vec::new()) {
+    if let Err(error) = publish_current_product(
+        db,
+        key.clone(),
+        input,
+        fingerprint,
+        SemanticProduct::ModuleBehaviorRoute(product.clone()),
+        Vec::new(),
+    ) {
         return query_failure(db, key, error);
     }
     QueryOutcome::Ready(product)
@@ -4680,9 +4704,7 @@ pub fn query_attribute_argument(
         attribute_context,
     );
     if id.is_construction() {
-        crate::attribute_analysis::validate_runtime_attribute_conformance(
-            &mut analysis, &id, store, declarations, hierarchy, inputs.conformance_semantics,
-        );
+        crate::attribute_analysis::validate_runtime_attribute_conformance(&mut analysis, &id, store, declarations, hierarchy, inputs.conformance_semantics);
     }
     let product_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis, store);
     let mut full_product_hasher = StableHasher::new();
@@ -4902,12 +4924,7 @@ fn query_callable_body_with_requirement(
                 let Some(unit) = inputs.sources.get(callable.module()).cloned() else {
                     return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
                 };
-                let Some(signature_id) = declaration_signature_id_for_body(
-                    db,
-                    &callable,
-                    &unit,
-                    inputs.constructor_initializations,
-                ) else {
+                let Some(signature_id) = declaration_signature_id_for_body(db, &callable, &unit, inputs.constructor_initializations) else {
                     return query_failure(db, key.clone(), format!("missing declaration signature identity for body {callable:?}"));
                 };
                 let sig_res = ensure_callable_signature_with_inputs(db, &signature_id, inputs, store);
@@ -5032,39 +5049,39 @@ fn query_callable_body_with_requirement(
     // 2. Perform analysis
     let caller_package = formal_inputs.map(|inputs| inputs.topology.owning_package(&module));
     let body_context = crate::checker::body::BodyAnalysisContext {
-            store,
-            hierarchy,
-            resolver,
-            declarations,
-            dispatch,
-            trait_surface,
-            conformance_semantics: formal_inputs.and_then(|inputs| inputs.conformance_semantics),
-            module_values: formal_inputs.and_then(|inputs| inputs.module_values),
-            linked_module: formal_inputs.and_then(|inputs| inputs.linked.modules.get(&module)),
-            semantic_linked_module: formal_inputs.and_then(|inputs| inputs.semantic_linked.and_then(|sl| sl.modules.get(&module))),
-            module,
-            caller_package,
-            access_topology: formal_inputs.map(|inputs| inputs.topology),
-        };
+        store,
+        hierarchy,
+        resolver,
+        declarations,
+        dispatch,
+        trait_surface,
+        conformance_semantics: formal_inputs.and_then(|inputs| inputs.conformance_semantics),
+        module_values: formal_inputs.and_then(|inputs| inputs.module_values),
+        linked_module: formal_inputs.and_then(|inputs| inputs.linked.modules.get(&module)),
+        semantic_linked_module: formal_inputs.and_then(|inputs| inputs.semantic_linked.and_then(|sl| sl.modules.get(&module))),
+        module,
+        caller_package,
+        access_topology: formal_inputs.map(|inputs| inputs.topology),
+    };
     let body_request = crate::checker::body::CallableBodyRequest {
-            callable: callable.clone(),
-            body,
-            body_range,
-            owner_generic_signature,
-            receiver_value_override,
-            instance_self_override,
-            declared_signature: declared_signature.as_ref().map(|(signature_id, signature)| (signature_id, signature.as_ref())),
-            budget,
-            cancel,
-            field_signatures: formal_inputs.and_then(|inputs| inputs.field_signatures),
-            field_lifecycle: formal_inputs.and_then(|inputs| inputs.field_lifecycle),
-            constructor_initializations: formal_inputs.and_then(|inputs| inputs.constructor_initializations),
-            callable_signatures: formal_inputs.and_then(|inputs| inputs.callable_signatures),
-            enum_semantics: formal_inputs.and_then(|inputs| inputs.enum_semantics),
-            data_semantics: formal_inputs.and_then(|inputs| inputs.data_semantics),
-            associated_families: formal_inputs.and_then(|inputs| inputs.associated_families),
-            conformance_semantics: formal_inputs.and_then(|inputs| inputs.conformance_semantics),
-        };
+        callable: callable.clone(),
+        body,
+        body_range,
+        owner_generic_signature,
+        receiver_value_override,
+        instance_self_override,
+        declared_signature: declared_signature.as_ref().map(|(signature_id, signature)| (signature_id, signature.as_ref())),
+        budget,
+        cancel,
+        field_signatures: formal_inputs.and_then(|inputs| inputs.field_signatures),
+        field_lifecycle: formal_inputs.and_then(|inputs| inputs.field_lifecycle),
+        constructor_initializations: formal_inputs.and_then(|inputs| inputs.constructor_initializations),
+        callable_signatures: formal_inputs.and_then(|inputs| inputs.callable_signatures),
+        enum_semantics: formal_inputs.and_then(|inputs| inputs.enum_semantics),
+        data_semantics: formal_inputs.and_then(|inputs| inputs.data_semantics),
+        associated_families: formal_inputs.and_then(|inputs| inputs.associated_families),
+        conformance_semantics: formal_inputs.and_then(|inputs| inputs.conformance_semantics),
+    };
     let analysis = if let Some(expression) = expression_body {
         crate::checker::body::analyze_callable_expression_body(body_context, body_request, expression)
     } else {
@@ -5084,10 +5101,17 @@ fn query_callable_body_with_requirement(
         (&callable.owner, formal_inputs.and_then(|inputs| inputs.conformance_semantics))
     {
         let mut dependencies = analysis.semantic_dependencies.to_vec();
-        for declaration in view.conformance_index.iter()
+        for declaration in view
+            .conformance_index
+            .iter()
             .filter(|(head_id, _)| &head_id.source_impl == impl_id)
             .map(|(_, contribution)| &contribution.trait_ref.declaration)
-            .chain(view.derived_conformance_rules.iter().filter(|rule| &rule.impl_id == impl_id).map(|rule| &rule.trait_ref.declaration))
+            .chain(
+                view.derived_conformance_rules
+                    .iter()
+                    .filter(|rule| &rule.impl_id == impl_id)
+                    .map(|rule| &rule.trait_ref.declaration),
+            )
         {
             let dependency = crate::checker::analysis::SemanticDependency::TraitSurface(declaration.clone());
             if !dependencies.contains(&dependency) {
@@ -5182,9 +5206,7 @@ mod exact_module_fact_tests {
     use crate::db::key::QueryKey;
     use crate::db::product::{LinkedNameFact, PublicExportFact};
     use telos_modules::error::ModuleResolutionError;
-    use telos_modules::interface::{
-        InterfaceBuilder, LinkedModuleInterface, LinkedModuleRoute, LinkedModuleRouteTarget, UnlinkedModuleRouteTarget,
-    };
+    use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface, LinkedModuleRoute, LinkedModuleRouteTarget, UnlinkedModuleRouteTarget};
     use telos_modules::linker::{LinkedModule, LinkedProgram, ModuleBindingLayout, ModuleLinker, SymbolId};
     use telos_modules::metadata::ModuleMetadata;
     use telos_modules::project::ProjectUniverse;
@@ -5214,7 +5236,9 @@ mod exact_module_fact_tests {
         let unchanged = query_module_behavior_route(&mut db, &other_added, foo.clone());
         assert!(matches!(unchanged, QueryOutcome::Ready(product) if matches!(&product.fact, ModuleBehaviorRouteFact::Absent)));
         assert_eq!(db.ready_product_fingerprint(&key), Some(missing_fingerprint));
-        assert!(matches!(query_module_behavior_route(&mut db, &other_added, bar), QueryOutcome::Ready(product) if matches!(&product.fact, ModuleBehaviorRouteFact::Present(_))));
+        assert!(
+            matches!(query_module_behavior_route(&mut db, &other_added, bar), QueryOutcome::Ready(product) if matches!(&product.fact, ModuleBehaviorRouteFact::Present(_)))
+        );
 
         db.begin_revision();
         let foo_added = surface("fn foo() -> Int { 1 }\nfn bar() -> Int { 2 }\n");
@@ -5283,8 +5307,7 @@ mod exact_module_fact_tests {
     fn linked_function_program(module: ModuleId, source: &str) -> LinkedProgram {
         let parsed = telos_ast::parse(source, 0);
         assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
-        let interface =
-            InterfaceBuilder::build(module.clone(), ModuleKind::Module, &parsed.program).expect("function interface builds");
+        let interface = InterfaceBuilder::build(module.clone(), ModuleKind::Module, &parsed.program).expect("function interface builds");
         let routes = interface
             .routes
             .iter()
@@ -5371,7 +5394,10 @@ mod exact_module_fact_tests {
         let key = QueryKey::PublicExport(provider.clone(), "Foo".into());
         let first_fingerprint = db.ready_product_fingerprint(&key).expect("first fingerprint");
         db.begin_revision();
-        assert!(matches!(query_public_export(&mut db, provider, "Foo".into(), &route_resolver(&second)), QueryOutcome::Ready(_)));
+        assert!(matches!(
+            query_public_export(&mut db, provider, "Foo".into(), &route_resolver(&second)),
+            QueryOutcome::Ready(_)
+        ));
         let second_fingerprint = db.ready_product_fingerprint(&key).expect("second fingerprint");
 
         assert_eq!(first_fingerprint, second_fingerprint);
@@ -5438,15 +5464,10 @@ mod exact_module_fact_tests {
             .map(|(module, interface)| (module, Arc::new(interface)))
             .collect::<BTreeMap<_, _>>();
         let external_world = Arc::new(
-            telos_modules::CanonicalExternalModuleWorld::from_parts(external_linked, external_interfaces, topology)
-                .expect("external module authority"),
+            telos_modules::CanonicalExternalModuleWorld::from_parts(external_linked, external_interfaces, topology).expect("external module authority"),
         );
-        let resolver = crate::resolver::LinkedTypeResolver::new(
-            Arc::new(linked_program(client.clone(), [])),
-            std::collections::HashSet::new(),
-            client,
-        )
-        .with_external_modules(external_world);
+        let resolver = crate::resolver::LinkedTypeResolver::new(Arc::new(linked_program(client.clone(), [])), std::collections::HashSet::new(), client)
+            .with_external_modules(external_world);
         let mut db = SemanticDb::new();
 
         let product = match query_public_module_route(&mut db, provider.clone(), selector.clone(), &resolver) {
@@ -5498,12 +5519,12 @@ mod exact_module_fact_tests {
             QueryOutcome::Ready(product) => product,
             outcome => panic!("body-edit route query was not ready: {outcome:?}"),
         };
-        assert!(std::sync::Arc::ptr_eq(&first_product, &body_product), "range-only changes reuse the semantic authorization query");
-        assert_eq!(first_product.as_ref(), body_product.as_ref());
-        assert_eq!(
-            first_fingerprint,
-            db.ready_product_fingerprint(&key).expect("body-edit route fingerprint")
+        assert!(
+            std::sync::Arc::ptr_eq(&first_product, &body_product),
+            "range-only changes reuse the semantic authorization query"
         );
+        assert_eq!(first_product.as_ref(), body_product.as_ref());
+        assert_eq!(first_fingerprint, db.ready_product_fingerprint(&key).expect("body-edit route fingerprint"));
 
         db.begin_revision();
         let removed_by_selector = match query_public_module_route(&mut db, provider.clone(), selector.clone(), &route_resolver(&selector_edit)) {
@@ -5516,10 +5537,7 @@ mod exact_module_fact_tests {
         };
         assert!(matches!(removed_by_selector.fact, PublicExportFact::Absent));
         assert!(matches!(renamed.fact, PublicExportFact::Present(_)));
-        assert_ne!(
-            first_fingerprint,
-            db.ready_product_fingerprint(&key).expect("selector-edit route fingerprint")
-        );
+        assert_ne!(first_fingerprint, db.ready_product_fingerprint(&key).expect("selector-edit route fingerprint"));
 
         db.begin_revision();
         let removed_by_export = match query_public_module_route(&mut db, provider, selector, &route_resolver(&export_edit)) {

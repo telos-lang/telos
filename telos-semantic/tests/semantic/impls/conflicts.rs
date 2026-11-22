@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use telos_common::modifier::Visibility;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleId, ModulePath, ResolvedProjectId};
@@ -15,7 +16,6 @@ use telos_semantic::types::annotation::SimpleTypeResolver;
 use telos_semantic::types::parameter::TypeTerm;
 use telos_semantic::types::relation::MapTypeHierarchy;
 use telos_semantic::types::store::TypeStore;
-use std::collections::{HashMap, HashSet};
 
 fn test_module() -> ModuleId {
     ModuleId::resolved(ResolvedProjectId::from_raw(42), ModulePath::root())

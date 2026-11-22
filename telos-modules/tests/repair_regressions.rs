@@ -1,3 +1,6 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::sync::Arc;
 use telos_ast::ast::{ImportPath, ImportRoot, PathSegment};
 use telos_ast::parser::parse;
 use telos_modules::{
@@ -5,9 +8,6 @@ use telos_modules::{
     ModuleKind, ModuleLinker, ModuleLoadError, ModuleMetadata, ModulePath, ModuleResolutionError, ModuleResolver, ProjectError, ProjectIdentity,
     ProjectUniverse, ResolvedProjectId, SourceProvider, SyntheticProjectIdAllocator, World,
 };
-use std::collections::BTreeMap;
-use std::fs;
-use std::sync::Arc;
 use tempfile::TempDir;
 
 #[test]

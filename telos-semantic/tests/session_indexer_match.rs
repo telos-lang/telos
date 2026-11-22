@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::authority::ModuleAuthorityMap;
 use telos_modules::identity::{ModuleId, ModulePath, ResolvedProjectId};
@@ -11,8 +13,6 @@ use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::source::ParsedModuleUnit;
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 fn single_module_input(module: ModuleId, source: &str, generation: u64) -> SemanticWorkspaceInput {
     let parsed = telos_ast::parse(source, 0);

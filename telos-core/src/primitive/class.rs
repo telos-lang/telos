@@ -75,12 +75,7 @@ pub fn behavior_declaration_metadata(vm: &mut VM, receiver: &Value, _args: &[Val
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
         vm.stack.push(constructor);
-        let meta = crate::primitive::route_reflection::build_declaration_metadata_for_constructor(
-            vm,
-            constructor,
-            caller_authority.1,
-            caller_authority,
-        )?;
+        let meta = crate::primitive::route_reflection::build_declaration_metadata_for_constructor(vm, constructor, caller_authority.1, caller_authority)?;
         vm.stack.push(meta);
         Ok(meta.wrap_some()?)
     })();

@@ -1,13 +1,13 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedModuleInterface};
+use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::project::ProjectUniverse;
 use telos_modules::source::{ModuleKind, ParsedModuleUnit};
 use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::{SemanticWorkspaceInput, analyze_workspace};
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 fn component(name: &str) -> ModuleComponent {
     ModuleComponent::from_identifier(name).expect("valid module component")
@@ -74,10 +74,15 @@ fn analyze_imported_constructor(
                 kind: data_kind,
                 routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                     "Secret".into(),
-                    crate::route_fixture::binding_getter("Secret", SymbolId {
+                    crate::route_fixture::binding_getter(
+                        "Secret",
+                        SymbolId {
                             module: data_module.clone(),
                             name: "Secret".into(),
-                        }, telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default()),
+                        },
+                        telos_modules::interface::ModuleBindingSemantics::Declaration,
+                        Default::default(),
+                    ),
                 )]))),
                 metadata: ModuleMetadata::default(),
             },
@@ -116,10 +121,15 @@ fn analyze_imported_constructor(
                 routes: crate::route_fixture::getter_routes(if reexport {
                     telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                         "Secret".into(),
-                        crate::route_fixture::binding_getter("Secret", SymbolId {
+                        crate::route_fixture::binding_getter(
+                            "Secret",
+                            SymbolId {
                                 module: module(data_project, data_path),
                                 name: "Secret".into(),
-                            }, telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default()),
+                            },
+                            telos_modules::interface::ModuleBindingSemantics::Declaration,
+                            Default::default(),
+                        ),
                     )]))
                 } else {
                     telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())

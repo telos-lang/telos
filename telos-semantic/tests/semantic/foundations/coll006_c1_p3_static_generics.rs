@@ -165,7 +165,16 @@ class Container {
     for resolution in callable.sequence_literals.values() {
         assert_eq!(resolution.family, telos_semantic::checker::SequenceLiteralFamily::Vector);
         assert_eq!(resolution.result_type, first);
-        assert_eq!(fixture.analysis.snapshot.store.exact_int_value(resolution.extent.expect("extent")).unwrap().to_bigint(), 3.into());
+        assert_eq!(
+            fixture
+                .analysis
+                .snapshot
+                .store
+                .exact_int_value(resolution.extent.expect("extent"))
+                .unwrap()
+                .to_bigint(),
+            3.into()
+        );
     }
 }
 

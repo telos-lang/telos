@@ -132,7 +132,11 @@ class Probe {
     };
 
     assert_eq!(texts(after_return), vec!["let dead = 2".to_string()]);
-    assert!(texts(live).is_empty(), "reachable statements must not be published unreachable: {:?}", texts(live));
+    assert!(
+        texts(live).is_empty(),
+        "reachable statements must not be published unreachable: {:?}",
+        texts(live)
+    );
     f.assert_no_error_diagnostics();
 }
 
@@ -140,7 +144,8 @@ class Probe {
 #[test]
 fn generic_type_tests_publish_frame_evidence_and_narrow_results() {
     use telos_semantic::checker::type_test::{TypeTestClassification, TypeTestRuntimeEvidence};
-    let f = Fixture::new(r#"
+    let f = Fixture::new(
+        r#"
 class Probe {
     Self.accept<T>(_ value: Any, _ fallback: T) -> T {
         if value is T { value } else { fallback }
@@ -148,12 +153,15 @@ class Probe {
     Self.rewrite<A, B>(_ value: A) -> Bool { value is B }
     Self.deferred<T>() -> (Any) -> Bool { |value| value is T }
 }
-"#);
+"#,
+    );
     f.assert_no_error_diagnostics();
     let mut count = 0;
     for analysis in f.analysis.snapshot.callable_analyses.values() {
         for test in analysis.type_tests.values() {
-            assert!(matches!(&test.classification, TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Reified { target, .. }) if *target == test.target_type));
+            assert!(
+                matches!(&test.classification, TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Reified { target, .. }) if *target == test.target_type)
+            );
             count += 1;
         }
     }

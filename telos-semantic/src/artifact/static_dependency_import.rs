@@ -104,10 +104,9 @@ pub(crate) fn reconstruct_static_dependency(
         }
         Wire::ModuleStaticBindings { module } => SemanticDependency::ModuleStaticBindings(owners.module(module)?),
         Wire::ModuleBehaviorCatalog { module } => SemanticDependency::ModuleBehaviorCatalog(owners.module(module)?),
-        Wire::ModuleBehaviorRoute { module, selector } => SemanticDependency::ModuleBehaviorRoute(
-            owners.module(module)?,
-            super::denotation_import::exact_selector(selector, allocations)?,
-        ),
+        Wire::ModuleBehaviorRoute { module, selector } => {
+            SemanticDependency::ModuleBehaviorRoute(owners.module(module)?, super::denotation_import::exact_selector(selector, allocations)?)
+        }
     })
 }
 

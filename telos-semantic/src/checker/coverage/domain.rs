@@ -390,8 +390,8 @@ mod tests {
     use crate::types::outcome::{CancellationToken, QueryBudget};
     use crate::types::relation::MapTypeHierarchy;
     use crate::types::rigid::RigidOrigin;
-    use telos_common::selector::Selector;
     use std::sync::Arc;
+    use telos_common::selector::Selector;
 
     #[test]
     fn mixed_reachable_and_blocked_constructors_do_not_form_an_empty_or_closed_domain() {

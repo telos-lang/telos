@@ -4,10 +4,10 @@
 //! and their attachment to canonical semantic products. It intentionally does
 //! not depend on LSP identity or protocol types.
 
-use telos_type_meta::stable_hash::StableHasher;
 use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::sync::Arc;
+use telos_type_meta::stable_hash::StableHasher;
 
 use crate::associated::AssociatedMemberId;
 use crate::checker::CallableAnalysis;
@@ -512,10 +512,7 @@ impl ModuleSourceIndex {
                 }
                 if matches!(target, SemanticTargetId::Callable(_)) {
                     for occurrence in &all {
-                        if occurrence.kind != OccurrenceKind::Binding
-                            || occurrence.role != OccurrenceRole::Read
-                            || occurrence.range != formal_source.range
-                        {
+                        if occurrence.kind != OccurrenceKind::Binding || occurrence.role != OccurrenceRole::Read || occurrence.range != formal_source.range {
                             continue;
                         }
                         let Some(OccurrenceHint::Name(name)) = &occurrence.hint else {
@@ -1280,12 +1277,12 @@ mod tests {
     use crate::identity::{CallableId, DeclarationId, DispatchSide, SourceOwner};
     use crate::types::evidence::{TypeKnowledge, UnknownReason};
     use crate::{ModuleId, ReturnContractValidation};
+    use std::collections::{BTreeMap, HashMap};
+    use std::sync::Arc;
     use telos_ast::parser::parse;
     use telos_common::range::SourceRange;
     use telos_common::selector::Selector;
     use telos_modules::source::ModuleKind;
-    use std::collections::{BTreeMap, HashMap};
-    use std::sync::Arc;
 
     #[test]
     fn scan_counter_recorders_are_observable_without_scanning() {

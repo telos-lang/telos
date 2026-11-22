@@ -614,9 +614,9 @@ fn missing_data_case_reports_missing_family_without_source_target() {
     let analysis = analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("semantic test analysis should succeed");
     let diagnostics = analysis.snapshot.all_diagnostics().collect::<Vec<_>>();
     assert!(
-        diagnostics.iter().any(|diagnostic| {
-            diagnostic.code == DiagnosticCode::AssociatedFamilyMissing && diagnostic.message.contains("Missing")
-        }),
+        diagnostics
+            .iter()
+            .any(|diagnostic| { diagnostic.code == DiagnosticCode::AssociatedFamilyMissing && diagnostic.message.contains("Missing") }),
         "unknown data case should report AssociatedFamilyMissing: {diagnostics:#?}"
     );
     let index = analysis.snapshot.source_index.module(&module).expect("module source index");

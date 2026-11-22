@@ -1033,7 +1033,9 @@ fn contains_char_literal(pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Char { .. } => true,
         Pattern::Tuple { entries, .. } => entries.iter().any(|entry| match entry {
-            telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => contains_char_literal(pattern),
+            telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => {
+                contains_char_literal(pattern)
+            }
         }),
         Pattern::List { elements, rest, .. } => elements.iter().any(contains_char_literal) || rest.as_deref().is_some_and(contains_char_literal),
         Pattern::Variant(variant) => match &variant.mode {

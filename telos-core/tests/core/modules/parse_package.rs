@@ -1,8 +1,8 @@
+use std::path::PathBuf;
 use telos_core::heap::Object;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::path::PathBuf;
 
 fn package_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../packages/parse")

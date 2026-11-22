@@ -226,10 +226,7 @@ fn data_associated_whole_family_capture_publishes_data_constructor() {
         panic!("expected family resolution");
     };
     assert_eq!(members.len(), 1);
-    assert!(matches!(
-        members[0].member,
-        telos_semantic::associated::AssociatedMemberId::DataConstructor(_)
-    ));
+    assert!(matches!(members[0].member, telos_semantic::associated::AssociatedMemberId::DataConstructor(_)));
     assert!(matches!(
         members[0].target,
         Some(telos_semantic::identity::InvocationTargetId::DataConstructor(_))
@@ -337,10 +334,7 @@ fn data_associated_surface_kind_is_data_constructor() {
     let family = case.associated_family("Point", "Construct");
     assert_eq!(family.kind, telos_semantic::associated::AssociatedFamilyKind::DataConstructor);
     assert_eq!(family.members.len(), 1);
-    assert!(matches!(
-        family.members[0],
-        telos_semantic::associated::AssociatedMemberId::DataConstructor(_)
-    ));
+    assert!(matches!(family.members[0], telos_semantic::associated::AssociatedMemberId::DataConstructor(_)));
     assert!(
         case.analysis
             .snapshot

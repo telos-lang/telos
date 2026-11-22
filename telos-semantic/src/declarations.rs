@@ -7,13 +7,13 @@ use crate::types::id::{KindId, TypeId};
 use crate::types::parameter::{GenericBinderHeader, GenericParameterMode, GenericSignature, TypeParameterData, TypeParameterOwner};
 use crate::types::store::TypeStore;
 pub use crate::types::type_member::IntrinsicTypeOwner;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use telos_ast::ast::{ExpansionMode, GenericParameterSyntax, Statement};
 use telos_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
 use telos_native_meta::types::KindSpec;
 use telos_native_meta::universe::{UNIVERSE_BINDINGS, UniverseBindingKind, UniverseKey};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
-use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 
 /// Generic supertype template: records static generic supertype (e.g. `Names<T> is Sequence<Option<T>>`).
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -196,9 +196,9 @@ impl NominalDeclarationHeader {
         let generic_binder_header = generic_signature
             .as_ref()
             .map(|signature| GenericBinderHeader::from_signature(store, signature));
-        let kind = generic_signature.as_ref().map_or(KindId::TYPE, |signature| {
-            store.arrow_kind_for_parameters(&signature.parameters, result_kind)
-        });
+        let kind = generic_signature
+            .as_ref()
+            .map_or(KindId::TYPE, |signature| store.arrow_kind_for_parameters(&signature.parameters, result_kind));
         let kind = if generic_signature.is_some() { kind } else { result_kind };
         let form = store.nominal_form(declaration.clone(), kind);
         let class_object_type = store.class_object_type(declaration.clone());
@@ -220,9 +220,9 @@ impl NominalDeclarationHeader {
         generic_signature: Option<GenericSignature>,
         result_kind: KindId,
     ) -> DeclarationTypeInfo {
-        let kind = generic_signature.as_ref().map_or(result_kind, |signature| {
-            store.arrow_kind_for_parameters(&signature.parameters, result_kind)
-        });
+        let kind = generic_signature
+            .as_ref()
+            .map_or(result_kind, |signature| store.arrow_kind_for_parameters(&signature.parameters, result_kind));
         let form = store.nominal_form(declaration.clone(), kind);
         let generic_binder_header = generic_signature
             .as_ref()
@@ -766,7 +766,10 @@ fn source_parameter_kind(store: &mut TypeStore, parameter: &GenericParameterSynt
         if let telos_ast::ast::ClassifierSyntax::Form(form) = syntax
             && let telos_ast::ast::TypeAnnotationExpr::Reference(reference) = &form.expr
             && reference.members.is_empty()
-            && !matches!(reference.root.as_str(), "Type" | "RecordRow" | "RecordFields" | "SelectorRow" | "TypePack" | "LabeledTypePack" | "CompleteTypePack")
+            && !matches!(
+                reference.root.as_str(),
+                "Type" | "RecordRow" | "RecordFields" | "SelectorRow" | "TypePack" | "LabeledTypePack" | "CompleteTypePack"
+            )
         {
             // Value-typed generic parameters (`N: Int`, `Sel: Selector`, `K: Kind`).
             // Bootstrap has no declaration resolver, so names resolve against the
@@ -975,13 +978,16 @@ pub fn bootstrap_universe_declarations_with_provider(
                     if matches!(type_def.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) =>
                 {
                     let declaration = source_declaration_identity(&module, &type_def.name, universe_resolver);
-                    let result_kind = type_def.result_domain.as_ref().map_or(KindId::TYPE, |syntax| match resolve_kind_syntax(store, syntax) {
-                        KindResolution::Ready(kind) => kind,
-                        other => panic!(
-                            "canonical Universe intrinsic type {} has non-ready result kind during bootstrap: {other:?}",
-                            type_def.name
-                        ),
-                    });
+                    let result_kind = type_def
+                        .result_domain
+                        .as_ref()
+                        .map_or(KindId::TYPE, |syntax| match resolve_kind_syntax(store, syntax) {
+                            KindResolution::Ready(kind) => kind,
+                            other => panic!(
+                                "canonical Universe intrinsic type {} has non-ready result kind during bootstrap: {other:?}",
+                                type_def.name
+                            ),
+                        });
                     insert_source_classless_intrinsic_type(&mut table, store, declaration, &type_def.generic_parameters(), result_kind);
                 }
                 _ => {}

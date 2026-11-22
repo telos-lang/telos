@@ -2635,10 +2635,7 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
         let factory_body = vec![
             Statement::Let(LetBinding {
                 kind: BindingKind::Let,
-                pattern: Pattern::Name {
-                    name: instance_name,
-                    range,
-                },
+                pattern: Pattern::Name { name: instance_name, range },
                 annotation: None,
                 value: Some(Expr::MethodCall(Box::new(MethodCallExpr {
                     object: Expr::SelfVar { range },

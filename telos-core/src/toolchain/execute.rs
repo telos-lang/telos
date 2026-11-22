@@ -13,14 +13,14 @@ use crate::modules::canonical_artifact::{LoadedUniverseArtifact, TeloscArtifactE
 use crate::modules::package_artifact::BuiltPackageTelosc;
 use crate::modules::package_documentation::PackageDocumentation;
 use crate::modules::package_executable::{
-    ResolvedPackageGraph, analyze_package_from_resolved_graph, build_full_package_telosc_from_resolved_graph,
-    check_package_from_resolved_graph, document_package_from_resolved_graph,
+    ResolvedPackageGraph, analyze_package_from_resolved_graph, build_full_package_telosc_from_resolved_graph, check_package_from_resolved_graph,
+    document_package_from_resolved_graph,
 };
 use crate::modules::package_image::PackageCompilerImage;
+use std::path::{Path, PathBuf};
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_modules::{ResolvedProjectRealization, ResolvedProjectSpec};
-use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 /// Why a validated plan could not be executed.

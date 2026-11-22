@@ -1,9 +1,9 @@
+use std::sync::Arc;
 use telos_ast::parse;
 use telos_common::range::SourceRange;
 use telos_semantic::{
     EditorTypeHintKind, FormalPresentation, ModuleId, SourceBindingKind, SourceIndexContext, analyze_single_module, build_source_scope_index,
 };
-use std::sync::Arc;
 
 #[test]
 fn source_index_retains_explicit_annotation_truth() {

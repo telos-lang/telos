@@ -1,10 +1,10 @@
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic, SemanticSourceSpan};
 use crate::identity::{AssociatedFamilyId, AssociatedStaticDomainDeclarationId, DataComponentId, DataConstructorId, DeclarationId, VariantId};
 use crate::types::type_member::TypeMemberDeclarationId;
-use telos_common::range::SourceRange;
-use telos_common::selector::SelectorBase;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
+use telos_common::range::SourceRange;
+use telos_common::selector::SelectorBase;
 
 /// The category of an associated family.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

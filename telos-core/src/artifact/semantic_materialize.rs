@@ -8,7 +8,8 @@ use crate::modules::semantic_lowering::{
     AnonymousProductConstructionKind, AnonymousProductConstructionLoweringSpec, DataComponentLoweringSpec, DataConstructionLoweringSpec,
     DataDeclarationLoweringSpec, EnumLoweringSpec, ExecutableFamilyCandidate, ExecutableFamilyCandidateSet, ExecutableFamilyDescriptor, ExecutableFamilyEntry,
     ExecutableFamilyTarget, ExecutableInvocationTarget, ExecutableRestMode, ExistentialEvidenceRecipe, ExistentialPackRecipe, ExistentialPackSpec,
-    ExistentialRequirementInvocationSpec, ExistentialViewRecipe, RuntimeDiscriminator, TraitRequirementInvocationSpec, VariantConstructionLoweringSpec, VariantFieldLoweringSpec, VariantLoweringSpec,
+    ExistentialRequirementInvocationSpec, ExistentialViewRecipe, RuntimeDiscriminator, TraitRequirementInvocationSpec, VariantConstructionLoweringSpec,
+    VariantFieldLoweringSpec, VariantLoweringSpec,
 };
 use crate::product::{ProductComponentSpec, ProductLayoutSpec, ProductSlotRepr};
 use crate::typing::{
@@ -16,19 +17,21 @@ use crate::typing::{
     RuntimeOverlayTypeParameter, RuntimeRecordField, RuntimeRecordRow, RuntimeStaticArgument, RuntimeTupleElement, RuntimeTypeRecipe, RuntimeTypeRef,
 };
 use crate::vm::VM;
+use std::cell::Cell;
+use std::sync::Arc;
 use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorSlot};
 use telos_compiler_artifact::executable::constant::{SelectorBaseV1, SelectorKindPatternV1, SelectorKindV1, SelectorPatternV1, SelectorSlotV1};
 use telos_compiler_artifact::executable::prototype::ConstantId;
 use telos_compiler_artifact::executable::semantic as portable;
 use telos_semantic::enum_semantics::VariantShape;
 use telos_semantic::identity::{DataComponentId, DataConstructorId, VariantFieldId};
-use telos_semantic::metadata::stable_identity::{from_stable_callable, from_stable_declaration, from_stable_dispatch_side, from_stable_module, from_stable_variant};
+use telos_semantic::metadata::stable_identity::{
+    from_stable_callable, from_stable_declaration, from_stable_dispatch_side, from_stable_module, from_stable_variant,
+};
 use telos_semantic::traits::TraitRequirementId;
 use telos_semantic::types::family::{FamilyMemberTypeKind, FamilyOperationShape};
 use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::generic::{StableTypeParameterOwnerRef, StableTypeParameterRef};
-use std::cell::Cell;
-use std::sync::Arc;
 
 fn internal(message: impl Into<String>) -> PhError {
     RuntimeError::Internal(message.into()).into()
@@ -455,10 +458,7 @@ impl<'a> SemanticPoolRelocator<'a> {
         })
     }
 
-    fn existential_evidence(
-        &mut self,
-        row: &portable::PortableExistentialEvidenceRecipeV1,
-    ) -> PhResult<ExistentialEvidenceRecipe> {
+    fn existential_evidence(&mut self, row: &portable::PortableExistentialEvidenceRecipeV1) -> PhResult<ExistentialEvidenceRecipe> {
         let mut views = Vec::with_capacity(row.views.len());
         for view_row in &row.views {
             let decl = from_stable_declaration(&view_row.trait_ref).map_err(internal)?;
@@ -712,12 +712,21 @@ impl<'a> SemanticPoolRelocator<'a> {
                 }
                 let mut elements = Vec::with_capacity(positionals.len() + labels.len());
                 for ty in positionals {
-                    elements.push(RuntimeTupleElement { label: None, ty: self.type_recipe(ty)? });
+                    elements.push(RuntimeTupleElement {
+                        label: None,
+                        ty: self.type_recipe(ty)?,
+                    });
                 }
                 for (label, ty) in labels.into_iter().zip(labeled) {
-                    elements.push(RuntimeTupleElement { label: Some(label.into_boxed_str()), ty: self.type_recipe(ty)? });
+                    elements.push(RuntimeTupleElement {
+                        label: Some(label.into_boxed_str()),
+                        ty: self.type_recipe(ty)?,
+                    });
                 }
-                self.vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice()))
+                self.vm
+                    .runtime_typing_context
+                    .overlay
+                    .type_ref(RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice()))
             }
             portable::PortableTypeRecipeV1::Union { members } => {
                 let members = members.into_iter().map(|member| self.type_recipe(member)).collect::<PhResult<Vec<_>>>()?;
@@ -1100,8 +1109,18 @@ impl SemanticPoolRelocator<'_> {
                 .map(|recipe| self.runtime_type_recipe(recipe))
                 .collect::<PhResult<Vec<_>>>()?
                 .into_boxed_slice(),
-            surfaces: row.surfaces.iter().map(|surface| self.surface_row(surface)).collect::<PhResult<Vec<_>>>()?.into_boxed_slice(),
-            terms: row.terms.iter().map(|term| self.surface_term(term)).collect::<PhResult<Vec<_>>>()?.into_boxed_slice(),
+            surfaces: row
+                .surfaces
+                .iter()
+                .map(|surface| self.surface_row(surface))
+                .collect::<PhResult<Vec<_>>>()?
+                .into_boxed_slice(),
+            terms: row
+                .terms
+                .iter()
+                .map(|term| self.surface_term(term))
+                .collect::<PhResult<Vec<_>>>()?
+                .into_boxed_slice(),
             viewer: from_stable_module(&row.viewer).map_err(internal)?,
         })
     }
@@ -1226,7 +1245,10 @@ impl SemanticPoolRelocator<'_> {
     }
 
     fn surface_values(&mut self, rows: &[portable::PortableSurfaceStaticValueV1]) -> PhResult<Box<[crate::typing::membership::SurfaceStaticValueSpec]>> {
-        rows.iter().map(|row| self.surface_value(row)).collect::<PhResult<Vec<_>>>().map(Vec::into_boxed_slice)
+        rows.iter()
+            .map(|row| self.surface_value(row))
+            .collect::<PhResult<Vec<_>>>()
+            .map(Vec::into_boxed_slice)
     }
 
     fn surface_indexed_values(
@@ -1323,7 +1345,13 @@ impl SemanticPoolRelocator<'_> {
                 selector: selector.as_str().into(),
                 enum_type: Box::new(self.surface_term(enum_type)?),
             },
-            P::Union { members } => T::Union(members.iter().map(|member| self.surface_term(member)).collect::<PhResult<Vec<_>>>()?.into_boxed_slice()),
+            P::Union { members } => T::Union(
+                members
+                    .iter()
+                    .map(|member| self.surface_term(member))
+                    .collect::<PhResult<Vec<_>>>()?
+                    .into_boxed_slice(),
+            ),
             P::Tuple {
                 elements,
                 positional_remainder,
@@ -1360,16 +1388,10 @@ pub(crate) struct RelocatedExecutableAttributeSection {
             crate::modules::semantic_lowering::AttributeRepresentationLoweringSpec,
         >,
     >,
-    pub(crate) registrations: std::collections::BTreeMap<
-        telos_modules::ModuleId,
-        Box<[crate::modules::semantic_lowering::AttributeRegistrationLoweringSpec]>,
-    >,
+    pub(crate) registrations: std::collections::BTreeMap<telos_modules::ModuleId, Box<[crate::modules::semantic_lowering::AttributeRegistrationLoweringSpec]>>,
     pub(crate) reflections: std::collections::BTreeMap<
         telos_modules::ModuleId,
-        std::collections::BTreeMap<
-            telos_semantic::identity::DeclarationId,
-            Arc<crate::modules::semantic_lowering::DeclarationReflectionLoweringSpec>,
-        >,
+        std::collections::BTreeMap<telos_semantic::identity::DeclarationId, Arc<crate::modules::semantic_lowering::DeclarationReflectionLoweringSpec>>,
     >,
 }
 
@@ -1436,11 +1458,8 @@ pub(crate) fn materialize_executable_attribute_section(
 fn attribute_application_id(
     row: &telos_compiler_artifact::attribute::PortableAttributeApplicationIdV1,
 ) -> PhResult<telos_semantic::attribute_analysis::AttributeApplicationId> {
-    telos_semantic::artifact::attribute_import::import_application_id(
-        row,
-        &mut telos_type_meta::allocation::AllocationBudget::new(usize::MAX),
-    )
-    .map_err(|err| internal(format!("invalid portable attribute application id: {err}")))
+    telos_semantic::artifact::attribute_import::import_application_id(row, &mut telos_type_meta::allocation::AllocationBudget::new(usize::MAX))
+        .map_err(|err| internal(format!("invalid portable attribute application id: {err}")))
 }
 
 fn attribute_storage_id(
@@ -1470,9 +1489,7 @@ fn attribute_source_range(span: &telos_compiler_artifact::module_world::SpanV1) 
     )
 }
 
-fn attribute_wrapper_frame(
-    row: &telos_compiler_artifact::attribute::PortableWrapperFrameV1,
-) -> telos_semantic::attribute_context::WrapperFrame {
+fn attribute_wrapper_frame(row: &telos_compiler_artifact::attribute::PortableWrapperFrameV1) -> telos_semantic::attribute_context::WrapperFrame {
     use telos_compiler_artifact::attribute::PortableWrapperFrameV1 as P;
     use telos_semantic::attribute_context::WrapperFrame as W;
     match row {
@@ -1516,9 +1533,7 @@ fn attribute_reflection_apps(
 fn materialization_descriptor(
     row: &telos_compiler_artifact::attribute::PortableMaterializationDescriptorV1,
 ) -> PhResult<telos_semantic::materialization::MaterializationDescriptor> {
-    use telos_compiler_artifact::attribute::{
-        PortableDeferredStructuralKindV1, PortableMaterializationDescriptorV1 as P, PortableSequenceKindV1,
-    };
+    use telos_compiler_artifact::attribute::{PortableDeferredStructuralKindV1, PortableMaterializationDescriptorV1 as P, PortableSequenceKindV1};
     use telos_semantic::materialization::{DeferredStructuralKind, MaterializationDescriptor as M, SequenceMaterializationKind};
 
     let seq_kind = |k: &PortableSequenceKindV1| match k {
@@ -1540,19 +1555,9 @@ fn materialization_descriptor(
         P::Symbol { text } => M::Symbol(text.as_str().into()),
         P::Sequence { kind, elements } => M::Sequence {
             kind: seq_kind(kind),
-            elements: Arc::from(
-                elements
-                    .iter()
-                    .map(materialization_descriptor)
-                    .collect::<PhResult<Vec<_>>>()?,
-            ),
+            elements: Arc::from(elements.iter().map(materialization_descriptor).collect::<PhResult<Vec<_>>>()?),
         },
-        P::Tuple { elements } => M::Tuple(Arc::from(
-            elements
-                .iter()
-                .map(materialization_descriptor)
-                .collect::<PhResult<Vec<_>>>()?,
-        )),
+        P::Tuple { elements } => M::Tuple(Arc::from(elements.iter().map(materialization_descriptor).collect::<PhResult<Vec<_>>>()?)),
         P::Record { entries } => M::Record(Arc::from(
             entries
                 .iter()
@@ -1560,12 +1565,7 @@ fn materialization_descriptor(
                 .collect::<PhResult<Vec<_>>>()?,
         )),
         P::Pack { positionals, labeled } => M::Pack {
-            positionals: Arc::from(
-                positionals
-                    .iter()
-                    .map(materialization_descriptor)
-                    .collect::<PhResult<Vec<_>>>()?,
-            ),
+            positionals: Arc::from(positionals.iter().map(materialization_descriptor).collect::<PhResult<Vec<_>>>()?),
             labeled: Arc::from(
                 labeled
                     .iter()
@@ -1576,12 +1576,7 @@ fn materialization_descriptor(
         P::NullaryVariant { variant } => M::NullaryVariant(from_stable_variant(variant).map_err(internal)?),
         P::Variant { variant, payload } => M::Variant {
             variant: from_stable_variant(variant).map_err(internal)?,
-            payload: Arc::from(
-                payload
-                    .iter()
-                    .map(materialization_descriptor)
-                    .collect::<PhResult<Vec<_>>>()?,
-            ),
+            payload: Arc::from(payload.iter().map(materialization_descriptor).collect::<PhResult<Vec<_>>>()?),
         },
         P::DeferredStructural { kind } => M::DeferredStructural(match kind {
             PortableDeferredStructuralKindV1::Tuple => DeferredStructuralKind::Tuple,
@@ -1612,18 +1607,10 @@ impl SemanticPoolRelocator<'_> {
             P::Materialized { descriptor } => S::Materialized(materialization_descriptor(descriptor)?),
             P::Sequence { kind, elements } => S::Sequence {
                 kind: seq_kind(kind),
-                elements: Arc::from(
-                    elements
-                        .iter()
-                        .map(|elem| self.static_descriptor(elem))
-                        .collect::<PhResult<Vec<_>>>()?,
-                ),
+                elements: Arc::from(elements.iter().map(|elem| self.static_descriptor(elem)).collect::<PhResult<Vec<_>>>()?),
             },
             P::Tuple { elements } => S::Tuple(Arc::from(
-                elements
-                    .iter()
-                    .map(|elem| self.static_descriptor(elem))
-                    .collect::<PhResult<Vec<_>>>()?,
+                elements.iter().map(|elem| self.static_descriptor(elem)).collect::<PhResult<Vec<_>>>()?,
             )),
             P::Record { entries } => S::Record(Arc::from(
                 entries
@@ -1632,12 +1619,7 @@ impl SemanticPoolRelocator<'_> {
                     .collect::<PhResult<Vec<_>>>()?,
             )),
             P::Pack { positionals, labeled } => S::Pack {
-                positionals: Arc::from(
-                    positionals
-                        .iter()
-                        .map(|elem| self.static_descriptor(elem))
-                        .collect::<PhResult<Vec<_>>>()?,
-                ),
+                positionals: Arc::from(positionals.iter().map(|elem| self.static_descriptor(elem)).collect::<PhResult<Vec<_>>>()?),
                 labeled: Arc::from(
                     labeled
                         .iter()
@@ -1647,21 +1629,11 @@ impl SemanticPoolRelocator<'_> {
             },
             P::Variant { variant, payload } => S::Variant {
                 variant: from_stable_variant(variant).map_err(internal)?,
-                payload: Arc::from(
-                    payload
-                        .iter()
-                        .map(|elem| self.static_descriptor(elem))
-                        .collect::<PhResult<Vec<_>>>()?,
-                ),
+                payload: Arc::from(payload.iter().map(|elem| self.static_descriptor(elem)).collect::<PhResult<Vec<_>>>()?),
             },
             P::Data { construction, components } => S::Data {
                 construction: Arc::new(self.data_construction(construction)?),
-                components: Arc::from(
-                    components
-                        .iter()
-                        .map(|elem| self.static_descriptor(elem))
-                        .collect::<PhResult<Vec<_>>>()?,
-                ),
+                components: Arc::from(components.iter().map(|elem| self.static_descriptor(elem)).collect::<PhResult<Vec<_>>>()?),
             },
             P::LayoutSlot {
                 application,
@@ -1746,19 +1718,13 @@ impl SemanticPoolRelocator<'_> {
     ) -> PhResult<crate::modules::semantic_lowering::AttributeExecutableChainLoweringSpec> {
         use crate::compiler::attribute_plan::MediationTier;
         use crate::modules::semantic_lowering::{
-            AttributeChainBodyLoweringSpec, AttributeExecutableChainLoweringSpec, AttributeForwardEvidence, AttributeForwardRecipe,
-            AttributeForwardReceiver, AttributeMediatorLoweringSpec,
+            AttributeChainBodyLoweringSpec, AttributeExecutableChainLoweringSpec, AttributeForwardEvidence, AttributeForwardReceiver, AttributeForwardRecipe,
+            AttributeMediatorLoweringSpec,
         };
-        use telos_compiler_artifact::attribute::{
-            PortableAttributeChainBodySpecV1, PortableAttributeForwardEvidenceV1, PortableMediationTierV1,
-        };
+        use telos_compiler_artifact::attribute::{PortableAttributeChainBodySpecV1, PortableAttributeForwardEvidenceV1, PortableMediationTierV1};
 
         let target = from_stable_callable(&row.target).map_err(internal)?;
-        let rest_arm_pack = row
-            .rest_arm_pack
-            .as_ref()
-            .map(|recipe| self.runtime_type_recipe(recipe))
-            .transpose()?;
+        let rest_arm_pack = row.rest_arm_pack.as_ref().map(|recipe| self.runtime_type_recipe(recipe)).transpose()?;
         let mediators = row
             .mediators
             .iter()
@@ -1809,12 +1775,7 @@ impl SemanticPoolRelocator<'_> {
                     .receiver
                     .as_ref()
                     .map(|recv| -> PhResult<AttributeForwardReceiver> {
-                        let parameters = recv
-                            .parameters
-                            .iter()
-                            .map(type_parameter)
-                            .collect::<PhResult<Vec<_>>>()?
-                            .into_boxed_slice();
+                        let parameters = recv.parameters.iter().map(type_parameter).collect::<PhResult<Vec<_>>>()?.into_boxed_slice();
                         let evidence = recv
                             .evidence
                             .iter()
@@ -1893,9 +1854,7 @@ impl SemanticPoolRelocator<'_> {
         &mut self,
         row: &telos_compiler_artifact::attribute::PortableDeclarationReflectionSpecV1,
     ) -> PhResult<crate::modules::semantic_lowering::DeclarationReflectionLoweringSpec> {
-        use crate::modules::semantic_lowering::{
-            DataVariantReflectionLoweringSpec, DeclarationReflectionLoweringSpec, StorageMemberReflectionLoweringSpec,
-        };
+        use crate::modules::semantic_lowering::{DataVariantReflectionLoweringSpec, DeclarationReflectionLoweringSpec, StorageMemberReflectionLoweringSpec};
         use telos_common::modifier::Visibility;
 
         let owner = from_stable_declaration(&row.owner).map_err(internal)?;

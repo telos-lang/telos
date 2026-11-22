@@ -1,7 +1,7 @@
 //! Host, Origin, Fetch-Metadata, process-local cookie, and content-type guards.
 
 use crate::system::protocol::{ApiErrorBodyDto, ApiErrorCodeDto, ApiErrorInnerDto};
-use http::header::{COOKIE, CONTENT_TYPE, HOST, ORIGIN};
+use http::header::{CONTENT_TYPE, COOKIE, HOST, ORIGIN};
 use http::{HeaderMap, Method, StatusCode};
 
 pub const SYSTEM_TOKEN_COOKIE_NAME: &str = "telos_system_token";
@@ -27,10 +27,7 @@ impl SecurityPolicy {
     }
 
     pub fn allow_extra_origin(&mut self, origin: String) {
-        if let Some(rest) = origin
-            .strip_prefix("http://")
-            .or_else(|| origin.strip_prefix("https://"))
-        {
+        if let Some(rest) = origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://")) {
             let host = rest.split('/').next().unwrap_or(rest).to_string();
             if !host.is_empty() && !self.allowed_hosts.contains(&host) {
                 self.allowed_hosts.push(host);
@@ -64,12 +61,7 @@ impl SecurityRejection {
 }
 
 /// Validates Host, Origin, Sec-Fetch-Site, and (for `/_telos/system/v1/*`) credential & JSON headers.
-pub fn validate_request_headers(
-    policy: &SecurityPolicy,
-    method: &Method,
-    path: &str,
-    headers: &HeaderMap,
-) -> Result<(), SecurityRejection> {
+pub fn validate_request_headers(policy: &SecurityPolicy, method: &Method, path: &str, headers: &HeaderMap) -> Result<(), SecurityRejection> {
     // 1. Exact Host authority check (prevents DNS rebinding).
     let host = headers
         .get(HOST)
@@ -90,14 +82,11 @@ pub fn validate_request_headers(
 
     // 2. Origin check when present (reject foreign origins and `null`).
     if let Some(origin_val) = headers.get(ORIGIN) {
-        let origin = origin_val
-            .to_str()
-            .map(str::trim)
-            .map_err(|_| SecurityRejection {
-                status: StatusCode::FORBIDDEN,
-                code: ApiErrorCodeDto::ForbiddenOrigin,
-                message: "Malformed Origin header.".to_string(),
-            })?;
+        let origin = origin_val.to_str().map(str::trim).map_err(|_| SecurityRejection {
+            status: StatusCode::FORBIDDEN,
+            code: ApiErrorCodeDto::ForbiddenOrigin,
+            message: "Malformed Origin header.".to_string(),
+        })?;
         if !policy.allowed_origins.iter().any(|allowed| allowed == origin) {
             return Err(SecurityRejection {
                 status: StatusCode::FORBIDDEN,
@@ -138,14 +127,12 @@ pub fn validate_request_headers(
             message: "Origin header is required on mutating API requests.".to_string(),
         });
     }
-    let has_valid_cookie = extract_cookie(headers, SYSTEM_TOKEN_COOKIE_NAME)
-        .is_some_and(|token| constant_time_eq(token.as_bytes(), policy.process_token.as_bytes()));
+    let has_valid_cookie =
+        extract_cookie(headers, SYSTEM_TOKEN_COOKIE_NAME).is_some_and(|token| constant_time_eq(token.as_bytes(), policy.process_token.as_bytes()));
     let has_valid_header = headers
         .get(SYSTEM_TOKEN_HEADER_NAME)
         .and_then(|v| v.to_str().ok())
-        .is_some_and(|token| {
-            constant_time_eq(token.trim().as_bytes(), policy.process_token.as_bytes())
-        });
+        .is_some_and(|token| constant_time_eq(token.trim().as_bytes(), policy.process_token.as_bytes()));
 
     if !has_valid_cookie && !has_valid_header {
         return Err(SecurityRejection {
@@ -157,10 +144,7 @@ pub fn validate_request_headers(
 
     // 5. Strict JSON Content-Type check on POST requests.
     if method == Method::POST {
-        let content_type = headers
-            .get(CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("");
+        let content_type = headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
         if !is_json_media_type(content_type) {
             return Err(SecurityRejection {
                 status: StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -178,14 +162,8 @@ pub fn build_auth_cookie_header(token: &str) -> String {
 }
 
 fn is_json_media_type(header_value: &str) -> bool {
-    let media_type = header_value
-        .split(';')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
-    media_type == "application/json"
-        || (media_type.starts_with("application/") && media_type.ends_with("+json"))
+    let media_type = header_value.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    media_type == "application/json" || (media_type.starts_with("application/") && media_type.ends_with("+json"))
 }
 
 fn extract_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {

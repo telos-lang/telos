@@ -256,9 +256,10 @@ pub(crate) fn diagnose_open_runtime_proof_conditions(ctx: &mut CheckingContext<'
         return;
     }
     for range in crate::checker::flow::open_proof_predicate_ranges(ctx, condition) {
-        let already_reported = ctx.diagnostics.iter().any(|diagnostic| {
-            diagnostic.code == crate::diagnostic::DiagnosticCode::ProofRefinementOpenRuntimeCondition && diagnostic.primary_range == range
-        });
+        let already_reported = ctx
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == crate::diagnostic::DiagnosticCode::ProofRefinementOpenRuntimeCondition && diagnostic.primary_range == range);
         if !already_reported {
             ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
                 ctx.current_module.clone(),
@@ -273,11 +274,7 @@ pub(crate) fn diagnose_open_runtime_proof_conditions(ctx: &mut CheckingContext<'
 /// Removes only the positive facts introduced by a loop's true condition
 /// from an exit path. The false-condition path keeps its negative facts, and
 /// facts that were already present on loop entry remain intact.
-pub(crate) fn discard_loop_condition_positive_facts(
-    exit: &mut FlowState,
-    entry: &FlowState,
-    condition_true_facts: &crate::proof_fact::ProofFactSet,
-) {
+pub(crate) fn discard_loop_condition_positive_facts(exit: &mut FlowState, entry: &FlowState, condition_true_facts: &crate::proof_fact::ProofFactSet) {
     for fact in &condition_true_facts.positive {
         if !entry.proofs.positive.contains(fact) {
             exit.proofs.positive.remove(fact);
@@ -462,20 +459,14 @@ pub(crate) fn join_branch_results(
     // Validate that branch-local proof dependencies do not escape into the joined context (D7).
     let proof_escape = local_values
         .iter()
-        .filter_map(|(value, reachable)| {
-            if *reachable {
-                value.as_ref().map(|v| &v.proof_dependencies)
-            } else {
-                None
-            }
-        })
+        .filter_map(
+            |(value, reachable)| {
+                if *reachable { value.as_ref().map(|v| &v.proof_dependencies) } else { None }
+            },
+        )
         .find_map(|deps| {
             let unfulfilled = deps.unfulfilled_by(&ctx.flow.proofs.positive);
-            if unfulfilled.is_empty() {
-                None
-            } else {
-                Some(unfulfilled)
-            }
+            if unfulfilled.is_empty() { None } else { Some(unfulfilled) }
         });
 
     if let Some(escaping_facts) = proof_escape {
@@ -618,10 +609,11 @@ mod proof_condition_flow_tests {
 
         assert!(split.when_true.proofs.positive.contains(&fact));
         assert!(split.when_false.proofs.negative.contains(&fact));
-        assert!(!ctx
-            .diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.code == crate::diagnostic::DiagnosticCode::ProofRefinementOpenRuntimeCondition));
+        assert!(
+            !ctx.diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == crate::diagnostic::DiagnosticCode::ProofRefinementOpenRuntimeCondition)
+        );
     }
 
     #[test]
@@ -632,7 +624,9 @@ mod proof_condition_flow_tests {
         let declarations = DeclarationTypeTable::new();
         let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, ModuleId::universe_root());
         let owner = DeclarationId::new(ModuleId::universe_root(), "GenericOwner".into());
-        let parameter = ctx.store.intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(owner), 0, "T", KindId::TYPE));
+        let parameter = ctx
+            .store
+            .intern_type_parameter(TypeParameterData::new(TypeParameterOwner::Declaration(owner), 0, "T", KindId::TYPE));
         let subject = ctx.store.parameter_form(parameter);
         let upper = ctx.store.nominal_type(DeclarationId::new(ModuleId::universe_root(), "Base".into()));
         let range = SourceRange::new(10, 24);
@@ -643,19 +637,16 @@ mod proof_condition_flow_tests {
         let split = analyze_condition_split_with_typed(&mut ctx, &condition, typed);
         let fact = crate::proof_fact::ProofFact::Subtype { lower: subject, upper };
 
-        assert!(ctx
-            .diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.code == crate::diagnostic::DiagnosticCode::ProofRefinementOpenRuntimeCondition));
+        assert!(
+            ctx.diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == crate::diagnostic::DiagnosticCode::ProofRefinementOpenRuntimeCondition)
+        );
         assert!(!split.when_true.proofs.positive.contains(&fact));
         assert!(!split.when_false.proofs.negative.contains(&fact));
 
         ctx.phase = crate::checker::context::EvaluationPhase::Static;
-        let static_split = analyze_condition_split_with_typed(
-            &mut ctx,
-            &condition,
-            TypedExpression::established(TypeId(90), EvidenceOrigin::Flow, range),
-        );
+        let static_split = analyze_condition_split_with_typed(&mut ctx, &condition, TypedExpression::established(TypeId(90), EvidenceOrigin::Flow, range));
         assert!(static_split.when_true.proofs.positive.contains(&fact));
     }
 

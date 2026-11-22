@@ -14,10 +14,7 @@ use telos_core::modules::registry::ModuleState;
 use telos_core::modules::{EntrySelection, ModuleExecutionContext, ProgramCompiler};
 use telos_core::vm::VM;
 use telos_core::vm::execution_control::{ExecutionBudget, ExecutionCancellation};
-use telos_modules::{
-    FilesystemSourceProvider, ModuleId, ModuleResolver, ProjectIdentity, SourceProvider,
-    discover_owning_project,
-};
+use telos_modules::{FilesystemSourceProvider, ModuleId, ModuleResolver, ProjectIdentity, SourceProvider, discover_owning_project};
 
 /// Owns a live Telos VM, interactive workspace module, and cell history
 /// without writing directly to stdout or stderr.
@@ -44,19 +41,10 @@ fn init_project_context(cwd: &Path) -> ModuleExecutionContext {
 }
 
 impl InteractiveSession {
-    fn from_vm(
-        cwd: PathBuf,
-        mut vm: VM,
-        universe_artifact: Option<Arc<LoadedUniverseArtifact>>,
-    ) -> Self {
+    fn from_vm(cwd: PathBuf, mut vm: VM, universe_artifact: Option<Arc<LoadedUniverseArtifact>>) -> Self {
         let context = init_project_context(&cwd);
         let abs_path = cwd.display().to_string();
-        let module = vm.create_module_with_id(
-            context.session_id.clone(),
-            ModuleKind::Module,
-            "main",
-            &abs_path,
-        );
+        let module = vm.create_module_with_id(context.session_id.clone(), ModuleKind::Module, "main", &abs_path);
         Self {
             vm,
             module,
@@ -75,21 +63,13 @@ impl InteractiveSession {
     }
 
     /// Starts a fresh interactive session rooted at `cwd` using an explicit Universe artifact.
-    pub fn start_with_universe(
-        cwd: PathBuf,
-        universe_artifact: Arc<LoadedUniverseArtifact>,
-    ) -> Result<Self, VmBootstrapError> {
+    pub fn start_with_universe(cwd: PathBuf, universe_artifact: Arc<LoadedUniverseArtifact>) -> Result<Self, VmBootstrapError> {
         let vm = universe_artifact.new_vm()?;
         Ok(Self::from_vm(cwd, vm, Some(universe_artifact)))
     }
 
     /// Constructs an interactive session around an already-initialized VM and module.
-    pub fn from_parts(
-        vm: VM,
-        module: ObjRef,
-        context: ModuleExecutionContext,
-        cwd: PathBuf,
-    ) -> Self {
+    pub fn from_parts(vm: VM, module: ObjRef, context: ModuleExecutionContext, cwd: PathBuf) -> Self {
         Self {
             vm,
             module,
@@ -108,29 +88,16 @@ impl InteractiveSession {
     }
 
     /// Evaluates one cell under a cooperative VM execution budget and cancellation token.
-    pub fn eval_bounded(
-        &mut self,
-        src: &str,
-        budget: ExecutionBudget,
-        cancellation: ExecutionCancellation,
-    ) -> CellOutcome {
+    pub fn eval_bounded(&mut self, src: &str, budget: ExecutionBudget, cancellation: ExecutionCancellation) -> CellOutcome {
         self.eval_internal(src, Some((budget, cancellation)))
     }
 
-    fn eval_internal(
-        &mut self,
-        src: &str,
-        control: Option<(ExecutionBudget, ExecutionCancellation)>,
-    ) -> CellOutcome {
+    fn eval_internal(&mut self, src: &str, control: Option<(ExecutionBudget, ExecutionCancellation)>) -> CellOutcome {
         if let Some(ref fault) = self.faulted {
             return CellOutcome::Failed(InteractiveFailure::Fatal(fault.clone()));
         }
 
-        let src_norm = if src.ends_with('\n') {
-            src.to_string()
-        } else {
-            format!("{src}\n")
-        };
+        let src_norm = if src.ends_with('\n') { src.to_string() } else { format!("{src}\n") };
 
         self.history.push(src_norm.clone());
         self.next_cell += 1;
@@ -146,15 +113,10 @@ impl InteractiveSession {
             return CellOutcome::Failed(failure);
         }
 
-        if let Err(err) = self
-            .context
-            .process_cell_dependencies(&mut self.vm, self.module, &program)
-        {
+        if let Err(err) = self.context.process_cell_dependencies(&mut self.vm, self.module, &program) {
             return match err {
                 VmDriveError::Guest(err) => CellOutcome::Failed(InteractiveFailure::Dependency(err)),
-                VmDriveError::Resource(termination) => {
-                    CellOutcome::Failed(InteractiveFailure::Resource(termination))
-                }
+                VmDriveError::Resource(termination) => CellOutcome::Failed(InteractiveFailure::Resource(termination)),
                 VmDriveError::Fatal(fault) => {
                     self.faulted = Some(fault.clone());
                     CellOutcome::Failed(InteractiveFailure::Fatal(fault))
@@ -162,25 +124,14 @@ impl InteractiveSession {
             };
         }
 
-        let closure = match self.vm.compile_closure_as_with_bindings(
-            self.module,
-            &src_norm,
-            UnitKind::Repl,
-            Some(self.context.bindings.clone()),
-        ) {
+        let closure = match self
+            .vm
+            .compile_closure_as_with_bindings(self.module, &src_norm, UnitKind::Repl, Some(self.context.bindings.clone()))
+        {
             Ok(c) => c,
             Err(err) => {
-                let source_id = (self
-                    .vm
-                    .heap
-                    .module(self.module)
-                    .sources
-                    .len()
-                    .saturating_sub(1)) as u32;
-                return CellOutcome::Failed(InteractiveFailure::Compile {
-                    error: err,
-                    source_id,
-                });
+                let source_id = (self.vm.heap.module(self.module).sources.len().saturating_sub(1)) as u32;
+                return CellOutcome::Failed(InteractiveFailure::Compile { error: err, source_id });
             }
         };
 
@@ -201,9 +152,7 @@ impl InteractiveSession {
                 }
             }
             Err(VmDriveError::Guest(err)) => CellOutcome::Failed(InteractiveFailure::Runtime(err)),
-            Err(VmDriveError::Resource(termination)) => {
-                CellOutcome::Failed(InteractiveFailure::Resource(termination))
-            }
+            Err(VmDriveError::Resource(termination)) => CellOutcome::Failed(InteractiveFailure::Resource(termination)),
             Err(VmDriveError::Fatal(fault)) => {
                 self.faulted = Some(fault.clone());
                 CellOutcome::Failed(InteractiveFailure::Fatal(fault))
@@ -211,11 +160,7 @@ impl InteractiveSession {
         }
     }
 
-    fn prepare_user_dependencies(
-        &mut self,
-        program: &Program,
-        control: Option<&(ExecutionBudget, ExecutionCancellation)>,
-    ) -> Result<(), InteractiveFailure> {
+    fn prepare_user_dependencies(&mut self, program: &Program, control: Option<&(ExecutionBudget, ExecutionCancellation)>) -> Result<(), InteractiveFailure> {
         if program.preamble.dependencies.is_empty() {
             return Ok(());
         }
@@ -238,8 +183,7 @@ impl InteractiveSession {
             ) {
                 continue;
             }
-            let Ok(resolved) = resolver.resolve_import(&self.context.session_id, import_path)
-            else {
+            let Ok(resolved) = resolver.resolve_import(&self.context.session_id, import_path) else {
                 continue;
             };
             if let ProjectIdentity::Resolved(proj_id) = resolved.id.project {
@@ -262,35 +206,25 @@ impl InteractiveSession {
             let compiled = if let Some(ref artifact) = self.universe_artifact {
                 artifact.compile_user_entry(EntrySelection::Module(path.clone()))
             } else {
-                ProgramCompiler::compile_entry_selection_with_mode(
-                    EntrySelection::Module(path.clone()),
-                    self.vm.compile_mode,
-                )
+                ProgramCompiler::compile_entry_selection_with_mode(EntrySelection::Module(path.clone()), self.vm.compile_mode)
             };
             let compiled = match compiled {
                 Ok(compiled) => compiled,
                 Err(err) => {
                     return Err(InteractiveFailure::Dependency(
-                        RuntimeError::Internal(format!(
-                            "failed to compile dependency {}: {err}",
-                            path.display()
-                        ))
-                        .into(),
+                        RuntimeError::Internal(format!("failed to compile dependency {}: {err}", path.display())).into(),
                     ));
                 }
             };
             if let Some((budget, cancellation)) = control {
-                self.vm
-                    .set_execution_control(budget.clone(), cancellation.clone());
+                self.vm.set_execution_control(budget.clone(), cancellation.clone());
             }
             let run_res = self.vm.run_compiled(&compiled);
             self.vm.clear_execution_control();
             if let Err(err) = run_res {
                 return Err(match err {
                     VmDriveError::Guest(err) => InteractiveFailure::Dependency(err),
-                    VmDriveError::Resource(termination) => {
-                        InteractiveFailure::Resource(termination)
-                    }
+                    VmDriveError::Resource(termination) => InteractiveFailure::Resource(termination),
                     VmDriveError::Fatal(fault) => {
                         self.faulted = Some(fault.clone());
                         InteractiveFailure::Fatal(fault)
@@ -310,23 +244,13 @@ impl InteractiveSession {
             Some(ref artifact) => artifact.new_vm().map_err(|err| {
                 (
                     0,
-                    InteractiveFailure::Dependency(
-                        RuntimeError::Internal(format!(
-                            "failed to reload VM from toolchain Universe: {err}"
-                        ))
-                        .into(),
-                    ),
+                    InteractiveFailure::Dependency(RuntimeError::Internal(format!("failed to reload VM from toolchain Universe: {err}")).into()),
                 )
             })?,
             None => VM::new(),
         };
         let new_context = init_project_context(&self.cwd);
-        let new_module = new_vm.create_module_with_id(
-            new_context.session_id.clone(),
-            ModuleKind::Module,
-            "main",
-            &abs_path,
-        );
+        let new_module = new_vm.create_module_with_id(new_context.session_id.clone(), ModuleKind::Module, "main", &abs_path);
 
         self.vm = new_vm;
         self.module = new_module;

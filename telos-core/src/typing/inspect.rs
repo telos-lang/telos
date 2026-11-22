@@ -102,7 +102,11 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
                 }
                 TypeNode::Union(members) => Some(members.iter().map(|node| RuntimeTypeRef::Base { pool, node: *node }).collect()),
                 TypeNode::Pack(pack) => {
-                    let mut children = pack.elements.iter().map(|element| RuntimeTypeRef::Base { pool, node: element.ty }).collect::<Vec<_>>();
+                    let mut children = pack
+                        .elements
+                        .iter()
+                        .map(|element| RuntimeTypeRef::Base { pool, node: element.ty })
+                        .collect::<Vec<_>>();
                     for remainder in [pack.positional_remainder, pack.labeled_remainder] {
                         if let telos_type_meta::type_node::AnonymousTupleRemainderRef::Typed(node) = remainder {
                             children.push(RuntimeTypeRef::Base { pool, node });
@@ -133,9 +137,7 @@ pub fn static_arguments(context: &TypingContextData, registry: &RuntimeTypingReg
             arguments
                 .iter()
                 .map(|argument| match argument {
-                    telos_type_meta::type_node::StaticArgumentRef::Term(node) => {
-                        Some(RuntimeStaticArgument::Term(RuntimeTypeRef::Base { pool, node: *node }))
-                    }
+                    telos_type_meta::type_node::StaticArgumentRef::Term(node) => Some(RuntimeStaticArgument::Term(RuntimeTypeRef::Base { pool, node: *node })),
                     telos_type_meta::type_node::StaticArgumentRef::RecordRow(row) => {
                         Some(RuntimeStaticArgument::RecordRow(crate::typing::overlay::RuntimeRecordRow {
                             fields: row
@@ -284,7 +286,11 @@ pub fn display(context: &TypingContextData, registry: &RuntimeTypingRegistry, he
 }
 
 /// Renders a static value argument; compound values show only their shape.
-fn display_value(registry: &RuntimeTypingRegistry, pool: crate::typing::handle::MetadataPoolId, node: telos_type_meta::static_value::StaticValueNodeId) -> String {
+fn display_value(
+    registry: &RuntimeTypingRegistry,
+    pool: crate::typing::handle::MetadataPoolId,
+    node: telos_type_meta::static_value::StaticValueNodeId,
+) -> String {
     use telos_type_meta::static_value::StaticValueNode;
     let Some(entry) = registry.get_pool(pool).and_then(|loaded| loaded.bundle.static_values.get(node.0 as usize)) else {
         return "<unresolved-value>".to_string();
@@ -348,10 +354,14 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
             ),
             Some(RuntimeOverlayTypeNode::Pack(elements)) => format!(
                 "Pack<{}>",
-                elements.iter().map(|element| {
-                    let ty = display_inner(context, registry, heap, element.ty, depth + 1);
-                    element.label.as_ref().map_or(ty.clone(), |label| format!("{label}: {ty}"))
-                }).collect::<Vec<_>>().join(", ")
+                elements
+                    .iter()
+                    .map(|element| {
+                        let ty = display_inner(context, registry, heap, element.ty, depth + 1);
+                        element.label.as_ref().map_or(ty.clone(), |label| format!("{label}: {ty}"))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
             Some(RuntimeOverlayTypeNode::OpenPack {
                 elements,
@@ -809,7 +819,14 @@ pub fn surface_origin_class(context: &TypingContextData, registry: &RuntimeTypin
                 && projection.arguments.is_empty()
                 && matches!(&projection.selector, telos_type_meta::type_node::TypeMemberSelectorRef::Named(name) if &**name == "Surface")
             {
-                return surface_origin_class(context, registry, RuntimeTypeRef::Base { pool, node: projection.subject });
+                return surface_origin_class(
+                    context,
+                    registry,
+                    RuntimeTypeRef::Base {
+                        pool,
+                        node: projection.subject,
+                    },
+                );
             }
             nominal_origin_class(context, registry, handle)
         }
@@ -870,9 +887,12 @@ pub fn kind_children(context: &TypingContextData, registry: &RuntimeTypingRegist
             | telos_type_meta::kind::KindNode::Bound { .. }
             | telos_type_meta::kind::KindNode::PackRepr { .. }
             | telos_type_meta::kind::KindNode::StaticDomain(_) => Some(Vec::new()),
-            telos_type_meta::kind::KindNode::Arrow { parameters, .. } => {
-                Some(parameters.iter().filter_map(|parameter| base_type_as_kind(registry, pool, parameter.element)).collect())
-            }
+            telos_type_meta::kind::KindNode::Arrow { parameters, .. } => Some(
+                parameters
+                    .iter()
+                    .filter_map(|parameter| base_type_as_kind(registry, pool, parameter.element))
+                    .collect(),
+            ),
             telos_type_meta::kind::KindNode::LegacyArrow { parameters, .. } => {
                 Some(parameters.iter().map(|node| RuntimeKindRef::Base { pool, node: *node }).collect())
             }
@@ -881,7 +901,11 @@ pub fn kind_children(context: &TypingContextData, registry: &RuntimeTypingRegist
 }
 
 /// Reads a base type node as a kind when it is `TypeForm<k>`.
-fn base_type_as_kind(registry: &RuntimeTypingRegistry, pool: crate::typing::handle::MetadataPoolId, node: telos_type_meta::type_node::TypeNodeId) -> Option<RuntimeKindRef> {
+fn base_type_as_kind(
+    registry: &RuntimeTypingRegistry,
+    pool: crate::typing::handle::MetadataPoolId,
+    node: telos_type_meta::type_node::TypeNodeId,
+) -> Option<RuntimeKindRef> {
     match &registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form {
         TypeNode::TypeForm(kind) => Some(RuntimeKindRef::Base { pool, node: *kind }),
         _ => None,
@@ -1375,10 +1399,7 @@ pub fn field_type(
 // TypeUse inspection
 // ---------------------------------------------------------------------------
 
-pub fn type_use_record(
-    registry: &RuntimeTypingRegistry,
-    handle: crate::typing::handle::RuntimeTypeUseRef,
-) -> Option<&telos_type_meta::bundle::TypeUseRecord> {
+pub fn type_use_record(registry: &RuntimeTypingRegistry, handle: crate::typing::handle::RuntimeTypeUseRef) -> Option<&telos_type_meta::bundle::TypeUseRecord> {
     registry
         .get_pool(handle.pool)
         .and_then(|loaded| loaded.bundle.occurrences.get(handle.index as usize))

@@ -103,7 +103,11 @@ pub fn reify_callable_parameter_type(vm: &mut VM, handle: RuntimeCallableParamet
     let (loaded, slot) = {
         let callable = reject_specialization(handle.callable)?;
         let loaded = vm.typing_registry.get_pool(callable.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
-        let record = loaded.bundle.callables.get(callable.record.0 as usize).ok_or(MaterializeError::MissingMetadata)?;
+        let record = loaded
+            .bundle
+            .callables
+            .get(callable.record.0 as usize)
+            .ok_or(MaterializeError::MissingMetadata)?;
         let parameter = record.parameters.get(handle.index as usize).ok_or(MaterializeError::MissingMetadata)?;
         let slot = parameter.ty.clone();
         (loaded, slot)
@@ -210,12 +214,7 @@ pub fn reify_type_constructor(vm: &mut VM, declaration: &StableDeclarationRef) -
 /// callable identity, but that owner is intentionally absent from the nominal
 /// declaration table. The runtime behavior class is nevertheless canonical and
 /// is the holder required by method reflection and `unimplemented()`.
-pub fn reify_synthetic_module_behavior(
-    vm: &mut VM,
-    owner: &StableDeclarationRef,
-    module: crate::heap::ObjRef,
-    holder: crate::heap::ClassId,
-) -> Outcome<Value> {
+pub fn reify_synthetic_module_behavior(vm: &mut VM, owner: &StableDeclarationRef, module: crate::heap::ObjRef, holder: crate::heap::ClassId) -> Outcome<Value> {
     debug_assert!(owner.is_synthetic_module_owner());
     let rooted = vm.stack.len();
     let result = (|| -> Outcome<Value> {
@@ -226,24 +225,14 @@ pub fn reify_synthetic_module_behavior(
                 vm.typing_registry.evict_type_constructor(owner);
                 let display_name = vm.heap.class(holder).name.clone();
                 let name = Value::symbol(vm.get_or_intern(&display_name));
-                let form = construct_variant(
-                    vm,
-                    &descriptor_owner("DeclarationForm"),
-                    "Class",
-                    vec![Value::bool(false)],
-                )?;
+                let form = construct_variant(vm, &descriptor_owner("DeclarationForm"), "Class", vec![Value::bool(false)])?;
                 vm.stack.push(form);
                 let parameters = positional_pack(vm, Vec::new())
                     .map_err(|error| MaterializeError::Runtime(RuntimeError::Message(format!("module behavior parameter pack failed: {error:?}"))))?;
                 vm.stack.push(parameters);
                 let constructor = vm.construct_registered_data_named(
                     &descriptor_owner("TypeConstructor"),
-                    [
-                        ("name", name),
-                        ("module", Value::obj(module)),
-                        ("form", form),
-                        ("parameters", parameters),
-                    ],
+                    [("name", name), ("module", Value::obj(module)), ("form", form), ("parameters", parameters)],
                 )?;
                 vm.stack.push(constructor);
                 if let Some(object) = constructor.as_obj() {
@@ -254,24 +243,14 @@ pub fn reify_synthetic_module_behavior(
         } else {
             let display_name = vm.heap.class(holder).name.clone();
             let name = Value::symbol(vm.get_or_intern(&display_name));
-            let form = construct_variant(
-                vm,
-                &descriptor_owner("DeclarationForm"),
-                "Class",
-                vec![Value::bool(false)],
-            )?;
+            let form = construct_variant(vm, &descriptor_owner("DeclarationForm"), "Class", vec![Value::bool(false)])?;
             vm.stack.push(form);
             let parameters = positional_pack(vm, Vec::new())
                 .map_err(|error| MaterializeError::Runtime(RuntimeError::Message(format!("module behavior parameter pack failed: {error:?}"))))?;
             vm.stack.push(parameters);
             let constructor = vm.construct_registered_data_named(
                 &descriptor_owner("TypeConstructor"),
-                [
-                    ("name", name),
-                    ("module", Value::obj(module)),
-                    ("form", form),
-                    ("parameters", parameters),
-                ],
+                [("name", name), ("module", Value::obj(module)), ("form", form), ("parameters", parameters)],
             )?;
             vm.stack.push(constructor);
             if let Some(object) = constructor.as_obj() {
@@ -363,12 +342,7 @@ pub(crate) fn reify_runtime_type_recipe(vm: &mut VM, recipe: crate::typing::Runt
 /// return descriptors.
 pub(crate) fn reify_runtime_type_callable_signature(vm: &mut VM, handle: RuntimeTypeRef) -> Outcome<Value> {
     let plan = runtime_plan(vm, handle, 0)?;
-    let bundle = vm
-        .typing_registry
-        .pools()
-        .first()
-        .cloned()
-        .ok_or(MaterializeError::MissingMetadata)?;
+    let bundle = vm.typing_registry.pools().first().cloned().ok_or(MaterializeError::MissingMetadata)?;
     let rooted = vm.stack.len();
     let result = {
         let mut materializer = Materializer {
@@ -380,9 +354,7 @@ pub(crate) fn reify_runtime_type_callable_signature(vm: &mut VM, handle: Runtime
         match &plan {
             RuntimePlan::Descriptor(DescriptorPlan::Callable(callable)) => materializer.callable_signature(callable),
             RuntimePlan::Callable { parameters, result } => materializer.runtime_callable_signature(parameters, result),
-            _ => Err(MaterializeError::UnsupportedRuntimeType(
-                "surface route arm signature is not a Callable".into(),
-            )),
+            _ => Err(MaterializeError::UnsupportedRuntimeType("surface route arm signature is not a Callable".into())),
         }
     };
     vm.stack.truncate(rooted);
@@ -392,12 +364,7 @@ pub(crate) fn reify_runtime_type_callable_signature(vm: &mut VM, handle: Runtime
 /// Materializes one already-authoritative descriptor plan through the same
 /// source-owned Universe data algebra used by metadata/runtime reification.
 pub(crate) fn reify_descriptor_plan(vm: &mut VM, plan: &DescriptorPlan) -> Outcome<Value> {
-    let bundle = vm
-        .typing_registry
-        .pools()
-        .first()
-        .cloned()
-        .ok_or(MaterializeError::MissingMetadata)?;
+    let bundle = vm.typing_registry.pools().first().cloned().ok_or(MaterializeError::MissingMetadata)?;
     let rooted = vm.stack.len();
     let result = Materializer {
         vm,
@@ -414,12 +381,7 @@ fn reify_runtime_plan(vm: &mut VM, plan: &RuntimePlan) -> Outcome<Value> {
     if let RuntimePlan::Descriptor(descriptor) = plan {
         return reify_descriptor_plan(vm, descriptor);
     }
-    let bundle = vm
-        .typing_registry
-        .pools()
-        .first()
-        .cloned()
-        .ok_or(MaterializeError::MissingMetadata)?;
+    let bundle = vm.typing_registry.pools().first().cloned().ok_or(MaterializeError::MissingMetadata)?;
     let rooted = vm.stack.len();
     let result = Materializer {
         vm,
@@ -468,7 +430,9 @@ enum RuntimePlan {
 
 fn runtime_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<RuntimePlan> {
     if depth > MAX_RUNTIME_DESCRIPTOR_DEPTH {
-        return Err(MaterializeError::UnsupportedRuntimeType("runtime type descriptor depth exceeds the reflection limit".into()));
+        return Err(MaterializeError::UnsupportedRuntimeType(
+            "runtime type descriptor depth exceeds the reflection limit".into(),
+        ));
     }
     let next = depth + 1;
     match handle {
@@ -619,21 +583,15 @@ fn is_meta_declaration(declaration: &StableDeclarationRef) -> bool {
 
 fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth: usize) -> Outcome<RuntimePlan> {
     if depth > MAX_RUNTIME_DESCRIPTOR_DEPTH {
-        return Err(MaterializeError::UnsupportedRuntimeType("runtime type descriptor depth exceeds the reflection limit".into()));
+        return Err(MaterializeError::UnsupportedRuntimeType(
+            "runtime type descriptor depth exceeds the reflection limit".into(),
+        ));
     }
     let loaded = vm.typing_registry.get_pool(pool).ok_or(MaterializeError::MissingMetadata)?;
-    let form = &loaded
-        .bundle
-        .types
-        .get(node.0 as usize)
-        .ok_or(ReifyBlock::DanglingNode(node))?
-        .form;
+    let form = &loaded.bundle.types.get(node.0 as usize).ok_or(ReifyBlock::DanglingNode(node))?.form;
     match form {
         TypeNode::Surface(row) | TypeNode::RecursiveSurface(row) => {
-            return Ok(RuntimePlan::MetaSurface {
-                pool,
-                row: row.clone(),
-            });
+            return Ok(RuntimePlan::MetaSurface { pool, row: row.clone() });
         }
         TypeNode::SurfaceSelf(_) => {
             return Err(MaterializeError::UnsupportedRuntimeType(
@@ -649,20 +607,13 @@ fn plan_runtime_base_node(vm: &VM, pool: MetadataPoolId, node: TypeNodeId, depth
             let next = depth + 1;
             match form {
                 TypeNode::Applied { origin, arguments } => {
-                    let origin_form = &loaded
-                        .bundle
-                        .types
-                        .get(origin.0 as usize)
-                        .ok_or(ReifyBlock::DanglingNode(*origin))?
-                        .form;
+                    let origin_form = &loaded.bundle.types.get(origin.0 as usize).ok_or(ReifyBlock::DanglingNode(*origin))?.form;
                     let TypeNode::Nominal { declaration } = origin_form else {
                         return Err(ReifyBlock::NonNominalHead(*origin).into());
                     };
                     if is_meta_declaration(declaration) {
                         return match arguments.as_ref() {
-                            [StaticArgumentRef::Term(instance)] => {
-                                Ok(RuntimePlan::Meta(Box::new(plan_runtime_base_node(vm, pool, *instance, next)?)))
-                            }
+                            [StaticArgumentRef::Term(instance)] => Ok(RuntimePlan::Meta(Box::new(plan_runtime_base_node(vm, pool, *instance, next)?))),
                             _ => Err(ReifyBlock::MalformedMeta(node).into()),
                         };
                     }
@@ -827,7 +778,8 @@ impl Materializer<'_> {
     }
 
     fn pack(&mut self, values: Vec<Value>) -> Outcome<Value> {
-        let pack = positional_pack(self.vm, values).map_err(|error| MaterializeError::Runtime(RuntimeError::Message(format!("pack construction failed: {error:?}"))))?;
+        let pack = positional_pack(self.vm, values)
+            .map_err(|error| MaterializeError::Runtime(RuntimeError::Message(format!("pack construction failed: {error:?}"))))?;
         Ok(self.root(pack))
     }
 
@@ -946,12 +898,8 @@ impl Materializer<'_> {
                     .map(|entry| &entry.form)
                     .ok_or(ReifyBlock::DanglingNode(node))?;
                 match form {
-                    TypeNode::Surface(row) | TypeNode::RecursiveSurface(row) => {
-                        surface_descriptor_for_meta_surface(self.vm, pool, row).map_err(map_err)
-                    }
-                    TypeNode::Any => {
-                        surface_descriptor_for_class(self.vm, self.vm.universe.classes.any_class, RuntimeAccessOrigin::none()).map_err(map_err)
-                    }
+                    TypeNode::Surface(row) | TypeNode::RecursiveSurface(row) => surface_descriptor_for_meta_surface(self.vm, pool, row).map_err(map_err),
+                    TypeNode::Any => surface_descriptor_for_class(self.vm, self.vm.universe.classes.any_class, RuntimeAccessOrigin::none()).map_err(map_err),
                     TypeNode::Never => surface_descriptor_empty(self.vm).map_err(map_err),
                     TypeNode::Unit | TypeNode::Tuple(_) => {
                         surface_descriptor_for_class(self.vm, self.vm.universe.classes.tuple_class, RuntimeAccessOrigin::none()).map_err(map_err)
@@ -1005,7 +953,12 @@ impl Materializer<'_> {
         let result = self.runtime_descriptor(result)?;
         self.data(
             "CallableSignature",
-            vec![("generics", generics), ("parameters", parameters), ("result", result), ("isConst", Value::bool(false))],
+            vec![
+                ("generics", generics),
+                ("parameters", parameters),
+                ("result", result),
+                ("isConst", Value::bool(false)),
+            ],
         )
     }
 
@@ -1041,7 +994,9 @@ impl Materializer<'_> {
                 self.variant(owner, "Callable", vec![signature])
             }
             DescriptorPlan::Singleton(value) => {
-                let StaticInt::Small(small) = value else { return Err(MaterializeError::LargeSingleton) };
+                let StaticInt::Small(small) = value else {
+                    return Err(MaterializeError::LargeSingleton);
+                };
                 self.variant(owner, "Singleton", vec![Value::int(*small)])
             }
             DescriptorPlan::Meta(instance) => {
@@ -1050,7 +1005,11 @@ impl Materializer<'_> {
             }
             DescriptorPlan::Parameter { owner: declaration, index } => {
                 let constructor = self.constructor(declaration)?;
-                let identity = self.variant(descriptor_owner("ParameterIdentity"), "Declaration", vec![constructor, Value::int(i64::from(*index))])?;
+                let identity = self.variant(
+                    descriptor_owner("ParameterIdentity"),
+                    "Declaration",
+                    vec![constructor, Value::int(i64::from(*index))],
+                )?;
                 self.variant(owner, "Parameter", vec![identity])
             }
             DescriptorPlan::BinderParameter { depth, index } => {
@@ -1115,7 +1074,12 @@ impl Materializer<'_> {
         let result = self.descriptor(&callable.result)?;
         self.data(
             "CallableSignature",
-            vec![("generics", generics), ("parameters", parameters), ("result", result), ("isConst", Value::bool(false))],
+            vec![
+                ("generics", generics),
+                ("parameters", parameters),
+                ("result", result),
+                ("isConst", Value::bool(false)),
+            ],
         )
     }
 
@@ -1160,11 +1124,7 @@ impl Materializer<'_> {
             VariancePlan::Invariant => "Invariant",
         };
         let variance = self.variant(universe_declaration(&["reflect", "type_parameter"], "Variance"), variance_name, vec![])?;
-        let bounds = parameter
-            .bounds
-            .iter()
-            .map(|bound| self.bound(bound))
-            .collect::<Outcome<Vec<_>>>()?;
+        let bounds = parameter.bounds.iter().map(|bound| self.bound(bound)).collect::<Outcome<Vec<_>>>()?;
         let bounds = self.pack(bounds)?;
         self.data(
             "GenericParameterDescriptor",
@@ -1270,9 +1230,16 @@ impl Materializer<'_> {
             FormPlan::Class { inheritable } => self.variant(descriptor_owner("DeclarationForm"), "Class", vec![Value::bool(inheritable)])?,
             FormPlan::Data => self.variant(descriptor_owner("DeclarationForm"), "Data", vec![])?,
         };
-        let parameters = plan.parameters.iter().map(|parameter| self.type_parameter(parameter)).collect::<Outcome<Vec<_>>>()?;
+        let parameters = plan
+            .parameters
+            .iter()
+            .map(|parameter| self.type_parameter(parameter))
+            .collect::<Outcome<Vec<_>>>()?;
         let parameters = self.pack(parameters)?;
-        self.data("TypeConstructor", vec![("name", name), ("module", module), ("form", form), ("parameters", parameters)])
+        self.data(
+            "TypeConstructor",
+            vec![("name", name), ("module", module), ("form", form), ("parameters", parameters)],
+        )
     }
 
     /// Finds the live module object of the declaration that owns this constructor.
@@ -1290,7 +1257,9 @@ impl Materializer<'_> {
             return Ok(Value::obj(object));
         }
 
-        let StableProjectRef::Builtin { namespace, .. } = &module.project else { return Err(unresolved()) };
+        let StableProjectRef::Builtin { namespace, .. } = &module.project else {
+            return Err(unresolved());
+        };
         if namespace.as_ref() != "universe" {
             return Err(unresolved());
         }
@@ -1315,7 +1284,10 @@ impl Materializer<'_> {
         let variance = self.variant(universe_declaration(&["reflect", "type_parameter"], "Variance"), variance_name, vec![])?;
         let bounds = parameter.bounds.iter().map(|bound| self.bound(bound)).collect::<Outcome<Vec<_>>>()?;
         let bounds = self.pack(bounds)?;
-        self.data("TypeParameterDescriptor", vec![("name", name), ("kind", kind), ("variance", variance), ("bounds", bounds)])
+        self.data(
+            "TypeParameterDescriptor",
+            vec![("name", name), ("kind", kind), ("variance", variance), ("bounds", bounds)],
+        )
     }
 
     fn bound(&mut self, bound: &BoundPlan) -> Outcome<Value> {
@@ -1354,9 +1326,10 @@ impl Materializer<'_> {
                     };
                     let mode = self.variant(universe_declaration(&["type", "domain"], "BinderMode"), mode_name, vec![])?;
                     let element = self.kind(element)?;
-                    let parameter = self
-                        .vm
-                        .construct_registered_data_named(&universe_declaration(&["type", "domain"], "Parameter"), vec![("mode", mode), ("element", element)])?;
+                    let parameter = self.vm.construct_registered_data_named(
+                        &universe_declaration(&["type", "domain"], "Parameter"),
+                        vec![("mode", mode), ("element", element)],
+                    )?;
                     values.push(self.root(parameter));
                 }
                 let parameters = self.pack(values)?;

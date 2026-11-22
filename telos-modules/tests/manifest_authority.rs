@@ -1,5 +1,5 @@
-use telos_modules::{Manifest, ManifestAuthority, ManifestError, manifest_authority_for};
 use std::path::PathBuf;
+use telos_modules::{Manifest, ManifestAuthority, ManifestError, manifest_authority_for};
 
 #[test]
 fn ordinary_package_cannot_claim_reserved_namespaces() {

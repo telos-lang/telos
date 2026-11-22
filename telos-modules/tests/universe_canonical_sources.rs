@@ -120,7 +120,10 @@ fn universe_canonical_sources_match_catalog_and_have_valid_unlinked_interfaces()
     );
     for name in ITERATION_DECLARATIONS {
         assert!(iteration.interface.declarations.contains_key(name), "iteration declaration `{name}` is missing");
-        assert!(iteration.interface.getter_route(name).is_some(), "iteration declaration `{name}` is not exported");
+        assert!(
+            iteration.interface.getter_route(name).is_some(),
+            "iteration declaration `{name}` is not exported"
+        );
 
         let owners = modules
             .iter()

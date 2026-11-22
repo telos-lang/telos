@@ -1,13 +1,13 @@
 //! Tests for Universe live source mode (LS-01 through LS-04).
 
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
 use telos_compiler_artifact::digest::{ArtifactHasher, DOMAIN_SOURCE};
 use telos_modules::builtin::{
     ToolchainPublicationModeError, UniverseSourceMode, UniverseSourceProvider, universe_source_mode, validate_toolchain_publication_source_mode,
 };
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath};
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::PathBuf;
 
 fn universe_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

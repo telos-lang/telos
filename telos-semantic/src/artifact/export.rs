@@ -19,13 +19,13 @@ use crate::types::relation::MapTypeHierarchy;
 use crate::types::store::TypeStore;
 use crate::types::store::artifact::TypeExportContext;
 use crate::types::variance::Variance;
+use std::collections::BTreeSet;
 use telos_common::modifier::Visibility;
 use telos_compiler_artifact::semantic::aggregates::*;
 use telos_compiler_artifact::semantic::type_store::{
     CanonicalRootFamilyTag, CanonicalTypeRootKey, ParameterModeV1, ParameterOwnerV1, SelfRoleV1, SelfTypeV1, StableOwnerRef, VarianceV1,
 };
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
-use std::collections::BTreeSet;
 
 pub(super) fn referential(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
@@ -987,6 +987,7 @@ use crate::canonical_image::{CanonicalDependencyFingerprints, CanonicalSemanticQ
 use crate::enum_requirements::{CaseRequirementStatus, EnumRequirement, EnumRequirementTable};
 use crate::snapshot::SemanticSnapshot;
 use crate::static_value::StaticExportContext;
+use std::collections::BTreeMap;
 use telos_compiler_artifact::query::{
     DependencyEvidenceEntryV2, LegacyPortableQueryKeyV1, PortableQueryKindV1, QueryImageV2, QueryProductRefV2, QueryRootEntryV2,
 };
@@ -1003,16 +1004,15 @@ use telos_compiler_artifact::semantic::world::{
     CapturedBehavioralMemberV1, CaseRequirementResultV1, CaseRequirementStatusV1, ConditionalDispatchSelectionV1, ConformanceHeadRecordV1, ConformanceTargetV1,
     ConstructorInitializationRecordV2, ConstructorParamFieldV1, CoveringImplParameterBindingV1, CoveringImplSubstitutionV1, DeclarationSurfaceRecordV1,
     EffectSpecV1, EnumRequirementOwnerV1, EnumRequirementRecordV1, EnumRequirementSourceV1, EvidenceOriginV1, EvidenceSetV1, EvidenceStatusV1, ExactSelectorV1,
-    FamilyOperationShapeV1, FieldSignatureV1, ImplementationKindV1, InherentBodyContextV1, IntrinsicTypeOperationV1, InvocationTargetV1,
-    LabeledParameterSpecV1, NativeEffectV1, NativeLifecycleSpecV1, NativeSurfaceIdV2, ParameterContractV1, ParameterTupleSpecV1, RaisesSpecV1,
-    RestParameterSpecV1, RestValueContractV1, ReturnContractValidationV1, ReturnFlowV1, SelectorKindPatternV1, SelectorKindV1, SelectorPatternSpecV1,
-    SelectorSlotV1, SemanticDenotationV1, SemanticWorldV3, StaticCallContractV1, StoredPropertyBackingOriginV1, StoredPropertyFactV1,
-    InheritedRequirementContractV1, TraitAssociatedTypeRequirementV1, TraitRequirementOriginV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1,
-    TypeExprSpecV1, TypeKnowledgeV1, TypeMemberDeclarationRecordV1, TypeMemberDomainV1, TypeMemberImplementationV1, TypeMemberParameterV1, WitnessPlanV1,
+    FamilyOperationShapeV1, FieldSignatureV1, ImplementationKindV1, InherentBodyContextV1, InheritedRequirementContractV1, IntrinsicTypeOperationV1,
+    InvocationTargetV1, LabeledParameterSpecV1, NativeEffectV1, NativeLifecycleSpecV1, NativeSurfaceIdV2, ParameterContractV1, ParameterTupleSpecV1,
+    RaisesSpecV1, RestParameterSpecV1, RestValueContractV1, ReturnContractValidationV1, ReturnFlowV1, SelectorKindPatternV1, SelectorKindV1,
+    SelectorPatternSpecV1, SelectorSlotV1, SemanticDenotationV1, SemanticWorldV3, StaticCallContractV1, StoredPropertyBackingOriginV1, StoredPropertyFactV1,
+    TraitAssociatedTypeRequirementV1, TraitRequirementOriginV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1, TypeExprSpecV1, TypeKnowledgeV1,
+    TypeMemberDeclarationRecordV1, TypeMemberDomainV1, TypeMemberImplementationV1, TypeMemberParameterV1, WitnessPlanV1,
 };
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{StableAssociatedStaticDomainDeclarationRef, StableCallableRef};
-use std::collections::BTreeMap;
 
 fn export_callable_analysis_status(status: crate::checker::analysis::CallableAnalysisStatus) -> Result<CallableAnalysisStatusV1, ArtifactError> {
     Ok(match status {
@@ -1438,11 +1438,7 @@ pub(super) struct CallableConformanceEvidenceExport<'borrow, 'identity> {
 }
 
 impl<'borrow, 'identity> CallableConformanceEvidenceExport<'borrow, 'identity> {
-    pub(super) fn new_for_standalone(
-        types: &'borrow TypeExportContext<'identity>,
-        store: &'borrow TypeStore,
-        limits: &ValidationLimits,
-    ) -> Self {
+    pub(super) fn new_for_standalone(types: &'borrow TypeExportContext<'identity>, store: &'borrow TypeStore, limits: &ValidationLimits) -> Self {
         Self {
             types,
             store,
@@ -4588,7 +4584,11 @@ fn export_static_callable_program(
                 target: to_stable_callable_with_context(&site.target, types.identity_context()),
                 specialization,
                 dispatch,
-                conditional_capability: site.conditional.as_ref().map(|capability| evidence.conditional_capability(capability, 0)).transpose()?,
+                conditional_capability: site
+                    .conditional
+                    .as_ref()
+                    .map(|capability| evidence.conditional_capability(capability, 0))
+                    .transpose()?,
                 result_type: site.result_type.map(|ty| types.ty(ty)).transpose()?,
                 source: telos_compiler_artifact::module_world::SpanV1 {
                     start: u64::try_from(site.source_range.start).map_err(|_| referential("static call source range start exceeds portable range"))?,
@@ -4943,15 +4943,12 @@ pub fn export_semantic_world_scoped(
                 continue;
             }
             exported_symbols.insert(symbol.clone());
-            let analysis = snapshot
-                .callable_analyses
-                .get(&fact.source_body)
-                .ok_or_else(|| {
-                    referential(format!(
-                        "module static binding `{}` in `{module}` references an absent callable analysis `{:?}`",
-                        symbol.name, fact.source_body
-                    ))
-                })?;
+            let analysis = snapshot.callable_analyses.get(&fact.source_body).ok_or_else(|| {
+                referential(format!(
+                    "module static binding `{}` in `{module}` references an absent callable analysis `{:?}`",
+                    symbol.name, fact.source_body
+                ))
+            })?;
             if analysis.bindings.get(&fact.source_binding) != Some(&fact.state) {
                 return Err(referential(format!(
                     "module static binding state disagrees with its callable owner row: `{}` in `{module}` fact={:?} owner={:?}",
@@ -5085,8 +5082,9 @@ pub fn export_semantic_world_scoped(
         .filter(|rule| scope.owns_impl(&rule.head_id.source_impl))
         .collect::<Vec<_>>();
     ordered_derived_rules.sort_unstable_by(|left, right| {
-        super::identity::to_stable_conformance_head_with_context(&left.head_id, projection.identity_context())
-            .cmp(&super::identity::to_stable_conformance_head_with_context(&right.head_id, projection.identity_context()))
+        super::identity::to_stable_conformance_head_with_context(&left.head_id, projection.identity_context()).cmp(
+            &super::identity::to_stable_conformance_head_with_context(&right.head_id, projection.identity_context()),
+        )
     });
     let mut derived_conformance_rules = Vec::with_capacity(ordered_derived_rules.len());
     for rule in ordered_derived_rules {
@@ -5115,11 +5113,7 @@ pub fn export_semantic_world_scoped(
     }
 
     let mut callable_signatures = Vec::new();
-    for (_, sig) in snapshot
-        .callable_signatures
-        .iter()
-        .filter(|(id, _)| scope.owns_callable(id))
-    {
+    for (_, sig) in snapshot.callable_signatures.iter().filter(|(id, _)| scope.owns_callable(id)) {
         callable_signatures.push(export_callable_signature(sig, types)?);
     }
     callable_signatures.sort_unstable_by(|left, right| left.callable.cmp(&right.callable));
@@ -5293,9 +5287,8 @@ pub fn export_semantic_world_scoped(
                 right.requirement.side,
             ))
         });
-        let reaches = |owner: &crate::identity::DeclarationId| {
-            owner == decl_id || surface.transitive_supertraits.iter().any(|parent| &parent.declaration == owner)
-        };
+        let reaches =
+            |owner: &crate::identity::DeclarationId| owner == decl_id || surface.transitive_supertraits.iter().any(|parent| &parent.declaration == owner);
         let mut associated_types = surface
             .associated_types
             .iter()
@@ -6127,9 +6120,7 @@ fn export_structural_primary_contracts_v2(
     Ok(contracts)
 }
 
-fn export_intrinsic_runtime_owner(
-    owner: crate::declarations::IntrinsicRuntimeOwner,
-) -> telos_compiler_artifact::semantic::aggregates::IntrinsicRuntimeOwnerV1 {
+fn export_intrinsic_runtime_owner(owner: crate::declarations::IntrinsicRuntimeOwner) -> telos_compiler_artifact::semantic::aggregates::IntrinsicRuntimeOwnerV1 {
     use telos_compiler_artifact::semantic::aggregates::IntrinsicRuntimeOwnerV1 as WireOwner;
     match owner {
         crate::declarations::IntrinsicRuntimeOwner::Tuple => WireOwner::Tuple,
@@ -6496,8 +6487,8 @@ mod query_export_required_root_tests {
     use super::*;
     use crate::canonical_image::CanonicalDependencyFingerprints;
     use crate::db::{DependencyEdge, ProductFingerprint, QueryKey};
-    use telos_modules::ModuleId;
     use std::collections::BTreeMap;
+    use telos_modules::ModuleId;
 
     #[test]
     fn required_root_dependency_closure_rejects_missing_and_stale_live_evidence() {
@@ -6575,8 +6566,8 @@ pub fn export_query_image_v4_scoped(
     use crate::artifact::query_policy::{
         CanonicalQueryRootRequirement, canonical_query_root_requirement, portable_query_kind, query_kind_from_portable, query_root_is_reusable,
     };
-    use telos_compiler_artifact::query::{DependencyEvidenceEntryV4, PortableQueryKeyV1, QueryImageV4, QueryRootEntryV4};
     use std::collections::{BTreeMap, BTreeSet};
+    use telos_compiler_artifact::query::{DependencyEvidenceEntryV4, PortableQueryKeyV1, QueryImageV4, QueryRootEntryV4};
 
     require_durable_numbering(identity)?;
     let query_identity = identity.for_query_fingerprints();
@@ -6877,9 +6868,10 @@ fn portable_query_product_ref(
                 &world.dispatch_surfaces,
                 |row| {
                     row.declaration == owner.owner
-                        && row.fields.iter().any(|field| {
-                            field.name == owner.name && field.side == u8::from(owner.side == telos_type_meta::identity::StableDispatchSide::Class)
-                        })
+                        && row
+                            .fields
+                            .iter()
+                            .any(|field| field.name == owner.name && field.side == u8::from(owner.side == telos_type_meta::identity::StableDispatchSide::Class))
                 },
                 "field-signature query owner has no semantic row",
             )?,
@@ -7439,8 +7431,8 @@ mod callable_analysis_status_tests {
     pub(super) fn empty_callable_analysis(callable: crate::identity::CallableId) -> crate::checker::analysis::CallableAnalysis {
         use crate::checker::analysis::{BodyExitFacts, CallableAnalysis, CallableAnalysisStatus, FlowStateSummary};
         use crate::signature::ReturnContractValidation;
-        use telos_common::range::SourceRange;
         use std::sync::Arc;
+        use telos_common::range::SourceRange;
 
         CallableAnalysis {
             type_tests: Default::default(),
@@ -7493,11 +7485,7 @@ mod callable_analysis_status_tests {
         use telos_common::selector::Selector;
 
         let owner = DeclarationId::new(ModuleId::universe_root(), "F02ExportOwner".into());
-        let callable = crate::identity::CallableId::method(
-            owner,
-            Selector::method("run", []).expect("run selector"),
-            DispatchSide::Class,
-        );
+        let callable = crate::identity::CallableId::method(owner, Selector::method("run", []).expect("run selector"), DispatchSide::Class);
         let mut analysis = empty_callable_analysis(callable.clone());
         let expression = ExpressionId::new(BodyId(91), LocalExpressionId(1));
         analysis
@@ -7514,10 +7502,7 @@ mod callable_analysis_status_tests {
 
         let store = TypeStore::new();
         let projects = telos_modules::ProjectUniverse::new();
-        let types = TypeExportContext::new(
-            &store,
-            crate::metadata::stable_identity::StableIdentityContext::new(&projects),
-        );
+        let types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&projects));
         let result = export_callable_analysis_record(
             &callable,
             &analysis,
@@ -7535,8 +7520,8 @@ mod callable_analysis_status_tests {
         use crate::diagnostic::{DiagnosticCode, ExplanationRef, SemanticDiagnostic};
         use crate::explain::node::{DerivationRule, EvidenceRef, ExplanationStep};
         use crate::identity::{BodyId, CallableId, DeclarationId, DiagnosticCauseId, DispatchSide, ExpressionId, LocalExpressionId, ModuleId};
-        use telos_common::{range::SourceRange, selector::Selector};
         use std::sync::Arc;
+        use telos_common::{range::SourceRange, selector::Selector};
         let limits = ValidationLimits::default();
         let owner = DeclarationId::new(
             ModuleId::universe(telos_modules::ModulePath::from_components(vec![
@@ -7702,8 +7687,8 @@ mod callable_analysis_status_tests {
         use crate::identity::{BodyId, CallableId, DeclarationId, DispatchSide, ExpressionId, InvocationTargetId, LocalExpressionId, ModuleId};
         use crate::types::evidence::{TypeKnowledge, UnknownReason};
         use crate::types::family::FamilyOperationShape;
-        use telos_common::selector::{Selector, SelectorSlot};
         use std::sync::Arc;
+        use telos_common::selector::{Selector, SelectorSlot};
 
         let owner = DeclarationId::new(ModuleId::universe_root(), "FamilyApplicationOwner".into());
         let callable = CallableId::method(owner.clone(), Selector::getter("apply").unwrap(), DispatchSide::Instance);
@@ -7857,9 +7842,9 @@ mod callable_analysis_status_tests {
         };
         use crate::identity::{BodyId, CallableId, DeclarationId, DispatchSide, ExpressionId, LocalExpressionId, ModuleId};
         use crate::types::evidence::{TypeKnowledge, UnknownReason};
+        use std::sync::Arc;
         use telos_common::range::SourceRange;
         use telos_common::selector::Selector;
-        use std::sync::Arc;
 
         let owner = DeclarationId::new(ModuleId::universe_root(), "ExpansionOwner".into());
         let callable = CallableId::method(owner.clone(), Selector::getter("expand").unwrap(), DispatchSide::Instance);
@@ -8206,6 +8191,8 @@ mod package_owned_identity_tests {
     use crate::metadata::stable_identity::StableIdentityContext;
     use crate::static_value::StaticExportContext;
     use crate::types::store::artifact::TypeExportContext;
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
     use telos_compiler_artifact::ValidationLimits;
     use telos_compiler_artifact::module_world::ArtifactModuleId;
     use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
@@ -8213,21 +8200,31 @@ mod package_owned_identity_tests {
     use telos_type_meta::allocation::AllocationBudget;
     use telos_type_meta::fingerprint::Fingerprint128;
     use telos_type_meta::identity::StableProjectRef;
-    use std::collections::BTreeMap;
-    use std::sync::Arc;
 
     #[test]
     fn initializer_local_source_authority_survives_scoped_semantic_export_and_import() {
         use crate::artifact::import::{ImportedCallableBindingSourceAuthority, import_callable_binding_rows, import_stable_callable_with_allocation_budget};
 
-        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("initializer_probe").unwrap()]));
+        let module = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("initializer_probe").unwrap(),
+        ]));
         let source: Arc<str> = Arc::from("class Probe { init Self(_ value) { let first = value } }\n");
         let parsed = telos_ast::parse_source(&source, 0).unwrap();
         let snapshot = crate::analyze_single_module(module.clone(), source.clone(), Arc::new(parsed)).unwrap().snapshot;
-        let (callable, binding) = snapshot.callable_analyses.iter().find_map(|(callable, analysis)| {
-            analysis.bindings.values().find(|binding| binding.name == "first").map(|binding| (callable, binding))
-        }).expect("initializer local exists");
-        let source_site = snapshot.source_index.source_site_for_binding(callable, binding.binding)
+        let (callable, binding) = snapshot
+            .callable_analyses
+            .iter()
+            .find_map(|(callable, analysis)| {
+                analysis
+                    .bindings
+                    .values()
+                    .find(|binding| binding.name == "first")
+                    .map(|binding| (callable, binding))
+            })
+            .expect("initializer local exists");
+        let source_site = snapshot
+            .source_index
+            .source_site_for_binding(callable, binding.binding)
             .expect("initializer local has exact source authority");
         let projects = ProjectUniverse::new();
         let identity = StableIdentityContext::new(&projects);
@@ -8240,13 +8237,23 @@ mod package_owned_identity_tests {
         types.close_graph(&snapshot.store, &limits).unwrap();
         statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
         let module_world = ModuleWorldV5 {
-            entry: ArtifactModuleId(0), initialization_order: Vec::new(), modules: Vec::new(), semantic_rows: Vec::new(),
-            external_projects: Vec::new(), external_modules: Vec::new(), topology_fingerprint: 0,
-            availability_witnesses: Vec::new(), bootstrap_modules: Vec::new(), bootstrap_availability: Vec::new(),
+            entry: ArtifactModuleId(0),
+            initialization_order: Vec::new(),
+            modules: Vec::new(),
+            semantic_rows: Vec::new(),
+            external_projects: Vec::new(),
+            external_modules: Vec::new(),
+            topology_fingerprint: 0,
+            availability_witnesses: Vec::new(),
+            bootstrap_modules: Vec::new(),
+            bootstrap_availability: Vec::new(),
         };
         let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits)
             .expect("initializer local must have source authority at export");
-        let record = world.callable_analyses.iter().find(|record| record.bindings.iter().any(|binding| binding.name == "first"))
+        let record = world
+            .callable_analyses
+            .iter()
+            .find(|record| record.bindings.iter().any(|binding| binding.name == "first"))
             .expect("initializer analysis contains its local");
         let (_, relocation) = TypeStore::import_type_graph(&world.type_graph, &limits).unwrap();
         let rows = import_callable_binding_rows(record, &relocation, &mut AllocationBudget::new(1 << 20)).unwrap();
@@ -8288,19 +8295,30 @@ mod package_owned_identity_tests {
         types.close_graph(&snapshot.store, &limits).unwrap();
         statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
         let module_world = ModuleWorldV5 {
-            entry: ArtifactModuleId(0), initialization_order: Vec::new(), modules: Vec::new(), semantic_rows: Vec::new(),
-            external_projects: Vec::new(), external_modules: Vec::new(), topology_fingerprint: 0,
-            availability_witnesses: Vec::new(), bootstrap_modules: Vec::new(), bootstrap_availability: Vec::new(),
+            entry: ArtifactModuleId(0),
+            initialization_order: Vec::new(),
+            modules: Vec::new(),
+            semantic_rows: Vec::new(),
+            external_projects: Vec::new(),
+            external_modules: Vec::new(),
+            topology_fingerprint: 0,
+            availability_witnesses: Vec::new(),
+            bootstrap_modules: Vec::new(),
+            bootstrap_availability: Vec::new(),
         };
-        let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits)
-            .expect("an elaborated supertrait surface exports");
+        let world =
+            export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).expect("an elaborated supertrait surface exports");
 
         let child = world
             .trait_surfaces
             .iter()
             .find(|surface| surface.declaration.path.last().map(AsRef::as_ref) == Some("Child"))
             .expect("Child surface is exported");
-        assert_eq!(child.direct_supertraits.len(), 3, "direct edges, including the memberless marker, are persisted");
+        assert_eq!(
+            child.direct_supertraits.len(),
+            3,
+            "direct edges, including the memberless marker, are persisted"
+        );
         assert_eq!(child.transitive_supertraits.len(), 3, "both Parent applications and Marker form the closure");
         let [inherited] = child.members.as_slice() else {
             panic!("one trait-owned requirement is inherited: {:?}", child.members);
@@ -8310,14 +8328,19 @@ mod package_owned_identity_tests {
         };
         assert_eq!(additional.len(), 1, "the second Parent application keeps its own contract");
         assert_ne!(application, &additional[0].application);
-        assert_ne!(inherited.signature.parameters, additional[0].signature.parameters, "contracts are specialized per application");
+        assert_ne!(
+            inherited.signature.parameters, additional[0].signature.parameters,
+            "contracts are specialized per application"
+        );
 
         let bytes = world.encode().expect("the elaborated world validates and encodes");
         let decoded = SemanticWorldV4::decode_with_budget(&bytes, &limits, &mut u64::MAX.clone()).expect("the elaborated world decodes");
-        assert_eq!(decoded.trait_surfaces, world.trait_surfaces, "supertrait edges and inherited provenance survive the wire");
+        assert_eq!(
+            decoded.trait_surfaces, world.trait_surfaces,
+            "supertrait edges and inherited provenance survive the wire"
+        );
 
-        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits)
-            .expect("the elaborated world imports");
+        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits).expect("the elaborated world imports");
         let child_decl = snapshot
             .trait_surfaces
             .iter()
@@ -8345,7 +8368,9 @@ mod package_owned_identity_tests {
         use telos_compiler_artifact::semantic::type_store::TypeV1;
         use telos_compiler_artifact::semantic::world::{CallableTraitDispatchSiteV1, SemanticWorldV4};
 
-        let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("existential_probe").unwrap()]));
+        let module = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("existential_probe").unwrap(),
+        ]));
         let source: Arc<str> = Arc::from(
             "trait Error { message -> String }\n\
              type AnyError = any Error\n\
@@ -8355,7 +8380,11 @@ mod package_owned_identity_tests {
         );
         let parsed = telos_ast::parse_source(&source, 0).unwrap();
         let snapshot = crate::analyze_single_module(module.clone(), source, Arc::new(parsed)).unwrap().snapshot;
-        assert!(snapshot.all_diagnostics().next().is_none(), "{:#?}", snapshot.all_diagnostics().collect::<Vec<_>>());
+        assert!(
+            snapshot.all_diagnostics().next().is_none(),
+            "{:#?}",
+            snapshot.all_diagnostics().collect::<Vec<_>>()
+        );
         let projects = ProjectUniverse::new();
         let identity = StableIdentityContext::new(&projects);
         let scope = ArtifactProjectionScope::new([module]);
@@ -8367,15 +8396,24 @@ mod package_owned_identity_tests {
         types.close_graph(&snapshot.store, &limits).unwrap();
         statics.close_graph(&snapshot.static_values, &types, &limits).unwrap();
         let module_world = ModuleWorldV5 {
-            entry: ArtifactModuleId(0), initialization_order: Vec::new(), modules: Vec::new(), semantic_rows: Vec::new(),
-            external_projects: Vec::new(), external_modules: Vec::new(), topology_fingerprint: 0,
-            availability_witnesses: Vec::new(), bootstrap_modules: Vec::new(), bootstrap_availability: Vec::new(),
+            entry: ArtifactModuleId(0),
+            initialization_order: Vec::new(),
+            modules: Vec::new(),
+            semantic_rows: Vec::new(),
+            external_projects: Vec::new(),
+            external_modules: Vec::new(),
+            topology_fingerprint: 0,
+            availability_witnesses: Vec::new(),
+            bootstrap_modules: Vec::new(),
+            bootstrap_availability: Vec::new(),
         };
         let world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits)
             .expect("an existential alias and its dispatch site export");
 
         assert!(
-            world.type_graph.types.iter().any(|entry| matches!(&entry.form, TypeV1::Existential { trait_arguments, associated, .. } if trait_arguments.is_empty() && associated.is_empty())),
+            world.type_graph.types.iter().any(
+                |entry| matches!(&entry.form, TypeV1::Existential { trait_arguments, associated, .. } if trait_arguments.is_empty() && associated.is_empty())
+            ),
             "the existential type is exported as TypeV1::Existential"
         );
         let sites: Vec<_> = world
@@ -8386,17 +8424,26 @@ mod package_owned_identity_tests {
             .filter(|site| matches!(site, CallableTraitDispatchSiteV1::Existential { .. }))
             .collect();
         assert_eq!(sites.len(), 1, "the `error.message` send is recorded as an existential dispatch site");
-        let coercions: Vec<_> = world.callable_analyses.iter().flat_map(|analysis| analysis.existential_coercions.iter()).collect();
+        let coercions: Vec<_> = world
+            .callable_analyses
+            .iter()
+            .flat_map(|analysis| analysis.existential_coercions.iter())
+            .collect();
         assert_eq!(coercions.len(), 1, "returning a `Boom` as `AnyError` is recorded as one existential coercion");
-        assert!(matches!(coercions[0].kind, telos_compiler_artifact::semantic::world::CallableExistentialCoercionKindV1::Pack));
+        assert!(matches!(
+            coercions[0].kind,
+            telos_compiler_artifact::semantic::world::CallableExistentialCoercionKindV1::Pack
+        ));
 
         let bytes = world.encode().expect("the existential world validates and encodes");
         let decoded = SemanticWorldV4::decode_with_budget(&bytes, &limits, &mut u64::MAX.clone()).expect("the existential world decodes");
         assert_eq!(decoded.type_graph, world.type_graph, "existential types survive the wire");
-        assert_eq!(decoded.callable_analyses, world.callable_analyses, "existential dispatch sites survive the wire");
+        assert_eq!(
+            decoded.callable_analyses, world.callable_analyses,
+            "existential dispatch sites survive the wire"
+        );
 
-        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits)
-            .expect("the existential world imports");
+        let imported = crate::artifact::import::validate_and_import_semantic_world(decoded, &limits).expect("the existential world imports");
         let imported_coercions: Vec<_> = imported
             .snapshot
             .callable_analyses
@@ -8404,10 +8451,7 @@ mod package_owned_identity_tests {
             .flat_map(|analysis| analysis.existential_coercions.values().cloned())
             .collect();
         assert_eq!(imported_coercions.len(), 1, "re-imported snapshot retains the Pack coercion");
-        assert_eq!(
-            imported_coercions[0].kind,
-            crate::checker::existential_coercion::ExistentialCoercionKind::Pack
-        );
+        assert_eq!(imported_coercions[0].kind, crate::checker::existential_coercion::ExistentialCoercionKind::Pack);
         let imported_sites: Vec<_> = imported
             .snapshot
             .callable_analyses
@@ -8561,7 +8605,11 @@ mod package_owned_identity_tests {
         };
         let interfaces = BTreeMap::from([(module.clone(), empty_interface)]);
         let mut input = crate::workspace::SemanticWorkspaceInput::new(Arc::clone(&linked), BTreeMap::from([(module.clone(), unit)]), 1).with_interfaces(
-            interfaces.clone().into_iter().map(|(module, interface)| (module, Arc::new(interface))).collect(),
+            interfaces
+                .clone()
+                .into_iter()
+                .map(|(module, interface)| (module, Arc::new(interface)))
+                .collect(),
         );
         input.topology = Some(Arc::new(telos_modules::topology::ModuleTopology::from_parts(
             telos_modules::stabilization::ResolverGeneration(input.generation),
@@ -8614,22 +8662,10 @@ mod package_owned_identity_tests {
         // An exact same-module call is an expression/body dependency. It must
         // not become a dependency of the required, body-independent signature
         // root exported for the caller.
-        let helper_selector = telos_common::selector::Selector::method(
-            "helper",
-            [telos_common::selector::SelectorSlot::Positional],
-        )
-        .unwrap();
-        let caller_selector = telos_common::selector::Selector::method(
-            "applyHelper",
-            [telos_common::selector::SelectorSlot::Positional],
-        )
-        .unwrap();
+        let helper_selector = telos_common::selector::Selector::method("helper", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let caller_selector = telos_common::selector::Selector::method("applyHelper", [telos_common::selector::SelectorSlot::Positional]).unwrap();
         let behavior_owner = crate::identity::module_behavior_declaration(module.clone());
-        let caller = crate::identity::CallableId::new(
-            behavior_owner,
-            caller_selector,
-            crate::identity::DispatchSide::Instance,
-        );
+        let caller = crate::identity::CallableId::new(behavior_owner, caller_selector, crate::identity::DispatchSide::Instance);
         let route_key = QueryKey::ModuleBehaviorRoute(module.clone(), helper_selector);
         let body_key = QueryKey::CallableBody(caller.clone());
         let signature_key = QueryKey::CallableSignature(caller.clone());
@@ -8654,33 +8690,18 @@ mod package_owned_identity_tests {
                 .map(|(module, interface)| (module.clone(), Arc::new(interface.clone())))
                 .collect::<BTreeMap<_, _>>(),
         );
-        let package_modules = telos_modules::canonical_products::CanonicalExternalModuleWorld::from_parts(
-            Arc::clone(&linked),
-            package_interfaces,
-            package_topology,
-        )
-        .expect("package module authority is complete");
+        let package_modules =
+            telos_modules::canonical_products::CanonicalExternalModuleWorld::from_parts(Arc::clone(&linked), package_interfaces, package_topology)
+                .expect("package module authority is complete");
 
         let mut artifact_allocations = AllocationBudget::new(usize::MAX);
-        let external_queries = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(
-            Vec::new(),
-            &mut artifact_allocations,
-        )
-        .expect("source-only package has an empty external query catalogue");
+        let external_queries = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(Vec::new(), &mut artifact_allocations)
+            .expect("source-only package has an empty external query catalogue");
 
-        let query_world = CanonicalSemanticWorldId::for_source_world(
-            snapshot.generation,
-            Arc::new(BTreeMap::from([(module.clone(), Arc::<str>::from(source))])),
-        );
-        let canonical_queries = CanonicalSemanticQueryImage::freeze_scoped(
-            session.db(),
-            query_world,
-            snapshot,
-            &package_modules,
-            &scope,
-            &external_queries,
-        )
-        .expect("source-backed package query roots are closed");
+        let query_world =
+            CanonicalSemanticWorldId::for_source_world(snapshot.generation, Arc::new(BTreeMap::from([(module.clone(), Arc::<str>::from(source))])));
+        let canonical_queries = CanonicalSemanticQueryImage::freeze_scoped(session.db(), query_world, snapshot, &package_modules, &scope, &external_queries)
+            .expect("source-backed package query roots are closed");
         assert!(
             canonical_queries.census().rejections.contains_key(&route_key),
             "internal route products remain process-local artifact evidence"
@@ -8697,14 +8718,8 @@ mod package_owned_identity_tests {
             canonical_queries.census().rejections.get(&body_key),
             Some(&crate::canonical_image::QueryFreezeRejection::NegativeLocalCandidateSet)
         );
-        let dependency_fingerprints = aggregate_dependency_fingerprints_scoped(
-            session.db(),
-            snapshot,
-            &canonical_queries,
-            &scope,
-            &external_queries,
-        )
-        .expect("package dependency fingerprints are source-free");
+        let dependency_fingerprints = aggregate_dependency_fingerprints_scoped(session.db(), snapshot, &canonical_queries, &scope, &external_queries)
+            .expect("package dependency fingerprints are source-free");
         let query_image = export_query_image_v4_scoped(
             &scope,
             &canonical_queries,
@@ -8739,11 +8754,11 @@ mod durable_numbering_tests {
     use crate::canonical_image::{CanonicalDependencyFingerprints, CanonicalQueryEntries, CanonicalSemanticQueryImage, CanonicalSemanticWorldId};
     use crate::metadata::stable_identity::StableIdentityContext;
     use crate::types::store::artifact::TypeExportContext;
-    use telos_modules::{ModuleComponent, ModuleId, ModulePath, ProjectUniverse, ResolvedProjectRealization, ResolvedProjectSpec, package_project_id};
-    use telos_type_meta::allocation::AllocationBudget;
     use std::collections::BTreeMap;
     use std::path::Path;
     use std::sync::Arc;
+    use telos_modules::{ModuleComponent, ModuleId, ModulePath, ProjectUniverse, ResolvedProjectRealization, ResolvedProjectSpec, package_project_id};
+    use telos_type_meta::allocation::AllocationBudget;
 
     fn component(name: &str) -> ModuleComponent {
         ModuleComponent::from_identifier(name).expect("component")
@@ -9019,10 +9034,9 @@ pub(crate) fn portable_query_owner_key(
             };
             typed_json("type-member", &(to_stable_declaration_with_context(&id.owner, identity), selector))
         }
-        crate::db::QueryKey::ConformanceDispatch(head_id) => typed_json(
-            "conformance-head",
-            &super::identity::to_stable_conformance_head_with_context(head_id, identity),
-        ),
+        crate::db::QueryKey::ConformanceDispatch(head_id) => {
+            typed_json("conformance-head", &super::identity::to_stable_conformance_head_with_context(head_id, identity))
+        }
         _ => Err(referential("query kind has no portable stable owner-key encoding")),
     }
 }

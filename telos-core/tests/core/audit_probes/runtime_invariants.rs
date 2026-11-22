@@ -1,14 +1,14 @@
 //! Runtime invariants and VM execution audit probes.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use telos_core::{
     chunk::Chunk,
-    error::{PhError, VmDriveError, RuntimeError},
+    error::{PhError, RuntimeError, VmDriveError},
     heap::{ClassObject, Object},
     method::{MethodObject, SignatureKind},
     value::Value,
     vm::{MAX_NATIVE_ACTIVATION_DEPTH, VM},
 };
-use std::panic::{AssertUnwindSafe, catch_unwind};
 
 fn recurse(vm: &mut VM, receiver: &Value, args: &[Value]) -> telos_core::error::VmDriveResult<Value> {
     let n = args[0].as_int().unwrap();
@@ -66,7 +66,9 @@ fn native_recursion_depth() {
     vm.heap.class_mut(class).add_method(selector, method);
     let result = vm.send_dynamic(Value::int(1), selector, &[Value::int(40)]);
     let err = result.expect_err("native recursion must be bounded");
-    let VmDriveError::Guest(err) = err else { panic!("expected guest error, got {err:?}") };
+    let VmDriveError::Guest(err) = err else {
+        panic!("expected guest error, got {err:?}")
+    };
     let (underlying, origin) = err.into_underlying();
     assert!(origin.is_some());
     assert!(matches!(

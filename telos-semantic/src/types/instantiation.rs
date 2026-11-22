@@ -442,9 +442,17 @@ fn materialize_type_inner(
                 .collect::<Result<Vec<_>, _>>()?;
             let associated = associated
                 .iter()
-                .map(|(requirement, member)| Ok((requirement.clone(), materialize_type_inner(store, *member, instantiation, row_mode, visiting_rows)?)))
+                .map(|(requirement, member)| {
+                    Ok((
+                        requirement.clone(),
+                        materialize_type_inner(store, *member, instantiation, row_mode, visiting_rows)?,
+                    ))
+                })
                 .collect::<Result<Vec<_>, TypeMaterializationError>>()?;
-            Ok(store.existential(crate::traits::TraitRef::new(trait_ref.declaration.clone(), arguments.into_boxed_slice()), associated))
+            Ok(store.existential(
+                crate::traits::TraitRef::new(trait_ref.declaration.clone(), arguments.into_boxed_slice()),
+                associated,
+            ))
         }
         TypeData::Lambda(_)
         | TypeData::SelfType(_)

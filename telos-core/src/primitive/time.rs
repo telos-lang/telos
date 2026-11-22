@@ -9,8 +9,8 @@ use crate::value::{Value, normalize_bigint};
 use crate::vm::VM;
 use num_bigint::BigInt;
 use num_traits::{Signed, ToPrimitive};
-use telos_native_macros::primitive;
 use std::time::{SystemTime, UNIX_EPOCH};
+use telos_native_macros::primitive;
 
 /// Signature: `SystemClock.class::monotonicNanoseconds` — exact monotonic
 /// nanoseconds elapsed since this VM was created.

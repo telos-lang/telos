@@ -110,12 +110,10 @@ pub(crate) fn semantic_shallow_bytes(values: &StaticValueStore, value: StaticVal
             }
             pack_shallow_bytes(
                 backing.positionals.len(),
-                backing.labels.iter().map(|label| {
-                    values
-                        .get_symbol(*label)
-                        .map(str::len)
-                        .ok_or(StaticValueStoreError::UnknownValue(label.0))
-                }),
+                backing
+                    .labels
+                    .iter()
+                    .map(|label| values.get_symbol(*label).map(str::len).ok_or(StaticValueStoreError::UnknownValue(label.0))),
                 cancellation,
             )
         }
@@ -307,17 +305,36 @@ mod tests {
         assert_eq!(semantic_shallow_bytes(&values, symbol, &cancellation).unwrap(), NODE_BYTES + 5);
         assert_eq!(semantic_shallow_bytes(&values, small_integer, &cancellation).unwrap(), NODE_BYTES);
         assert_eq!(semantic_shallow_bytes(&values, large_integer, &cancellation).unwrap(), NODE_BYTES + 1 + 3 * 8);
-        assert_eq!(string_shallow_bytes("a🙂".len()).unwrap(), semantic_shallow_bytes(&values, string, &cancellation).unwrap());
-        assert_eq!(symbol_shallow_bytes("label".len()).unwrap(), semantic_shallow_bytes(&values, symbol, &cancellation).unwrap());
+        assert_eq!(
+            string_shallow_bytes("a🙂".len()).unwrap(),
+            semantic_shallow_bytes(&values, string, &cancellation).unwrap()
+        );
+        assert_eq!(
+            symbol_shallow_bytes("label".len()).unwrap(),
+            semantic_shallow_bytes(&values, symbol, &cancellation).unwrap()
+        );
         assert_eq!(
             integer_shallow_bytes(&StaticInt::Small(7)).unwrap(),
             semantic_shallow_bytes(&values, small_integer, &cancellation).unwrap()
         );
-        assert_eq!(bigint_shallow_bytes(&BigInt::from(7)).unwrap(), semantic_shallow_bytes(&values, small_integer, &cancellation).unwrap());
-        let StaticValueData::Int(large_integer_data) = values.get(large_integer).unwrap() else { unreachable!() };
-        assert_eq!(integer_shallow_bytes(large_integer_data).unwrap(), semantic_shallow_bytes(&values, large_integer, &cancellation).unwrap());
-        let StaticInt::Large(large_integer_data) = large_integer_data else { unreachable!() };
-        assert_eq!(bigint_shallow_bytes(large_integer_data).unwrap(), semantic_shallow_bytes(&values, large_integer, &cancellation).unwrap());
+        assert_eq!(
+            bigint_shallow_bytes(&BigInt::from(7)).unwrap(),
+            semantic_shallow_bytes(&values, small_integer, &cancellation).unwrap()
+        );
+        let StaticValueData::Int(large_integer_data) = values.get(large_integer).unwrap() else {
+            unreachable!()
+        };
+        assert_eq!(
+            integer_shallow_bytes(large_integer_data).unwrap(),
+            semantic_shallow_bytes(&values, large_integer, &cancellation).unwrap()
+        );
+        let StaticInt::Large(large_integer_data) = large_integer_data else {
+            unreachable!()
+        };
+        assert_eq!(
+            bigint_shallow_bytes(large_integer_data).unwrap(),
+            semantic_shallow_bytes(&values, large_integer, &cancellation).unwrap()
+        );
     }
 
     #[test]
@@ -368,11 +385,7 @@ mod tests {
         let variant_owner = DeclarationId::new(ModuleId::universe_root(), "CostVariant".into());
         let variant_id = VariantId::new(variant_owner, Selector::getter("Some").unwrap());
         let variant = values
-            .intern_variant_reconstructed(
-                variant_id.clone(),
-                TypeId(0),
-                vec![(VariantFieldId::new(variant_id, 0), child)],
-            )
+            .intern_variant_reconstructed(variant_id.clone(), TypeId(0), vec![(VariantFieldId::new(variant_id, 0), child)])
             .unwrap();
         assert_eq!(
             variant_shallow_bytes(1).unwrap(),
@@ -455,11 +468,7 @@ mod tests {
         let keys = (0..512).map(|index| FieldKey::string(format!("key-{index}"))).collect::<Vec<_>>();
         assert_eq!(record_shallow_bytes(keys.iter(), &cancellation), Err(StaticValueCostError::Cancelled));
         assert_eq!(
-            pack_shallow_bytes(
-                0,
-                (0..512).map(|_| Ok::<usize, StaticValueStoreError>(1)),
-                &cancellation,
-            ),
+            pack_shallow_bytes(0, (0..512).map(|_| Ok::<usize, StaticValueStoreError>(1)), &cancellation,),
             Err(StaticValueCostError::Cancelled)
         );
     }

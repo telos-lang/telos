@@ -13,6 +13,8 @@ use crate::identity::{AssociatedFamilyId, AssociatedStaticDomainDeclarationId, D
 use crate::types::type_member::{
     IntrinsicTypeOperation, TypeMemberDeclarationId, TypeMemberDomain, TypeMemberParameter, TypeMemberSelector, TypeMemberSignature,
 };
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_common::modifier::ImplementationKind;
 use telos_common::range::SourceRange;
 use telos_common::selector::SelectorBase;
@@ -23,8 +25,6 @@ use telos_compiler_artifact::semantic::world::{
 };
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 /// Current-main associated semantic products reconstructed from one validated
 /// semantic-world image.

@@ -1,8 +1,8 @@
 use super::vm_support;
+use std::sync::Arc;
 use telos_core::modules::compile::{EntrySelection, ProgramCompileError, ProgramCompiler};
 use telos_core::value::Value;
 use telos_semantic::DiagnosticCode;
-use std::sync::Arc;
 
 fn named(vm: &telos_core::vm::VM, module: telos_core::heap::ObjRef, name: &str) -> Option<Value> {
     let symbol = vm.interner.find(name)?;

@@ -1,7 +1,7 @@
+use std::path::PathBuf;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::path::PathBuf;
 
 fn fixture_path(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -134,8 +134,7 @@ fn export_descriptor_live_value() {
     use telos_core::heap::RuntimeExportRef;
 
     let mut vm = VM::new();
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(fixture_path("project_hierarchy")))
-        .expect("project compiles");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(fixture_path("project_hierarchy"))).expect("project compiles");
     vm.run_compiled(&program).expect("project runs");
 
     let name = vm.interner.intern("pkg_a_var");

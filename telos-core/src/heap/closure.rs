@@ -8,7 +8,7 @@
 use std::rc::Rc;
 
 use crate::callable::Callable;
-use crate::frame::{FrameToken, ForeignReceiverGuard};
+use crate::frame::{ForeignReceiverGuard, FrameToken};
 use crate::heap::{ClassId, ObjRef};
 use crate::interner::Symbol;
 use crate::value::Value;

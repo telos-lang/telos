@@ -9,13 +9,13 @@
 use crate::cli::{DocArgs, DocFormat, DocSource};
 use crate::error::CliError;
 use crate::input::prepare_documentation;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::identity::TeloscPackageIdentity;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::presentation::{DocumentationRetentionV1, PortableDocDirectiveV1, PortableDocumentationRecordV1, PresentationSectionV1};
 use telos_core::modules::{ArtifactPresentationPolicy, PackageDocDiagnostic, load_artifact_presentation};
-use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
 use telos_doc_site::label::{owner_label, reference_label};
 use telos_doc_site::{CompilerDiagnostic, PackageLabel, SiteInput, SiteLimits};
 

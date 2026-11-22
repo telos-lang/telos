@@ -18,10 +18,7 @@ class Probe {
     case.assert_no_diagnostics();
 
     let probe = DeclarationId::new(case.module.clone(), "Probe".into());
-    for (name, expected) in [
-        ("empty", "none"),
-        ("populated", "some"),
-    ] {
+    for (name, expected) in [("empty", "none"), ("populated", "some")] {
         let callable = CallableId::new(
             probe.clone(),
             Selector::method(name, []).expect("zero-argument method selector"),
@@ -33,7 +30,11 @@ class Probe {
             "some" => matches!(resolution.kind, AssociatedResolutionKind::StaticInvoke { .. }),
             _ => false,
         });
-        assert!(resolved, "{name} did not publish contextual variant resolution: {:#?}", body.associated_resolutions);
+        assert!(
+            resolved,
+            "{name} did not publish contextual variant resolution: {:#?}",
+            body.associated_resolutions
+        );
     }
 }
 

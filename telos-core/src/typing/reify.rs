@@ -21,9 +21,9 @@ pub fn runtime_type_of_value(vm: &mut crate::vm::VM, value: Value) -> RuntimeTyp
         let object = (**object).clone();
         return object.exact_type(&mut vm.runtime_typing_context);
     }
-    let data_id = value.as_data_singleton().or_else(|| {
-        value.as_obj().and_then(|id| vm.heap.as_data(id).map(|data| data.descriptor))
-    });
+    let data_id = value
+        .as_data_singleton()
+        .or_else(|| value.as_obj().and_then(|id| vm.heap.as_data(id).map(|data| data.descriptor)));
     if let Some(descriptor) = data_id.and_then(|id| vm.data_registry.descriptor(id))
         && let Some(exact) = descriptor.exact_type
     {
@@ -37,12 +37,16 @@ impl crate::vm::VM {
     /// Attaches exact type identity once, together with its heap-owned nominal roots.
     pub(crate) fn retain_value_runtime_type(&mut self, value: Value, exact_type: RuntimeTypeRef) {
         let Some(object) = value.as_obj() else { return };
-        if self.heap.retained_runtime_type(object).is_some() { return; }
+        if self.heap.retained_runtime_type(object).is_some() {
+            return;
+        }
         let mut pending = vec![exact_type];
         let mut visited = std::collections::HashSet::new();
         let mut classes = std::collections::HashSet::new();
         while let Some(ty) = pending.pop() {
-            if !visited.insert(ty) { continue; }
+            if !visited.insert(ty) {
+                continue;
+            }
             if let Some(class) = crate::typing::inspect::nominal_class(&self.runtime_typing_context, &self.typing_registry, ty) {
                 classes.insert(class);
             }
@@ -50,39 +54,66 @@ impl crate::vm::VM {
                 pending.extend(children);
             }
         }
-        self.heap.retain_runtime_type(object, exact_type, classes.into_iter().collect::<Vec<_>>().into_boxed_slice());
+        self.heap
+            .retain_runtime_type(object, exact_type, classes.into_iter().collect::<Vec<_>>().into_boxed_slice());
     }
 
     /// Recovers a declaration's exact application from the active construction environment.
     pub(crate) fn retain_class_runtime_type(
-        &mut self, value: Value, class: ClassId, environment: crate::typing::RuntimeTypeEnvironmentId,
+        &mut self,
+        value: Value,
+        class: ClassId,
+        environment: crate::typing::RuntimeTypeEnvironmentId,
     ) -> Result<(), RuntimeError> {
-        let Some((pool, declaration)) = crate::typing::inspect::declaration_record_for_class(&self.typing_registry, class) else { return Ok(()) };
+        let Some((pool, declaration)) = crate::typing::inspect::declaration_record_for_class(&self.typing_registry, class) else {
+            return Ok(());
+        };
         let origin = RuntimeTypeRef::Base { pool, node: declaration.form };
         let Some(signature) = declaration.generic_signature else { return Ok(()) };
-        let parameters = self.typing_registry.get_pool(pool)
+        let parameters = self
+            .typing_registry
+            .get_pool(pool)
             .and_then(|loaded| loaded.bundle.generic_signatures.get(signature.0 as usize))
-            .ok_or_else(|| RuntimeError::Internal("generic construction signature is unavailable".into()))?.parameters.clone();
-        if parameters.is_empty() { return Ok(()) }
-        let env = self.runtime_type_environments.get(environment)
+            .ok_or_else(|| RuntimeError::Internal("generic construction signature is unavailable".into()))?
+            .parameters
+            .clone();
+        if parameters.is_empty() {
+            return Ok(());
+        }
+        let env = self
+            .runtime_type_environments
+            .get(environment)
             .ok_or_else(|| RuntimeError::Internal("generic construction environment is unavailable".into()))?;
-        let arguments = parameters.iter().map(|parameter| {
-            env.get(parameter).map(crate::typing::overlay::RuntimeStaticArgument::Term)
-                .ok_or_else(|| RuntimeError::Internal(format!("generic construction has no binding for {parameter:?}")))
-        }).collect::<Result<Vec<_>, _>>()?;
-        let exact = self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
-            origin, arguments: arguments.into_boxed_slice(),
-        });
+        let arguments = parameters
+            .iter()
+            .map(|parameter| {
+                env.get(parameter)
+                    .map(crate::typing::overlay::RuntimeStaticArgument::Term)
+                    .ok_or_else(|| RuntimeError::Internal(format!("generic construction has no binding for {parameter:?}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let exact = self
+            .runtime_typing_context
+            .overlay
+            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
+                origin,
+                arguments: arguments.into_boxed_slice(),
+            });
         self.retain_value_runtime_type(value, exact);
         Ok(())
     }
 
     /// Native collection factories retain the exact declared result after substitution.
     pub(crate) fn retain_native_result_runtime_type(
-        &mut self, value: Value, method: ObjRef, environment: crate::typing::RuntimeTypeEnvironmentId,
+        &mut self,
+        value: Value,
+        method: ObjRef,
+        environment: crate::typing::RuntimeTypeEnvironmentId,
     ) -> Result<(), RuntimeError> {
         let Some(object) = value.as_obj() else { return Ok(()) };
-        if self.heap.retained_runtime_type(object).is_some() { return Ok(()) }
+        if self.heap.retained_runtime_type(object).is_some() {
+            return Ok(());
+        }
         // Invocation and Proceed carry their exact applied type intrinsically
         // in their ground indices (INT-REIFIED); a native that returns one
         // (`Invocation.continuation`) has nothing to specialize.
@@ -92,18 +123,35 @@ impl crate::vm::VM {
         let Some(callable) = self.typing_registry.method_semantics.get(method) else {
             return Ok(());
         };
-        let Some(loaded) = self.typing_registry.get_pool(callable.pool) else { return Ok(()) };
-        let Some(record) = loaded.bundle.callables.get(callable.record.0 as usize) else { return Ok(()) };
-        let telos_type_meta::declaration::PublishedTypeSlot::Known { form, .. } = &record.return_type else { return Ok(()) };
+        let Some(loaded) = self.typing_registry.get_pool(callable.pool) else {
+            return Ok(());
+        };
+        let Some(record) = loaded.bundle.callables.get(callable.record.0 as usize) else {
+            return Ok(());
+        };
+        let telos_type_meta::declaration::PublishedTypeSlot::Known { form, .. } = &record.return_type else {
+            return Ok(());
+        };
         let form = *form;
-        if !matches!(loaded.bundle.types.get(form.0 as usize).map(|entry| &entry.form), Some(TypeNode::Applied { .. })) {
+        if !matches!(
+            loaded.bundle.types.get(form.0 as usize).map(|entry| &entry.form),
+            Some(TypeNode::Applied { .. })
+        ) {
             return Ok(());
         }
-        let env = self.runtime_type_environments.get(environment).cloned()
+        let env = self
+            .runtime_type_environments
+            .get(environment)
+            .cloned()
             .ok_or_else(|| RuntimeError::Internal("native result environment is unavailable".into()))?;
         let Some(exact) = crate::typing::instantiate_ground_type_recipe(
-            crate::typing::RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool: callable.pool, node: form }),
-            &env, &mut self.runtime_typing_context, &self.typing_registry,
+            crate::typing::RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                pool: callable.pool,
+                node: form,
+            }),
+            &env,
+            &mut self.runtime_typing_context,
+            &self.typing_registry,
         ) else {
             if environment == crate::typing::RuntimeTypeEnvironmentId::EMPTY {
                 return Ok(());

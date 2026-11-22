@@ -1,0 +1,164 @@
+//! Package-owned runtime test topology.
+
+use crate::identity::ModuleComponent;
+use crate::layout::SOURCE_SUFFIX;
+use crate::manifest::{DevelopmentKind, Manifest, ManifestError, ModuleIdentity, Target};
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TestWorldProvenance {
+    Authored,
+    DerivedDefault,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EffectiveTestsWorld {
+    pub namespace: ModuleComponent,
+    pub path: PathBuf,
+    pub provenance: TestWorldProvenance,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TestTargetProvenance {
+    Explicit,
+    Inferred,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PackageTestTarget {
+    pub target: Target,
+    pub provenance: TestTargetProvenance,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PackageTestTopology {
+    pub tests_world: Option<EffectiveTestsWorld>,
+    pub integration_targets: Vec<PackageTestTarget>,
+    pub source_test_root: PathBuf,
+}
+
+impl Manifest {
+    pub fn test_topology(&self, package_root: impl AsRef<Path>) -> Result<PackageTestTopology, ManifestError> {
+        let package_root = package_root.as_ref();
+        let world = self.effective_tests_world()?;
+        let mut targets = self
+            .tests
+            .iter()
+            .cloned()
+            .map(|target| PackageTestTarget {
+                target,
+                provenance: TestTargetProvenance::Explicit,
+            })
+            .collect::<Vec<_>>();
+        if self.package.autotests {
+            if let Some(world) = &world {
+                let mut inferred = discover_roots(&package_root.join(&world.path), &world.namespace)?;
+                inferred.sort_by(|a, b| a.name.cmp(&b.name));
+                let explicit = targets.iter().map(|target| target.target.name.clone()).collect::<BTreeSet<_>>();
+                for target in inferred {
+                    if explicit.contains(&target.name) {
+                        return Err(ManifestError::TestTargetCollision { name: target.name });
+                    }
+                    targets.push(PackageTestTarget {
+                        target,
+                        provenance: TestTargetProvenance::Inferred,
+                    });
+                }
+            }
+        }
+        targets.sort_by(|a, b| a.target.name.cmp(&b.target.name));
+        Ok(PackageTestTopology {
+            tests_world: world,
+            integration_targets: targets,
+            source_test_root: package_root.join("tests/source"),
+        })
+    }
+
+    pub fn effective_tests_world(&self) -> Result<Option<EffectiveTestsWorld>, ManifestError> {
+        if let Some(world) = self.development_world(DevelopmentKind::Tests) {
+            return Ok(Some(EffectiveTestsWorld {
+                namespace: world.namespace.clone(),
+                path: world.path.clone(),
+                provenance: TestWorldProvenance::Authored,
+            }));
+        }
+        let namespace = ModuleComponent::from_identifier(&format!("{}_tests", self.package.namespace)).map_err(|error| ManifestError::Invalid {
+            field: "tests.namespace".into(),
+            reason: error.to_string(),
+        })?;
+        if self.package.namespace == namespace
+            || self.dependencies.contains_key(&namespace)
+            || self.dev_dependencies.contains_key(&namespace)
+            || self.development_worlds.values().any(|world| world.namespace == namespace)
+            || self
+                .development_worlds
+                .iter()
+                .any(|(kind, world)| *kind != DevelopmentKind::Tests && world.path == Path::new("tests"))
+        {
+            return Err(ManifestError::Invalid {
+                field: "tests.namespace".into(),
+                reason: format!("derived test namespace `{namespace}` collides with an existing namespace or dependency alias"),
+            });
+        }
+        Ok(Some(EffectiveTestsWorld {
+            namespace,
+            path: PathBuf::from("tests"),
+            provenance: TestWorldProvenance::DerivedDefault,
+        }))
+    }
+}
+
+fn discover_roots(root: &Path, namespace: &ModuleComponent) -> Result<Vec<Target>, ManifestError> {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => {
+            return Err(ManifestError::Invalid {
+                field: "tests.path".into(),
+                reason: error.to_string(),
+            });
+        }
+    };
+    let mut roots = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|error| ManifestError::Invalid {
+            field: "tests.path".into(),
+            reason: error.to_string(),
+        })?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // `.telos` is the world marker for a directory, never a target root.
+        if name == "source" || name == ".telos" {
+            continue;
+        }
+        let path = entry.path();
+        let physical = if entry
+            .file_type()
+            .map_err(|error| ManifestError::Invalid {
+                field: "tests.path".into(),
+                reason: error.to_string(),
+            })?
+            .is_file()
+        {
+            name.strip_suffix(SOURCE_SUFFIX).map(str::to_owned)
+        } else if path.join(".telos").is_file() {
+            Some(name)
+        } else {
+            None
+        };
+        let Some(physical) = physical else { continue };
+        if physical == "source" {
+            continue;
+        }
+        let component = ModuleComponent::from_physical(&physical).map_err(|error| ManifestError::Invalid {
+            field: "tests.path".into(),
+            reason: format!("invalid inferred target `{physical}`: {error}"),
+        })?;
+        roots.push(Target {
+            name: component.as_str().to_owned(),
+            entry: ModuleIdentity::from_components(vec![namespace.clone(), component]),
+        });
+    }
+    Ok(roots)
+}

@@ -70,7 +70,11 @@ pub fn parse_primitive_attribute(attribute: &Attribute) -> Result<NormalizedPrim
 
     let mut fields = Vec::new();
     let mut normalized = NormalizedPrimitiveDecl {
-        key: PrimitiveDeclKey { owner, selector, arm: String::new() },
+        key: PrimitiveDeclKey {
+            owner,
+            selector,
+            arm: String::new(),
+        },
         fields: Vec::new(),
         params: None,
         returns: None,

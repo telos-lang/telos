@@ -31,9 +31,9 @@
 //! Skynet itself.
 
 use criterion::{Criterion, criterion_group, criterion_main};
+use std::hint::black_box;
 use telos_core::heap::Object;
 use telos_core::interpret::Interpreter;
-use std::hint::black_box;
 
 /// Dispatch-bound source: `benchmarks/vm/bare_send.telos`, a static
 /// argument-free send in a 200 thousand-iteration loop.

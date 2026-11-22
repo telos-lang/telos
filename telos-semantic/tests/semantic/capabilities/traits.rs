@@ -12,11 +12,11 @@ use telos_semantic::{TraitRef, TraitRefFormationError, TraitRequirementId, TypeD
 
 #[test]
 fn source_universe_integer_constants_and_trait_defaults_publish_to_clients() {
+    use std::sync::Arc;
     use telos_modules::{
         ModuleComponent, ModuleId, ModulePath, SourceId, SourceLocation, SourceRevision, UniverseSourceProvider, WorkspaceSourceBatchMutation,
     };
     use telos_semantic::session::SemanticWorkspaceSession;
-    use std::sync::Arc;
     let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("random").unwrap()]));
     let provider = UniverseSourceProvider::with_test_source_override(
         module.clone(),
@@ -58,11 +58,13 @@ export SourceGenerator, SourceSequence, WORD_MASK, SecureRandom, EntropyError
         }])
         .unwrap();
     assert!(!result.snapshot.has_errors(), "diagnostics: {:#?}", result.snapshot.diagnostics);
-    assert!(result
-        .snapshot
-        .conformance_witness_plans
-        .keys()
-        .any(|head_id| head_id.source_impl.module == module));
+    assert!(
+        result
+            .snapshot
+            .conformance_witness_plans
+            .keys()
+            .any(|head_id| head_id.source_impl.module == module)
+    );
     assert!(result.snapshot.callable_analyses.values().flat_map(|analysis| analysis.expressions.values()).any(|expression| matches!(expression.trait_dispatch.as_ref(), Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) if selection.requirement.selector.encode() == "nextBool")), "source Universe default has executable selected evidence");
     assert!(result.snapshot.static_constants().iter().any(|(id, _)| id.name() == "WORD_MASK"));
     assert!(
@@ -991,12 +993,25 @@ fn stored_property_accessors_publish_canonical_signatures() {
                 .unwrap_or_else(|| panic!("writable {property} setter has a canonical callable signature"));
             assert_eq!(setter_signature.callable, expected_setter, "{property} setter signature identity");
         } else {
-            assert!(surface.instance.get_callable_id(&setter).is_none(), "read-only {property} has no setter surface");
-            assert!(snapshot.callable_signatures.get(&expected_setter).is_none(), "read-only {property} has no setter signature");
+            assert!(
+                surface.instance.get_callable_id(&setter).is_none(),
+                "read-only {property} has no setter surface"
+            );
+            assert!(
+                snapshot.callable_signatures.get(&expected_setter).is_none(),
+                "read-only {property} has no setter signature"
+            );
         }
     }
 
-    for caller in ["read_name", "write_name", "read_readonly", "write_writable", "read_inferred", "write_inferred_mut"] {
+    for caller in [
+        "read_name",
+        "write_name",
+        "read_readonly",
+        "write_writable",
+        "read_inferred",
+        "write_inferred_mut",
+    ] {
         assert!(
             snapshot
                 .callable_analyses
@@ -1286,7 +1301,12 @@ impl<T> Sequence for List<T> {
     let element = surface.associated_type_by_name("Element").expect("Element requirement");
     let collection = surface.associated_type_by_name("Collection").expect("Collection requirement");
     let impl_id = ImplId::new(fixture.module("main").clone(), ImplLocalId(2));
-    let plan = fixture.analysis.snapshot.conformance_witness_plans.get(&telos_semantic::identity::ConformanceHeadId::new(impl_id.clone(), 0)).expect("conformance plan");
+    let plan = fixture
+        .analysis
+        .snapshot
+        .conformance_witness_plans
+        .get(&telos_semantic::identity::ConformanceHeadId::new(impl_id.clone(), 0))
+        .expect("conformance plan");
     let element_binding = plan.associated_type_plan.bindings.get(&element.requirement).expect("Element binding");
     let collection_binding = plan.associated_type_plan.bindings.get(&collection.requirement).expect("Collection binding");
     let telos_semantic::impls::AssociatedTypeBindingValue::Type(element_type) = &element_binding.value_template else {
@@ -2389,8 +2409,5 @@ trait TargetTrait {
     assert!(matches!(unannotated.domain, telos_semantic::types::type_member::TypeMemberDomain::Kind(k) if k == telos_semantic::KindId::TYPE));
 
     let with_domain = surface.associated_type_by_name("WithDomain").expect("with domain");
-    assert!(matches!(
-        with_domain.domain,
-        telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)
-    ));
+    assert!(matches!(with_domain.domain, telos_semantic::types::type_member::TypeMemberDomain::ValueType(_)));
 }

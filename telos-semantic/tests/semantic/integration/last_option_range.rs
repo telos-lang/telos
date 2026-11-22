@@ -27,7 +27,10 @@ impl Iterate for Range {
         .analyze();
 
     let diagnostics = fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>();
-    assert!(diagnostics.is_empty(), "fixture should have no name-resolution, conformance, or type errors: {diagnostics:#?}");
+    assert!(
+        diagnostics.is_empty(),
+        "fixture should have no name-resolution, conformance, or type errors: {diagnostics:#?}"
+    );
 
     let snapshot = &fixture.analysis.snapshot;
     let iterable = fixture.decl("main", "Iterate");
@@ -38,11 +41,7 @@ impl Iterate for Range {
     assert!(last_option.default_present, "lastOption should be supplied by the trait default");
     assert_eq!(last_option.signature.callable, last_option.callable);
 
-    let option_return = last_option
-        .signature
-        .declared_return
-        .canonical_type()
-        .expect("lastOption return type");
+    let option_return = last_option.signature.declared_return.canonical_type().expect("lastOption return type");
     let TypeData::Applied { origin, arguments } = snapshot.store.get(option_return) else {
         panic!("Iterate.lastOption should return Option<Self::Item>");
     };
@@ -64,30 +63,24 @@ impl Iterate for Range {
     );
 
     let range = fixture.decl("main", "Range");
-    let range_last = CallableId::new(
-        range.clone(),
-        Selector::getter("last").expect("getter selector"),
-        DispatchSide::Instance,
-    );
-    let range_last_signature = snapshot
-        .callable_signatures
-        .get(&range_last)
-        .expect("Range.last getter signature");
+    let range_last = CallableId::new(range.clone(), Selector::getter("last").expect("getter selector"), DispatchSide::Instance);
+    let range_last_signature = snapshot.callable_signatures.get(&range_last).expect("Range.last getter signature");
     assert_eq!(
         snapshot
             .store
             .format_type(range_last_signature.published_return_knowledge().ty().expect("Range.last return type")),
         "Int"
     );
-    assert_ne!(last_option.callable, range_last, "the two getters must retain distinct canonical callable identities");
+    assert_ne!(
+        last_option.callable, range_last,
+        "the two getters must retain distinct canonical callable identities"
+    );
 
     let contribution = snapshot
         .conformance_index
         .iter()
         .map(|(_, contribution)| contribution)
-        .find(|contribution| {
-            contribution.trait_ref.declaration == iterable && contribution.target == ConformanceTarget::Declaration(range.clone())
-        })
+        .find(|contribution| contribution.trait_ref.declaration == iterable && contribution.target == ConformanceTarget::Declaration(range.clone()))
         .expect("Range implements Iterate");
     assert!(contribution.authorized && contribution.eligible);
 

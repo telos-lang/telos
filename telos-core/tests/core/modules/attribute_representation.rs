@@ -20,11 +20,7 @@ fn compile_and_run_single(source: &str) -> (VM, Value, TempDir) {
     let mut vm = VM::new();
     vm.run_compiled(&program)
         .unwrap_or_else(|err| panic!("failed to run attribute representation fixture:\n{err:#?}"));
-    let module_id = program
-        .modules
-        .keys()
-        .find(|module| module.path.to_string() == "main")
-        .expect("main module");
+    let module_id = program.modules.keys().find(|module| module.path.to_string() == "main").expect("main module");
     let module_obj = vm.module_registry.get(module_id).expect("registered main module").object;
     (vm, Value::obj(module_obj), temp)
 }

@@ -1,8 +1,8 @@
 //! Stage 7 integration tests: static semantic diagnostics published through LSP JSON-RPC.
 
-use telos_lsp::Backend;
 use serde_json::{Value, json};
 use std::fs;
+use telos_lsp::Backend;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::{Duration, timeout};
 use tower_lsp::{LspService, Server};

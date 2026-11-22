@@ -69,11 +69,7 @@ impl Value {
         if self.is_some() {
             let new_depth = self.some_depth_raw() - 1;
             let val = self.with_some_depth(new_depth);
-            if new_depth == 0 {
-                Some(val.without_some_wrappers())
-            } else {
-                Some(val)
-            }
+            if new_depth == 0 { Some(val.without_some_wrappers()) } else { Some(val) }
         } else {
             None
         }

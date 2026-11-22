@@ -6,11 +6,11 @@ use crate::modules::linkage::BindingRef;
 use crate::modules::registry::{ModulePlanFingerprint, ModuleRecord, RuntimeProgramId};
 use crate::value::Value;
 use crate::vm::VM;
+use std::collections::HashMap;
+use std::sync::Arc;
 use telos_modules::builtin::UniverseSourceProvider;
 use telos_modules::identity::{ModuleId, ModulePath};
 use telos_modules::source::ModuleKind;
-use std::collections::HashMap;
-use std::sync::Arc;
 
 fn canonical_universe_path(components: &[&str]) -> Result<ModulePath, RuntimeError> {
     components
@@ -107,10 +107,7 @@ pub fn install_universe_native_bindings(vm: &mut VM, modules: &HashMap<ModuleId,
                 module: owner,
                 slot: u16::try_from(slot).map_err(|_| RuntimeError::Internal(format!("Universe binding slot for `{}` does not fit u16", binding.name)))?,
             };
-            vm.heap
-                .module_mut(owner)
-                .exports
-                .insert(name_sym, RuntimeExportRef::Binding(binding_ref));
+            vm.heap.module_mut(owner).exports.insert(name_sym, RuntimeExportRef::Binding(binding_ref));
             vm.install_module_projection_method(
                 owner,
                 crate::method::Signature::new(name_sym, crate::method::SignatureKind::Getter, 0),

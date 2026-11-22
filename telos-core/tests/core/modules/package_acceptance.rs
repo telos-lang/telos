@@ -475,8 +475,8 @@ fn fresh_process_package_acceptance_runner() {
             let runtime_bytes = std::fs::read(scratch.join("measure_runtime.telosc")).expect("read measure runtime artifact");
             let runtime_b_bytes = std::fs::read(scratch.join("measure_runtime_b.telosc")).expect("read second measure runtime artifact");
             let dependencies = [measure_bytes, testkit_bytes];
-            let runtime = load_package_telosc_from_bytes(&runtime_bytes, &universe, &dependencies, &limits)
-                .expect("load measure runtime artifact over its dependencies");
+            let runtime =
+                load_package_telosc_from_bytes(&runtime_bytes, &universe, &dependencies, &limits).expect("load measure runtime artifact over its dependencies");
             let runtime_b = load_package_telosc_from_bytes(&runtime_b_bytes, &universe, &dependencies, &limits)
                 .expect("load second measure runtime artifact over its dependencies");
 

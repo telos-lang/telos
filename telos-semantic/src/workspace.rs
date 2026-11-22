@@ -2,12 +2,12 @@ use crate::identity::ModuleId;
 use crate::session::SemanticUpdateFailure;
 use crate::snapshot::SemanticSnapshot;
 use crate::source::ParsedModuleUnit;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use telos_ast::ast::Program;
 use telos_modules::interface::InterfaceBuilder;
 use telos_modules::linker::{LinkedProgram, SemanticLinkedProgram};
 use telos_modules::source::ModuleKind;
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 use telos_modules::diagnostic::ModuleDiagnostic;
 

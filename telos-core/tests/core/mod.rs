@@ -20,14 +20,14 @@ mod native_adt_runtime;
 
 #[path = "compiler/semantic_boundary.rs"]
 mod compiler_semantic_boundary;
-#[path = "modules/canonical_artifact.rs"]
-mod modules_canonical_artifact;
 #[path = "modules/attribute_artifact_equivalence.rs"]
 mod modules_attribute_artifact_equivalence;
 #[path = "modules/attribute_forwarding.rs"]
 mod modules_attribute_forwarding;
 #[path = "modules/attribute_representation.rs"]
 mod modules_attribute_representation;
+#[path = "modules/canonical_artifact.rs"]
+mod modules_canonical_artifact;
 #[path = "modules/compile.rs"]
 mod modules_compile;
 #[path = "modules/executable_serialization.rs"]
@@ -36,8 +36,6 @@ mod modules_executable_serialization;
 mod modules_linking;
 #[path = "modules/measure_probes.rs"]
 mod modules_measure_probes;
-#[path = "modules/static_callable_artifact.rs"]
-mod modules_static_callable_artifact;
 #[path = "modules/package_acceptance.rs"]
 mod modules_package_acceptance;
 #[path = "modules/package_artifact.rs"]
@@ -64,6 +62,8 @@ mod modules_project_reflection;
 mod modules_reflection;
 #[path = "modules/slotmap_package.rs"]
 mod modules_slotmap_package;
+#[path = "modules/static_callable_artifact.rs"]
+mod modules_static_callable_artifact;
 #[path = "modules/telogue_project.rs"]
 mod modules_telogue_project;
 #[path = "modules/universe.rs"]
@@ -83,6 +83,8 @@ mod reflection_conformance;
 #[path = "reflection/type_metadata.rs"]
 mod type_metadata_invariants;
 
+#[path = "compiler/attribute_staging.rs"]
+mod compiler_attribute_staging;
 #[path = "compiler/contract_metadata.rs"]
 mod compiler_contract_metadata;
 #[path = "compiler/declaration_dispatch.rs"]
@@ -91,8 +93,6 @@ mod compiler_declaration_dispatch;
 mod compiler_product_optimization;
 #[path = "compiler/static_const.rs"]
 mod compiler_static_const;
-#[path = "compiler/attribute_staging.rs"]
-mod compiler_attribute_staging;
 #[path = "collections/array.rs"]
 mod core_array;
 #[path = "collections/bag.rs"]
@@ -129,8 +129,6 @@ mod core_symbol_selector;
 mod core_vector;
 #[path = "execution/artifact_side_tables.rs"]
 mod execution_artifact_side_tables;
-#[path = "execution/impl_witness_environment.rs"]
-mod execution_impl_witness_environment;
 #[path = "execution/binding_init.rs"]
 mod execution_binding_init;
 #[path = "execution/compiler_authority.rs"]
@@ -141,6 +139,8 @@ mod execution_depth_limits;
 mod execution_existential_runtime;
 #[path = "execution/family_runtime.rs"]
 mod execution_family_runtime;
+#[path = "execution/impl_witness_environment.rs"]
+mod execution_impl_witness_environment;
 #[path = "execution/repair_regressions.rs"]
 mod execution_repair_regressions;
 #[path = "execution/send_arity.rs"]

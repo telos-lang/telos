@@ -14,9 +14,9 @@ use telos_compiler_artifact::presentation::{
     PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocExampleV1, PortableDocMemberSideV1, PortableDocReferenceV1, PortableDocumentationOwnerV1,
     PortableDocumentationRecordV1,
 };
+use telos_doc::{DocExampleMode, DocExampleSyntax, DocMemberSide, DocReferenceSyntax};
 use telos_modules::ModuleId;
 use telos_type_meta::identity::{StableAssociatedStaticDomainDeclarationRef, StableStaticDomainDeclarationRef, StableTypeMemberRef};
-use telos_doc::{DocExampleMode, DocExampleSyntax, DocMemberSide, DocReferenceSyntax};
 
 use crate::documentation::{
     DocumentationIndex, DocumentationOrigin, DocumentationOwnerId, DocumentationRecord, ResolvedDocDirective, ResolvedParameterDoc, ResolvedRaisesDoc,

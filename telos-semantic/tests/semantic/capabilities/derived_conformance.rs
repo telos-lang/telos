@@ -135,9 +135,8 @@ impl Owner for Carrier {
         Some(&mut store),
     );
     let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&owner_key, &mut proof_context);
-    let telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(
-        owner_evidence,
-    )) = proof
+    let telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(owner_evidence)) =
+        proof
     else {
         panic!("expected exact Owner proof with its trait contract discharged, got {proof:?}");
     };
@@ -613,8 +612,7 @@ class Inspector {
         Some(&mut store),
     );
 
-    let proof =
-        telos_semantic::generic_evidence::prove_constraint(&constraint, &telos_semantic::types::substitution::TypeSubstitution::new(), &mut context);
+    let proof = telos_semantic::generic_evidence::prove_constraint(&constraint, &telos_semantic::types::substitution::TypeSubstitution::new(), &mut context);
     assert!(
         proof.is_proven(),
         "expected assumed Stream to entail Item equality constraint, got: {:?}",
@@ -691,10 +689,8 @@ class Probe<T> {
     let mut store = fixture.analysis.snapshot.store.as_ref().clone();
     let t_ty = store.parameter_form(t_param);
 
-    let key = telos_semantic::generic_evidence::GenericConformanceKey::new(
-        TypeTerm::Canonical(t_ty),
-        telos_semantic::traits::TraitRef::new(loop_decl, Vec::new()),
-    );
+    let key =
+        telos_semantic::generic_evidence::GenericConformanceKey::new(TypeTerm::Canonical(t_ty), telos_semantic::traits::TraitRef::new(loop_decl, Vec::new()));
 
     let mut context = telos_semantic::generic_evidence::ConformanceProofContext::new(
         None,
@@ -1081,9 +1077,7 @@ impl Iter for Counter {
 
     let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&key, &mut context);
     match proof {
-        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(
-            derived,
-        )) => {
+        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived)) => {
             match &derived.origin {
                 telos_semantic::generic_evidence::DerivedConformanceOrigin::GuardedRule { exact_subject, .. } => {
                     assert_eq!(*exact_subject, counter_ty);
@@ -1206,9 +1200,7 @@ class Container<T>
 
     let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&key, &mut context);
     match proof {
-        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(
-            derived,
-        )) => {
+        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived)) => {
             assert_eq!(derived.nested.len(), 1);
             match &derived.nested[0] {
                 telos_semantic::generic_evidence::NestedGenericEvidence::Conformance(
@@ -1284,9 +1276,7 @@ impl Element for GoodElem {}
 
     let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&key, &mut context);
     match proof {
-        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(
-            derived,
-        )) => {
+        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived)) => {
             assert_eq!(derived.nested.len(), 1);
             match &derived.nested[0] {
                 telos_semantic::generic_evidence::NestedGenericEvidence::Conformance(
@@ -1845,11 +1835,7 @@ class Container<T>
     let iterator_surface = fixture.analysis.snapshot.trait_surfaces.get(&iterator_decl).expect("Iter surface");
 
     let item_req = iter_surface.associated_type_by_name("Item").expect("Item requirement").requirement.clone();
-    let iter_req = iter_surface
-        .associated_type_by_name("Cursor")
-        .expect("Iter requirement")
-        .requirement
-        .clone();
+    let iter_req = iter_surface.associated_type_by_name("Cursor").expect("Iter requirement").requirement.clone();
     let iter_item_req = iterator_surface.associated_type_by_name("Item").expect("Item requirement").requirement.clone();
 
     let iterable_ref = telos_semantic::traits::TraitRef::new(iterable_decl, vec![]);
@@ -2000,9 +1986,7 @@ impl Iter for Counter {
 
     let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&key, &mut context);
     match proof {
-        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(
-            derived,
-        )) => {
+        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived)) => {
             assert_eq!(derived.nested.len(), 1);
         }
         other => panic!("expected Proven(Derived) proof, got {:?}", other),

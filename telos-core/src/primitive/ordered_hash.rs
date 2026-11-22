@@ -67,7 +67,12 @@ impl KeyedCollectionKind {
 /// Sends a key callback while the target collection rejects re-entrant
 /// structural mutation. The collection borrow ends before `send` executes,
 /// and the lock is released before propagating either success or failure.
-fn with_reentrant_send<T>(vm: &mut VM, id: ObjRef, kind: KeyedCollectionKind, send: impl FnOnce(&mut VM) -> crate::error::VmDriveResult<T>) -> crate::error::VmDriveResult<T> {
+fn with_reentrant_send<T>(
+    vm: &mut VM,
+    id: ObjRef,
+    kind: KeyedCollectionKind,
+    send: impl FnOnce(&mut VM) -> crate::error::VmDriveResult<T>,
+) -> crate::error::VmDriveResult<T> {
     kind.enter_reentrant_send(vm, id);
     let result = send(vm);
     kind.exit_reentrant_send(vm, id);

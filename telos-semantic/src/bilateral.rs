@@ -344,11 +344,17 @@ mod tests {
     #[test]
     fn reflected_selector_is_labeled_from_for_arithmetic_and_comparison() {
         let add = binary_operator_spec(&BinaryOp::Add);
-        assert_eq!(add.reflected_selector(), Selector::method("+", vec![SelectorSlot::Label("from".to_string())]).ok());
+        assert_eq!(
+            add.reflected_selector(),
+            Selector::method("+", vec![SelectorSlot::Label("from".to_string())]).ok()
+        );
         assert_eq!(add.reflected_argument_label(), Some("from"));
         let compare = binary_operator_spec(&BinaryOp::Compare);
         assert_eq!(compare.direct_selector(), Selector::method("<=>", vec![SelectorSlot::Positional]).ok());
-        assert_eq!(compare.reflected_selector(), Selector::method("<=>", vec![SelectorSlot::Label("from".to_string())]).ok());
+        assert_eq!(
+            compare.reflected_selector(),
+            Selector::method("<=>", vec![SelectorSlot::Label("from".to_string())]).ok()
+        );
         assert_eq!(compare.reflected.unwrap().transform, BilateralResultTransform::Identity);
     }
 }

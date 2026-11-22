@@ -1,16 +1,16 @@
 //! Centralized reflection object materialization, caching, and lifecycle management.
 
-use crate::heap::reflection::*;
 use crate::error::RuntimeError;
+use crate::heap::reflection::*;
 use crate::heap::{ObjRef, Object, RuntimeExportRef};
 use crate::interner::Symbol;
 use crate::product::finish_tuple;
+use crate::typing::side_table::RuntimeCallableRef;
 use crate::value::Value;
 use crate::vm::VM;
-use crate::typing::side_table::RuntimeCallableRef;
+use std::collections::HashMap;
 use telos_modules::identity::ModuleId;
 use telos_modules::package_info::{PackageArtifactIdentity, PackageAuthorDescriptor, PackageInfoDescriptor, PackageRequirementDescriptor};
-use std::collections::HashMap;
 
 fn optional_string(vm: &mut VM, value: Option<&str>) -> Result<Value, RuntimeError> {
     match value {
@@ -51,12 +51,15 @@ impl ReflectionCache {
     }
 
     fn pack_value(vm: &mut VM, values: Vec<Value>) -> Value {
-        crate::product::finish_pack(vm, values, Vec::new())
-            .expect("reflection pack storage construction")
+        crate::product::finish_pack(vm, values, Vec::new()).expect("reflection pack storage construction")
     }
 
     /// Resolves a canonical source variant to its VM-local ADT identity.
-    pub(crate) fn universe_variant_id(vm: &VM, owner: telos_native_meta::UniverseKey, variant_name: &str) -> Result<crate::adt::RuntimeVariantId, RuntimeError> {
+    pub(crate) fn universe_variant_id(
+        vm: &VM,
+        owner: telos_native_meta::UniverseKey,
+        variant_name: &str,
+    ) -> Result<crate::adt::RuntimeVariantId, RuntimeError> {
         let selector = telos_common::selector::Selector::getter(variant_name)
             .map_err(|error| RuntimeError::Internal(format!("invalid canonical Universe variant `{variant_name}`: {error}")))?;
         let identity = telos_semantic::identity::VariantId::new(telos_semantic::core_surface::universe_declaration(owner), selector);
@@ -86,11 +89,7 @@ impl ReflectionCache {
     }
 
     /// Constructs a nullary canonical Universe ADT variant through the runtime registry.
-    pub(crate) fn construct_universe_variant(
-        vm: &mut VM,
-        owner: telos_native_meta::UniverseKey,
-        variant_name: &str,
-    ) -> Result<Value, RuntimeError> {
+    pub(crate) fn construct_universe_variant(vm: &mut VM, owner: telos_native_meta::UniverseKey, variant_name: &str) -> Result<Value, RuntimeError> {
         let variant = Self::universe_variant_id(vm, owner, variant_name)?;
         vm.construct_variant_value(variant, Vec::new())
     }
@@ -98,9 +97,7 @@ impl ReflectionCache {
     fn source_universe_declaration(module_path: &[&str], name: &str) -> telos_semantic::identity::DeclarationId {
         let components = module_path
             .iter()
-            .map(|component| {
-                telos_modules::ModuleComponent::from_identifier(component).expect("canonical Universe module component")
-            })
+            .map(|component| telos_modules::ModuleComponent::from_identifier(component).expect("canonical Universe module component"))
             .collect::<Vec<_>>();
         let module = ModuleId::universe(telos_modules::ModulePath::from_components(components));
         telos_semantic::identity::DeclarationId::new(module, name.into())
@@ -115,16 +112,14 @@ impl ReflectionCache {
         let selector = if values.is_empty() {
             telos_common::selector::Selector::getter(variant_name)
         } else {
-            telos_common::selector::Selector::method(
-                variant_name,
-                vec![telos_common::selector::SelectorSlot::Positional; values.len()],
-            )
+            telos_common::selector::Selector::method(variant_name, vec![telos_common::selector::SelectorSlot::Positional; values.len()])
         }
         .map_err(|error| RuntimeError::Internal(format!("invalid canonical Universe variant `{variant_name}`: {error}")))?;
         let identity = telos_semantic::identity::VariantId::new(owner.clone(), selector);
-        let variant = vm.adt_registry.variant_by_semantic(&identity).ok_or_else(|| {
-            RuntimeError::Internal(format!("canonical Universe variant {}::{variant_name} is not registered", owner.name))
-        })?;
+        let variant = vm
+            .adt_registry
+            .variant_by_semantic(&identity)
+            .ok_or_else(|| RuntimeError::Internal(format!("canonical Universe variant {}::{variant_name} is not registered", owner.name)))?;
         vm.construct_variant_value(variant, values)
     }
 
@@ -171,10 +166,7 @@ impl ReflectionCache {
     }
 
     /// Materializes the complete retained module metadata as source-owned data.
-    pub(crate) fn construct_module_metadata(
-        vm: &mut VM,
-        metadata: Option<&telos_modules::metadata::ModuleMetadata>,
-    ) -> Result<Value, RuntimeError> {
+    pub(crate) fn construct_module_metadata(vm: &mut VM, metadata: Option<&telos_modules::metadata::ModuleMetadata>) -> Result<Value, RuntimeError> {
         let metadata_target_owner = Self::source_universe_declaration(&["reflect", "metadata_target"], "MetadataTarget");
         let attribute_owner = Self::source_universe_declaration(&["reflect", "metadata_attribute"], "MetadataAttribute");
         let mut attributes = Vec::new();
@@ -193,10 +185,7 @@ impl ReflectionCache {
                     arguments.push(Self::materialize_metadata_value(vm, argument)?);
                 }
                 let arguments = Self::pack_value(vm, arguments);
-                let value = vm.construct_registered_data_named(
-                    &attribute_owner,
-                    [("target", target), ("name", name), ("arguments", arguments)],
-                )?;
+                let value = vm.construct_registered_data_named(&attribute_owner, [("target", target), ("name", name), ("arguments", arguments)])?;
                 attributes.push(value);
             }
         }
@@ -359,33 +348,19 @@ impl ReflectionCache {
         }
     }
 
-    pub(crate) fn cached_attribute_stage(
-        &self,
-        stage: telos_semantic::attribute_publication::AttributeStageKind,
-    ) -> Option<Value> {
+    pub(crate) fn cached_attribute_stage(&self, stage: telos_semantic::attribute_publication::AttributeStageKind) -> Option<Value> {
         self.attribute_stages.get(&stage).copied()
     }
 
-    pub(crate) fn cache_attribute_stage(
-        &mut self,
-        stage: telos_semantic::attribute_publication::AttributeStageKind,
-        value: Value,
-    ) {
+    pub(crate) fn cache_attribute_stage(&mut self, stage: telos_semantic::attribute_publication::AttributeStageKind, value: Value) {
         self.attribute_stages.insert(stage, value);
     }
 
-    pub(crate) fn cached_attribute_effect(
-        &self,
-        effect: telos_semantic::attribute_publication::AttributeEffectKind,
-    ) -> Option<Value> {
+    pub(crate) fn cached_attribute_effect(&self, effect: telos_semantic::attribute_publication::AttributeEffectKind) -> Option<Value> {
         self.attribute_effects.get(&effect).copied()
     }
 
-    pub(crate) fn cache_attribute_effect(
-        &mut self,
-        effect: telos_semantic::attribute_publication::AttributeEffectKind,
-        value: Value,
-    ) {
+    pub(crate) fn cache_attribute_effect(&mut self, effect: telos_semantic::attribute_publication::AttributeEffectKind, value: Value) {
         self.attribute_effects.insert(effect, value);
     }
 
@@ -405,7 +380,13 @@ impl ReflectionCache {
             vm.construct_registered_data_named(&path_owner, [("text", text)])
         };
         match parsed {
-            ParsedUri::WithAuthority { scheme, authority, path, query, fragment } => {
+            ParsedUri::WithAuthority {
+                scheme,
+                authority,
+                path,
+                query,
+                fragment,
+            } => {
                 let scheme = scheme_value(vm, scheme)?;
                 let user_info = optional_string(vm, authority.user_info.as_deref())?;
                 let host = vm.alloc_string_value(authority.host);
@@ -442,7 +423,8 @@ impl ReflectionCache {
     ///
     /// Used for URIs the runtime itself synthesizes, which are always valid.
     pub(crate) fn construct_uri(vm: &mut VM, text: &str) -> Result<Value, RuntimeError> {
-        let parsed = crate::primitive::uri::parse_uri(text).map_err(|reason| RuntimeError::Internal(format!("runtime-built URI `{text}` is invalid: {reason}")))?;
+        let parsed =
+            crate::primitive::uri::parse_uri(text).map_err(|reason| RuntimeError::Internal(format!("runtime-built URI `{text}` is invalid: {reason}")))?;
         Self::construct_parsed_uri(vm, parsed)
     }
 
@@ -477,9 +459,10 @@ impl ReflectionCache {
         if let Some(obj) = vm.reflection_cache.module_identities.get(&key) {
             return *obj;
         }
-        let obj = vm
-            .heap
-            .alloc(Object::ModuleIdentity(Box::new(ModuleIdentityObject { id_str: key.clone(), uri_text: key.clone() })));
+        let obj = vm.heap.alloc(Object::ModuleIdentity(Box::new(ModuleIdentityObject {
+            id_str: key.clone(),
+            uri_text: key.clone(),
+        })));
         vm.reflection_cache.module_identities.insert(key, obj);
         obj
     }
@@ -489,9 +472,9 @@ impl ReflectionCache {
         if let Some(obj) = vm.reflection_cache.package_identities.get(identity) {
             return *obj;
         }
-        let obj = vm
-            .heap
-            .alloc(Object::PackageIdentity(Box::new(PackageIdentityObject { identity_str: identity.to_string() })));
+        let obj = vm.heap.alloc(Object::PackageIdentity(Box::new(PackageIdentityObject {
+            identity_str: identity.to_string(),
+        })));
         vm.reflection_cache.package_identities.insert(identity.clone(), obj);
         obj
     }
@@ -595,7 +578,10 @@ impl ReflectionCache {
 
     /// Projects a validated manifest into source-owned data.
     pub fn construct_project_manifest(vm: &mut VM, project: &telos_modules::project::ResolvedProject) -> Result<Value, RuntimeError> {
-        let manifest = project.manifest.as_ref().ok_or_else(|| RuntimeError::Internal("resolved project has no manifest".into()))?;
+        let manifest = project
+            .manifest
+            .as_ref()
+            .ok_or_else(|| RuntimeError::Internal("resolved project has no manifest".into()))?;
         let namespace = Value::symbol(vm.interner.intern(manifest.namespace.as_str()));
         let mut authors = Vec::with_capacity(manifest.authors.len());
         for author in &manifest.authors {
@@ -607,25 +593,39 @@ impl ReflectionCache {
             let alias = Value::symbol(vm.interner.intern(alias.as_str()));
             let (name, labels, payload) = match spec {
                 telos_modules::manifest::DependencySpec::Registry { package, requirement } => (
-                    "Registry", vec!["alias", "package", "requirement"],
-                    vec![alias, vm.alloc_string_value(package.as_str().to_owned()), vm.alloc_string_value(requirement.to_string())],
+                    "Registry",
+                    vec!["alias", "package", "requirement"],
+                    vec![
+                        alias,
+                        vm.alloc_string_value(package.as_str().to_owned()),
+                        vm.alloc_string_value(requirement.to_string()),
+                    ],
                 ),
                 telos_modules::manifest::DependencySpec::Path { path } => {
                     // Path dependencies are manifest-relative; a development world's
                     // root is its own source directory, not the manifest directory.
                     let base = project.manifest_dir().unwrap_or_else(|| project.root_dir.clone());
-                    let path = base.join(path).canonicalize().map_err(|error| {
-                        RuntimeError::Internal(format!("resolved path dependency is unavailable: {error}"))
-                    })?;
+                    let path = base
+                        .join(path)
+                        .canonicalize()
+                        .map_err(|error| RuntimeError::Internal(format!("resolved path dependency is unavailable: {error}")))?;
                     let uri = Self::construct_uri(vm, &crate::primitive::uri::file_uri(&path.display().to_string()))?;
                     ("Path", vec!["alias", "source"], vec![alias, uri])
                 }
             };
-            let selector = telos_common::selector::Selector::method(name, labels.into_iter().map(|label| telos_common::selector::SelectorSlot::Label(label.to_owned())).collect::<Vec<_>>())
-                .map_err(|error| RuntimeError::Internal(format!("invalid project dependency variant: {error}")))?;
+            let selector = telos_common::selector::Selector::method(
+                name,
+                labels
+                    .into_iter()
+                    .map(|label| telos_common::selector::SelectorSlot::Label(label.to_owned()))
+                    .collect::<Vec<_>>(),
+            )
+            .map_err(|error| RuntimeError::Internal(format!("invalid project dependency variant: {error}")))?;
             let owner = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::ProjectDependencyDeclaration);
             let identity = telos_semantic::identity::VariantId::new(owner, selector);
-            let variant = vm.adt_registry.variant_by_semantic(&identity)
+            let variant = vm
+                .adt_registry
+                .variant_by_semantic(&identity)
                 .ok_or_else(|| RuntimeError::Internal("project dependency variant is not registered".into()))?;
             dependencies.push(vm.construct_variant_value(variant, payload)?);
         }
@@ -641,9 +641,20 @@ impl ReflectionCache {
         let default_entry = optional_string(vm, manifest.default_entry.as_deref())?;
         vm.construct_registered_data_named(
             &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::ProjectManifest),
-            [("name", name), ("namespace", namespace), ("version", version), ("authors", authors),
-             ("description", description), ("license", license), ("homepage", homepage), ("repository", repository),
-             ("source", source), ("entry", entry), ("defaultEntry", default_entry), ("dependencyDeclarations", dependencies)],
+            [
+                ("name", name),
+                ("namespace", namespace),
+                ("version", version),
+                ("authors", authors),
+                ("description", description),
+                ("license", license),
+                ("homepage", homepage),
+                ("repository", repository),
+                ("source", source),
+                ("entry", entry),
+                ("defaultEntry", default_entry),
+                ("dependencyDeclarations", dependencies),
+            ],
         )
     }
 

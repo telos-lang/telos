@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::ProjectUniverse;
 use telos_modules::graph::{DependencyPhase, RuntimeDependencyReason};
@@ -19,8 +21,6 @@ use telos_semantic::source_index::{SourceIndexContext, SourceSemanticIndex, buil
 use telos_semantic::types::relation::MapTypeHierarchy;
 use telos_semantic::types::store::TypeStore;
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::Arc;
 
 fn module(name: &str) -> ModuleId {
     ModuleId::resolved(
@@ -864,7 +864,8 @@ fn loop_control_error_reads_match_materialized_trap_paths() {
         "direct nested-loop break adds no trap read"
     );
 
-    let block_control = error_read_count("class Truthy { ifTrue(_ block: Dynamic) -> Dynamic { return block.call() } }\nfor a in [1] {\n  Truthy().ifTrue || { break }\n}\n");
+    let block_control =
+        error_read_count("class Truthy { ifTrue(_ block: Dynamic) -> Dynamic { return block.call() } }\nfor a in [1] {\n  Truthy().ifTrue || { break }\n}\n");
     assert_eq!(block_control, 2, "a break captured by a materialized block adds the trap's Error read");
 }
 
@@ -1154,8 +1155,7 @@ fn runtime_import_observed_inside_closure_remains_runtime() {
     let mut session = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(936));
     let snapshot = session
         .update_with_budget_and_cancel(
-            SemanticWorkspaceInput::new(fixture.semantic.to_unfinalized_program(), fixture.sources.clone(), 1)
-                .with_semantic_linked(fixture.semantic.clone()),
+            SemanticWorkspaceInput::new(fixture.semantic.to_unfinalized_program(), fixture.sources.clone(), 1).with_semantic_linked(fixture.semantic.clone()),
             QueryBudget::default(),
             &CancellationToken::new(),
         )

@@ -24,6 +24,7 @@
 //! [`Heap`]: telos_core::heap::Heap
 //! [`Heap::class`]: telos_core::heap::Heap::class
 
+use std::collections::HashSet;
 use telos_core::error::{PhError, RuntimeError, VmDriveError};
 use telos_core::heap::ClassId;
 use telos_core::heap::lookup_method_in_hierarchy;
@@ -39,7 +40,6 @@ use telos_core::primitive::string::string_hash;
 use telos_core::primitive::symbol::symbol_hash;
 use telos_core::value::{Value, sentinel_to_option};
 use telos_core::vm::{ClassKey, VM};
-use std::collections::HashSet;
 
 /// The 40 named audited kernel classes (`CoreClasses` rows), paired with a stable name.
 ///
@@ -357,7 +357,10 @@ fn metaclass_superclass_parallels_instance_superclass() {
     let value_meta = vm.heap.class(value_class).class;
     let number_meta_super = vm.heap.class(number_meta).superclass.expect("Number.class should have a superclass");
 
-    assert_eq!(number_meta_super, value_meta, "Number.class.superclass should be Value.class (Number is a kernel Value)");
+    assert_eq!(
+        number_meta_super, value_meta,
+        "Number.class.superclass should be Value.class (Number is a kernel Value)"
+    );
 }
 
 #[test]
@@ -517,10 +520,26 @@ fn any_has_no_superclass_and_b2_root_topology() {
     // Root exception: Any.class.superclass == Class
     assert_eq!(vm.heap.class(any_meta).superclass, Some(class_class), "Any.class.superclass should be Class");
     // Parallel rule
-    assert_eq!(vm.heap.class(object_meta).superclass, Some(any_meta), "Object.class.superclass should be Any.class");
-    assert_eq!(vm.heap.class(value_meta).superclass, Some(any_meta), "Value.class.superclass should be Any.class");
-    assert_eq!(vm.heap.class(data_meta).superclass, Some(value_meta), "Data.class.superclass should be Value.class");
-    assert_eq!(vm.heap.class(sum_data_meta).superclass, Some(data_meta), "SumData.class.superclass should be Data.class");
+    assert_eq!(
+        vm.heap.class(object_meta).superclass,
+        Some(any_meta),
+        "Object.class.superclass should be Any.class"
+    );
+    assert_eq!(
+        vm.heap.class(value_meta).superclass,
+        Some(any_meta),
+        "Value.class.superclass should be Any.class"
+    );
+    assert_eq!(
+        vm.heap.class(data_meta).superclass,
+        Some(value_meta),
+        "Data.class.superclass should be Value.class"
+    );
+    assert_eq!(
+        vm.heap.class(sum_data_meta).superclass,
+        Some(data_meta),
+        "SumData.class.superclass should be Data.class"
+    );
 
     // Stratum checks
     assert_eq!(vm.heap.class(any_class).stratum, telos_core::heap::InstanceStratum::Universal);
@@ -568,10 +587,7 @@ fn core_classes_have_correct_metaclass_and_superclass() {
         assert_eq!(meta_sup, value_meta, "{name}.class.superclass should be Value.class (parallel rule)");
     }
 
-    let core_objects = [
-        ("Module", vm.universe.classes.module_class),
-        ("System", vm.universe.classes.system_class),
-    ];
+    let core_objects = [("Module", vm.universe.classes.module_class), ("System", vm.universe.classes.system_class)];
 
     for (name, class) in core_objects {
         let class_meta = vm.heap.class(class).class;
@@ -871,7 +887,7 @@ fn floor_census_matches_installed_bindings() {
         (c.any_class, false, "understands(_)"),
         // §2.1 Object
         (c.object_class, false, "name"),
-        (c.object_class, false, "hash"), // NEW (ADR-0023)
+        (c.object_class, false, "hash"),               // NEW (ADR-0023)
         (c.object_class, false, "invariantEnter()"),   // NEW_INVARIANT_GUARD (ADR-0052)
         (c.object_class, false, "invariantExit()"),    // NEW_INVARIANT_GUARD (ADR-0052)
         (c.object_class, false, "attachAttribute(_)"), // NEW_ATTR_ROOT (M-ATTR-ROOT)
@@ -1349,16 +1365,28 @@ fn isa_is_reflexive_and_superclass_closed() {
     let none = Value::none();
 
     // Immediate receiver `3`.
-    assert_eq!(send1(&mut vm, number, "hasInstance(_)", Value::int(3)).as_bool(), Some(true), "Number.hasInstance(3)");
+    assert_eq!(
+        send1(&mut vm, number, "hasInstance(_)", Value::int(3)).as_bool(),
+        Some(true),
+        "Number.hasInstance(3)"
+    );
     assert_eq!(
         send1(&mut vm, object, "hasInstance(_)", Value::int(3)).as_bool(),
         Some(true),
         "Any.hasInstance(3) — reflexive-to-root (`Any` is the ratified root)"
     );
-    assert_eq!(send1(&mut vm, string, "hasInstance(_)", Value::int(3)).as_bool(), Some(false), "!String.hasInstance(3)");
+    assert_eq!(
+        send1(&mut vm, string, "hasInstance(_)", Value::int(3)).as_bool(),
+        Some(false),
+        "!String.hasInstance(3)"
+    );
     // `Int` is a kernel `Value`, so it is not an `Object` (`Object ⊓ Value = Never`).
     let real_object = Value::obj(vm.universe.classes.object_class);
-    assert_eq!(send1(&mut vm, real_object, "hasInstance(_)", Value::int(3)).as_bool(), Some(false), "!Object.hasInstance(3)");
+    assert_eq!(
+        send1(&mut vm, real_object, "hasInstance(_)", Value::int(3)).as_bool(),
+        Some(false),
+        "!Object.hasInstance(3)"
+    );
 
     // None's Option equality walks the class chain, so the walk must
     // terminate with identity comparison rather than dispatching `!=` again.
@@ -1366,17 +1394,37 @@ fn isa_is_reflexive_and_superclass_closed() {
     assert_eq!(send1(&mut vm, object, "hasInstance(_)", none).as_bool(), Some(true), "Any.hasInstance(None)");
 
     // Class receiver `Number` (walks the metaclass chain, Smalltalk isKindOf:).
-    assert_eq!(send1(&mut vm, class, "hasInstance(_)", number).as_bool(), Some(true), "Class.hasInstance(Number)");
-    assert_eq!(send1(&mut vm, object, "hasInstance(_)", number).as_bool(), Some(true), "Any.hasInstance(Number)");
+    assert_eq!(
+        send1(&mut vm, class, "hasInstance(_)", number).as_bool(),
+        Some(true),
+        "Class.hasInstance(Number)"
+    );
+    assert_eq!(
+        send1(&mut vm, object, "hasInstance(_)", number).as_bool(),
+        Some(true),
+        "Any.hasInstance(Number)"
+    );
 
     // User instance.
     let foo_sym = vm.get_or_intern("IsaFoo");
     let foo_cls = *vm.classes.get(&ClassKey { module, name: foo_sym }).expect("IsaFoo registered");
     let foo_val = Value::obj(foo_cls);
     let instance = send0(&mut vm, foo_val, "call()");
-    assert_eq!(send1(&mut vm, foo_val, "hasInstance(_)", instance).as_bool(), Some(true), "IsaFoo.hasInstance(aFoo)");
-    assert_eq!(send1(&mut vm, object, "hasInstance(_)", instance).as_bool(), Some(true), "Any.hasInstance(aFoo)");
-    assert_eq!(send1(&mut vm, number, "hasInstance(_)", instance).as_bool(), Some(false), "!Number.hasInstance(aFoo)");
+    assert_eq!(
+        send1(&mut vm, foo_val, "hasInstance(_)", instance).as_bool(),
+        Some(true),
+        "IsaFoo.hasInstance(aFoo)"
+    );
+    assert_eq!(
+        send1(&mut vm, object, "hasInstance(_)", instance).as_bool(),
+        Some(true),
+        "Any.hasInstance(aFoo)"
+    );
+    assert_eq!(
+        send1(&mut vm, number, "hasInstance(_)", instance).as_bool(),
+        Some(false),
+        "!Number.hasInstance(aFoo)"
+    );
 }
 
 #[test]
@@ -1546,10 +1594,9 @@ fn callable_tower_and_reflection_protocol() {
         "Closure.superclass should be Function"
     );
 
-    let (mut vm, module) = crate::vm_support::run_inline(
-        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n",
-    )
-    .expect("class + instance should compile and run");
+    let (mut vm, module) =
+        crate::vm_support::run_inline("class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n")
+            .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
     let g = vm.heap.module(module).get(g_sym).expect("`g` global should exist");
 
@@ -1582,7 +1629,8 @@ fn callable_tower_and_reflection_protocol() {
 
 #[test]
 fn invoke_on_preserves_dead_frame_fencing_for_escaping_blocks() {
-    let (mut vm, module) = crate::vm_support::run_inline("class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet maker = Maker()\n").expect("class + instance should compile and run");
+    let (mut vm, module) = crate::vm_support::run_inline("class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet maker = Maker()\n")
+        .expect("class + instance should compile and run");
 
     let maker_sym = vm.interner.intern("maker");
     let maker = vm.heap.module(module).get(maker_sym).expect("`maker` global should exist");
@@ -1602,10 +1650,8 @@ fn invoke_on_preserves_dead_frame_fencing_for_escaping_blocks() {
 
 #[test]
 fn cross_fiber_non_local_return_raises_dead_frame_error() {
-    let (mut vm, module) = crate::vm_support::run_inline(
-        "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet escaped = Maker().make()\n",
-    )
-    .expect("class + escaping block should compile and run");
+    let (mut vm, module) = crate::vm_support::run_inline("class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet escaped = Maker().make()\n")
+        .expect("class + escaping block should compile and run");
 
     let result = vm.interpret_source(module, "let f = Fiber(escaped)\nf.call()\n");
     match result {
@@ -1620,7 +1666,9 @@ fn cross_fiber_non_local_return_raises_dead_frame_error() {
 
 #[test]
 fn invoke_on_and_bind_call_are_equivalent() {
-    let (mut vm, module) = crate::vm_support::run_inline("class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n").expect("class + instance should compile and run");
+    let (mut vm, module) =
+        crate::vm_support::run_inline("class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n")
+            .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
     let g = vm.heap.module(module).get(g_sym).expect("`g` global should exist");
 
@@ -1641,7 +1689,9 @@ fn invoke_on_and_bind_call_are_equivalent() {
 
 #[test]
 fn invoke_on_and_bind_call_reject_arity_mismatch() {
-    let (mut vm, module) = crate::vm_support::run_inline("class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n").expect("class + instance should compile and run");
+    let (mut vm, module) =
+        crate::vm_support::run_inline("class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n")
+            .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
     let g = vm.heap.module(module).get(g_sym).expect("`g` global should exist");
 
@@ -1665,7 +1715,8 @@ fn invoke_on_and_bind_call_reject_arity_mismatch() {
 
 #[test]
 fn bind_allows_foreign_receiver_for_representation_independent_method() {
-    let (mut vm, module) = crate::vm_support::run_inline("class Greeter { greet(_ name: Dynamic) -> Dynamic { name } }\nlet g = Greeter()\n").expect("class + instance should run");
+    let (mut vm, module) = crate::vm_support::run_inline("class Greeter { greet(_ name: Dynamic) -> Dynamic { name } }\nlet g = Greeter()\n")
+        .expect("class + instance should run");
     let g = vm.heap.module(module).get(vm.interner.intern("g")).expect("`g` global should exist");
     let selector = vm.get_or_intern("greet(_)");
     let method = object_method_for(&mut vm, &g, &[Value::symbol(selector)]).expect("methodFor should return Greeter#greet(_)");
@@ -1880,11 +1931,7 @@ fn error_constructors_leave_optional_metadata_absent_until_written() {
     let message = vm.alloc_string_value("with message".to_string());
     let message_error = send1(&mut vm, error_class, "call(_)", message);
 
-    assert_eq!(
-        send0(&mut vm, blank_error, "message"),
-        Value::none(),
-        "blank Error message should surface None"
-    );
+    assert_eq!(send0(&mut vm, blank_error, "message"), Value::none(), "blank Error message should surface None");
     assert_eq!(
         send0(&mut vm, message_error, "message"),
         message,
@@ -1907,16 +1954,8 @@ fn error_constructors_leave_optional_metadata_absent_until_written() {
     send1(&mut vm, message_error, "cause=(_)", blank_error);
     send1(&mut vm, message_error, "displaced=(_)", displaced);
 
-    assert_eq!(
-        send0(&mut vm, message_error, "kind"),
-        kind,
-        "kind getter should return the raw Symbol"
-    );
-    assert_eq!(
-        send0(&mut vm, message_error, "cause"),
-        blank_error,
-        "cause getter should return the raw Error"
-    );
+    assert_eq!(send0(&mut vm, message_error, "kind"), kind, "kind getter should return the raw Symbol");
+    assert_eq!(send0(&mut vm, message_error, "cause"), blank_error, "cause getter should return the raw Error");
     assert_eq!(
         send0(&mut vm, message_error, "displaced"),
         displaced,
@@ -1926,7 +1965,10 @@ fn error_constructors_leave_optional_metadata_absent_until_written() {
 
 #[test]
 fn overriding_does_not_understand_still_intercepts_before_the_default_raise() {
-    let (mut vm, module) = crate::vm_support::run_inline("class Proxy {\n  doesNotUnderstand(_ msg: Dynamic) -> String { return \"intercepted: \" + msg.name }\n}\nlet p = Proxy()\n").expect("class + instance should compile and run");
+    let (mut vm, module) = crate::vm_support::run_inline(
+        "class Proxy {\n  doesNotUnderstand(_ msg: Dynamic) -> String { return \"intercepted: \" + msg.name }\n}\nlet p = Proxy()\n",
+    )
+    .expect("class + instance should compile and run");
     let p_sym = vm.interner.intern("p");
     let p = vm.heap.module(module).get(p_sym).expect("`p` global should exist");
 
@@ -1941,7 +1983,8 @@ fn overriding_does_not_understand_still_intercepts_before_the_default_raise() {
 
 #[test]
 fn on_catch_restore_survives_a_deep_throw_and_the_vm_stays_healthy() {
-    let (mut vm, module) = crate::vm_support::run_inline(r#"
+    let (mut vm, module) = crate::vm_support::run_inline(
+        r#"
 class DeepErr is Error {
 
   init Self(msg) { super(msg) }
@@ -1960,7 +2003,9 @@ let r = || { M().deep(30) }.on(Error) |e| {
   y
 }
 let after = 1 + 2
-"#).expect("a deep throw caught by `on` should run to completion");
+"#,
+    )
+    .expect("a deep throw caught by `on` should run to completion");
 
     let r_sym = vm.interner.intern("r");
     let r_value = vm.heap.module(module).get(r_sym).expect("`r` global should exist");
@@ -1984,7 +2029,8 @@ fn on_isa_match_walks_the_superclass_chain() {
     // and its subclasses"): `on(BaseErr)` must catch a thrown `SubErr`
     // instance by walking `SubErr`'s superclass chain up to `BaseErr` (mirrors
     // `core.telos`'s `Object#isA`), not just an exact class-identity check.
-    let (mut vm, module) = crate::vm_support::run_inline(r#"
+    let (mut vm, module) = crate::vm_support::run_inline(
+        r#"
 base class BaseErr is Error {
 
   init Self(_ msg) { super(msg) }
@@ -1994,7 +2040,9 @@ class SubErr is BaseErr {
   init Self(msg) { super(msg) }
 }
 let r = || { throw SubErr("leaf") }.on(BaseErr) |e| { "caught:" + e.message }
-"#).expect("on(Super) should catch a thrown Sub instance");
+"#,
+    )
+    .expect("on(Super) should catch a thrown Sub instance");
 
     let r_sym = vm.interner.intern("r");
     let r_value = vm.heap.module(module).get(r_sym).expect("`r` global should exist");
@@ -2033,27 +2081,29 @@ let handler = |_| { "handled" }
 
     // Allocate the error directly so this test does not depend on subclass
     // constructor lowering, which currently fails before handler selection.
-    let error = Value::obj(vm.heap.alloc(telos_core::heap::Object::Instance(
-        telos_core::heap::InstanceObject::new(oops_class, vm.heap.class(oops_class).field_count),
-    )));
+    let error = Value::obj(vm.heap.alloc(telos_core::heap::Object::Instance(telos_core::heap::InstanceObject::new(
+        oops_class,
+        vm.heap.class(oops_class).field_count,
+    ))));
     let is = vm.get_or_intern("is(_)");
     assert_eq!(vm.send_dynamic(error, is, &[Value::obj(other_class)]).unwrap().as_bool(), Some(true));
     let call = vm.get_or_intern("call(_)");
     let body = vm.send_dynamic(maker, call, &[error]).expect("body closure is created");
 
     let on = vm.get_or_intern("on(_,_)");
-    let unmatched = vm.send_dynamic(body, on, &[Value::obj(other_class), handler])
+    let unmatched = vm
+        .send_dynamic(body, on, &[Value::obj(other_class), handler])
         .expect_err("the unrelated class must not match, despite the override");
     match unmatched {
         VmDriveError::Guest(PhError::Runtime(RuntimeError::Raise { error: raised, .. })) => assert_eq!(raised.as_obj(), error.as_obj()),
         other => panic!("expected the original raised error, got {other:?}"),
     }
-    let matched = vm.send_dynamic(body, on, &[Value::obj(oops_class), handler])
+    let matched = vm
+        .send_dynamic(body, on, &[Value::obj(oops_class), handler])
         .expect("the actual class must match");
     assert_eq!(matched.to_string(&vm), "handled");
     let error_class = vm.universe.classes.error_class;
-    let inherited = vm.send_dynamic(body, on, &[Value::obj(error_class), handler])
-        .expect("a superclass must match");
+    let inherited = vm.send_dynamic(body, on, &[Value::obj(error_class), handler]).expect("a superclass must match");
     assert_eq!(inherited.to_string(&vm), "handled");
 }
 
@@ -2074,12 +2124,12 @@ fn obj_ref_opaque_round_trip() {
 fn presentation_metaclass_edges_equal_the_runtime_metaclass_chain() {
     // docsite spec 02 §6 C3 / AT-GRAPH-3: compare the runtime metaclass chain
     // directly with the typed presentation edges emitted from semantic authority.
+    use std::collections::BTreeSet;
     use telos_compiler_artifact::presentation::{DocumentationRetentionV1, PortableApiEntityRefV1, PortableApiRelationshipKind};
     use telos_native_meta::UniverseKey;
     use telos_semantic::core_surface::universe_declaration;
     use telos_semantic::identity::DeclarationId;
     use telos_semantic::metadata::stable_identity::{StableIdentityContext, to_stable_declaration_with_context};
-    use std::collections::BTreeSet;
 
     let source = "base class Base {\n}\n\nclass Derived is Base {\n}\n";
 
@@ -2214,7 +2264,8 @@ fn b2_kernel_values_reparenting_and_universal_surface() {
     // Universal operations evaluate successfully on Values via Bytecode / Any
     let module = vm.create_module("test_val_ops", "b2_kernel_values_reparenting_and_universal_surface");
     let script = "let c1 = 1.class\nlet s1 = 1.toString\nlet eq1 = (1 == 1)\nlet same1 = (1 === 1)\nlet same_str = (\"abc\" === \"abc\")\n";
-    vm.interpret_source(module, script).expect("universal operations on Value instances must succeed");
+    vm.interpret_source(module, script)
+        .expect("universal operations on Value instances must succeed");
 
     let int_class = vm.universe.classes.resolve(telos_native_meta::UniverseKey::Int);
     let c1_sym = vm.interner.intern("c1");
@@ -2322,10 +2373,8 @@ fn b2_variant_metaclass_parallel_rule() {
 
     // 6. User-defined general enum / sum data: variant metaclass parallel rule
     let script = "data TrafficLight {\n  Red\n  Amber(duration: Int)\n}\nlet r = TrafficLight::Red\nlet a = TrafficLight::Amber(duration: 10)\n";
-    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
-        telos_core::modules::compile::EntrySelection::Inline(script.into()),
-    )
-    .expect("user data sum must compile");
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(telos_core::modules::compile::EntrySelection::Inline(script.into()))
+        .expect("user data sum must compile");
     vm.run_compiled(&program).expect("user data sum must execute");
     let entry_id = program.initialization_order.last().expect("entry module");
     let module = vm.module_registry.get(entry_id).unwrap().object;
@@ -2369,10 +2418,8 @@ native data Bool {
 let t = true
 let f = false
 "#;
-    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
-        telos_core::modules::compile::EntrySelection::Inline(script.into()),
-    )
-    .expect("bool script must compile");
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(telos_core::modules::compile::EntrySelection::Inline(script.into()))
+        .expect("bool script must compile");
     vm.run_compiled(&program).expect("bool script must execute");
 
     let true_val = Value::bool(true);
@@ -2446,19 +2493,24 @@ fn b2_option_none_retains_int_specialization() {
     let script = r#"
 let none_int: Option<Int> = Option::None
 "#;
-    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
-        telos_core::modules::compile::EntrySelection::Inline(script.into()),
-    )
-    .expect("script must compile");
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(telos_core::modules::compile::EntrySelection::Inline(script.into()))
+        .expect("script must compile");
     vm.run_compiled(&program).expect("script must execute");
 
     let entry_id = program.initialization_order.last().expect("entry module");
     let module = vm.module_registry.get(entry_id).unwrap().object;
     let val = vm.heap.module(module).get(vm.interner.intern("none_int")).expect("none_int");
     assert!(val.is_none());
-    let spec_id = vm.runtime_sum_specialization_of(val).expect("specialization ID must be present for Option<Int>::None");
+    let spec_id = vm
+        .runtime_sum_specialization_of(val)
+        .expect("specialization ID must be present for Option<Int>::None");
     let spec = vm.adt_registry.specialization(spec_id).expect("specialization descriptor");
-    assert_eq!(spec.enum_id, vm.adt_registry.enum_by_declaration(&telos_semantic::core_surface::CoreDeclarationIds::default().option).unwrap());
+    assert_eq!(
+        spec.enum_id,
+        vm.adt_registry
+            .enum_by_declaration(&telos_semantic::core_surface::CoreDeclarationIds::default().option)
+            .unwrap()
+    );
 }
 
 #[test]
@@ -2468,10 +2520,8 @@ fn b2_option_none_int_differs_from_string_specialization() {
 let none_int: Option<Int> = Option::None
 let none_str: Option<String> = Option::None
 "#;
-    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
-        telos_core::modules::compile::EntrySelection::Inline(script.into()),
-    )
-    .expect("script must compile");
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(telos_core::modules::compile::EntrySelection::Inline(script.into()))
+        .expect("script must compile");
     vm.run_compiled(&program).expect("script must execute");
 
     let entry_id = program.initialization_order.last().expect("entry module");
@@ -2485,7 +2535,10 @@ let none_str: Option<String> = Option::None
     let spec_int = vm.runtime_sum_specialization_of(none_int).expect("spec int");
     let spec_str = vm.runtime_sum_specialization_of(none_str).expect("spec str");
 
-    assert_ne!(spec_int, spec_str, "Option<Int>::None and Option<String>::None must have distinct specializations");
+    assert_ne!(
+        spec_int, spec_str,
+        "Option<Int>::None and Option<String>::None must have distinct specializations"
+    );
 }
 
 #[test]
@@ -2495,10 +2548,8 @@ fn b2_some_retains_exact_application() {
 let some_int: Option<Int> = Option::Some(42)
 let some_str: Option<String> = Option::Some("hello")
 "#;
-    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
-        telos_core::modules::compile::EntrySelection::Inline(script.into()),
-    )
-    .expect("script must compile");
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(telos_core::modules::compile::EntrySelection::Inline(script.into()))
+        .expect("script must compile");
     vm.run_compiled(&program).expect("script must execute");
 
     let entry_id = program.initialization_order.last().expect("entry module");
@@ -2522,10 +2573,8 @@ fn b2_generic_result_retains_exact_application() {
 let r1: Result<Int, String> = Result::Ok(1)
 let r2: Result<Float, String> = Result::Ok(1.0)
 "#;
-    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
-        telos_core::modules::compile::EntrySelection::Inline(script.into()),
-    )
-    .expect("script must compile");
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(telos_core::modules::compile::EntrySelection::Inline(script.into()))
+        .expect("script must compile");
     vm.run_compiled(&program).expect("script must execute");
 
     let entry_id = program.initialization_order.last().expect("entry module");
@@ -2547,10 +2596,8 @@ let direct: Option<Int> = Option::Some(42)
 let thunk = &Option<Int>::Some(_)
 let via_thunk: Option<Int> = thunk(42)
 "#;
-    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
-        telos_core::modules::compile::EntrySelection::Inline(script.into()),
-    )
-    .expect("script must compile");
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(telos_core::modules::compile::EntrySelection::Inline(script.into()))
+        .expect("script must compile");
     vm.run_compiled(&program).expect("script must execute");
 
     let entry_id = program.initialization_order.last().expect("entry module");
@@ -2561,5 +2608,8 @@ let via_thunk: Option<Int> = thunk(42)
     let spec_direct = vm.runtime_sum_specialization_of(direct).expect("spec direct");
     let spec_thunk = vm.runtime_sum_specialization_of(via_thunk).expect("spec thunk");
 
-    assert_eq!(spec_direct, spec_thunk, "direct and family/thunk construction must produce identical RuntimeSumSpecializationId");
+    assert_eq!(
+        spec_direct, spec_thunk,
+        "direct and family/thunk construction must produce identical RuntimeSumSpecializationId"
+    );
 }

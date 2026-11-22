@@ -1,9 +1,9 @@
 //! Project-aware startup coverage for manifest and dependency-root discovery.
 
+use std::fs;
 use telos_lsp::analysis_service::{AnalysisService, WorkspaceScanRequest};
 use telos_lsp::workspace_scan::AnalysisMode;
 use telos_modules::identity::ProjectIdentity;
-use std::fs;
 
 #[test]
 fn startup_ingests_manifest_and_scans_dependency_source_roots() {

@@ -338,8 +338,9 @@ fn match_exh_03_singleton_coverage_does_not_cover_nullary_constructor() {
 
 #[test]
 fn match_exh_04_distinct_payload_constructors_are_each_required() {
-    let case =
-        analyze_adt("data Result { Ok(_ value: Int) Error(_ value: String) }\nclass Test { run(_ value: Result) -> Int { match value { Result::Ok(x) => x } } }\n");
+    let case = analyze_adt(
+        "data Result { Ok(_ value: Int) Error(_ value: String) }\nclass Test { run(_ value: Result) -> Int { match value { Result::Ok(x) => x } } }\n",
+    );
     case.only_match().assert_not_exhaustive();
 }
 
@@ -460,7 +461,8 @@ fn match_use_03_family_subsumes_exact_member() {
 
 #[test]
 fn match_use_04_duplicate_or_alternative_is_redundant() {
-    let case = analyze_adt("data Choice { Left Right }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::Left | Choice::Left => 1 _ => 0 } } }\n");
+    let case =
+        analyze_adt("data Choice { Left Right }\nclass Test { run(_ value: Choice) -> Int { match value { Choice::Left | Choice::Left => 1 _ => 0 } } }\n");
     assert!(!case.only_match().resolution().arms.is_empty());
 }
 

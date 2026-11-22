@@ -9,11 +9,12 @@
 use crate::artifact::identity::StableOwnerCatalog;
 use crate::checker::declaration_signature::project_semantic_signature_with_allocation_budget;
 use crate::db::fingerprint::{
-    associated_surface_input_fingerprint, associated_surface_product_fingerprint, attribute_publication_product_fingerprint, callable_definition_input_fingerprint,
-    callable_definition_product_fingerprint, data_declaration_input_fingerprint, data_declaration_product_fingerprint, declaration_shell_input_fingerprint,
-    declaration_shell_product_fingerprint, declaration_surface_query_input_fingerprint, declaration_surface_with_generated_product_fingerprint,
-    enum_declaration_input_fingerprint, enum_declaration_product_fingerprint, hierarchy_edge_input_fingerprint, hierarchy_edge_product_fingerprint,
-    type_member_declaration_input_fingerprint, type_member_declaration_product_fingerprint,
+    associated_surface_input_fingerprint, associated_surface_product_fingerprint, attribute_publication_product_fingerprint,
+    callable_definition_input_fingerprint, callable_definition_product_fingerprint, data_declaration_input_fingerprint, data_declaration_product_fingerprint,
+    declaration_shell_input_fingerprint, declaration_shell_product_fingerprint, declaration_surface_query_input_fingerprint,
+    declaration_surface_with_generated_product_fingerprint, enum_declaration_input_fingerprint, enum_declaration_product_fingerprint,
+    hierarchy_edge_input_fingerprint, hierarchy_edge_product_fingerprint, type_member_declaration_input_fingerprint,
+    type_member_declaration_product_fingerprint,
 };
 use crate::db::product::{DataDeclarationProduct, DeclarationSurfaceProduct, EnumDeclarationProduct};
 use crate::db::{DependencyEdge, InputFingerprint, ProductFingerprint, QueryKey, SemanticDb, SemanticProduct};
@@ -25,6 +26,7 @@ use crate::identity::{DeclarationId, DispatchSide};
 use crate::surface::{DeclarationSurface, FrozenMemberSurfaceBuilder, FrozenSurfaceMapError};
 use crate::types::store::TypeStore;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use telos_compiler_artifact::query::{
     DependencyEvidenceEntryV4, PortableQueryKindV1 as Kind, PortableQueryProductFamilyV1, QueryImageV4, QueryRootEntryV4,
     portable_structural_dependency_product_fingerprint_v4, portable_structural_root_fingerprints_v4,
@@ -32,7 +34,6 @@ use telos_compiler_artifact::query::{
 use telos_compiler_artifact::semantic::world::SemanticWorldV4;
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
-use std::sync::Arc;
 
 /// One typed, fingerprint-validated query product staged from an artifact.
 #[derive(Clone, Debug)]
@@ -96,12 +97,9 @@ impl ImportedQueryProducts {
                 if dep_key == &item.key {
                     return Err(invalid(format!("artifact query product {:?} contains a self-dependency", item.key)));
                 }
-                let dep_item = by_key.get(dep_key).ok_or_else(|| {
-                    invalid(format!(
-                        "artifact query product {:?} depends on unimported key {:?}",
-                        item.key, dep_key
-                    ))
-                })?;
+                let dep_item = by_key
+                    .get(dep_key)
+                    .ok_or_else(|| invalid(format!("artifact query product {:?} depends on unimported key {:?}", item.key, dep_key)))?;
                 if dep_item.product_fingerprint != *observed_fingerprint {
                     return Err(invalid(format!(
                         "artifact query product {:?} dependency {:?} fingerprint mismatch",
@@ -221,14 +219,7 @@ pub(crate) fn reconstruct_structural_query_products(
             Kind::AssociatedSurface => reconstruct_associated_surface_root(root, associated, owners, world)?,
             Kind::TypeMemberDeclaration => reconstruct_type_member_root(root, associated, owners, world)?,
             Kind::CallableDefinition => reconstruct_callable_definition_root(root, callables, store, owners, world)?,
-            Kind::AttributePublication => reconstruct_attribute_publication_root(
-                root,
-                image,
-                attributes,
-                owners,
-                world,
-                &mut referenced_evidence_indices,
-            )?,
+            Kind::AttributePublication => reconstruct_attribute_publication_root(root, image, attributes, owners, world, &mut referenced_evidence_indices)?,
             _ => continue,
         };
         ready.push(imported);
@@ -282,9 +273,7 @@ pub(crate) fn reconstruct_structural_query_products(
                     reconstruct_declaration_surface_evidence(evidence, dispatch, callables, store, owners, empty_diagnostics.clone(), allocations)?
                 }
                 other => {
-                    return Err(invalid(format!(
-                        "reconstructed root depends on unsupported dependency evidence kind {other:?}"
-                    )));
+                    return Err(invalid(format!("reconstructed root depends on unsupported dependency evidence kind {other:?}")));
                 }
             }
         };
@@ -721,12 +710,7 @@ fn reconstruct_declaration_shell_evidence(
         return Err(invalid("declaration-shell dependency evidence fingerprint mismatch"));
     }
     let arc_shell = allocations.arc(shell).map_err(ArtifactError::Allocation)?;
-    Ok(ready(
-        key,
-        input_fingerprint,
-        product_fingerprint,
-        SemanticProduct::DeclarationShell(arc_shell),
-    ))
+    Ok(ready(key, input_fingerprint, product_fingerprint, SemanticProduct::DeclarationShell(arc_shell)))
 }
 
 fn reconstruct_hierarchy_edge_evidence(
@@ -743,11 +727,7 @@ fn reconstruct_hierarchy_edge_evidence(
     };
     let super_decl = contracts.hierarchy.superclass(class_decl).cloned();
     let policy = contracts.hierarchy.inheritance_policy(class_decl).unwrap_or_default();
-    let product = Arc::new(HierarchyEdgeProduct::new_with_policy(
-        class_decl.clone(),
-        super_decl.clone(),
-        policy,
-    ));
+    let product = Arc::new(HierarchyEdgeProduct::new_with_policy(class_decl.clone(), super_decl.clone(), policy));
     let form = if aggregates.data_semantics.data_info(class_decl).is_some() {
         2
     } else if aggregates.enum_semantics.enum_info(class_decl).is_some() {
@@ -760,12 +740,7 @@ fn reconstruct_hierarchy_edge_evidence(
     if product_fingerprint.raw() != evidence.product_fingerprint {
         return Err(invalid("hierarchy-edge dependency evidence fingerprint mismatch"));
     }
-    Ok(ready(
-        key,
-        input_fingerprint,
-        product_fingerprint,
-        SemanticProduct::HierarchyEdge(product),
-    ))
+    Ok(ready(key, input_fingerprint, product_fingerprint, SemanticProduct::HierarchyEdge(product)))
 }
 
 fn reconstruct_declaration_surface_evidence(
@@ -790,11 +765,9 @@ fn reconstruct_declaration_surface_evidence(
         let field_count = imported_surface.fields.iter().filter(|f| f.field.side == side).count();
         let callable_count = imported_surface.callables.iter().filter(|c| c.callable.side == side).count();
         let stored_count = imported_surface.stored_properties.iter().filter(|p| p.side == side).count();
-        let mut builder = FrozenMemberSurfaceBuilder::new(field_count, callable_count, stored_count, allocations)
-            .map_err(ArtifactError::Allocation)?;
+        let mut builder = FrozenMemberSurfaceBuilder::new(field_count, callable_count, stored_count, allocations).map_err(ArtifactError::Allocation)?;
         for callable in imported_surface.callables.iter().filter(|c| c.callable.side == side) {
-            let mut projected = project_semantic_signature_with_allocation_budget(&callable.signature, allocations)
-                .map_err(ArtifactError::Allocation)?;
+            let mut projected = project_semantic_signature_with_allocation_budget(&callable.signature, allocations).map_err(ArtifactError::Allocation)?;
             projected.return_type = callable.knowledge.clone();
             builder
                 .add_callable(callable.callable.clone(), projected, callable.visibility, allocations)
@@ -806,9 +779,7 @@ fn reconstruct_declaration_surface_evidence(
                 .map_err(ArtifactError::Allocation)?;
         }
         for property in imported_surface.stored_properties.iter().filter(|p| p.side == side) {
-            builder
-                .add_stored_property(property.clone(), allocations)
-                .map_err(ArtifactError::Allocation)?;
+            builder.add_stored_property(property.clone(), allocations).map_err(ArtifactError::Allocation)?;
         }
         let map = builder.finish(allocations).map_err(|error| match error {
             FrozenSurfaceMapError::Allocation(error) => ArtifactError::Allocation(error),
@@ -816,8 +787,7 @@ fn reconstruct_declaration_surface_evidence(
         })?;
         *surface.surface_mut(side) = map;
     }
-    let product_fingerprint =
-        declaration_surface_with_generated_product_fingerprint(&surface, |id| callables.signature(id).map(|v| &**v), store);
+    let product_fingerprint = declaration_surface_with_generated_product_fingerprint(&surface, |id| callables.signature(id).map(|v| &**v), store);
     let input_fingerprint = declaration_surface_query_input_fingerprint(&surface, &[], store);
     if product_fingerprint.raw() != evidence.product_fingerprint {
         return Err(invalid("declaration-surface dependency evidence fingerprint mismatch"));
@@ -826,12 +796,7 @@ fn reconstruct_declaration_surface_evidence(
     let product = allocations
         .arc(DeclarationSurfaceProduct::new(surface_arc, empty_diagnostics))
         .map_err(ArtifactError::Allocation)?;
-    Ok(ready(
-        key,
-        input_fingerprint,
-        product_fingerprint,
-        SemanticProduct::DeclarationSurface(product),
-    ))
+    Ok(ready(key, input_fingerprint, product_fingerprint, SemanticProduct::DeclarationSurface(product)))
 }
 
 fn ready(key: QueryKey, input_fingerprint: InputFingerprint, product_fingerprint: ProductFingerprint, product: SemanticProduct) -> ImportedReadyQueryProduct {

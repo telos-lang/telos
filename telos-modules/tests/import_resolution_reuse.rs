@@ -1,8 +1,8 @@
-use telos_modules::identity::ImportSiteId;
-use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceModuleSession};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use telos_modules::identity::ImportSiteId;
+use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceModuleSession};
 use tempfile::TempDir;
 
 fn location(path: &Path) -> SourceLocation {
@@ -194,11 +194,7 @@ fn negative_resolution_survives_unrelated_and_invalidates_on_candidate() {
 
     let mut session = WorkspaceModuleSession::new();
     session
-        .set_overlay(
-            location(&root.join(".telos")),
-            Arc::from("export A\nexport B\nexport C\n"),
-            SourceRevision(1),
-        )
+        .set_overlay(location(&root.join(".telos")), Arc::from("export A\nexport B\nexport C\n"), SourceRevision(1))
         .unwrap();
 
     let init_up = session

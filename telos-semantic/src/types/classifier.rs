@@ -181,13 +181,8 @@ fn report_retired_spelling(cx: &mut ClassifierContext<'_>, syntax: &ClassifierSy
         _ => return,
     };
     cx.diagnostics.push(
-        SemanticDiagnostic::error_in(
-            cx.site.module.clone(),
-            code,
-            format!("`{name}` is a retired kind spelling"),
-            syntax.range(),
-        )
-        .with_help("use a pack or row classifier such as `PositionalPack<Type>` or `Row<Type>`"),
+        SemanticDiagnostic::error_in(cx.site.module.clone(), code, format!("`{name}` is a retired kind spelling"), syntax.range())
+            .with_help("use a pack or row classifier such as `PositionalPack<Type>` or `Row<Type>`"),
     );
 }
 
@@ -228,9 +223,12 @@ fn refined_carrier(cx: &ClassifierContext<'_>, classifier: TypeId) -> Option<Typ
     let TypeData::Nominal { declaration } = cx.store.get(origin) else {
         return None;
     };
-    cx.builtins
-        .classify(declaration)
-        .filter(|builtin| matches!(builtin, TypingBuiltin::SubtypeOf | TypingBuiltin::TestOf | TypingBuiltin::Meta | TypingBuiltin::AnyForm))
+    cx.builtins.classify(declaration).filter(|builtin| {
+        matches!(
+            builtin,
+            TypingBuiltin::SubtypeOf | TypingBuiltin::TestOf | TypingBuiltin::Meta | TypingBuiltin::AnyForm
+        )
+    })
 }
 
 /// Whether `classifier` is provably empty of static values: `Never`, callables, or unions of those.

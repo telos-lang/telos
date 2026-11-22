@@ -3,6 +3,8 @@
 use crate::cli::Detail;
 use crate::inspect::loader::ArtifactLoader;
 use crate::inspect::protocol::{ArtifactMeta, PackageMeta};
+use serde::Serialize;
+use std::fmt::Write as _;
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::header::TeloscCapabilities;
 use telos_compiler_artifact::identity::TeloscPackageIdentity;
@@ -10,8 +12,6 @@ use telos_compiler_artifact::module_world_v8::MODULE_WORLD_SCHEMA_V8;
 use telos_compiler_artifact::section::{SectionFlags, SectionKind};
 use telos_diagnostics::primitives::{FieldList, MeterBar, Table, TableCell, TableColumn, format_bytes, format_digest};
 use telos_diagnostics::style::{RenderConfig, Role};
-use serde::Serialize;
-use std::fmt::Write as _;
 
 pub fn hex_digest(digest: &ArtifactDigest) -> String {
     digest.as_bytes().iter().fold(String::with_capacity(64), |mut s, b| {
@@ -82,10 +82,7 @@ pub enum LinkedRouteAuthorityStatus {
     IncompleteLegacy,
 }
 
-fn linked_route_authority_status(
-    schema: Option<u32>,
-    module_world_decoded: bool,
-) -> Option<LinkedRouteAuthorityStatus> {
+fn linked_route_authority_status(schema: Option<u32>, module_world_decoded: bool) -> Option<LinkedRouteAuthorityStatus> {
     if !module_world_decoded {
         return None;
     }
@@ -140,8 +137,7 @@ pub fn inspect_summary(loader: &ArtifactLoader<'_>) -> SummaryReport {
     let mut external_projects_count = None;
     let mut external_modules_count = None;
     let module_world_schema = loader.module_world_schema();
-    let linked_route_authority =
-        linked_route_authority_status(module_world_schema, loader.module_world().is_ok());
+    let linked_route_authority = linked_route_authority_status(module_world_schema, loader.module_world().is_ok());
 
     if let Ok(mw) = loader.module_world() {
         modules_count = Some(mw.modules.len());
@@ -267,11 +263,7 @@ pub fn render_summary_human(report: &SummaryReport, _loader: &ArtifactLoader<'_>
             compat_list.styled_field("linked-route authority", "complete", Role::Valid);
         }
         Some(LinkedRouteAuthorityStatus::IncompleteLegacy) => {
-            compat_list.styled_field(
-                "linked-route authority",
-                "incomplete; legacy inspection only",
-                Role::Changed,
-            );
+            compat_list.styled_field("linked-route authority", "incomplete; legacy inspection only", Role::Changed);
         }
         None => {
             compat_list.styled_field("linked-route authority", "unavailable", Role::Changed);

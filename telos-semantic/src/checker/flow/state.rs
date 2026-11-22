@@ -13,8 +13,8 @@ use crate::types::denotation::SemanticDenotation;
 use crate::types::evidence::{DynamicReason, EvidenceOrigin, EvidenceStatus, TypeKnowledge, UnknownReason, join_type_knowledge};
 use crate::types::id::TypeId;
 use crate::types::store::TypeStore;
-use telos_common::range::SourceRange;
 use std::collections::{BTreeMap, BTreeSet};
+use telos_common::range::SourceRange;
 
 /// Structural failures that make a path merge semantically unsafe.
 #[derive(Clone, Debug, Eq, PartialEq)]

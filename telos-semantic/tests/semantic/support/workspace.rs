@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::{LinkedModule, LinkedProgram, ModuleBindingLayout};
@@ -6,8 +8,6 @@ use telos_modules::project::ProjectUniverse;
 use telos_modules::source::{ModuleKind, ParsedModuleUnit};
 use telos_semantic::identity::DeclarationId;
 use telos_semantic::{SemanticAnalysis, SemanticWorkspaceInput, analyze_workspace};
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 /// Small builder for real multi-module semantic inputs used by integration tests.
 pub struct WorkspaceFixture {

@@ -7,9 +7,9 @@ use crate::traits::{InstantiatedTraitRequirement, TraitRef, TraitRequirementId};
 use crate::types::id::TypeParameterId;
 use crate::types::parameter::GenericSignature;
 use crate::types::store::TypeStore;
-use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 
 /// Resolved head of a guarded generic-target conformance `impl<I> Trait for I where ...`.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -299,7 +299,12 @@ impl DerivedConformanceRuleIndex {
     }
 
     pub fn remove(&mut self, impl_id: &ImplId) {
-        let heads = self.rules_by_impl.keys().filter(|head| &head.source_impl == impl_id).cloned().collect::<Vec<_>>();
+        let heads = self
+            .rules_by_impl
+            .keys()
+            .filter(|head| &head.source_impl == impl_id)
+            .cloned()
+            .collect::<Vec<_>>();
         for head in heads {
             self.remove_head(&head);
         }

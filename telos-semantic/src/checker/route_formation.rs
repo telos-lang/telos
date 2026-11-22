@@ -70,8 +70,12 @@ pub(crate) fn certify_route_group(
                     .and_then(|candidate| candidate.range)
                     .or_else(|| candidates.iter().find_map(|candidate| candidate.range))
                     .unwrap_or_default();
-                ctx.diagnostics
-                    .push(SemanticDiagnostic::error_in(ctx.current_module.clone(), error.diagnostic_code(), message, range));
+                ctx.diagnostics.push(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    error.diagnostic_code(),
+                    message,
+                    range,
+                ));
             }
             return None;
         }
@@ -146,7 +150,11 @@ pub(crate) fn publish_declared_route_rows(
                 range,
             ));
             if let Some(signature) = signatures.get(&primary) {
-                surface.add_callable_with_visibility(entry.side, super::declaration_signature::project_semantic_signature(signature), primary_visibility);
+                surface.add_callable_with_visibility(
+                    entry.side,
+                    super::declaration_signature::project_semantic_signature(signature),
+                    primary_visibility,
+                );
             }
             continue;
         }
@@ -158,7 +166,11 @@ pub(crate) fn publish_declared_route_rows(
             }
             None => {
                 if let Some(signature) = signatures.get(&primary) {
-                    surface.add_callable_with_visibility(entry.side, super::declaration_signature::project_semantic_signature(signature), primary_visibility);
+                    surface.add_callable_with_visibility(
+                        entry.side,
+                        super::declaration_signature::project_semantic_signature(signature),
+                        primary_visibility,
+                    );
                 }
             }
         }

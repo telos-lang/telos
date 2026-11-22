@@ -16,11 +16,7 @@ impl AdtCaseObject {
         Self::new_with_specialization(variant, storage, None)
     }
 
-    pub fn new_with_specialization(
-        variant: RuntimeVariantId,
-        storage: ProductStorage,
-        specialization: Option<RuntimeSumSpecializationId>,
-    ) -> Self {
+    pub fn new_with_specialization(variant: RuntimeVariantId, storage: ProductStorage, specialization: Option<RuntimeSumSpecializationId>) -> Self {
         Self {
             variant,
             storage,

@@ -205,16 +205,12 @@ fn remap_associated_data_recipes(spec: &mut crate::modules::semantic_lowering::A
         }
         A::MakeAssociatedFamily { descriptor } => remap_family_descriptor(descriptor, pool_id),
         A::DynamicInvoke { candidates } => remap_family_candidates(candidates, pool_id),
-        A::SingletonLoad { construction, .. }
-        | A::ConstructVariant { construction, .. }
-        | A::MakeVariantConstructorThunk { construction, .. } => {
+        A::SingletonLoad { construction, .. } | A::ConstructVariant { construction, .. } | A::MakeVariantConstructorThunk { construction, .. } => {
             if let Some(construction) = construction {
                 remap_variant_construction(construction, pool_id);
             }
         }
-        A::GetDataComponent { .. }
-        | A::GetDataProductSlot { .. }
-        | A::LoadCallKeySelector { .. } => {}
+        A::GetDataComponent { .. } | A::GetDataProductSlot { .. } | A::LoadCallKeySelector { .. } => {}
     }
 }
 
@@ -282,13 +278,7 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
             remap_attribute_call_evidence(&mut mediator.evidence, pool_id);
             remap_runtime_conformance_slot(&mut mediator.witness.recipe, pool_id);
         }
-        if let crate::modules::semantic_lowering::AttributeChainBodyLoweringSpec::Provided {
-            body,
-            evidence,
-            witness,
-            ..
-        } = &mut chain.body
-        {
+        if let crate::modules::semantic_lowering::AttributeChainBodyLoweringSpec::Provided { body, evidence, witness, .. } = &mut chain.body {
             remap_static_constant_data_recipes(body, pool_id);
             remap_attribute_call_evidence(evidence, pool_id);
             remap_runtime_conformance_slot(&mut witness.recipe, pool_id);
@@ -439,10 +429,7 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
     }
 }
 
-fn remap_attribute_call_evidence(
-    evidence: &mut crate::modules::semantic_lowering::AttributeCallEvidenceLoweringSpec,
-    pool_id: crate::typing::MetadataPoolId,
-) {
+fn remap_attribute_call_evidence(evidence: &mut crate::modules::semantic_lowering::AttributeCallEvidenceLoweringSpec, pool_id: crate::typing::MetadataPoolId) {
     let mut bindings = evidence.type_bindings.to_vec();
     for (_, recipe) in &mut bindings {
         *recipe = remap_runtime_type_recipe(*recipe, pool_id);
@@ -1073,12 +1060,14 @@ impl VM {
                                     .object;
 
                                 let requirement = match spec {
-                                    telos_modules::manifest::DependencySpec::Registry { package, requirement } => Some(telos_modules::package_info::PackageRequirementDescriptor {
-                                        alias: comp.as_str().to_string().into_boxed_str(),
-                                        package: package.as_str().to_owned(),
-                                        version_requirement: requirement.to_string(),
-                                        optional: false,
-                                    }),
+                                    telos_modules::manifest::DependencySpec::Registry { package, requirement } => {
+                                        Some(telos_modules::package_info::PackageRequirementDescriptor {
+                                            alias: comp.as_str().to_string().into_boxed_str(),
+                                            package: package.as_str().to_owned(),
+                                            version_requirement: requirement.to_string(),
+                                            optional: false,
+                                        })
+                                    }
                                     telos_modules::manifest::DependencySpec::Path { .. } => None,
                                 };
                                 let origin = dependency.manifest_dir().unwrap_or_else(|| dependency.root_dir.clone());
@@ -1741,7 +1730,11 @@ mod tests {
         remap_lowering_metadata_pool(&mut lowering, target);
 
         assert_eq!(
-            lowering.attribute_representations.get(&storage).expect("representation remains installed").physical_type,
+            lowering
+                .attribute_representations
+                .get(&storage)
+                .expect("representation remains installed")
+                .physical_type,
             RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
                 pool: target,
                 node: TypeNodeId(7),

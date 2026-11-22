@@ -86,5 +86,9 @@ fn unannotated_dynamic_code_has_no_false_errors() {
     let program = parse_source(source, 0).expect("valid parse");
 
     let report = check_program(&mut store, &hier, &resolver, &decls, module, &program);
-    assert!(!report.has_errors(), "dynamic unannotated code should have no errors: {:#?}", report.diagnostics);
+    assert!(
+        !report.has_errors(),
+        "dynamic unannotated code should have no errors: {:#?}",
+        report.diagnostics
+    );
 }

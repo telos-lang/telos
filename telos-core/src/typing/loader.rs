@@ -3,11 +3,11 @@
 use crate::error::{PhResult, RuntimeError};
 use crate::heap::ClassId;
 use crate::typing::handle::MetadataPoolId;
+use std::collections::HashMap;
+use std::sync::Arc;
 use telos_type_meta::bundle::SemanticMetadataBundle;
 use telos_type_meta::identity::StableDeclarationRef;
 use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
-use std::collections::HashMap;
-use std::sync::Arc;
 
 /// Validated immutable metadata pool owned by the VM.
 #[derive(Clone, Debug)]

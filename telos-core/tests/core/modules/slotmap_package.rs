@@ -1,6 +1,6 @@
+use std::path::PathBuf;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::vm::{BufferedOutput, VM};
-use std::path::PathBuf;
 
 fn slotmap_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../packages/slotmap")

@@ -12,10 +12,10 @@
 
 use crate::error::{MapMutationError, PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{MapObject, ObjRef};
+use crate::primitive::option::wrap_some;
 use crate::primitive::ordered_hash::{self, KeyedCollectionKind};
 use crate::primitive::persistent_keyed;
 use crate::primitive::{expect_map, expect_mut_map, is_mutable_collection_key, mutable_key_error};
-use crate::primitive::option::wrap_some;
 use crate::product::finish_tuple_value;
 use crate::value::Value;
 use crate::vm::VM;
@@ -236,9 +236,7 @@ pub fn mut_map_raw_from_map(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
         let key = persistent_keyed::entry_key(&vm.heap, entry);
         let value = persistent_keyed::entry_value(&vm.heap, entry);
         let hash = persistent_keyed::entry_hash(&vm.heap, entry);
-        backing
-            .insert_new(hash, key, value)
-            .map_err(|err| map_mutation_error(err, "MutMap"))?;
+        backing.insert_new(hash, key, value).map_err(|err| map_mutation_error(err, "MutMap"))?;
     }
     Ok(Value::obj(vm.heap.alloc_mut_map_with(backing)))
 }

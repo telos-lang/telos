@@ -6,9 +6,9 @@
 
 #[cfg(feature = "test-timings")]
 mod harness {
-    use telos_core::modules::ProgramCompilationSession;
     use std::path::Path;
     use std::time::Instant;
+    use telos_core::modules::ProgramCompilationSession;
     use telos_observability::{ObservabilityLevel, PerfLifecycle, PerfRecorder, PerfRunMetadata};
 
     const SOURCE: &str = "let result = 1 + 2\n";

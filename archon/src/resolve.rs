@@ -355,11 +355,7 @@ pub fn resolve_project_graph(request: &ResolveRequest<'_>) -> Result<ResolutionR
                     )?
                 };
 
-                let kind = if is_dev {
-                    DependencyKind::Dev
-                } else {
-                    DependencyKind::Normal
-                };
+                let kind = if is_dev { DependencyKind::Dev } else { DependencyKind::Normal };
                 nodes[curr_id.index()].edges.push(ResolvedEdge {
                     alias,
                     target: target_node_id,
@@ -678,12 +674,7 @@ fn check_normal_cycles(nodes: &[ResolvedNode]) -> Result<(), ResolveError> {
             state[i] = 1;
 
             while let Some(&(u, edge_idx)) = stack.last() {
-                let normal_edges: Vec<NodeId> = nodes[u]
-                    .edges
-                    .iter()
-                    .filter(|e| e.kind == DependencyKind::Normal)
-                    .map(|e| e.target)
-                    .collect();
+                let normal_edges: Vec<NodeId> = nodes[u].edges.iter().filter(|e| e.kind == DependencyKind::Normal).map(|e| e.target).collect();
 
                 if edge_idx < normal_edges.len() {
                     let v = normal_edges[edge_idx].index();
@@ -803,11 +794,9 @@ fn solve_backtracking(
 
     if policy.locked {
         if let Some(locked) = lock_index.get(&pkg) {
-            let matches_locked = origins.iter().all(|o| {
-                semver::Version::parse(&locked.version)
-                    .map(|v| o.requirement.matches(&v))
-                    .unwrap_or(false)
-            });
+            let matches_locked = origins
+                .iter()
+                .all(|o| semver::Version::parse(&locked.version).map(|v| o.requirement.matches(&v)).unwrap_or(false));
             if !matches_locked {
                 return Err(ResolveError::LockfileOutdated);
             }
@@ -888,18 +877,7 @@ fn solve_backtracking(
             }
         }
 
-        if solve_backtracking(
-            selected,
-            active_origins,
-            local_authorities,
-            lock_index,
-            policy,
-            registries,
-            cache,
-            memo,
-        )
-        .is_ok()
-        {
+        if solve_backtracking(selected, active_origins, local_authorities, lock_index, policy, registries, cache, memo).is_ok() {
             return Ok(());
         }
 
@@ -1125,11 +1103,7 @@ bar = "^2.0"
         );
         assert_eq!(build_res.graph.nodes[1].source, tree_res.graph.nodes[1].source);
         match &build_res.graph.nodes[1].source {
-            ResolvedPackageSource::Registry {
-                registry,
-                source_digest,
-                ..
-            } => {
+            ResolvedPackageSource::Registry { registry, source_digest, .. } => {
                 assert_eq!(registry.as_str(), "local");
                 assert_eq!(*source_digest, digest);
             }

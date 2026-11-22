@@ -1,9 +1,9 @@
 //! Universe startup depth and demand-driven analysis coverage.
 
+use std::fs;
 use telos_lsp::analysis_service::{AnalysisEvent, AnalysisService, WorkspaceScanRequest};
 use telos_lsp::analysis_status::AnalysisPhase;
 use telos_lsp::workspace_scan::AnalysisMode;
-use std::fs;
 
 #[test]
 fn startup_does_not_solve_callable_bodies_for_empty_workspace() {

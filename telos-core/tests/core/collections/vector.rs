@@ -1,9 +1,9 @@
 use super::vm_support;
+use std::sync::Arc;
 use telos_core::bytecode::Bytecode;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::sync::Arc;
 
 fn global(vm: &VM, module: telos_core::heap::ObjRef, name: &str) -> Value {
     vm.heap

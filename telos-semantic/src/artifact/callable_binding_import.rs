@@ -18,6 +18,7 @@ use crate::trait_dispatch::{TraitDispatchBucketKey, TraitDispatchTargetFamily};
 use crate::types::evidence::EvidenceOrigin;
 use crate::types::outcome::{BlockReason, BudgetKind, BudgetReport, DynamicBoundaryObligation};
 use crate::types::relation::RefutationReason;
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::semantic::world::{
     CallableAnalysisRecordV2, CallableAnalysisSourceOwnerV1, CallableBindingAssumptionBasisV1, CallableBindingAuthorityV1, CallableBindingConsistencyV1,
@@ -26,7 +27,6 @@ use telos_compiler_artifact::semantic::world::{
 };
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
-use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ImportedGeneratedBindingReason {
@@ -416,7 +416,6 @@ fn mapped_type(raw: u32, types: &ReconstructedTypeGraph, family: &'static str) -
 fn invalid(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
 }
-
 
 #[cfg(test)]
 mod budget_report_tests {

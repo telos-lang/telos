@@ -83,7 +83,10 @@ pub(crate) struct DispatchWorld {
 
 impl DispatchWorld {
     pub(crate) fn empty(generation: u64) -> Self {
-        Self { generation, classes: Arc::new(HashMap::new()) }
+        Self {
+            generation,
+            classes: Arc::new(HashMap::new()),
+        }
     }
 
     pub(crate) fn generation(&self) -> u64 {
@@ -91,47 +94,31 @@ impl DispatchWorld {
     }
 
     /// Returns a new world with class recaptured from the already-mutated heap.
-    pub(crate) fn with_recaptured_class(
-        &self,
-        generation: u64,
-        class: ClassId,
-        heap: &Heap,
-    ) -> Self {
+    pub(crate) fn with_recaptured_class(&self, generation: u64, class: ClassId, heap: &Heap) -> Self {
         let mut classes = (*self.classes).clone();
         classes.insert(class, Arc::new(ClassDispatchRow::capture(heap, class)));
-        Self { generation, classes: Arc::new(classes) }
+        Self {
+            generation,
+            classes: Arc::new(classes),
+        }
     }
 
-    pub(crate) fn local_method(
-        &self,
-        class: ClassId,
-        selector: Symbol,
-    ) -> Option<WorldMethodBinding> {
+    pub(crate) fn local_method(&self, class: ClassId, selector: Symbol) -> Option<WorldMethodBinding> {
         self.classes.get(&class).and_then(|row| row.method(selector)).cloned()
     }
 
-    pub(crate) fn local_rest_method(
-        &self,
-        class: ClassId,
-        base: Symbol,
-    ) -> Option<WorldMethodBinding> {
+    pub(crate) fn local_rest_method(&self, class: ClassId, base: Symbol) -> Option<WorldMethodBinding> {
         self.classes.get(&class).and_then(|row| row.rest_method(base)).cloned()
     }
 
-    pub(crate) fn local_methods(
-        &self,
-        class: ClassId,
-    ) -> impl Iterator<Item = (Symbol, WorldMethodBinding)> + '_ {
+    pub(crate) fn local_methods(&self, class: ClassId) -> impl Iterator<Item = (Symbol, WorldMethodBinding)> + '_ {
         self.classes
             .get(&class)
             .into_iter()
             .flat_map(|row| row.methods.iter().map(|(&selector, binding)| (selector, binding.clone())))
     }
 
-    pub(crate) fn local_rest_methods(
-        &self,
-        class: ClassId,
-    ) -> impl Iterator<Item = (Symbol, WorldMethodBinding)> + '_ {
+    pub(crate) fn local_rest_methods(&self, class: ClassId) -> impl Iterator<Item = (Symbol, WorldMethodBinding)> + '_ {
         self.classes
             .get(&class)
             .into_iter()
@@ -140,12 +127,7 @@ impl DispatchWorld {
 
     /// Looks up a selector through the fixed superclass graph while consulting
     /// only immutable world rows for local behavior.
-    pub(crate) fn lookup_method(
-        &self,
-        heap: &Heap,
-        mut class: ClassId,
-        selector: Symbol,
-    ) -> Option<WorldMethodBinding> {
+    pub(crate) fn lookup_method(&self, heap: &Heap, mut class: ClassId, selector: Symbol) -> Option<WorldMethodBinding> {
         loop {
             if let Some(binding) = self.local_method(class, selector) {
                 return Some(binding);
@@ -158,12 +140,7 @@ impl DispatchWorld {
     ///
     /// The superclass graph is fixed in the current behavior-world theorem scope,
     /// so only the method rows need to come from the captured world.
-    pub(crate) fn lookup_method_with_definer(
-        &self,
-        heap: &Heap,
-        mut class: ClassId,
-        selector: Symbol,
-    ) -> Option<(WorldMethodBinding, ClassId)> {
+    pub(crate) fn lookup_method_with_definer(&self, heap: &Heap, mut class: ClassId, selector: Symbol) -> Option<(WorldMethodBinding, ClassId)> {
         loop {
             if let Some(binding) = self.local_method(class, selector) {
                 return Some((binding, class));
@@ -172,12 +149,7 @@ impl DispatchWorld {
         }
     }
 
-    pub(crate) fn lookup_rest_method(
-        &self,
-        heap: &Heap,
-        mut class: ClassId,
-        base: Symbol,
-    ) -> Option<WorldMethodBinding> {
+    pub(crate) fn lookup_rest_method(&self, heap: &Heap, mut class: ClassId, base: Symbol) -> Option<WorldMethodBinding> {
         loop {
             if let Some(binding) = self.local_rest_method(class, base) {
                 return Some(binding);
@@ -202,13 +174,8 @@ impl VM {
     /// The generation and snapshot advance together; callers must not mutate
     /// method/rest dictionaries and bump world_version separately.
     pub(crate) fn publish_dispatch_class(&mut self, class: ClassId) {
-        self.world_version = self
-            .world_version
-            .checked_add(1)
-            .expect("dispatch world generation overflow");
-        let next = self
-            .dispatch_world
-            .with_recaptured_class(self.world_version, class, &self.heap);
+        self.world_version = self.world_version.checked_add(1).expect("dispatch world generation overflow");
+        let next = self.dispatch_world.with_recaptured_class(self.world_version, class, &self.heap);
 
         // Weak retirement keeps historical worlds visible to the Telos GC only
         // while some external Arc lease (an in-flight send or fiber-owned

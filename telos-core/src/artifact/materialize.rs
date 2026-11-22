@@ -6,8 +6,8 @@ use crate::chunk::Chunk;
 use crate::error::{PhError, PhResult, RuntimeError, VmBootstrapError};
 use crate::heap::{ClosureObject, Object};
 use crate::method::{
-    InheritedMethodAliasRuntime, InheritedMethodAliasTarget, MemberVisibility, MethodKind, MethodObject, RestLayout, RestMode, RuntimeAccessOrigin,
-    Signature, SignatureKind,
+    InheritedMethodAliasRuntime, InheritedMethodAliasTarget, MemberVisibility, MethodKind, MethodObject, RestLayout, RestMode, RuntimeAccessOrigin, Signature,
+    SignatureKind,
 };
 use crate::parameters::{ParameterShape, RestKind};
 use crate::value::{Value, normalize_bigint};
@@ -440,12 +440,18 @@ impl<'a> ExecutableMaterializer<'a> {
             if let Some(attr) = self.executable.attributes()
                 && let Some(hidden_layout) = attr.hidden_layouts.iter().find(|row| row.class == recipe.class)
             {
-                let base_field_count = recipe.superclass.as_ref()
+                let base_field_count = recipe
+                    .superclass
+                    .as_ref()
                     .and_then(|parent| self.image.classes.iter().find(|candidate| candidate.class == *parent))
                     .map_or_else(
-                        || self.vm.class_parents.get(&ClassKey { module, name: name_symbol })
-                            .and_then(|key| self.vm.field_layouts.get(key))
-                            .map_or(0, |layout| usize::from(layout.field_count)),
+                        || {
+                            self.vm
+                                .class_parents
+                                .get(&ClassKey { module, name: name_symbol })
+                                .and_then(|key| self.vm.field_layouts.get(key))
+                                .map_or(0, |layout| usize::from(layout.field_count))
+                        },
                         |parent| parent.field_count as usize,
                     );
                 let own_ordinary_fields = recipe.fields.iter().filter(|field| field.slot as usize >= base_field_count).count();
@@ -686,15 +692,12 @@ impl<'a> ExecutableMaterializer<'a> {
         chunk.executable_semantics = executable_semantics;
         chunk.type_test_surfaces = type_test_surfaces;
         for site in &row.variant_constructions {
-            let spec = variant_constructions
-                .get(site.construction as usize)
-                .cloned()
-                .ok_or_else(|| {
-                    internal(format!(
-                        "artifact prototype {} variant-construction row references absent construction {}",
-                        id.0, site.construction
-                    ))
-                })?;
+            let spec = variant_constructions.get(site.construction as usize).cloned().ok_or_else(|| {
+                internal(format!(
+                    "artifact prototype {} variant-construction row references absent construction {}",
+                    id.0, site.construction
+                ))
+            })?;
             chunk.register_variant_construction_at(site.instruction as usize, spec);
         }
         for site in &row.resolved_call_environments {
@@ -716,9 +719,12 @@ impl<'a> ExecutableMaterializer<'a> {
         for site in &row.send_sites {
             let read_exact_recipe = |idx: Option<u32>, label: &str| -> PhResult<Option<crate::typing::RuntimeTypeRecipe>> {
                 idx.map(|i| {
-                    chunk.executable_semantics.exact_value_types.get(i as usize).copied().ok_or_else(|| {
-                        internal(format!("artifact prototype {} references absent {label} {i}", id.0))
-                    })
+                    chunk
+                        .executable_semantics
+                        .exact_value_types
+                        .get(i as usize)
+                        .copied()
+                        .ok_or_else(|| internal(format!("artifact prototype {} references absent {label} {i}", id.0)))
                 })
                 .transpose()
             };
@@ -731,10 +737,7 @@ impl<'a> ExecutableMaterializer<'a> {
                         (Some(arguments), Some(result)) => Some(crate::chunk::ProvenCallSiteSpec { arguments, result }),
                         (None, None) => None,
                         _ => {
-                            return Err(internal(format!(
-                                "artifact prototype {} has partial proven send-site contract",
-                                id.0
-                            )));
+                            return Err(internal(format!("artifact prototype {} has partial proven send-site contract", id.0)));
                         }
                     };
                     crate::chunk::ExecutableSendSite::Proven {
@@ -754,8 +757,12 @@ impl<'a> ExecutableMaterializer<'a> {
                                 id.0
                             ))
                         })?;
-                    let caller_contract = crate::chunk::CheckedCallSiteSpec::from_relocated_message(caller_contract, &self.vm.typing_registry, &self.vm.runtime_typing_context.overlay)
-                        .map_err(|error| internal(format!("artifact prototype {} send-site contract: {error}", id.0)))?;
+                    let caller_contract = crate::chunk::CheckedCallSiteSpec::from_relocated_message(
+                        caller_contract,
+                        &self.vm.typing_registry,
+                        &self.vm.runtime_typing_context.overlay,
+                    )
+                    .map_err(|error| internal(format!("artifact prototype {} send-site contract: {error}", id.0)))?;
                     crate::chunk::ExecutableSendSite::Checked {
                         caller_contract: std::sync::Arc::new(caller_contract),
                         caller_surface,
@@ -1381,7 +1388,9 @@ fn signature(vm: &mut VM, signature: MethodSignatureV1) -> Signature {
     Signature::new_with_arity(selector, kind, signature.positional_arity, rest)
 }
 
-pub(super) fn portable_selector_pattern(pattern: telos_compiler_artifact::executable::constant::SelectorPatternV1) -> PhResult<telos_common::selector::SelectorPattern> {
+pub(super) fn portable_selector_pattern(
+    pattern: telos_compiler_artifact::executable::constant::SelectorPatternV1,
+) -> PhResult<telos_common::selector::SelectorPattern> {
     use telos_common::selector::{SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
     use telos_compiler_artifact::executable::constant::{SelectorBaseV1, SelectorKindPatternV1, SelectorKindV1, SelectorSlotV1};
     let slot = |slot| match slot {

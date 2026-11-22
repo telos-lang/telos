@@ -106,11 +106,7 @@ pub fn family_get_shape(vm: &mut VM, _receiver: Value, args: ArgumentView) -> cr
     vm.stack.extend(positionals.iter().copied());
     vm.stack.extend(labeled_values);
     let view = ArgumentView::ordinary_window(receiver_idx, positionals.len(), labels, args.caller_authority().0, args.caller_authority().1);
-    vm.activate_family_with_kind(
-        view,
-        crate::vm::FamilyInvocationKind::SubscriptGet,
-        telos_common::range::SourceRange::default(),
-    )
+    vm.activate_family_with_kind(view, crate::vm::FamilyInvocationKind::SubscriptGet, telos_common::range::SourceRange::default())
 }
 
 #[telos_native_macros::primitive(Family, "set(_,_)", abi = shape)]
@@ -138,9 +134,5 @@ pub fn family_set_shape(vm: &mut VM, _receiver: Value, args: ArgumentView) -> cr
     vm.stack.extend(labeled_values);
     vm.stack.push(value);
     let view = ArgumentView::setter_window(receiver_idx, positionals.len(), labels, args.caller_authority().0, args.caller_authority().1);
-    vm.activate_family_with_kind(
-        view,
-        crate::vm::FamilyInvocationKind::SubscriptSet,
-        telos_common::range::SourceRange::default(),
-    )
+    vm.activate_family_with_kind(view, crate::vm::FamilyInvocationKind::SubscriptSet, telos_common::range::SourceRange::default())
 }

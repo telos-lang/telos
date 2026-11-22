@@ -1,9 +1,9 @@
 //! Generates compile-time producer fingerprints for each compiler family.
 
-use telos_compiler_artifact::digest::ArtifactHasher;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use telos_compiler_artifact::digest::ArtifactHasher;
 
 #[path = "src/manifest.rs"]
 mod manifest;

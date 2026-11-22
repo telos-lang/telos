@@ -9,9 +9,8 @@ use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::module_world_v8::ModuleWorldV8;
 use telos_modules::{
     AvailabilityContract, CanonicalExternalModuleWorld, ImportSurface, InterfaceBuilder, InterfaceError, LinkedModuleRouteTarget, ModuleBindingAccess,
-    ModuleBindingSemantics, ModuleComponent, ModuleId,
-    ModuleImportPhaseProduct, ModuleKind, ModuleLinker, ModulePath, ModuleTopology, ProjectUniverse, ResolvedProjectId, ResolverGeneration,
-    ValidatedPackageAuthorityReceipt,
+    ModuleBindingSemantics, ModuleComponent, ModuleId, ModuleImportPhaseProduct, ModuleKind, ModuleLinker, ModulePath, ModuleTopology, ProjectUniverse,
+    ResolvedProjectId, ResolverGeneration, ValidatedPackageAuthorityReceipt,
 };
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::fingerprint::Fingerprint128;
@@ -28,10 +27,7 @@ fn build(source: &str) -> Result<telos_modules::UnlinkedModuleInterface, Interfa
     InterfaceBuilder::build(ModuleId::universe(ModulePath::root()), ModuleKind::Module, &parse_program(source))
 }
 
-fn load_v8_world_with_source_denied_inputs(
-    root_source: String,
-    codec_source: String,
-) -> (CanonicalExternalModuleWorld, ModuleId, ModuleId, ModuleWorldV8) {
+fn load_v8_world_with_source_denied_inputs(root_source: String, codec_source: String) -> (CanonicalExternalModuleWorld, ModuleId, ModuleId, ModuleWorldV8) {
     let (loaded, root, codec, _, wire) = load_v8_world_with_extra_module(root_source, codec_source, None);
     (loaded, root, codec, wire)
 }
@@ -176,10 +172,8 @@ fn inline_binding_exports_include_each_destructured_name() {
 
 #[test]
 fn inline_function_export_retains_only_its_exact_selector() {
-    let interface = build(
-        "export fn lookup(_ value: Int) -> Int { value }\nfn lookup(mode: Int) -> Int { mode }\n",
-    )
-    .expect("function exports are captured without linking");
+    let interface = build("export fn lookup(_ value: Int) -> Int { value }\nfn lookup(mode: Int) -> Int { mode }\n")
+        .expect("function exports are captured without linking");
 
     let lookup_sel = Selector::method("lookup", [SelectorSlot::Positional]).expect("selector");
     let export = interface.route(&lookup_sel).expect("lookup function export");
@@ -213,12 +207,7 @@ fn module_world_artifact_round_trip_preserves_inline_function_exports() {
             .link(module.clone(), &BTreeMap::new())
             .expect("module links"),
     );
-    let topology = Arc::new(ModuleTopology::from_parts(
-        ResolverGeneration(0),
-        &projects,
-        &interfaces,
-        &BTreeMap::new(),
-    ));
+    let topology = Arc::new(ModuleTopology::from_parts(ResolverGeneration(0), &projects, &interfaces, &BTreeMap::new()));
     let world = CanonicalExternalModuleWorld::from_parts(
         linked,
         interfaces
@@ -231,10 +220,7 @@ fn module_world_artifact_round_trip_preserves_inline_function_exports() {
 
     let bytes = world.encode_artifact(&ValidationLimits::default()).expect("schema 7 artifact encodes");
     let restored = CanonicalExternalModuleWorld::decode_artifact(&bytes, &ValidationLimits::default()).expect("schema 7 artifact decodes");
-    assert_eq!(
-        restored.interfaces().get(&module).unwrap().routes,
-        interface.routes,
-    );
+    assert_eq!(restored.interfaces().get(&module).unwrap().routes, interface.routes,);
 }
 
 #[test]
@@ -294,8 +280,16 @@ fn v8_source_denied_transitive_alias_retains_generic_local_method_target() {
     let public = Selector::method("decode", [SelectorSlot::Positional]).expect("public alias selector");
 
     let root_route = loaded.linked().modules[&root].interface.routes.get(&public).expect("root alias route exists");
-    let codec_route = loaded.linked().modules[&codec].interface.routes.get(&canonical).expect("intermediate re-export route exists");
-    let local_method = loaded.linked().modules[&primitive].interface.routes.get(&canonical).expect("generic local Method route exists");
+    let codec_route = loaded.linked().modules[&codec]
+        .interface
+        .routes
+        .get(&canonical)
+        .expect("intermediate re-export route exists");
+    let local_method = loaded.linked().modules[&primitive]
+        .interface
+        .routes
+        .get(&canonical)
+        .expect("generic local Method route exists");
 
     for route in [root_route, codec_route, local_method] {
         assert_eq!(
@@ -386,8 +380,7 @@ fn v8_source_denied_external_stable_module_target_relocates_through_prefix_autho
         .map(|(module, interface)| (module.clone(), Arc::new(interface.clone())))
         .collect::<BTreeMap<_, _>>();
     let provider_world = Arc::new(
-        CanonicalExternalModuleWorld::from_parts(provider_linked, provider_interface_authority, provider_topology)
-            .expect("external provider world builds"),
+        CanonicalExternalModuleWorld::from_parts(provider_linked, provider_interface_authority, provider_topology).expect("external provider world builds"),
     );
 
     let root_source = "export parse(_) as decode from .codec\n".to_owned();
@@ -398,7 +391,9 @@ fn v8_source_denied_external_stable_module_target_relocates_through_prefix_autho
     let resolved = BTreeMap::from([((local.clone(), ".codec".to_owned()), provider.clone())]);
     let external_provider: Arc<dyn telos_modules::ExternalModuleAuthority> = provider_world.clone();
     let local_linker = ModuleLinker::new(Arc::clone(&project_catalog), local_interfaces.clone()).with_external_modules(external_provider);
-    let semantic = local_linker.link_semantic(local.clone(), &resolved).expect("external route resolves symbolically");
+    let semantic = local_linker
+        .link_semantic(local.clone(), &resolved)
+        .expect("external route resolves symbolically");
     let local_executable = local_linker
         .finalize_executable(semantic, &BTreeMap::<ModuleId, ModuleImportPhaseProduct>::new())
         .expect("local executable routes finalize");
@@ -413,8 +408,7 @@ fn v8_source_denied_external_stable_module_target_relocates_through_prefix_autho
         .iter()
         .map(|(module, interface)| (module.clone(), Arc::new(interface.clone())))
         .collect::<BTreeMap<_, _>>();
-    let local_world = CanonicalExternalModuleWorld::from_parts(local_linked, local_interface_authority, local_topology)
-        .expect("local package world builds");
+    let local_world = CanonicalExternalModuleWorld::from_parts(local_linked, local_interface_authority, local_topology).expect("local package world builds");
     let stable_module = |module: &ModuleId| StableModuleRef {
         project: if module.project == local.project {
             local_stable.clone()
@@ -500,9 +494,7 @@ fn v8_source_denied_selective_import_preserves_exact_pattern_and_accessor_syntax
     assert_eq!(selective.items[1].alias.as_ref().map(|alias| alias.name.as_str()), Some("setValue"));
     assert_eq!(
         selective.items[2].selector.normalize().expect("exact Method selector normalizes"),
-        telos_ast::ast::NormalizedSelectorSpec::Exact(
-            Selector::method("parse", [SelectorSlot::Positional]).expect("one-slot Method selector")
-        )
+        telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::method("parse", [SelectorSlot::Positional]).expect("one-slot Method selector"))
     );
     assert!(matches!(
         selective.items[3].selector.normalize().expect("pattern selector normalizes"),
@@ -538,10 +530,7 @@ fn v8_source_denied_reexport_preserves_getter_setter_routes_and_canonical_target
 
 #[test]
 fn v8_source_denied_static_constant_route_keeps_lazy_binding_authority() {
-    let (loaded, root, codec, _) = load_v8_world_with_source_denied_inputs(
-        "export token from .codec\n".to_owned(),
-        "export const token = 73\n".to_owned(),
-    );
+    let (loaded, root, codec, _) = load_v8_world_with_source_denied_inputs("export token from .codec\n".to_owned(), "export const token = 73\n".to_owned());
     let route = loaded.linked().modules[&root]
         .interface
         .routes
@@ -590,16 +579,10 @@ fn v8_selector_only_import_edit_changes_new_fingerprints_but_keeps_legacy_produc
 
 #[test]
 fn schema7_lift_preserves_legacy_fingerprint_and_fails_closed_without_v8_selector_authority() {
-    let (loaded, _root, _, mut current) = load_v8_world_with_source_denied_inputs(
-        "from .codec import value\n".to_owned(),
-        "export let value = 1\n".to_owned(),
-    );
+    let (loaded, _root, _, mut current) = load_v8_world_with_source_denied_inputs("from .codec import value\n".to_owned(), "export let value = 1\n".to_owned());
     let mut legacy_fingerprints = Vec::new();
     for ((module, _), row) in loaded.linked().modules.iter().zip(current.module_world.module_world.modules.iter_mut()) {
-        let fingerprint = telos_modules::fingerprint::interface_fingerprint(
-            loaded.interfaces().get(module).expect("loaded interface exists"),
-        )
-        .raw();
+        let fingerprint = telos_modules::fingerprint::interface_fingerprint(loaded.interfaces().get(module).expect("loaded interface exists")).raw();
         legacy_fingerprints.push(fingerprint);
         row.interface_fingerprint = fingerprint;
     }
@@ -612,8 +595,8 @@ fn schema7_lift_preserves_legacy_fingerprint_and_fails_closed_without_v8_selecto
     let legacy_bytes = current.module_world.encode().expect("schema 7 fixture encodes");
     let limits = ValidationLimits::default();
     let mut inspect_budget = AllocationBudget::new(usize::try_from(limits.max_decoded_section_bytes).expect("limit fits usize"));
-    let lifted = ModuleWorldV8::decode_any_with_allocation_budget(&legacy_bytes, &limits, &mut inspect_budget)
-        .expect("schema 7 remains decodable for inspection");
+    let lifted =
+        ModuleWorldV8::decode_any_with_allocation_budget(&legacy_bytes, &limits, &mut inspect_budget).expect("schema 7 remains decodable for inspection");
     assert_eq!(
         lifted
             .module_world

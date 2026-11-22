@@ -12,11 +12,11 @@ use crate::static_eval::StaticEvalOutcome;
 use crate::static_intrinsic::StaticOperationResolutionIndex;
 use crate::static_value::StaticValueRef;
 use crate::types::id::TypeId;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use telos_ast::ast::Expr;
 use telos_common::range::SourceRange;
 use telos_modules::linker::SymbolId;
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 /// Stable identity for a module-owned compile-time constant.
 ///

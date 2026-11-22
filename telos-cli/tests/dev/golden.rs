@@ -21,7 +21,11 @@ fn telos_bin() -> PathBuf {
 }
 
 fn run(path: &Path) -> Output {
-    Command::new(telos_bin()).args(["dev", "run"]).arg(path).output().expect("failed to spawn the `telos` binary")
+    Command::new(telos_bin())
+        .args(["dev", "run"])
+        .arg(path)
+        .output()
+        .expect("failed to spawn the `telos` binary")
 }
 
 /// Runs `path` (resolved relative to the `telos-cli` crate root) and
@@ -67,13 +71,10 @@ fn fixture_blocks_escaping_counter() {
 
 #[test]
 fn fixture_control_flow_if_let_while_let() {
-    let expected =
-        std::fs::read_to_string(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join(
-                "../telos-core/tests/fixtures/language/control-flow/control_flow_if_let_while_let.expected",
-            ),
-        )
-            .expect("read expected");
+    let expected = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../telos-core/tests/fixtures/language/control-flow/control_flow_if_let_while_let.expected"),
+    )
+    .expect("read expected");
     assert_golden(
         "../telos-core/tests/fixtures/language/control-flow/control_flow_if_let_while_let.telos",
         &expected,

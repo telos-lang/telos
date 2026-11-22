@@ -15,13 +15,13 @@ use crate::static_value::{StaticValueStore, StaticValueStoreId};
 use crate::types::id::TypeStoreId;
 use crate::types::store::TypeStore;
 use crate::workspace::SemanticWorkspaceInput;
-use telos_modules::canonical_products::{CanonicalExternalModuleWorld, CanonicalModuleProducts};
-use telos_modules::{ModuleId, UniverseSourceProvider};
-use telos_type_meta::allocation::{AllocationBudget, BudgetedSortedMap, SortedMapEntriesError};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use telos_modules::canonical_products::{CanonicalExternalModuleWorld, CanonicalModuleProducts};
+use telos_modules::{ModuleId, UniverseSourceProvider};
+use telos_type_meta::allocation::{AllocationBudget, BudgetedSortedMap, SortedMapEntriesError};
 use thiserror::Error;
 
 const LOADED_PUBLICATION_CENSUS_PHASES: usize = 10;
@@ -1940,21 +1940,18 @@ pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key:
             .field_signatures
             .get(id)
             .map(|signature| fingerprint::field_signature_product_fingerprint(signature, &snapshot.store)),
-        QueryKey::DeclarationSurface(id) => snapshot
-            .dispatch
-            .get_surface(id)
-            .map(|surface| {
-                let routes = [crate::identity::DispatchSide::Instance, crate::identity::DispatchSide::Class]
-                    .into_iter()
-                    .flat_map(|side| snapshot.dispatch.effective_routes_for(id, side))
-                    .collect::<Vec<_>>();
-                fingerprint::declaration_surface_product_fingerprint_with_routes(
-                    surface,
-                    |callable| snapshot.callable_signatures.get(callable),
-                    &routes,
-                    &snapshot.store,
-                )
-            }),
+        QueryKey::DeclarationSurface(id) => snapshot.dispatch.get_surface(id).map(|surface| {
+            let routes = [crate::identity::DispatchSide::Instance, crate::identity::DispatchSide::Class]
+                .into_iter()
+                .flat_map(|side| snapshot.dispatch.effective_routes_for(id, side))
+                .collect::<Vec<_>>();
+            fingerprint::declaration_surface_product_fingerprint_with_routes(
+                surface,
+                |callable| snapshot.callable_signatures.get(callable),
+                &routes,
+                &snapshot.store,
+            )
+        }),
         QueryKey::TypeMemberDeclaration(id) => snapshot
             .type_member_declarations
             .get(id)
@@ -2031,21 +2028,18 @@ fn aggregate_dependency_fingerprints_with_scope(
     for (id, surface) in snapshot.dispatch.surfaces().iter() {
         let key = QueryKey::DeclarationSurface(id.clone());
         if scope.owns_query(&key) {
-            fingerprints.insert(
-                key,
-                {
-                    let routes = [crate::identity::DispatchSide::Instance, crate::identity::DispatchSide::Class]
-                        .into_iter()
-                        .flat_map(|side| snapshot.dispatch.effective_routes_for(id, side))
-                        .collect::<Vec<_>>();
-                    fingerprint::declaration_surface_product_fingerprint_with_routes(
-                        surface,
-                        |callable| snapshot.callable_signatures.get(callable),
-                        &routes,
-                        &snapshot.store,
-                    )
-                },
-            );
+            fingerprints.insert(key, {
+                let routes = [crate::identity::DispatchSide::Instance, crate::identity::DispatchSide::Class]
+                    .into_iter()
+                    .flat_map(|side| snapshot.dispatch.effective_routes_for(id, side))
+                    .collect::<Vec<_>>();
+                fingerprint::declaration_surface_product_fingerprint_with_routes(
+                    surface,
+                    |callable| snapshot.callable_signatures.get(callable),
+                    &routes,
+                    &snapshot.store,
+                )
+            });
         }
     }
     for (id, product) in snapshot.type_member_declarations.iter() {
@@ -2395,7 +2389,9 @@ mod tests {
             } else {
                 analysis.clone()
             };
-            callable_analyses.insert_source(callable.clone(), analysis).expect("source callable table is mutable");
+            callable_analyses
+                .insert_source(callable.clone(), analysis)
+                .expect("source callable table is mutable");
         }
         let mut invalid_snapshot = (*snapshot).clone();
         invalid_snapshot.callable_analyses = Arc::new(callable_analyses);

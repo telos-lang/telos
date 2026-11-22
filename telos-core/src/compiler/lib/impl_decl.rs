@@ -139,8 +139,7 @@ impl<'vm> Compiler<'vm> {
                     let Some((member, is_exported)) = program.statements.iter().find_map(|statement| match statement {
                         telos_ast::ast::Statement::Function(function)
                             if function.selector().as_ref() == Some(selector)
-                                && telos_semantic::module_functions::callable_id_for_function_in(module.clone(), &program.statements, function)
-                                    .as_ref()
+                                && telos_semantic::module_functions::callable_id_for_function_in(module.clone(), &program.statements, function).as_ref()
                                     == Some(&spec.callable) =>
                         {
                             Some((function.behavior.clone(), function.export_range.is_some()))
@@ -157,22 +156,13 @@ impl<'vm> Compiler<'vm> {
                 && member.implementation() == telos_common::modifier::ImplementationKind::Native
             {
                 let module_id = self.vm.heap.module(self.module).id.clone();
-                let expected_callable = CallableId::new(
-                    module_behavior_declaration(module_id),
-                    spec.callable.selector.clone(),
-                    DispatchSide::Instance,
-                );
+                let expected_callable = CallableId::new(module_behavior_declaration(module_id), spec.callable.selector.clone(), DispatchSide::Instance);
                 if spec.callable != expected_callable {
                     return Err(CompilerError::ImplCallableMismatch(SourceRange::new(0, 0)));
                 }
                 Some(
                     crate::native::module_function_primitive_for_callable(&spec.callable)
-                        .ok_or_else(|| {
-                            CompilerError::Message(format!(
-                                "native module function {:#?} has no exact canonical implementation",
-                                spec.callable
-                            ))
-                        })?
+                        .ok_or_else(|| CompilerError::Message(format!("native module function {:#?} has no exact canonical implementation", spec.callable)))?
                         .key,
                 )
             } else {
@@ -180,9 +170,7 @@ impl<'vm> Compiler<'vm> {
             };
 
             if let Some(&method) = self.vm.detached_method_objects.get(&spec.callable) {
-                if matches!(receiver_mode, super::state::ActivationReceiverMode::HiddenModule)
-                    && self.vm.heap.method(method).is_primitive()
-                {
+                if matches!(receiver_mode, super::state::ActivationReceiverMode::HiddenModule) && self.vm.heap.method(method).is_primitive() {
                     let Some(key) = native_module_key else {
                         return Err(CompilerError::Message(format!(
                             "cached primitive for module callable {:#?} has no matching native source declaration",
@@ -307,11 +295,7 @@ impl<'vm> Compiler<'vm> {
     /// Validates that the generated selector and side strictly match the supplied
     /// target-owned [`CallableId`]; any mismatch fails closed.
     pub(crate) fn compile_behavior_member(&mut self, member: &BehaviorMember, expected_callable: &CallableId) -> Result<CompiledBehaviorMember, CompilerError> {
-        self.compile_behavior_member_with_receiver_mode(
-            member,
-            expected_callable,
-            super::state::ActivationReceiverMode::MethodSelf,
-        )
+        self.compile_behavior_member_with_receiver_mode(member, expected_callable, super::state::ActivationReceiverMode::MethodSelf)
     }
 
     pub(crate) fn compile_behavior_member_with_receiver_mode(
@@ -374,7 +358,9 @@ impl<'vm> Compiler<'vm> {
                     selector.clone()
                 };
                 if matches!(structural_selector.as_str(), "===(_)" | "===") {
-                    return Err(CompilerError::Message(format!("reserved semantic selector `{structural_selector}` cannot be declared in an impl",)));
+                    return Err(CompilerError::Message(format!(
+                        "reserved semantic selector `{structural_selector}` cannot be declared in an impl",
+                    )));
                 }
                 if expected_callable.selector.encode() != structural_selector || expected_callable.side != side {
                     return Err(CompilerError::ImplCallableMismatch(range));
@@ -391,14 +377,8 @@ impl<'vm> Compiler<'vm> {
                         return Err(CompilerError::DeclarationBodyRequiresImplementation(method_def.name.clone(), method_def.range));
                     }
                 };
-                let closure_result = self.compile_block_with_receiver_mode(
-                    body_stmts,
-                    selector_sym,
-                    ClosureParameters::fixed(param_names),
-                    receiver_mode,
-                    false,
-                    None,
-                );
+                let closure_result =
+                    self.compile_block_with_receiver_mode(body_stmts, selector_sym, ClosureParameters::fixed(param_names), receiver_mode, false, None);
                 let closure = closure_result?;
 
                 let signature = match rest {
@@ -459,14 +439,8 @@ impl<'vm> Compiler<'vm> {
                         return Err(CompilerError::DeclarationBodyRequiresImplementation(getter_def.name.clone(), getter_def.range));
                     }
                 };
-                let closure = self.compile_block_with_receiver_mode(
-                    body_stmts,
-                    selector_sym,
-                    ClosureParameters::fixed(Vec::new()),
-                    receiver_mode,
-                    false,
-                    None,
-                )?;
+                let closure =
+                    self.compile_block_with_receiver_mode(body_stmts, selector_sym, ClosureParameters::fixed(Vec::new()), receiver_mode, false, None)?;
 
                 let method_obj = self.alloc_source_method(MethodObject::new_single_positional(
                     selector_sym,
@@ -583,14 +557,7 @@ impl<'vm> Compiler<'vm> {
                         return Err(CompilerError::DeclarationBodyRequiresImplementation("subscript".into(), index_def.range));
                     }
                 };
-                let closure = self.compile_block_with_receiver_mode(
-                    body,
-                    selector_sym,
-                    ClosureParameters::fixed(param_names),
-                    receiver_mode,
-                    false,
-                    None,
-                )?;
+                let closure = self.compile_block_with_receiver_mode(body, selector_sym, ClosureParameters::fixed(param_names), receiver_mode, false, None)?;
 
                 let positional_arity = index_def.params.iter().filter(|param| param.label.is_none()).count()
                     + usize::from(matches!(&index_def.accessor, IndexAccessor::Set { .. }));

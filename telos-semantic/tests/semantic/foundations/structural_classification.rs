@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use telos_common::modifier::Visibility;
 use telos_modules::identity::ModuleId;
 use telos_semantic::data_semantics::{DataConstructorSignature, DataInfo, DataProductShapeTemplate, DataSemanticTable, DataShape};
@@ -6,7 +7,6 @@ use telos_semantic::identity::{DataConstructorId, DeclarationId};
 use telos_semantic::structural::{OrderedProductForm, StructuralClassification, StructuralClassifier, UnorderedProductForm};
 use telos_semantic::types::parameter::{TypeParameterData, TypeParameterOwner};
 use telos_semantic::types::store::{AnonymousTupleRemainder, PackTypeElement, TupleType, TupleTypeElement, TypeData, TypeStore};
-use std::sync::Arc;
 
 fn data_info(owner: DeclarationId, root_form: telos_semantic::types::TypeId, shape: DataShape) -> DataInfo {
     DataInfo {

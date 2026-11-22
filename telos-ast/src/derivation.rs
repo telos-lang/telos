@@ -34,10 +34,10 @@
 //! declaration kind. Every other derivation name is rejected.
 
 use crate::ast::{
-    AlgebraicDef, AlgebraicShapeSyntax, BehaviorMember, BinaryExpr, BinaryOp, CasePayloadSyntax, ClassDef, ClassMember, DerivationSyntax,
-    Expr, GenericArgumentSyntax, GenericConstraintSyntax, GenericParameterSyntax, GetPropertyExpr, GetterDef, ImplDef, ImplKind,
-    ImplMember, ImplementationKind, MemberBody, MemberSideSyntax, Program, Statement, StaticSymbolRef, TraitRequirementSyntax,
-    TypeAnnotation, TypeAnnotationExpr, Visibility, WhereClauseSyntax,
+    AlgebraicDef, AlgebraicShapeSyntax, BehaviorMember, BinaryExpr, BinaryOp, CasePayloadSyntax, ClassDef, ClassMember, DerivationSyntax, Expr,
+    GenericArgumentSyntax, GenericConstraintSyntax, GenericParameterSyntax, GetPropertyExpr, GetterDef, ImplDef, ImplKind, ImplMember, ImplementationKind,
+    MemberBody, MemberSideSyntax, Program, Statement, StaticSymbolRef, TraitRequirementSyntax, TypeAnnotation, TypeAnnotationExpr, Visibility,
+    WhereClauseSyntax,
 };
 use crate::error::{SyntaxError, SyntaxErrorKind};
 use telos_common::range::SourceRange;
@@ -172,13 +172,7 @@ fn expand_data(definition: &AlgebraicDef, generated: &mut Vec<ImplDef>, errors: 
             subject,
             range: derivation.range,
         }));
-        generated.push(conformance(
-            &definition.name,
-            &definition.generic_parameters,
-            derivation,
-            constraints,
-            members,
-        ));
+        generated.push(conformance(&definition.name, &definition.generic_parameters, derivation, constraints, members));
     }
 }
 
@@ -224,7 +218,13 @@ fn expand_class(definition: &ClassDef, generated: &mut Vec<ImplDef>, errors: &mu
             continue;
         }
         let constraints = definition.where_clause.as_ref().map(|clause| clause.constraints.clone()).unwrap_or_default();
-        generated.push(conformance(&definition.name, &definition.generic_parameters, derivation, constraints, Vec::new()));
+        generated.push(conformance(
+            &definition.name,
+            &definition.generic_parameters,
+            derivation,
+            constraints,
+            Vec::new(),
+        ));
     }
 }
 

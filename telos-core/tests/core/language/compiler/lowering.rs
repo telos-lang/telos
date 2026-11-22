@@ -1,8 +1,10 @@
 //! Formal semantic snapshot to backend lowering projection tests (Part 4).
 
+use std::sync::Arc;
 use telos_common::selector::{SelectorKind, SelectorSlot};
 use telos_core::bytecode::Bytecode;
 use telos_core::error::PhError;
+use telos_core::heap::{InstanceObject, Object};
 use telos_core::modules::compile::{CompiledProgram, EntrySelection, ProgramCompiler};
 use telos_core::modules::semantic_lowering::{
     AssociatedLoweringSpec, CallEnvironmentSite, FamilyApplicationLoweringSpec, LoweringSiteKind, RuntimeTypeFormValueSpec,
@@ -11,7 +13,6 @@ use telos_core::typing::RuntimeTypeRecipe;
 use telos_core::typing::handle::{MetadataPoolId, RuntimeTypeRef};
 use telos_core::vm::VM;
 use telos_semantic::enum_semantics::VariantShape;
-use std::sync::Arc;
 
 fn compile_inline(source: &str) -> Result<(VM, CompiledProgram, telos_core::heap::ObjRef), PhError> {
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).map_err(PhError::from)?;
@@ -142,9 +143,10 @@ let result = value.isSome
     let runtime_recipe = runtime_chunk.executable_semantics.call_environment_recipe(recipe_index);
     assert!(
         !runtime_recipe.bindings.is_empty()
-            && runtime_recipe.bindings.iter().all(|(_, binding)| {
-                matches!(binding, RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool, .. }) if *pool != MetadataPoolId(0))
-            })
+            && runtime_recipe
+                .bindings
+                .iter()
+                .all(|(_, binding)| { matches!(binding, RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool, .. }) if *pool != MetadataPoolId(0)) })
     );
     assert!(
         _vm.typing_registry.pool_count() > 1,
@@ -350,6 +352,99 @@ let x = 1
 }
 
 #[test]
+fn direct_callable_invocation_runs_a_module_function_without_module_redispatch() {
+    let source = r#"
+fn add(_ a: Int, _ b: Int) -> Int {
+  a + b
+}
+
+let x = 1
+"#;
+    let (mut vm, program, closure) = compile_inline(source).expect("module function should compile");
+    let module = vm.entry_module().expect("entry module materialized");
+    vm.run_in_module(module, closure).expect("module initialization should run");
+    let lowering = &program.modules[&program.entry].lowering;
+    let callable = lowering.detached_methods.values().next().expect("detached module function").callable.clone();
+    let value = vm
+        .invoke_callable(&callable, None, &[telos_core::value::Value::int(20), telos_core::value::Value::int(22)])
+        .expect("direct module-function invocation should run");
+    assert_eq!(value, telos_core::value::Value::int(42));
+}
+
+#[test]
+fn direct_callable_invocation_preserves_guest_failure() {
+    let source = r#"
+fn fail() -> Unit {
+  throw Error("direct entry failure")
+}
+
+let x = 1
+"#;
+    let (mut vm, program, closure) = compile_inline(source).expect("failing module function should compile");
+    let module = vm.entry_module().expect("entry module materialized");
+    vm.run_in_module(module, closure).expect("module initialization should run");
+    let lowering = &program.modules[&program.entry].lowering;
+    let callable = lowering
+        .detached_methods
+        .values()
+        .find(|spec| spec.callable.selector.encode() == "fail()")
+        .expect("failing module function");
+    let error = vm
+        .invoke_callable(&callable.callable, None, &[])
+        .expect_err("direct entry must propagate the guest failure");
+    assert!(format!("{error:?}").contains("direct entry failure"));
+}
+
+#[test]
+fn direct_callable_invocation_requires_a_receiver_for_declaration_methods() {
+    let source = r#"
+class Counter {
+  add(_ amount: Int) -> Int { amount + 1 }
+}
+
+let x = 1
+"#;
+    let (mut vm, program, closure) = compile_inline(source).expect("declaration method should compile");
+    let module = vm.entry_module().expect("entry module materialized");
+    vm.run_in_module(module, closure).expect("module initialization should run");
+    let callable = telos_semantic::identity::CallableId::method(
+        telos_semantic::identity::DeclarationId::new(program.entry.clone(), "Counter".into()),
+        telos_common::selector::Selector::method("add", [telos_common::selector::SelectorSlot::Positional]).expect("selector"),
+        telos_semantic::identity::DispatchSide::Instance,
+    );
+    let error = vm
+        .invoke_callable(&callable, None, &[telos_core::value::Value::int(41)])
+        .expect_err("declaration methods need a receiver");
+    assert!(format!("{error:?}").contains("requires a receiver"));
+}
+
+#[test]
+fn direct_callable_invocation_runs_a_declaration_method_with_explicit_receiver() {
+    let source = r#"
+class Counter {
+  add(_ amount: Int) -> Int { amount + 1 }
+}
+
+let x = 1
+"#;
+    let (mut vm, program, closure) = compile_inline(source).expect("declaration method should compile");
+    let module = vm.entry_module().expect("entry module materialized");
+    vm.run_in_module(module, closure).expect("module initialization should run");
+    let declaration = telos_semantic::identity::DeclarationId::new(program.entry.clone(), "Counter".into());
+    let class = vm.resolve_declaration_class(&declaration).expect("Counter runtime class");
+    let receiver = telos_core::value::Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(class, vm.heap.class(class).field_count))));
+    let callable = telos_semantic::identity::CallableId::method(
+        declaration,
+        telos_common::selector::Selector::method("add", [telos_common::selector::SelectorSlot::Positional]).expect("selector"),
+        telos_semantic::identity::DispatchSide::Instance,
+    );
+    let value = vm
+        .invoke_callable(&callable, Some(receiver), &[telos_core::value::Value::int(41)])
+        .expect("direct declaration invocation should run");
+    assert_eq!(value, telos_core::value::Value::int(42));
+}
+
+#[test]
 fn module_function_call_inside_closure_resolves_and_runs() {
     let source = r#"
 fn twice(_ a: Int) -> Int {
@@ -366,7 +461,8 @@ let result = Runner().run { twice(21) }
     let (mut vm, program, closure) = compile_inline(source).expect("module fn call from closure should compile");
     let _ = &program;
     let module = vm.entry_module().expect("entry module materialized");
-    vm.run_in_module(module, closure).expect("module fn call from closure must run, not 'undefined variable'");
+    vm.run_in_module(module, closure)
+        .expect("module fn call from closure must run, not 'undefined variable'");
     let result = vm.get_or_intern("result");
     let module_object = vm.heap.module(module);
     let slot = module_object.slot_of(result).expect("result binding must exist");
@@ -418,7 +514,10 @@ let result = Runner().run {
     let (_vm, program, _closure) = compile_inline(source).expect("should compile");
     let lowering = &program.modules[&program.entry].lowering;
     assert!(
-        lowering.resolved_invocations.keys().any(|site| matches!(site.kind, LoweringSiteKind::ResolvedInvoke)),
+        lowering
+            .resolved_invocations
+            .keys()
+            .any(|site| matches!(site.kind, LoweringSiteKind::ResolvedInvoke)),
         "module fn call with an unknown-typed argument must keep its ResolvedInvoke site"
     );
 }

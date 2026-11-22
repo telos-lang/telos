@@ -2,12 +2,12 @@
 
 use super::manifest::{GenerationManifest, ManifestError};
 use fs2::FileExt;
-use telos_compiler_artifact::digest::ArtifactDigest;
-use telos_semantic::incremental::{IncrementalGraphBudget, IncrementalQueryGraphV1};
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+use telos_compiler_artifact::digest::ArtifactDigest;
+use telos_semantic::incremental::{IncrementalGraphBudget, IncrementalQueryGraphV1};
 use thiserror::Error;
 
 /// Schema version for the package state directory layout.

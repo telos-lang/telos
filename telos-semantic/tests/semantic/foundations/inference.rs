@@ -285,10 +285,8 @@ fn conflicting_bounds_retain_failed_upper_bound_origin() {
     let string_ty = store.nominal(string_decl);
     let mut session = InferenceSession::new();
     let variable = session.fresh_variable(KindId::TYPE);
-    let first_expression =
-        telos_semantic::identity::ExpressionId::new(telos_semantic::identity::BodyId(1), telos_semantic::identity::LocalExpressionId(1));
-    let failed_expression =
-        telos_semantic::identity::ExpressionId::new(telos_semantic::identity::BodyId(1), telos_semantic::identity::LocalExpressionId(2));
+    let first_expression = telos_semantic::identity::ExpressionId::new(telos_semantic::identity::BodyId(1), telos_semantic::identity::LocalExpressionId(1));
+    let failed_expression = telos_semantic::identity::ExpressionId::new(telos_semantic::identity::BodyId(1), telos_semantic::identity::LocalExpressionId(2));
 
     session.add_constraint(
         InferenceRelation::Subtype(InferenceTerm::Canonical(int_ty), InferenceTerm::Var(variable)),

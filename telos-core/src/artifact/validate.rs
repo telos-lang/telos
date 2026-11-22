@@ -276,7 +276,9 @@ impl ValidatedExecutableImage {
     pub(crate) fn with_attributes(
         mut self,
         attributes: Option<Arc<telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>>,
-        publications: Option<&std::collections::BTreeMap<telos_semantic::identity::DeclarationId, Arc<telos_semantic::attribute_publication::AttributePublicationProduct>>>,
+        publications: Option<
+            &std::collections::BTreeMap<telos_semantic::identity::DeclarationId, Arc<telos_semantic::attribute_publication::AttributePublicationProduct>>,
+        >,
     ) -> Result<Self, ExecutableValidationError> {
         validate_executable_attribute_section(&self.image, attributes.as_deref(), publications)?;
         self.attributes = attributes;
@@ -1817,10 +1819,7 @@ fn snapshot_route_sets(snapshot: &telos_semantic::SemanticSnapshot) -> BTreeMap<
                 telos_semantic::identity::DispatchSide::Class => StableDispatchSide::Class,
             };
             for route in snapshot.dispatch.effective_routes_for(decl, side) {
-                sets.insert(
-                    (stable_decl.clone(), stable_side, route.key.selector.encode()),
-                    route.surface_route(),
-                );
+                sets.insert((stable_decl.clone(), stable_side, route.key.selector.encode()), route.surface_route());
             }
             for signature in surface.surface(side).callable_signatures.values() {
                 let Some(route) = signature.route.as_ref() else { continue };
@@ -1986,8 +1985,7 @@ fn validate_typed_routes(
                     let callable = &set.arms[rank].source_callable;
                     let arm_owner = callable.try_declaration_owner().map(to_stable_declaration);
                     if let Some(holder) = &recipe.holder {
-                        let holder_matches = holder.declaration == declaration
-                            || (is_inherited_alias && arm_owner.as_ref() == Some(&holder.declaration));
+                        let holder_matches = holder.declaration == declaration || (is_inherited_alias && arm_owner.as_ref() == Some(&holder.declaration));
                         if !holder_matches {
                             return Err(invalid(instruction_index, "typed route arm holder differs from its installing class".into()));
                         }
@@ -1998,10 +1996,7 @@ fn validate_typed_routes(
                         .ok_or_else(|| invalid(instruction_index, "certified route arm has no callable signature".into()))?;
                     if is_inherited_alias {
                         if arm_owner.as_ref() == Some(&declaration) {
-                            return Err(invalid(
-                                instruction_index,
-                                "inherited alias typed route arm targets a local callable".into(),
-                            ));
+                            return Err(invalid(instruction_index, "inherited alias typed route arm targets a local callable".into()));
                         }
                     } else if native != matches!(recipe.body, MethodBodyV1::Native { .. }) {
                         return Err(invalid(
@@ -2848,7 +2843,9 @@ fn instruction_stack_transfer(
             Ok(linear(values, 1))
         }
         I::BuildRange { has_lower, has_upper, .. } => Ok(linear(usize::from(has_lower) + usize::from(has_upper), 1)),
-        I::BuildList { operand0: count } | I::BuildArray { operand0: count } | I::BuildFrozenArray { operand0: count } | I::BuildVector { operand0: count } => Ok(linear(usize::from(count), 1)),
+        I::BuildList { operand0: count } | I::BuildArray { operand0: count } | I::BuildFrozenArray { operand0: count } | I::BuildVector { operand0: count } => {
+            Ok(linear(usize::from(count), 1))
+        }
         I::BeginListLiteral {}
         | I::BeginSetLiteral {}
         | I::BeginMapLiteral {}
@@ -5184,7 +5181,13 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
         }
         for (row, invocation) in pool.trait_requirement_invocations.iter().enumerate() {
             validate_trait_requirement(pool_index, "trait requirement invocation", row, context, &invocation.requirement)?;
-            validate_call_environment_index(pool_index, row, pool, invocation.call_environment.map(|id| id.0), "trait requirement invocation")?;
+            validate_call_environment_index(
+                pool_index,
+                row,
+                pool,
+                invocation.call_environment.map(|id| id.0),
+                "trait requirement invocation",
+            )?;
         }
         for (row, parameter) in pool.type_parameter_class_receivers.iter().enumerate() {
             validate_type_parameter_identity(context, pool_index, "type-parameter class receiver", row, parameter)?;
@@ -5537,17 +5540,19 @@ fn hex_digest(bytes: &[u8]) -> String {
 fn validate_executable_attribute_section(
     image: &ExecutableImageV1,
     attributes: Option<&telos_compiler_artifact::attribute::PortableExecutableAttributeSectionV1>,
-    publications: Option<&std::collections::BTreeMap<telos_semantic::identity::DeclarationId, Arc<telos_semantic::attribute_publication::AttributePublicationProduct>>>,
+    publications: Option<
+        &std::collections::BTreeMap<telos_semantic::identity::DeclarationId, Arc<telos_semantic::attribute_publication::AttributePublicationProduct>>,
+    >,
 ) -> Result<(), ExecutableValidationError> {
     use telos_compiler_artifact::attribute::{
-        PortableAttributeApplicationReflectionSpecV1, PortableAttributeChainBodySpecV1, PortableAttributeEffectKindV1,
-        PortableAttributeMethodBodyKindV1, PortableAttributeOwnerV1, PortableAttributeStageKindV1, PortableAttributeStorageIdV1,
-        PortableExecutableCallEvidenceV1, PortableProtocolWitnessSpecV1, PortableStaticDescriptorV1,
+        PortableAttributeApplicationReflectionSpecV1, PortableAttributeChainBodySpecV1, PortableAttributeEffectKindV1, PortableAttributeMethodBodyKindV1,
+        PortableAttributeOwnerV1, PortableAttributeStageKindV1, PortableAttributeStorageIdV1, PortableExecutableCallEvidenceV1, PortableProtocolWitnessSpecV1,
+        PortableStaticDescriptorV1,
     };
     use telos_compiler_artifact::executable::constant::MethodBodyV1;
     use telos_compiler_artifact::executable::semantic::{
-        PortableConformanceSlotEntryV1, PortableConformanceSlotV1, PortableKindRecipeV1, PortableRuntimeTypeRecipeV1,
-        PortableStaticTypeArgumentV1, PortableTypeRecipeId, PortableTypeRecipeV1,
+        PortableConformanceSlotEntryV1, PortableConformanceSlotV1, PortableKindRecipeV1, PortableRuntimeTypeRecipeV1, PortableStaticTypeArgumentV1,
+        PortableTypeRecipeId, PortableTypeRecipeV1,
     };
     use telos_semantic::attribute_analysis::AttributeOwnerId;
     use telos_semantic::attribute_publication::{AttributeEffectKind, AttributePublicationApplication, AttributeStageKind};
@@ -5575,19 +5580,13 @@ fn validate_executable_attribute_section(
     };
 
     let owned_modules: BTreeSet<StableModuleRef> = image.modules.iter().map(|m| m.identity.clone()).collect();
-    let known_classes: BTreeMap<(StableDeclarationRef, telos_type_meta::identity::StableDispatchSide), &telos_compiler_artifact::executable::module::PortableClassRecipeV2> = image
-        .classes
-        .iter()
-        .map(|c| ((c.class.declaration.clone(), c.class.side), c))
-        .collect();
+    let known_classes: BTreeMap<
+        (StableDeclarationRef, telos_type_meta::identity::StableDispatchSide),
+        &telos_compiler_artifact::executable::module::PortableClassRecipeV2,
+    > = image.classes.iter().map(|c| ((c.class.declaration.clone(), c.class.side), c)).collect();
 
     let pub_by_decl: BTreeMap<StableDeclarationRef, &telos_semantic::attribute_publication::AttributePublicationProduct> = publications
-        .map(|table| {
-            table
-                .iter()
-                .map(|(decl, product)| (to_stable_declaration(decl), product.as_ref()))
-                .collect()
-        })
+        .map(|table| table.iter().map(|(decl, product)| (to_stable_declaration(decl), product.as_ref())).collect())
         .unwrap_or_default();
 
     let portable_owner_of = |owner: &AttributeOwnerId| -> PortableAttributeOwnerV1 {
@@ -5599,9 +5598,7 @@ fn validate_executable_attribute_section(
             AttributeOwnerId::Callable(c) => PortableAttributeOwnerV1::Callable {
                 callable: to_stable_callable(c),
             },
-            AttributeOwnerId::Field(f) => PortableAttributeOwnerV1::Field {
-                field: to_stable_field(f),
-            },
+            AttributeOwnerId::Field(f) => PortableAttributeOwnerV1::Field { field: to_stable_field(f) },
             AttributeOwnerId::StoredProperty(c) => PortableAttributeOwnerV1::StoredProperty {
                 callable: to_stable_callable(c),
             },
@@ -5621,12 +5618,13 @@ fn validate_executable_attribute_section(
         }
     }
 
-    let app_matches_portable = |app: &AttributePublicationApplication, portable: &telos_compiler_artifact::attribute::PortableAttributeApplicationIdV1| -> bool {
-        app.application_id.name.as_ref() == portable.name.as_str()
-            && app.application_id.occurrence == portable.occurrence
-            && to_stable_declaration(&app.application_id.declaration) == portable.declaration
-            && portable_owner_of(&app.application_id.owner) == portable.owner
-    };
+    let app_matches_portable =
+        |app: &AttributePublicationApplication, portable: &telos_compiler_artifact::attribute::PortableAttributeApplicationIdV1| -> bool {
+            app.application_id.name.as_ref() == portable.name.as_str()
+                && app.application_id.occurrence == portable.occurrence
+                && to_stable_declaration(&app.application_id.declaration) == portable.declaration
+                && portable_owner_of(&app.application_id.owner) == portable.owner
+        };
 
     // 1. Validate semantic pool bounds and structural integrity.
     let pool = &attr.semantic_pool;
@@ -5643,13 +5641,9 @@ fn validate_executable_attribute_section(
         }
         Ok(())
     };
-    let check_runtime_recipe = |recipe: &PortableRuntimeTypeRecipeV1,
-                                table: &'static str,
-                                index: usize|
-     -> Result<(), ExecutableValidationError> {
+    let check_runtime_recipe = |recipe: &PortableRuntimeTypeRecipeV1, table: &'static str, index: usize| -> Result<(), ExecutableValidationError> {
         let ty = match recipe {
-            PortableRuntimeTypeRecipeV1::Closed { ty }
-            | PortableRuntimeTypeRecipeV1::Template { ty } => ty,
+            PortableRuntimeTypeRecipeV1::Closed { ty } | PortableRuntimeTypeRecipeV1::Template { ty } => ty,
         };
         check_type_id(ty, table, index)
     };
@@ -5781,10 +5775,7 @@ fn validate_executable_attribute_section(
             }
             PortableConformanceSlotV1::Forwarded { .. } => Ok(()),
             PortableConformanceSlotV1::DerivedConditional {
-                callable,
-                bindings,
-                nested,
-                ..
+                callable, bindings, nested, ..
             } => {
                 if callable.selector.is_empty() {
                     return Err(ExecutableValidationError::InvalidExecutableReference {
@@ -5827,12 +5818,7 @@ fn validate_executable_attribute_section(
         }
     }
 
-    fn check_static_descriptor(
-        desc: &PortableStaticDescriptorV1,
-        type_len: usize,
-        table: &'static str,
-        index: usize,
-    ) -> Result<(), ExecutableValidationError> {
+    fn check_static_descriptor(desc: &PortableStaticDescriptorV1, type_len: usize, table: &'static str, index: usize) -> Result<(), ExecutableValidationError> {
         match desc {
             PortableStaticDescriptorV1::Materialized { .. } => Ok(()),
             PortableStaticDescriptorV1::Sequence { elements, .. }
@@ -5899,10 +5885,7 @@ fn validate_executable_attribute_section(
         }
     }
 
-    let check_call_evidence = |evidence: &PortableExecutableCallEvidenceV1,
-                               table: &'static str,
-                               index: usize|
-     -> Result<(), ExecutableValidationError> {
+    let check_call_evidence = |evidence: &PortableExecutableCallEvidenceV1, table: &'static str, index: usize| -> Result<(), ExecutableValidationError> {
         let mut seen_params = Vec::with_capacity(evidence.type_bindings.len());
         for binding in &evidence.type_bindings {
             if seen_params.contains(&binding.parameter) {
@@ -5931,14 +5914,8 @@ fn validate_executable_attribute_section(
         Ok(())
     };
 
-    let check_protocol_witness = |witness: &PortableProtocolWitnessSpecV1,
-                                  table: &'static str,
-                                  index: usize|
-     -> Result<(), ExecutableValidationError> {
-        if witness.requirement_owner.path.is_empty()
-            || witness.requirement_selector.is_empty()
-            || witness.requirement_side > 1
-        {
+    let check_protocol_witness = |witness: &PortableProtocolWitnessSpecV1, table: &'static str, index: usize| -> Result<(), ExecutableValidationError> {
+        if witness.requirement_owner.path.is_empty() || witness.requirement_selector.is_empty() || witness.requirement_side > 1 {
             return Err(ExecutableValidationError::InvalidExecutableReference {
                 table,
                 index,
@@ -5950,11 +5927,10 @@ fn validate_executable_attribute_section(
 
     // 2. Validate hidden layouts.
     let mut seen_hidden_classes = BTreeSet::new();
-    let hidden_by_class: BTreeMap<(StableDeclarationRef, telos_type_meta::identity::StableDispatchSide), &telos_compiler_artifact::attribute::PortableClassHiddenLayoutV1> = attr
-        .hidden_layouts
-        .iter()
-        .map(|l| ((l.class.declaration.clone(), l.class.side), l))
-        .collect();
+    let hidden_by_class: BTreeMap<
+        (StableDeclarationRef, telos_type_meta::identity::StableDispatchSide),
+        &telos_compiler_artifact::attribute::PortableClassHiddenLayoutV1,
+    > = attr.hidden_layouts.iter().map(|l| ((l.class.declaration.clone(), l.class.side), l)).collect();
     for (index, layout) in attr.hidden_layouts.iter().enumerate() {
         if !seen_hidden_classes.insert((layout.class.declaration.clone(), layout.class.side)) {
             return Err(ExecutableValidationError::InvalidExecutableReference {
@@ -5996,11 +5972,7 @@ fn validate_executable_attribute_section(
             }
             if let Some(parent_hidden) = hidden_by_class.get(&(parent_ref.declaration.clone(), parent_ref.side)) {
                 for slot in &layout.slots {
-                    if parent_hidden
-                        .slots
-                        .iter()
-                        .any(|ps| ps.application == slot.application && ps.key == slot.key)
-                    {
+                    if parent_hidden.slots.iter().any(|ps| ps.application == slot.application && ps.key == slot.key) {
                         return Err(ExecutableValidationError::InvalidExecutableReference {
                             table: "attribute hidden_layouts",
                             index,
@@ -6139,10 +6111,10 @@ fn validate_executable_attribute_section(
                 check_protocol_witness(witness, "attribute method_chains", index)?;
                 if !pub_by_decl.is_empty() {
                     let has_provider_app = pub_by_decl.values().any(|product| {
-                        product.applications.iter().any(|app| {
-                            app_matches_portable(app, application)
-                                && app.effects.contains(&AttributeEffectKind::ImplementationProvider)
-                        })
+                        product
+                            .applications
+                            .iter()
+                            .any(|app| app_matches_portable(app, application) && app.effects.contains(&AttributeEffectKind::ImplementationProvider))
                     });
                     if !has_provider_app {
                         return Err(ExecutableValidationError::InvalidExecutableReference {
@@ -6175,17 +6147,14 @@ fn validate_executable_attribute_section(
             check_protocol_witness(&med.witness, "attribute method_chains", index)?;
             if !pub_by_decl.is_empty() {
                 let expected_effect = match med.tier {
-                    telos_compiler_artifact::attribute::PortableMediationTierV1::Implementation => {
-                        AttributeEffectKind::ImplementationTransform
-                    }
-                    telos_compiler_artifact::attribute::PortableMediationTierV1::Dynamic => {
-                        AttributeEffectKind::RuntimeMediation
-                    }
+                    telos_compiler_artifact::attribute::PortableMediationTierV1::Implementation => AttributeEffectKind::ImplementationTransform,
+                    telos_compiler_artifact::attribute::PortableMediationTierV1::Dynamic => AttributeEffectKind::RuntimeMediation,
                 };
                 let has_med_app = pub_by_decl.values().any(|product| {
-                    product.applications.iter().any(|app| {
-                        app_matches_portable(app, &med.application) && app.effects.contains(&expected_effect)
-                    })
+                    product
+                        .applications
+                        .iter()
+                        .any(|app| app_matches_portable(app, &med.application) && app.effects.contains(&expected_effect))
                 });
                 if !has_med_app {
                     return Err(ExecutableValidationError::InvalidExecutableReference {
@@ -6284,10 +6253,10 @@ fn validate_executable_attribute_section(
                         detail: "representation storage owner not found in module semantic publications".into(),
                     });
                 };
-                let has_rep_app = product.applications.iter().any(|app| {
-                    app_matches_portable(app, &spec.application)
-                        && app.effects.contains(&AttributeEffectKind::StorageRepresentation)
-                });
+                let has_rep_app = product
+                    .applications
+                    .iter()
+                    .any(|app| app_matches_portable(app, &spec.application) && app.effects.contains(&AttributeEffectKind::StorageRepresentation));
                 if !has_rep_app {
                     return Err(ExecutableValidationError::InvalidExecutableReference {
                         table: "attribute representations",
@@ -6332,10 +6301,10 @@ fn validate_executable_attribute_section(
             check_call_evidence(&spec.evidence, "attribute registrations", index)?;
             if !pub_by_decl.is_empty() {
                 let has_reg_app = pub_by_decl.values().any(|product| {
-                    product.applications.iter().any(|app| {
-                        app_matches_portable(app, &spec.application)
-                            && app.effects.contains(&AttributeEffectKind::Registration)
-                    })
+                    product
+                        .applications
+                        .iter()
+                        .any(|app| app_matches_portable(app, &spec.application) && app.effects.contains(&AttributeEffectKind::Registration))
                 });
                 if !has_reg_app {
                     return Err(ExecutableValidationError::InvalidExecutableReference {
@@ -6353,11 +6322,7 @@ fn validate_executable_attribute_section(
                                       product: &telos_semantic::attribute_publication::AttributePublicationProduct,
                                       index: usize|
      -> Result<(), ExecutableValidationError> {
-        let Some(pub_app) = product
-            .applications
-            .iter()
-            .find(|a| a.source_ordinal == refl_app.source_ordinal)
-        else {
+        let Some(pub_app) = product.applications.iter().find(|a| a.source_ordinal == refl_app.source_ordinal) else {
             return Err(ExecutableValidationError::InvalidExecutableReference {
                 table: "attribute reflections",
                 index,
@@ -6383,8 +6348,14 @@ fn validate_executable_attribute_section(
                 (portable_eff, expected_eff),
                 (PortableAttributeEffectKindV1::HiddenState, AttributeEffectKind::HiddenState)
                     | (PortableAttributeEffectKindV1::StorageRepresentation, AttributeEffectKind::StorageRepresentation)
-                    | (PortableAttributeEffectKindV1::ImplementationTransform, AttributeEffectKind::ImplementationTransform)
-                    | (PortableAttributeEffectKindV1::ImplementationProvider, AttributeEffectKind::ImplementationProvider)
+                    | (
+                        PortableAttributeEffectKindV1::ImplementationTransform,
+                        AttributeEffectKind::ImplementationTransform
+                    )
+                    | (
+                        PortableAttributeEffectKindV1::ImplementationProvider,
+                        AttributeEffectKind::ImplementationProvider
+                    )
                     | (PortableAttributeEffectKindV1::Registration, AttributeEffectKind::Registration)
                     | (PortableAttributeEffectKindV1::RuntimeMediation, AttributeEffectKind::RuntimeMediation)
             );
@@ -6524,7 +6495,10 @@ fn validate_executable_attribute_section(
                 } else if !decl.applications.is_empty()
                     || decl.storage_members.iter().any(|m| !m.applications.is_empty())
                     || decl.components.iter().any(|c| !c.applications.is_empty())
-                    || decl.variants.iter().any(|v| !v.applications.is_empty() || v.components.iter().any(|c| !c.applications.is_empty()))
+                    || decl
+                        .variants
+                        .iter()
+                        .any(|v| !v.applications.is_empty() || v.components.iter().any(|c| !c.applications.is_empty()))
                     || !decl.callable_applications.is_empty()
                 {
                     return Err(ExecutableValidationError::InvalidExecutableReference {
@@ -7478,7 +7452,7 @@ mod tests {
                 send_sites: Vec::new(),
                 proxy_creation_sites: Vec::new(),
                 resolved_call_environments: Vec::new(),
-            variant_constructions: Vec::new(),
+                variant_constructions: Vec::new(),
                 spans: vec![],
             };
             validate_prototype_control_flow(&image, &context, 0, &prototype).unwrap();
@@ -8057,9 +8031,7 @@ mod tests {
                 body_kind: PortableAttributeMethodBodyKindV1::Existing,
                 chain: PortableAttributeExecutableChainV1 {
                     target: callable.clone(),
-                    rest_arm_pack: Some(PortableRuntimeTypeRecipeV1::Closed {
-                        ty: PortableTypeRecipeId(0),
-                    }),
+                    rest_arm_pack: Some(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) }),
                     mediators: vec![PortableAttributeMediatorSpecV1 {
                         application: app_id.clone(),
                         range: telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 1 },
@@ -8102,9 +8074,7 @@ mod tests {
                         type_bindings: vec![],
                         conformance_slots: vec![],
                     },
-                    physical_type: PortableRuntimeTypeRecipeV1::Closed {
-                        ty: PortableTypeRecipeId(0),
-                    },
+                    physical_type: PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(0) },
                     initialize_witness: PortableProtocolWitnessSpecV1 {
                         requirement_owner: decl.clone(),
                         requirement_selector: "initialize(_)".into(),
@@ -8159,9 +8129,7 @@ mod tests {
 
         // 1. Out-of-bounds type recipe in rest_arm_pack
         let mut bad_type = valid_section.clone();
-        bad_type.method_chains[0].chain.rest_arm_pack = Some(PortableRuntimeTypeRecipeV1::Closed {
-            ty: PortableTypeRecipeId(99),
-        });
+        bad_type.method_chains[0].chain.rest_arm_pack = Some(PortableRuntimeTypeRecipeV1::Closed { ty: PortableTypeRecipeId(99) });
         assert!(validate_executable_attribute_section(&image, Some(&bad_type), None).is_err());
 
         // 2. Method chain constant is not a Method

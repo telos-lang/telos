@@ -10,9 +10,9 @@ use std::sync::Arc;
 use telos_ast::ast::{Attribute, ClassMember, Program, Statement};
 use telos_ast::declaration_documentation_anchor;
 use telos_common::range::SourceRange;
-use telos_modules::{DeclarationId, ModuleId, ProjectIdentity};
 use telos_doc::{DocCommentKind, DocDiagnostic, DocDiagnosticCode, DocDiagnosticSeverity, DocDirectiveSyntax, form_doc_blocks, parse_documentation};
 pub use telos_doc::{DocExampleMode, DocExampleSyntax, DocMemberSide, DocReferenceSyntax};
+use telos_modules::{DeclarationId, ModuleId, ProjectIdentity};
 
 use crate::CallableSignatureTable;
 use crate::identity::{

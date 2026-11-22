@@ -5,8 +5,8 @@ use crate::enum_semantics::{EnumInfo, VariantInfo};
 use crate::identity::{DeclarationId, SemanticSourceSpan, VariantId};
 use crate::types::id::{AlgebraicStaticConstructorId, StaticDomainId};
 use crate::types::parameter::GenericSignature;
-use telos_ast::ast::ImplementationKind;
 use std::sync::Arc;
+use telos_ast::ast::ImplementationKind;
 
 pub type AlgebraicCaseId = VariantId;
 pub type AlgebraicCaseInfo = VariantInfo;

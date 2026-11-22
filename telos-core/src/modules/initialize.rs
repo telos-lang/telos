@@ -5,8 +5,8 @@ use crate::heap::RuntimeAttributeRegistration;
 use crate::modules::compile::CompiledProgram;
 use crate::modules::registry::{ModuleFailure, ModuleFailureRef, ModuleState};
 use crate::vm::VM;
-use telos_modules::ModuleId;
 use std::sync::Arc;
+use telos_modules::ModuleId;
 
 impl VM {
     /// Returns the committed registration catalog of an initialized module.
@@ -45,7 +45,8 @@ impl VM {
             ModuleState::Initializing => {
                 return Err(PhError::Runtime(RuntimeError::Internal(format!(
                     "InternalModuleOrderViolation: cyclic or re-entrant initialization of module {id}"
-                ))).into());
+                )))
+                .into());
             }
             ModuleState::Failed => {
                 let failure = record.failure.clone().unwrap_or_else(|| {
@@ -86,7 +87,8 @@ impl VM {
                     Some(ModuleState::Initializing) | Some(ModuleState::Prepared) => {
                         return Err(PhError::Runtime(RuntimeError::Internal(format!(
                             "InternalModuleOrderViolation: dependency {dep_id} is not initialized before dependent module {id}"
-                        ))).into());
+                        )))
+                        .into());
                     }
                 }
             }

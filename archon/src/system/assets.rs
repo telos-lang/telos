@@ -1,11 +1,9 @@
 //! Safe static asset serving for the prebuilt `apps/telos-system/dist` SPA.
 
-use http::header::{
-    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, SET_COOKIE, X_CONTENT_TYPE_OPTIONS,
-};
+use bytes::Bytes;
+use http::header::{CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, SET_COOKIE, X_CONTENT_TYPE_OPTIONS};
 use http::{HeaderValue, Method, Response, StatusCode};
 use http_body_util::Full;
-use bytes::Bytes;
 use std::path::{Component, Path, PathBuf};
 
 /// Discovers the prebuilt UI distribution directory using explicit path, env, or repo-relative fallback.
@@ -33,12 +31,7 @@ pub fn locate_dist_dir(explicit: Option<&Path>) -> Option<PathBuf> {
 }
 
 /// Serves GET/HEAD static files strictly confined within `dist_root`, with SPA fallback for HTML routes.
-pub fn serve_static_asset(
-    dist_root: Option<&Path>,
-    method: &Method,
-    raw_path: &str,
-    auth_cookie_header: &str,
-) -> Option<Response<Full<Bytes>>> {
+pub fn serve_static_asset(dist_root: Option<&Path>, method: &Method, raw_path: &str, auth_cookie_header: &str) -> Option<Response<Full<Bytes>>> {
     if method != Method::GET && method != Method::HEAD {
         return None;
     }
@@ -101,11 +94,7 @@ pub fn serve_static_asset(
         }
     }
 
-    let body = if method == Method::HEAD {
-        Bytes::new()
-    } else {
-        Bytes::from(bytes)
-    };
+    let body = if method == Method::HEAD { Bytes::new() } else { Bytes::from(bytes) };
     builder.body(Full::new(body)).ok()
 }
 

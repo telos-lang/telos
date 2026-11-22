@@ -3,6 +3,7 @@
 //! - Duplicate selector checks (getter vs setter duplicate behavior)
 //! - Compiler & VM dispatch for method declarations and calls
 
+use std::sync::Arc;
 use telos_core::compiler::lib::UnitKind;
 use telos_core::error::VmDriveResult;
 use telos_core::heap::Object;
@@ -14,7 +15,6 @@ use telos_core::value::Value;
 use telos_core::vm::VM;
 use telos_modules::{DeclarationId, ModuleComponent, ModuleId, ModulePath};
 use telos_semantic::declarations::IntrinsicRuntimeOwner;
-use std::sync::Arc;
 
 fn native_stub(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> VmDriveResult<Value> {
     Ok(Value::unit())
@@ -109,8 +109,11 @@ fn native_rest_method_installs_during_method_definition() {
 fn reflective_send_uses_rest_family_fallback() {
     let mut vm = VM::new();
     let main = vm.create_module("main", "reflective_rest_send");
-    vm.interpret_source(main, "class C {\n  sum(*args: PositionalPack<Dynamic>) -> Int { return args.size }\n}\nlet c = C()\n")
-        .expect("rest method should install");
+    vm.interpret_source(
+        main,
+        "class C {\n  sum(*args: PositionalPack<Dynamic>) -> Int { return args.size }\n}\nlet c = C()\n",
+    )
+    .expect("rest method should install");
     let receiver = vm.heap.module(main).get(vm.interner.intern("c")).expect("receiver should exist");
     let selector = vm.get_or_intern("sum(_,_)");
     let result = vm
@@ -208,10 +211,11 @@ fn intrinsic_tuple_facade_reuses_the_preinstalled_runtime_class() {
         .compile_closure_as(module, "intrinsic data Tuple<***Es>(***Es)\n", UnitKind::Repl)
         .expect("intrinsic Tuple facade compiles against its existing owner");
     let code = &vm.heap.closure(closure).callable.chunk.code;
-    assert!(!code.iter().any(|op| matches!(
-        op,
-        telos_core::bytecode::Bytecode::Data(_) | telos_core::bytecode::Bytecode::FinalizeData(_)
-    )));
+    assert!(
+        !code
+            .iter()
+            .any(|op| matches!(op, telos_core::bytecode::Bytecode::Data(_) | telos_core::bytecode::Bytecode::FinalizeData(_)))
+    );
     vm.run_cell(module, closure).expect("facade rebind executes");
     let after = vm.universe_global(&["tuple"], "Tuple").expect("Tuple binding remains present");
     assert_eq!(after, before, "the source facade must reuse the canonical runtime class object");
@@ -241,14 +245,13 @@ fn intrinsic_record_facade_reuses_the_preinstalled_runtime_class() {
         .compile_closure_as(module, "intrinsic data Record<**Fs> { **Fs }\n", UnitKind::Repl)
         .expect("intrinsic Record facade compiles against its existing owner");
     let code = &vm.heap.closure(closure).callable.chunk.code;
-    assert!(!code.iter().any(|op| matches!(
-        op,
-        telos_core::bytecode::Bytecode::Data(_) | telos_core::bytecode::Bytecode::FinalizeData(_)
-    )));
+    assert!(
+        !code
+            .iter()
+            .any(|op| matches!(op, telos_core::bytecode::Bytecode::Data(_) | telos_core::bytecode::Bytecode::FinalizeData(_)))
+    );
     vm.run_cell(module, closure).expect("Record facade rebind executes");
-    let after = vm
-        .universe_global(&["record"], "Record")
-        .expect("Record binding remains present");
+    let after = vm.universe_global(&["record"], "Record").expect("Record binding remains present");
     assert_eq!(after, before, "the source facade must reuse the canonical runtime Record class object");
 }
 

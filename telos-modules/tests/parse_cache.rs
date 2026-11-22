@@ -1,9 +1,9 @@
+use std::fs;
+use std::sync::Arc;
 use telos_modules::identity::{ModuleId, ModulePath};
 use telos_modules::project::ProjectUniverse;
 use telos_modules::resolver::ModuleResolver;
 use telos_modules::source::{FilesystemSourceProvider, ModuleKind};
-use std::fs;
-use std::sync::Arc;
 use tempfile::TempDir;
 
 #[test]

@@ -149,7 +149,9 @@ fn raise_int_kernel_error(error: telos_type_meta::int_kernel::IntKernelError, vm
 }
 
 fn integer_bit_limit(vm: &VM) -> usize {
-    vm.numeric_policy.max_integer_bits.unwrap_or(telos_type_meta::int_kernel::DEFAULT_MAX_INTEGER_BITS)
+    vm.numeric_policy
+        .max_integer_bits
+        .unwrap_or(telos_type_meta::int_kernel::DEFAULT_MAX_INTEGER_BITS)
 }
 
 /// Applies one exact binary kernel shared with the static evaluator.

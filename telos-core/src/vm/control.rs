@@ -156,14 +156,9 @@ pub enum ControlPhase {
         exact_physical: RuntimeTypeRef,
     },
     /// Checked `StorageRepresentation.read(cell) -> T` callback boundary.
-    RepresentationRead {
-        cell: ObjRef,
-    },
+    RepresentationRead { cell: ObjRef },
     /// Checked `StorageRepresentation.write(cell, value) -> Unit` callback boundary.
-    RepresentationWrite {
-        cell: ObjRef,
-        assigned_value: Value,
-    },
+    RepresentationWrite { cell: ObjRef, assigned_value: Value },
     /// Multi-component physical `DataObject` initialization through
     /// `StorageRepresentation.initialize` hooks before allocating the data value.
     RepresentedDataBuild {
@@ -260,7 +255,10 @@ impl ControlPhase {
                     push(obj);
                 }
             }
-            ControlPhase::AttributeForwardResult { target_result, invocation_result } => {
+            ControlPhase::AttributeForwardResult {
+                target_result,
+                invocation_result,
+            } => {
                 for module in [target_result.viewer_module, invocation_result.viewer_module].into_iter().flatten() {
                     push(module);
                 }
@@ -656,7 +654,9 @@ impl VM {
                 ControlPhase::OnBody { class, handler } => {
                     match transfer {
                         Transfer::Returned(val) => {
-                            return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
+                            return self
+                                .complete_control_activation(destination, checked_return, val, base_frames)
+                                .map_err(Into::into);
                         }
                         Transfer::Raise(err) => {
                             let (mut err, native_origin) = err.into_underlying();
@@ -747,8 +747,8 @@ impl VM {
                             // `Unsupported` and `TypeError` that do not inherit
                             // from class `Error` (ERR-RAISE-VALUE). Fatal faults
                             // never reach this reducer.
-                            let matched = class_id == self.universe.classes.error_class
-                                || crate::typing::membership::value_in_class_ancestry(self, error_val, class_id);
+                            let matched =
+                                class_id == self.universe.classes.error_class || crate::typing::membership::value_in_class_ancestry(self, error_val, class_id);
                             transfer = Transfer::Returned(Value::bool(matched));
                             continue;
                         }
@@ -796,7 +796,9 @@ impl VM {
                     // Handler outcome passes straight through (matching/handler errors are not caught by same region).
                     match transfer {
                         Transfer::Returned(val) => {
-                            return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
+                            return self
+                                .complete_control_activation(destination, checked_return, val, base_frames)
+                                .map_err(Into::into);
                         }
                         Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                             continue;
@@ -823,7 +825,9 @@ impl VM {
                             let saved = *saved_transfer.clone();
                             match saved {
                                 Transfer::Returned(v) => {
-                                    return self.complete_control_activation(destination, checked_return, v, base_frames).map_err(Into::into);
+                                    return self
+                                        .complete_control_activation(destination, checked_return, v, base_frames)
+                                        .map_err(Into::into);
                                 }
                                 Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                                     transfer = saved;
@@ -856,7 +860,9 @@ impl VM {
                         };
                         if !cond_bool {
                             let none_val = self.none_value();
-                            return self.complete_control_activation(destination, checked_return, none_val, base_frames).map_err(Into::into);
+                            return self
+                                .complete_control_activation(destination, checked_return, none_val, base_frames)
+                                .map_err(Into::into);
                         }
                         let cond_block = *condition;
                         let body_block = *body;
@@ -896,7 +902,9 @@ impl VM {
                             BoolBranchKind::IfTrue | BoolBranchKind::IfFalse | BoolBranchKind::IfTrueIfFalse => branch_val,
                             BoolBranchKind::IfTrueOption | BoolBranchKind::IfFalseOption => branch_val.wrap_some()?,
                         };
-                        return self.complete_control_activation(destination, checked_return, delivered, base_frames).map_err(Into::into);
+                        return self
+                            .complete_control_activation(destination, checked_return, delivered, base_frames)
+                            .map_err(Into::into);
                     }
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
@@ -904,7 +912,9 @@ impl VM {
                 },
                 ControlPhase::OptionBranch { .. } => match transfer {
                     Transfer::Returned(val) => {
-                        return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
+                        return self
+                            .complete_control_activation(destination, checked_return, val, base_frames)
+                            .map_err(Into::into);
                     }
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
@@ -912,7 +922,9 @@ impl VM {
                 },
                 ControlPhase::OrderingReverse { .. } => match transfer {
                     Transfer::Returned(val) => {
-                        return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
+                        return self
+                            .complete_control_activation(destination, checked_return, val, base_frames)
+                            .map_err(Into::into);
                     }
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
@@ -922,7 +934,11 @@ impl VM {
                     Transfer::Returned(val) => {
                         let (slot, receiver) = (*slot, *receiver);
                         match self.finish_attribute_layout_slot_init(slot, receiver, val) {
-                            Ok(()) => return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into),
+                            Ok(()) => {
+                                return self
+                                    .complete_control_activation(destination, checked_return, val, base_frames)
+                                    .map_err(Into::into);
+                            }
                             Err(error) => {
                                 transfer = Transfer::Raise(error);
                                 continue;
@@ -934,9 +950,16 @@ impl VM {
                         continue;
                     }
                 },
-                ControlPhase::AttributeForwardResult { target_result, invocation_result } => match transfer {
+                ControlPhase::AttributeForwardResult {
+                    target_result,
+                    invocation_result,
+                } => match transfer {
                     Transfer::Returned(value) => match self.check_attribute_forward_result(*target_result, *invocation_result, value) {
-                        Ok(value) => return self.complete_control_activation(destination, checked_return, value, base_frames).map_err(Into::into),
+                        Ok(value) => {
+                            return self
+                                .complete_control_activation(destination, checked_return, value, base_frames)
+                                .map_err(Into::into);
+                        }
                         Err(error) => transfer = Transfer::Raise(error),
                     },
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => continue,
@@ -945,7 +968,11 @@ impl VM {
                     Transfer::Returned(val) => {
                         let (call, expected) = (std::sync::Arc::clone(call), *expected);
                         match self.finish_interception_handler(&call, expected, val) {
-                            Ok(()) => return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into),
+                            Ok(()) => {
+                                return self
+                                    .complete_control_activation(destination, checked_return, val, base_frames)
+                                    .map_err(Into::into);
+                            }
                             Err(error) => {
                                 transfer = Transfer::Raise(error);
                                 continue;
@@ -963,7 +990,11 @@ impl VM {
                     self.interception_state.release_continuation(token);
                     match transfer {
                         Transfer::Returned(val) => match self.finish_interception_proceed(&call, token, proceed_id, val) {
-                            Ok(()) => return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into),
+                            Ok(()) => {
+                                return self
+                                    .complete_control_activation(destination, checked_return, val, base_frames)
+                                    .map_err(Into::into);
+                            }
                             Err(error) => {
                                 transfer = Transfer::Raise(error);
                                 continue;
@@ -976,7 +1007,9 @@ impl VM {
                 }
                 ControlPhase::BilateralProbe { decline_ip } => match transfer {
                     Transfer::Returned(value) => {
-                        return self.complete_control_activation(destination, checked_return, value, base_frames).map_err(Into::into);
+                        return self
+                            .complete_control_activation(destination, checked_return, value, base_frames)
+                            .map_err(Into::into);
                     }
                     Transfer::OperatorDecline { target } if target == control.id => {
                         self.unwind_to(stack_base, callback_floor);
@@ -998,7 +1031,11 @@ impl VM {
                     Transfer::Returned(val) => {
                         let (receiver, application, key, expected_type) = (*receiver, application.clone(), *key, *expected_type);
                         match self.finish_attribute_hidden_slot_init(receiver, &application, key, expected_type, val) {
-                            Ok(()) => return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into),
+                            Ok(()) => {
+                                return self
+                                    .complete_control_activation(destination, checked_return, val, base_frames)
+                                    .map_err(Into::into);
+                            }
                             Err(error) => {
                                 transfer = Transfer::Raise(error);
                                 continue;
@@ -1039,7 +1076,9 @@ impl VM {
                     self.revoke_storage_cell(*cell);
                     match transfer {
                         Transfer::Returned(val) => {
-                            return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
+                            return self
+                                .complete_control_activation(destination, checked_return, val, base_frames)
+                                .map_err(Into::into);
                         }
                         Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                             continue;
@@ -1051,7 +1090,9 @@ impl VM {
                     match transfer {
                         Transfer::Returned(_) => {
                             let assigned = *assigned_value;
-                            return self.complete_control_activation(destination, checked_return, assigned, base_frames).map_err(Into::into);
+                            return self
+                                .complete_control_activation(destination, checked_return, assigned, base_frames)
+                                .map_err(Into::into);
                         }
                         Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                             continue;
@@ -1073,24 +1114,20 @@ impl VM {
                         let build_descriptor = *descriptor;
                         let build_range = *build_source_range;
                         if !self.value_has_exact_type(physical_val, exact_physical) {
-                            transfer = Transfer::Raise(RuntimeError::Type {
-                                expected: "StorageRepresentation::Physical",
-                                found: physical_val.type_name(),
-                            }
-                            .into());
+                            transfer = Transfer::Raise(
+                                RuntimeError::Type {
+                                    expected: "StorageRepresentation::Physical",
+                                    found: physical_val.type_name(),
+                                }
+                                .into(),
+                            );
                             continue;
                         }
                         slot_values[slot] = physical_val;
                         if let Some((next_slot, next_rep, next_exact, next_logical)) = pending.pop_front() {
                             *active_slot = next_slot;
                             *active_exact_physical = next_exact;
-                            match self.activate_represented_data_component_init(
-                                build_descriptor,
-                                next_rep,
-                                next_logical,
-                                stack_base,
-                                build_range,
-                            ) {
+                            match self.activate_represented_data_component_init(build_descriptor, next_rep, next_logical, stack_base, build_range) {
                                 Ok(()) => {
                                     self.control_stack.records.push(control);
                                     return Ok(ControlStepOutcome::Continued);

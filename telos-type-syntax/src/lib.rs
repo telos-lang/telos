@@ -336,9 +336,7 @@ impl<'a> Parser<'a> {
     fn parse_optional_type_args(&mut self, origin: TypeExpr) -> Result<TypeExpr, TypeSyntaxError> {
         if self.peek() == &Token::LAngle {
             self.advance()?;
-            if matches!(&origin, TypeExpr::Named(name) | TypeExpr::Universe(name) if name == "Pack")
-                && self.peek() == &Token::StarStarStar
-            {
+            if matches!(&origin, TypeExpr::Named(name) | TypeExpr::Universe(name) if name == "Pack") && self.peek() == &Token::StarStarStar {
                 self.advance()?;
                 self.expect(Token::Colon)?;
                 let elem = self.parse_type()?;

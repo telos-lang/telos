@@ -617,10 +617,7 @@ impl CallableId {
 
     /// Returns this entry's source callable with a different local id.
     pub fn with_local(&self, local: CallableLocalId) -> Self {
-        Self {
-            local,
-            ..self.clone()
-        }
+        Self { local, ..self.clone() }
     }
 
     /// Dispatch entry this source callable contributes to.
@@ -714,10 +711,7 @@ impl CallableId {
     }
 
     pub fn is_module_function(&self) -> bool {
-        self.side == DispatchSide::Instance
-            && self
-                .try_declaration_owner()
-                .is_some_and(ModuleBehaviorIdentityExt::is_module_behavior)
+        self.side == DispatchSide::Instance && self.try_declaration_owner().is_some_and(ModuleBehaviorIdentityExt::is_module_behavior)
     }
 }
 

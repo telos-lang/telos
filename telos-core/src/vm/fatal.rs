@@ -34,7 +34,11 @@ impl VM {
         }
         let member = self.frames.last().map(|frame| {
             let closure = self.heap.closure(frame.closure);
-            let selector = closure.intrinsic_context.as_ref().map(|context| context.selector).unwrap_or(closure.callable.name_sym);
+            let selector = closure
+                .intrinsic_context
+                .as_ref()
+                .map(|context| context.selector)
+                .unwrap_or(closure.callable.name_sym);
             self.resolve_symbol(selector).to_owned()
         });
         let trace = self

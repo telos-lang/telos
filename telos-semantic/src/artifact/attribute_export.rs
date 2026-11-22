@@ -13,23 +13,21 @@ use crate::attribute_staging::{PrivilegedProtocol, TargetViewKind};
 use crate::db::fingerprint::{attribute_publication_input_fingerprint, attribute_publication_product_fingerprint};
 use crate::field_key::FieldKey;
 use crate::metadata::stable_identity::{
-    to_stable_callable_with_context, to_stable_data_component_with_context, to_stable_declaration_with_context,
-    to_stable_field_with_context, to_stable_module_with_context, to_stable_variant_with_context,
+    to_stable_callable_with_context, to_stable_data_component_with_context, to_stable_declaration_with_context, to_stable_field_with_context,
+    to_stable_module_with_context, to_stable_variant_with_context,
 };
 use crate::snapshot::SemanticSnapshot;
 use crate::static_value::{StaticSequenceFamily, StaticValueData, StaticValueRef, StaticValueStore};
 use crate::types::store::artifact::TypeExportContext;
 use std::collections::BTreeMap;
 use telos_compiler_artifact::attribute::{
-    PortableAttributeAnalysisContextV1, PortableAttributeApplicationIdV1, PortableAttributeArgumentIdV1,
-    PortableAttributeArgumentSummaryV1, PortableAttributeEffectKindV1, PortableAttributeOwnerV1, PortableAttributePublicationAppV1,
-    PortableAttributeStageKindV1, PortableAttributeStaticDataComponentV1, PortableAttributeStaticLabeledEntryV1,
-    PortableAttributeStaticRecordEntryV1, PortableAttributeStaticValueV1, PortableAttributeStaticVariantFieldV1,
-    PortableAttributeStorageIdV1, PortableCallableArgumentPackV1, PortableDeclarationAttributePublicationV1,
-    PortableHookOutcomeV1, PortableModuleAttributeSemanticV1, PortablePrivilegedApplicationV1, PortablePrivilegedProtocolV1,
-    PortableProtocolApplicationV1, PortableSemanticConformanceEntryV1, PortableSemanticHiddenSlotV1,
-    PortableSemanticTypeBindingV1, PortableStagedCallEvidenceV1, PortableStagedHookEffectV1, PortableStagedHookV1,
-    PortableTargetViewKindV1, PortableWrapperFrameV1,
+    PortableAttributeAnalysisContextV1, PortableAttributeApplicationIdV1, PortableAttributeArgumentIdV1, PortableAttributeArgumentSummaryV1,
+    PortableAttributeEffectKindV1, PortableAttributeOwnerV1, PortableAttributePublicationAppV1, PortableAttributeStageKindV1,
+    PortableAttributeStaticDataComponentV1, PortableAttributeStaticLabeledEntryV1, PortableAttributeStaticRecordEntryV1, PortableAttributeStaticValueV1,
+    PortableAttributeStaticVariantFieldV1, PortableAttributeStorageIdV1, PortableCallableArgumentPackV1, PortableDeclarationAttributePublicationV1,
+    PortableHookOutcomeV1, PortableModuleAttributeSemanticV1, PortablePrivilegedApplicationV1, PortablePrivilegedProtocolV1, PortableProtocolApplicationV1,
+    PortableSemanticConformanceEntryV1, PortableSemanticHiddenSlotV1, PortableSemanticTypeBindingV1, PortableStagedCallEvidenceV1, PortableStagedHookEffectV1,
+    PortableStagedHookV1, PortableTargetViewKindV1, PortableWrapperFrameV1,
 };
 use telos_compiler_artifact::semantic::static_value::{FieldKeyV1, SequenceFamilyV1};
 use telos_compiler_artifact::{ArtifactError, ValidationLimits};
@@ -94,11 +92,7 @@ pub fn export_semantic_attributes(
             .iter()
             .map(|c| to_stable_callable_with_context(c, identity))
             .collect();
-        let pending_providers = product
-            .pending_providers
-            .iter()
-            .map(|c| to_stable_callable_with_context(c, identity))
-            .collect();
+        let pending_providers = product.pending_providers.iter().map(|c| to_stable_callable_with_context(c, identity)).collect();
         let argument_packs = product
             .argument_packs
             .iter()
@@ -258,11 +252,7 @@ fn export_hook_effect(
             representation: export_attribute_static_value(*representation, statics, types, limits, 0)?,
             evidence: export_staged_call_evidence(evidence, snapshot, types, limits)?,
         },
-        StagedHookEffect::Transform {
-            frame,
-            transformer,
-            evidence,
-        } => PortableStagedHookEffectV1::Transform {
+        StagedHookEffect::Transform { frame, transformer, evidence } => PortableStagedHookEffectV1::Transform {
             frame: export_wrapper_frame(*frame),
             transformer: export_attribute_static_value(*transformer, statics, types, limits, 0)?,
             evidence: export_staged_call_evidence(evidence, snapshot, types, limits)?,
@@ -342,16 +332,10 @@ fn export_attribute_static_value(
         StaticValueData::Int(i) => PortableAttributeStaticValueV1::Int { decimal: i.to_string() },
         StaticValueData::Float(f) => PortableAttributeStaticValueV1::Float { bits: f.bits() },
         StaticValueData::String(id) => PortableAttributeStaticValueV1::String {
-            text: store
-                .get_string(*id)
-                .ok_or_else(|| referential("missing static string spelling"))?
-                .to_owned(),
+            text: store.get_string(*id).ok_or_else(|| referential("missing static string spelling"))?.to_owned(),
         },
         StaticValueData::Symbol(id) => PortableAttributeStaticValueV1::Symbol {
-            text: store
-                .get_symbol(*id)
-                .ok_or_else(|| referential("missing static symbol spelling"))?
-                .to_owned(),
+            text: store.get_symbol(*id).ok_or_else(|| referential("missing static symbol spelling"))?.to_owned(),
         },
         StaticValueData::Type(ty) => PortableAttributeStaticValueV1::Type { ty: types.ty(*ty)? },
         StaticValueData::Tuple(id) => {
@@ -436,10 +420,7 @@ fn export_attribute_static_value(
             }
             let mut labeled = Vec::with_capacity(lab.len());
             for (sym, val) in lab {
-                let label = store
-                    .get_symbol(sym)
-                    .ok_or_else(|| referential("missing pack label symbol"))?
-                    .to_owned();
+                let label = store.get_symbol(sym).ok_or_else(|| referential("missing pack label symbol"))?.to_owned();
                 labeled.push(PortableAttributeStaticLabeledEntryV1 {
                     label,
                     value: export_attribute_static_value(val, store, types, limits, depth + 1)?,
@@ -493,10 +474,7 @@ pub fn export_application_id(
     }
 }
 
-fn export_argument_id(
-    id: &AttributeArgumentId,
-    identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
-) -> PortableAttributeArgumentIdV1 {
+fn export_argument_id(id: &AttributeArgumentId, identity: &crate::metadata::stable_identity::StableIdentityContext<'_>) -> PortableAttributeArgumentIdV1 {
     PortableAttributeArgumentIdV1 {
         owner: export_owner(&id.owner, identity),
         attribute_name: id.attribute_name.to_string(),
@@ -512,10 +490,7 @@ fn export_argument_id(
     }
 }
 
-pub fn export_storage_id(
-    id: &AttributeStorageId,
-    identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
-) -> PortableAttributeStorageIdV1 {
+pub fn export_storage_id(id: &AttributeStorageId, identity: &crate::metadata::stable_identity::StableIdentityContext<'_>) -> PortableAttributeStorageIdV1 {
     match id {
         AttributeStorageId::Field(field) => PortableAttributeStorageIdV1::Field {
             field: to_stable_field_with_context(field, identity),

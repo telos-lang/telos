@@ -5,6 +5,7 @@
 //! reader, and it reads only when the caller asks for documentation
 //! (`TLD-I6`). It needs no package source (`TLD-I8`).
 
+use telos_compiler_artifact::BinaryReader;
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::error::{ArtifactError, ValidationError};
 use telos_compiler_artifact::header::TeloscCapabilities as HeaderCapabilities;
@@ -12,7 +13,6 @@ use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::module_world_v8::ModuleWorldV8;
 use telos_compiler_artifact::presentation::PresentationSectionV1;
 use telos_compiler_artifact::section::SectionKind;
-use telos_compiler_artifact::BinaryReader;
 use telos_modules::{ProjectUniverse, ResolvedProjectId};
 use telos_semantic::artifact::documentation::documentation_index_from_records;
 use telos_semantic::documentation::DocumentationIndex;
@@ -61,11 +61,7 @@ pub fn load_artifact_presentation(
         .iter()
         .find(|entry| entry.kind == SectionKind::ModuleWorld)
         .map(|entry| entry.schema_version)
-        .ok_or_else(|| {
-            ArtifactError::from(ValidationError::ReferentialIntegrity(
-                "module-world section schema is missing".into(),
-            ))
-        })?;
+        .ok_or_else(|| ArtifactError::from(ValidationError::ReferentialIntegrity("module-world section schema is missing".into())))?;
     if payload_schema != directory_schema {
         let error = ValidationError::IncompatibleAbi {
             kind: "module_world_section_schema",

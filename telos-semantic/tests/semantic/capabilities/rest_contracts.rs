@@ -551,10 +551,7 @@ class Bad1 {
 }
 "#,
     );
-    assert!(
-        f1.analysis.snapshot.has_errors(),
-        "missing Pack upper bound on whole-pack lane must fail"
-    );
+    assert!(f1.analysis.snapshot.has_errors(), "missing Pack upper bound on whole-pack lane must fail");
 
     // 2. Invalid `where P <: Int` bound
     let f2 = Fixture::new(
@@ -564,10 +561,7 @@ class Bad2 {
 }
 "#,
     );
-    assert!(
-        f2.analysis.snapshot.has_errors(),
-        "non-Pack upper bound on whole-pack lane must fail"
-    );
+    assert!(f2.analysis.snapshot.has_errors(), "non-Pack upper bound on whole-pack lane must fail");
 
     // 3. Wrong fixed argument count or type on closed receiver
     let f3 = Fixture::new(
@@ -585,10 +579,7 @@ class Bad3 {
 }
 "#,
     );
-    assert!(
-        f3.analysis.snapshot.has_errors(),
-        "mismatched fixed receiver arguments must fail"
-    );
+    assert!(f3.analysis.snapshot.has_errors(), "mismatched fixed receiver arguments must fail");
 
     // 4. Incompatible forwarded pack
     let f4 = Fixture::new(
@@ -603,10 +594,7 @@ class Bad4 {
 }
 "#,
     );
-    assert!(
-        f4.analysis.snapshot.has_errors(),
-        "incompatible forwarded pack must fail"
-    );
+    assert!(f4.analysis.snapshot.has_errors(), "incompatible forwarded pack must fail");
 }
 
 #[test]
@@ -653,4 +641,3 @@ class Test {
     };
     assert!(pack.elements.is_empty() && pack.is_closed());
 }
-

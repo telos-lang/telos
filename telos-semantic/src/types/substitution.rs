@@ -10,8 +10,8 @@ use super::store::{
 use super::type_lambda::TypeLambdaArena;
 use crate::checker::analysis_map::{AnalysisMap, AnalysisMapBuildError, FrozenAnalysisMapMutation};
 use crate::declarations::DeclarationTypeTable;
-use telos_type_meta::allocation::AllocationBudget;
 use std::collections::HashMap;
+use telos_type_meta::allocation::AllocationBudget;
 
 /// A map of type parameter replacements (`T -> Type`, `N -> StaticValueId`).
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -599,7 +599,14 @@ impl TypeSubstitution {
             TypeData::Existential { trait_ref, associated } => {
                 store.map_existential(&trait_ref, &associated, |store, member| self.apply_with_arena(store, arena, member))
             }
-            TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::Nominal { .. } | TypeData::StaticDomainForm { .. } | TypeData::ClassObject { .. } | TypeData::TypeForm(_) | TypeData::BoundType(_) => ty,
+            TypeData::Never
+            | TypeData::Unit
+            | TypeData::Any
+            | TypeData::Nominal { .. }
+            | TypeData::StaticDomainForm { .. }
+            | TypeData::ClassObject { .. }
+            | TypeData::TypeForm(_)
+            | TypeData::BoundType(_) => ty,
         }
     }
 }
@@ -975,9 +982,9 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
             store.static_data(term.domain, term.constructor, arguments).unwrap_or(ty)
         }
         TypeData::ConstInt(_) | TypeData::Exact(_) => ty,
-        TypeData::Existential { trait_ref, associated } => {
-            store.map_existential(&trait_ref, &associated, |store, member| specialize_self_type(store, declarations, receiver, member))
-        }
+        TypeData::Existential { trait_ref, associated } => store.map_existential(&trait_ref, &associated, |store, member| {
+            specialize_self_type(store, declarations, receiver, member)
+        }),
         TypeData::Parameter(_)
         | TypeData::Lambda(_)
         | TypeData::Never
@@ -998,9 +1005,9 @@ mod analysis_map_tests {
     use crate::types::id::{KindId, TypeId, TypeParameterId};
     use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
     use crate::types::store::{TypeData, TypeStore};
-    use telos_type_meta::allocation::AllocationBudget;
-    use telos_modules::identity::ModuleId;
     use std::collections::HashMap;
+    use telos_modules::identity::ModuleId;
+    use telos_type_meta::allocation::AllocationBudget;
 
     #[test]
     fn open_static_application_substitution_preserves_definition_and_result_kind() {
@@ -1022,12 +1029,11 @@ mod analysis_map_tests {
         );
         let int_type = store.nominal(DeclarationId::new(module.clone(), "Int".into()));
         let string_type = store.nominal(DeclarationId::new(module, "String".into()));
-        let substitution = TypeSubstitution::from_bindings(HashMap::from([
-            (first_parameter, int_type),
-            (second_parameter, string_type),
-        ]));
+        let substitution = TypeSubstitution::from_bindings(HashMap::from([(first_parameter, int_type), (second_parameter, string_type)]));
 
-        let specialized = substitution.try_apply(&mut store, open_application).expect("static application substitution succeeds");
+        let specialized = substitution
+            .try_apply(&mut store, open_application)
+            .expect("static application substitution succeeds");
 
         match store.get(specialized) {
             TypeData::StaticApplication {

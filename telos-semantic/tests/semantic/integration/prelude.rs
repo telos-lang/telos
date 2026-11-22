@@ -1,3 +1,6 @@
+use std::cell::Cell;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 use telos_ast::ast::{PathSegment, StaticSymbolRef, TypeAnnotation, TypeAnnotationExpr};
 use telos_common::range::SourceRange;
 use telos_modules::linker::LinkedProgram;
@@ -8,9 +11,6 @@ use telos_semantic::declarations::bootstrap_universe_declarations;
 use telos_semantic::types::annotation::{TypeFormResolution, TypeFormationSite, TypeResolver, resolve_type_form};
 use telos_semantic::types::store::TypeStore;
 use telos_semantic::{DeclarationId, LinkedTypeResolver, PreludeTypeMap};
-use std::cell::Cell;
-use std::collections::{BTreeMap, HashSet};
-use std::sync::Arc;
 
 fn synthetic_module() -> ModuleId {
     let mut ids = SyntheticProjectIdAllocator;
@@ -50,9 +50,7 @@ fn prelude_map_contains_only_explicit_source_backed_type_names() {
         }
         let declaration = prelude.get(name).unwrap_or_else(|| panic!("{name} must be in the canonical prelude"));
         if name == "Unit" {
-            let unit_module = ModuleId::universe(ModulePath::from_components(vec![
-                ModuleComponent::from_identifier("unit").unwrap(),
-            ]));
+            let unit_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("unit").unwrap()]));
             assert_eq!(declaration, &DeclarationId::new(unit_module, "Unit".into()));
             assert!(
                 telos_native_meta::UniverseKey::from_name("Unit").is_none(),
@@ -154,9 +152,7 @@ fn unqualified_unit_type_reference_uses_exact_prelude_alias_declaration() {
     }
 
     let current = synthetic_module();
-    let unit_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("unit").unwrap(),
-    ]));
+    let unit_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("unit").unwrap()]));
     let unit_declaration = DeclarationId::new(unit_module, "Unit".into());
     let mut store = TypeStore::new();
     let declarations = bootstrap_universe_declarations(&mut store, &universe_declaration);

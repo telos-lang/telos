@@ -34,13 +34,16 @@ class Test {
 
 #[test]
 fn match_flow_01_homogeneous_arms_join_to_one_type() {
-    let case = analyze_adt("data Choice { Left Right }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::Left => 1 Choice::Right => 2 } } }\n");
+    let case =
+        analyze_adt("data Choice { Left Right }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::Left => 1 Choice::Right => 2 } } }\n");
     assert_eq!(case.only_match().resolution().result.ty(), Some(case.declaration("Int").form));
 }
 
 #[test]
 fn match_flow_02_heterogeneous_arms_publish_canonical_union() {
-    let case = analyze_adt("data Choice { Left Right }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::Left => 1 Choice::Right => \"two\" } } }\n");
+    let case = analyze_adt(
+        "data Choice { Left Right }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::Left => 1 Choice::Right => \"two\" } } }\n",
+    );
     let result = case.only_match().resolution().result.ty().expect("match result type");
     assert!(matches!(case.type_data(result), telos_semantic::types::store::TypeData::Union(_)));
 }
@@ -84,7 +87,8 @@ fn match_flow_09_bindings_are_arm_local() {
 
 #[test]
 fn match_flow_11_later_arm_residual_excludes_earlier_case() {
-    let case = analyze_adt("data Choice { Left Right }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::Left => 1 Choice::Right => 2 } } }\n");
+    let case =
+        analyze_adt("data Choice { Left Right }\nclass Test { run(_ value: Choice) -> Dynamic { match value { Choice::Left => 1 Choice::Right => 2 } } }\n");
     let handle = case.only_match();
     assert!(handle.arm(1).resolution().reachable_space != handle.arm(0).resolution().reachable_space);
 }

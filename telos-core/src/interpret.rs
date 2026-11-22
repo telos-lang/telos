@@ -9,10 +9,10 @@ use crate::heap::ObjRef;
 use crate::modules::compile::{CompiledProgram, EntrySelection, ProgramCompiler};
 use crate::modules::{CompileBindings, RuntimeLinkedRead};
 use crate::vm::VM;
+use std::sync::Arc;
 use telos_ast::ast::Program;
 use telos_ast::parse_source;
 use telos_modules::{ImportBindingId, LinkedReadSpec, SymbolId};
-use std::sync::Arc;
 
 pub enum ExitCode {
     Success = 0,
@@ -216,12 +216,12 @@ mod finalized_link_tests {
     use super::{UnitKind, VM};
     use crate::modules::{BindingRef, CompileBindings};
     use crate::value::Value;
+    use std::collections::BTreeMap;
+    use std::sync::Arc;
     use telos_ast::parser::parse;
     use telos_modules::{
         ExecutableLinkedProgram, InterfaceBuilder, ModuleComponent, ModuleId, ModuleKind, ModuleLinker, ModulePath, ProjectUniverse, ResolvedProjectId,
     };
-    use std::collections::BTreeMap;
-    use std::sync::Arc;
 
     #[test]
     fn finalized_compilation_fails_closed_without_appending_a_prelude_read() {

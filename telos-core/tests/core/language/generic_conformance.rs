@@ -1,9 +1,9 @@
 //! Language-level generic conformance execution and runtime transport tests.
 
 use super::vm_support;
-use telos_core::value::Value;
 use std::fs;
 use std::path::PathBuf;
+use telos_core::value::Value;
 
 fn named(vm: &telos_core::vm::VM, module: telos_core::heap::ObjRef, name: &str) -> Option<Value> {
     let symbol = vm.interner.find(name)?;

@@ -576,7 +576,14 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
         }
         TypeData::ConstInt(_) | TypeData::Exact(_) => ty,
         TypeData::Existential { trait_ref, associated } => store.map_existential(&trait_ref, &associated, |store, ty| materialize_view(store, ty, env)),
-        TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::Nominal { .. } | TypeData::StaticDomainForm { .. } | TypeData::ClassObject { .. } | TypeData::TypeForm(_) | TypeData::BoundType(_) => ty,
+        TypeData::Never
+        | TypeData::Unit
+        | TypeData::Any
+        | TypeData::Nominal { .. }
+        | TypeData::StaticDomainForm { .. }
+        | TypeData::ClassObject { .. }
+        | TypeData::TypeForm(_)
+        | TypeData::BoundType(_) => ty,
     }
 }
 

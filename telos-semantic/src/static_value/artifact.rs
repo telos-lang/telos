@@ -17,13 +17,13 @@ use crate::static_value::store::{
 };
 use crate::types::id::TypeId;
 use crate::types::store::artifact::{TypeExportContext, TypeRelocation};
-use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
+use std::collections::{BTreeMap, BTreeSet};
 use telos_compiler_artifact::semantic::static_value::*;
+use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
 use telos_compiler_artifact::semantic::type_store::{CanonicalTypeRootKey, FieldKeyV1};
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::identity::{StableDeclarationRef, StableVariantRef};
-use std::collections::{BTreeMap, BTreeSet};
 
 /// Relocation from artifact-local static identities into one fresh store lineage.
 #[derive(Clone, Debug)]
@@ -667,7 +667,9 @@ impl StaticExportContext {
                     StaticValueData::Symbol(sym) => StaticValueV1::Symbol {
                         id: *self.symbol_ids.get(sym).ok_or_else(|| referential("missing symbol id"))?,
                     },
-                    StaticValueData::Type(ty) => StaticValueV1::Type { ty: type_export.export_type(*ty)? },
+                    StaticValueData::Type(ty) => StaticValueV1::Type {
+                        ty: type_export.export_type(*ty)?,
+                    },
                     StaticValueData::Tuple(tid) => StaticValueV1::Tuple {
                         id: *self.tuple_ids.get(tid).ok_or_else(|| referential("missing tuple id"))?,
                     },
@@ -1126,15 +1128,23 @@ pub fn import_static_value_graph_with_allocation_budget_and_contract_lookup(
     // cannot be repaired here without relocating every dependent row.
     let selector_owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
     for data in data_values.iter().filter(|data| data.owner == selector_owner) {
-        let slots = data.components.iter().find(|(id, _)| id.owner == selector_owner && id.index == 2)
+        let slots = data
+            .components
+            .iter()
+            .find(|(id, _)| id.owner == selector_owner && id.index == 2)
             .ok_or_else(|| referential("Selector slot component is missing"))?;
         let Some(StaticValueData::Pack(id)) = values.get(slots.1.value_id().0 as usize) else {
             return Err(referential("Selector slots are not a Pack"));
         };
         let pack = packs.get(id.0 as usize).ok_or_else(|| referential("Selector slot Pack is out of range"))?;
-        let backing = pack_backings.get(pack.backing.0 as usize).ok_or_else(|| referential("Selector slot backing is out of range"))?;
-        if pack.positional_start != 0 || pack.positional_len as usize != backing.positionals.len()
-            || pack.labeled_start != 0 || pack.labeled_len != 0 || !backing.labels.is_empty()
+        let backing = pack_backings
+            .get(pack.backing.0 as usize)
+            .ok_or_else(|| referential("Selector slot backing is out of range"))?;
+        if pack.positional_start != 0
+            || pack.positional_len as usize != backing.positionals.len()
+            || pack.labeled_start != 0
+            || pack.labeled_len != 0
+            || !backing.labels.is_empty()
         {
             return Err(referential("noncanonical Selector slot Pack in frozen static value graph"));
         }
@@ -1639,16 +1649,18 @@ fn store_error(error: StaticValueStoreError) -> ArtifactError {
 #[cfg(test)]
 mod shared_static_store_tests {
     use super::*;
-    use crate::data_semantics::{DataComponentSemantic, DataConstructorParameter, DataConstructorSignature, DataProductContribution, DataProductShapeTemplate, DataShape};
+    use crate::data_semantics::{
+        DataComponentSemantic, DataConstructorParameter, DataConstructorSignature, DataProductContribution, DataProductShapeTemplate, DataShape,
+    };
     use crate::declaration_type::{DeclaredTypeBasis, DeclaredTypeFact};
-    use crate::types::evidence::{EvidenceOrigin, TypeKnowledge};
     use crate::enum_semantics::{AlgebraicCasePayloadKind, VariantShape, VariantVisibility};
     use crate::identity::DataConstructorId;
     use crate::metadata::stable_identity::{to_stable_declaration_with_context, to_stable_variant_with_context};
-    use crate::types::store::artifact::TypeExportContext;
+    use crate::types::evidence::{EvidenceOrigin, TypeKnowledge};
     use crate::types::store::TypeStore;
-    use telos_compiler_artifact::semantic::type_store::{CanonicalRootFamilyTag, StableOwnerRef, TypeGraphV1};
+    use crate::types::store::artifact::TypeExportContext;
     use telos_common::{modifier::Visibility, selector::Selector};
+    use telos_compiler_artifact::semantic::type_store::{CanonicalRootFamilyTag, StableOwnerRef, TypeGraphV1};
     use telos_modules::ModuleId;
 
     fn shared_types(limits: &ValidationLimits, allocations: &mut AllocationBudget) -> (TypeStore, TypeRelocation) {
@@ -1685,11 +1697,18 @@ mod shared_static_store_tests {
         let variant = VariantId::new(owner, Selector::getter(name).unwrap());
         let exact_case = types.exact_case_type(&variant, enum_type).unwrap();
         let info = VariantInfo {
-            id: variant.clone(), type_handle: types.intern_variant_identity(variant), family: None,
-            shape: VariantShape::Singleton, payload_kind: AlgebraicCasePayloadKind::Singleton, fields: Vec::new().into_boxed_slice(),
-            result_type_template: enum_type, exact_case_template: exact_case,
-            case_environment: crate::types::case_environment::CaseTypeEnvironment::default(), constructor: None,
-            visibility: VariantVisibility::default(), source: None,
+            id: variant.clone(),
+            type_handle: types.intern_variant_identity(variant),
+            family: None,
+            shape: VariantShape::Singleton,
+            payload_kind: AlgebraicCasePayloadKind::Singleton,
+            fields: Vec::new().into_boxed_slice(),
+            result_type_template: enum_type,
+            exact_case_template: exact_case,
+            case_environment: crate::types::case_environment::CaseTypeEnvironment::default(),
+            constructor: None,
+            visibility: VariantVisibility::default(),
+            source: None,
         };
         let value = values.intern_variant(&info, exact_case, Vec::new(), types).unwrap();
         (info, value)
@@ -1705,42 +1724,90 @@ mod shared_static_store_tests {
         let (base_info, base) = selector_test_variant(&mut types, &mut values, telos_native_meta::UniverseKey::SelectorBase, "Subscript");
         let (kind_info, kind) = selector_test_variant(&mut types, &mut values, telos_native_meta::UniverseKey::SelectorKind, "SubscriptGet");
         let (slot_info, slot) = selector_test_variant(&mut types, &mut values, telos_native_meta::UniverseKey::SelectorSlot, "Positional");
-        let slots_type = types.pack(vec![crate::types::store::TupleTypeElement::unlabeled(slot_info.result_type_template)].into_boxed_slice()).unwrap();
+        let slots_type = types
+            .pack(vec![crate::types::store::TupleTypeElement::unlabeled(slot_info.result_type_template)].into_boxed_slice())
+            .unwrap();
         let component_types = [base_info.result_type_template, kind_info.result_type_template, slots_type];
         let mut enums = EnumSemanticTable::new();
         for variant in [base_info, kind_info, slot_info] {
             enums.insert_variant(std::sync::Arc::new(variant));
         }
-        let components: Vec<_> = ["base", "kind", "slots"].into_iter().enumerate().map(|(index, name)| DataComponentSemantic {
-            id: crate::identity::DataComponentId::new(owner.clone(), index as u32), local_name: name.into(),
-            external_label: Some(name.into()),
-            declared_type: DeclaredTypeFact::from_knowledge_with_basis(
-                &TypeKnowledge::established(component_types[index], EvidenceOrigin::DeclarationSemantics), DeclaredTypeBasis::DeclarationSemantics,
-            ), source: None,
-        }).collect();
-        let parameters = components.iter().map(|component| DataConstructorParameter {
-            component: component.id.clone(), external_label: component.external_label.clone(), local_name: component.local_name.clone(),
-            declared_type: component.declared_type.clone(),
-        }).collect::<Vec<_>>();
+        let components: Vec<_> = ["base", "kind", "slots"]
+            .into_iter()
+            .enumerate()
+            .map(|(index, name)| DataComponentSemantic {
+                id: crate::identity::DataComponentId::new(owner.clone(), index as u32),
+                local_name: name.into(),
+                external_label: Some(name.into()),
+                declared_type: DeclaredTypeFact::from_knowledge_with_basis(
+                    &TypeKnowledge::established(component_types[index], EvidenceOrigin::DeclarationSemantics),
+                    DeclaredTypeBasis::DeclarationSemantics,
+                ),
+                source: None,
+            })
+            .collect();
+        let parameters = components
+            .iter()
+            .map(|component| DataConstructorParameter {
+                component: component.id.clone(),
+                external_label: component.external_label.clone(),
+                local_name: component.local_name.clone(),
+                declared_type: component.declared_type.clone(),
+            })
+            .collect::<Vec<_>>();
         let info = DataInfo {
-            owner: owner.clone(), root_form: ty, generic_signature: None, static_data: None, shape: DataShape::Record,
+            owner: owner.clone(),
+            root_form: ty,
+            generic_signature: None,
+            static_data: None,
+            shape: DataShape::Record,
             components: components.clone().into_boxed_slice(),
-            constructor: DataConstructorSignature { constructor: DataConstructorId::new(owner.clone()), visibility: Visibility::Internal,
-                parameters: parameters.into_boxed_slice(), result_type_template: ty, source: None },
-            shape_template: DataProductShapeTemplate { shape: DataShape::Record,
-                contributions: components.iter().cloned().map(DataProductContribution::Component).collect::<Vec<_>>().into_boxed_slice() },
-            constructor_template: None, source: None,
+            constructor: DataConstructorSignature {
+                constructor: DataConstructorId::new(owner.clone()),
+                visibility: Visibility::Internal,
+                parameters: parameters.into_boxed_slice(),
+                result_type_template: ty,
+                source: None,
+            },
+            shape_template: DataProductShapeTemplate {
+                shape: DataShape::Record,
+                contributions: components
+                    .iter()
+                    .cloned()
+                    .map(DataProductContribution::Component)
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            },
+            constructor_template: None,
+            source: None,
         };
         let slots = values.intern_pack(vec![slot], vec![]).unwrap();
-        let selector = values.intern_data(&info, ty, vec![(components[0].id.clone(), base), (components[1].id.clone(), kind), (components[2].id.clone(), slots)], &types).unwrap();
+        let selector = values
+            .intern_data(
+                &info,
+                ty,
+                vec![
+                    (components[0].id.clone(), base),
+                    (components[1].id.clone(), kind),
+                    (components[2].id.clone(), slots),
+                ],
+                &types,
+            )
+            .unwrap();
         let projects = telos_modules::ProjectUniverse::new();
         let identity = StableIdentityContext::new(&projects);
         let mut type_export = TypeExportContext::new(&types, identity);
         let mut static_export = StaticExportContext::new(&values);
-        static_export.register_root(CanonicalTypeRootKey {
-            family_tag: CanonicalRootFamilyTag::StaticValue,
-            owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(&owner, &identity)), product_subkey: 0,
-        }, selector).unwrap();
+        static_export
+            .register_root(
+                CanonicalTypeRootKey {
+                    family_tag: CanonicalRootFamilyTag::StaticValue,
+                    owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(&owner, &identity)),
+                    product_subkey: 0,
+                },
+                selector,
+            )
+            .unwrap();
         static_export.register_type_roots(&values, &mut type_export, &limits).unwrap();
         type_export.close_graph(&types, &limits).unwrap();
         static_export.close_graph(&values, &type_export, &limits).unwrap();
@@ -1748,19 +1815,33 @@ mod shared_static_store_tests {
         let graph = static_export.project_graph(&values, &type_export, &limits).unwrap();
         let mut allocations = AllocationBudget::new(16 * 1024 * 1024);
         let mut receiver_types = types.clone();
-        let relocation = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
-            &mut receiver_types, &type_graph, None, &limits, &mut allocations,
-        ).unwrap();
-        let lookup = TestContractLookup { data: Some((&owner, &info)), variant: None };
+        let relocation =
+            TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut receiver_types, &type_graph, None, &limits, &mut allocations)
+                .unwrap();
+        let lookup = TestContractLookup {
+            data: Some((&owner, &info)),
+            variant: None,
+        };
         let load = |graph: &StaticValueGraphV1, budget: &mut AllocationBudget| {
             import_static_value_graph_with_allocation_budget_and_contract_lookup(
-                graph, &receiver_types, &relocation, &DataSemanticTable::new(), &enums, &lookup,
-                &no_declaration, &no_variant, &limits, budget,
+                graph,
+                &receiver_types,
+                &relocation,
+                &DataSemanticTable::new(),
+                &enums,
+                &lookup,
+                &no_declaration,
+                &no_variant,
+                &limits,
+                budget,
             )
         };
         let (loaded, map) = load(&graph, &mut allocations).unwrap();
         let root = graph.values.iter().position(|v| matches!(v, StaticValueV1::Data { .. })).unwrap();
-        assert!(matches!(loaded.get(map.value(ArtifactStaticValueId(root as u32)).unwrap()).unwrap(), StaticValueData::Data(_)));
+        assert!(matches!(
+            loaded.get(map.value(ArtifactStaticValueId(root as u32)).unwrap()).unwrap(),
+            StaticValueData::Data(_)
+        ));
         let mut legacy = graph.clone();
         let pack = &mut legacy.packs[0];
         let backing = &mut legacy.pack_backings[pack.backing.0 as usize];
@@ -1772,19 +1853,42 @@ mod shared_static_store_tests {
         let mut receiving_values = StaticValueStore::new();
         let mut import = |input: &StaticValueGraphV1| {
             import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
-                &mut receiving_values, input, &receiver_types, &relocation, &DataSemanticTable::new(), &enums, &lookup,
-                &no_declaration, &no_variant, &limits, &mut allocations,
-            ).unwrap().value(ArtifactStaticValueId(root as u32)).unwrap()
+                &mut receiving_values,
+                input,
+                &receiver_types,
+                &relocation,
+                &DataSemanticTable::new(),
+                &enums,
+                &lookup,
+                &no_declaration,
+                &no_variant,
+                &limits,
+                &mut allocations,
+            )
+            .unwrap()
+            .value(ArtifactStaticValueId(root as u32))
+            .unwrap()
         };
         assert_eq!(import(&graph), import(&legacy));
 
         let backing = values.intern_pack(vec![slot, slot], vec![]).unwrap();
         let view = values.intern_pack_slice(backing, 1, 1, 0, 0).unwrap();
-        let mut flat_components = vec![(components[0].id.clone(), base), (components[1].id.clone(), kind), (components[2].id.clone(), slots)];
-        let mut slice_components = vec![(components[0].id.clone(), base), (components[1].id.clone(), kind), (components[2].id.clone(), view)];
+        let mut flat_components = vec![
+            (components[0].id.clone(), base),
+            (components[1].id.clone(), kind),
+            (components[2].id.clone(), slots),
+        ];
+        let mut slice_components = vec![
+            (components[0].id.clone(), base),
+            (components[1].id.clone(), kind),
+            (components[2].id.clone(), view),
+        ];
         let mut empty_budget = AllocationBudget::new(0);
         normalize_selector_slots_budgeted(&mut values, &owner, &mut flat_components, &mut empty_budget).unwrap();
-        assert!(matches!(normalize_selector_slots_budgeted(&mut values, &owner, &mut slice_components, &mut empty_budget), Err(ArtifactError::Allocation(_))));
+        assert!(matches!(
+            normalize_selector_slots_budgeted(&mut values, &owner, &mut slice_components, &mut empty_budget),
+            Err(ArtifactError::Allocation(_))
+        ));
     }
 
     struct TestContractLookup<'a> {
@@ -1794,21 +1898,15 @@ mod shared_static_store_tests {
 
     impl StaticValueContractLookup for TestContractLookup<'_> {
         fn data_info(&self, owner: &DeclarationId) -> Option<&DataInfo> {
-            self.data
-                .filter(|(candidate, _)| *candidate == owner)
-                .map(|(_, info)| info)
+            self.data.filter(|(candidate, _)| *candidate == owner).map(|(_, info)| info)
         }
 
         fn variant_info(&self, variant: &VariantId) -> Option<&VariantInfo> {
-            self.variant
-                .filter(|(candidate, _)| *candidate == variant)
-                .map(|(_, info)| info)
+            self.variant.filter(|(candidate, _)| *candidate == variant).map(|(_, info)| info)
         }
     }
 
-    fn dependency_value_graph(
-        limits: &ValidationLimits,
-    ) -> (TypeStore, TypeGraphV1, StaticValueGraphV1, DataInfo, VariantInfo, DeclarationId, VariantId) {
+    fn dependency_value_graph(limits: &ValidationLimits) -> (TypeStore, TypeGraphV1, StaticValueGraphV1, DataInfo, VariantInfo, DeclarationId, VariantId) {
         let mut types = TypeStore::new();
         let data_owner = DeclarationId::new(ModuleId::universe_root(), "DependencyRecord".into());
         let data_type = types.nominal_type(data_owner.clone());
@@ -1894,14 +1992,9 @@ mod shared_static_store_tests {
     ) -> (TypeStore, TypeRelocation, StaticValueGraphV1, DataInfo, VariantInfo, DeclarationId, VariantId) {
         let (source_types, type_graph, static_graph, data_info, variant_info, data_owner, variant) = dependency_value_graph(limits);
         let mut receiving_types = source_types.clone();
-        let type_relocation = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
-            &mut receiving_types,
-            &type_graph,
-            None,
-            limits,
-            allocations,
-        )
-        .unwrap();
+        let type_relocation =
+            TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut receiving_types, &type_graph, None, limits, allocations)
+                .unwrap();
         (receiving_types, type_relocation, static_graph, data_info, variant_info, data_owner, variant)
     }
 
@@ -2028,8 +2121,7 @@ mod shared_static_store_tests {
     fn imported_dependency_static_values_require_exact_borrowed_data_and_variant_contracts() {
         let limits = ValidationLimits::default();
         let mut allocations = AllocationBudget::new(16 * 1024 * 1024);
-        let (types, type_relocation, graph, data_info, variant_info, data_owner, variant) =
-            imported_dependency_value_graph(&limits, &mut allocations);
+        let (types, type_relocation, graph, data_info, variant_info, data_owner, variant) = imported_dependency_value_graph(&limits, &mut allocations);
         let data = DataSemanticTable::new();
         let enums = EnumSemanticTable::new();
         let resolver = TestContractLookup {
@@ -2037,12 +2129,24 @@ mod shared_static_store_tests {
             variant: Some((&variant, &variant_info)),
         };
         let data_value_id = ArtifactStaticValueId(
-            u32::try_from(graph.values.iter().position(|value| matches!(value, StaticValueV1::Data { .. })).expect("data value row"))
-                .expect("artifact data value index"),
+            u32::try_from(
+                graph
+                    .values
+                    .iter()
+                    .position(|value| matches!(value, StaticValueV1::Data { .. }))
+                    .expect("data value row"),
+            )
+            .expect("artifact data value index"),
         );
         let variant_value_id = ArtifactStaticValueId(
-            u32::try_from(graph.values.iter().position(|value| matches!(value, StaticValueV1::Variant { .. })).expect("variant value row"))
-                .expect("artifact variant value index"),
+            u32::try_from(
+                graph
+                    .values
+                    .iter()
+                    .position(|value| matches!(value, StaticValueV1::Variant { .. }))
+                    .expect("variant value row"),
+            )
+            .expect("artifact variant value index"),
         );
         let mut receiver = StaticValueStore::new();
 
@@ -2060,8 +2164,14 @@ mod shared_static_store_tests {
             &mut allocations,
         )
         .expect("exact borrowed dependency contracts authorize both static values");
-        assert!(matches!(receiver.get(relocation.value(data_value_id).unwrap()).unwrap(), StaticValueData::Data(_)));
-        assert!(matches!(receiver.get(relocation.value(variant_value_id).unwrap()).unwrap(), StaticValueData::Variant(_)));
+        assert!(matches!(
+            receiver.get(relocation.value(data_value_id).unwrap()).unwrap(),
+            StaticValueData::Data(_)
+        ));
+        assert!(matches!(
+            receiver.get(relocation.value(variant_value_id).unwrap()).unwrap(),
+            StaticValueData::Variant(_)
+        ));
 
         let mut empty_receiver = StaticValueStore::new();
         let error = import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
@@ -2081,10 +2191,7 @@ mod shared_static_store_tests {
         assert!(error.to_string().contains("static data owner has no loaded contract"));
 
         let wrong_data_owner = DeclarationId::new(ModuleId::universe_root(), "WrongDependencyRecord".into());
-        let wrong_variant = VariantId::new(
-            variant.owner.clone(),
-            Selector::getter("WrongCase").unwrap(),
-        );
+        let wrong_variant = VariantId::new(variant.owner.clone(), Selector::getter("WrongCase").unwrap());
         let wrong_data_lookup = TestContractLookup {
             data: Some((&wrong_data_owner, &data_info)),
             variant: Some((&variant, &variant_info)),

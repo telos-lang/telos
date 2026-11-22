@@ -7,8 +7,8 @@ use crate::checker::flow::{FieldContractValidity, FieldInitialization, FieldStat
 use crate::identity::{DeclarationId, DispatchSide, FieldId, ModuleId};
 use crate::types::evidence::{EvidenceOrigin, EvidenceStatus, TypeKnowledge, UnknownReason};
 use crate::types::outcome::RelationOutcome;
-use telos_ast::ast::{ClassDef, ClassMember};
 use std::collections::{BTreeMap, BTreeSet};
+use telos_ast::ast::{ClassDef, ClassMember};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct FieldWriteReconciliation {

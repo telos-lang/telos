@@ -1,4 +1,4 @@
-use telos_ast::ast::{PathSegment, ClassifierSyntax, StaticSymbolRef, TypeAnnotation, TypeAnnotationExpr};
+use telos_ast::ast::{ClassifierSyntax, PathSegment, StaticSymbolRef, TypeAnnotation, TypeAnnotationExpr};
 use telos_common::range::SourceRange;
 use telos_modules::identity::ModuleId;
 use telos_semantic::declarations::{DeclarationTypeTable, bootstrap_universe_declarations};

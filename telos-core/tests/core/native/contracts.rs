@@ -100,7 +100,10 @@ fn public_string_byte_operations_preserve_utf8_bytes_and_bounds() {
     let empty = string_byte_slice(&mut vm, &string, &[Value::int(3), Value::int(3)]).expect("empty end slice");
     assert_eq!(string_byte_count(&mut vm, &empty, &[]).expect("empty byteCount").as_int(), Some(0));
     for (start, end) in [(1, 2), (3, 1), (-1, 1), (0, 4)] {
-        assert!(string_byte_slice(&mut vm, &string, &[Value::int(start), Value::int(end)]).is_err(), "invalid slice {start}..{end}");
+        assert!(
+            string_byte_slice(&mut vm, &string, &[Value::int(start), Value::int(end)]).is_err(),
+            "invalid slice {start}..{end}"
+        );
     }
 }
 

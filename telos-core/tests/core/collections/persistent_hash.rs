@@ -3,11 +3,11 @@
 //! Validates structural sharing, old-root immutability, collision correctness, depth-bounded
 //! allocation, callback safety, error recovery, re-entrant reading, and forced GC.
 
+use std::collections::HashMap;
 use telos_core::heap::persistent_hash::PersistentHashNode;
 use telos_core::primitive::persistent_hash::{collect_entries, collect_keys, count_entries, insert, lookup, prepare_insert, remove};
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::collections::HashMap;
 
 /// Helper creating a settled VM.
 fn test_vm() -> VM {

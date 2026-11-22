@@ -1,3 +1,8 @@
+use std::path::PathBuf;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 use telos_core::bytecode::Bytecode;
 use telos_core::error::{PhError, RuntimeError, VmDriveError};
 use telos_core::modules::RuntimeLinkedRead;
@@ -6,11 +11,6 @@ use telos_core::modules::registry::ModuleFailure;
 use telos_core::value::Value;
 use telos_core::vm::{ClassKey, VM};
 use telos_modules::{LinkError, LinkedReadSpec, ModuleComponent, ModuleId, ModulePath, ModuleResolutionError, SymbolId};
-use std::path::PathBuf;
-use std::sync::{
-    Arc,
-    atomic::{AtomicU64, Ordering},
-};
 
 fn semantic_session_with_private_numbers_child_exposed() -> telos_semantic::SemanticWorkspaceSession {
     static NEXT_WORKSPACE_ID: AtomicU64 = AtomicU64::new(40_000);
@@ -1004,9 +1004,7 @@ fn mat_06_module_import_binding_resolves_to_module() {
     let linked_read = vm.heap.module(importer_obj).linked_reads.first().copied().expect("linked read 0");
     match linked_read {
         RuntimeLinkedRead::Module(m) => {
-            let expected = ModuleId::universe(ModulePath::from_components(vec![
-                ModuleComponent::from_identifier("selector").unwrap(),
-            ]));
+            let expected = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("selector").unwrap()]));
             assert_eq!(vm.heap.module(m).id, expected);
         }
         RuntimeLinkedRead::Binding(_) => panic!("expected Module linked read"),

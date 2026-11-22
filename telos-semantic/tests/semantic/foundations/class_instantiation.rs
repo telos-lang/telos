@@ -14,11 +14,24 @@ fn effective(fixture: &Fixture, name: &str) -> bool {
 }
 
 fn declared(fixture: &Fixture, name: &str) -> bool {
-    fixture.analysis.snapshot.class_instantiation.get(&fixture.decl(name)).expect("product").declared_abstract
+    fixture
+        .analysis
+        .snapshot
+        .class_instantiation
+        .get(&fixture.decl(name))
+        .expect("product")
+        .declared_abstract
 }
 
 fn unresolved(fixture: &Fixture, name: &str) -> usize {
-    fixture.analysis.snapshot.class_instantiation.get(&fixture.decl(name)).expect("product").unresolved.len()
+    fixture
+        .analysis
+        .snapshot
+        .class_instantiation
+        .get(&fixture.decl(name))
+        .expect("product")
+        .unresolved
+        .len()
 }
 
 #[test]
@@ -221,8 +234,15 @@ class Api {
     };
     let fixed = record("fixed()");
     assert_eq!(fixed.static_call_contract, Some(StaticCallContractRef::DeclaredConst));
-    assert!(matches!(fixed.declared_return_type, Some(PublishedTypeSlot::Known { .. })), "declared return is published separately");
+    assert!(
+        matches!(fixed.declared_return_type, Some(PublishedTypeSlot::Known { .. })),
+        "declared return is published separately"
+    );
     assert_eq!(record("plain(_)").static_call_contract, Some(StaticCallContractRef::RuntimeOrdinary));
     let gather = record("gather()");
-    assert_eq!(gather.parameters[0].rest, RestModeRef::Complete, "the exact lane is no longer collapsed to Named");
+    assert_eq!(
+        gather.parameters[0].rest,
+        RestModeRef::Complete,
+        "the exact lane is no longer collapsed to Named"
+    );
 }

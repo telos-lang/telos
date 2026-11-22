@@ -17,12 +17,7 @@ fn applied_type(fixture: &Fixture, store: &mut TypeStore, name: &str, arguments:
     store.apply_type_form(form, arguments).expect("well-kinded type application")
 }
 
-fn relation(
-    store: &mut TypeStore,
-    hierarchy: &dyn telos_semantic::types::TypeHierarchy,
-    sub: telos_semantic::TypeId,
-    sup: telos_semantic::TypeId,
-) -> bool {
+fn relation(store: &mut TypeStore, hierarchy: &dyn telos_semantic::types::TypeHierarchy, sub: telos_semantic::TypeId, sup: telos_semantic::TypeId) -> bool {
     is_subtype(store, hierarchy, sub, sup)
 }
 

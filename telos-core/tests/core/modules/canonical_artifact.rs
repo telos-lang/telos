@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_core::modules::canonical_artifact::{
     build_full_universe_telosc, build_universe_telosc, load_universe_telosc, load_universe_telosc_from_bytes, write_full_universe_telosc, write_universe_telosc,
@@ -9,7 +10,6 @@ use telos_semantic::canonical_image::canonical_universe_formal_image;
 use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::CallableId;
 use telos_semantic::signature::{ConstructorInitializationProduct, ConstructorInitializationTable};
-use std::collections::{BTreeMap, BTreeSet};
 use tempfile::tempdir;
 
 fn constructor_products_where(
@@ -738,10 +738,9 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
     assert!(built.summary.semantic_world_bytes > 0);
     assert!(built.summary.query_image_bytes > 0);
     assert!(built.summary.metadata_bytes > 0);
-    let presentation =
-        telos_core::modules::load_artifact_presentation(&built.bytes, telos_core::modules::ArtifactPresentationPolicy::Documentation, &limits)
-            .expect("Universe PRESENTATION must decode")
-            .expect("canonical Universe artifact must retain documentation");
+    let presentation = telos_core::modules::load_artifact_presentation(&built.bytes, telos_core::modules::ArtifactPresentationPolicy::Documentation, &limits)
+        .expect("Universe PRESENTATION must decode")
+        .expect("canonical Universe artifact must retain documentation");
     assert!(!presentation.symbols.is_empty(), "Universe API inventory must be present");
     assert!(!presentation.records.is_empty(), "Universe documentation records must be present");
 
@@ -957,8 +956,7 @@ fn fresh_process_target_runner() {
     // while every canonical source-producing entry point is denied. Session
     // construction may create an inert provider, but it must consume only the
     // loaded image and retain the exact imported snapshot authority.
-    let mut session =
-        telos_semantic::SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId::from_raw(739), loaded.formal_image.clone());
+    let mut session = telos_semantic::SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId::from_raw(739), loaded.formal_image.clone());
     assert!(std::sync::Arc::ptr_eq(
         session.last_snapshot().expect("artifact-backed initial snapshot"),
         loaded.formal_image.snapshot()
@@ -1140,8 +1138,7 @@ fn fresh_process_minimal_target_runner() {
     assert_eq!(std::env::var("TELOS_DENY_SOURCE_BOOTSTRAP").as_deref(), Ok("1"));
     let bootstrap_count = telos_semantic::canonical_image::canonical_universe_formal_image_build_count;
     assert_eq!(bootstrap_count(), 0, "before artifact load");
-    let loaded = load_universe_telosc(&std::path::PathBuf::from(path), &ValidationLimits::default())
-        .expect("load Universe artifact in source-denied child");
+    let loaded = load_universe_telosc(&std::path::PathBuf::from(path), &ValidationLimits::default()).expect("load Universe artifact in source-denied child");
     assert!(loaded.formal_image.sources().is_empty(), "loaded image must contain no sources");
     assert!(loaded.formal_image.snapshot().is_source_free_artifact_complete());
     assert_eq!(bootstrap_count(), 0, "after artifact load");
@@ -1268,10 +1265,8 @@ fn load_parity_universe() -> std::sync::Arc<telos_core::modules::canonical_artif
 /// short-circuits to a configured disk Universe artifact in Debug mode, which
 /// would make the "source" side of a parity comparison artifact-backed.
 fn compile_from_universe_source(entry: EntrySelection) -> Result<telos_core::modules::compile::CompiledProgram, ProgramCompileError> {
-    let analyzed = telos_core::modules::compile::ProgramAnalyzer::analyze_entry_selection_with_mode(
-        entry,
-        telos_core::compiler::attributes::CompileMode::Debug,
-    )?;
+    let analyzed =
+        telos_core::modules::compile::ProgramAnalyzer::analyze_entry_selection_with_mode(entry, telos_core::compiler::attributes::CompileMode::Debug)?;
     ProgramCompiler::compile_analyzed(&analyzed)
 }
 
@@ -1831,17 +1826,19 @@ fn loader_rejects_rehashed_incompatible_header_fields() {
         header.section_count = u32::try_from(entries.len()).unwrap();
         let mut builder = TeloscContainerBuilder::new(header);
         for entry in entries {
-            builder.add_section(entry.kind, entry.schema_version, entry.flags, parsed.require_section(entry.kind).unwrap().to_vec());
+            builder.add_section(
+                entry.kind,
+                entry.schema_version,
+                entry.flags,
+                parsed.require_section(entry.kind).unwrap().to_vec(),
+            );
         }
         let bytes = builder.build().unwrap();
         let reparsed = TeloscContainerView::parse(&bytes, &limits);
         if field == 9 {
             // A claimed capability without its section is refused by the container
             // itself (or, failing that, by the loader).
-            assert!(
-                reparsed.is_err() || load_universe_telosc_from_bytes(&bytes, &limits).is_err(),
-                "header field 9"
-            );
+            assert!(reparsed.is_err() || load_universe_telosc_from_bytes(&bytes, &limits).is_err(), "header field 9");
             continue;
         }
         // Integrity remains valid; the reader must reject compatibility itself.

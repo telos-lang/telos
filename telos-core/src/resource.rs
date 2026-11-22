@@ -1,5 +1,5 @@
-use telos_common::range::SourceRange;
 use std::fmt;
+use telos_common::range::SourceRange;
 
 /// A generation-tagged handle into `VM::resources` (PDR-0005 §4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

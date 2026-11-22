@@ -91,7 +91,8 @@ class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let result = Left() + Opaque.pass(Right())
 "#,
         "result",
-    ).expect("a typed route admission miss should try the reflected candidate");
+    )
+    .expect("a typed route admission miss should try the reflected candidate");
     assert_eq!(result.as_int(), Some(42));
 }
 
@@ -110,7 +111,9 @@ class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let result = Left().+(Opaque.pass(Right()))
 "#,
         "result",
-    ).err().expect("an explicit send with no admitting arm must fail");
+    )
+    .err()
+    .expect("an explicit send with no admitting arm must fail");
     assert!(error.contains("expected"), "unexpected error: {error}");
 }
 
@@ -129,7 +132,8 @@ class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let result = Left() + Opaque.pass(Right())
 "#,
         "result",
-    ).expect("a selected arm's decline should try the reflected orientation");
+    )
+    .expect("a selected arm's decline should try the reflected orientation");
     assert_eq!(result.as_int(), Some(42));
 }
 
@@ -147,7 +151,8 @@ class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let result = Receiver().f(3, to: Opaque.pass(B()))
 "#,
         "result",
-    ).expect("route selection must use the labeled value in its selector slot");
+    )
+    .expect("route selection must use the labeled value in its selector slot");
     assert_eq!(result.as_int(), Some(2));
 }
 
@@ -167,7 +172,8 @@ class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let result = || { Receiver().f(Opaque.pass(Wrong())) }.on(TypeError) |e| { e }
 "#,
         "result",
-    ).expect("a route miss should raise a directly catchable TypeError");
+    )
+    .expect("a route miss should raise a directly catchable TypeError");
     let telos_core::heap::Object::Data(data) = vm.heap.get(result.as_obj().expect("structured TypeError")) else {
         panic!("expected a TypeError data value")
     };
@@ -209,7 +215,9 @@ class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
 let result = Receiver().f(Opaque.pass(Wrong()), Opaque.pass(A()))
 "#,
         "result",
-    ).err().expect("a Dynamic value outside the shared slot contract must fail");
+    )
+    .err()
+    .expect("a Dynamic value outside the shared slot contract must fail");
     assert!(
         error.contains("expected Shared, got Wrong at f(_,_) slot 0"),
         "a shared fixed slot must reject with the structured route mismatch: {error}"
@@ -265,7 +273,8 @@ class Right { +(from other: Left) -> Int { 42 } }
 let result = || { Left() + Right() }.on(Unsupported) |e| { e }
 "#,
         "result",
-    ).expect("helper's Unsupported must be catchable");
+    )
+    .expect("helper's Unsupported must be catchable");
     assert_unsupported_member(&vm, result, "validate()");
 }
 
@@ -284,7 +293,8 @@ class Right { +(from other: Left) -> Int { 42 } }
 let result = Left() + Right()
 "#,
         "result",
-    ).expect("nested lexical closure should decline to the reflected candidate");
+    )
+    .expect("nested lexical closure should decline to the reflected candidate");
     assert_eq!(result.as_int(), Some(42));
 }
 
@@ -305,7 +315,8 @@ let saved = Left() + Right()
 let result = || { Later(saved) + LaterRight() }.on(Unsupported) |e| { e }
 "#,
         "result",
-    ).expect("escaped closure should raise Unsupported in a later probe");
+    )
+    .expect("escaped closure should raise Unsupported in a later probe");
     assert_unsupported_member(&vm, result, "+(_)");
 }
 
@@ -324,7 +335,8 @@ class Right { +(from other: Left) -> Int { 42 } }
 let result = Left() + Right()
 "#,
         "result",
-    ).expect("foreign fiber should catch an ordinary Unsupported");
+    )
+    .expect("foreign fiber should catch an ordinary Unsupported");
     assert_unsupported_member(&vm, result, "+(_)");
 }
 
@@ -343,7 +355,8 @@ class Right { +(from other: Left) -> Int { 42 } }
 let result = || { Left() + Right() }.on(CleanupError) |_| { 71 }
 "#,
         "result",
-    ).expect("cleanup error should be catchable");
+    )
+    .expect("cleanup error should be catchable");
     assert_eq!(result.as_int(), Some(71));
 }
 
@@ -357,7 +370,8 @@ class Right { +(from other: Left) -> Int { 42 } }
 let result = || { Left() + Right() }.on(CandidateError) |_| { 71 }
 "#,
         "result",
-    ).expect("candidate error should be catchable");
+    )
+    .expect("candidate error should be catchable");
     assert_eq!(result.as_int(), Some(71));
 }
 
@@ -371,7 +385,8 @@ class Right { +(from other: Left) -> Int { 42 } }
 let result = || { Left() + Right() }.on(Unimplemented) |e| { e }
 "#,
         "result",
-    ).expect("Unimplemented should be catchable");
+    )
+    .expect("Unimplemented should be catchable");
     let telos_core::heap::Object::Data(data) = vm.heap.get(result.as_obj().expect("structured Unimplemented")) else {
         panic!("expected a structured data error")
     };
@@ -416,7 +431,13 @@ System.schedule(|| { watch.mark(1) })
     assert!(error.is_fatal(), "expected a fatal VM fault: {error}");
     assert!(interp.vm.fatal_fault().is_some(), "the VM must remain terminal");
     assert!(interp.vm.drive().is_err(), "a terminal VM must reject another drive");
-    assert!(interp.vm.initialize_program(&program).expect_err("terminal VM must reject initialization").is_fatal());
+    assert!(
+        interp
+            .vm
+            .initialize_program(&program)
+            .expect_err("terminal VM must reject initialization")
+            .is_fatal()
+    );
     let module = interp.vm.module_registry.get(&entry_id).expect("entry module").object;
     let watch = interp.vm.heap.module(module).get(interp.vm.interner.find("watch").unwrap()).unwrap();
     let events = interp.vm.heap.instance(watch.as_obj().unwrap()).slots[0];
@@ -449,8 +470,14 @@ System.schedule(|| { watch.mark(1) })
     };
     assert_eq!(fault.kind, telos_core::error::FatalFaultKind::Unreachable);
     assert_eq!(fault.member.as_deref(), Some("hash"));
-    assert!(fault.trace.iter().any(|entry| entry.callable == "hash"), "fatal trace retains the guest callback");
-    assert!(matches!(vm.drive(), Err(VmDriveError::Fatal(again)) if again == fault), "the terminal VM returns the same fault");
+    assert!(
+        fault.trace.iter().any(|entry| entry.callable == "hash"),
+        "fatal trace retains the guest callback"
+    );
+    assert!(
+        matches!(vm.drive(), Err(VmDriveError::Fatal(again)) if again == fault),
+        "the terminal VM returns the same fault"
+    );
     assert!(matches!(vm.initialize_program(&program), Err(VmDriveError::Fatal(again)) if again == fault));
     let module = vm.module_registry.get(&entry_id).expect("entry module").object;
     let watch = vm.heap.module(module).get(vm.interner.find("watch").unwrap()).unwrap();

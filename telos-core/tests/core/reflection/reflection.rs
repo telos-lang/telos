@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use telos_core::heap::{ClassObject, ListObject, Object};
 use telos_core::product::finish_tuple_value;
 use telos_core::typing::context::TypingContextData;
@@ -22,7 +23,6 @@ use telos_type_meta::header::{
 use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableDispatchSide, StableFieldRef, StableModuleRef, StableProjectRef};
 use telos_type_meta::kind::{KindNode, KindNodeEntry, KindNodeId};
 use telos_type_meta::type_node::{RecordFieldRef, RecordRowRef, StaticArgumentRef, StructuralMemberPresenceRef, TypeNode, TypeNodeEntry, TypeNodeId};
-use std::sync::Arc;
 
 fn send0(vm: &mut VM, receiver: Value, selector: &str) -> Value {
     let selector = vm.get_or_intern(selector);

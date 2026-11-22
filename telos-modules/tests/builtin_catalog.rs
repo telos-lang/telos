@@ -1,11 +1,11 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_ast::ast::DependencyDecl;
 use telos_ast::parser::parse;
 use telos_modules::{
     ModuleComponent, ModuleId, ModuleKind, ModuleLinker, ModuleLoadError, ModulePath, ModuleResolutionError, ProjectUniverse, SymbolId, UNIVERSE_NODES,
     UniverseSourceProvider,
 };
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 fn make_universe_id(path: &[&str]) -> ModuleId {
     let components: Vec<ModuleComponent> = path.iter().map(|s| ModuleComponent::from_identifier(s).expect("valid identifier")).collect();
@@ -32,11 +32,7 @@ fn bcat_02_reflection_exposed_children_in_nodes() {
     let reflection_pkg_id = make_universe_id(&["reflect"]);
     let src = provider.source_text(&reflection_pkg_id).expect("reflection package source");
     let parse_result = parse(&src, 0);
-    assert!(
-        parse_result.errors.is_empty(),
-        "parse errors in reflect/.telos: {:?}",
-        parse_result.errors
-    );
+    assert!(parse_result.errors.is_empty(), "parse errors in reflect/.telos: {:?}", parse_result.errors);
 
     let mut exposed = Vec::new();
     for dep in &parse_result.program.preamble.dependencies {

@@ -117,10 +117,37 @@ fn targets_of(manifest: &Manifest, kind: TargetKind) -> &[Target] {
 /// Fails when no target of `kind` is named `name`, or when `kind` is the
 /// library (selected by kind alone).
 pub fn select_named_target(manifest: &Manifest, kind: TargetKind, name: &str) -> Result<SelectedBuildTarget, TargetError> {
+    select_named_target_at(manifest, kind, name, None)
+}
+
+pub fn select_named_target_at(
+    manifest: &Manifest,
+    kind: TargetKind,
+    name: &str,
+    package_root: Option<&std::path::Path>,
+) -> Result<SelectedBuildTarget, TargetError> {
     if kind == TargetKind::Lib {
         return Err(TargetError::NamedLibrary);
     }
-    targets_of(manifest, kind)
+    let inferred = if kind == TargetKind::Test {
+        package_root
+            .map(|root| {
+                manifest
+                    .test_topology(root)
+                    .map(|topology| topology.integration_targets.into_iter().map(|target| target.target).collect::<Vec<_>>())
+            })
+            .transpose()
+            .map_err(|error| TargetError::UnknownTarget {
+                package: manifest.package.name.to_string(),
+                kind,
+                name: error.to_string(),
+            })?
+    } else {
+        None
+    };
+    inferred
+        .as_deref()
+        .unwrap_or_else(|| targets_of(manifest, kind))
         .iter()
         .find(|candidate| candidate.name == name)
         .map(|target| declared_target(manifest, kind, target))

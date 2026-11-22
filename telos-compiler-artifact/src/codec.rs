@@ -2,8 +2,8 @@
 
 use crate::digest::{ArtifactDigest, ArtifactHasher};
 use crate::error::CodecError;
-use telos_type_meta::identity::StableProjectRef;
 use std::collections::BTreeSet;
+use telos_type_meta::identity::StableProjectRef;
 
 #[derive(Clone, Debug)]
 enum BinaryWriterSink {

@@ -1,4 +1,6 @@
 use super::support::multi_module_input;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface};
@@ -10,8 +12,6 @@ use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, FieldId}
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::source::ParsedModuleUnit;
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 fn input(module: ModuleId, source: &str, generation: u64) -> SemanticWorkspaceInput {
     let parsed = telos_ast::parse(source, 0);
@@ -85,10 +85,15 @@ fn layered_input(a_source: &str, b_source: &str, c_source: &str, generation: u64
     let export = |module: &ModuleId, name: &str| {
         (
             name.into(),
-            crate::route_fixture::binding_getter(name, SymbolId {
+            crate::route_fixture::binding_getter(
+                name,
+                SymbolId {
                     module: module.clone(),
                     name: name.into(),
-                }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+                },
+                telos_modules::interface::ModuleBindingSemantics::Declaration,
+                telos_common::range::SourceRange::default(),
+            ),
         )
     };
     let linked_modules = BTreeMap::from([

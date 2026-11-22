@@ -3,11 +3,11 @@
 use crate::diagnostic::SemanticDiagnostic;
 use crate::identity::{CallableId, DeclarationId, SemanticSourceSpan, VariantId};
 use crate::signature::CallableSemanticSignature;
-use telos_common::selector::Selector;
-use telos_type_meta::allocation::BudgetedSortedMap;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Deref;
 use std::sync::Arc;
+use telos_common::selector::Selector;
+use telos_type_meta::allocation::BudgetedSortedMap;
 
 /// Unique identifier for a closed-enum method requirement.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

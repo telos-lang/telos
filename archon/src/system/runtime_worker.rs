@@ -2,10 +2,7 @@
 
 use crate::system::identity::RuntimeIdentityTable;
 use crate::system::limits::HostLimits;
-use crate::system::protocol::{
-    ApiErrorCodeDto, CellResponseDto, CellResultDto, DiagnosticDto, RuntimeSnapshotDto,
-    SourceRangeDto,
-};
+use crate::system::protocol::{ApiErrorCodeDto, CellResponseDto, CellResultDto, DiagnosticDto, RuntimeSnapshotDto, SourceRangeDto};
 use crate::system::runtime_projection::{inspect_runtime_passive, project_cell_value_passive};
 use crate::system::static_world::RuntimeStaticLinks;
 use std::collections::{HashMap, VecDeque};
@@ -56,12 +53,7 @@ pub struct RuntimeWorkerHandle {
 }
 
 impl RuntimeWorkerHandle {
-    pub fn spawn(
-        cwd: PathBuf,
-        universe: Arc<LoadedUniverseArtifact>,
-        limits: HostLimits,
-        static_links: Arc<RuntimeStaticLinks>,
-    ) -> Result<Self, String> {
+    pub fn spawn(cwd: PathBuf, universe: Arc<LoadedUniverseArtifact>, limits: HostLimits, static_links: Arc<RuntimeStaticLinks>) -> Result<Self, String> {
         let (tx, rx) = mpsc::channel::<WorkerCommand>();
         let (init_tx, init_rx) = mpsc::sync_channel::<Result<(), String>>(1);
         let initial_runtime_version = "rt_1".to_string();
@@ -113,15 +105,12 @@ impl RuntimeWorkerHandle {
                         } => {
                             // 1. Check idempotency cache first.
                             if let Some(cached) = idempotency_map.get(&request_id) {
-                                if cached.expected_runtime_version == expected_runtime_version
-                                    && cached.source == source
-                                {
+                                if cached.expected_runtime_version == expected_runtime_version && cached.source == source {
                                     let _ = reply.send(Ok(cached.response.clone()));
                                 } else {
                                     let _ = reply.send(Err(WorkerConflictError {
                                         code: ApiErrorCodeDto::RequestIdConflict,
-                                        message: "requestId was reused with a different payload or runtime version."
-                                            .to_string(),
+                                        message: "requestId was reused with a different payload or runtime version.".to_string(),
                                         current_runtime_version: runtime_version.clone(),
                                     }));
                                 }
@@ -161,12 +150,7 @@ impl RuntimeWorkerHandle {
                                 }
                                 CellOutcome::Value(val) => {
                                     last_value = Some(val);
-                                    let projected = project_cell_value_passive(
-                                        &session.vm,
-                                        val,
-                                        &mut identities,
-                                        &limits,
-                                    );
+                                    let projected = project_cell_value_passive(&session.vm, val, &mut identities, &limits);
                                     CellResponseDto::Succeeded {
                                         runtime_version: runtime_version.clone(),
                                         result: CellResultDto::Value { value: projected },
@@ -183,24 +167,17 @@ impl RuntimeWorkerHandle {
                                         severity: "error".to_string(),
                                         code: phase_code(diag.phase).to_string(),
                                         message: diag.message,
-                                        range: diag.span.map(|s| SourceRangeDto {
-                                            start: s.start,
-                                            end: s.end,
-                                        }),
+                                        range: diag.span.map(|s| SourceRangeDto { start: s.start, end: s.end }),
                                     };
                                     match failure {
-                                        InteractiveFailure::Resource(VmResourceTermination::Cancelled) => {
-                                            CellResponseDto::Cancelled {
-                                                runtime_version: runtime_version.clone(),
-                                                diagnostics: vec![diag_dto],
-                                            }
-                                        }
-                                        InteractiveFailure::Resource(_) => {
-                                            CellResponseDto::BudgetExceeded {
-                                                runtime_version: runtime_version.clone(),
-                                                diagnostics: vec![diag_dto],
-                                            }
-                                        }
+                                        InteractiveFailure::Resource(VmResourceTermination::Cancelled) => CellResponseDto::Cancelled {
+                                            runtime_version: runtime_version.clone(),
+                                            diagnostics: vec![diag_dto],
+                                        },
+                                        InteractiveFailure::Resource(_) => CellResponseDto::BudgetExceeded {
+                                            runtime_version: runtime_version.clone(),
+                                            diagnostics: vec![diag_dto],
+                                        },
                                         _ => CellResponseDto::Failed {
                                             runtime_version: runtime_version.clone(),
                                             diagnostics: vec![diag_dto],
@@ -286,11 +263,7 @@ impl RuntimeWorkerHandle {
 
     pub async fn inspect_runtime(&self) -> Result<RuntimeSnapshotDto, ()> {
         let (tx, rx) = oneshot::channel();
-        if self
-            .tx
-            .send(WorkerCommand::InspectRuntime { reply: tx })
-            .is_err()
-        {
+        if self.tx.send(WorkerCommand::InspectRuntime { reply: tx }).is_err() {
             return Err(());
         }
         rx.await.map_err(|_| ())

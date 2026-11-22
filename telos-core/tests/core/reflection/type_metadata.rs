@@ -1,8 +1,8 @@
+use std::sync::Arc;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::typing::reify::reify_type_form;
 use telos_core::vm::VM;
 use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
-use std::sync::Arc;
 
 #[test]
 fn reified_nominal_types_preserve_canonical_identity() {

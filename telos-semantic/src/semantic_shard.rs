@@ -3,12 +3,12 @@
 use crate::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, FieldId, ImplId, ImplLocalId, ModuleId};
 use crate::module_functions::{ModuleFunctionTable, callable_id_for_function};
 use crate::source::ParsedModuleUnit;
-use telos_ast::ast::{BehaviorMember, ClassMember, MemberBody, Statement, TypeAliasDef};
-use telos_modules::declaration::{DeclarationBlueprint, DeclarationKind};
-use telos_type_meta::stable_hash::StableHasher;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
+use telos_ast::ast::{BehaviorMember, ClassMember, MemberBody, Statement, TypeAliasDef};
+use telos_modules::declaration::{DeclarationBlueprint, DeclarationKind};
+use telos_type_meta::stable_hash::StableHasher;
 
 #[derive(Clone, Copy)]
 enum StructuralBodyRange {
@@ -174,7 +174,9 @@ impl ModuleSemanticStructureShard {
 
         for statement in &source.program.statements {
             let Statement::Function(function) = statement else { continue };
-            let Some(callable) = crate::module_functions::callable_id_for_function_in(source.id.clone(), &source.program.statements, function) else { continue };
+            let Some(callable) = crate::module_functions::callable_id_for_function_in(source.id.clone(), &source.program.statements, function) else {
+                continue;
+            };
             if !module_function_collection
                 .table
                 .by_selector(&callable.selector)
@@ -367,14 +369,13 @@ fn callable_body_fingerprints_for_source(source: &ParsedModuleUnit) -> BTreeMap<
     callable_bodies
 }
 
-fn module_function_signature_fingerprints_for_source(
-    source: &ParsedModuleUnit,
-    module_functions: &ModuleFunctionTable,
-) -> BTreeMap<CallableId, u64> {
+fn module_function_signature_fingerprints_for_source(source: &ParsedModuleUnit, module_functions: &ModuleFunctionTable) -> BTreeMap<CallableId, u64> {
     let mut fingerprints = BTreeMap::new();
     for statement in &source.program.statements {
         let Statement::Function(function) = statement else { continue };
-        let Some(callable) = crate::module_functions::callable_id_for_function_in(source.id.clone(), &source.program.statements, function) else { continue };
+        let Some(callable) = crate::module_functions::callable_id_for_function_in(source.id.clone(), &source.program.statements, function) else {
+            continue;
+        };
         if module_functions
             .by_selector(&callable.selector)
             .is_some_and(|route| route.callable().is_some_and(|entry| entry.same_entry(&callable)))
@@ -401,7 +402,9 @@ fn module_function_body_fingerprints_for_source(source: &ParsedModuleUnit, modul
         if function.behavior.body().is_declaration() {
             continue;
         }
-        let Some(callable) = crate::module_functions::callable_id_for_function_in(source.id.clone(), &source.program.statements, function) else { continue };
+        let Some(callable) = crate::module_functions::callable_id_for_function_in(source.id.clone(), &source.program.statements, function) else {
+            continue;
+        };
         if module_functions
             .by_selector(&callable.selector)
             .is_some_and(|route| route.callable().is_some_and(|entry| entry.same_entry(&callable)))
@@ -740,10 +743,10 @@ mod tests {
     use crate::identity::{CallableOwnerId, DeclarationId, DispatchSide, ImplId, ImplLocalId, ModuleId};
     use crate::source::ParsedModuleUnit;
     use crate::source_index::{SourceIndexContext, build_source_scope_index};
+    use std::sync::Arc;
     use telos_ast::ast::{BehaviorMember, Statement, TraitMember};
     use telos_modules::identity::{ModulePath, ResolvedProjectId};
     use telos_modules::source::ModuleKind;
-    use std::sync::Arc;
 
     fn source(text: &str) -> Arc<ParsedModuleUnit> {
         let module = ModuleId::resolved(ResolvedProjectId::from_raw(8), ModulePath::root());
@@ -833,7 +836,13 @@ trait Surface {
         let first = source("fn ping(_ value: Int) -> Int = value\nfn pi -> Int = 1\n");
         let shard = ModuleSemanticStructureShard::from_source(first.clone());
         let ping_selector = telos_common::selector::Selector::method("ping", [telos_common::selector::SelectorSlot::Positional]).unwrap();
-        let ping = shard.module_functions.by_selector(&ping_selector).expect("module function").callable().unwrap().clone();
+        let ping = shard
+            .module_functions
+            .by_selector(&ping_selector)
+            .expect("module function")
+            .callable()
+            .unwrap()
+            .clone();
         let signature_before = shard.module_function_signature_fingerprints[&ping];
         let body_before = shard.module_function_body_fingerprints[&ping];
 
@@ -867,11 +876,17 @@ trait Surface {
         let before = shard.module_function_signature_fingerprints[&callable];
 
         let body_only = ModuleSemanticStructureShard::with_source(&shard, source("fn ping(_ value: Int) -> Int = value + 2\n"));
-        assert_eq!(body_only.module_function_signature_fingerprints[&callable], before, "body edits keep the signature fingerprint");
+        assert_eq!(
+            body_only.module_function_signature_fingerprints[&callable], before,
+            "body edits keep the signature fingerprint"
+        );
 
         let annotated = ModuleSemanticStructureShard::with_source(&shard, source("fn ping(_ value: Bool) -> Int = 1\n"));
         assert_eq!(annotated.module_functions.by_selector(&selector).unwrap().callable().unwrap(), &callable);
-        assert_ne!(annotated.module_function_signature_fingerprints[&callable], before, "parameter annotations change the signature fingerprint");
+        assert_ne!(
+            annotated.module_function_signature_fingerprints[&callable], before,
+            "parameter annotations change the signature fingerprint"
+        );
     }
 
     #[test]
@@ -947,7 +962,10 @@ trait Surface {
         let revised_shard = ModuleSemanticStructureShard::from_source(revised);
         let new_selector = telos_common::selector::Selector::method(
             "parse",
-            [telos_common::selector::SelectorSlot::Positional, telos_common::selector::SelectorSlot::Label("mode".into())],
+            [
+                telos_common::selector::SelectorSlot::Positional,
+                telos_common::selector::SelectorSlot::Label("mode".into()),
+            ],
         )
         .unwrap();
         assert!(revised_shard.module_functions.by_selector(&old_selector).is_none());

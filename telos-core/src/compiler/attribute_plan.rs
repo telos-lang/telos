@@ -28,8 +28,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use telos_common::range::SourceRange;
-pub use telos_semantic::attribute_context::{StagedCallEvidence, WrapperFrame};
 use telos_semantic::attribute_analysis::{AttributeApplicationId, AttributeStorageId};
+pub use telos_semantic::attribute_context::{StagedCallEvidence, WrapperFrame};
 use telos_semantic::identity::{CallableId, DeclarationId};
 use telos_semantic::static_value::StaticValueRef;
 use telos_semantic::types::id::TypeId;
@@ -103,8 +103,14 @@ impl DeclaredSurface {
             })
             .collect();
         let data = snapshot.data_semantics.get(owner);
-        let fields = snapshot.field_signatures.iter_owner(owner).map(|(field, _)| AttributeStorageId::Field(field.clone()));
-        let components = data.into_iter().flat_map(|data| data.components.iter()).map(|component| AttributeStorageId::DataComponent(component.id.clone()));
+        let fields = snapshot
+            .field_signatures
+            .iter_owner(owner)
+            .map(|(field, _)| AttributeStorageId::Field(field.clone()));
+        let components = data
+            .into_iter()
+            .flat_map(|data| data.components.iter())
+            .map(|component| AttributeStorageId::DataComponent(component.id.clone()));
         let storage: BTreeSet<_> = fields.chain(components).collect();
         Self {
             owner: owner.clone(),
@@ -371,7 +377,10 @@ impl ExecutableChain {
     /// Index of the first implementation-tier wrapper; dynamic mediators
     /// occupy `..boundary`.
     pub fn tier_boundary(&self) -> usize {
-        self.mediators.iter().position(|mediator| mediator.tier == MediationTier::Implementation).unwrap_or(self.mediators.len())
+        self.mediators
+            .iter()
+            .position(|mediator| mediator.tier == MediationTier::Implementation)
+            .unwrap_or(self.mediators.len())
     }
 }
 
@@ -472,11 +481,7 @@ impl FrozenAttributePlan {
 
     /// Whether the plan installs nothing.
     pub fn is_empty(&self) -> bool {
-        self.hidden_slots.is_empty()
-            && self.representations.is_empty()
-            && self.class_wide.is_empty()
-            && self.chains.is_empty()
-            && self.registrations.is_empty()
+        self.hidden_slots.is_empty() && self.representations.is_empty() && self.class_wide.is_empty() && self.chains.is_empty() && self.registrations.is_empty()
     }
 }
 
@@ -702,7 +707,11 @@ impl DeclarationTransaction {
         let mut chains = BTreeMap::new();
         let all = surface.executable.iter().chain(surface.pending.iter()).collect::<BTreeSet<_>>();
         for callable in all {
-            let mut mediators = if surface.class_wide_targets.contains(callable) { class_wide.clone() } else { Vec::new() };
+            let mut mediators = if surface.class_wide_targets.contains(callable) {
+                class_wide.clone()
+            } else {
+                Vec::new()
+            };
             mediators.extend(dynamic.remove(callable).unwrap_or_default());
             mediators.sort_by_key(|mediator| mediator.application.ordinal);
             let mut implementation = transforms.remove(callable).unwrap_or_default();
@@ -807,15 +816,36 @@ mod tests {
         let (t, i, t2) = (f.value(1), f.value(2), f.value(3));
         let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
         // Source order: transform (0), intercept (1), transform (2).
-        tx.record(AttributeEffect::Transform { application: app(0, "memo"), target: f.callable("count"), frame: WrapperFrame::Callable, transformer: t, evidence: StagedCallEvidence::default() });
-        tx.record(AttributeEffect::Intercept { application: app(1, "trace"), target: InterceptTarget::Callable(f.callable("count")), interceptor: i, evidence: StagedCallEvidence::default() });
-        tx.record(AttributeEffect::Transform { application: app(2, "log"), target: f.callable("count"), frame: WrapperFrame::Callable, transformer: t2, evidence: StagedCallEvidence::default() });
+        tx.record(AttributeEffect::Transform {
+            application: app(0, "memo"),
+            target: f.callable("count"),
+            frame: WrapperFrame::Callable,
+            transformer: t,
+            evidence: StagedCallEvidence::default(),
+        });
+        tx.record(AttributeEffect::Intercept {
+            application: app(1, "trace"),
+            target: InterceptTarget::Callable(f.callable("count")),
+            interceptor: i,
+            evidence: StagedCallEvidence::default(),
+        });
+        tx.record(AttributeEffect::Transform {
+            application: app(2, "log"),
+            target: f.callable("count"),
+            frame: WrapperFrame::Callable,
+            transformer: t2,
+            evidence: StagedCallEvidence::default(),
+        });
         let plan = tx.commit().expect("legal plan");
         let chain = plan.chain(&f.callable("count")).expect("chain");
         let order = chain.mediators.iter().map(|m| (m.tier, &*m.application.id.name)).collect::<Vec<_>>();
         assert_eq!(
             order,
-            vec![(MediationTier::Dynamic, "trace"), (MediationTier::Implementation, "memo"), (MediationTier::Implementation, "log")]
+            vec![
+                (MediationTier::Dynamic, "trace"),
+                (MediationTier::Implementation, "memo"),
+                (MediationTier::Implementation, "log")
+            ]
         );
         assert_eq!(chain.tier_boundary(), 1);
         assert_eq!(chain.body, ChainBody::Declared);
@@ -827,12 +857,25 @@ mod tests {
         let mut f = Fixture::new();
         let (a, b) = (f.value(1), f.value(2));
         let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
-        tx.record(AttributeEffect::Intercept { application: app(1, "audit"), target: InterceptTarget::ClassWide, interceptor: a, evidence: StagedCallEvidence::default() });
-        tx.record(AttributeEffect::Intercept { application: app(0, "gate"), target: InterceptTarget::Callable(f.callable("reset")), interceptor: b, evidence: StagedCallEvidence::default() });
+        tx.record(AttributeEffect::Intercept {
+            application: app(1, "audit"),
+            target: InterceptTarget::ClassWide,
+            interceptor: a,
+            evidence: StagedCallEvidence::default(),
+        });
+        tx.record(AttributeEffect::Intercept {
+            application: app(0, "gate"),
+            target: InterceptTarget::Callable(f.callable("reset")),
+            interceptor: b,
+            evidence: StagedCallEvidence::default(),
+        });
         let plan = tx.commit().unwrap();
         assert_eq!(plan.chains().count(), 2);
         let reset = plan.chain(&f.callable("reset")).unwrap();
-        assert_eq!(reset.mediators.iter().map(|m| &*m.application.id.name).collect::<Vec<_>>(), vec!["gate", "audit"]);
+        assert_eq!(
+            reset.mediators.iter().map(|m| &*m.application.id.name).collect::<Vec<_>>(),
+            vec!["gate", "audit"]
+        );
     }
 
     #[test]
@@ -862,12 +905,28 @@ mod tests {
     fn hidden_slots_follow_source_fields_and_are_application_owned() {
         let f = Fixture::new();
         let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
-        tx.record(AttributeEffect::Reserve { application: app(0, "signal"), key: "value".into(), logical: TypeId(1) });
-        tx.record(AttributeEffect::Reserve { application: app(1, "lazy"), key: "value".into(), logical: TypeId(2) });
-        tx.record(AttributeEffect::LayoutLookup { application: app(1, "lazy"), key: "value".into(), logical: TypeId(2) });
+        tx.record(AttributeEffect::Reserve {
+            application: app(0, "signal"),
+            key: "value".into(),
+            logical: TypeId(1),
+        });
+        tx.record(AttributeEffect::Reserve {
+            application: app(1, "lazy"),
+            key: "value".into(),
+            logical: TypeId(2),
+        });
+        tx.record(AttributeEffect::LayoutLookup {
+            application: app(1, "lazy"),
+            key: "value".into(),
+            logical: TypeId(2),
+        });
         let plan = tx.commit().unwrap();
         assert_eq!(plan.hidden_slots().iter().map(|slot| slot.application.ordinal).collect::<Vec<_>>(), vec![0, 1]);
-        assert_eq!(plan.slot(&app(1, "lazy"), "value").unwrap().logical, TypeId(2), "same key in different applications is distinct");
+        assert_eq!(
+            plan.slot(&app(1, "lazy"), "value").unwrap().logical,
+            TypeId(2),
+            "same key in different applications is distinct"
+        );
     }
     #[test]
     fn class_side_application_cannot_publish_hidden_layout_or_chain() {
@@ -893,12 +952,15 @@ mod tests {
         assert_eq!(codes(&tx.commit().unwrap_err()), vec!["attribute.storage-illegal"]);
     }
 
-
     #[test]
     fn data_hosts_reject_hidden_mutable_state() {
         let f = Fixture::new();
         let mut tx = DeclarationTransaction::new(f.surface(HostKind::Data, &[]));
-        tx.record(AttributeEffect::Reserve { application: app(0, "cache"), key: "memo".into(), logical: TypeId(1) });
+        tx.record(AttributeEffect::Reserve {
+            application: app(0, "cache"),
+            key: "memo".into(),
+            logical: TypeId(1),
+        });
         assert_eq!(codes(&tx.commit().unwrap_err()), vec!["attribute.storage-illegal"]);
     }
 
@@ -906,10 +968,25 @@ mod tests {
     fn slot_lookups_are_restricted_to_the_reserving_application() {
         let f = Fixture::new();
         let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
-        tx.record(AttributeEffect::Reserve { application: app(0, "signal"), key: "value".into(), logical: TypeId(1) });
-        tx.record(AttributeEffect::LayoutLookup { application: app(1, "spy"), key: "value".into(), logical: TypeId(2) });
-        tx.record(AttributeEffect::Reserve { application: app(0, "signal"), key: "value".into(), logical: TypeId(1) });
-        assert_eq!(codes(&tx.commit().unwrap_err()), vec!["attribute.implementation-conflict", "attribute.implementation-conflict"]);
+        tx.record(AttributeEffect::Reserve {
+            application: app(0, "signal"),
+            key: "value".into(),
+            logical: TypeId(1),
+        });
+        tx.record(AttributeEffect::LayoutLookup {
+            application: app(1, "spy"),
+            key: "value".into(),
+            logical: TypeId(2),
+        });
+        tx.record(AttributeEffect::Reserve {
+            application: app(0, "signal"),
+            key: "value".into(),
+            logical: TypeId(1),
+        });
+        assert_eq!(
+            codes(&tx.commit().unwrap_err()),
+            vec!["attribute.implementation-conflict", "attribute.implementation-conflict"]
+        );
     }
 
     #[test]
@@ -917,10 +994,32 @@ mod tests {
         let mut f = Fixture::new();
         let v = f.value(1);
         let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
-        tx.record(AttributeEffect::Transform { application: app(0, "x"), target: f.callable("invented"), frame: WrapperFrame::Callable, transformer: v, evidence: StagedCallEvidence::default() });
-        tx.record(AttributeEffect::Intercept { application: app(0, "x"), target: InterceptTarget::Callable(f.callable("other")), interceptor: v, evidence: StagedCallEvidence::default() });
-        tx.record(AttributeEffect::Publish { application: app(0, "x"), target: f.callable("ghost"), key: v, metadata: v, evidence: StagedCallEvidence::default() });
-        tx.record(AttributeEffect::Represent { application: app(0, "x"), storage: f.field("_ghost"), representation: v, evidence: StagedCallEvidence::default() });
+        tx.record(AttributeEffect::Transform {
+            application: app(0, "x"),
+            target: f.callable("invented"),
+            frame: WrapperFrame::Callable,
+            transformer: v,
+            evidence: StagedCallEvidence::default(),
+        });
+        tx.record(AttributeEffect::Intercept {
+            application: app(0, "x"),
+            target: InterceptTarget::Callable(f.callable("other")),
+            interceptor: v,
+            evidence: StagedCallEvidence::default(),
+        });
+        tx.record(AttributeEffect::Publish {
+            application: app(0, "x"),
+            target: f.callable("ghost"),
+            key: v,
+            metadata: v,
+            evidence: StagedCallEvidence::default(),
+        });
+        tx.record(AttributeEffect::Represent {
+            application: app(0, "x"),
+            storage: f.field("_ghost"),
+            representation: v,
+            evidence: StagedCallEvidence::default(),
+        });
         assert_eq!(codes(&tx.commit().unwrap_err()), vec!["attribute.surface-mutation"; 4]);
     }
 
@@ -932,16 +1031,46 @@ mod tests {
         assert_eq!(codes(&tx.commit().unwrap_err()), vec!["attribute.pending-provider-unsatisfied"]);
 
         let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &["config"]));
-        tx.record(AttributeEffect::Provide { application: app(0, "env"), target: f.callable("config"), frame: WrapperFrame::Callable, body: a, evidence: StagedCallEvidence::default() });
-        tx.record(AttributeEffect::Provide { application: app(1, "rpc"), target: f.callable("config"), frame: WrapperFrame::Callable, body: b, evidence: StagedCallEvidence::default() });
+        tx.record(AttributeEffect::Provide {
+            application: app(0, "env"),
+            target: f.callable("config"),
+            frame: WrapperFrame::Callable,
+            body: a,
+            evidence: StagedCallEvidence::default(),
+        });
+        tx.record(AttributeEffect::Provide {
+            application: app(1, "rpc"),
+            target: f.callable("config"),
+            frame: WrapperFrame::Callable,
+            body: b,
+            evidence: StagedCallEvidence::default(),
+        });
         let conflicts = tx.commit().unwrap_err();
         assert_eq!(codes(&conflicts), vec!["attribute.pending-provider-ambiguous"]);
-        let PlanConflict::PendingProviderAmbiguous { application, first, .. } = &conflicts[0] else { unreachable!() };
-        assert_eq!((&*application.id.name, &*first.id.name), ("rpc", "env"), "primary span at the later application");
+        let PlanConflict::PendingProviderAmbiguous { application, first, .. } = &conflicts[0] else {
+            unreachable!()
+        };
+        assert_eq!(
+            (&*application.id.name, &*first.id.name),
+            ("rpc", "env"),
+            "primary span at the later application"
+        );
 
         let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &["config"]));
-        tx.record(AttributeEffect::Provide { application: app(0, "env"), target: f.callable("config"), frame: WrapperFrame::Callable, body: a, evidence: StagedCallEvidence::default() });
-        tx.record(AttributeEffect::Transform { application: app(1, "memo"), target: f.callable("config"), frame: WrapperFrame::Callable, transformer: b, evidence: StagedCallEvidence::default() });
+        tx.record(AttributeEffect::Provide {
+            application: app(0, "env"),
+            target: f.callable("config"),
+            frame: WrapperFrame::Callable,
+            body: a,
+            evidence: StagedCallEvidence::default(),
+        });
+        tx.record(AttributeEffect::Transform {
+            application: app(1, "memo"),
+            target: f.callable("config"),
+            frame: WrapperFrame::Callable,
+            transformer: b,
+            evidence: StagedCallEvidence::default(),
+        });
         let plan = tx.commit().unwrap();
         let chain = plan.chain(&f.callable("config")).unwrap();
         assert!(matches!(chain.body, ChainBody::Provided { .. }));
@@ -953,7 +1082,13 @@ mod tests {
         let mut f = Fixture::new();
         let v = f.value(1);
         let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
-        tx.record(AttributeEffect::Provide { application: app(0, "env"), target: f.callable("count"), frame: WrapperFrame::Callable, body: v, evidence: StagedCallEvidence::default() });
+        tx.record(AttributeEffect::Provide {
+            application: app(0, "env"),
+            target: f.callable("count"),
+            frame: WrapperFrame::Callable,
+            body: v,
+            evidence: StagedCallEvidence::default(),
+        });
         assert_eq!(codes(&tx.commit().unwrap_err()), vec!["attribute.implementation-conflict"]);
     }
 
@@ -962,11 +1097,31 @@ mod tests {
         let mut f = Fixture::new();
         let (a, b, c) = (f.value(1), f.value(2), f.value(3));
         let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
-        tx.record(AttributeEffect::Represent { application: app(0, "lazy"), storage: f.field("_count"), representation: a, evidence: StagedCallEvidence::default() });
-        tx.record(AttributeEffect::Transform { application: app(0, "lazy"), target: f.callable("count"), frame: WrapperFrame::Callable, transformer: c, evidence: StagedCallEvidence::default() });
-        tx.record(AttributeEffect::Represent { application: app(1, "weakish"), storage: f.field("_count"), representation: b, evidence: StagedCallEvidence::default() });
+        tx.record(AttributeEffect::Represent {
+            application: app(0, "lazy"),
+            storage: f.field("_count"),
+            representation: a,
+            evidence: StagedCallEvidence::default(),
+        });
+        tx.record(AttributeEffect::Transform {
+            application: app(0, "lazy"),
+            target: f.callable("count"),
+            frame: WrapperFrame::Callable,
+            transformer: c,
+            evidence: StagedCallEvidence::default(),
+        });
+        tx.record(AttributeEffect::Represent {
+            application: app(1, "weakish"),
+            storage: f.field("_count"),
+            representation: b,
+            evidence: StagedCallEvidence::default(),
+        });
         let conflicts = tx.commit().unwrap_err();
-        assert_eq!(codes(&conflicts), vec!["attribute.storage-illegal"], "one conflict aborts the whole plan; no partial plan exists");
+        assert_eq!(
+            codes(&conflicts),
+            vec!["attribute.storage-illegal"],
+            "one conflict aborts the whole plan; no partial plan exists"
+        );
     }
 
     #[test]
@@ -974,8 +1129,20 @@ mod tests {
         let mut f = Fixture::new();
         let (k1, k2, m) = (f.value(1), f.value(2), f.value(0));
         let mut tx = DeclarationTransaction::new(f.surface(HostKind::Class, &[]));
-        tx.record(AttributeEffect::Publish { application: app(1, "route"), target: f.callable("reset"), key: k2, metadata: m, evidence: StagedCallEvidence::default() });
-        tx.record(AttributeEffect::Publish { application: app(0, "route"), target: f.callable("count"), key: k1, metadata: m, evidence: StagedCallEvidence::default() });
+        tx.record(AttributeEffect::Publish {
+            application: app(1, "route"),
+            target: f.callable("reset"),
+            key: k2,
+            metadata: m,
+            evidence: StagedCallEvidence::default(),
+        });
+        tx.record(AttributeEffect::Publish {
+            application: app(0, "route"),
+            target: f.callable("count"),
+            key: k1,
+            metadata: m,
+            evidence: StagedCallEvidence::default(),
+        });
         let plan = tx.commit().unwrap();
         assert_eq!(plan.registrations().iter().map(|r| r.key).collect::<Vec<_>>(), vec![k1, k2]);
         assert!(plan.chains().next().is_none(), "ATTR-API-REGISTRATION: registration does not alter dispatch");

@@ -25,7 +25,13 @@ impl {heads} for Pair {{
     )
 }
 
-fn source_callable<'a>(fixture: &'a Fixture, selector: &str) -> (&'a telos_semantic::signature::CallableSemanticSignature, &'a telos_semantic::checker::CallableAnalysis) {
+fn source_callable<'a>(
+    fixture: &'a Fixture,
+    selector: &str,
+) -> (
+    &'a telos_semantic::signature::CallableSemanticSignature,
+    &'a telos_semantic::checker::CallableAnalysis,
+) {
     let source_impl = fixture
         .analysis
         .snapshot
@@ -97,7 +103,10 @@ fn shared_callable_signature_and_body_use_all_associated_contexts_independent_of
 
     let (forward_signature, _) = source_callable(&first_then_second, "convert(_,_)");
     let (reverse_signature, _) = source_callable(&second_then_first, "convert(_,_)");
-    assert_eq!(signature_types(&first_then_second, forward_signature), signature_types(&second_then_first, reverse_signature));
+    assert_eq!(
+        signature_types(&first_then_second, forward_signature),
+        signature_types(&second_then_first, reverse_signature)
+    );
 }
 
 fn same_name_source(member_type: &str) -> String {
@@ -135,9 +144,9 @@ fn same_name_contextual_associated_type_is_rejected_as_ambiguous() {
     assert_eq!(uses.len(), 2);
     for use_range in uses {
         assert!(
-            ambiguous.iter().any(|diagnostic| {
-                use_range.start <= diagnostic.primary_range.start && diagnostic.primary_range.end <= use_range.end
-            }),
+            ambiguous
+                .iter()
+                .any(|diagnostic| { use_range.start <= diagnostic.primary_range.start && diagnostic.primary_range.end <= use_range.end }),
             "expected ambiguity diagnostic within `Self::Item` at {use_range:?}: {ambiguous:#?}"
         );
     }
@@ -153,7 +162,10 @@ fn explicit_trait_qualification_selects_one_same_name_associated_type() {
         .all_diagnostics()
         .filter(|diagnostic| diagnostic.code == DiagnosticCode::AnnotationUnresolved)
         .collect::<Vec<_>>();
-    assert!(unresolved.is_empty(), "explicit trait qualification should resolve without ambiguity: {unresolved:#?}");
+    assert!(
+        unresolved.is_empty(),
+        "explicit trait qualification should resolve without ambiguity: {unresolved:#?}"
+    );
 
     let (signature, _) = source_callable(&fixture, "choose(_)");
     let left_type = fixture.decl("LeftType");

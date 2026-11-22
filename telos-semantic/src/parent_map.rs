@@ -1,9 +1,9 @@
 //! Immutable canonical maps with local-only mutable workspace contributions.
 
-use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
 use std::sync::Arc;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 
 /// A deterministic map whose canonical parent is shared without copying entries.
 /// Mutations affect only local entries; canonical identities cannot be shadowed.

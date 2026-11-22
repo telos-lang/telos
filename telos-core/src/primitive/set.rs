@@ -9,10 +9,10 @@
 //! directly to these primitives; no `raw*` forwarder sits between them.
 
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
-use crate::heap::{Object, ObjRef};
+use crate::heap::{ObjRef, Object};
+use crate::primitive::option::wrap_some;
 use crate::primitive::persistent_keyed::{self, Upsert};
 use crate::primitive::{expect_set, is_mutable_collection_key, mutable_key_error};
-use crate::primitive::option::wrap_some;
 use crate::value::Value;
 use crate::vm::VM;
 

@@ -7,12 +7,11 @@ use super::id::{
     VariantTypeId,
 };
 use super::kind::{BinderMode, KindApplicationError, KindData, PackLane, ParameterClassifier};
-use crate::static_domain::StaticValueDomain;
 use super::overlay::PersistentHashMapOverlay;
 use super::parameter::{SelfTypeTerm, TypeParameterData, TypeParameterOwner};
 pub use super::row::{
-    AnonymousRecordRemainder, DuplicateSurfaceSelectorError, RecordRowData, RecordRowField, RecordRowTail, StructuralMemberPresence,
-    SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail,
+    AnonymousRecordRemainder, DuplicateSurfaceSelectorError, RecordRowData, RecordRowField, RecordRowTail, StructuralMemberPresence, SurfaceRestEntry,
+    SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail,
 };
 use super::type_lambda::FrozenTypeLambdaPrefix;
 use super::type_lambda::{BetaReductionError, BetaResult, TypeLambdaArena};
@@ -20,14 +19,15 @@ use super::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberDecla
 use super::variance::Variance;
 use crate::identity::{AssociatedStaticDomainDeclarationId, DeclarationId, VariantId};
 use crate::scalar::StaticInt;
+use crate::static_domain::StaticValueDomain;
 use crate::static_value::{StaticSequenceFamily, StaticValueData, StaticValueId, StaticValueRef, StaticValueStore, StaticValueStoreError};
 use crate::traits::{AssociatedTypeRequirementId, TraitRef};
 use im::Vector;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use telos_common::selector::{SelectorKind, SelectorSlot};
 use telos_modules::{ModuleComponent, ModuleId, ModulePath};
 use telos_type_meta::allocation::BudgetedSortedMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 fn canonical_complete_pack_source_member(selector: &TypeMemberSelector) -> TypeMemberDeclarationId {
     let module = ModuleId::universe(ModulePath::from_components(vec![
@@ -855,8 +855,7 @@ impl TypeStore {
             && self.row_count() >= prefix.row_count()
             && (0..prefix.row_count()).all(|i| self.record_row(RecordRowId(i as u32)) == prefix.record_row(RecordRowId(i as u32)))
             && self.surface_row_count() >= prefix.surface_row_count()
-            && (0..prefix.surface_row_count())
-                .all(|i| self.surface_row(SurfaceRowId(i as u32)) == prefix.surface_row(SurfaceRowId(i as u32)))
+            && (0..prefix.surface_row_count()).all(|i| self.surface_row(SurfaceRowId(i as u32)) == prefix.surface_row(SurfaceRowId(i as u32)))
             && self.family_count() >= prefix.family_count()
             && (0..prefix.family_count()).all(|i| self.get_family(FamilyTypeId(i as u32)) == prefix.get_family(FamilyTypeId(i as u32)))
             && self.variant_count() >= prefix.variant_count()
@@ -882,9 +881,7 @@ impl TypeStore {
                 TypeStoreMutationCategory::Type => PerfCounter::TypeStorePostForkTypeMutationOperations,
                 TypeStoreMutationCategory::Kind => PerfCounter::TypeStorePostForkKindMutationOperations,
                 TypeStoreMutationCategory::Parameter => PerfCounter::TypeStorePostForkParameterMutationOperations,
-                TypeStoreMutationCategory::Row | TypeStoreMutationCategory::SurfaceRow => {
-                    PerfCounter::TypeStorePostForkRowMutationOperations
-                }
+                TypeStoreMutationCategory::Row | TypeStoreMutationCategory::SurfaceRow => PerfCounter::TypeStorePostForkRowMutationOperations,
                 TypeStoreMutationCategory::Family => PerfCounter::TypeStorePostForkFamilyMutationOperations,
                 TypeStoreMutationCategory::StaticDomain => PerfCounter::TypeStorePostForkStaticDomainMutationOperations,
                 TypeStoreMutationCategory::StaticConstructor => PerfCounter::TypeStorePostForkStaticConstructorMutationOperations,
@@ -970,14 +967,12 @@ impl TypeStore {
         }
 
         let current = self.find_type_parameter_id(&data.owner, data.index);
-        let selected = current
-            .filter(|&id| same_parameter_semantics(self.type_parameter(id), &data))
-            .or_else(|| {
-                (0..self.parameter_count() as u32).map(TypeParameterId).find(|&id| {
-                    let existing = self.type_parameter(id);
-                    existing.owner == data.owner && existing.index == data.index && same_parameter_semantics(existing, &data)
-                })
-            });
+        let selected = current.filter(|&id| same_parameter_semantics(self.type_parameter(id), &data)).or_else(|| {
+            (0..self.parameter_count() as u32).map(TypeParameterId).find(|&id| {
+                let existing = self.type_parameter(id);
+                existing.owner == data.owner && existing.index == data.index && same_parameter_semantics(existing, &data)
+            })
+        });
         if let Some(id) = selected {
             let frozen_len = self.frozen.as_ref().map_or(0, |f| f.type_parameters.len());
             if id.index() >= frozen_len {
@@ -1657,7 +1652,8 @@ impl TypeStore {
                 StaticValueData::Variant(variant) => {
                     let variant = self.values.get_variant(*variant)?;
                     proper(variant.result_type)?;
-                    let exact = matches!(self.get(variant.result_type), TypeData::ExactCase { variant: case, .. } if self.variant_identity(*case) == &variant.variant);
+                    let exact =
+                        matches!(self.get(variant.result_type), TypeData::ExactCase { variant: case, .. } if self.variant_identity(*case) == &variant.variant);
                     if !exact
                         || self.nominal_origin_declaration(variant.result_type) != Some(&variant.variant.owner)
                         || variant
@@ -1742,7 +1738,10 @@ impl TypeStore {
         mut map: impl FnMut(&mut Self, TypeId) -> TypeId,
     ) -> TypeId {
         let arguments = trait_ref.arguments.iter().map(|&argument| map(self, argument)).collect::<Vec<_>>();
-        let associated = associated.iter().map(|(requirement, ty)| (requirement.clone(), map(self, *ty))).collect::<Vec<_>>();
+        let associated = associated
+            .iter()
+            .map(|(requirement, ty)| (requirement.clone(), map(self, *ty)))
+            .collect::<Vec<_>>();
         self.existential(TraitRef::new(trait_ref.declaration.clone(), arguments.into_boxed_slice()), associated)
     }
 
@@ -1821,7 +1820,11 @@ impl TypeStore {
             },
             Some(StaticValueData::Data(id)) => match self.values.get_data(*id) {
                 Ok(data) => {
-                    let components = data.components.iter().map(|(_, component)| self.format_value(component.value_id())).collect::<Vec<_>>();
+                    let components = data
+                        .components
+                        .iter()
+                        .map(|(_, component)| self.format_value(component.value_id()))
+                        .collect::<Vec<_>>();
                     format!("{}({})", data.owner.name, components.join(", "))
                 }
                 Err(_) => format!("value#{}", value.raw()),
@@ -3078,7 +3081,11 @@ impl TypeStore {
                 let mut text = format!("any {}", trait_ref.declaration.name);
                 if !trait_ref.arguments.is_empty() || !associated.is_empty() {
                     let mut parts = trait_ref.arguments.iter().map(|argument| self.format_type(*argument)).collect::<Vec<_>>();
-                    parts.extend(associated.iter().map(|(requirement, ty)| format!("#{}={}", requirement.index, self.format_type(*ty))));
+                    parts.extend(
+                        associated
+                            .iter()
+                            .map(|(requirement, ty)| format!("#{}={}", requirement.index, self.format_type(*ty))),
+                    );
                     text.push('<');
                     text.push_str(&parts.join(", "));
                     text.push('>');
@@ -3187,21 +3194,13 @@ impl TypeStore {
                     .iter()
                     .map(|e| {
                         let opt = if e.optional { "optional " } else { "" };
-                        let sig = e
-                            .arms
-                            .first()
-                            .map(|arm| self.format_type(arm.signature))
-                            .unwrap_or_else(|| "()".to_string());
+                        let sig = e.arms.first().map(|arm| self.format_type(arm.signature)).unwrap_or_else(|| "()".to_string());
                         format!("{opt}{}: {sig}", e.selector.encode())
                     })
                     .collect();
                 for rest in row.rest_entries.iter() {
                     let opt = if rest.optional { "optional " } else { "" };
-                    let sig = rest
-                        .arms
-                        .first()
-                        .map(|arm| self.format_type(arm.signature))
-                        .unwrap_or_else(|| "()".to_string());
+                    let sig = rest.arms.first().map(|arm| self.format_type(arm.signature)).unwrap_or_else(|| "()".to_string());
                     parts.push(format!("{opt}{}: {sig}", rest.pattern.encode()));
                 }
                 match row.tail {
@@ -3631,8 +3630,7 @@ impl TypeStore {
             }
             TypeData::Record(row_id) => {
                 let row = self.record_row(*row_id);
-                row.fields.iter().any(|f| self.contains_any_type_parameter(f.ty))
-                    || matches!(row.tail, RecordRowTail::Parameter(_))
+                row.fields.iter().any(|f| self.contains_any_type_parameter(f.ty)) || matches!(row.tail, RecordRowTail::Parameter(_))
             }
             TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
                 let row = self.surface_row(*row_id);
@@ -3659,9 +3657,7 @@ impl TypeStore {
                         .iter()
                         .any(|&argument| self.contains_any_type_parameter(argument))
             }
-            TypeData::CompleteTypePack { positionals, labeled } => {
-                self.contains_any_type_parameter(*positionals) || self.contains_any_type_parameter(*labeled)
-            }
+            TypeData::CompleteTypePack { positionals, labeled } => self.contains_any_type_parameter(*positionals) || self.contains_any_type_parameter(*labeled),
             TypeData::TypePackConcat(segments) | TypeData::LabeledTypePackConcat(segments) => {
                 segments.iter().any(|&segment| self.contains_any_type_parameter(segment))
             }
@@ -3781,15 +3777,9 @@ mod tests {
         let int = store.nominal(test_decl("Int"));
         let bool_ = store.nominal(test_decl("Bool"));
 
-        let int_parameter = store.intern_type_parameter(
-            TypeParameterData::new(owner.clone(), 0, "N", KindId::TYPE).with_value_classifier(int),
-        );
-        let same_int_parameter = store.intern_type_parameter(
-            TypeParameterData::new(owner.clone(), 0, "N", KindId::TYPE).with_value_classifier(int),
-        );
-        let bool_parameter = store.intern_type_parameter(
-            TypeParameterData::new(owner, 0, "N", KindId::TYPE).with_value_classifier(bool_),
-        );
+        let int_parameter = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "N", KindId::TYPE).with_value_classifier(int));
+        let same_int_parameter = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "N", KindId::TYPE).with_value_classifier(int));
+        let bool_parameter = store.intern_type_parameter(TypeParameterData::new(owner, 0, "N", KindId::TYPE).with_value_classifier(bool_));
 
         assert_eq!(same_int_parameter, int_parameter);
         assert_ne!(bool_parameter, int_parameter);
@@ -4111,7 +4101,10 @@ mod tests {
         assert_eq!(type_classifier, TypeId(0));
 
         // split_classifier(type_form(k)) == Kind(k) for TYPE
-        assert_eq!(store.split_classifier(type_classifier), crate::static_domain::StaticValueDomain::Kind(KindId::TYPE));
+        assert_eq!(
+            store.split_classifier(type_classifier),
+            crate::static_domain::StaticValueDomain::Kind(KindId::TYPE)
+        );
 
         // split_classifier for arrow
         let arrow_kind = store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);

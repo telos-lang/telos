@@ -15,7 +15,11 @@ fn fixture(path: &str) -> PathBuf {
 }
 
 fn run(path: &Path) -> Output {
-    Command::new(telos_bin()).args(["dev", "run"]).arg(path).output().expect("telos subprocess starts")
+    Command::new(telos_bin())
+        .args(["dev", "run"])
+        .arg(path)
+        .output()
+        .expect("telos subprocess starts")
 }
 
 #[test]

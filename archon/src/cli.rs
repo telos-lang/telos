@@ -8,19 +8,19 @@ use crate::manifest::{Manifest, ManifestError, TargetKind};
 use crate::target::{self, TargetError};
 use crate::toolchain::{Toolchain, ToolchainError};
 use clap::{ArgAction, Args, CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind};
-use telos_core::modules::{ArtifactPresentationPolicy, PackageDocumentation, load_artifact_presentation, load_package_telosc};
-use telos_core::toolchain::BuildAction;
-use telos_core::vm::RuntimeOutput;
-use telos_diagnostics::style::{ColorMode, RenderConfig};
-use telos_semantic::DiagnosticDetail;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime};
+use telos_core::modules::{ArtifactPresentationPolicy, PackageDocumentation, load_artifact_presentation, load_package_telosc};
+use telos_core::toolchain::BuildAction;
+use telos_core::vm::RuntimeOutput;
+use telos_diagnostics::style::{ColorMode, RenderConfig};
 use telos_doc_site::{CompilerDiagnostic, PackageLabel, SiteInput, SiteLimits, generate_bundle};
 use telos_modules::PackageName;
+use telos_semantic::DiagnosticDetail;
 use thiserror::Error;
 
 /// Environment variable naming the toolchain directory.
@@ -1039,9 +1039,7 @@ fn render_archon_error(error: &ArchonError, options: &DiagnosticOptions) -> Stri
                     }
                     d
                 }
-                DiscoveryError::InvalidManifestPath(_) => {
-                    ArchonDiagnostic::new("ARCHON-DISCOVERY-INVALID-MANIFEST-PATH", error.to_string())
-                }
+                DiscoveryError::InvalidManifestPath(_) => ArchonDiagnostic::new("ARCHON-DISCOVERY-INVALID-MANIFEST-PATH", error.to_string()),
                 DiscoveryError::NotFound(_) => ArchonDiagnostic::new("ARCHON-DISCOVERY-NOT-FOUND", error.to_string())
                     .with_help("run 'archon init' to initialize a package here, or pass '--manifest-path <path>'"),
                 DiscoveryError::Workspace(w) => w.to_diagnostic(),
@@ -1361,11 +1359,7 @@ fn dispatch_init(args: InitArgs, options: &DiagnosticOptions) -> Result<(), Arch
 
 use crate::project_session::{ProjectContext as Session, build_registry_manager};
 
-fn dispatch_add_workspace(
-    workspace: &crate::workspace::Workspace,
-    context: &crate::discovery::InvocationContext,
-    args: AddArgs,
-) -> Result<(), ArchonError> {
+fn dispatch_add_workspace(workspace: &crate::workspace::Workspace, context: &crate::discovery::InvocationContext, args: AddArgs) -> Result<(), ArchonError> {
     use crate::dep_spec::{DependencyRequest, DependencySourceRequest, normalize_relative_dep_path};
     use telos_modules::ManifestDocument;
 
@@ -2300,13 +2294,7 @@ fn dispatch_fetch(args: FetchArgs, _options: &DiagnosticOptions) -> Result<(), A
             Ok(())
         }
         crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
-            let selected_member_ids = crate::discovery::resolve_selection(
-                &context,
-                args.package.as_deref(),
-                args.workspace,
-                &args.exclude,
-                false,
-            )?;
+            let selected_member_ids = crate::discovery::resolve_selection(&context, args.package.as_deref(), args.workspace, &args.exclude, false)?;
             let reg_manager = build_registry_manager(args.registry.as_deref())?;
             let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
             let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir)
@@ -2337,7 +2325,10 @@ fn dispatch_fetch(args: FetchArgs, _options: &DiagnosticOptions) -> Result<(), A
                 if let Some(candidate_lock) = &res.lockfile {
                     let mut tx = crate::tx::AuthorityTransaction::begin(&workspace.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
                     let s = candidate_lock.render();
-                    tx.apply_lockfile_commit(workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME), crate::tx::LockfileCommit::Modified(s.as_bytes()));
+                    tx.apply_lockfile_commit(
+                        workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME),
+                        crate::tx::LockfileCommit::Modified(s.as_bytes()),
+                    );
                     tx.commit().map_err(|e| ArchonError::Run(e.to_string()))?;
                 }
             }
@@ -2459,13 +2450,7 @@ fn dispatch_update(args: UpdateArgs, _options: &DiagnosticOptions) -> Result<(),
             Ok(())
         }
         crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
-            let selected_member_ids = crate::discovery::resolve_selection(
-                &context,
-                args.package.as_deref(),
-                args.workspace,
-                &args.exclude,
-                false,
-            )?;
+            let selected_member_ids = crate::discovery::resolve_selection(&context, args.package.as_deref(), args.workspace, &args.exclude, false)?;
             let reg_manager = build_registry_manager(args.registry.as_deref())?;
             let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
             let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir)
@@ -2533,7 +2518,10 @@ fn dispatch_update(args: UpdateArgs, _options: &DiagnosticOptions) -> Result<(),
                 if let Some(candidate_lock) = &res.lockfile {
                     let mut tx = crate::tx::AuthorityTransaction::begin(&workspace.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
                     let s = candidate_lock.render();
-                    tx.apply_lockfile_commit(workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME), crate::tx::LockfileCommit::Modified(s.as_bytes()));
+                    tx.apply_lockfile_commit(
+                        workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME),
+                        crate::tx::LockfileCommit::Modified(s.as_bytes()),
+                    );
                     tx.commit().map_err(|e| ArchonError::Run(e.to_string()))?;
                 }
             }
@@ -2598,13 +2586,7 @@ fn dispatch_tree(args: TreeArgs, _options: &DiagnosticOptions) -> Result<(), Arc
             (res.graph, project.manifest_path.clone())
         }
         crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
-            let selected_member_ids = crate::discovery::resolve_selection(
-                &context,
-                args.package.as_deref(),
-                false,
-                &[],
-                true,
-            )?;
+            let selected_member_ids = crate::discovery::resolve_selection(&context, args.package.as_deref(), false, &[], true)?;
             let cache = crate::cache::PackageSourceCache::new(workspace.root_dir.join(".telos"));
             let existing_lock = crate::lockfile::Lockfile::load_from_dir(&workspace.root_dir).ok().flatten();
             let policy = crate::resolve::ResolvePolicy {
@@ -2845,13 +2827,7 @@ fn dispatch_info(args: InfoArgs, _options: &DiagnosticOptions) -> Result<(), Arc
             (manifest, project.manifest_path.clone(), project.root_dir.clone())
         }
         crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
-            let selected_member_ids = crate::discovery::resolve_selection(
-                &context,
-                args.package.as_deref(),
-                false,
-                &[],
-                true,
-            )?;
+            let selected_member_ids = crate::discovery::resolve_selection(&context, args.package.as_deref(), false, &[], true)?;
             let selected_id = selected_member_ids[0];
             let member = &workspace.members[selected_id.0 as usize];
             (member.manifest.clone(), member.manifest_path.clone(), member.canonical_root.clone())
@@ -3008,13 +2984,7 @@ fn dispatch_metadata(args: MetadataArgs, _options: &DiagnosticOptions) -> Result
             Ok(())
         }
         crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
-            let selected_members = crate::discovery::resolve_selection(
-                &context,
-                args.package.as_deref(),
-                args.workspace,
-                &args.exclude,
-                false,
-            )?;
+            let selected_members = crate::discovery::resolve_selection(&context, args.package.as_deref(), args.workspace, &args.exclude, false)?;
             let selected_names: Vec<String> = selected_members
                 .iter()
                 .map(|&id| workspace.members[id.0 as usize].manifest.package.name.as_str().to_string())
@@ -3157,7 +3127,12 @@ fn dispatch_workspace_list(args: WorkspaceListArgs, _options: &DiagnosticOptions
     } else {
         println!("{:<20} {:<10} {}", "PACKAGE", "VERSION", "PATH");
         for m in &workspace.members {
-            println!("{:<20} {:<10} {}", m.manifest.package.name.as_str(), m.manifest.package.version, m.relative_root.display());
+            println!(
+                "{:<20} {:<10} {}",
+                m.manifest.package.name.as_str(),
+                m.manifest.package.version,
+                m.relative_root.display()
+            );
         }
     }
     Ok(())
@@ -3201,7 +3176,12 @@ fn dispatch_workspace_info(args: WorkspaceInfoArgs, _options: &DiagnosticOptions
         println!("Manifest:       {}", workspace.manifest_path.display());
         println!("Members ({}):", workspace.members.len());
         for m in &workspace.members {
-            println!("  - {:<18} v{} ({})", m.manifest.package.name.as_str(), m.manifest.package.version, m.relative_root.display());
+            println!(
+                "  - {:<18} v{} ({})",
+                m.manifest.package.name.as_str(),
+                m.manifest.package.version,
+                m.relative_root.display()
+            );
         }
     }
     Ok(())
@@ -3302,7 +3282,9 @@ fn dispatch_workspace_add(args: WorkspaceAddArgs, _options: &DiagnosticOptions) 
     } else {
         args.path.clone()
     };
-    let cand_canon = cand_dir.canonicalize().map_err(|_| crate::dep_spec::DepSpecError::PathNotFound(cand_dir.clone()))?;
+    let cand_canon = cand_dir
+        .canonicalize()
+        .map_err(|_| crate::dep_spec::DepSpecError::PathNotFound(cand_dir.clone()))?;
     let cand_manifest_path = cand_canon.join(crate::discovery::MANIFEST_NAME);
     if !cand_manifest_path.is_file() {
         return Err(crate::dep_spec::DepSpecError::PathNotPackage(cand_canon).into());
@@ -3538,10 +3520,18 @@ fn remove_path_if_exists(state: &Path) -> Result<(), ArchonError> {
             } else {
                 std::fs::remove_file(state)
             };
-            removed.map_err(|error| ArchonError::Clean { path: state.to_path_buf(), error })?;
+            removed.map_err(|error| ArchonError::Clean {
+                path: state.to_path_buf(),
+                error,
+            })?;
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(ArchonError::Clean { path: state.to_path_buf(), error }),
+        Err(error) => {
+            return Err(ArchonError::Clean {
+                path: state.to_path_buf(),
+                error,
+            });
+        }
     }
     Ok(())
 }
@@ -3555,7 +3545,11 @@ fn clean(args: &CleanArgs) -> Result<(), ArchonError> {
             remove_path_if_exists(&state)?;
             println!("cleaned {}", state.display());
         }
-        crate::discovery::InvocationContext::Workspace { ref workspace, ref selected_member, .. } => {
+        crate::discovery::InvocationContext::Workspace {
+            ref workspace,
+            ref selected_member,
+            ..
+        } => {
             let _ = crate::tx::AuthorityTransaction::recover_pending(&workspace.root_dir);
             if args.workspace_state {
                 let ws_telos = workspace.root_dir.join(".telos");
@@ -3599,7 +3593,7 @@ fn clean(args: &CleanArgs) -> Result<(), ArchonError> {
 }
 
 /// The target a `--test/--example/--bench` flag names, if one was given.
-fn explicit_target(manifest: &Manifest, common: &Common) -> Result<Option<target::SelectedBuildTarget>, TargetError> {
+fn explicit_target(manifest: &Manifest, common: &Common, package_root: &Path) -> Result<Option<target::SelectedBuildTarget>, TargetError> {
     let named = [
         (TargetKind::Test, &common.test),
         (TargetKind::Example, &common.example),
@@ -3607,7 +3601,9 @@ fn explicit_target(manifest: &Manifest, common: &Common) -> Result<Option<target
     ]
     .into_iter()
     .find_map(|(kind, name)| name.as_deref().map(|name| (kind, name)));
-    named.map(|(kind, name)| target::select_named_target(manifest, kind, name)).transpose()
+    named
+        .map(|(kind, name)| target::select_named_target_at(manifest, kind, name, Some(package_root)))
+        .transpose()
 }
 
 /// Returns the documentation root controlled by the selected package output policy.
@@ -3999,8 +3995,12 @@ fn run_program_supervised(
     events: Option<Box<dyn telos_core::vm::HostEventSink>>,
     cancellation: Option<telos_core::vm::execution_control::ExecutionCancellation>,
 ) -> Result<(), ProgramFailure> {
-    let loaded = load_package_telosc(artifact, &toolchain.universe, dependencies, &toolchain.limits).map_err(|error| ProgramFailure::Load(ArchonError::Run(error.to_string())))?;
-    let mut vm = toolchain.universe.new_vm().map_err(|error| ProgramFailure::Load(ArchonError::Run(format!("{error:?}"))))?;
+    let loaded = load_package_telosc(artifact, &toolchain.universe, dependencies, &toolchain.limits)
+        .map_err(|error| ProgramFailure::Load(ArchonError::Run(error.to_string())))?;
+    let mut vm = toolchain
+        .universe
+        .new_vm()
+        .map_err(|error| ProgramFailure::Load(ArchonError::Run(format!("{error:?}"))))?;
     if let Some(output) = output {
         vm.set_output(output);
     }
@@ -4050,32 +4050,56 @@ fn run_target_supervised(
         let cancellation = telos_core::vm::execution_control::ExecutionCancellation::new();
         let watchdog = timeout.map(|limit| Watchdog::spawn(clock.clone(), cancellation.clone(), limit));
         let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            run_program_supervised(toolchain, artifact, dependencies, Some(Box::new(sink)), variables, Some(Box::new(channel)), Some(cancellation))
+            run_program_supervised(
+                toolchain,
+                artifact,
+                dependencies,
+                Some(Box::new(sink)),
+                variables,
+                Some(Box::new(channel)),
+                Some(cancellation),
+            )
         }));
         let timed_out = watchdog.is_some_and(Watchdog::finish);
         let failure = match attempt {
             Ok(Ok(())) => None,
             Ok(Err(ProgramFailure::Load(error))) => {
                 records.extend(handle.records());
-                return SupervisedTarget { records, run: Err(error.to_string()), restarts };
+                return SupervisedTarget {
+                    records,
+                    run: Err(error.to_string()),
+                    restarts,
+                };
             }
             Ok(Err(ProgramFailure::Drive(error))) => Some(RunFailure::Drive(error)),
             Err(payload) => {
-                let message = payload.downcast_ref::<&str>().map(|text| text.to_string()).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "non-string panic".to_string());
+                let message = payload
+                    .downcast_ref::<&str>()
+                    .map(|text| text.to_string())
+                    .or_else(|| payload.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "non-string panic".to_string());
                 Some(RunFailure::Panic(message))
             }
         };
         let events = handle.events();
         records.extend(handle.records());
         let Some(failure) = failure else {
-            return SupervisedTarget { records, run: Ok(()), restarts };
+            return SupervisedTarget {
+                records,
+                run: Ok(()),
+                restarts,
+            };
         };
         let Some(started) = in_flight(&events) else {
             let message = match &failure {
                 RunFailure::Drive(error) => format!("{error:?}"),
                 RunFailure::Panic(message) => format!("panic: {message}"),
             };
-            return SupervisedTarget { records, run: Err(message), restarts };
+            return SupervisedTarget {
+                records,
+                run: Err(message),
+                restarts,
+            };
         };
         let terminal = terminal_for(started, timed_out, timeout, &failure);
         if let Some(record) = terminal.case_record() {
@@ -4114,7 +4138,8 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                     BuildAction::Run | BuildAction::Test | BuildAction::Bench => {}
                 }
             }
-            let target = match explicit_target(manifest, common)? {
+            let package_root = session.graph.nodes[session.graph.root()].root_dir.clone();
+            let target = match explicit_target(manifest, common, &package_root)? {
                 Some(target) => target,
                 None => match action {
                     BuildAction::Run => target::select_run_target(manifest, common.bin.as_deref())?,
@@ -4134,13 +4159,7 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
         }
         crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
             let is_single = matches!(action, BuildAction::Run);
-            let selected_member_ids = crate::discovery::resolve_selection(
-                &context,
-                common.package.as_deref(),
-                common.workspace,
-                &common.exclude,
-                is_single,
-            )?;
+            let selected_member_ids = crate::discovery::resolve_selection(&context, common.package.as_deref(), common.workspace, &common.exclude, is_single)?;
             if selected_member_ids.is_empty() {
                 return Ok(());
             }
@@ -4174,7 +4193,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 if let Some(candidate_lock) = &res.lockfile {
                     let mut tx = crate::tx::AuthorityTransaction::begin(&workspace.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
                     let s = candidate_lock.render();
-                    tx.apply_lockfile_commit(workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME), crate::tx::LockfileCommit::Modified(s.as_bytes()));
+                    tx.apply_lockfile_commit(
+                        workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME),
+                        crate::tx::LockfileCommit::Modified(s.as_bytes()),
+                    );
                     tx.commit().map_err(|e| ArchonError::Run(e.to_string()))?;
                 }
             }
@@ -4188,7 +4210,8 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 BuildAction::Bench => crate::scheduler::WorkspaceOperation::Bench,
                 _ => crate::scheduler::WorkspaceOperation::Build,
             };
-            let required_libs = crate::scheduler::WorkspaceBuildExecutor::compute_required_libraries_for_graph(&res.graph.resolved, &selected_member_ids, op_mode);
+            let required_libs =
+                crate::scheduler::WorkspaceBuildExecutor::compute_required_libraries_for_graph(&res.graph.resolved, &selected_member_ids, op_mode);
             let mut nodes_to_realize = required_libs.clone();
             for &m_id in &selected_member_ids {
                 let node_id = res.graph.resolved.member_roots[&m_id];
@@ -4201,7 +4224,10 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
             // here, once, keeps a library shared by several members from being
             // frozen again for each of them.
             let jobs = common.jobs.unwrap_or(0);
-            let output_dir = common.target_dir.clone().unwrap_or_else(|| workspace.root_dir.join(".telos").join("build").join("debug"));
+            let output_dir = common
+                .target_dir
+                .clone()
+                .unwrap_or_else(|| workspace.root_dir.join(".telos").join("build").join("debug"));
             let scheduler = crate::scheduler::WorkspaceBuildExecutor::new(&toolchain, res.graph.resolved.clone(), realized, workspace, jobs, output_dir);
             let built_libs = scheduler.compile_libraries(&required_libs)?;
             for (node_id, built_pkg) in &built_libs {
@@ -4213,12 +4239,15 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
                 let node_id = res.graph.resolved.member_roots[&m_id];
                 let member_graph = res.graph.clone().with_root(node_id.index());
                 let member = &workspace.members[m_id.0 as usize];
-                let member_output_dir = common.target_dir.clone().unwrap_or_else(|| member.canonical_root.join(".telos").join("build").join("debug"));
+                let member_output_dir = common
+                    .target_dir
+                    .clone()
+                    .unwrap_or_else(|| member.canonical_root.join(".telos").join("build").join("debug"));
                 let mut builder = Builder::new(&toolchain, &member_graph, member_output_dir);
                 for (dep_node_id, built_pkg) in &built_libs {
                     builder.inject_built_package(dep_node_id.index(), built_pkg.clone());
                 }
-                let target = match explicit_target(&member.manifest, common)? {
+                let target = match explicit_target(&member.manifest, common, &member.canonical_root)? {
                     Some(target) => target,
                     None => match action {
                         BuildAction::Run => target::select_run_target(&member.manifest, common.bin.as_deref())?,
@@ -4252,9 +4281,19 @@ struct WorkspaceTestRequest<'a> {
 }
 
 impl WorkspaceTestRequest<'_> {
-    fn has_runtime_targets(&self, manifest: &Manifest) -> bool {
+    fn has_runtime_targets(&self, manifest: &Manifest, package_root: &Path) -> Result<bool, ArchonError> {
         matches!(self.lane, TestLaneArg::Runtime | TestLaneArg::All)
-            && (self.target.is_some() || !manifest.tests.is_empty())
+            .then(|| {
+                if self.target.is_some() {
+                    Ok(true)
+                } else {
+                    manifest
+                        .test_topology(package_root)
+                        .map(|topology| !topology.integration_targets.is_empty())
+                        .map_err(|error| ArchonError::Run(error.to_string()))
+                }
+            })
+            .unwrap_or(Ok(false))
     }
 }
 
@@ -4274,21 +4313,27 @@ impl TestRunSummary {
         toolchain: &Toolchain,
         builder: &mut Builder<'_>,
     ) -> Result<(), ArchonError> {
-        let targets = if !request.has_runtime_targets(manifest) {
+        let targets = if !request.has_runtime_targets(manifest, package_root)? {
             Vec::new()
         } else if let Some(name) = request.target {
-            vec![target::select_named_target(manifest, TargetKind::Test, name)?]
+            vec![target::select_named_target_at(manifest, TargetKind::Test, name, Some(package_root))?]
         } else {
             manifest
-                .tests
+                .test_topology(package_root)
+                .map_err(|error| ArchonError::Run(error.to_string()))?
+                .integration_targets
                 .iter()
-                .map(|declared| target::select_named_target(manifest, TargetKind::Test, &declared.name))
+                .map(|declared| target::select_named_target_at(manifest, TargetKind::Test, &declared.target.name, Some(package_root)))
                 .collect::<Result<Vec<_>, _>>()?
         };
         let has_runtime = !targets.is_empty();
         for target in targets {
             let name = target.id.name.clone();
-            let action = if request.no_run || request.catalog { BuildAction::Build } else { BuildAction::Test };
+            let action = if request.no_run || request.catalog {
+                BuildAction::Build
+            } else {
+                BuildAction::Test
+            };
             let outcome = builder.run(&RootRequest { action, target })?;
             let Some(artifact) = outcome.artifact else { continue };
             if request.no_run {
@@ -4323,7 +4368,11 @@ impl TestRunSummary {
             // test never starts and `--id` selects by compiler-issued identity.
             if let Some(plan) = plan_catalog_tests(&name, &artifact, request, toolchain)? {
                 if !plan.deselected.is_empty() {
-                    println!("  plan: {} of {} catalog tests selected", plan.selected.len(), plan.selected.len() + plan.deselected.len());
+                    println!(
+                        "  plan: {} of {} catalog tests selected",
+                        plan.selected.len(),
+                        plan.selected.len() + plan.deselected.len()
+                    );
                 }
                 host_variables.extend(plan.variables());
             }
@@ -4476,13 +4525,8 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
             summary.run_package(&request, session.manifest(), package_root, &session.toolchain, &mut session.builder())?;
         }
         crate::discovery::InvocationContext::Workspace { ref workspace, .. } => {
-            let selected_member_ids = crate::discovery::resolve_selection(
-                &context,
-                args.common.package.as_deref(),
-                args.common.workspace,
-                &args.common.exclude,
-                false,
-            )?;
+            let selected_member_ids =
+                crate::discovery::resolve_selection(&context, args.common.package.as_deref(), args.common.workspace, &args.common.exclude, false)?;
             if selected_member_ids.is_empty() {
                 return Ok(());
             }
@@ -4516,7 +4560,10 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
                 if let Some(candidate_lock) = &res.lockfile {
                     let mut tx = crate::tx::AuthorityTransaction::begin(&workspace.root_dir).map_err(|e| ArchonError::Run(e.to_string()))?;
                     let s = candidate_lock.render();
-                    tx.apply_lockfile_commit(workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME), crate::tx::LockfileCommit::Modified(s.as_bytes()));
+                    tx.apply_lockfile_commit(
+                        workspace.root_dir.join(crate::lockfile::LOCKFILE_NAME),
+                        crate::tx::LockfileCommit::Modified(s.as_bytes()),
+                    );
                     tx.commit().map_err(|e| ArchonError::Run(e.to_string()))?;
                 }
             }
@@ -4524,11 +4571,13 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
             let toolchain_dir = Toolchain::select(args.common.toolchain.as_deref(), std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
             let toolchain = Toolchain::load(&toolchain_dir)?;
 
-            let runtime_members = selected_member_ids
-                .iter()
-                .copied()
-                .filter(|id| request.has_runtime_targets(&workspace.members[id.0 as usize].manifest))
-                .collect::<Vec<_>>();
+            let mut runtime_members = Vec::new();
+            for id in selected_member_ids.iter().copied() {
+                let member = &workspace.members[id.0 as usize];
+                if request.has_runtime_targets(&member.manifest, &member.canonical_root)? {
+                    runtime_members.push(id);
+                }
+            }
             let required_libs = crate::scheduler::WorkspaceBuildExecutor::compute_required_libraries_for_graph(
                 &res.graph.resolved,
                 &runtime_members,
@@ -4543,7 +4592,11 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
             }
             let realized = crate::realize::realize_nodes(&res.graph.resolved, &nodes_to_realize, &reg_manager, &cache, args.common.offline)?;
             let jobs = args.common.jobs.unwrap_or(0);
-            let output_dir = args.common.target_dir.clone().unwrap_or_else(|| workspace.root_dir.join(".telos").join("build").join("debug"));
+            let output_dir = args
+                .common
+                .target_dir
+                .clone()
+                .unwrap_or_else(|| workspace.root_dir.join(".telos").join("build").join("debug"));
             let scheduler = crate::scheduler::WorkspaceBuildExecutor::new(&toolchain, res.graph.resolved.clone(), realized, workspace, jobs, output_dir);
             let built_libs = scheduler.compile_libraries(&required_libs)?;
 
@@ -4551,7 +4604,11 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
                 let node_id = res.graph.resolved.member_roots[&m_id];
                 let member_graph = res.graph.clone().with_root(node_id.index());
                 let member = &workspace.members[m_id.0 as usize];
-                let member_output_dir = args.common.target_dir.clone().unwrap_or_else(|| member.canonical_root.join(".telos").join("build").join("debug"));
+                let member_output_dir = args
+                    .common
+                    .target_dir
+                    .clone()
+                    .unwrap_or_else(|| member.canonical_root.join(".telos").join("build").join("debug"));
                 let mut builder = Builder::new(&toolchain, &member_graph, member_output_dir);
                 for (dep_node_id, built_pkg) in &built_libs {
                     builder.inject_built_package(dep_node_id.index(), built_pkg.clone());

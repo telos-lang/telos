@@ -1,6 +1,7 @@
 //! Source-denied package-chain proof for portable checked static callable bodies.
 
 use super::modules_package_chain_support::{full_universe, package};
+use std::path::Path;
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::section::SectionKind;
@@ -13,7 +14,6 @@ use telos_core::modules::package_image::PackageCompilerImageError;
 use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
 use telos_core::vm::BufferedOutput;
 use telos_semantic::diagnostic::{DiagnosticCode, SemanticDiagnostic};
-use std::path::Path;
 
 fn build_diagnostics(error: TeloscArtifactError) -> Vec<SemanticDiagnostic> {
     let diagnostics = match error {
@@ -24,15 +24,8 @@ fn build_diagnostics(error: TeloscArtifactError) -> Vec<SemanticDiagnostic> {
 }
 
 fn consumer(root: &Path, name: &str, expression: &str) -> std::path::PathBuf {
-    let source = format!(
-        "from constprovider.api import Kernel\nconst answer: Int = {expression}\nSystem.print(answer)\n"
-    );
-    package(
-        root,
-        name,
-        &["constprovider"],
-        &[(".telos", "expose .main\n"), ("main.telos", &source)],
-    )
+    let source = format!("from constprovider.api import Kernel\nconst answer: Int = {expression}\nSystem.print(answer)\n");
+    package(root, name, &["constprovider"], &[(".telos", "expose .main\n"), ("main.telos", &source)])
 }
 
 fn copy_directory(source: &Path, destination: &Path) {
@@ -110,11 +103,7 @@ fn assert_measure_weight_artifact(bytes: &[u8], limits: &ValidationLimits) {
     let StaticValueV1::Data { id: rational_id } = world.static_values.values.get(magnitude_ref.0 as usize).expect("weight magnitude exists") else {
         panic!("weight magnitude must be Rational data");
     };
-    let rational = world
-        .static_values
-        .data_values
-        .get(rational_id.0 as usize)
-        .expect("Rational data node exists");
+    let rational = world.static_values.data_values.get(rational_id.0 as usize).expect("Rational data node exists");
     assert_eq!(rational.owner.path.last().map(|part| part.as_ref()), Some("Rational"));
     assert_eq!(nominal_name(&world, rational.result_type), "Rational");
     for (index, expected) in [(0, "15000"), (1, "1")] {
@@ -180,7 +169,12 @@ fn assert_version_core_artifact(world: &SemanticWorldV4) {
             .iter()
             .find(|component| component.index == index)
             .unwrap_or_else(|| panic!("Version core field {index} exists"));
-        let StaticValueV1::Int { decimal } = world.static_values.values.get(component.value.0 as usize).expect("Version core field value exists") else {
+        let StaticValueV1::Int { decimal } = world
+            .static_values
+            .values
+            .get(component.value.0 as usize)
+            .expect("Version core field value exists")
+        else {
             panic!("Version core field {index} must be Int");
         };
         assert_eq!(decimal.as_str(), expected, "Version core field {index}");
@@ -191,29 +185,34 @@ fn contains_proof_predicate(op: &telos_compiler_artifact::semantic::operational:
     use telos_compiler_artifact::semantic::operational::OperationalOpV1 as Op;
     match op {
         Op::ProofPredicate { .. } => true,
-        Op::WriteLocal { value, .. } | Op::Unary { operand: value, .. } | Op::MemberProjection { target: value, .. }
+        Op::WriteLocal { value, .. }
+        | Op::Unary { operand: value, .. }
+        | Op::MemberProjection { target: value, .. }
         | Op::ComponentProjection { target: value, .. } => contains_proof_predicate(value),
         Op::Binary { left, right, .. } => contains_proof_predicate(left) || contains_proof_predicate(right),
-        Op::StaticApplication { arguments, .. } | Op::StaticConstruction { arguments, .. } | Op::Sequence { elements: arguments, .. }
+        Op::StaticApplication { arguments, .. }
+        | Op::StaticConstruction { arguments, .. }
+        | Op::Sequence { elements: arguments, .. }
         | Op::Tuple { elements: arguments } => arguments.iter().any(contains_proof_predicate),
-        Op::If { condition, then_branch, else_branch } => {
-            contains_proof_predicate(condition)
-                || contains_proof_predicate(then_branch)
-                || else_branch.as_deref().is_some_and(contains_proof_predicate)
-        }
-        Op::Block { statements, result, .. } => {
-            statements.iter().any(contains_proof_predicate) || result.as_deref().is_some_and(contains_proof_predicate)
-        }
+        Op::If {
+            condition,
+            then_branch,
+            else_branch,
+        } => contains_proof_predicate(condition) || contains_proof_predicate(then_branch) || else_branch.as_deref().is_some_and(contains_proof_predicate),
+        Op::Block { statements, result, .. } => statements.iter().any(contains_proof_predicate) || result.as_deref().is_some_and(contains_proof_predicate),
         Op::Return { value } => value.as_deref().is_some_and(contains_proof_predicate),
-        Op::Call { receiver, arguments, .. } => {
-            receiver.as_deref().is_some_and(contains_proof_predicate) || arguments.iter().any(contains_proof_predicate)
-        }
+        Op::Call { receiver, arguments, .. } => receiver.as_deref().is_some_and(contains_proof_predicate) || arguments.iter().any(contains_proof_predicate),
         Op::While { condition, body } => contains_proof_predicate(condition) || contains_proof_predicate(body),
-        Op::Match { scrutinee, arms } => {
-            contains_proof_predicate(scrutinee) || arms.iter().any(|arm| contains_proof_predicate(&arm.body))
-        }
-        Op::Constant { .. } | Op::ReadParameter { .. } | Op::ReadLocal { .. } | Op::TypeForm { .. } | Op::ReadStaticConstant { .. }
-        | Op::ReadReceiver | Op::Break | Op::Continue | Op::Raise => false,
+        Op::Match { scrutinee, arms } => contains_proof_predicate(scrutinee) || arms.iter().any(|arm| contains_proof_predicate(&arm.body)),
+        Op::Constant { .. }
+        | Op::ReadParameter { .. }
+        | Op::ReadLocal { .. }
+        | Op::TypeForm { .. }
+        | Op::ReadStaticConstant { .. }
+        | Op::ReadReceiver
+        | Op::Break
+        | Op::Continue
+        | Op::Raise => false,
     }
 }
 
@@ -229,7 +228,9 @@ fn imported_generic_runtime_call_preserves_owner_and_method_evidence_slots() {
         &[],
         &[
             (".telos", "expose .api\nexpose .main\n"),
-            ("api.telos", r#"
+            (
+                "api.telos",
+                r#"
 trait Kind { name -> String }
 trait Like { expression -> Expr }
 data Expr(_ symbol: String)
@@ -251,12 +252,12 @@ impl<K> LinearUnit<K>
   { self.forward(other) }
 }
 export Kind, Like, Expr, SampleKind, LinearUnit, Argument
-"#),
+"#,
+            ),
             ("main.telos", ""),
         ],
     );
-    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
-        .expect("provider compiles its generic body and evidence slots");
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("provider compiles its generic body and evidence slots");
     std::fs::remove_dir_all(provider.join("src")).expect("remove provider sources");
     let consumer = package(
         &root,
@@ -264,7 +265,10 @@ export Kind, Like, Expr, SampleKind, LinearUnit, Argument
         &["evidenceprovider"],
         &[
             (".telos", "expose .main\n"),
-            ("main.telos", "from evidenceprovider.api import Expr, SampleKind, LinearUnit, Argument\nlet result = (LinearUnit<SampleKind>(SampleKind(), Expr(\"unit\")) * Argument(Expr(\"argument\"))).symbol\nSystem.print(result)\n"),
+            (
+                "main.telos",
+                "from evidenceprovider.api import Expr, SampleKind, LinearUnit, Argument\nlet result = (LinearUnit<SampleKind>(SampleKind(), Expr(\"unit\")) * Argument(Expr(\"argument\"))).symbol\nSystem.print(result)\n",
+            ),
         ],
     );
     let consumer_artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
@@ -276,7 +280,9 @@ export Kind, Like, Expr, SampleKind, LinearUnit, Argument
     let output = BufferedOutput::new();
     let captured = output.handle();
     vm.set_output(Box::new(output));
-    loaded.install_into(&mut vm).expect("imported generic method uses the matching caller and body slots");
+    loaded
+        .install_into(&mut vm)
+        .expect("imported generic method uses the matching caller and body slots");
     assert_eq!(captured.bytes(), b"argument\n");
 }
 
@@ -299,8 +305,7 @@ fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
             ("main.telos", ""),
         ],
     );
-    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
-        .expect("provider publishes its const entry and reachable helper");
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("provider publishes its const entry and reachable helper");
 
     std::fs::remove_dir_all(provider.join("src")).expect("remove provider sources before consumer compilation");
     assert!(!provider.join("src/api.telos").exists(), "consumer compilation has no provider source");
@@ -316,31 +321,30 @@ fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
     let captured = output.handle();
     vm.set_output(Box::new(output));
     loaded.install_into(&mut vm).expect("execute source-free static-callable package chain");
-        assert_eq!(captured.bytes(), b"43\n", "the typed const result is evaluated through the private and runtime-ordinary reachable helpers");
+    assert_eq!(
+        captured.bytes(),
+        b"43\n",
+        "the typed const result is evaluated through the private and runtime-ordinary reachable helpers"
+    );
 
     let private_consumer = consumer(&root, "privateconsumer", "Kernel.hidden(21)");
-    let private_error = build_full_package_telosc(
-        &private_consumer,
-        &universe,
-        std::slice::from_ref(&provider_artifact.bytes),
-        &limits,
-    )
-    .expect_err("a reachable helper stays private at the package boundary");
+    let private_error = build_full_package_telosc(&private_consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect_err("a reachable helper stays private at the package boundary");
     let private_diagnostics = build_diagnostics(private_error);
     assert!(
-        private_diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::MemberInaccessible),
+        private_diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::MemberInaccessible),
         "the helper must remain inaccessible to consumers: {:?}",
-        private_diagnostics.iter().map(|diagnostic| (diagnostic.code.as_str(), diagnostic.message.as_str())).collect::<Vec<_>>()
+        private_diagnostics
+            .iter()
+            .map(|diagnostic| (diagnostic.code.as_str(), diagnostic.message.as_str()))
+            .collect::<Vec<_>>()
     );
 
     let nonconst_consumer = consumer(&root, "nonconstconsumer", "Kernel.ordinary(41)");
-    let nonconst_error = build_full_package_telosc(
-        &nonconst_consumer,
-        &universe,
-        std::slice::from_ref(&provider_artifact.bytes),
-        &limits,
-    )
-    .expect_err("foreign public non-const call in a const initializer is rejected");
+    let nonconst_error = build_full_package_telosc(&nonconst_consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect_err("foreign public non-const call in a const initializer is rejected");
     let nonconst_diagnostics = build_diagnostics(nonconst_error);
     let nonconst_codes: Vec<_> = nonconst_diagnostics.iter().map(|diagnostic| diagnostic.code.as_str()).collect();
     assert_eq!(
@@ -355,29 +359,29 @@ fn const_entry_executes_reachable_private_helper_from_source_denied_provider() {
         &["constprovider"],
         &[
             (".telos", "expose .main\n"),
-            (
-                "main.telos",
-                "from constprovider.api import runtimeValue\nconst answer: Int = runtimeValue\n",
-            ),
+            ("main.telos", "from constprovider.api import runtimeValue\nconst answer: Int = runtimeValue\n"),
         ],
     );
-    let runtime_error = build_full_package_telosc(
-        &runtime_consumer,
-        &universe,
-        std::slice::from_ref(&provider_artifact.bytes),
-        &limits,
-    )
-    .expect_err("a source-denied imported runtime value is rejected in a static initializer");
+    let runtime_error = build_full_package_telosc(&runtime_consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect_err("a source-denied imported runtime value is rejected in a static initializer");
     let runtime_diagnostics = build_diagnostics(runtime_error);
     assert!(
-        runtime_diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::TypeOnlyRuntimeValue),
+        runtime_diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == DiagnosticCode::TypeOnlyRuntimeValue),
         "the imported runtime binding must retain its phase and report TypeOnlyRuntimeValue: {:?}",
-        runtime_diagnostics.iter().map(|diagnostic| (diagnostic.code.as_str(), diagnostic.message.as_str())).collect::<Vec<_>>()
+        runtime_diagnostics
+            .iter()
+            .map(|diagnostic| (diagnostic.code.as_str(), diagnostic.message.as_str()))
+            .collect::<Vec<_>>()
     );
     assert!(
         !runtime_diagnostics.iter().any(|diagnostic| diagnostic.code == DiagnosticCode::NameUnresolved),
         "the source-free runtime binding must not degrade to an unresolved name: {:?}",
-        runtime_diagnostics.iter().map(|diagnostic| (diagnostic.code.as_str(), diagnostic.message.as_str())).collect::<Vec<_>>()
+        runtime_diagnostics
+            .iter()
+            .map(|diagnostic| (diagnostic.code.as_str(), diagnostic.message.as_str()))
+            .collect::<Vec<_>>()
     );
 }
 
@@ -412,15 +416,18 @@ export ProductLaw, Product
             ("main.telos", ""),
         ],
     );
-    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
-        .expect("provider publishes its open static resolver");
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("provider publishes its open static resolver");
     let provider_world = semantic_world(&provider_artifact.bytes, &limits);
     let product = provider_world
         .static_definitions
         .iter()
         .find(|definition| definition.id.path.last().is_some_and(|part| part.as_ref() == "Product"))
         .expect("provider artifact retains Product's canonical static definition");
-    assert_eq!(product.signature.parameters.len(), 2, "provider publishes Product as an open two-parameter resolver");
+    assert_eq!(
+        product.signature.parameters.len(),
+        2,
+        "provider publishes Product as an open two-parameter resolver"
+    );
     assert!(
         contains_proof_predicate(&product.canonical_program.root),
         "provider's portable resolver program must retain its conformance proof goal"
@@ -450,7 +457,11 @@ System.print(answer)
         .find(|constant| constant.symbol.name.as_ref() == "answer")
         .expect("consumer artifact publishes its checked answer constant");
     let answer_type = answer.result_type.expect("answer retains its checked result type");
-    assert_eq!(nominal_name(&consumer_world, answer_type), "Bool", "Product<Int, String> resolves through the imported law projection");
+    assert_eq!(
+        nominal_name(&consumer_world, answer_type),
+        "Bool",
+        "Product<Int, String> resolves through the imported law projection"
+    );
 
     std::fs::remove_dir_all(consumer.join("src")).expect("deny consumer source before loading");
     let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
@@ -472,8 +483,8 @@ fn measure_static_algebra_reduces_from_source_denied_provider_artifact() {
     let provider = package(&root, "measure", &[], &[(".telos", "expose .main\n"), ("main.telos", "")]);
     let measure_source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/measure/src");
     copy_directory(&measure_source, &provider.join("src"));
-    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
-        .expect("build a full measure package artifact from the copied provider source");
+    let provider_artifact =
+        build_full_package_telosc(&provider, &universe, &[], &limits).expect("build a full measure package artifact from the copied provider source");
 
     std::fs::remove_dir_all(provider.join("src")).expect("remove copied measure sources before consumer compilation");
     assert!(!provider.join("src").exists(), "consumer compilation has no measure source tree");
@@ -486,13 +497,8 @@ fn measure_static_algebra_reduces_from_source_denied_provider_artifact() {
         &["measure"],
         &[(".telos", "expose .main\n"), ("main.telos", &source)],
     );
-    let consumer_artifact = build_full_package_telosc(
-        &consumer_root,
-        &universe,
-        std::slice::from_ref(&provider_artifact.bytes),
-        &limits,
-    )
-    .expect("consumer statically reduces measure algebra using only the measure artifact");
+    let consumer_artifact = build_full_package_telosc(&consumer_root, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("consumer statically reduces measure algebra using only the measure artifact");
     assert_measure_weight_artifact(&consumer_artifact.bytes, &limits);
     let world = semantic_world(&consumer_artifact.bytes, &limits);
     assert_static_constants_reduced(
@@ -511,13 +517,8 @@ fn measure_static_algebra_reduces_from_source_denied_provider_artifact() {
     );
 
     std::fs::remove_dir_all(consumer_root.join("src")).expect("remove consumer sources before loading");
-    let loaded = load_package_telosc_from_bytes(
-        &consumer_artifact.bytes,
-        &universe,
-        std::slice::from_ref(&provider_artifact.bytes),
-        &limits,
-    )
-    .expect("load source-free consumer over source-free measure provider");
+    let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("load source-free consumer over source-free measure provider");
     let mut vm = universe.new_vm().expect("source-free Universe VM");
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -539,27 +540,17 @@ fn semver_static_consumer_reduces_from_source_denied_provider_artifact() {
     let provider = package(&root, "semver", &[], &[(".telos", "expose .main\n"), ("main.telos", "")]);
     let semver_source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/semver/src");
     copy_directory(&semver_source, &provider.join("src"));
-    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
-        .expect("build a full semver package artifact from the copied provider source");
+    let provider_artifact =
+        build_full_package_telosc(&provider, &universe, &[], &limits).expect("build a full semver package artifact from the copied provider source");
 
     std::fs::remove_dir_all(provider.join("src")).expect("remove copied semver sources before consumer compilation");
     assert!(!provider.join("src").exists(), "consumer compilation has no semver source tree");
 
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/semver/tests/projects/static-consumer/src/main.telos");
     let source = std::fs::read_to_string(fixture).expect("read canonical semver static-consumer fixture");
-    let consumer_root = package(
-        &root,
-        "semverconsumer",
-        &["semver"],
-        &[(".telos", "expose .main\n"), ("main.telos", &source)],
-    );
-    let consumer_artifact = build_full_package_telosc(
-        &consumer_root,
-        &universe,
-        std::slice::from_ref(&provider_artifact.bytes),
-        &limits,
-    )
-    .expect("consumer statically evaluates semver code using only the provider artifact");
+    let consumer_root = package(&root, "semverconsumer", &["semver"], &[(".telos", "expose .main\n"), ("main.telos", &source)]);
+    let consumer_artifact = build_full_package_telosc(&consumer_root, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("consumer statically evaluates semver code using only the provider artifact");
     let world = semantic_world(&consumer_artifact.bytes, &limits);
     assert_reduced_true(&world, "accepted");
     assert_reduced_true(&world, "parsedAccepted");
@@ -567,13 +558,8 @@ fn semver_static_consumer_reduces_from_source_denied_provider_artifact() {
 
     std::fs::remove_dir_all(consumer_root.join("src")).expect("remove consumer sources before loading");
     assert!(!consumer_root.join("src").exists(), "source-free loading has no consumer source tree");
-    let loaded = load_package_telosc_from_bytes(
-        &consumer_artifact.bytes,
-        &universe,
-        std::slice::from_ref(&provider_artifact.bytes),
-        &limits,
-    )
-    .expect("load source-free semver consumer over source-free provider");
+    let loaded = load_package_telosc_from_bytes(&consumer_artifact.bytes, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
+        .expect("load source-free semver consumer over source-free provider");
     let mut vm = universe.new_vm().expect("source-free Universe VM");
     let output = BufferedOutput::new();
     let captured = output.handle();
@@ -595,14 +581,17 @@ fn parse_kernel_static_consumer_reduces_from_source_denied_provider_artifact() {
     let provider = package(&root, "parse_kernel", &[], &[(".telos", "expose .main\n"), ("main.telos", "")]);
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/parse-kernel/src");
     copy_directory(&source, &provider.join("src"));
-    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits)
-        .expect("build parse kernel provider artifact");
+    let provider_artifact = build_full_package_telosc(&provider, &universe, &[], &limits).expect("build parse kernel provider artifact");
     std::fs::remove_dir_all(provider.join("src")).expect("deny provider source");
 
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../packages/parse-kernel/tests/projects/static-consumer/src/main.telos");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packages/parse-kernel/tests/projects/static-consumer/src/main.telos");
     let source = std::fs::read_to_string(fixture).expect("read static consumer fixture");
-    let consumer = package(&root, "parseconsumer", &["parse_kernel"], &[(".telos", "expose .main\n"), ("main.telos", &source)]);
+    let consumer = package(
+        &root,
+        "parseconsumer",
+        &["parse_kernel"],
+        &[(".telos", "expose .main\n"), ("main.telos", &source)],
+    );
     let consumer_artifact = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_artifact.bytes), &limits)
         .expect("reduce scanner calls using only provider artifact");
     let world = semantic_world(&consumer_artifact.bytes, &limits);

@@ -515,7 +515,12 @@ fn universe_future_preserves_payload_types_through_async_map_then_and_await() {
     let source = format!(
         "from universe.result import Result\n{}\n{}\n{}",
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/fiber.telos")),
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/completion_source.telos")).replace("from .fiber import Future\n", "").replace("from universe.result import Result\n", ""),
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../packages/universe/src/concurrency/completion_source.telos"
+        ))
+        .replace("from .fiber import Future\n", "")
+        .replace("from universe.result import Result\n", ""),
         r#"
 class GenericFutureProbe {
   Self.run() -> Unit {
@@ -580,7 +585,12 @@ fn universe_future_rejects_incompatible_settlement_chaining_and_recovery() {
     let source = format!(
         "from universe.result import Result\n{}\n{}\n{}",
         include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/fiber.telos")),
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../packages/universe/src/concurrency/completion_source.telos")).replace("from .fiber import Future\n", "").replace("from universe.result import Result\n", ""),
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../packages/universe/src/concurrency/completion_source.telos"
+        ))
+        .replace("from .fiber import Future\n", "")
+        .replace("from universe.result import Result\n", ""),
         r#"
 class InvalidFutureProbe {
   Self.run(_ input: Future<Int>, _ cs: CompletionSource<Int>) -> Unit {

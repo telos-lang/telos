@@ -1,9 +1,9 @@
+use std::path::PathBuf;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::modules::reflection_cache::ReflectionCache;
 use telos_core::value::Value;
 use telos_core::vm::VM;
 use telos_modules::package_info::{PackageArtifactIdentity, PackageAuthorDescriptor, PackageInfoDescriptor, PackageRequirementDescriptor};
-use std::path::PathBuf;
 
 fn fixture_path(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -16,8 +16,7 @@ fn fixture_path(name: &str) -> PathBuf {
 #[test]
 fn package_info_cache_uses_artifact_identity() {
     let mut vm = VM::new();
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(fixture_path("project_hierarchy")))
-        .expect("project compiles");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(fixture_path("project_hierarchy"))).expect("project compiles");
     vm.run_compiled(&program).expect("project runs");
 
     let mut first = PackageInfoDescriptor::standalone("same-name");

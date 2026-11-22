@@ -189,16 +189,30 @@ mod tests {
 
     #[test]
     fn parses_the_three_forms() {
-        assert!(matches!(parse_uri("HTTPS://User@Example.ORG:8080/a/b?x=1#top"), Ok(ParsedUri::WithAuthority { ref scheme, ref authority, ref path, .. })
-            if scheme == "https" && authority.host == "example.org" && authority.port == Some(8080) && authority.user_info.as_deref() == Some("User") && path == "/a/b"));
-        assert!(matches!(parse_uri("file:///tmp/x"), Ok(ParsedUri::WithAuthority { ref authority, ref path, .. }) if authority.host.is_empty() && path == "/tmp/x"));
+        assert!(
+            matches!(parse_uri("HTTPS://User@Example.ORG:8080/a/b?x=1#top"), Ok(ParsedUri::WithAuthority { ref scheme, ref authority, ref path, .. })
+            if scheme == "https" && authority.host == "example.org" && authority.port == Some(8080) && authority.user_info.as_deref() == Some("User") && path == "/a/b")
+        );
+        assert!(
+            matches!(parse_uri("file:///tmp/x"), Ok(ParsedUri::WithAuthority { ref authority, ref path, .. }) if authority.host.is_empty() && path == "/tmp/x")
+        );
         assert!(matches!(parse_uri("urn:/a/b"), Ok(ParsedUri::Absolute { .. })));
         assert!(matches!(parse_uri("mod:universe:reflect.uri"), Ok(ParsedUri::Opaque { ref part, .. }) if part == "universe:reflect.uri"));
     }
 
     #[test]
     fn rejects_invalid_states() {
-        for bad in ["nocolon", "1x:y", ":x", "mailto:", "http://h:99999/", "http://h:ab/", "a:b#c#d", "a:b c", "http://[::1/"] {
+        for bad in [
+            "nocolon",
+            "1x:y",
+            ":x",
+            "mailto:",
+            "http://h:99999/",
+            "http://h:ab/",
+            "a:b#c#d",
+            "a:b c",
+            "http://[::1/",
+        ] {
             assert!(parse_uri(bad).is_err(), "{bad} should be rejected");
         }
     }

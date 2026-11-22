@@ -1,3 +1,4 @@
+use std::fs;
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::identity::TeloscPackageIdentity;
 use telos_compiler_artifact::module_world::{ArtifactModuleId, ModuleWorldV2};
@@ -6,7 +7,6 @@ use telos_modules::{
 };
 use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::identity::StableProjectRef;
-use std::fs;
 use tempfile::TempDir;
 
 fn project(root: &std::path::Path, directory: &str, name: &str) -> std::path::PathBuf {

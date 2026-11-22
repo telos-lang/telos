@@ -5,16 +5,8 @@ use telos_core::value::Value;
 use telos_core::vm::VM;
 use telos_core::vm::execution_control::{ExecutionBudget, ExecutionCancellation};
 
-fn run_source_bounded(
-    vm: &mut VM,
-    module: ObjRef,
-    src: &str,
-    budget: ExecutionBudget,
-    cancellation: ExecutionCancellation,
-) -> Result<Value, VmDriveError> {
-    let closure = vm
-        .compile_closure_as_with_bindings(module, src, UnitKind::Repl, None)
-        .expect("compile cell");
+fn run_source_bounded(vm: &mut VM, module: ObjRef, src: &str, budget: ExecutionBudget, cancellation: ExecutionCancellation) -> Result<Value, VmDriveError> {
+    let closure = vm.compile_closure_as_with_bindings(module, src, UnitKind::Repl, None).expect("compile cell");
     vm.set_execution_control(budget, cancellation);
     let res = vm.run_cell_quiet(module, closure);
     vm.clear_execution_control();
@@ -36,10 +28,7 @@ fn infinite_loop_aborts_on_step_budget_and_vm_recovers() {
         ExecutionCancellation::new(),
     );
     assert!(
-        matches!(
-            res,
-            Err(VmDriveError::Resource(VmResourceTermination::StepBudgetExceeded { .. }))
-        ),
+        matches!(res, Err(VmDriveError::Resource(VmResourceTermination::StepBudgetExceeded { .. }))),
         "expected StepBudgetExceeded, got {res:?}"
     );
 
@@ -63,13 +52,7 @@ fn pre_cancelled_token_aborts_at_safepoint() {
     let module = vm.create_module("bounded_cancel_test", "<test>");
     let cancel = ExecutionCancellation::new();
     cancel.cancel();
-    let res = run_source_bounded(
-        &mut vm,
-        module,
-        "let x = 1\nx\n",
-        ExecutionBudget::default(),
-        cancel,
-    );
+    let res = run_source_bounded(&mut vm, module, "let x = 1\nx\n", ExecutionBudget::default(), cancel);
     assert!(
         matches!(res, Err(VmDriveError::Resource(VmResourceTermination::Cancelled))),
         "expected Cancelled, got {res:?}"
@@ -92,12 +75,7 @@ fn allocation_loop_aborts_on_allocation_budget() {
         ExecutionCancellation::new(),
     );
     assert!(
-        matches!(
-            res,
-            Err(VmDriveError::Resource(
-                VmResourceTermination::AllocationBudgetExceeded { .. }
-            ))
-        ),
+        matches!(res, Err(VmDriveError::Resource(VmResourceTermination::AllocationBudgetExceeded { .. }))),
         "expected AllocationBudgetExceeded, got {res:?}"
     );
 }

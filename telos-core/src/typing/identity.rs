@@ -8,6 +8,7 @@ use crate::typing::context::TypingContextData;
 use crate::typing::handle::{MetadataPoolId, RuntimeKindRef, RuntimeTypeRef};
 use crate::typing::overlay::RuntimeOverlayTypeNode;
 use crate::typing::registry::RuntimeTypingRegistry;
+use std::collections::{HashMap, HashSet};
 use telos_type_meta::kind::{KindNode, KindNodeId};
 use telos_type_meta::scoped_type::{ScopedTypeNode, ScopedTypeNodeId};
 use telos_type_meta::static_value::{StaticValueNode, StaticValueNodeId};
@@ -15,7 +16,6 @@ use telos_type_meta::type_node::{
     AnonymousTupleRemainderRef, CallableParamRef, CallableTypeRef, PackTypeRef, RecordFieldRef, RecordRowRef, StaticArgumentRef, TupleElementRef, TypeNode,
     TypeNodeId,
 };
-use std::collections::{HashMap, HashSet};
 
 /// Exact identity of two type terms in the same runtime typing context.
 pub fn equivalent(context: &TypingContextData, registry: &RuntimeTypingRegistry, left: RuntimeTypeRef, right: RuntimeTypeRef) -> bool {
@@ -100,7 +100,8 @@ impl Comparison<'_> {
                 }
                 continue;
             }
-            if left.shape != right.shape || left.values != right.values || left.children.len() != right.children.len() || left.kinds.len() != right.kinds.len() {
+            if left.shape != right.shape || left.values != right.values || left.children.len() != right.children.len() || left.kinds.len() != right.kinds.len()
+            {
                 return false;
             }
             pending.extend(left.children.into_iter().zip(right.children));
@@ -255,11 +256,14 @@ impl Comparison<'_> {
                             .collect(),
                     ),
                     RuntimeOverlayTypeNode::Pack(elements) => TypeNode::Pack(PackTypeRef {
-                        elements: elements.iter().map(|element| TupleElementRef {
-                            label: element.label.clone(),
-                            ty: child(element.ty),
-                            presence: Default::default(),
-                        }).collect(),
+                        elements: elements
+                            .iter()
+                            .map(|element| TupleElementRef {
+                                label: element.label.clone(),
+                                ty: child(element.ty),
+                                presence: Default::default(),
+                            })
+                            .collect(),
                         positional_remainder: Default::default(),
                         labeled_remainder: Default::default(),
                     }),
@@ -705,7 +709,9 @@ fn for_each_value_child(node: &mut StaticValueNode, mut each: impl FnMut(&mut St
 fn for_each_value_type(node: &mut StaticValueNode, mut each: impl FnMut(&mut TypeNodeId)) {
     match node {
         StaticValueNode::Type(ty) | StaticValueNode::StaticTerm(ty) => each(ty),
-        StaticValueNode::Sequence { result_type, .. } | StaticValueNode::Data { result_type, .. } | StaticValueNode::Variant { result_type, .. } => each(result_type),
+        StaticValueNode::Sequence { result_type, .. } | StaticValueNode::Data { result_type, .. } | StaticValueNode::Variant { result_type, .. } => {
+            each(result_type)
+        }
         _ => {}
     }
 }
@@ -874,13 +880,13 @@ mod tests {
     use super::*;
     use crate::typing::loader::LoadedSemanticMetadata;
     use crate::typing::overlay::RuntimeStaticArgument;
+    use std::sync::Arc;
     use telos_type_meta::bundle::SemanticMetadataBundle;
     use telos_type_meta::fingerprint::Fingerprint128;
     use telos_type_meta::header::*;
     use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
     use telos_type_meta::kind::KindNodeEntry;
     use telos_type_meta::type_node::{StructuralMemberPresenceRef, TypeNodeEntry};
-    use std::sync::Arc;
 
     fn nominal(module: &str, name: &str) -> TypeNode {
         TypeNode::Nominal {

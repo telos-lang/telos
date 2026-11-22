@@ -498,9 +498,7 @@ impl SurfaceDispatchResolver {
     /// Immutable multi-artifact composition uses this census to preserve
     /// generation-owned route products without reconstructing them from
     /// declaration surfaces.
-    pub(crate) fn effective_routes(
-        &self,
-    ) -> &crate::parent_map::ParentMap<crate::routes::EffectiveRouteKey, Arc<crate::routes::EffectiveRouteSet>> {
+    pub(crate) fn effective_routes(&self) -> &crate::parent_map::ParentMap<crate::routes::EffectiveRouteKey, Arc<crate::routes::EffectiveRouteSet>> {
         &self.effective_routes
     }
 
@@ -537,11 +535,7 @@ impl SurfaceDispatchResolver {
         Arc::make_mut(&mut self.effective_routes).insert(key, Arc::new(route));
     }
 
-    pub(crate) fn replace_effective_routes(
-        &mut self,
-        owner: &DeclarationId,
-        routes: &[Arc<crate::routes::EffectiveRouteSet>],
-    ) {
+    pub(crate) fn replace_effective_routes(&mut self, owner: &DeclarationId, routes: &[Arc<crate::routes::EffectiveRouteSet>]) {
         let effective = Arc::make_mut(&mut self.effective_routes);
         effective.retain(|key, _| &key.receiver != owner);
         for route in routes {
@@ -577,12 +571,7 @@ impl SurfaceDispatchResolver {
     /// declaration row wins. Class-side traversal stops before the separate
     /// Class-instance fallback root, which is not part of a user declaration's
     /// publication closure.
-    pub fn effective_direct_callables(
-        &self,
-        hierarchy: &dyn TypeHierarchy,
-        receiver: &DeclarationId,
-        side: DispatchSide,
-    ) -> Vec<CallableId> {
+    pub fn effective_direct_callables(&self, hierarchy: &dyn TypeHierarchy, receiver: &DeclarationId, side: DispatchSide) -> Vec<CallableId> {
         let mut seen = BTreeSet::new();
         let mut selected = BTreeMap::<Selector, CallableId>::new();
 
@@ -853,7 +842,10 @@ mod parent_tests {
 
     #[test]
     fn effective_route_is_the_authoritative_dispatch_row() {
-        use crate::routes::{EffectiveRouteArm, EffectiveRouteArmBinding, EffectiveRouteArmOrigin, EffectiveRouteKey, EffectiveRouteSet, RouteArm, RouteArmId, RouteArmProvenance, RouteBinder, RouteDomainId, RouteSlot, RouteSlotPredicate};
+        use crate::routes::{
+            EffectiveRouteArm, EffectiveRouteArmBinding, EffectiveRouteArmOrigin, EffectiveRouteKey, EffectiveRouteSet, RouteArm, RouteArmId,
+            RouteArmProvenance, RouteBinder, RouteDomainId, RouteSlot, RouteSlotPredicate,
+        };
         use crate::types::evidence::EvidenceOrigin;
 
         let parent = DeclarationId::new(ModuleId::universe_root(), "RouteParent".into());
@@ -865,7 +857,17 @@ mod parent_tests {
         parent_surface.add_callable(DispatchSide::Instance, signature);
 
         let arm = Arc::new(RouteArm {
-            id: RouteArmId { entry: callable.entry(), domain: RouteDomainId { binder: RouteBinder::EMPTY, parameters: Box::new([RouteSlot { label: None, rest: telos_ast::ast::RestMode::None, ty: TypeId(1) }]) } },
+            id: RouteArmId {
+                entry: callable.entry(),
+                domain: RouteDomainId {
+                    binder: RouteBinder::EMPTY,
+                    parameters: Box::new([RouteSlot {
+                        label: None,
+                        rest: telos_ast::ast::RestMode::None,
+                        ty: TypeId(1),
+                    }]),
+                },
+            },
             source_callable: callable.clone(),
             signature: CallableSignature::new(selector.clone(), vec![], TypeKnowledge::assumed(TypeId(1), EvidenceOrigin::CallableSignature)),
             result: TypeKnowledge::assumed(TypeId(1), EvidenceOrigin::CallableSignature),
@@ -875,8 +877,17 @@ mod parent_tests {
             provenance: RouteArmProvenance { declaration_range: None },
         });
         let effective = EffectiveRouteSet {
-            key: EffectiveRouteKey { receiver: child.clone(), side: DispatchSide::Instance, selector: selector.clone() },
-            arms: Box::new([EffectiveRouteArm { rank: 0, arm, origin: EffectiveRouteArmOrigin::Inherited { from: parent.clone() }, binding: EffectiveRouteArmBinding::Local { callable: callable.clone() } }]),
+            key: EffectiveRouteKey {
+                receiver: child.clone(),
+                side: DispatchSide::Instance,
+                selector: selector.clone(),
+            },
+            arms: Box::new([EffectiveRouteArm {
+                rank: 0,
+                arm,
+                origin: EffectiveRouteArmOrigin::Inherited { from: parent.clone() },
+                binding: EffectiveRouteArmBinding::Local { callable: callable.clone() },
+            }]),
             discriminating_slots: Box::new([]),
             expected_slots: Box::new([]),
         };
@@ -884,7 +895,10 @@ mod parent_tests {
         dispatch.register_surface(parent, parent_surface);
         dispatch.register_effective_route(effective);
         let hierarchy = crate::types::relation::MapTypeHierarchy::new();
-        assert_eq!(dispatch.resolve_callable_id(&hierarchy, &child, DispatchSide::Instance, &selector), Some(callable));
+        assert_eq!(
+            dispatch.resolve_callable_id(&hierarchy, &child, DispatchSide::Instance, &selector),
+            Some(callable)
+        );
     }
 
     #[test]
@@ -894,7 +908,11 @@ mod parent_tests {
         let mut dispatch = SurfaceDispatchResolver::new();
         dispatch.register_surface(owner.clone(), DeclarationSurface::new(Some(owner.clone())));
         dispatch.register_effective_route(crate::routes::EffectiveRouteSet {
-            key: crate::routes::EffectiveRouteKey { receiver: owner.clone(), side: DispatchSide::Instance, selector: selector.clone() },
+            key: crate::routes::EffectiveRouteKey {
+                receiver: owner.clone(),
+                side: DispatchSide::Instance,
+                selector: selector.clone(),
+            },
             arms: Box::new([]),
             discriminating_slots: Box::new([]),
             expected_slots: Box::new([]),

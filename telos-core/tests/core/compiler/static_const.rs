@@ -1,10 +1,10 @@
+use std::sync::Arc;
 use telos_core::bytecode::Bytecode;
 use telos_core::compiler::lib::CompilerError;
 use telos_core::error::PhError;
 use telos_core::modules::compile::{EntrySelection, ProgramAnalyzer, ProgramCompiler};
 use telos_core::vm::VM;
 use telos_modules::interface::{InterfaceBuilder, ModuleBindingSemantics};
-use std::sync::Arc;
 
 #[test]
 fn const_is_static_module_surface() {

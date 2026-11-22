@@ -10,12 +10,12 @@ use super::type_import::ReconstructedTypeGraph;
 use crate::identity::{CallableOwnerId, ImplId};
 use crate::impls::{ConditionalInherentMember, InherentImplDomain, InherentImplTarget};
 use crate::types::id::TypeId;
+use std::sync::Arc;
 use telos_common::modifier::Visibility;
 use telos_compiler_artifact::semantic::aggregates::VisibilityV1;
 use telos_compiler_artifact::semantic::world::{ConditionalInherentMemberV1, ConditionalInherentSetV1, InherentImplDomainV1, InherentImplTargetV1};
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
-use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub struct ImportedConditionalInherentSet {

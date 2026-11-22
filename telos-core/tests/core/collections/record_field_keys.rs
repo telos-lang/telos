@@ -1,13 +1,13 @@
 //! Runtime Record FieldKey construction, lookup, and ordered-label boundary.
 
 use super::vm_support;
+use std::sync::Arc;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::product::{RecordProductShape, RecordProductShapeError, finish_tuple_value};
 use telos_core::value::Value;
 use telos_core::vm::VM;
 use telos_semantic::field_key::FieldKey;
 use telos_semantic::scalar::StaticInt;
-use std::sync::Arc;
 
 fn global(vm: &telos_core::vm::VM, module: telos_core::heap::ObjRef, name: &str) -> Value {
     let symbol = vm.interner.find(name).expect("global name is interned");

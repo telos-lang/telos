@@ -2,9 +2,9 @@
 
 use crate::compiler::lib::CompilerError;
 use crate::error::PhError;
+use serde_json::{Value, json};
 use telos_common::range::SourceRange;
 use telos_diagnostics::{Label, LabelKind, LabelRole, RenderConfig, ReportNote, Severity, SourceSnippet, format_diagnostic};
-use serde_json::{Value, json};
 
 /// Why a compiler failure occurred, as presented to a user.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -191,9 +191,7 @@ impl CompilerError {
             IllegalStaticOnVariantMember(_, span) => ("variant.static_member_illegal", User, Some(*span), no_spans),
             MissingImplLoweringSemantics(span) => ("compiler.missing_impl_lowering_semantics", Internal, Some(*span), no_spans),
             ImplCallableMismatch(span) => ("compiler.impl_callable_mismatch", Internal, Some(*span), no_spans),
-            StaticTypeFormHasNoRuntimeValue { range } => {
-                ("compiler.static_type_form_has_no_runtime_value", Unsupported, Some(*range), no_spans)
-            }
+            StaticTypeFormHasNoRuntimeValue { range } => ("compiler.static_type_form_has_no_runtime_value", Unsupported, Some(*range), no_spans),
         }
     }
 }

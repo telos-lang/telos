@@ -31,7 +31,7 @@ pub struct ValidationLimits {
 impl Default for ValidationLimits {
     fn default() -> Self {
         Self {
-            max_artifact_bytes: 256 * 1024 * 1024,         // 256 MiB
+            max_artifact_bytes: 256 * 1024 * 1024,          // 256 MiB
             max_total_allocation_bytes: 1024 * 1024 * 1024, // 1 GiB
             max_section_count: 64,
             max_encoded_section_bytes: 128 * 1024 * 1024, // 128 MiB

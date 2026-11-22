@@ -16,18 +16,18 @@ pub(crate) use attribute::RuntimeRepresentationId;
 mod bootstrap;
 pub mod control;
 pub mod data;
-pub mod interception;
-pub mod proxy;
-mod storage_cell;
 mod dispatch;
 pub(crate) mod dispatch_world;
 pub mod execution_control;
 pub(crate) mod fatal;
 mod gc;
+pub mod interception;
 pub(crate) mod message;
-pub(crate) mod selector;
 mod output;
+pub mod proxy;
+pub(crate) mod selector;
 mod send;
+mod storage_cell;
 pub(crate) use send::FamilyInvocationKind;
 pub mod walk;
 
@@ -41,11 +41,11 @@ use crate::interner::{Interner, Symbol};
 use crate::universe::Universe;
 use crate::value::Value;
 use indexmap::IndexMap;
-use telos_common::range::SourceRange;
-use telos_semantic::identity::CallableId;
 use std::sync::{Arc, Weak};
 use std::time::Instant;
 use std::{collections::BTreeMap, collections::HashMap, collections::VecDeque};
+use telos_common::range::SourceRange;
+use telos_semantic::identity::CallableId;
 
 /// Maximum depth of the `.telos` call-frame stack before
 /// [`RuntimeError::DepthExceeded`](crate::error::RuntimeError::DepthExceeded).
@@ -245,11 +245,7 @@ pub(crate) struct BilateralDispatchWorldLease {
 
 impl BilateralDispatchWorldLease {
     pub(crate) fn new(owner: FrameToken, source_range: SourceRange, world: Arc<dispatch_world::DispatchWorld>) -> Self {
-        Self {
-            owner,
-            source_range,
-            world,
-        }
+        Self { owner, source_range, world }
     }
 
     pub(crate) fn world_arc(&self) -> &Arc<dispatch_world::DispatchWorld> {
@@ -365,8 +361,7 @@ pub struct VM {
     /// Typed-route lowering of each non-Universe module, retained while
     /// metadata bindings are pending so a route arm reached during its own
     /// module's initializer can bind its callable metadata on demand.
-    pub(crate) pending_route_arm_lowering:
-        std::collections::BTreeMap<telos_modules::ModuleId, Arc<crate::modules::semantic_lowering::ModuleLoweringSemantics>>,
+    pub(crate) pending_route_arm_lowering: std::collections::BTreeMap<telos_modules::ModuleId, Arc<crate::modules::semantic_lowering::ModuleLoweringSemantics>>,
     /// Interned generic substitutions used to instantiate runtime type recipes.
     pub runtime_type_environments: crate::typing::RuntimeTypeEnvironmentRegistry,
     /// Interned executable conformance environments selected by semantics.

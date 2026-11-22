@@ -383,9 +383,12 @@ impl ProofExport<'_, '_> {
                 if elements.iter().enumerate().all(|(index, entry)| {
                     matches!(&entry.coordinate, native::TuplePatternCoordinate::Positional { index: coordinate_index } if *coordinate_index == index)
                         && entry.component_index == Some(index)
-                }) => wire::CallablePatternV1::Tuple {
-                elements: elements.iter().map(|entry| self.pattern(&entry.child)).collect::<Result<_, _>>()?,
-            },
+                }) =>
+            {
+                wire::CallablePatternV1::Tuple {
+                    elements: elements.iter().map(|entry| self.pattern(&entry.child)).collect::<Result<_, _>>()?,
+                }
+            }
             P::Tuple(elements) => wire::CallablePatternV1::TupleCoordinates {
                 entries: elements
                     .iter()

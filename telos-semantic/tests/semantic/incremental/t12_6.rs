@@ -1,6 +1,7 @@
 //! Cold/incremental parity for the LANG007.C3.P4 T12.6 fingerprint edit matrix.
 
 use super::support::single_module_input;
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_modules::{SourceId, SourceLocation, SourceRevision, UniverseSourceProvider, WorkspaceSourceBatchMutation};
@@ -8,7 +9,6 @@ use telos_semantic::SemanticWorkspaceSession;
 use telos_semantic::db::{QueryKey, fingerprint::callable_signature_product_fingerprint};
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, WorkspaceId};
 use telos_semantic::snapshot::SemanticSnapshot;
-use std::sync::Arc;
 
 fn module(name: &str) -> ModuleId {
     ModuleId::resolved(

@@ -15,6 +15,8 @@ pub enum SectionKind {
     Executable,
     /// Compiler-issued runtime test catalog (optional).
     TestCatalog,
+    /// Typed, kind-preserving registration catalog.
+    TestCatalogV2,
     /// Normalized attribute publications and pending executable attribute recipes.
     Attributes,
     Unknown(u32),
@@ -30,6 +32,7 @@ impl SectionKind {
     pub const TAG_EXECUTABLE: u32 = 7;
     pub const TAG_TEST_CATALOG: u32 = 8;
     pub const TAG_ATTRIBUTES: u32 = 9;
+    pub const TAG_TEST_CATALOG_V2: u32 = 10;
 
     pub const fn tag(self) -> u32 {
         match self {
@@ -42,6 +45,7 @@ impl SectionKind {
             Self::Executable => Self::TAG_EXECUTABLE,
             Self::TestCatalog => Self::TAG_TEST_CATALOG,
             Self::Attributes => Self::TAG_ATTRIBUTES,
+            Self::TestCatalogV2 => Self::TAG_TEST_CATALOG_V2,
             Self::Unknown(tag) => tag,
         }
     }
@@ -57,6 +61,7 @@ impl SectionKind {
             Self::TAG_EXECUTABLE => Self::Executable,
             Self::TAG_TEST_CATALOG => Self::TestCatalog,
             Self::TAG_ATTRIBUTES => Self::Attributes,
+            Self::TAG_TEST_CATALOG_V2 => Self::TestCatalogV2,
             other => Self::Unknown(other),
         }
     }
@@ -76,6 +81,7 @@ impl SectionKind {
             Self::Executable => "EXECUTABLE",
             Self::TestCatalog => "TEST_CATALOG",
             Self::Attributes => "ATTRIBUTES",
+            Self::TestCatalogV2 => "TEST_CATALOG_V2",
             Self::Unknown(_) => "UNKNOWN",
         }
     }

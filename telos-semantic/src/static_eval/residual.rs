@@ -9,10 +9,10 @@ use crate::member_projection::MemberProjection;
 use crate::static_definition::StaticBodyId;
 use crate::static_domain::StaticValueDomain;
 use crate::static_eval::application::{StaticSpecializationEnvironmentKey, StaticTrustedBranchContext};
+use crate::static_eval::budget::StaticEvalBudget;
 use crate::static_value::StaticValueRef;
 use crate::types::id::TypeId;
 use crate::types::outcome::{BudgetReport, QueryBudget};
-use crate::static_eval::budget::StaticEvalBudget;
 
 /// Resource authority for residual interning. Query-backed callers retain the
 /// historical store API; static evaluation uses its root execution meter.
@@ -31,11 +31,15 @@ impl ResidualBudget for QueryBudget {
     }
 
     fn charge_node(&mut self, is_new: bool, _units: usize) -> Result<(), BudgetReport> {
-        if is_new { self.charge_residual_node()?; }
+        if is_new {
+            self.charge_residual_node()?;
+        }
         Ok(())
     }
 
-    fn charge_before_lookup(&mut self, _units: usize) -> Result<(), BudgetReport> { Ok(()) }
+    fn charge_before_lookup(&mut self, _units: usize) -> Result<(), BudgetReport> {
+        Ok(())
+    }
 }
 
 impl ResidualBudget for StaticEvalBudget {
@@ -54,12 +58,14 @@ impl ResidualBudget for StaticEvalBudget {
         })
     }
 
-    fn charge_node(&mut self, _is_new: bool, _units: usize) -> Result<(), BudgetReport> { Ok(()) }
+    fn charge_node(&mut self, _is_new: bool, _units: usize) -> Result<(), BudgetReport> {
+        Ok(())
+    }
 }
-use telos_type_meta::stable_hash::StableHasher;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
+use telos_type_meta::stable_hash::StableHasher;
 
 static NEXT_RESIDUAL_STORE_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -232,22 +238,20 @@ impl StaticResidualData {
                 .saturating_add(labels.len())
                 .saturating_add(labels.iter().map(|label| label.len()).fold(0usize, usize::saturating_add)),
             Self::Tuple { elements, .. } => elements.len(),
-            Self::Record { fields, .. } => fields
-                .len()
-                .saturating_add(
-                    fields
-                        .iter()
-                        .map(|(key, _)| match key {
-                            FieldKey::String(s) => s.len(),
-                            FieldKey::Symbol(s) => s.len(),
-                            FieldKey::Int(i) => match i {
-                                crate::static_value::StaticInt::Small(_) => 8,
-                                crate::static_value::StaticInt::Large(bi) => bi.bits().div_ceil(8) as usize,
-                            },
-                            FieldKey::Bool(_) => 1,
-                        })
-                        .fold(0usize, usize::saturating_add),
-                ),
+            Self::Record { fields, .. } => fields.len().saturating_add(
+                fields
+                    .iter()
+                    .map(|(key, _)| match key {
+                        FieldKey::String(s) => s.len(),
+                        FieldKey::Symbol(s) => s.len(),
+                        FieldKey::Int(i) => match i {
+                            crate::static_value::StaticInt::Small(_) => 8,
+                            crate::static_value::StaticInt::Large(bi) => bi.bits().div_ceil(8) as usize,
+                        },
+                        FieldKey::Bool(_) => 1,
+                    })
+                    .fold(0usize, usize::saturating_add),
+            ),
             Self::Data { components, .. } => components.len(),
             Self::Variant { fields, .. } => fields.len(),
         }
@@ -815,10 +819,7 @@ mod tests {
             TypeTerm::Canonical(subject),
             TraitRef::new(DeclarationId::new(ModuleId::universe_root(), "ProductLaw".into()), []),
         );
-        let trusted_context = StaticTrustedBranchContext::from_parts(
-            [],
-            [CanonicalStaticProofFact::Conforms { key: conformance }],
-        );
+        let trusted_context = StaticTrustedBranchContext::from_parts([], [CanonicalStaticProofFact::Conforms { key: conformance }]);
 
         let ordinary = store
             .intern_with_trusted_context(data.clone(), StaticTrustedBranchContext::default(), &mut budget)

@@ -70,8 +70,14 @@ tagged!(CallableVariantSelectorV1 {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CallablePatternV1 {
     Wildcard,
-    Char { value: u32 },
-    Binding { binding: u32, name: Box<str>, knowledge: TypeKnowledgeV1 },
+    Char {
+        value: u32,
+    },
+    Binding {
+        binding: u32,
+        name: Box<str>,
+        knowledge: TypeKnowledgeV1,
+    },
     Variant {
         owner: Option<StableDeclarationRef>,
         family: Option<AssociatedFamilyIdentityV1>,
@@ -80,14 +86,27 @@ pub enum CallablePatternV1 {
         candidates: Vec<CallableVariantCandidateV1>,
         blocked: Option<CallableBlockReasonV1>,
     },
-    Or { alternatives: Vec<CallablePatternV1> },
+    Or {
+        alternatives: Vec<CallablePatternV1>,
+    },
     /// Legacy positional-only tuple node. Its wire layout remains unchanged.
-    Tuple { elements: Vec<CallablePatternV1> },
-    List { prefix: Vec<CallablePatternV1>, rest: Option<Box<CallablePatternV1>> },
-    Record { fields: Vec<CallableRecordPatternV1> },
-    Map { entries: Vec<CallableMapPatternV1> },
+    Tuple {
+        elements: Vec<CallablePatternV1>,
+    },
+    List {
+        prefix: Vec<CallablePatternV1>,
+        rest: Option<Box<CallablePatternV1>>,
+    },
+    Record {
+        fields: Vec<CallableRecordPatternV1>,
+    },
+    Map {
+        entries: Vec<CallableMapPatternV1>,
+    },
     /// Coordinate-preserving tuple node, introduced in semantic-world V10.
-    TupleCoordinates { entries: Vec<CallableTuplePatternEntryV1> },
+    TupleCoordinates {
+        entries: Vec<CallableTuplePatternEntryV1>,
+    },
 }
 impl Wire for CallablePatternV1 {
     fn collection_limit(limits: &ValidationLimits) -> usize {
@@ -106,7 +125,14 @@ impl Wire for CallablePatternV1 {
                 name.write(out)?;
                 knowledge.write(out)?;
             }
-            Self::Variant { owner, family, owner_candidates, selector, candidates, blocked } => {
+            Self::Variant {
+                owner,
+                family,
+                owner_candidates,
+                selector,
+                candidates,
+                blocked,
+            } => {
                 out.write_u8(3);
                 owner.write(out)?;
                 family.write(out)?;
@@ -161,17 +187,42 @@ impl Wire for CallablePatternV1 {
                     candidates: Vec::<CallableVariantCandidateV1>::read(input)?,
                     blocked: Option::<CallableBlockReasonV1>::read(input)?,
                 },
-                4 => Self::Or { alternatives: Vec::<CallablePatternV1>::read(input)? },
-                5 => Self::Tuple { elements: Vec::<CallablePatternV1>::read(input)? },
+                4 => Self::Or {
+                    alternatives: Vec::<CallablePatternV1>::read(input)?,
+                },
+                5 => Self::Tuple {
+                    elements: Vec::<CallablePatternV1>::read(input)?,
+                },
                 6 => Self::List {
                     prefix: Vec::<CallablePatternV1>::read(input)?,
                     rest: Option::<Box<CallablePatternV1>>::read(input)?,
                 },
-                7 => Self::Record { fields: Vec::<CallableRecordPatternV1>::read(input)? },
-                8 => Self::Map { entries: Vec::<CallableMapPatternV1>::read(input)? },
-                9 if matches!(input.semantic_world_schema, Some(super::SEMANTIC_WORLD_SCHEMA_V10 | super::SEMANTIC_WORLD_SCHEMA_V11 | super::SEMANTIC_WORLD_SCHEMA_V12 | super::SEMANTIC_WORLD_SCHEMA_V13 | super::SEMANTIC_WORLD_SCHEMA_V14 | super::SEMANTIC_WORLD_SCHEMA_V15 | super::SEMANTIC_WORLD_SCHEMA_V16 | super::SEMANTIC_WORLD_SCHEMA_V17 | super::SEMANTIC_WORLD_SCHEMA_V18 | super::SEMANTIC_WORLD_SCHEMA_V19)) => Self::TupleCoordinates {
-                    entries: Vec::<CallableTuplePatternEntryV1>::read(input)?,
+                7 => Self::Record {
+                    fields: Vec::<CallableRecordPatternV1>::read(input)?,
                 },
+                8 => Self::Map {
+                    entries: Vec::<CallableMapPatternV1>::read(input)?,
+                },
+                9 if matches!(
+                    input.semantic_world_schema,
+                    Some(
+                        super::SEMANTIC_WORLD_SCHEMA_V10
+                            | super::SEMANTIC_WORLD_SCHEMA_V11
+                            | super::SEMANTIC_WORLD_SCHEMA_V12
+                            | super::SEMANTIC_WORLD_SCHEMA_V13
+                            | super::SEMANTIC_WORLD_SCHEMA_V14
+                            | super::SEMANTIC_WORLD_SCHEMA_V15
+                            | super::SEMANTIC_WORLD_SCHEMA_V16
+                            | super::SEMANTIC_WORLD_SCHEMA_V17
+                            | super::SEMANTIC_WORLD_SCHEMA_V18
+                            | super::SEMANTIC_WORLD_SCHEMA_V19
+                    )
+                ) =>
+                {
+                    Self::TupleCoordinates {
+                        entries: Vec::<CallableTuplePatternEntryV1>::read(input)?,
+                    }
+                }
                 _ => return Err(crate::CodecError::CorruptedData("invalid CallablePatternV1 tag for semantic-world schema".into()).into()),
             })
         })
@@ -761,10 +812,10 @@ impl ProofValidator<'_> {
             CallablePatternV1::TupleCoordinates { entries } => {
                 for (index, entry) in entries.iter().enumerate() {
                     self.row(depth)?;
-                    if entries[..index].iter().any(|prior| {
-                        prior.coordinate == entry.coordinate
-                            || entry.component_index.is_some() && prior.component_index == entry.component_index
-                    }) {
+                    if entries[..index]
+                        .iter()
+                        .any(|prior| prior.coordinate == entry.coordinate || entry.component_index.is_some() && prior.component_index == entry.component_index)
+                    {
                         return Err(invalid("callable tuple pattern coordinate or component index is duplicated"));
                     }
                     match &entry.coordinate {

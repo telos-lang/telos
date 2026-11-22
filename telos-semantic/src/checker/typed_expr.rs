@@ -10,8 +10,8 @@ use crate::types::denotation::{SemanticDenotation, ValueSemanticFact};
 use crate::types::evidence::{EvidenceOrigin, EvidenceSet, TypeKnowledge, UnknownReason};
 use crate::types::id::TypeId;
 use crate::types::rigid::LocalType;
-use telos_common::range::SourceRange;
 use std::sync::Arc;
+use telos_common::range::SourceRange;
 
 /// Solver-local result retained while one expression is checked inside a live
 /// generic application. It never enters durable expression analysis products.

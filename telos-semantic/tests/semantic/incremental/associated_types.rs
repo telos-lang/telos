@@ -1,18 +1,17 @@
 //! Incremental ownership and cold-parity coverage for LANG005.C5.P1 products.
 
 use super::support::single_module_input;
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModulePath, ResolvedProjectId};
 use telos_modules::{ModuleId, SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
 use telos_semantic::core_surface::CoreDeclarationIds;
 use telos_semantic::db::fingerprint::{
-    callable_body_product_fingerprint, callable_signature_product_fingerprint, declaration_surface_product_fingerprint,
-    trait_surface_product_fingerprint,
+    callable_body_product_fingerprint, callable_signature_product_fingerprint, declaration_surface_product_fingerprint, trait_surface_product_fingerprint,
 };
 use telos_semantic::db::{QueryKey, QueryState};
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, ImplId, ImplLocalId, SemanticTargetId};
 use telos_semantic::session::SemanticWorkspaceSession;
-use std::sync::Arc;
 
 fn module() -> ModuleId {
     ModuleId::resolved(
@@ -376,10 +375,22 @@ fn incremental_read_write_delegation_to_getter_only_removes_only_setter() {
     let first_surface = first.snapshot.surfaces.get(&declaration).expect("initial Counter surface");
     assert!(first_surface.instance.get_callable(&getter).is_some());
     assert!(first_surface.instance.get_callable(&setter).is_some());
-    assert!(first.snapshot.callable_signatures.get(&getter_id).is_some(), "initial generated getter signature");
-    assert!(first.snapshot.callable_signatures.get(&setter_id).is_some(), "initial generated setter signature");
-    assert!(incremental.db().query_state(&getter_key).is_some_and(QueryState::is_ready), "getter query is Ready");
-    assert!(incremental.db().query_state(&setter_key).is_some_and(QueryState::is_ready), "setter query is Ready");
+    assert!(
+        first.snapshot.callable_signatures.get(&getter_id).is_some(),
+        "initial generated getter signature"
+    );
+    assert!(
+        first.snapshot.callable_signatures.get(&setter_id).is_some(),
+        "initial generated setter signature"
+    );
+    assert!(
+        incremental.db().query_state(&getter_key).is_some_and(QueryState::is_ready),
+        "getter query is Ready"
+    );
+    assert!(
+        incremental.db().query_state(&setter_key).is_some_and(QueryState::is_ready),
+        "setter query is Ready"
+    );
     assert!(incremental.db().product(&getter_key).is_some(), "getter query product is published");
     assert!(incremental.db().product(&setter_key).is_some(), "setter query product is published");
 
@@ -394,8 +405,14 @@ fn incremental_read_write_delegation_to_getter_only_removes_only_setter() {
         .callable_signatures
         .get(&getter_id)
         .expect("getter signature remains published after removing writability");
-    assert!(second.snapshot.callable_signatures.get(&setter_id).is_none(), "setter signature is retired from the snapshot");
-    assert!(incremental.db().query_state(&getter_key).is_some_and(QueryState::is_ready), "getter query remains Ready");
+    assert!(
+        second.snapshot.callable_signatures.get(&setter_id).is_none(),
+        "setter signature is retired from the snapshot"
+    );
+    assert!(
+        incremental.db().query_state(&getter_key).is_some_and(QueryState::is_ready),
+        "getter query remains Ready"
+    );
     assert!(incremental.db().query_state(&setter_key).is_none(), "retired setter query state is removed");
     assert!(incremental.db().product(&setter_key).is_none(), "retired setter query product is removed");
 
@@ -419,8 +436,14 @@ fn incremental_read_write_delegation_to_getter_only_removes_only_setter() {
         callable_signature_product_fingerprint(cold_getter, &cold_result.snapshot.store),
         "incremental getter signature must match cold analysis"
     );
-    assert!(cold_result.snapshot.callable_signatures.get(&setter_id).is_none(), "cold read-only property has no setter signature");
-    assert!(cold.db().query_state(&getter_key).is_some_and(QueryState::is_ready), "cold getter query is Ready");
+    assert!(
+        cold_result.snapshot.callable_signatures.get(&setter_id).is_none(),
+        "cold read-only property has no setter signature"
+    );
+    assert!(
+        cold.db().query_state(&getter_key).is_some_and(QueryState::is_ready),
+        "cold getter query is Ready"
+    );
     assert!(cold.db().query_state(&setter_key).is_none(), "cold read-only property has no setter query");
 }
 
@@ -486,8 +509,14 @@ class Counter {
     );
     let second_read = second.snapshot.callable_analyses.get(&read).expect("updated getter caller analysis");
     let second_write = second.snapshot.callable_analyses.get(&write).expect("updated setter caller analysis");
-    assert!(!Arc::ptr_eq(&first_read, second_read), "getter caller is invalidated by its generated signature");
-    assert!(!Arc::ptr_eq(&first_write, second_write), "setter caller is invalidated by its generated signatures");
+    assert!(
+        !Arc::ptr_eq(&first_read, second_read),
+        "getter caller is invalidated by its generated signature"
+    );
+    assert!(
+        !Arc::ptr_eq(&first_write, second_write),
+        "setter caller is invalidated by its generated signatures"
+    );
     assert_ne!(
         first_read_fingerprint,
         callable_body_product_fingerprint(second_read, &second.snapshot.store),
@@ -620,8 +649,7 @@ class Counter {
         .ready_product_fingerprint(&surface_key)
         .expect("updated declaration-surface query fingerprint");
     assert_ne!(
-        first_query_fingerprint,
-        second_query_fingerprint,
+        first_query_fingerprint, second_query_fingerprint,
         "the declaration-surface product includes the changed backing relationship"
     );
 
@@ -743,9 +771,7 @@ fn cross_module_associated_binding_replacement_recomputes_consumer_and_matches_c
     );
     assert_eq!(
         second_evidence.associated_types.get(&requirement).expect("updated Item binding").value,
-        telos_semantic::impls::AssociatedTypeBindingValue::Type(
-            second.snapshot.declarations.form(&CoreDeclarationIds::default().string).expect("String form")
-        )
+        telos_semantic::impls::AssociatedTypeBindingValue::Type(second.snapshot.declarations.form(&CoreDeclarationIds::default().string).expect("String form"))
     );
     assert!(
         second

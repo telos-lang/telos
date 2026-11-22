@@ -471,7 +471,9 @@ impl VM {
                     pending.decline_ip,
                     pending.stack_base,
                     pending.frames_before,
-                    crate::vm::control::ControlDestination::StackOperand { target_index: pending.stack_base },
+                    crate::vm::control::ControlDestination::StackOperand {
+                        target_index: pending.stack_base,
+                    },
                     pending.source_range,
                 );
             }
@@ -577,11 +579,7 @@ impl VM {
         cancellation: crate::vm::execution_control::ExecutionCancellation,
     ) {
         let baseline = self.heap.refresh_live_estimated_bytes();
-        self.execution_control = Some(crate::vm::execution_control::ExecutionControl::new(
-            budget,
-            cancellation,
-            baseline,
-        ));
+        self.execution_control = Some(crate::vm::execution_control::ExecutionControl::new(budget, cancellation, baseline));
     }
 
     /// Clears any installed cooperative execution control.
@@ -622,11 +620,7 @@ impl VM {
                 let post_gc_live = self.heap.refresh_live_estimated_bytes();
                 let post_gc_delta = post_gc_live.saturating_sub(baseline);
                 if post_gc_delta > limit {
-                    return Err(crate::error::VmResourceTermination::AllocationBudgetExceeded {
-                        limit,
-                        used: post_gc_delta,
-                    }
-                    .into());
+                    return Err(crate::error::VmResourceTermination::AllocationBudgetExceeded { limit, used: post_gc_delta }.into());
                 }
             }
         }

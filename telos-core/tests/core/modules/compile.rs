@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use telos_core::bytecode::Bytecode;
 use telos_core::compiler::lib::UnitKind;
 use telos_core::modules::CompileBindings;
@@ -6,7 +7,6 @@ use telos_modules::{
     ImportBindingId, LinkedModule, LinkedModuleInterface, LinkedReadSpec, ModuleBindingLayout, ModuleId, ModuleKind, ModuleMetadata, ModulePath,
     ResolvedProjectId, SymbolId,
 };
-use std::collections::BTreeMap;
 
 fn linked_module() -> LinkedModule {
     let module = ModuleId {

@@ -42,11 +42,7 @@ pub struct CacheMarker {
 #[derive(Debug, Error)]
 pub enum CacheError {
     #[error("cached package `{package} {version}` is corrupt: {message}")]
-    Corrupt {
-        package: String,
-        version: String,
-        message: String,
-    },
+    Corrupt { package: String, version: String, message: String },
 
     #[error("source digest mismatch for `{package} {version}`: expected `{expected}`, computed `{actual}`")]
     DigestMismatch {
@@ -400,12 +396,7 @@ impl PackageSourceCache {
                 key.version,
                 digest_hex
             ));
-            let lock_file = OpenOptions::new()
-                .read(true)
-                .write(true)
-                .create(true)
-                .truncate(false)
-                .open(&lock_path)?;
+            let lock_file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&lock_path)?;
             lock_file.lock_exclusive()?;
 
             // Re-probe under lock: if another thread/process completed, return winner
@@ -504,14 +495,16 @@ mod tests {
         assert_eq!(r1, r2);
         assert!(r1.is_dir());
         assert!(r1.join("Archon.toml").is_file());
-        assert!(cache
-            .probe(&ReleaseCacheKey {
-                registry: RegistryId::local(),
-                package: release.coordinate.package.clone(),
-                version: release.coordinate.version.clone(),
-                source_digest: digest,
-            })
-            .is_some());
+        assert!(
+            cache
+                .probe(&ReleaseCacheKey {
+                    registry: RegistryId::local(),
+                    package: release.coordinate.package.clone(),
+                    version: release.coordinate.version.clone(),
+                    source_digest: digest,
+                })
+                .is_some()
+        );
     }
 
     #[test]

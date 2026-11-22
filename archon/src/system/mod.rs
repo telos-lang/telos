@@ -24,10 +24,7 @@ use crate::system::session_manager::SessionManager;
 use std::sync::Arc;
 
 /// Runs `archon system`: discovers the workspace catalog, binds a loopback HTTP host, and blocks until Ctrl+C.
-pub fn run_system_command(
-    args: SystemArgs,
-    open_browser_fn: fn(&str) -> Result<(), ArchonError>,
-) -> Result<(), ArchonError> {
+pub fn run_system_command(args: SystemArgs, open_browser_fn: fn(&str) -> Result<(), ArchonError>) -> Result<(), ArchonError> {
     let config = CatalogSourceConfig {
         manifest_path: args.manifest_path.clone(),
         toolchain: args.toolchain.clone(),
@@ -39,11 +36,7 @@ pub fn run_system_command(
     let catalog = EnvironmentCatalogState::discover(&config, 1)?;
     let limits = HostLimits::default();
     let max_body = limits.max_request_body_bytes;
-    let manager = Arc::new(SessionManager::from_initial_catalog(
-        catalog,
-        config,
-        limits,
-    ));
+    let manager = Arc::new(SessionManager::from_initial_catalog(catalog, config, limits));
 
     let dist_dir = locate_dist_dir(args.ui_dist.as_deref());
     let process_token = generate_random_token("tok");
@@ -54,16 +47,9 @@ pub fn run_system_command(
         .map_err(|err| ArchonError::Run(format!("failed to start async runtime: {err}")))?;
 
     rt.block_on(async move {
-        let handle = start_system_server(
-            args.port,
-            manager,
-            process_token,
-            max_body,
-            &args.allow_origin,
-            dist_dir,
-        )
-        .await
-        .map_err(|err| ArchonError::Run(format!("failed to bind Telos System host: {err}")))?;
+        let handle = start_system_server(args.port, manager, process_token, max_body, &args.allow_origin, dist_dir)
+            .await
+            .map_err(|err| ArchonError::Run(format!("failed to bind Telos System host: {err}")))?;
 
         let url = format!("http://127.0.0.1:{}/", handle.port());
         println!("Telos System listening at {url}");

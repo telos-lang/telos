@@ -23,11 +23,11 @@ use crate::types::type_lambda::{ScopedRecordRowTail, ScopedRecordTail, ScopedTyp
 use crate::types::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
 use crate::types::variance::Variance;
 use crate::types::{FamilyMemberType, FamilyMemberTypeKind, FamilyOperationShape, RecordRowTail, TupleTypeElement};
-use telos_common::range::SourceRange;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
 use std::rc::{Rc, Weak};
+use telos_common::range::SourceRange;
 
 /// Solver-local representation of a trait application in an associated projection.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -3401,7 +3401,9 @@ impl InferenceSession {
             let (Ok(sub_ty), Ok(sup_ty)) = (self.materialize(sub, store), self.materialize(sup, store)) else {
                 continue;
             };
-            if !matches!((store.get(sub_ty), store.get(sup_ty)), (TypeData::Pack(_), TypeData::PackFromPacks { .. })) || is_subtype(store, hierarchy, sub_ty, sup_ty) {
+            if !matches!((store.get(sub_ty), store.get(sup_ty)), (TypeData::Pack(_), TypeData::PackFromPacks { .. }))
+                || is_subtype(store, hierarchy, sub_ty, sup_ty)
+            {
                 continue;
             }
             let failure = InferenceFailureReason::StructuralMismatch {
@@ -5770,7 +5772,9 @@ impl InferenceSession {
             InferenceProjectionSubject::Type(term) => ProjectionSubject::Type(self.materialize(term, store)?),
             InferenceProjectionSubject::RecordRow(row) => match self.materialize_static_argument(&InferenceStaticArgument::RecordRow(row.clone()), store)? {
                 crate::types::store::StaticArgument::RecordRow(row) => ProjectionSubject::RecordRow(row),
-                crate::types::store::StaticArgument::Term(_) | crate::types::store::StaticArgument::DynamicType | crate::types::store::StaticArgument::Value(_) => {
+                crate::types::store::StaticArgument::Term(_)
+                | crate::types::store::StaticArgument::DynamicType
+                | crate::types::store::StaticArgument::Value(_) => {
                     return Err(InferenceMaterializationFailure::InternalInvariant);
                 }
             },
@@ -5783,9 +5787,9 @@ impl InferenceSession {
                 InferenceTypeMemberArgument::RecordRow(row) => {
                     match self.materialize_static_argument(&InferenceStaticArgument::RecordRow(row.clone()), store)? {
                         crate::types::store::StaticArgument::RecordRow(row) => Ok(TypeMemberArgument::RecordRow(row)),
-                        crate::types::store::StaticArgument::Term(_) | crate::types::store::StaticArgument::DynamicType | crate::types::store::StaticArgument::Value(_) => {
-                            Err(InferenceMaterializationFailure::InternalInvariant)
-                        }
+                        crate::types::store::StaticArgument::Term(_)
+                        | crate::types::store::StaticArgument::DynamicType
+                        | crate::types::store::StaticArgument::Value(_) => Err(InferenceMaterializationFailure::InternalInvariant),
                     }
                 }
             })

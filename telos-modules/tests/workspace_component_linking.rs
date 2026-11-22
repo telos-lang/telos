@@ -1,10 +1,10 @@
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
 use telos_modules::identity::{ModuleId, SourceId, SourceLocation};
 use telos_modules::interface::UnlinkedModuleInterface;
 use telos_modules::linker::ModuleLinker;
 use telos_modules::session::{WorkspaceModuleSession, WorkspaceSourceBatchMutation};
-use std::fs;
-use std::path::Path;
-use std::sync::Arc;
 use tempfile::TempDir;
 
 fn location(path: &Path) -> SourceLocation {

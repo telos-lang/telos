@@ -5,11 +5,11 @@
 
 #[cfg(feature = "test-timings")]
 mod harness {
-    use telos_core::modules::{CompiledProgram, ProgramCompilationSession};
-    use telos_core::vm::VM;
     use std::hint::black_box;
     use std::path::Path;
     use std::time::{Duration, Instant};
+    use telos_core::modules::{CompiledProgram, ProgramCompilationSession};
+    use telos_core::vm::VM;
 
     const FIXTURE_PATH: &str = "perf-characterization/tiny.telos";
     const TINY_SOURCE: &str = "let result = 1 + 2\n";
@@ -54,10 +54,7 @@ mod harness {
             "COUNTERS,{scope},universe_initializer_executions,{}",
             telos_core::universe_initializer_execution_count()
         );
-        println!(
-            "COUNTERS,{scope},semantic_baseline_builds,{}",
-            telos_semantic::semantic_baseline_build_count()
-        );
+        println!("COUNTERS,{scope},semantic_baseline_builds,{}", telos_semantic::semantic_baseline_build_count());
         println!(
             "COUNTERS,{scope},semantic_session_instantiations,{}",
             telos_semantic::semantic_session_instantiation_count()

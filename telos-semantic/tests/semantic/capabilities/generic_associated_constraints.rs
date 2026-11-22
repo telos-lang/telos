@@ -774,10 +774,7 @@ class Probe {
         fixture.analysis.snapshot.diagnostics
     );
     let callable = fixture.callable("Probe", "build", DispatchSide::Class);
-    let constructor_call = fixture.expression(
-        callable,
-        "ChainIter<LeftIter, RightIter>(LeftIter(), RightIter())",
-    );
+    let constructor_call = fixture.expression(callable, "ChainIter<LeftIter, RightIter>(LeftIter(), RightIter())");
     assert!(
         constructor_call.call_specialization.is_some(),
         "the constructor equality should be proven from concrete associated types: {constructor_call:#?}"

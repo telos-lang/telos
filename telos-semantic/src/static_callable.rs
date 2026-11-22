@@ -19,8 +19,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use telos_ast::ast::{
-    BinaryOp, BinaryExpr, BehaviorMember, ClassMember, Expr, ImplMember, InitializerDef, LetExpr, LexicalBlock, MatchArmBody, MemberBody, PackItem,
-    Pattern, Statement,
+    BehaviorMember, BinaryExpr, BinaryOp, ClassMember, Expr, ImplMember, InitializerDef, LetExpr, LexicalBlock, MatchArmBody, MemberBody, PackItem, Pattern,
+    Statement,
 };
 use telos_common::range::SourceRange;
 use telos_modules::linker::SymbolId;
@@ -185,7 +185,9 @@ impl StaticCallableProgramTable {
 
     /// Shares immutable imported authority; new entries belong only to this table.
     pub fn with_parent(parent: Arc<Self>) -> Self {
-        Self { entries: Arc::new(crate::parent_map::ParentMap::with_parent(Arc::clone(&parent.entries))) }
+        Self {
+            entries: Arc::new(crate::parent_map::ParentMap::with_parent(Arc::clone(&parent.entries))),
+        }
     }
 
     /// Inserts one source-owned or validated imported lowering.
@@ -298,7 +300,10 @@ fn add_initializer<'s>(index: &mut BTreeMap<(usize, usize), CallableBodySyntax<'
         MemberBody::Expression(expression) => CallableBodyContent::Expression(expression),
         MemberBody::Declaration => return,
     };
-    index.insert((initializer.range.start, initializer.range.end), CallableBodySyntax { body, is_constructor: true });
+    index.insert(
+        (initializer.range.start, initializer.range.end),
+        CallableBodySyntax { body, is_constructor: true },
+    );
 }
 
 /// Lowers one checked callable body.
@@ -420,7 +425,11 @@ impl<'a> Lowerer<'a> {
 
     /// The single call authority recorded at `range`. Same-range analyses
     /// (an interpolation `+` chain) must agree exactly.
-    fn call_authority(&self, range: SourceRange, interpolation_site: Option<telos_ast::ast::InterpolationSiteId>) -> Result<Option<&'a ExpressionAnalysis>, (SourceRange, StaticBlockReason)> {
+    fn call_authority(
+        &self,
+        range: SourceRange,
+        interpolation_site: Option<telos_ast::ast::InterpolationSiteId>,
+    ) -> Result<Option<&'a ExpressionAnalysis>, (SourceRange, StaticBlockReason)> {
         let mut selected: Option<&'a ExpressionAnalysis> = None;
         for candidate in self.analyses_at(range) {
             if candidate.callable.is_none() || candidate.interpolation_site != interpolation_site {
@@ -542,10 +551,13 @@ impl<'a> Lowerer<'a> {
     fn lower_expr(&mut self, expr: &Expr) -> Lowered {
         match expr {
             Expr::Int { digits, radix, range, .. } => {
-                let value = num_bigint::BigInt::parse_bytes(digits.as_bytes(), *radix).ok_or((*range, StaticBlockReason::Construct("an invalid integer literal")))?;
+                let value =
+                    num_bigint::BigInt::parse_bytes(digits.as_bytes(), *radix).ok_or((*range, StaticBlockReason::Construct("an invalid integer literal")))?;
                 Ok(OperationalNode::Constant(self.values.intern_int(value)))
             }
-            Expr::Float { value, .. } => Ok(OperationalNode::Constant(self.values.intern_float(crate::static_value::StaticFloat::from_f64(*value)))),
+            Expr::Float { value, .. } => Ok(OperationalNode::Constant(
+                self.values.intern_float(crate::static_value::StaticFloat::from_f64(*value)),
+            )),
             Expr::String { value, .. } => Ok(OperationalNode::Constant(self.values.intern_string(value))),
             Expr::Boolean { value, .. } => Ok(OperationalNode::Constant(self.values.intern_bool(*value))),
             Expr::Char { value, .. } => Ok(OperationalNode::Constant(self.values.intern_char(*value))),
@@ -616,7 +628,10 @@ impl<'a> Lowerer<'a> {
                     {
                         let index = component.index;
                         let target = self.lower_expr(&get.object)?;
-                        return Ok(OperationalNode::ComponentProjection { target: Box::new(target), index });
+                        return Ok(OperationalNode::ComponentProjection {
+                            target: Box::new(target),
+                            index,
+                        });
                     }
                     if let Some(node) = self.lower_associated_value(get.range, kind)? {
                         return Ok(node);
@@ -658,7 +673,8 @@ impl<'a> Lowerer<'a> {
                 None => Err((lookup.range, StaticBlockReason::MissingAuthority)),
             },
             Expr::Symbol(symbol) => {
-                let spelling = crate::static_eval::machine::canonical_symbol_spelling(&symbol.kind).ok_or((symbol.range, StaticBlockReason::Construct("this symbol literal")))?;
+                let spelling = crate::static_eval::machine::canonical_symbol_spelling(&symbol.kind)
+                    .ok_or((symbol.range, StaticBlockReason::Construct("this symbol literal")))?;
                 Ok(OperationalNode::Constant(self.values.intern_symbol(spelling)))
             }
             other => Err((other.range(), StaticBlockReason::Construct(expr_construct(other)))),
@@ -768,7 +784,13 @@ impl<'a> Lowerer<'a> {
         self.lower_call_with(range, authority, receiver, arguments)
     }
 
-    fn lower_call_at(&mut self, range: SourceRange, site: Option<telos_ast::ast::InterpolationSiteId>, receiver: Option<OperationalNode>, arguments: Vec<OperationalNode>) -> Lowered {
+    fn lower_call_at(
+        &mut self,
+        range: SourceRange,
+        site: Option<telos_ast::ast::InterpolationSiteId>,
+        receiver: Option<OperationalNode>,
+        arguments: Vec<OperationalNode>,
+    ) -> Lowered {
         let authority = self.call_authority(range, site)?.ok_or((range, StaticBlockReason::DynamicSend))?;
         let receiver = if authority.callable.as_ref().is_some_and(|callable| callable.side == DispatchSide::Class) {
             None
@@ -778,7 +800,13 @@ impl<'a> Lowerer<'a> {
         self.lower_call_with(range, authority, receiver, arguments)
     }
 
-    fn lower_call_with(&mut self, range: SourceRange, authority: &'a ExpressionAnalysis, receiver: Option<OperationalNode>, arguments: Vec<OperationalNode>) -> Lowered {
+    fn lower_call_with(
+        &mut self,
+        range: SourceRange,
+        authority: &'a ExpressionAnalysis,
+        receiver: Option<OperationalNode>,
+        arguments: Vec<OperationalNode>,
+    ) -> Lowered {
         match checked_call(authority, range).map_err(|reason| (range, reason))? {
             CheckedCall::Site(call_site) => {
                 let site = u32::try_from(self.calls.len()).map_err(|_| (range, StaticBlockReason::Construct("this body")))?;
@@ -827,7 +855,10 @@ impl<'a> Lowerer<'a> {
                             return Err((range, StaticBlockReason::MissingAuthority));
                         }
                     }
-                    lowered = ordered.into_iter().collect::<Option<Vec<_>>>().ok_or((range, StaticBlockReason::MissingAuthority))?;
+                    lowered = ordered
+                        .into_iter()
+                        .collect::<Option<Vec<_>>>()
+                        .ok_or((range, StaticBlockReason::MissingAuthority))?;
                 }
                 Ok(OperationalNode::StaticConstruction {
                     target,
@@ -840,7 +871,11 @@ impl<'a> Lowerer<'a> {
     }
 
     /// A nullary variant value from its associated resolution.
-    fn lower_associated_value(&mut self, range: SourceRange, kind: &'a AssociatedResolutionKind) -> Result<Option<OperationalNode>, (SourceRange, StaticBlockReason)> {
+    fn lower_associated_value(
+        &mut self,
+        range: SourceRange,
+        kind: &'a AssociatedResolutionKind,
+    ) -> Result<Option<OperationalNode>, (SourceRange, StaticBlockReason)> {
         match kind {
             AssociatedResolutionKind::ExactValue {
                 member: AssociatedMemberId::Variant(variant),

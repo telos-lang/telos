@@ -52,11 +52,7 @@ impl ModuleFunctionPrimitiveDescriptor {
             SelectorKind::SubscriptGet => SignatureKind::SubscriptGet(selector.slots.len() as u8),
             SelectorKind::SubscriptSet => SignatureKind::SubscriptSet(selector.slots.len() as u8),
         };
-        let fixed_positionals = selector
-            .slots
-            .iter()
-            .filter(|slot| **slot == SelectorSlot::Positional)
-            .count();
+        let fixed_positionals = selector.slots.iter().filter(|slot| **slot == SelectorSlot::Positional).count();
         let setter_value = matches!(kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_));
         let positional_arity = u8::try_from(fixed_positionals + if setter_value { 1 } else { 0 }).expect("module primitive arity fits u8");
         Signature::new_with_arity(selector_symbol, kind, positional_arity, None)

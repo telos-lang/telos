@@ -9,12 +9,12 @@
 
 use super::VM;
 use super::control::{ControlDestination, ControlId, ControlPhase};
-use crate::method::CallOutcome;
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{
     ClassId, ContinuationLease, ContinuationToken, InterceptionCall, InterceptionObject, InterceptionPayload, InterceptionSiteMode, ObjRef, Object,
 };
 use crate::interner::Symbol;
+use crate::method::CallOutcome;
 use crate::method::{ArgumentView, RuntimeAccessOrigin, SignatureKind};
 use crate::modules::semantic_lowering::{AttributeForwardEvidence, AttributeForwardReceiver, AttributeForwardRecipes, InterceptionHandlerKind};
 use crate::primitive::route_reflection::{
@@ -471,15 +471,7 @@ impl VM {
                 conformance_environment,
             } => {
                 let preselected = if candidates.len() == 1 {
-                    self.materialize_attribute_forward_candidate(
-                        target,
-                        candidates[0],
-                        &fixed,
-                        &recipes,
-                        type_environment,
-                        conformance_environment,
-                        &capture,
-                    )?
+                    self.materialize_attribute_forward_candidate(target, candidates[0], &fixed, &recipes, type_environment, conformance_environment, &capture)?
                 } else {
                     None
                 };
@@ -504,15 +496,7 @@ impl VM {
         let forwarded_environment = match forward_context {
             Some((recipes, type_environment, conformance_environment, preselected)) => match preselected {
                 Some(environment) => Some(environment),
-                None => self.materialize_attribute_forward_candidate(
-                    target,
-                    arm,
-                    &generics,
-                    &recipes,
-                    type_environment,
-                    conformance_environment,
-                    &capture,
-                )?,
+                None => self.materialize_attribute_forward_candidate(target, arm, &generics, &recipes, type_environment, conformance_environment, &capture)?,
             },
             None => None,
         };
@@ -632,8 +616,9 @@ impl VM {
             // caller's: it never constrains the source arm.
             if site_mode == InterceptionSiteMode::Proven
                 && transform.is_none()
-                && !crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result)
-                    .unwrap_or_else(|| crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result))
+                && !crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result).unwrap_or_else(
+                    || crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result),
+                )
             {
                 return Err(RuntimeError::Internal("selected interception arm does not refine its surface route result".into()).into());
             }
@@ -676,7 +661,9 @@ impl VM {
                             // Admitted mapped route monotonicity: the selected
                             // exposed arm refines the exposed Site.
                             if !crate::typing::relation::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, exposed_result, mapped)
-                                .unwrap_or_else(|| crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, exposed_result, mapped))
+                                .unwrap_or_else(|| {
+                                    crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, exposed_result, mapped)
+                                })
                             {
                                 return Err(RuntimeError::Internal("selected exposed arm does not refine its exposed route result".into()).into());
                             }
@@ -770,10 +757,7 @@ impl VM {
             .collect::<Vec<_>>();
         if assigned && elements.len() < lanes.len() {
             if let Some(ty) = lanes.get(selector.slots.len()) {
-                elements.push(crate::typing::overlay::RuntimeTupleElement {
-                    label: None,
-                    ty: *ty,
-                });
+                elements.push(crate::typing::overlay::RuntimeTupleElement { label: None, ty: *ty });
             }
         }
         self.runtime_typing_context
@@ -1041,9 +1025,9 @@ impl VM {
             Some(candidate) => {
                 for (renamed, original) in candidate.binder_renames.iter() {
                     if let Some(value) = type_environment.get(original) {
-                        type_environment = type_environment.with_binding_checked(renamed.clone(), value).ok_or_else(|| {
-                            RuntimeError::Internal("live interception handler impl binder disagrees with the proven conformance".into())
-                        })?;
+                        type_environment = type_environment
+                            .with_binding_checked(renamed.clone(), value)
+                            .ok_or_else(|| RuntimeError::Internal("live interception handler impl binder disagrees with the proven conformance".into()))?;
                     }
                 }
                 crate::typing::RuntimeConformanceEnvironmentId::EMPTY
@@ -1067,7 +1051,9 @@ impl VM {
         // floor and window) completes into that Proceed, so stacked layers
         // chain without host recursion.
         let destination = match self.control_stack.top() {
-            Some(outer) if matches!(outer.phase, ControlPhase::InterceptionProceed { .. }) && outer.callback_floor == floor && outer.stack_base == receiver_index => {
+            Some(outer)
+                if matches!(outer.phase, ControlPhase::InterceptionProceed { .. }) && outer.callback_floor == floor && outer.stack_base == receiver_index =>
+            {
                 ControlDestination::ControlActivation { id: outer.id }
             }
             _ => ControlDestination::StackOperand { target_index: receiver_index },
@@ -1217,7 +1203,13 @@ impl VM {
     }
 
     /// Post-target checks of a `Proceed` activation (ROUTE-MONOTONE).
-    pub(super) fn finish_interception_proceed(&mut self, call: &InterceptionCall, token: ContinuationToken, proceed_id: Option<String>, value: Value) -> PhResult<()> {
+    pub(super) fn finish_interception_proceed(
+        &mut self,
+        call: &InterceptionCall,
+        token: ContinuationToken,
+        proceed_id: Option<String>,
+        value: Value,
+    ) -> PhResult<()> {
         if let Some(proceed_id) = proceed_id {
             self.trace_target_return(call, token, proceed_id, value);
         }
@@ -1261,7 +1253,10 @@ impl VM {
         let class = self.resolve_declaration_class(&ids.transformation)?;
         let field_count = self.heap.class(class).field_count;
         if field_count != 2 {
-            return Err(RuntimeError::Internal(format!("Universe Transformation must declare exactly its two hidden fields, found {field_count}")).into());
+            return Err(RuntimeError::Internal(format!(
+                "Universe Transformation must declare exactly its two hidden fields, found {field_count}"
+            ))
+            .into());
         }
         let mut instance = crate::heap::InstanceObject::new(class, field_count);
         instance.slots[0] = invocation;
@@ -1828,8 +1823,7 @@ export let target = Target()
         )
         .expect("source");
 
-        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
-            .expect("fixture compiles");
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf())).expect("fixture compiles");
         let mut vm = VM::new();
         vm.run_compiled(&program).expect("fixture executes");
 
@@ -1838,10 +1832,7 @@ export let target = Target()
         let target = vm.heap.module(module).get(target_symbol).expect("target value");
         let selector = selector(&mut vm, "value", &[], SignatureKind::Method(0));
         let capture = vm.capture_dispatch_world();
-        let binding = capture
-            .world()
-            .lookup_method(&vm.heap, target.class(&vm), selector)
-            .expect("target method");
+        let binding = capture.world().lookup_method(&vm.heap, target.class(&vm), selector).expect("target method");
         let candidate = binding.head();
 
         vm.ensure_method_semantics(candidate).expect("candidate semantics");

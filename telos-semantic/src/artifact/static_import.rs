@@ -8,13 +8,13 @@ use crate::scalar::StaticInt;
 use crate::static_value::{StaticFloat, StaticSequenceFamily, StaticValueData, StaticValueRef, StaticValueStore};
 use crate::types::store::TypeData;
 use num_bigint::BigInt;
+use std::str::FromStr;
 use telos_compiler_artifact::semantic::static_value::{
     ArtifactStaticPackBackingId, ArtifactStaticValueId, SequenceFamilyV1, StaticValueGraphV1, StaticValueV1,
 };
 use telos_compiler_artifact::semantic::type_store::FieldKeyV1;
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
-use std::str::FromStr;
 
 /// Current-main static-value authority reconstructed from a portable graph.
 ///

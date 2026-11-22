@@ -130,11 +130,7 @@ fn scoped_type_signature_tokens(
             tokens.push(punctuation(">"));
             tokens
         }
-        ScopedTypeData::StaticApplication {
-            definition,
-            arguments,
-            ..
-        } => {
+        ScopedTypeData::StaticApplication { definition, arguments, .. } => {
             let mut tokens = vec![signature_token(ApiTokenKind::Type, definition.name.as_ref(), None), punctuation("<")];
             for (index, argument) in arguments.iter().enumerate() {
                 if index > 0 {
@@ -259,8 +255,7 @@ fn scoped_type_signature_tokens(
         }
         ScopedTypeData::TypeMemberProjection(proj) => {
             let subj = match proj.subject {
-                crate::types::type_lambda::ScopedProjectionSubject::Type(ty)
-                | crate::types::type_lambda::ScopedProjectionSubject::RecordRow(ty) => ty,
+                crate::types::type_lambda::ScopedProjectionSubject::Type(ty) | crate::types::type_lambda::ScopedProjectionSubject::RecordRow(ty) => ty,
             };
             let mut tokens = scoped_type_signature_tokens(subj, store, identity_context, snapshot, binders, active);
             tokens.push(punctuation("::"));
@@ -272,8 +267,7 @@ fn scoped_type_signature_tokens(
                         tokens.push(punctuation(", "));
                     }
                     match arg {
-                        crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty)
-                        | crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(ty) => {
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty) | crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(ty) => {
                             tokens.extend(scoped_type_signature_tokens(*ty, store, identity_context, snapshot, binders, active));
                         }
                         crate::types::type_lambda::ScopedTypeMemberArgument::Const(val) => {

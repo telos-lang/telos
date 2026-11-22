@@ -1,10 +1,10 @@
+use std::collections::BTreeSet;
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::module_world_v8::{MODULE_WORLD_SCHEMA_V8, ModuleWorldV8};
 use telos_compiler_artifact::section::SectionKind;
 use telos_core::modules::{BuiltPackageTelosc, PackageCompilerImage, build_package_telosc};
 use telos_type_meta::identity::StableProjectRef;
-use std::collections::BTreeSet;
 
 pub(super) fn build_and_verify_slotmap_package(
     image: &PackageCompilerImage,

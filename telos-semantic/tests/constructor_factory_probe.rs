@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_modules::{ModuleId, ModulePath, ResolvedProjectId};
@@ -5,7 +6,6 @@ use telos_native_meta::UniverseKey;
 use telos_semantic::identity::SourceOwner;
 use telos_semantic::types::TypeTerm;
 use telos_semantic::{CallableId, DeclarationId, DispatchSide, SemanticTargetId, ValueShape, analyze_single_module};
-use std::sync::Arc;
 
 #[test]
 fn constructor_factory_publishes_target_and_explicit_signature() {
@@ -115,7 +115,11 @@ class Probe {
     let person_ty = snapshot.declarations.form(&person).expect("Person type");
     let probe = DeclarationId::new(module.clone(), "Probe".into());
     let make = CallableId::new(probe, Selector::method("make", Vec::new()).unwrap(), DispatchSide::Instance);
-    let make_through_call = CallableId::new(DeclarationId::new(module.clone(), "Probe".into()), Selector::method("makeThroughCall", Vec::new()).unwrap(), DispatchSide::Instance);
+    let make_through_call = CallableId::new(
+        DeclarationId::new(module.clone(), "Probe".into()),
+        Selector::method("makeThroughCall", Vec::new()).unwrap(),
+        DispatchSide::Instance,
+    );
     let factory = CallableId::new(person.clone(), Selector::method("call", Vec::new()).unwrap(), DispatchSide::Class);
     assert_eq!(
         snapshot.constructor_initializations.get(&factory).map(|product| product.origin),
@@ -156,7 +160,11 @@ class Probe {
         .values()
         .find(|expression| source.get(expression.range.start..expression.range.end) == Some("Person.call()"))
         .expect("Person.call() expression");
-    assert_eq!(explicit_call.callable.as_ref(), Some(&factory), "Type(...) and Type.call(...) share the canonical primary factory");
+    assert_eq!(
+        explicit_call.callable.as_ref(),
+        Some(&factory),
+        "Type(...) and Type.call(...) share the canonical primary factory"
+    );
     assert_eq!(explicit_call.knowledge.ty(), Some(person_ty));
 
     let main = CallableId::new(
@@ -239,10 +247,7 @@ class Probe {
     let top_level_call_site = module_index
         .expression_sites
         .iter()
-        .find(|site| {
-            site.range == top_level_call.range
-                && matches!(&site.id.owner, SourceOwner::Module(owner) if owner == &module)
-        })
+        .find(|site| site.range == top_level_call.range && matches!(&site.id.owner, SourceOwner::Module(owner) if owner == &module))
         .expect("top-level module-owned Person() expression site");
     assert_eq!(
         snapshot.advisory().expression(&top_level_call_site.id).map(|fact| &fact.shape),
@@ -252,10 +257,7 @@ class Probe {
     let top_level_explicit_call_site = module_index
         .expression_sites
         .iter()
-        .find(|site| {
-            site.range == top_level_explicit_call.range
-                && matches!(&site.id.owner, SourceOwner::Module(owner) if owner == &module)
-        })
+        .find(|site| site.range == top_level_explicit_call.range && matches!(&site.id.owner, SourceOwner::Module(owner) if owner == &module))
         .expect("top-level module-owned Person.call() expression site");
     assert_eq!(
         snapshot.advisory().expression(&top_level_explicit_call_site.id).map(|fact| &fact.shape),
@@ -353,12 +355,11 @@ const value = LegacyFactory.new(42)
     let analysis = analyze_single_module(module.clone(), source.clone(), Arc::new(parsed.program)).expect("semantic test analysis should succeed");
     let snapshot = analysis.snapshot;
     let owner = DeclarationId::new(module, "LegacyFactory".into());
-    let ordinary_new = CallableId::new(
-        owner,
-        Selector::method("new", vec![SelectorSlot::Positional]).unwrap(),
-        DispatchSide::Class,
+    let ordinary_new = CallableId::new(owner, Selector::method("new", vec![SelectorSlot::Positional]).unwrap(), DispatchSide::Class);
+    assert!(
+        snapshot.callable_signatures.get(&ordinary_new).is_some(),
+        "the explicitly declared method remains callable"
     );
-    assert!(snapshot.callable_signatures.get(&ordinary_new).is_some(), "the explicitly declared method remains callable");
     assert!(
         snapshot.constructor_initializations.get(&ordinary_new).is_none(),
         "a method named new is not a constructor product"

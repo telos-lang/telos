@@ -7,13 +7,13 @@ use crate::static_definition::StaticDefinitionTable;
 use crate::static_eval::{StaticEvalError, StaticEvalOutcome, StaticEvaluator};
 use crate::static_value::{StaticValueStore, StaticValueStoreError};
 use crate::types::store::TypeStore;
-use telos_ast::ast::{
-    AnonymousRecordRemainderSyntax, AnonymousRemainderSyntax, Expr, GenericArgumentSyntax, ClassifierSyntax, RecordKeySyntax, TypeAnnotation, TypeAnnotationExpr,
-    TypeCallableItem, TypeMemberArgumentSyntax, TypeTupleItem,
-};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::marker::PhantomData;
 use std::sync::Arc;
+use telos_ast::ast::{
+    AnonymousRecordRemainderSyntax, AnonymousRemainderSyntax, ClassifierSyntax, Expr, GenericArgumentSyntax, RecordKeySyntax, TypeAnnotation,
+    TypeAnnotationExpr, TypeCallableItem, TypeMemberArgumentSyntax, TypeTupleItem,
+};
 
 /// Stable identity for one computed Record key within its publishing owner.
 ///
@@ -186,10 +186,7 @@ pub fn type_record_key_expressions(annotation: &TypeAnnotation, first_ordinal: u
                     }
                 }
             }
-            TypeAnnotationExpr::Reference(_)
-            | TypeAnnotationExpr::Unit { .. }
-            | TypeAnnotationExpr::SelfType { .. }
-            | TypeAnnotationExpr::Invalid { .. } => {}
+            TypeAnnotationExpr::Reference(_) | TypeAnnotationExpr::Unit { .. } | TypeAnnotationExpr::SelfType { .. } | TypeAnnotationExpr::Invalid { .. } => {}
         }
     }
 

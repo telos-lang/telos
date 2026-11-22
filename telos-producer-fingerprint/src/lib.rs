@@ -3,11 +3,11 @@
 pub mod manifest;
 pub use manifest::{PRODUCER_INPUTS, ProducerCrateEntry, ProducerImpact};
 
-use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher};
 
 include!(concat!(env!("OUT_DIR"), "/producer_fingerprints.rs"));
 

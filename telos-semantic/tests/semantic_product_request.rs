@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_modules::authority::ModuleAuthorityMap;
 use telos_modules::identity::{ModuleComponent, ModulePath, ResolvedProjectId};
 use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface};
@@ -10,8 +12,6 @@ use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::source::ParsedModuleUnit;
 use telos_semantic::workspace::SemanticWorkspaceInput;
 use telos_semantic::{ModuleId, identity::DeclarationId};
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 fn request_input(module: ModuleId, generation: u64) -> SemanticWorkspaceInput {
     request_input_with_source(module, "class Box { value() -> Int { return 1 } }\nlet top = 1\n", generation)

@@ -7,14 +7,14 @@
 use crate::checker::analysis::{BindingState, CallableAnalysis};
 use crate::db::key::{InputFingerprint, ProductFingerprint};
 use crate::identity::{BindingId, CallableId, ModuleId};
-use telos_ast::ast::{BindingKind, LetBinding, Pattern, Program, Statement};
-use telos_common::range::SourceRange;
-use telos_modules::linker::SymbolId;
-use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::hash::Hash;
 use std::sync::Arc;
+use telos_ast::ast::{BindingKind, LetBinding, Pattern, Program, Statement};
+use telos_common::range::SourceRange;
+use telos_modules::linker::SymbolId;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 
 /// Canonical checked module values available while analyzing callable bodies.
 ///

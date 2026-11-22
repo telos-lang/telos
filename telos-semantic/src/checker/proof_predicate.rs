@@ -3,8 +3,8 @@
 use crate::generic_evidence::GenericConformanceKey;
 use crate::identity::{DeclarationId, ExpressionId};
 use crate::types::id::TypeId;
-use telos_common::range::SourceRange;
 use std::collections::BTreeMap;
+use telos_common::range::SourceRange;
 
 /// Canonical proof predicate operation kind.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

@@ -90,11 +90,7 @@ impl ModuleWorldV6 {
     }
 
     /// Decodes and validates schema 6 under a cumulative allocation budget.
-    pub fn decode_with_allocation_budget(
-        bytes: &[u8],
-        limits: &ValidationLimits,
-        transaction: &mut AllocationBudget,
-    ) -> Result<Self, ArtifactError> {
+    pub fn decode_with_allocation_budget(bytes: &[u8], limits: &ValidationLimits, transaction: &mut AllocationBudget) -> Result<Self, ArtifactError> {
         let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| ArtifactError::Allocation(AllocationError::Overflow))?;
         let mut section = transaction.child(section_limit);
         let world = {
@@ -128,16 +124,13 @@ impl ModuleWorldV6 {
 
     /// Decodes schema 6 with a default section allocation budget.
     pub fn decode(bytes: &[u8], limits: &ValidationLimits) -> Result<Self, ArtifactError> {
-        let mut budget = AllocationBudget::new(usize::try_from(limits.max_decoded_section_bytes).map_err(|_| ArtifactError::Allocation(AllocationError::Overflow))?);
+        let mut budget =
+            AllocationBudget::new(usize::try_from(limits.max_decoded_section_bytes).map_err(|_| ArtifactError::Allocation(AllocationError::Overflow))?);
         Self::decode_with_allocation_budget(bytes, limits, &mut budget)
     }
 
     /// Decodes schemas 2 through 6, lifting older worlds with no function routes.
-    pub fn decode_any_with_allocation_budget(
-        bytes: &[u8],
-        limits: &ValidationLimits,
-        transaction: &mut AllocationBudget,
-    ) -> Result<Self, ArtifactError> {
+    pub fn decode_any_with_allocation_budget(bytes: &[u8], limits: &ValidationLimits, transaction: &mut AllocationBudget) -> Result<Self, ArtifactError> {
         let schema = BinaryReader::new(bytes).read_u32()?;
         if schema == MODULE_WORLD_SCHEMA_V6 {
             return Self::decode_with_allocation_budget(bytes, limits, transaction);

@@ -1,6 +1,6 @@
 use crate::ast::{
-    BehaviorMember, ClassMember, DelegatedAccessorKind, FieldDef, GetterDef, IndexAccessor, IndexMethodDef, InitializerFactorySyntax, MethodDef,
-    ParameterDef, RestMode, SetterDef, TypeMemberSelectorSyntax, VariantDecl,
+    BehaviorMember, ClassMember, DelegatedAccessorKind, FieldDef, GetterDef, IndexAccessor, IndexMethodDef, InitializerFactorySyntax, MethodDef, ParameterDef,
+    RestMode, SetterDef, TypeMemberSelectorSyntax, VariantDecl,
 };
 pub use telos_common::selector::{
     Selector, SelectorBase, SelectorError, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot, decode_label_component, encode_label_component,

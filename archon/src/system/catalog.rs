@@ -161,15 +161,11 @@ impl EnvironmentCatalogState {
     }
 
     pub fn find_environment(&self, environment_id: &str) -> Option<&EnvironmentEntry> {
-        self.environments
-            .iter()
-            .find(|env| env.environment_id == environment_id)
+        self.environments.iter().find(|env| env.environment_id == environment_id)
     }
 
     /// Detects if a key structurally looks like a known environment or catalog package from an earlier generation.
     pub fn contains_package_key_anywhere(&self, key: &str) -> bool {
-        self.environments
-            .iter()
-            .any(|env| env.resolve_root_package(key).is_some())
+        self.environments.iter().any(|env| env.resolve_root_package(key).is_some())
     }
 }

@@ -45,7 +45,11 @@ fn render(values: &StaticValueStore, value: StaticValueRef) -> String {
 /// The reduced value of `const name`, rendered.
 fn reduced(fixture: &Fixture, name: &str) -> String {
     let id = StaticConstantId::new(fixture.module.clone(), name);
-    let product = fixture.analysis.snapshot.static_constant(&id).unwrap_or_else(|| panic!("missing constant `{name}`"));
+    let product = fixture
+        .analysis
+        .snapshot
+        .static_constant(&id)
+        .unwrap_or_else(|| panic!("missing constant `{name}`"));
     let StaticEvalOutcome::Reduced(value) = product.outcome else {
         panic!("`const {name}` did not reduce: {:?}\ndiagnostics: {:#?}", product.outcome, product.diagnostics);
     };
@@ -242,7 +246,10 @@ fn same_project_nested_packages_allow_unannotated_static_helper_inference() {
     let id = StaticConstantId::new(consumer, "answer");
     let product = analysis.snapshot.static_constant(&id).expect("answer static constant");
     let StaticEvalOutcome::Reduced(value) = &product.outcome else {
-        panic!("unannotated same-project helper did not reduce: {:?}\n{:#?}", product.outcome, product.diagnostics);
+        panic!(
+            "unannotated same-project helper did not reduce: {:?}\n{:#?}",
+            product.outcome, product.diagnostics
+        );
     };
     assert_eq!(render(&analysis.snapshot.static_values, *value), "42");
 
@@ -281,7 +288,11 @@ fn foreign_project_const_native_equality_reduces_by_exact_registry_target() {
         .find(|expression| expression.range == root_range)
         .expect("root equality call analysis");
     let target = call.callable.as_ref().expect("ordinary checked equality target");
-    assert_ne!(module.project, target.module().project, "native equality must come from the foreign Universe project");
+    assert_ne!(
+        module.project,
+        target.module().project,
+        "native equality must come from the foreign Universe project"
+    );
     assert_eq!(
         telos_semantic::const_native::ConstNativeRegistry::canonical().operation(target),
         Some(telos_semantic::const_native::ConstNativeOperation::ObjectEqual),
@@ -331,7 +342,10 @@ const pastEnd = "aé".byteSlice(0, 4)
     for name in ["split", "reversed", "negative", "pastEnd"] {
         let id = StaticConstantId::new(fixture.module.clone(), name);
         let product = fixture.analysis.snapshot.static_constant(&id).expect("invalid slice constant");
-        assert!(matches!(product.outcome, StaticEvalOutcome::Invalid(_)), "`{name}` must fail instead of slicing invalid bytes");
+        assert!(
+            matches!(product.outcome, StaticEvalOutcome::Invalid(_)),
+            "`{name}` must fail instead of slicing invalid bytes"
+        );
     }
 }
 
@@ -589,7 +603,9 @@ const product = Measure(Left(), 3) * Measure(Right(), 5)
     assert_eq!(reduced(&fixture, "product"), "Measure(Joined(), 115)");
     let id = StaticConstantId::new(fixture.module.clone(), "product");
     let product = fixture.analysis.snapshot.static_constant(&id).expect("product constant");
-    let StaticEvalOutcome::Reduced(value) = product.outcome else { unreachable!("reduced above") };
+    let StaticEvalOutcome::Reduced(value) = product.outcome else {
+        unreachable!("reduced above")
+    };
     let values = &fixture.analysis.snapshot.static_values;
     let StaticValueData::Data(data) = values.get(value).expect("value") else {
         panic!("expected data value");

@@ -287,7 +287,10 @@ pub enum Bytecode {
     /// the advanced `ip`) with the operands removed. Used for candidates whose
     /// invocation needs call-environment or trait evidence and therefore cannot
     /// use [`Bytecode::TryInvokeExact`].
-    ArmBilateralCandidate { arity: u8, decline_offset: i32 },
+    ArmBilateralCandidate {
+        arity: u8,
+        decline_offset: i32,
+    },
 
     /// Clears an armed bilateral probe that the following invocation did not
     /// consume, because it completed without entering a source frame.
@@ -301,14 +304,21 @@ pub enum Bytecode {
     /// `slots` fixed-slot runtime admission predicates follow via
     /// [`Bytecode::RouteArmSlot`]. A subsequent `Method` installation merges
     /// the arm into the entry's single route head.
-    RouteArm { rank: u16, arm_count: u16, slots: u16 },
+    RouteArm {
+        rank: u16,
+        arm_count: u16,
+        slots: u16,
+    },
 
     /// Attaches one certified fixed-slot runtime predicate to a typed route arm.
     ///
     /// Stack effect: `[method, class_1 .. class_count]` becomes empty. The arm
     /// admits an argument in selector slot `slot` iff its runtime class is, or
     /// inherits from, any listed class; `count == 0` admits every value.
-    RouteArmSlot { slot: u16, count: u16 },
+    RouteArmSlot {
+        slot: u16,
+        count: u16,
+    },
 
     /// Captures a semantically selected trait method and its receiver.
     MakeTraitBoundMethod(u16),

@@ -1909,7 +1909,10 @@ fn schema_v15_kinds_and_type_forms_roundtrip_and_validate() {
             structural_fingerprint: Fingerprint128::ZERO,
         },
         KindNodeEntry {
-            node: KindNode::PackRepr { lane: PackLaneRef::Positional, element: TypeNodeId(0) },
+            node: KindNode::PackRepr {
+                lane: PackLaneRef::Positional,
+                element: TypeNodeId(0),
+            },
             structural_fingerprint: Fingerprint128::ZERO,
         },
         KindNodeEntry {
@@ -1939,7 +1942,10 @@ fn schema_v15_kinds_and_type_forms_roundtrip_and_validate() {
             structural_fingerprint: Fingerprint128::ZERO,
         },
         KindNodeEntry {
-            node: KindNode::PackRepr { lane: PackLaneRef::Positional, element: TypeNodeId(0) },
+            node: KindNode::PackRepr {
+                lane: PackLaneRef::Positional,
+                element: TypeNodeId(0),
+            },
             structural_fingerprint: Fingerprint128::ZERO,
         },
         KindNodeEntry {
@@ -1963,8 +1969,8 @@ fn schema_v15_kinds_and_type_forms_roundtrip_and_validate() {
 #[test]
 fn schema_v18_callable_contracts_round_trip_and_older_bundles_cannot_claim_them() {
     use telos_type_meta::declaration::{
-        CallableParameterRecord, CallableParameterRoleRef, CallableSemanticRecord, PublishedTypeAuthority, PublishedTypeSlot, RestContractRef,
-        RestModeRef, StaticCallContractRef,
+        CallableParameterRecord, CallableParameterRoleRef, CallableSemanticRecord, PublishedTypeAuthority, PublishedTypeSlot, RestContractRef, RestModeRef,
+        StaticCallContractRef,
     };
     use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDispatchSide};
 
@@ -2014,7 +2020,11 @@ fn schema_v18_callable_contracts_round_trip_and_older_bundles_cannot_claim_them(
         let mut bundle = sample_bundle(TYPE_METADATA_SCHEMA_VERSION, false);
         bundle.callables = Box::new([record(rest, Some(StaticCallContractRef::DeclaredConst), Some(known()))]);
         let json = encode_metadata_json(&bundle).unwrap();
-        assert_eq!(decode_metadata_json(&json, &ValidationLimits::default()).unwrap(), bundle, "{rest:?} round-trips at the current schema");
+        assert_eq!(
+            decode_metadata_json(&json, &ValidationLimits::default()).unwrap(),
+            bundle,
+            "{rest:?} round-trips at the current schema"
+        );
 
         let mut older = serde_json::to_value(&bundle).unwrap();
         older["header"]["schema_version"] = serde_json::json!(17);

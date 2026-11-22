@@ -1,10 +1,10 @@
-use telos_compiler_artifact::container::TeloscContainerView;
-use telos_compiler_artifact::executable::{EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V1, VM_OPERAND_FRAME_ABI_V1};
-use telos_compiler_artifact::limits::ValidationLimits;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
+use telos_compiler_artifact::container::TeloscContainerView;
+use telos_compiler_artifact::executable::{EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V1, VM_OPERAND_FRAME_ABI_V1};
+use telos_compiler_artifact::limits::ValidationLimits;
 use thiserror::Error;
 
 pub const GENERATION_MANIFEST_FILE: &str = "manifest.json";
@@ -375,12 +375,12 @@ mod tests {
     use super::{
         ComponentPaths, GenerationError, GenerationVersions, build_manifest, discover_generation_for_executable, load_generation, write_generation_manifest,
     };
-    use telos_compiler_artifact::limits::ValidationLimits;
-    use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
-    use telos_core::modules::canonical_universe::canonical_universe_program;
     use std::fs;
     use std::path::{Path, PathBuf};
     use std::sync::OnceLock;
+    use telos_compiler_artifact::limits::ValidationLimits;
+    use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
+    use telos_core::modules::canonical_universe::canonical_universe_program;
 
     fn universe_path() -> &'static Path {
         static UNIVERSE: OnceLock<PathBuf> = OnceLock::new();

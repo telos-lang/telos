@@ -58,7 +58,10 @@ impl C for Impl {
     );
 
     let all_diags: Vec<_> = fixture.analysis.snapshot.all_diagnostics().collect();
-    assert!(all_diags.is_empty(), "transitive supertrait conformance must produce 0 errors, got: {all_diags:#?}");
+    assert!(
+        all_diags.is_empty(),
+        "transitive supertrait conformance must produce 0 errors, got: {all_diags:#?}"
+    );
 
     let c_decl = fixture.decl("C");
     let c_surface = fixture.analysis.snapshot.trait_surfaces.get(&c_decl).expect("C trait surface");
@@ -146,17 +149,11 @@ impl Child<Int> for Carrier {
     );
 
     let correct = telos_semantic::generic_evidence::prove_conformance_with_context(
-        &telos_semantic::generic_evidence::GenericConformanceKey::new(
-            telos_semantic::types::parameter::TypeTerm::Canonical(carrier),
-            parent_int,
-        ),
+        &telos_semantic::generic_evidence::GenericConformanceKey::new(telos_semantic::types::parameter::TypeTerm::Canonical(carrier), parent_int),
         &mut context,
     );
     let wrong = telos_semantic::generic_evidence::prove_conformance_with_context(
-        &telos_semantic::generic_evidence::GenericConformanceKey::new(
-            telos_semantic::types::parameter::TypeTerm::Canonical(carrier),
-            parent_string,
-        ),
+        &telos_semantic::generic_evidence::GenericConformanceKey::new(telos_semantic::types::parameter::TypeTerm::Canonical(carrier), parent_string),
         &mut context,
     );
 

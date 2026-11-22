@@ -17,9 +17,9 @@ use crate::types::evidence::UnknownReason;
 use crate::types::outcome::{BlockReason, BudgetReport, DynamicBoundaryObligation};
 use crate::types::relation::TypeHierarchy;
 use crate::types::store::{TypeData, TypeStore};
-use telos_common::selector::Selector;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
+use telos_common::selector::Selector;
 
 /// Coarse target family used to bound ordinary trait-dispatch discovery.
 ///
@@ -441,7 +441,9 @@ pub struct ExistentialDispatchSelection {
 /// carry the generic conformance assumption and resolved requirement.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum TraitDispatchSite {
-    AbstractRequirement { requirement: TraitRequirementId },
+    AbstractRequirement {
+        requirement: TraitRequirementId,
+    },
     Evidenced(TraitDispatchSelection),
     Assumed(AssumedTraitDispatchSelection),
     /// Dispatch through the packed evidence of an existential receiver.
@@ -561,15 +563,18 @@ pub fn resolve_trait_evidenced_candidates(
                 // Instantiate them from the receiver so the proof goal is
                 // `D<Int> |= Tr<Int>` rather than an unsatisfiable `Tr<A>`.
                 let mut bindings = std::collections::HashMap::new();
-                let goal_trait_ref = if crate::impls::match_impl_domain_head(store, source.target_head, receiver, &source.impl_id, &mut bindings) && !bindings.is_empty() {
-                    let substitution = bindings.iter().fold(crate::types::substitution::TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
-                        substitution.bind(parameter, ty);
-                        substitution
-                    });
-                    crate::generic_evidence::substitute_trait_ref(&source.trait_ref, &substitution, store)
-                } else {
-                    source.trait_ref.clone()
-                };
+                let goal_trait_ref =
+                    if crate::impls::match_impl_domain_head(store, source.target_head, receiver, &source.impl_id, &mut bindings) && !bindings.is_empty() {
+                        let substitution = bindings
+                            .iter()
+                            .fold(crate::types::substitution::TypeSubstitution::new(), |mut substitution, (&parameter, &ty)| {
+                                substitution.bind(parameter, ty);
+                                substitution
+                            });
+                        crate::generic_evidence::substitute_trait_ref(&source.trait_ref, &substitution, store)
+                    } else {
+                        source.trait_ref.clone()
+                    };
                 for requirement in &requirements {
                     candidate_goals.insert((goal_trait_ref.clone(), requirement.clone()));
                 }
@@ -708,7 +713,13 @@ fn candidate_from_proof(
                 crate::generic_evidence::DerivedConformanceOrigin::ConditionalSource { exact_source } => exact_source.exact_trait_ref.clone(),
                 crate::generic_evidence::DerivedConformanceOrigin::GuardedRule { exact_trait_ref, .. } => exact_trait_ref.clone(),
             };
-            (source_head.source_impl.clone(), source_head, exact_trait_ref, derived.requirement_views(), derived.requirements())
+            (
+                source_head.source_impl.clone(),
+                source_head,
+                exact_trait_ref,
+                derived.requirement_views(),
+                derived.requirements(),
+            )
         }
         // Direct generic assumptions retain their established
         // `TraitDispatchSite::Assumed` path in the checker.

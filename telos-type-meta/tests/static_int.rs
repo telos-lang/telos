@@ -1,9 +1,9 @@
 use num_bigint::BigInt;
-use telos_type_meta::stable_hash::StableHasher;
-use telos_type_meta::{StaticInt, TypeNode};
 use std::hash::{Hash, Hasher};
 use std::ops::Neg;
 use std::sync::Arc;
+use telos_type_meta::stable_hash::StableHasher;
+use telos_type_meta::{StaticInt, TypeNode};
 
 #[test]
 fn static_int_normalizes_small_and_large_values_without_changing_equality() {

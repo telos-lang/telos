@@ -182,7 +182,9 @@ pub fn callable_id_for_function_in(module: ModuleId, statements: &[telos_ast::as
     let base = callable_id_for_function(module.clone(), function)?;
     let mut ordinal = 0u32;
     for statement in statements {
-        let telos_ast::ast::Statement::Function(candidate) = statement else { continue };
+        let telos_ast::ast::Statement::Function(candidate) = statement else {
+            continue;
+        };
         if std::ptr::eq(candidate, function) {
             return Some(base.with_local(crate::identity::CallableLocalId(ordinal)));
         }
@@ -212,7 +214,10 @@ fn collect_module_behavior(module: ModuleId, program: &Program) -> ModuleBehavio
                 diagnostics.push(SemanticDiagnostic::error_in(
                     module.clone(),
                     DiagnosticCode::BindingRedeclared,
-                    format!("{} is reserved for the intrinsic call and cannot be declared as a module function", intrinsic.name()),
+                    format!(
+                        "{} is reserved for the intrinsic call and cannot be declared as a module function",
+                        intrinsic.name()
+                    ),
                     function.behavior.name_range(),
                 ));
             }
@@ -238,7 +243,10 @@ fn collect_module_behavior(module: ModuleId, program: &Program) -> ModuleBehavio
                         diagnostics.push(SemanticDiagnostic::error_in(
                             module.clone(),
                             DiagnosticCode::BindingRedeclared,
-                            format!("{} is reserved for the intrinsic call and cannot be used as an import binding", intrinsic.name()),
+                            format!(
+                                "{} is reserved for the intrinsic call and cannot be used as an import binding",
+                                intrinsic.name()
+                            ),
                             range,
                         ));
                     }
@@ -254,7 +262,10 @@ fn collect_module_behavior(module: ModuleId, program: &Program) -> ModuleBehavio
                             diagnostics.push(SemanticDiagnostic::error_in(
                                 module.clone(),
                                 DiagnosticCode::BindingRedeclared,
-                                format!("{} is reserved for the intrinsic call and cannot be used as an import binding", intrinsic.name()),
+                                format!(
+                                    "{} is reserved for the intrinsic call and cannot be used as an import binding",
+                                    intrinsic.name()
+                                ),
                                 range,
                             ));
                         }

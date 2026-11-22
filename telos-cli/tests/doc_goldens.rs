@@ -5,12 +5,12 @@
 //! sources: resolved package sources (retention `all`) and a compiled artifact
 //! read source-free (retention `public`). Set `UPDATE_GOLDENS=1` to rewrite them.
 
-use telos_compiler_artifact::limits::ValidationLimits;
-use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
-use telos_core::modules::canonical_universe::canonical_universe_program;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
+use telos_core::modules::canonical_universe::canonical_universe_program;
 
 /// The Universe the fixture compiles over; `TELOS_TEST_FULL_TELOSC_PATH` names a reusable copy.
 fn universe_path() -> &'static Path {

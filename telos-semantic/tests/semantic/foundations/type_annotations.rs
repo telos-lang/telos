@@ -1533,9 +1533,7 @@ fn lowers_generic_signature_with_where_constraints() {
 #[test]
 fn lowers_inline_subtype_bound_into_canonical_generic_constraint() {
     let mut env = setup();
-    let owner = telos_semantic::types::parameter::TypeParameterOwner::Declaration(
-        DeclarationId::new(env.module.clone(), "InlineBound".into()),
-    );
+    let owner = telos_semantic::types::parameter::TypeParameterOwner::Declaration(DeclarationId::new(env.module.clone(), "InlineBound".into()));
     let params = vec![telos_ast::ast::GenericParameterSyntax {
         mode: None,
         mode_range: None,
@@ -3077,7 +3075,11 @@ class C {
     f3.assert_no_error_diagnostics();
 }
 
-fn elaborate(env: &mut TestEnv, position: telos_semantic::types::classifier::ClassifierPosition, syntax: &ClassifierSyntax) -> (TypeFormationOutcome<TypeId>, Vec<telos_semantic::SemanticDiagnostic>) {
+fn elaborate(
+    env: &mut TestEnv,
+    position: telos_semantic::types::classifier::ClassifierPosition,
+    syntax: &ClassifierSyntax,
+) -> (TypeFormationOutcome<TypeId>, Vec<telos_semantic::SemanticDiagnostic>) {
     let builtins = telos_semantic::typing_builtins::TypingBuiltins::shared().expect("typing builtins");
     let mut diagnostics = Vec::new();
     let mut cx = telos_semantic::types::classifier::ClassifierContext {
@@ -3100,7 +3102,9 @@ fn classifier_arrow_elaborates_to_type_form_of_the_canonical_arrow_kind() {
     let mut env = setup();
     let (outcome, diagnostics) = elaborate(&mut env, ClassifierPosition::Binder, &unary_type_kind());
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
-    let TypeFormationOutcome::Ready(classifier) = outcome else { panic!("arrow classifier should be ready") };
+    let TypeFormationOutcome::Ready(classifier) = outcome else {
+        panic!("arrow classifier should be ready")
+    };
     let expected_kind = env.store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
     assert_eq!(env.store.get(classifier), &TypeData::TypeForm(expected_kind));
     // Type resolves to the canonical Type classifier.
@@ -3112,7 +3116,10 @@ fn classifier_arrow_elaborates_to_type_form_of_the_canonical_arrow_kind() {
 fn classifier_invalid_syntax_reports_domain_invalid_classifier() {
     use telos_semantic::types::classifier::ClassifierPosition;
     let mut env = setup();
-    let invalid = ClassifierSyntax::Invalid { message: "bad".into(), range: RANGE };
+    let invalid = ClassifierSyntax::Invalid {
+        message: "bad".into(),
+        range: RANGE,
+    };
     let (outcome, diagnostics) = elaborate(&mut env, ClassifierPosition::Binder, &invalid);
     assert!(matches!(outcome, TypeFormationOutcome::Invalid(_)));
     assert_eq!(diagnostics[0].code, DiagnosticCode::DomainInvalidClassifier);
@@ -3126,7 +3133,10 @@ fn classifier_never_binder_has_no_static_inhabitants() {
     env.resolver.insert("Never", builtins.never.clone());
     let (outcome, diagnostics) = elaborate(&mut env, ClassifierPosition::Binder, &ClassifierSyntax::named("Never", RANGE));
     assert!(matches!(outcome, TypeFormationOutcome::Invalid(_)), "{outcome:?}");
-    assert!(diagnostics.iter().any(|d| d.code == DiagnosticCode::DomainNoStaticInhabitants), "{diagnostics:?}");
+    assert!(
+        diagnostics.iter().any(|d| d.code == DiagnosticCode::DomainNoStaticInhabitants),
+        "{diagnostics:?}"
+    );
 }
 
 #[test]
@@ -3157,7 +3167,14 @@ fn user_declared_never_is_an_ordinary_declaration_not_the_bottom_type() {
 fn misspelled_dynamic_reports_an_unresolved_name() {
     let mut env = setup();
     let mut diagnostics = Vec::new();
-    let result = telos_semantic::types::annotation::resolve_type_form(&mut env.store, &env.declarations, &env.resolver, &env.site, &reference("Dynamc"), &mut diagnostics);
+    let result = telos_semantic::types::annotation::resolve_type_form(
+        &mut env.store,
+        &env.declarations,
+        &env.resolver,
+        &env.site,
+        &reference("Dynamc"),
+        &mut diagnostics,
+    );
     assert!(matches!(result, TypeFormResolution::Unresolved(TypeFormationUnresolved::Name(name)) if name.as_ref() == "Dynamc"));
     assert_eq!(diagnostics[0].code, DiagnosticCode::AnnotationUnresolved);
 }

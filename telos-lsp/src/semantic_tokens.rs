@@ -846,11 +846,7 @@ fn collect_member_decl_name(member: &ClassMember, out: &mut Vec<DeclNameOverride
                 telos_ast::ast::InitializerFactorySyntax::Primary { self_range } => (*self_range, SemanticTokenKind::Class),
                 telos_ast::ast::InitializerFactorySyntax::Named { name_range, .. } => (*name_range, SemanticTokenKind::Method),
             };
-            out.push(DeclNameOverride {
-                range,
-                kind,
-                is_index: false,
-            });
+            out.push(DeclNameOverride { range, kind, is_index: false });
             collect_member_body_names(&initializer.body, out);
         }
         ClassMember::Getter(getter_def) => {
@@ -914,12 +910,12 @@ fn collect_member_decl_name(member: &ClassMember, out: &mut Vec<DeclNameOverride
                 is_index: false,
             });
             match &property.backing {
-                telos_ast::ast::PropertyBackingSyntax::Existing { field_range, .. }
-                | telos_ast::ast::PropertyBackingSyntax::Fused { field_range, .. } => out.push(DeclNameOverride {
-                    range: *field_range,
-                    kind: SemanticTokenKind::Property,
-                    is_index: false,
-                }),
+                telos_ast::ast::PropertyBackingSyntax::Existing { field_range, .. } | telos_ast::ast::PropertyBackingSyntax::Fused { field_range, .. } => out
+                    .push(DeclNameOverride {
+                        range: *field_range,
+                        kind: SemanticTokenKind::Property,
+                        is_index: false,
+                    }),
                 telos_ast::ast::PropertyBackingSyntax::Implicit => {}
             }
             if let Some(default) = &property.default {

@@ -113,7 +113,9 @@ pub fn terminal_for(started: &EventRecord, timed_out: bool, timeout: Option<Dura
         (EventKind::TimedOut, format!("{TIMEOUT_PHASE}{budget}"))
     } else {
         match failure {
-            RunFailure::Drive(VmDriveError::Resource(telos_core::error::VmResourceTermination::Cancelled)) => (EventKind::Cancelled, "cancelled by host".to_string()),
+            RunFailure::Drive(VmDriveError::Resource(telos_core::error::VmResourceTermination::Cancelled)) => {
+                (EventKind::Cancelled, "cancelled by host".to_string())
+            }
             RunFailure::Drive(VmDriveError::Resource(other)) => (EventKind::Crashed, format!("host-failure: {other}")),
             RunFailure::Drive(VmDriveError::Fatal(fault)) => (EventKind::Crashed, format!("abort: {fault}")),
             RunFailure::Drive(VmDriveError::Guest(error)) => (EventKind::Crashed, format!("panic: {error:?}")),
@@ -163,7 +165,11 @@ mod tests {
             event(EventKind::TestStarted, "b", 1),
         ];
         assert_eq!(in_flight(&events).map(|event| event.case.as_str()), Some("b"));
-        let finished = vec![event(EventKind::TestStarted, "a", 0), event(EventKind::Failed, "a", 0), event(EventKind::RunFinished, "", 0)];
+        let finished = vec![
+            event(EventKind::TestStarted, "a", 0),
+            event(EventKind::Failed, "a", 0),
+            event(EventKind::RunFinished, "", 0),
+        ];
         assert!(in_flight(&finished).is_none());
     }
 

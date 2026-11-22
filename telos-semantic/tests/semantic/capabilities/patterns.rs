@@ -146,8 +146,5 @@ class Probe {
 }
 "#,
     );
-    assert_eq!(
-        f.diagnostics(telos_semantic::diagnostic::DiagnosticCode::DeclarationPatternRefutable).len(),
-        4
-    );
+    assert_eq!(f.diagnostics(telos_semantic::diagnostic::DiagnosticCode::DeclarationPatternRefutable).len(), 4);
 }

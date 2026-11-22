@@ -178,10 +178,7 @@ fn builtin_universe_reflection_children_load() {
 #[test]
 fn root_leaf_interfaces_export_their_public_native_declarations() {
     let provider = UniverseSourceProvider::new();
-    let cases: &[(&[&str], &[&str])] = &[
-        (&["selector"], &["Selector", "SelectorPattern"]),
-        (&["message"], &["Message"]),
-    ];
+    let cases: &[(&[&str], &[&str])] = &[(&["selector"], &["Selector", "SelectorPattern"]), (&["message"], &["Message"])];
 
     for (components, expected_exports) in cases {
         let path = ModulePath::from_components(
@@ -198,12 +195,10 @@ fn root_leaf_interfaces_export_their_public_native_declarations() {
                 .getter_route(*expected)
                 .unwrap_or_else(|| panic!("{id} must publicly export {expected}"));
             assert_eq!(route.public_selector.name(), Some(*expected));
-            assert!(
-                matches!(
-                    &route.target,
-                    telos_modules::UnlinkedModuleRouteTarget::LocalBinding { name, .. } if name.as_ref() == *expected
-                )
-            );
+            assert!(matches!(
+                &route.target,
+                telos_modules::UnlinkedModuleRouteTarget::LocalBinding { name, .. } if name.as_ref() == *expected
+            ));
         }
     }
 }

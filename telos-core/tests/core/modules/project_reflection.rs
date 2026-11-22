@@ -1,9 +1,9 @@
+use std::fs;
+use std::path::PathBuf;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::modules::reflection_cache::ReflectionCache;
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::fs;
-use std::path::PathBuf;
 use tempfile::TempDir;
 
 fn fixture_path(name: &str) -> PathBuf {
@@ -102,9 +102,7 @@ fn send(vm: &mut VM, receiver: Value, selector: &str, arguments: &[Value]) -> Va
 }
 
 fn tuple_at(vm: &mut VM, tuple: Value, index: i64) -> Value {
-    send(vm, tuple, "at", &[Value::int(index)])
-        .unwrap_some()
-        .expect("tuple index is present")
+    send(vm, tuple, "at", &[Value::int(index)]).unwrap_some().expect("tuple index is present")
 }
 
 fn adt_variant_name(vm: &VM, variant: telos_core::adt::RuntimeVariantId) -> String {
@@ -126,7 +124,11 @@ struct RegistryFixtureProvider {
 }
 
 impl telos_modules::manifest::DependencyProvider for RegistryFixtureProvider {
-    fn resolve_package(&self, _package: &str, _version_requirement: &str) -> Result<telos_modules::manifest::ResolvedDependencySource, telos_modules::ProjectError> {
+    fn resolve_package(
+        &self,
+        _package: &str,
+        _version_requirement: &str,
+    ) -> Result<telos_modules::manifest::ResolvedDependencySource, telos_modules::ProjectError> {
         Ok(telos_modules::manifest::ResolvedDependencySource {
             manifest_path: self.dependency_manifest.clone(),
         })
@@ -147,12 +149,18 @@ fn path_dependency_reflection_uses_the_resolved_project_snapshot() {
         "[package]\nname = \"Reflection App\"\nnamespace = \"reflection_app\"\nversion = \"0.1.0\"\n\n[lib]\n\n[[bin]]\nname = \"Reflection App\"\nentry = \"reflection_app.main\"\n\n[dependencies]\nengine = { path = \"../engine\" }\n",
     )
     .expect("root manifest");
-    fs::write(dependency.join("Archon.toml"), "[package]\nname = \"Engine Library\"\nnamespace = \"engine_lib\"\nversion = \"0.2.0\"\n\n[lib]\n")
-        .expect("dependency manifest");
+    fs::write(
+        dependency.join("Archon.toml"),
+        "[package]\nname = \"Engine Library\"\nnamespace = \"engine_lib\"\nversion = \"0.2.0\"\n\n[lib]\n",
+    )
+    .expect("dependency manifest");
     fs::write(root_source.join(".telos"), "expose .main\n").expect("root package source");
     fs::write(dependency_source.join(".telos"), "expose .main\n").expect("dependency package source");
-    fs::write(root_source.join("main.telos"), "import engine.main as engine_main\nlet result = engine_main.engine_value\nexport result\n")
-        .expect("root entry source");
+    fs::write(
+        root_source.join("main.telos"),
+        "import engine.main as engine_main\nlet result = engine_main.engine_value\nexport result\n",
+    )
+    .expect("root entry source");
     fs::write(dependency_source.join("main.telos"), "let engine_value = 7\nexport engine_value\n").expect("dependency source");
 
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(root.clone())).expect("project compiles");
@@ -188,10 +196,7 @@ fn path_dependency_reflection_uses_the_resolved_project_snapshot() {
         .product_layouts
         .get(declaration_variant.layout.expect("path declaration layout"))
         .expect("path declaration product layout");
-    let source_uri = declaration_case
-        .storage
-        .load_component(declaration_layout, 1)
-        .expect("path source component");
+    let source_uri = declaration_case.storage.load_component(declaration_layout, 1).expect("path source component");
     let source_uri_text = send(&mut vm, source_uri, "toString", &[]);
     let source_uri_text_ref = source_uri_text.as_obj().expect("Uri text is a String");
     let expected_uri = format!("file://{}", dependency.canonicalize().expect("canonical dependency path").display());
@@ -201,11 +206,17 @@ fn path_dependency_reflection_uses_the_resolved_project_snapshot() {
     let resolved_dependency = tuple_at(&mut vm, dependencies, 0);
     let alias = send(&mut vm, resolved_dependency, "alias", &[]);
     assert_eq!(alias.as_symbol().expect("dependency alias is a Symbol"), vm.interner.intern("engine"));
-    assert!(send(&mut vm, resolved_dependency, "requirement", &[]).is_none(), "path dependencies have no registry requirement");
+    assert!(
+        send(&mut vm, resolved_dependency, "requirement", &[]).is_none(),
+        "path dependencies have no registry requirement"
+    );
 
     let package_info = send(&mut vm, resolved_dependency, "packageInfo", &[]);
     let package_name = send(&mut vm, package_info, "name", &[]);
-    assert_eq!(vm.heap.string(package_name.as_obj().expect("package name is a String")).as_str(), "Engine Library");
+    assert_eq!(
+        vm.heap.string(package_name.as_obj().expect("package name is a String")).as_str(),
+        "Engine Library"
+    );
 
     let dependency_project_id = *root_project
         .dependencies
@@ -218,7 +229,10 @@ fn path_dependency_reflection_uses_the_resolved_project_snapshot() {
 
     let origin = send(&mut vm, resolved_dependency, "origin", &[]);
     let origin_variant = origin.as_adt_singleton().expect("package origin is typed data");
-    let origin_descriptor = vm.adt_registry.variant_descriptor(origin_variant).expect("package origin variant is registered");
+    let origin_descriptor = vm
+        .adt_registry
+        .variant_descriptor(origin_variant)
+        .expect("package origin variant is registered");
     assert_eq!(adt_variant_name(&vm, origin_variant), "Path");
 }
 

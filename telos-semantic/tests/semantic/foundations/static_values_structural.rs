@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use telos_common::modifier::Visibility;
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_modules::identity::ModuleId;
@@ -16,7 +17,6 @@ use telos_semantic::types::evidence::{EvidenceOrigin, TypeKnowledge};
 use telos_semantic::types::id::VariantTypeId;
 use telos_semantic::types::relation::{Assignability, MapTypeHierarchy};
 use telos_semantic::types::store::TypeStore;
-use std::sync::Arc;
 
 fn declared(ty: TypeId) -> DeclaredTypeFact {
     DeclaredTypeFact::from_knowledge_with_basis(
@@ -82,14 +82,18 @@ fn selector_slots_use_visible_pack_identity_at_construction() {
     let view = values.intern_pack_slice(backing, 1, 1, 0, 0).unwrap();
     assert_ne!(flat, view, "ordinary Pack slices retain their own IDs");
     let make = |values: &mut StaticValueStore, base, kind, slots| {
-        values.intern_data_reconstructed(
-            owner.clone(), DataConstructorId::new(owner.clone()), ty,
-            vec![
-                (DataComponentId::new(owner.clone(), 0), base),
-                (DataComponentId::new(owner.clone(), 1), kind),
-                (DataComponentId::new(owner.clone(), 2), slots),
-            ],
-        ).unwrap()
+        values
+            .intern_data_reconstructed(
+                owner.clone(),
+                DataConstructorId::new(owner.clone()),
+                ty,
+                vec![
+                    (DataComponentId::new(owner.clone(), 0), base),
+                    (DataComponentId::new(owner.clone(), 1), kind),
+                    (DataComponentId::new(owner.clone(), 2), slots),
+                ],
+            )
+            .unwrap()
     };
     let direct = make(&mut values, base, kind, flat);
     let sliced = make(&mut values, base, kind, view);
@@ -103,8 +107,12 @@ fn selector_slots_use_visible_pack_identity_at_construction() {
 
     let other_owner = DeclarationId::new(ModuleId::universe_root(), "Selector".into());
     let component = DataComponentId::new(other_owner.clone(), 2);
-    let ordinary = values.intern_data_reconstructed(other_owner.clone(), DataConstructorId::new(other_owner), ty, vec![(component, view)]).unwrap();
-    let StaticValueData::Data(id) = *values.get(ordinary).unwrap() else { panic!("expected data") };
+    let ordinary = values
+        .intern_data_reconstructed(other_owner.clone(), DataConstructorId::new(other_owner), ty, vec![(component, view)])
+        .unwrap();
+    let StaticValueData::Data(id) = *values.get(ordinary).unwrap() else {
+        panic!("expected data")
+    };
     assert_eq!(values.get_data(id).unwrap().components[0].1, view);
 }
 

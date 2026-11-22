@@ -162,9 +162,7 @@ class Probe {
         Some(&mut store),
     );
     match exact_proof {
-        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(
-            evidence,
-        )) => {
+        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(evidence)) => {
             assert_eq!(evidence.exact_target, user_ty);
             assert_eq!(evidence.exact_trait_ref, alpha_ref);
         }
@@ -185,9 +183,7 @@ class Probe {
         Some(&mut store),
     );
     match assumed_proof {
-        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Assumed(
-            assumed,
-        )) => {
+        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Assumed(assumed)) => {
             assert_eq!(assumed.key.subject, TypeTerm::Canonical(t_param_ty));
             assert_eq!(assumed.key.trait_ref, beta_ref);
         }
@@ -1038,8 +1034,8 @@ class DynamicCaller {
 
 #[test]
 fn generic_evidence_layout_overflow_is_a_checked_failure() {
-    use telos_semantic::generic_evidence::{AssumedConformanceEvidence, GenericConformanceKey, GenericEvidenceLayout, GenericEvidenceLayoutError};
     use std::collections::BTreeMap;
+    use telos_semantic::generic_evidence::{AssumedConformanceEvidence, GenericConformanceKey, GenericEvidenceLayout, GenericEvidenceLayoutError};
 
     let fixture = Fixture::new(
         r#"
@@ -1059,10 +1055,13 @@ trait Alpha {
             TypeTerm::Canonical(telos_semantic::types::id::TypeId(i as u32)),
             telos_semantic::traits::TraitRef::new(alpha_decl.clone(), vec![]),
         );
-        conformances.insert(key.clone(), AssumedConformanceEvidence {
-            key,
-            origin: telos_semantic::generic_evidence::AssumedConformanceOrigin::GenericParameter { owner: owner.clone() },
-        });
+        conformances.insert(
+            key.clone(),
+            AssumedConformanceEvidence {
+                key,
+                origin: telos_semantic::generic_evidence::AssumedConformanceOrigin::GenericParameter { owner: owner.clone() },
+            },
+        );
     }
 
     let constraints = conformances

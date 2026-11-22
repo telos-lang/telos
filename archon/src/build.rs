@@ -10,6 +10,8 @@ use crate::graph::{GraphNode, ResolvedPackageSource};
 use crate::manifest::{Manifest, ManifestError, TargetKind, World};
 use crate::target::{SelectedBuildTarget, TargetError};
 use crate::toolchain::Toolchain;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_core::compiler::attributes::CompileMode;
@@ -21,8 +23,6 @@ use telos_core::toolchain::{
     document_package,
 };
 use telos_modules::ModuleComponent;
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 pub use crate::graph::{GraphIndex, ReverseDependencyEdge};
@@ -123,15 +123,9 @@ pub fn package_state_dir(node: &GraphNode, output_dir: &Path) -> PathBuf {
 
 pub(crate) fn package_origin(node: &GraphNode) -> PackageOrigin {
     match &node.source {
-        ResolvedPackageSource::WorkspaceMember { .. } | ResolvedPackageSource::StandaloneRoot { .. } => {
-            PackageOrigin::Workspace
-        }
+        ResolvedPackageSource::WorkspaceMember { .. } | ResolvedPackageSource::StandaloneRoot { .. } => PackageOrigin::Workspace,
         ResolvedPackageSource::Path { .. } => PackageOrigin::Path,
-        ResolvedPackageSource::Registry {
-            registry,
-            source_digest,
-            ..
-        } => PackageOrigin::Registry {
+        ResolvedPackageSource::Registry { registry, source_digest, .. } => PackageOrigin::Registry {
             registry: registry.as_str().to_owned(),
             source_digest: source_digest.into_bytes(),
         },
@@ -435,7 +429,14 @@ impl<'a> Builder<'a> {
     /// Builds the library artifact of every package in `positions`, dependencies first.
     fn build_libraries(&mut self, positions: BTreeSet<usize>, root_origin: PackageOrigin) -> Result<(), BuildError> {
         let root = self.graph.root();
-        for position in self.graph.resolved.normal_topo_order.iter().map(|id| id.index()).filter(|position| positions.contains(position)) {
+        for position in self
+            .graph
+            .resolved
+            .normal_topo_order
+            .iter()
+            .map(|id| id.index())
+            .filter(|position| positions.contains(position))
+        {
             if self.built.contains_key(&position) {
                 continue;
             }

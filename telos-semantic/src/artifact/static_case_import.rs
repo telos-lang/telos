@@ -9,6 +9,7 @@ use super::identity::StableOwnerCatalog;
 use super::type_import::ReconstructedTypeGraph;
 use crate::identity::{AssociatedStaticDomainDeclarationId, StaticCaseId, StaticDomainDeclarationId};
 use crate::static_case::{StaticCaseHeader, StaticCaseShape, StaticCaseSignatureProduct, StaticDomainCaseCatalogProduct};
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorSlot};
 use telos_compiler_artifact::semantic::type_store::TypeMemberSelectorV1;
@@ -17,7 +18,6 @@ use telos_compiler_artifact::semantic::world::{
 };
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
-use std::sync::Arc;
 
 #[derive(Clone, Debug, Default)]
 pub struct ImportedStaticCaseAuthority {

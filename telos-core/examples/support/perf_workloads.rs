@@ -1,8 +1,8 @@
-use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
-use telos_semantic::session::SemanticWorkspaceSession;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
+use telos_semantic::session::SemanticWorkspaceSession;
 use tempfile::TempDir;
 
 const FEATURE_DENSE_HELPERS: &str = include_str!("../../../benchmarks/perf003/fixtures/feature-dense/helpers.telos");

@@ -1,12 +1,12 @@
 //! Incremental invalidation and cross-module publication for guarded derived conformance rules (Spec 03.11 / LANG005.C6.P4 / CV-53..60).
 
+use std::sync::Arc;
 use telos_common::selector::SelectorBase;
 use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
 use telos_semantic::checker::analysis::CallableAnalysisStatus;
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::snapshot::SemanticSnapshot;
-use std::sync::Arc;
 
 fn location(path: &std::path::Path) -> SourceLocation {
     SourceLocation {

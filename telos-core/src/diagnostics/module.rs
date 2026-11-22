@@ -1,10 +1,10 @@
 //! Pure presentation of canonical module diagnostics.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_diagnostics::{Label, LabelKind, LabelRole, RenderConfig, ReportSection, ReportSectionKind, Severity, SourceSnippet, format_diagnostic};
 use telos_modules::diagnostic::{ModuleDiagnostic, ModuleDiagnosticKind};
 use telos_modules::{identity::ModuleId, source::ParsedModuleUnit};
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 /// Source units already available to a module diagnostic consumer.
 pub struct ModuleDiagnosticSources<'a> {
@@ -98,11 +98,11 @@ fn structured_sections(kind: &ModuleDiagnosticKind) -> Vec<ReportSection> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
     use telos_common::range::SourceRange;
     use telos_modules::graph::{RuntimeDependencyEdge, RuntimeDependencyReason};
     use telos_modules::identity::SourceId;
     use telos_modules::source::ModuleKind;
-    use std::path::PathBuf;
 
     #[test]
     fn module_import_report_shows_source_and_relationship_fields() {

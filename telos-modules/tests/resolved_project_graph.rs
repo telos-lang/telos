@@ -1,10 +1,10 @@
 //! `ProjectUniverse::register_resolved_project_graph` builds a native graph
 //! from already-resolved authority without reading any manifest.
 
+use std::path::Path;
 use telos_modules::{
     ImportRootTarget, ModuleComponent, ProjectError, ProjectIdNamespace, ProjectUniverse, ResolvedProjectRealization, ResolvedProjectSpec, package_project_id,
 };
-use std::path::Path;
 
 fn component(name: &str) -> ModuleComponent {
     ModuleComponent::from_identifier(name).expect("component")

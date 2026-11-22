@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_common::modifier::ImplementationKind;
 use telos_common::range::SourceRange;
 use telos_common::selector::Selector;
@@ -15,8 +17,6 @@ use telos_semantic::{
     AdvisoryPresenter, CallableParameterSemantic, CallablePresentation, CallableSemanticSignature, DispatchSide, FormalPresentation, FormalSiteId,
     SemanticPresentationIndex, TypePresenter, TypeStore,
 };
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 fn declaration(name: &str) -> DeclarationId {
     DeclarationId::new(ModuleId::universe_root(), name.into())

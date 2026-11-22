@@ -482,10 +482,7 @@ impl<'vm> Compiler<'vm> {
                     lowering
                         .effective_route_arms
                         .iter()
-                        .filter(|((receiver, callable), _)| {
-                            receiver == &class_declaration
-                                && callable.try_declaration_owner() == Some(&class_declaration)
-                        })
+                        .filter(|((receiver, callable), _)| receiver == &class_declaration && callable.try_declaration_owner() == Some(&class_declaration))
                         .map(|((_, callable), spec)| {
                             (
                                 (
@@ -507,10 +504,7 @@ impl<'vm> Compiler<'vm> {
                     lowering
                         .effective_route_arms
                         .iter()
-                        .filter(|((receiver, callable), _)| {
-                            receiver == &class_declaration
-                                && callable.try_declaration_owner() == Some(&class_declaration)
-                        })
+                        .filter(|((receiver, callable), _)| receiver == &class_declaration && callable.try_declaration_owner() == Some(&class_declaration))
                         .filter_map(|((_, callable), spec)| {
                             let signature = lowering.callable_signatures.get(callable)?;
                             (signature.implementation == ImplementationKind::Native).then(|| NativeRouteArm {
@@ -1018,21 +1012,17 @@ impl<'vm> Compiler<'vm> {
                         Some(SourceChainSupport::Supported { has_body, .. }) if matches!(&chain.body, ChainBody::Provided { .. }) && has_body => {
                             Some("provider chain cannot replace an already executable body")
                         }
-                        Some(SourceChainSupport::Supported { has_body: false, can_provide: false })
-                            if matches!(&chain.body, ChainBody::Provided { .. }) =>
-                        {
-                            Some("provider lowering is not available for this member shape")
-                        }
+                        Some(SourceChainSupport::Supported {
+                            has_body: false,
+                            can_provide: false,
+                        }) if matches!(&chain.body, ChainBody::Provided { .. }) => Some("provider lowering is not available for this member shape"),
                         Some(SourceChainSupport::Supported { .. }) => None,
                     };
                     reason.map(|reason| (target, reason))
                 }) {
                     return Err(CompilerError::AttributePlanConflict {
                         code: "attribute.executable-target-unsupported",
-                        message: format!(
-                            "executable attribute chain for {} cannot be installed: {reason}",
-                            target.selector.encode()
-                        ),
+                        message: format!("executable attribute chain for {} cannot be installed: {reason}", target.selector.encode()),
                         range: class_def.range,
                     });
                 }
@@ -1676,27 +1666,18 @@ impl<'vm> Compiler<'vm> {
     ) {
         let plan = self
             .lowering()
-            .and_then(|lowering| {
-                lowering
-                    .attribute_publication_chains
-                    .get(&(receiver.clone(), callable.clone()))
-            })
+            .and_then(|lowering| lowering.attribute_publication_chains.get(&(receiver.clone(), callable.clone())))
             .cloned()
             .map(std::sync::Arc::new);
         if let Some(plan) = plan {
-            self.vm.heap.method_mut(method).attribute_chain =
-                Some(crate::method::MethodAttributeChain::Pending(plan));
+            self.vm.heap.method_mut(method).attribute_chain = Some(crate::method::MethodAttributeChain::Pending(plan));
         }
     }
 
     /// Emits compiler-generated aliases for inherited arms of the canonical
     /// receiver-relative route product. Method installation resolves each
     /// alias against the immediate parent's already-published exact arm.
-    fn emit_inherited_route_aliases(
-        &mut self,
-        receiver: &telos_semantic::identity::DeclarationId,
-        range: SourceRange,
-    ) -> Result<(), CompilerError> {
+    fn emit_inherited_route_aliases(&mut self, receiver: &telos_semantic::identity::DeclarationId, range: SourceRange) -> Result<(), CompilerError> {
         let aliases = self
             .lowering()
             .and_then(|lowering| lowering.inherited_route_aliases.get(receiver))
@@ -1706,11 +1687,7 @@ impl<'vm> Compiler<'vm> {
         for alias in aliases {
             let route = self
                 .lowering()
-                .and_then(|lowering| {
-                    lowering
-                        .effective_route_arms
-                        .get(&(receiver.clone(), alias.source_callable.clone()))
-                })
+                .and_then(|lowering| lowering.effective_route_arms.get(&(receiver.clone(), alias.source_callable.clone())))
                 .cloned()
                 .ok_or_else(|| {
                     CompilerError::Message(format!(
@@ -1737,10 +1714,7 @@ impl<'vm> Compiler<'vm> {
 
             let selector_constant = self.add_constant(Value::symbol(selector_symbol), range)?;
             self.emit(
-                Bytecode::Method(
-                    selector_constant,
-                    alias.side == telos_semantic::identity::DispatchSide::Class,
-                ),
+                Bytecode::Method(selector_constant, alias.side == telos_semantic::identity::DispatchSide::Class),
                 range,
             );
         }
@@ -1751,11 +1725,7 @@ impl<'vm> Compiler<'vm> {
     /// Emits ordinary inherited aliases needed only to host class-wide
     /// publication mediation. The runtime resolves Direct against the immediate
     /// parent row and preserves the inherited source authority.
-    fn emit_inherited_direct_aliases(
-        &mut self,
-        receiver: &telos_semantic::identity::DeclarationId,
-        range: SourceRange,
-    ) -> Result<(), CompilerError> {
+    fn emit_inherited_direct_aliases(&mut self, receiver: &telos_semantic::identity::DeclarationId, range: SourceRange) -> Result<(), CompilerError> {
         let aliases = self
             .lowering()
             .and_then(|lowering| lowering.inherited_direct_aliases.get(receiver))
@@ -1768,10 +1738,16 @@ impl<'vm> Compiler<'vm> {
                 .and_then(|lowering| lowering.callable_signatures.get(&alias.source_callable))
                 .filter(|signature| signature.parameters.iter().any(|parameter| parameter.rest != RestMode::None))
                 .and_then(|signature| {
-                    let telos_common::selector::SelectorBase::Named(name) = &alias.selector.base else { return None };
-                    Some(encode_rest_selector(name, signature.parameters.iter().map(|parameter| {
-                        (parameter.external_label.as_deref(), parameter.rest)
-                    })))
+                    let telos_common::selector::SelectorBase::Named(name) = &alias.selector.base else {
+                        return None;
+                    };
+                    Some(encode_rest_selector(
+                        name,
+                        signature
+                            .parameters
+                            .iter()
+                            .map(|parameter| (parameter.external_label.as_deref(), parameter.rest)),
+                    ))
                 })
                 .unwrap_or_else(|| alias.selector.encode());
             let selector_symbol = self.vm.interner.intern(&selector);
@@ -1788,10 +1764,7 @@ impl<'vm> Compiler<'vm> {
             self.emit(Bytecode::Constant(method_constant), range);
             let selector_constant = self.add_constant(Value::symbol(selector_symbol), range)?;
             self.emit(
-                Bytecode::Method(
-                    selector_constant,
-                    alias.side == telos_semantic::identity::DispatchSide::Class,
-                ),
+                Bytecode::Method(selector_constant, alias.side == telos_semantic::identity::DispatchSide::Class),
                 range,
             );
         }
@@ -1865,9 +1838,7 @@ impl<'vm> Compiler<'vm> {
         }
         let plan = plans.plans.get(owner).map(std::sync::Arc::as_ref);
         if let Some(plan) = plan {
-            if !supports_source_chains
-                && let Some((target, _)) = plan.chains().next()
-            {
+            if !supports_source_chains && let Some((target, _)) = plan.chains().next() {
                 return Err(CompilerError::AttributePlanConflict {
                     code: "attribute.executable-target-unsupported",
                     message: format!(

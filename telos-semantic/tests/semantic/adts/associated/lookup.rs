@@ -1,10 +1,10 @@
 //! Associated family lookup identity tests.
 
+use std::collections::HashSet;
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_modules::identity::ModuleId;
 use telos_semantic::associated::{AssociatedFamilyKind, AssociatedMemberId, build_associated_surface};
 use telos_semantic::identity::{DeclarationId, VariantId};
-use std::collections::HashSet;
 
 #[test]
 fn associated_lookup_returns_exact_variant_members_in_declaration_order() {

@@ -1,10 +1,10 @@
 use num_bigint::BigInt;
+use std::sync::Arc;
 use telos_semantic::StaticInt;
 use telos_semantic::types::store::{StaticArgument, TypeData, TypeStore};
 use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
 use telos_type_meta::header::MetadataProfile;
 use telos_type_meta::type_node::TypeNode;
-use std::sync::Arc;
 
 fn declaration(name: &str) -> telos_semantic::DeclarationId {
     telos_semantic::DeclarationId::new(telos_semantic::ModuleId::universe_root(), name.into())
@@ -152,9 +152,7 @@ fn nested_heterogeneous_application_infers_and_substitutes_exact_signed_terms() 
 #[test]
 fn projection_normalization_preserves_value_and_dynamic_arguments() {
     use telos_semantic::types::kind::ParameterClassifier;
-    use telos_semantic::types::projection::{
-        ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type,
-    };
+    use telos_semantic::types::projection::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult, normalize_type};
     use telos_semantic::{CancellationToken, DeclarationTypeTable, KindId, MapTypeHierarchy, QueryBudget};
 
     let mut store = TypeStore::new();
@@ -162,11 +160,7 @@ fn projection_normalization_preserves_value_and_dynamic_arguments() {
     let element = store.nominal_type(declaration("Element"));
     let type_classifier = store.type_classifier();
     let carrier_kind = store.arrow_kind(
-        vec![
-            ParameterClassifier::single(type_classifier),
-            ParameterClassifier::single(int),
-        ]
-        .into_boxed_slice(),
+        vec![ParameterClassifier::single(type_classifier), ParameterClassifier::single(int)].into_boxed_slice(),
         KindId::TYPE,
     );
     let carrier = store.nominal_form(declaration("Carrier"), carrier_kind);
@@ -174,16 +168,10 @@ fn projection_normalization_preserves_value_and_dynamic_arguments() {
         unreachable!("int_argument produces a value argument");
     };
     let concrete = store
-        .apply_static_form(
-            carrier,
-            &[StaticArgument::Term(element), StaticArgument::Value(value)],
-        )
+        .apply_static_form(carrier, &[StaticArgument::Term(element), StaticArgument::Value(value)])
         .expect("Carrier<Element, 3>");
     let dynamic = store
-        .apply_static_form(
-            carrier,
-            &[StaticArgument::Term(element), StaticArgument::DynamicType],
-        )
+        .apply_static_form(carrier, &[StaticArgument::Term(element), StaticArgument::DynamicType])
         .expect("Carrier<Element, Dynamic>");
 
     let conformance_index = Default::default();
@@ -211,10 +199,7 @@ fn projection_normalization_preserves_value_and_dynamic_arguments() {
     };
     assert_eq!(normalized_concrete, concrete);
     assert_eq!(
-        store
-            .applied_nominal_static_parts(normalized_concrete)
-            .expect("normalized Carrier")
-            .1,
+        store.applied_nominal_static_parts(normalized_concrete).expect("normalized Carrier").1,
         vec![StaticArgument::Term(element), StaticArgument::Value(value)]
     );
 
@@ -224,10 +209,7 @@ fn projection_normalization_preserves_value_and_dynamic_arguments() {
     };
     assert_eq!(normalized_dynamic, dynamic);
     assert_eq!(
-        store
-            .applied_nominal_static_parts(normalized_dynamic)
-            .expect("normalized Carrier<Dynamic>")
-            .1,
+        store.applied_nominal_static_parts(normalized_dynamic).expect("normalized Carrier<Dynamic>").1,
         vec![StaticArgument::Term(element), StaticArgument::DynamicType]
     );
 }

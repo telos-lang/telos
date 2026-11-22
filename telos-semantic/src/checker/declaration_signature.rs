@@ -40,7 +40,11 @@ pub(crate) enum StoredPropertyError {
 
 pub(crate) fn stored_property_getter_id(owner: &DeclarationId, property: &telos_ast::ast::StoredPropertyDef) -> CallableId {
     let selector = Selector::getter(&property.name).expect("a parsed property name is a valid getter selector");
-    CallableId::new(CallableOwnerId::Declaration(owner.clone()), selector, super::declaration::syntax_side(property.side))
+    CallableId::new(
+        CallableOwnerId::Declaration(owner.clone()),
+        selector,
+        super::declaration::syntax_side(property.side),
+    )
 }
 
 pub(crate) fn stored_property_products(

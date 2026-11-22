@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedModuleInterface};
+use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::project::ProjectUniverse;
@@ -14,8 +16,6 @@ use telos_semantic::source::ParsedModuleUnit;
 use telos_semantic::traits::TraitRef;
 use telos_semantic::types::environment::TypeEnvironment;
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 fn test_module() -> ModuleId {
     ModuleId::resolved(ResolvedProjectId::from_raw(42), ModulePath::root())
@@ -1008,9 +1008,11 @@ fn known_witness_failure_outranks_another_requirement_uncertainty() {
     let telos_semantic::impls::ConformanceCompleteness::Incomplete { failures } = &plan.completeness else {
         panic!("known incompatibility must dominate uncertainty: {:?}", plan.completeness);
     };
-    assert!(failures.iter().any(
-        |failure| matches!(failure, telos_semantic::impls::ConformanceFailure::Behavioral(failure) if failure.reason.contains("type relation refuted"))
-    ));
+    assert!(
+        failures.iter().any(
+            |failure| matches!(failure, telos_semantic::impls::ConformanceFailure::Behavioral(failure) if failure.reason.contains("type relation refuted"))
+        )
+    );
 }
 
 #[test]
@@ -1517,9 +1519,21 @@ fn partially_generic_exact_target_binds_all_parameters_or_rejects() {
         .expect("semantic test update should succeed");
     assert!(!output.snapshot.has_errors(), "diagnostics: {:?}", output.snapshot.diagnostics);
 
-    let pair = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Pair".into())).expect("Pair");
-    let marker = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Marker".into())).expect("Marker");
-    let other = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Other".into())).expect("Other");
+    let pair = output
+        .snapshot
+        .declarations
+        .form(&DeclarationId::new(module.clone(), "Pair".into()))
+        .expect("Pair");
+    let marker = output
+        .snapshot
+        .declarations
+        .form(&DeclarationId::new(module.clone(), "Marker".into()))
+        .expect("Marker");
+    let other = output
+        .snapshot
+        .declarations
+        .form(&DeclarationId::new(module.clone(), "Other".into()))
+        .expect("Other");
     let mut store = (*output.snapshot.store).clone();
     let hit = store.apply_type_form(pair, &[other, marker]).expect("Pair<Other, Marker>");
     let miss = store.apply_type_form(pair, &[marker, other]).expect("Pair<Marker, Other>");
@@ -1569,9 +1583,20 @@ fn published_evidence_binds_every_impl_parameter() {
         .expect("semantic test update should succeed");
     assert!(!output.snapshot.has_errors(), "diagnostics: {:?}", output.snapshot.diagnostics);
 
-    let pair = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Pair".into())).expect("Pair");
-    let marker = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Marker".into())).expect("Marker");
-    let trait_ref = TraitRef::new(DeclarationId::new(module, "Tagged".into()), Vec::<telos_semantic::TypeId>::new().into_boxed_slice());
+    let pair = output
+        .snapshot
+        .declarations
+        .form(&DeclarationId::new(module.clone(), "Pair".into()))
+        .expect("Pair");
+    let marker = output
+        .snapshot
+        .declarations
+        .form(&DeclarationId::new(module.clone(), "Marker".into()))
+        .expect("Marker");
+    let trait_ref = TraitRef::new(
+        DeclarationId::new(module, "Tagged".into()),
+        Vec::<telos_semantic::TypeId>::new().into_boxed_slice(),
+    );
     let mut store = (*output.snapshot.store).clone();
     let exact = store.apply_type_form(pair, &[marker, marker]).expect("Pair<Marker, Marker>");
     let template = output
@@ -1609,11 +1634,22 @@ fn incremental_and_cold_generic_heads_agree_on_exact_substitution() {
     let cold_output = cold.update(single_module_input(module.clone(), &full)).expect("update");
 
     let render = |output: &telos_semantic::session::SemanticWorkspaceUpdate| {
-        let value = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Value".into())).expect("Value");
-        let marker = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Marker".into())).expect("Marker");
+        let value = output
+            .snapshot
+            .declarations
+            .form(&DeclarationId::new(module.clone(), "Value".into()))
+            .expect("Value");
+        let marker = output
+            .snapshot
+            .declarations
+            .form(&DeclarationId::new(module.clone(), "Marker".into()))
+            .expect("Marker");
         let mut store = (*output.snapshot.store).clone();
         let target = store.apply_type_form(value, &[marker]).expect("Value<Marker>");
-        let trait_ref = TraitRef::new(DeclarationId::new(module.clone(), "Tagged".into()), Vec::<telos_semantic::TypeId>::new().into_boxed_slice());
+        let trait_ref = TraitRef::new(
+            DeclarationId::new(module.clone(), "Tagged".into()),
+            Vec::<telos_semantic::TypeId>::new().into_boxed_slice(),
+        );
         let matches = output.snapshot.conformance_index.query_exact(&mut store, target, &trait_ref);
         assert_eq!(matches.len(), 1);
         let mut bindings = matches[0].impl_bindings.values().map(|ty| store.format_type(*ty)).collect::<Vec<_>>();
@@ -1635,8 +1671,16 @@ fn combined_generic_impl_binds_parameters_in_each_head() {
         .expect("semantic test update should succeed");
     assert!(!output.snapshot.has_errors(), "diagnostics: {:?}", output.snapshot.diagnostics);
 
-    let boxed = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Box".into())).expect("Box");
-    let marker = output.snapshot.declarations.form(&DeclarationId::new(module.clone(), "Marker".into())).expect("Marker");
+    let boxed = output
+        .snapshot
+        .declarations
+        .form(&DeclarationId::new(module.clone(), "Box".into()))
+        .expect("Box");
+    let marker = output
+        .snapshot
+        .declarations
+        .form(&DeclarationId::new(module.clone(), "Marker".into()))
+        .expect("Marker");
     let mut store = (*output.snapshot.store).clone();
     let target = store.apply_type_form(boxed, &[marker]).expect("Box<Marker>");
     let index = &output.snapshot.conformance_index;
@@ -1704,7 +1748,10 @@ class Probe {
         panic!("expected tuple result");
     };
     assert!(matches!(store.get(elements.elements[0].ty), telos_semantic::types::store::TypeData::Unit));
-    assert!(matches!(store.get(elements.elements[1].ty), telos_semantic::types::store::TypeData::AssociatedProjection(_)));
+    assert!(matches!(
+        store.get(elements.elements[1].ty),
+        telos_semantic::types::store::TypeData::AssociatedProjection(_)
+    ));
 }
 
 /// Generic code inside an impl body that needs List<T> |= Show evidence resolves
@@ -1742,12 +1789,8 @@ impl<T> Show for Wrapper<T> where T |= Show {{
     );
 
     let mut incremental = SemanticWorkspaceSession::new();
-    let _ = incremental
-        .update(single_module_input(module.clone(), base))
-        .expect("incremental base update");
-    let incremental_output = incremental
-        .update(single_module_input(module.clone(), &full))
-        .expect("incremental full update");
+    let _ = incremental.update(single_module_input(module.clone(), base)).expect("incremental base update");
+    let incremental_output = incremental.update(single_module_input(module.clone(), &full)).expect("incremental full update");
     assert!(
         !incremental_output.snapshot.has_errors(),
         "incremental diagnostics: {:?}",
@@ -1755,14 +1798,8 @@ impl<T> Show for Wrapper<T> where T |= Show {{
     );
 
     let mut cold = SemanticWorkspaceSession::new();
-    let cold_output = cold
-        .update(single_module_input(module.clone(), &full))
-        .expect("cold update");
-    assert!(
-        !cold_output.snapshot.has_errors(),
-        "cold diagnostics: {:?}",
-        cold_output.snapshot.diagnostics
-    );
+    let cold_output = cold.update(single_module_input(module.clone(), &full)).expect("cold update");
+    assert!(!cold_output.snapshot.has_errors(), "cold diagnostics: {:?}", cold_output.snapshot.diagnostics);
 
     for (label, output) in [("incremental", &incremental_output), ("cold", &cold_output)] {
         let (_, contribution) = output
@@ -1802,11 +1839,7 @@ impl<T> Show for Wrapper<T> where T |= Show {{
             .conformance_index
             .get(&exact_source.source_head)
             .expect("source head contribution");
-        let list_param = list_contribution
-            .generic_signature
-            .as_ref()
-            .expect("generic signature")
-            .parameters[0];
+        let list_param = list_contribution.generic_signature.as_ref().expect("generic signature").parameters[0];
 
         assert!(
             exact_source.impl_environment.get_param(list_param).is_some(),
@@ -2143,7 +2176,12 @@ fn linked_modules_publish_canonical_ownership_through_reexports() {
                     kind: ModuleKind::Module,
                     routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                         "Tagged".into(),
-                        crate::route_fixture::binding_getter("Tagged", trait_symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default()),
+                        crate::route_fixture::binding_getter(
+                            "Tagged",
+                            trait_symbol.clone(),
+                            telos_modules::interface::ModuleBindingSemantics::Declaration,
+                            Default::default(),
+                        ),
                     )]))),
                     metadata: ModuleMetadata::default(),
                 },
@@ -2165,7 +2203,12 @@ fn linked_modules_publish_canonical_ownership_through_reexports() {
                     kind: ModuleKind::Module,
                     routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                         "User".into(),
-                        crate::route_fixture::binding_getter("User", user_symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default()),
+                        crate::route_fixture::binding_getter(
+                            "User",
+                            user_symbol.clone(),
+                            telos_modules::interface::ModuleBindingSemantics::Declaration,
+                            Default::default(),
+                        ),
                     )]))),
                     metadata: ModuleMetadata::default(),
                 },
@@ -2187,7 +2230,12 @@ fn linked_modules_publish_canonical_ownership_through_reexports() {
                     kind: ModuleKind::Module,
                     routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                         "Tagged".into(),
-                        crate::route_fixture::binding_getter("Tagged", trait_symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default()),
+                        crate::route_fixture::binding_getter(
+                            "Tagged",
+                            trait_symbol.clone(),
+                            telos_modules::interface::ModuleBindingSemantics::Declaration,
+                            Default::default(),
+                        ),
                     )]))),
                     metadata: ModuleMetadata::default(),
                 },
@@ -2394,10 +2442,7 @@ fn test_rejected_duplicate_impl_definition_is_not_published() {
 #[test]
 fn test_rejected_duplicate_inherent_impl_keeps_accepted_computed_key_owner() {
     let module = test_module();
-    let callable = impl_callable(
-        "User",
-        Selector::method("project", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
-    );
+    let callable = impl_callable("User", Selector::method("project", [telos_common::selector::SelectorSlot::Positional]).unwrap());
     let source = r#"
 const AcceptedKey: Symbol = #accepted
 const RejectedKey: Symbol = #rejected
@@ -2451,11 +2496,12 @@ impl User {
     let dependencies = session.db().index().dependencies_of(&QueryKey::CallableSignature(callable));
     assert!(
         dependencies.is_some_and(|dependencies| {
-            dependencies.iter().any(|edge| {
-                edge.dependency == QueryKey::StaticConstant(telos_semantic::static_constant::StaticConstantId::new(module.clone(), "AcceptedKey"))
-            }) && !dependencies.iter().any(|edge| {
-                edge.dependency == QueryKey::StaticConstant(telos_semantic::static_constant::StaticConstantId::new(module.clone(), "RejectedKey"))
-            })
+            dependencies
+                .iter()
+                .any(|edge| edge.dependency == QueryKey::StaticConstant(telos_semantic::static_constant::StaticConstantId::new(module.clone(), "AcceptedKey")))
+                && !dependencies.iter().any(|edge| {
+                    edge.dependency == QueryKey::StaticConstant(telos_semantic::static_constant::StaticConstantId::new(module.clone(), "RejectedKey"))
+                })
         }),
         "the canonical owner must depend on the accepted source only: {dependencies:?}"
     );

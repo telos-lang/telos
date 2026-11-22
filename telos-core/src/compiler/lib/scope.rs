@@ -79,9 +79,7 @@ impl<'vm> Compiler<'vm> {
                 let ip = chunk.code.len() - 1;
                 let handler = match &spec.handler {
                     Some(crate::modules::semantic_lowering::ProxyCreationHandlerSpec::Exact(handler)) => {
-                        let slot = chunk
-                            .executable_semantics
-                            .add_trait_invocation(handler.handler_invocation.clone(), range)?;
+                        let slot = chunk.executable_semantics.add_trait_invocation(handler.handler_invocation.clone(), range)?;
                         Some(crate::chunk::ExecutableProxyCreationHandler::Exact {
                             kind: handler.kind,
                             handler_invocation_slot: u32::from(slot),
@@ -128,11 +126,7 @@ impl<'vm> Compiler<'vm> {
 
     /// Attaches the caller-boundary row for one bilateral orientation to the
     /// instruction most recently appended to the active chunk.
-    pub(crate) fn attach_bilateral_send_site_at_range(
-        &mut self,
-        range: SourceRange,
-        orientation: crate::modules::semantic_lowering::BilateralOrientation,
-    ) {
+    pub(crate) fn attach_bilateral_send_site_at_range(&mut self, range: SourceRange, orientation: crate::modules::semantic_lowering::BilateralOrientation) {
         let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
         let Some(send_site) = self
             .lowering()
@@ -812,15 +806,13 @@ mod send_site_attachment_tests {
         lowering
             .send_sites
             .insert(CallEnvironmentSite::source_range(specialized_range), sample_checked_site());
-        lowering
-            .send_sites
-            .insert(
-                CallEnvironmentSite::source_range(proven_range),
-                ExecutableSendSite::Proven {
-                    caller_surface: None,
-                    caller_contract: None,
-                },
-            );
+        lowering.send_sites.insert(
+            CallEnvironmentSite::source_range(proven_range),
+            ExecutableSendSite::Proven {
+                caller_surface: None,
+                caller_contract: None,
+            },
+        );
         lowering
             .send_sites
             .insert(CallEnvironmentSite::source_range(internal_range), sample_checked_site());

@@ -38,14 +38,14 @@ use crate::incremental::engine::{BuildError, BuildReport, BuildRequest, BuildSta
 use crate::incremental::state::PackageStateDir;
 use crate::modules::canonical_artifact::{LoadedUniverseArtifact, build_full_universe_telosc, load_universe_telosc_from_bytes};
 use crate::modules::package_documentation::{ArtifactPresentationPolicy, load_artifact_presentation};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::{ArtifactDigest, ArtifactHasher, DOMAIN_SOURCE};
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::presentation::DocumentationRetentionV1;
 use telos_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
 use telos_producer_fingerprint::PRODUCER;
 
 /// Environment variable naming the shared `universe.telosc` file.

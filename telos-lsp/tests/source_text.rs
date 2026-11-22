@@ -1,6 +1,6 @@
+use serde_json::json;
 use telos_lsp::line_index::LineIndex;
 use telos_modules::{UniverseSourceProvider, universe_module_from_uri};
-use serde_json::json;
 
 use crate::support::TestLsp;
 

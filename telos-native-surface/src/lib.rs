@@ -109,8 +109,8 @@ impl NativeSurfaceRecord {
 }
 
 pub mod generated;
-pub use generated::NATIVE_SURFACES;
 pub use generated::NATIVE_MODULE_FUNCTIONS;
+pub use generated::NATIVE_SURFACES;
 
 /// Finds a registered native function by its canonical Universe module path
 /// and exact selector.
@@ -331,9 +331,7 @@ pub fn validate_native_surface_catalog(records: &[NativeSurfaceRecord]) -> Resul
             failures.push(format!("duplicate native surface key {:?}", record.surface.key));
         }
         if record.surface.key.is_typed_arm() {
-            let entry = |other: &NativeSurfaceRecord| {
-                other.owner() == record.owner() && other.side() == record.side() && other.selector() == record.selector()
-            };
+            let entry = |other: &NativeSurfaceRecord| other.owner() == record.owner() && other.side() == record.side() && other.selector() == record.selector();
             if record.surface.signature_mode != NativeSignatureMode::Exact {
                 failures.push(format!("typed arm {:?} requires an exact native signature", record.surface.key));
             }

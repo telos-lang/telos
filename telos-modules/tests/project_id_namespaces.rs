@@ -1,10 +1,10 @@
 //! The stable and ephemeral halves of the `ResolvedProjectId` space, and the
 //! rule that decides which half a project is numbered from.
 
+use std::path::Path;
 use telos_modules::{ProjectIdNamespace, ProjectUniverse, ResolvedProjectId, StableProjectIdError, package_project_id, stable_project_id};
 use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::identity::StableProjectRef;
-use std::path::Path;
 
 fn package(name: &str, version: &str, fingerprint: u8) -> StableProjectRef {
     StableProjectRef::Package {

@@ -15,36 +15,36 @@ pub mod fiber;
 pub mod float;
 pub mod index;
 pub mod indexed_dict;
-pub mod interception;
-pub mod proxy;
 pub mod int;
+pub mod interception;
 pub mod list;
 pub mod map;
-pub mod mut_map;
 pub mod math;
+pub mod message;
 pub mod method;
 pub mod method_family;
 pub mod module;
+pub mod mut_map;
+pub mod mut_set;
 pub mod mutable_bag;
 pub mod number;
 pub mod object;
 pub mod option;
 pub(crate) mod ordered_hash;
-pub mod message;
 pub mod ordered_set;
 pub mod pack;
 pub mod persistent_hash;
 pub(crate) mod persistent_keyed;
 pub(crate) mod persistent_order;
+pub mod proxy;
 pub mod random;
 pub mod range;
 pub mod record;
-pub mod route_reflection;
 pub mod reflection;
 pub mod resource;
+pub mod route_reflection;
 pub mod selector;
 pub mod selector_pattern;
-pub mod mut_set;
 pub mod set;
 pub mod slice;
 pub mod string;
@@ -52,8 +52,8 @@ pub mod symbol;
 pub mod system;
 pub mod time;
 pub mod tuple;
-pub mod uri;
 pub mod typing;
+pub mod uri;
 pub mod vector;
 
 #[non_exhaustive]
@@ -164,7 +164,12 @@ macro_rules! primitive_shape {
     ($vm:expr, $class:expr, $base:expr, $sig_kind:expr, $func:expr) => {
         let sig_str = crate::method::make_signature($base, $sig_kind);
         let symbol = $vm.get_or_intern(&sig_str);
-        let method = MethodObject::new_shape_primitive(symbol, crate::method::Signature::positional(symbol, $sig_kind), |vm, receiver, args| $func(vm, receiver, args).map_err(Into::into), $class);
+        let method = MethodObject::new_shape_primitive(
+            symbol,
+            crate::method::Signature::positional(symbol, $sig_kind),
+            |vm, receiver, args| $func(vm, receiver, args).map_err(Into::into),
+            $class,
+        );
         let method_id = $vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
         $vm.heap.class_mut($class).add_method(symbol, method_id);
         $vm.publish_dispatch_class($class);

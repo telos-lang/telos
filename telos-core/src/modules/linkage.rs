@@ -2,8 +2,8 @@
 
 use crate::heap::ObjRef;
 use crate::interner::Symbol;
-use telos_modules::{ExecutableLinkedProgram, ImportBindingId, LinkedModule, LinkedReadSpec, ModuleId, SymbolId};
 use std::collections::BTreeMap;
+use telos_modules::{ExecutableLinkedProgram, ImportBindingId, LinkedModule, LinkedReadSpec, ModuleId, SymbolId};
 
 /// Runtime reference to one mutable module global slot.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

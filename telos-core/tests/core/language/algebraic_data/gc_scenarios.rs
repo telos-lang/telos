@@ -1,12 +1,12 @@
 //! Explicit ADT ownership and tracing scenarios.
 
 use super::vm_support::run_inline;
+use std::sync::Arc;
 use telos_core::adt::RuntimeVariantId;
 use telos_core::heap::{InstanceObject, Object};
 use telos_core::modules::semantic_lowering::ExecutableFamilyDescriptor;
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::sync::Arc;
 
 #[test]
 fn adt_gc_01_payload_object_is_traced_through_case() {

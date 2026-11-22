@@ -7,8 +7,7 @@ use telos_semantic::dispatch::{CallableParameter, CallableSignature};
 use telos_semantic::identity::{CallableLocalId, DeclarationId, DispatchEntryId, DispatchSide, ModuleId};
 use telos_semantic::route_kernel::{FixedRouteResolution, NoTraitAuthority, RouteInstantiation, select_route_arm};
 use telos_semantic::routes::{
-    RouteApplication, RouteApplicationError, RouteArgument, RouteCandidate, RouteFormationError, RouteRelationEnv, apply_route,
-    form_declared_route_set,
+    RouteApplication, RouteApplicationError, RouteArgument, RouteCandidate, RouteFormationError, RouteRelationEnv, apply_route, form_declared_route_set,
 };
 use telos_semantic::types::evidence::{EvidenceOrigin, TypeKnowledge};
 use telos_semantic::types::relation::MapTypeHierarchy;
@@ -104,7 +103,10 @@ fn production_candidates(world: &World, arms: &[ModelArm], order: &[usize]) -> (
 
 fn form(world: &mut World, arms: &[ModelArm], order: &[usize]) -> Result<telos_semantic::routes::DeclaredRouteSet, Vec<RouteFormationError>> {
     let (entry, candidates) = production_candidates(world, arms, order);
-    let mut env = RouteRelationEnv { store: &mut world.store, hierarchy: &world.hierarchy };
+    let mut env = RouteRelationEnv {
+        store: &mut world.store,
+        hierarchy: &world.hierarchy,
+    };
     form_declared_route_set(&mut env, entry, &candidates)
 }
 
@@ -118,11 +120,7 @@ fn domain_model_ids(world: &World, route: &telos_semantic::routes::DeclaredRoute
         .collect()
 }
 
-fn production_selection(
-    world: &mut World,
-    route: &telos_semantic::routes::DeclaredRouteSet,
-    arguments: &[usize],
-) -> Option<Vec<usize>> {
+fn production_selection(world: &mut World, route: &telos_semantic::routes::DeclaredRouteSet, arguments: &[usize]) -> Option<Vec<usize>> {
     let exact_selector = selector(arguments.len());
     let instantiation = RouteInstantiation {
         route,
@@ -130,7 +128,10 @@ fn production_selection(
         generics: None,
     };
     let argument_types = arguments.iter().map(|index| world.types[*index]).collect::<Vec<_>>();
-    let mut env = RouteRelationEnv { store: &mut world.store, hierarchy: &world.hierarchy };
+    let mut env = RouteRelationEnv {
+        store: &mut world.store,
+        hierarchy: &world.hierarchy,
+    };
     match select_route_arm(&mut env, &mut NoTraitAuthority, &instantiation, &[], &argument_types).expect("kernel verdict") {
         FixedRouteResolution::Selected(selected) => Some(domain_model_ids(world, route, usize::from(selected.rank))),
         FixedRouteResolution::NoAdmittingArm(_) => None,
@@ -146,10 +147,22 @@ fn selected_domain(world: &mut World, route: &telos_semantic::routes::DeclaredRo
 
 fn diamond() -> Vec<ModelArm> {
     vec![
-        ModelArm { parameters: vec![A, B], result: R },
-        ModelArm { parameters: vec![A1, B], result: R1 },
-        ModelArm { parameters: vec![A, B1], result: R1 },
-        ModelArm { parameters: vec![A1, B1], result: R1 },
+        ModelArm {
+            parameters: vec![A, B],
+            result: R,
+        },
+        ModelArm {
+            parameters: vec![A1, B],
+            result: R1,
+        },
+        ModelArm {
+            parameters: vec![A, B1],
+            result: R1,
+        },
+        ModelArm {
+            parameters: vec![A1, B1],
+            result: R1,
+        },
     ]
 }
 
@@ -175,7 +188,9 @@ fn candidate_permutations_preserve_canonical_domains_and_selection() {
     let mut world = world();
     let arms = diamond();
     let baseline = form(&mut world, &arms, &[0, 1, 2, 3]).expect("baseline route");
-    let expected_domains = (0..baseline.arms.len()).map(|rank| domain_model_ids(&world, &baseline, rank)).collect::<Vec<_>>();
+    let expected_domains = (0..baseline.arms.len())
+        .map(|rank| domain_model_ids(&world, &baseline, rank))
+        .collect::<Vec<_>>();
 
     let mut permutation_count = 0;
     for first in 0..4 {
@@ -202,8 +217,14 @@ fn candidate_permutations_preserve_canonical_domains_and_selection() {
 fn missing_meet_rejection_agrees_with_independent_oracle() {
     let mut world = world();
     let arms = vec![
-        ModelArm { parameters: vec![A1, B], result: R },
-        ModelArm { parameters: vec![A, B1], result: R },
+        ModelArm {
+            parameters: vec![A1, B],
+            result: R,
+        },
+        ModelArm {
+            parameters: vec![A, B1],
+            result: R,
+        },
     ];
     assert_eq!(world.model.validate(&arms), Err(FormationFailure::MissingMeet));
     let errors = form(&mut world, &arms, &[0, 1]).expect_err("unordered overlap without meet must be rejected");
@@ -214,8 +235,14 @@ fn missing_meet_rejection_agrees_with_independent_oracle() {
 fn duplicate_domain_rejection_agrees_with_independent_oracle() {
     let mut world = world();
     let arms = vec![
-        ModelArm { parameters: vec![A, B], result: R },
-        ModelArm { parameters: vec![A, B], result: R },
+        ModelArm {
+            parameters: vec![A, B],
+            result: R,
+        },
+        ModelArm {
+            parameters: vec![A, B],
+            result: R,
+        },
     ];
     assert_eq!(world.model.validate(&arms), Err(FormationFailure::Duplicate));
     let errors = form(&mut world, &arms, &[0, 1]).expect_err("duplicate route domains must be rejected");
@@ -226,8 +253,14 @@ fn duplicate_domain_rejection_agrees_with_independent_oracle() {
 fn non_monotone_result_rejection_agrees_with_independent_oracle() {
     let mut world = world();
     let arms = vec![
-        ModelArm { parameters: vec![A, B], result: R1 },
-        ModelArm { parameters: vec![A1, B], result: R },
+        ModelArm {
+            parameters: vec![A, B],
+            result: R1,
+        },
+        ModelArm {
+            parameters: vec![A1, B],
+            result: R,
+        },
     ];
     assert_eq!(world.model.validate(&arms), Err(FormationFailure::NonMonotoneResult));
     let errors = form(&mut world, &arms, &[0, 1]).expect_err("specialization may not widen its result");
@@ -238,8 +271,14 @@ fn non_monotone_result_rejection_agrees_with_independent_oracle() {
 fn static_union_coverage_agrees_with_finite_oracle() {
     let mut world = world();
     let arms = vec![
-        ModelArm { parameters: vec![A1], result: R1 },
-        ModelArm { parameters: vec![A2], result: R1 },
+        ModelArm {
+            parameters: vec![A1],
+            result: R1,
+        },
+        ModelArm {
+            parameters: vec![A2],
+            result: R1,
+        },
     ];
     assert_eq!(world.model.validate(&arms), Ok(()));
     let expected_sources = world.model.covering_arms(&arms, &[vec![A1, A2]]).expect("finite union is covered");
@@ -247,27 +286,32 @@ fn static_union_coverage_agrees_with_finite_oracle() {
 
     let route = form(&mut world, &arms, &[0, 1]).expect("disjoint one-slot arms form");
     let union = world.store.union(&[world.types[A1], world.types[A2]]);
-    let mut env = RouteRelationEnv { store: &mut world.store, hierarchy: &world.hierarchy };
+    let mut env = RouteRelationEnv {
+        store: &mut world.store,
+        hierarchy: &world.hierarchy,
+    };
     let application = apply_route(&mut env, &route, &[RouteArgument::Static(union)]).expect("union is statically covered");
     let RouteApplication::Residual { results, dynamic, .. } = application else {
         panic!("union should require residual arm selection");
     };
     assert!(!dynamic);
-    let mut domains = results
-        .iter()
-        .map(|rank| domain_model_ids(&world, &route, *rank)[0])
-        .collect::<Vec<_>>();
+    let mut domains = results.iter().map(|rank| domain_model_ids(&world, &route, *rank)[0]).collect::<Vec<_>>();
     domains.sort_unstable();
     assert_eq!(domains, vec![A1, A2]);
 }
-
 
 #[test]
 fn static_union_coverage_hole_agrees_with_finite_oracle() {
     let mut world = world();
     let arms = vec![
-        ModelArm { parameters: vec![A1], result: R1 },
-        ModelArm { parameters: vec![A2], result: R1 },
+        ModelArm {
+            parameters: vec![A1],
+            result: R1,
+        },
+        ModelArm {
+            parameters: vec![A2],
+            result: R1,
+        },
     ];
     assert_eq!(world.model.validate(&arms), Ok(()));
     assert_eq!(world.model.covering_arms(&arms, &[vec![A1, A2, B1]]), None);
@@ -277,11 +321,18 @@ fn static_union_coverage_hole_agrees_with_finite_oracle() {
     let a2 = world.types[A2];
     let b1 = world.types[B1];
     let union = world.store.union(&[a1, a2, b1]);
-    let mut env = RouteRelationEnv { store: &mut world.store, hierarchy: &world.hierarchy };
+    let mut env = RouteRelationEnv {
+        store: &mut world.store,
+        hierarchy: &world.hierarchy,
+    };
     let error = apply_route(&mut env, &route, &[RouteArgument::Static(union)]).expect_err("B1 leaves a static coverage hole");
-    assert_eq!(error, RouteApplicationError::Uncovered { atom: vec![b1].into_boxed_slice() });
+    assert_eq!(
+        error,
+        RouteApplicationError::Uncovered {
+            atom: vec![b1].into_boxed_slice()
+        }
+    );
 }
-
 
 #[test]
 fn exhaustive_small_product_route_space_agrees_with_oracle() {
@@ -314,7 +365,10 @@ fn exhaustive_small_product_route_space_agrees_with_oracle() {
             .iter()
             .enumerate()
             .filter(|(index, _)| mask & (1usize << index) != 0)
-            .map(|(_, parameters)| ModelArm { parameters: parameters.clone(), result: R })
+            .map(|(_, parameters)| ModelArm {
+                parameters: parameters.clone(),
+                result: R,
+            })
             .collect::<Vec<_>>();
 
         let mut world = world();
@@ -336,14 +390,10 @@ fn exhaustive_small_product_route_space_agrees_with_oracle() {
         for left in [A, A1, A2] {
             for right in [B, B1, B2] {
                 checked_calls += 1;
-                let expected = world
-                    .model
-                    .select(&arms, &[left, right])
-                    .map(|source| arms[source].parameters.clone());
+                let expected = world.model.select(&arms, &[left, right]).map(|source| arms[source].parameters.clone());
                 let actual = production_selection(&mut world, &route, &[left, right]);
                 assert_eq!(
-                    actual,
-                    expected,
+                    actual, expected,
                     "production/oracle selection disagreement for mask {mask:#011b}, arguments ({left}, {right}), arms={arms:?}"
                 );
             }

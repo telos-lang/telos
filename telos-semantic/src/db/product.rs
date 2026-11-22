@@ -16,10 +16,10 @@ use crate::surface::DeclarationSurface;
 use crate::traits::{TraitHeader, TraitSurface};
 use crate::types::id::{AlgebraicStaticConstructorId, StaticDomainId};
 use crate::types::type_member::{TypeMemberDeclarationId, TypeMemberSignature};
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_modules::interface::{LinkedModuleInterface, UnlinkedModuleInterface};
 use telos_modules::linker::LinkedProgram;
-use std::sync::Arc;
 
 /// Checked semantic declaration product for one source type member.
 ///

@@ -101,7 +101,12 @@ fn error_kind(error: &RouteFormationError) -> &'static str {
 }
 
 fn ids(value: &Value) -> BTreeSet<usize> {
-    value.as_array().expect("id list").iter().map(|id| id.as_u64().expect("arm id") as usize).collect()
+    value
+        .as_array()
+        .expect("id list")
+        .iter()
+        .map(|id| id.as_u64().expect("arm id") as usize)
+        .collect()
 }
 
 #[test]

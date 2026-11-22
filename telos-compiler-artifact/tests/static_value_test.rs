@@ -1,7 +1,5 @@
 use telos_compiler_artifact::ValidationLimits;
-use telos_compiler_artifact::semantic::static_value::{
-    ArtifactStaticSymbolId, ArtifactStaticValueId, StaticPackBackingV1, StaticValueGraphV1, StaticValueV1,
-};
+use telos_compiler_artifact::semantic::static_value::{ArtifactStaticSymbolId, ArtifactStaticValueId, StaticPackBackingV1, StaticValueGraphV1, StaticValueV1};
 
 #[test]
 fn static_graph_rejects_duplicate_relocated_pack_labels() {

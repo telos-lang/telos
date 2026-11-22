@@ -197,6 +197,7 @@ pub enum DiagnosticCode {
     AttributeHookNonStatic,
     /// `@test` was written on something other than a nullary method returning `Unit`.
     TestingIllegalTestTarget,
+    TestingIllegalPropertyTarget,
     /// A declaration carries more than one `@test` registration.
     TestingRegistrationKeyConflict,
     /// A class is not explicitly eligible to be used as a superclass.
@@ -405,6 +406,7 @@ impl DiagnosticCode {
             Self::AttributeHookRejected => "attribute.hook-rejected",
             Self::AttributeHookNonStatic => "attribute.hook-non-static",
             Self::TestingIllegalTestTarget => "testing.illegal_test_target",
+            Self::TestingIllegalPropertyTarget => "testing.illegal_property_target",
             Self::TestingRegistrationKeyConflict => "testing.registration_key_conflict",
             Self::ClassNotBase => "class.not_base",
             Self::SealedSuperclassOutsideModule => "class.sealed_superclass_outside_module",
@@ -606,6 +608,7 @@ impl DiagnosticCode {
             "attribute.hook-rejected" => Self::AttributeHookRejected,
             "attribute.hook-non-static" => Self::AttributeHookNonStatic,
             "testing.illegal_test_target" => Self::TestingIllegalTestTarget,
+            "testing.illegal_property_target" => Self::TestingIllegalPropertyTarget,
             "testing.registration_key_conflict" => Self::TestingRegistrationKeyConflict,
             "class.not_base" => Self::ClassNotBase,
             "class.sealed_superclass_outside_module" => Self::SealedSuperclassOutsideModule,

@@ -6,12 +6,12 @@ use telos_compiler_artifact::presentation::{
     DocumentationRetentionV1, PortableApiEntityRefV1, PortableApiMemberKindV1, PortableApiRelationshipKind, PortableApiSignatureElementV1,
     PortableApiSymbolKind,
 };
+use telos_doc::DocDiagnosticCode;
 use telos_modules::{DeclarationId, ModuleId};
 use telos_semantic::analyze_single_module;
 use telos_semantic::api_surface::build_api_surface;
 use telos_semantic::documentation::{DocumentationOwnerId, ResolvedDocDirective};
 use telos_semantic::identity::{CallableId, DispatchSide};
-use telos_doc::DocDiagnosticCode;
 
 fn signature_text(elements: &[PortableApiSignatureElementV1]) -> String {
     elements
@@ -734,19 +734,11 @@ fn add(_ x: Int, _ y: Int) -> Int {
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
     let module = ModuleId::universe_root();
-    let analysis = analyze_single_module(module.clone(), Arc::from(source), Arc::new(parsed.program))
-        .expect("analysis succeeds");
+    let analysis = analyze_single_module(module.clone(), Arc::from(source), Arc::new(parsed.program)).expect("analysis succeeds");
     let snapshot = analysis.snapshot;
-    let identity =
-        telos_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe);
-    let surface = build_api_surface(
-        &snapshot,
-        std::slice::from_ref(&module),
-        DocumentationRetentionV1::All,
-        &|_, _| true,
-        &identity,
-    )
-    .expect("build api surface");
+    let identity = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe);
+    let surface =
+        build_api_surface(&snapshot, std::slice::from_ref(&module), DocumentationRetentionV1::All, &|_, _| true, &identity).expect("build api surface");
 
     let answer_sym = surface
         .symbols
@@ -754,10 +746,7 @@ fn add(_ x: Int, _ y: Int) -> Int {
         .find(|sym| sym.name.as_ref() == "answer")
         .expect("expected static constant `answer` in api surface");
     assert_eq!(answer_sym.kind, PortableApiSymbolKind::Constant);
-    assert!(matches!(
-        answer_sym.entity,
-        PortableApiEntityRefV1::ModuleBinding { .. }
-    ));
+    assert!(matches!(answer_sym.entity, PortableApiEntityRefV1::ModuleBinding { .. }));
 
     let add_sym = surface
         .symbols
@@ -766,10 +755,7 @@ fn add(_ x: Int, _ y: Int) -> Int {
         .expect("expected module function `add` in api surface");
     assert_eq!(add_sym.kind, PortableApiSymbolKind::Function);
     assert!(matches!(add_sym.entity, PortableApiEntityRefV1::Callable(_)));
-    let sig_id = add_sym
-        .signature_id
-        .as_deref()
-        .expect("expected signature_id on `add`");
+    let sig_id = add_sym.signature_id.as_deref().expect("expected signature_id on `add`");
     let add_sig = surface
         .signatures
         .iter()

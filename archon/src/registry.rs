@@ -3,13 +3,13 @@
 //! Aligned with `docs/implementation-spec/toolchain/registry-backend.md` and
 //! `docs/specs/toolchain/local-registry.md`.
 
-use telos_modules::identity::ModuleComponent;
-pub use telos_modules::manifest::PackageName;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use telos_modules::identity::ModuleComponent;
+pub use telos_modules::manifest::PackageName;
 use thiserror::Error;
 
 /// Durable logical registry identifier (e.g. `local`).
@@ -311,11 +311,7 @@ pub enum RegistryError {
     ManifestMismatch { package: String, message: String },
 
     #[error("incomplete release metadata for `{package} {version}`: {message}")]
-    IncompleteMetadata {
-        package: String,
-        version: String,
-        message: String,
-    },
+    IncompleteMetadata { package: String, version: String, message: String },
 
     #[error("I/O error accessing registry: {0}")]
     Io(#[from] std::io::Error),
@@ -510,10 +506,7 @@ impl PackageRegistry for LocalRegistry {
                         let mut deps = Vec::new();
                         for (alias, spec) in &manifest.dependencies {
                             match spec {
-                                crate::manifest::DependencySpec::Registry {
-                                    package: dep_pkg,
-                                    requirement,
-                                } => {
+                                crate::manifest::DependencySpec::Registry { package: dep_pkg, requirement } => {
                                     deps.push(PublishedDependencyRequirement {
                                         alias: alias.clone(),
                                         package: dep_pkg.clone(),
@@ -525,10 +518,7 @@ impl PackageRegistry for LocalRegistry {
                                     return Err(RegistryError::IncompleteMetadata {
                                         package: package.as_str().to_string(),
                                         version: vers_str,
-                                        message: format!(
-                                            "registry release declares unindexed local path dependency `{alias}` (`{}`)",
-                                            path.display()
-                                        ),
+                                        message: format!("registry release declares unindexed local path dependency `{alias}` (`{}`)", path.display()),
                                     });
                                 }
                             }

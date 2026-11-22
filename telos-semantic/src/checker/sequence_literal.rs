@@ -10,9 +10,7 @@ use std::rc::Rc;
 use super::analysis::{SequenceConstructionPlan, SequenceExpansionResolution, SequenceLiteralFamily, SequenceLiteralResolution};
 use super::annotation_elaboration::{AnnotationElaboration, elaborate_annotation};
 use super::context::{CheckingContext, EvaluationPhase};
-use super::expected::{
-    ExpectationOrigin, ExpectedType, canonical_collection_arguments, canonical_collection_static_arguments, inference_origin_matches,
-};
+use super::expected::{ExpectationOrigin, ExpectedType, canonical_collection_arguments, canonical_collection_static_arguments, inference_origin_matches};
 use super::expression::{analyze_expression, check_typed_expr_with_publication};
 use super::inference::{ConstraintOrigin, InferenceRelation, InferenceStaticArgument, InferenceTerm};
 use super::typed_expr::TypedExpression;
@@ -76,9 +74,7 @@ fn argument(ctx: &mut CheckingContext<'_>, expected: &ExpectedType, family: Sequ
         } = expected
     {
         return match arguments.get(index) {
-            Some(InferenceStaticArgument::Term(term)) => {
-                ExpectedType::inference_from(*context, term.clone(), ExpectationOrigin::CollectionElement)
-            }
+            Some(InferenceStaticArgument::Term(term)) => ExpectedType::inference_from(*context, term.clone(), ExpectationOrigin::CollectionElement),
             Some(InferenceStaticArgument::Value(val)) => {
                 let ty = ctx.store.intern_with_kind(TypeData::Exact(*val), KindId::TYPE);
                 ExpectedType::proper_from(ty, ExpectationOrigin::CollectionElement)
@@ -539,7 +535,10 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
             );
             valid &= application.outcome.is_proven();
         }
-        if valid && unknown_operand.is_none() && let Some(expression) = ctx.current_expression_id() {
+        if valid
+            && unknown_operand.is_none()
+            && let Some(expression) = ctx.current_expression_id()
+        {
             ctx.stage_sequence(
                 SequenceLiteralResolution {
                     source_expression: expression,

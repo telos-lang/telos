@@ -297,8 +297,7 @@ impl Value {
                 | Object::StorageCell(_)
                 | Object::AdtCase(_)
                 | Object::Data(_)
-                | Object::AssociatedFamily(_)
-                => CallContext::Instance { instance: id },
+                | Object::AssociatedFamily(_) => CallContext::Instance { instance: id },
                 Object::PackBuilder(_) => panic!("pack builders are not surface receivers"),
                 Object::RecordLiteralBuilder(_) => panic!("Record literal builders are not surface receivers"),
                 Object::PersistentHashNode(_) => panic!("persistent hash nodes are not surface receivers"),

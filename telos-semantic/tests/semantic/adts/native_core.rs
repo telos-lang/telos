@@ -189,7 +189,12 @@ class Test {
     case.assert_no_diagnostics();
 
     let bool_decl = CoreDeclarationIds::default().bool_;
-    let enum_info = case.analysis.snapshot.enum_semantics.enum_info(&bool_decl).expect("Bool must be registered in enum_semantics");
+    let enum_info = case
+        .analysis
+        .snapshot
+        .enum_semantics
+        .enum_info(&bool_decl)
+        .expect("Bool must be registered in enum_semantics");
     assert_eq!(enum_info.variants.len(), 2);
 }
 

@@ -4,9 +4,9 @@
 //! signal: truncated blocks request continuation (`...`), complete blocks or
 //! invalid blocks submit immediately.
 
+use reedline::{ValidationResult, Validator};
 use telos_ast::error::SyntaxErrorKind;
 use telos_ast::parser::parse;
-use reedline::{ValidationResult, Validator};
 
 /// Classification of a REPL input buffer.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]

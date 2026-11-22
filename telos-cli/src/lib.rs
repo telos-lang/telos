@@ -23,11 +23,11 @@ pub mod web_build;
 use clap::{CommandFactory, Parser as _, error::ErrorKind};
 use cli::{Cli, Command, DiagnosticFormatArg};
 use error::CliError;
+use std::ffi::OsString;
+use std::process::ExitCode;
 use telos_core::diagnostics::style::RenderConfig;
 use telos_core::diagnostics::toolchain::{DiagnosticFormat, ToolchainDiagnosticContext};
 use telos_semantic::DiagnosticDetail;
-use std::ffi::OsString;
-use std::process::ExitCode;
 
 /// Parses `args` and runs the selected command, returning the process status.
 ///

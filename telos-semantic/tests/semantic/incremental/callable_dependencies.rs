@@ -1,9 +1,11 @@
 //! Integration tests verifying fine-grained callable semantic dependency tracking and invalidation (Spec 04.5 / Wave 5 Section 8.8).
 
 use super::support::single_module_input;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedModuleInterface};
+use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
@@ -13,8 +15,6 @@ use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::source::ParsedModuleUnit;
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 #[test]
 fn case_a_unchanged_caller_changed_callee_signature_recomputes() {
@@ -393,10 +393,15 @@ class Client {
         let mut api_exports = BTreeMap::new();
         api_exports.insert(
             "Service".into(),
-            crate::route_fixture::binding_getter("Service", SymbolId {
+            crate::route_fixture::binding_getter(
+                "Service",
+                SymbolId {
                     module: api_mod.clone(),
                     name: "Service".into(),
-                }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+                },
+                telos_modules::interface::ModuleBindingSemantics::Declaration,
+                telos_common::range::SourceRange::default(),
+            ),
         );
 
         let mut modules = BTreeMap::new();

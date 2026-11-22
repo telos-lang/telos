@@ -1,6 +1,6 @@
-use telos_type_meta::allocation::AllocationBudget;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use telos_type_meta::allocation::AllocationBudget;
 
 struct CountingAllocator;
 

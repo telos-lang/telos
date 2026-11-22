@@ -6,9 +6,7 @@
 //! declaration-scoped product consumed by reflection, incremental queries, and
 //! `.telosc` semantic artifacts.
 
-use crate::attribute_analysis::{
-    ATTRIBUTE_CONSTRUCTION_ARGUMENT, AttributeAnalysisContext, AttributeArgumentAnalysis, AttributeArgumentId, AttributeOwnerId,
-};
+use crate::attribute_analysis::{ATTRIBUTE_CONSTRUCTION_ARGUMENT, AttributeAnalysisContext, AttributeArgumentAnalysis, AttributeArgumentId, AttributeOwnerId};
 use crate::attribute_context::{HookOutcome, StagedHookEffect};
 use crate::attribute_staging::{PendingAttributeProviders, PrivilegedAttributeApplication, PrivilegedProtocol};
 use crate::identity::{CallableId, DeclarationId};
@@ -244,10 +242,7 @@ pub fn build_single_attribute_publication(
     store: &TypeStore,
     static_values: &StaticValueStore,
 ) -> AttributePublicationProduct {
-    let mut app_entries: Vec<(
-        (u64, u64, AttributeArgumentId),
-        AttributePublicationApplication,
-    )> = Vec::new();
+    let mut app_entries: Vec<((u64, u64, AttributeArgumentId), AttributePublicationApplication)> = Vec::new();
     for (id, analysis) in attribute_analyses {
         if id.argument != ATTRIBUTE_CONSTRUCTION_ARGUMENT
             || id.context != AttributeAnalysisContext::ModuleInitialization
@@ -258,8 +253,7 @@ pub fn build_single_attribute_publication(
         let privileged = privileged_attributes.get(id).cloned();
         let (application_id, attribute_type, host, effects, stage, has_runtime_retained_value, range) = if let Some(priv_app) = &privileged {
             let effects = effects_of_privileged_application(priv_app);
-            let is_runtime_retained = matches!(id.owner, AttributeOwnerId::Declaration(_) | AttributeOwnerId::Callable(_))
-                || priv_app.configuration.is_some();
+            let is_runtime_retained = matches!(id.owner, AttributeOwnerId::Declaration(_) | AttributeOwnerId::Callable(_)) || priv_app.configuration.is_some();
             (
                 priv_app.application_id.clone(),
                 Some(priv_app.attribute_type),
@@ -270,12 +264,7 @@ pub fn build_single_attribute_publication(
                 priv_app.range,
             )
         } else {
-            let attr_ty = analysis
-                .analysis
-                .exits
-                .normal_returns
-                .last()
-                .and_then(|res| res.publication_knowledge().ty());
+            let attr_ty = analysis.analysis.exits.normal_returns.last().and_then(|res| res.publication_knowledge().ty());
             let app_id = crate::attribute_analysis::AttributeApplicationId {
                 owner: id.owner.clone(),
                 declaration: attr_ty

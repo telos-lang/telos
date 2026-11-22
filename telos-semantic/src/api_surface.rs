@@ -423,11 +423,7 @@ fn callable_source_modifiers(snapshot: &SemanticSnapshot, callable: &CallableId,
                 let telos_common::selector::SelectorBase::Named(selector_name) = &callable.selector.base else {
                     return None;
                 };
-                if name != selector_name
-                    || side != callable.side
-                    || kind != callable.selector.kind
-                    || params.len() != callable.selector.slots.len()
-                {
+                if name != selector_name || side != callable.side || kind != callable.selector.kind || params.len() != callable.selector.slots.len() {
                     return None;
                 }
                 let slots_match = params
@@ -568,11 +564,7 @@ fn type_signature_tokens(
             "Unit",
             Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Unit)),
         )],
-        TypeData::Any => vec![signature_token(
-            ApiTokenKind::Type,
-            "Any",
-            None,
-        )],
+        TypeData::Any => vec![signature_token(ApiTokenKind::Type, "Any", None)],
         TypeData::Nominal { declaration } => vec![signature_token(
             ApiTokenKind::Type,
             declaration.name.as_ref(),
@@ -622,19 +614,13 @@ fn type_signature_tokens(
                         "Dynamic",
                         Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Dynamic)),
                     )),
-                    crate::types::store::StaticArgument::Value(value) => {
-                        tokens.push(signature_token(ApiTokenKind::Literal, store.format_value(*value), None))
-                    }
+                    crate::types::store::StaticArgument::Value(value) => tokens.push(signature_token(ApiTokenKind::Literal, store.format_value(*value), None)),
                 }
             }
             tokens.push(punctuation(">"));
             tokens
         }
-        TypeData::StaticApplication {
-            definition,
-            arguments,
-            ..
-        } => {
+        TypeData::StaticApplication { definition, arguments, .. } => {
             let target = Some(PortableApiEntityRefV1::Declaration(
                 crate::metadata::stable_identity::to_stable_declaration_with_context(definition, identity_context),
             ));
@@ -1307,7 +1293,10 @@ fn format_kind_signature_tokens(kind: KindId, store: &TypeStore, identity_contex
         )],
         KindData::SelectorRow => vec![signature_token(ApiTokenKind::Type, "SelectorRow", None)],
         KindData::Row { field } => {
-            let mut tokens = vec![signature_token(ApiTokenKind::Type, "Row", None), signature_token(ApiTokenKind::Punctuation, "(", None)];
+            let mut tokens = vec![
+                signature_token(ApiTokenKind::Type, "Row", None),
+                signature_token(ApiTokenKind::Punctuation, "(", None),
+            ];
             tokens.extend(type_signature_tokens(*field, store, identity_context, None));
             tokens.push(signature_token(ApiTokenKind::Punctuation, ")", None));
             tokens
@@ -1346,7 +1335,10 @@ fn format_kind_signature_tokens(kind: KindId, store: &TypeStore, identity_contex
                 PackLane::Labeled => "LabeledPack",
                 PackLane::Complete => "CompletePack",
             };
-            let mut tokens = vec![signature_token(ApiTokenKind::Type, lane_name, None), signature_token(ApiTokenKind::Punctuation, "<", None)];
+            let mut tokens = vec![
+                signature_token(ApiTokenKind::Type, lane_name, None),
+                signature_token(ApiTokenKind::Punctuation, "<", None),
+            ];
             tokens.extend(type_signature_tokens(*element, store, identity_context, None));
             tokens.push(signature_token(ApiTokenKind::Punctuation, ">", None));
             tokens
@@ -3338,10 +3330,7 @@ pub fn build_api_surface(
                 if retention == DocumentationRetentionV1::Public && !is_public {
                     continue;
                 }
-                let entity = PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(
-                    callable_id,
-                    identity_context,
-                ));
+                let entity = PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(callable_id, identity_context));
                 let symbol_id = if module_id_str.is_empty() {
                     format!("fn:{}", selector.encode())
                 } else {
@@ -3371,10 +3360,7 @@ pub fn build_api_surface(
                         if module_id_str.is_empty() { "root".to_owned() } else { module_id_str.clone() },
                         symbol_id.clone(),
                         PortableApiRelationshipKind::Contains,
-                        PortableApiEntityRefV1::Module(crate::metadata::stable_identity::to_stable_module_with_context(
-                            module_id,
-                            identity_context,
-                        )),
+                        PortableApiEntityRefV1::Module(crate::metadata::stable_identity::to_stable_module_with_context(module_id, identity_context)),
                         entity.clone(),
                     ));
                 }
@@ -3624,12 +3610,12 @@ pub fn build_api_declaration_type_graph(
 ) -> Result<ApiSignatureTypeProjection, telos_compiler_artifact::ArtifactError> {
     use crate::types::id::TypeParameterId;
     use crate::types::store::artifact::TypeExportContext;
+    use std::collections::BTreeSet;
     use telos_compiler_artifact::presentation::{
         SignatureConstraintKindV1, SignatureConstraintTermV1, SignatureConstraintV1, SignatureGraphRefV1, SignatureParameterContractV1, SignatureParameterV1,
         SignatureRestModeV1, SignatureRootRoleV1, SignatureTypeFactV1, SignatureTypeRootV1,
     };
     use telos_compiler_artifact::semantic::type_store::{CanonicalRootFamilyTag, CanonicalTypeRootKey, StableOwnerRef};
-    use std::collections::BTreeSet;
 
     #[derive(Clone, Copy, Eq, PartialEq)]
     enum Root {

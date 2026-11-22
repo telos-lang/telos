@@ -2,9 +2,7 @@
 
 use super::support::analyze_adt;
 use crate::semantic::support::{Fixture, applied};
-use telos_ast::ast::{
-    ClassMember, Expr, GenericArgumentSyntax, Statement, TypeAnnotationExpr,
-};
+use telos_ast::ast::{ClassMember, Expr, GenericArgumentSyntax, Statement, TypeAnnotationExpr};
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_semantic::checker::AssociatedResolutionKind;
 use telos_semantic::checker::analysis::AnalysisStatus;

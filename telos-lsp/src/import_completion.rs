@@ -1,9 +1,9 @@
 //! Canonical module and import completion (Task 11 / DEC-INTEG-011).
 
-use telos_modules::identity::{ImportRootTarget, ModuleComponent, ModuleId, ModulePath, ProjectIdentity};
 use telos_common::selector::{SelectorBase, SelectorKind};
-use telos_modules::interface::LinkedModuleRouteTarget;
 use telos_modules::ModuleBindingSemantics;
+use telos_modules::identity::{ImportRootTarget, ModuleComponent, ModuleId, ModulePath, ProjectIdentity};
+use telos_modules::interface::LinkedModuleRouteTarget;
 use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind, InsertTextFormat};
 
 /// Position context within an import or exposure declaration.

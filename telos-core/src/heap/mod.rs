@@ -44,6 +44,7 @@ mod fiber;
 mod indexed_dict;
 mod instance;
 pub mod interception;
+mod keyed_iter;
 mod list;
 mod map;
 mod module;
@@ -53,19 +54,18 @@ mod ordered_set;
 pub mod pack;
 mod pack_builder;
 pub mod persistent_hash;
+mod persistent_keyed;
 mod range;
 mod record;
 mod record_literal_builder;
 pub mod reflection;
+pub mod route_reflection;
 pub(crate) mod selector_pattern;
 pub mod slice;
-mod string;
 mod storage_cell;
-mod keyed_iter;
-mod persistent_keyed;
+mod string;
 mod trace;
 mod tuple;
-pub mod route_reflection;
 pub mod typing;
 mod upvalue;
 mod vector;
@@ -86,31 +86,30 @@ pub use fiber::{FiberConsumer, FiberConsumerMode, FiberObject, FiberStatus};
 pub use indexed_dict::IndexedDictObject;
 pub use instance::InstanceObject;
 pub use interception::{ContinuationLease, ContinuationToken, InterceptionCall, InterceptionObject, InterceptionPayload, InterceptionSiteMode};
+pub use keyed_iter::KeyedIterObject;
 pub use list::{ListCapacityError, ListObject, MAX_LIST_CAPACITY, MAX_LIST_CAPACITY_BYTES};
 pub use map::MapObject;
 pub use module::{MAIN_MODULE_NAME, MAX_GLOBALS, ModuleId, ModuleKind, ModuleObject, RuntimeAttributeRegistration, RuntimeExportRef};
 pub use mutable_bag::MutableBagObject;
-pub use object::{BoundMethodFamilyObject, BoundMethodObject, ConditionalFamilyDispatchEntry, ExistentialCarrierObject, FamilyObject, FamilySpec, MethodFamilyObject, Object};
+pub use object::{
+    BoundMethodFamilyObject, BoundMethodObject, ConditionalFamilyDispatchEntry, ExistentialCarrierObject, FamilyObject, FamilySpec, MethodFamilyObject, Object,
+};
 pub use ordered_set::OrderedSetObject;
 pub use pack::{PackObject, PackStorage};
 pub use pack_builder::{ArgumentPackBuilderObject, PackBuilderError};
-pub use keyed_iter::KeyedIterObject;
 pub use persistent_hash::PersistentHashNode;
 pub use persistent_keyed::PersistentKeyedObject;
 pub use range::RangeObject;
 pub use record::RecordObject;
 pub use record_literal_builder::RecordLiteralBuilderObject;
-pub use reflection::{
-    ChildModuleTableObject, ExportTableObject, ModuleIdentityObject, PackageIdentityObject, ProjectIdentityObject,
-    ProjectObject,
-};
+pub use reflection::{ChildModuleTableObject, ExportTableObject, ModuleIdentityObject, PackageIdentityObject, ProjectIdentityObject, ProjectObject};
+pub use route_reflection::{DynamicRouteSnapshot, RouteReflectionObject, RouteReflectionPayload, RouteView};
 pub use selector_pattern::SelectorPatternObject;
 pub use slice::{SliceError, SliceObject};
-pub use string::StringObject;
 pub(crate) use storage_cell::{CellAccess, NativeStorageCell, StorageCellObject, StorageLocator};
+pub use string::StringObject;
 pub use trace::{trace_frame, trace_object};
 pub use tuple::TupleObject;
-pub use route_reflection::{DynamicRouteSnapshot, RouteReflectionObject, RouteReflectionPayload, RouteView};
 pub use typing::{TypingObject, TypingPayload};
 pub use upvalue::Upvalue;
 pub use vector::VectorObject;
@@ -190,9 +189,7 @@ fn estimated_object_bytes(object: &Object) -> u64 {
         Object::Array(a) => a.len().saturating_mul(std::mem::size_of::<crate::value::Value>()),
         Object::Vector(v) => v.len().saturating_mul(std::mem::size_of::<crate::value::Value>()),
         Object::Buffer(b) => b.capacity().saturating_mul(std::mem::size_of::<crate::value::Value>()),
-        Object::MutMap(m) | Object::MutSet(m) => {
-            m.len().saturating_mul(std::mem::size_of::<crate::value::Value>() * 2 + 16)
-        }
+        Object::MutMap(m) | Object::MutSet(m) => m.len().saturating_mul(std::mem::size_of::<crate::value::Value>() * 2 + 16),
         _ => 0,
     };
     base.saturating_add(extra as u64)
@@ -255,7 +252,10 @@ impl Heap {
     }
 
     pub(crate) fn retained_runtime_type(&self, object: ObjRef) -> Option<crate::typing::RuntimeTypeRef> {
-        self.objects.contains_key(object).then(|| self.runtime_types.get(object).map(|entry| entry.exact_type)).flatten()
+        self.objects
+            .contains_key(object)
+            .then(|| self.runtime_types.get(object).map(|entry| entry.exact_type))
+            .flatten()
     }
 
     pub(crate) fn retain_runtime_type(&mut self, object: ObjRef, exact_type: crate::typing::RuntimeTypeRef, class_roots: Box<[ObjRef]>) {
@@ -294,9 +294,7 @@ impl Heap {
     }
 
     fn insert(&mut self, object: Object) -> ObjRef {
-        self.live_estimated_bytes = self
-            .live_estimated_bytes
-            .saturating_add(estimated_object_bytes(&object));
+        self.live_estimated_bytes = self.live_estimated_bytes.saturating_add(estimated_object_bytes(&object));
         let id = self.objects.insert(object);
         if self.objects.len() >= self.next_gc {
             self.gc_pending = true; // LATCH ONLY — never collect here (Invariant L)
@@ -601,7 +599,11 @@ impl Heap {
         storage: crate::product::ProductStorage,
         specialization: Option<crate::adt::RuntimeSumSpecializationId>,
     ) -> ObjRef {
-        self.insert(Object::AdtCase(Box::new(AdtCaseObject::new_with_specialization(variant, storage, specialization))))
+        self.insert(Object::AdtCase(Box::new(AdtCaseObject::new_with_specialization(
+            variant,
+            storage,
+            specialization,
+        ))))
     }
 
     /// Allocates a fresh [`Object::AssociatedFamily`] and returns its [`ObjRef`].

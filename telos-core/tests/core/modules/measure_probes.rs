@@ -91,7 +91,11 @@ fn assert_closed_runtime_application(
     let RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool, node }) = recipe else {
         panic!("expected a closed persisted runtime type recipe, got {recipe:?}");
     };
-    assert_eq!(pool, MetadataPoolId(0), "closed recipe points into the compiled program's persisted metadata bundle");
+    assert_eq!(
+        pool,
+        MetadataPoolId(0),
+        "closed recipe points into the compiled program's persisted metadata bundle"
+    );
     let entry = metadata.types.get(node.0 as usize).expect("closed runtime result node exists");
     let TypeNode::Applied { origin, arguments } = &entry.form else {
         panic!("expected an applied runtime type node, got {:?}", entry.form);
@@ -155,7 +159,12 @@ fn measure_static_failure_context(analyzed: &AnalyzedProgram) -> Vec<String> {
 /// can never be mistaken for the semantic diagnostic a probe is looking for.
 fn semantic_errors(result: Result<AnalyzedProgram, ProgramCompileError>) -> Vec<SemanticDiagnostic> {
     match result {
-        Ok(analyzed) => analyzed.semantic.all_diagnostics().filter(|diag| diag.severity == DiagnosticSeverity::Error).cloned().collect(),
+        Ok(analyzed) => analyzed
+            .semantic
+            .all_diagnostics()
+            .filter(|diag| diag.severity == DiagnosticSeverity::Error)
+            .cloned()
+            .collect(),
         Err(ProgramCompileError::Semantic(diagnostics)) => diagnostics
             .iter()
             .flat_map(|(_, diags)| diags.iter())
@@ -187,14 +196,38 @@ struct FailProbe {
 /// the probe fails if any other module reports an error, since such an error is an
 /// unrelated failure that the negative claim must not hide behind.
 const FAIL_PROBES: &[FailProbe] = &[
-    FailProbe { fixture: "absorbed-plus-equivalent-dose", expected: &[("type.call.argument_mismatch", "Sv(1)")] },
-    FailProbe { fixture: "energy-plus-torque", expected: &[("type.call.argument_mismatch", "Nm(1)")] },
-    FailProbe { fixture: "frequency-plus-radioactivity", expected: &[("type.call.argument_mismatch", "Bq(1)")] },
-    FailProbe { fixture: "unsupported-semantic-product", expected: &[("type.generic.constraint_unsatisfied", "N(10) * h(2)")] },
-    FailProbe { fixture: "wrong-unit-observation", expected: &[("type.generic.constraint_unsatisfied", "km(1).in(J)")] },
-    FailProbe { fixture: "static-proof-wrong-value", expected: &[("static.raise", "Verifier.verify()")] },
-    FailProbe { fixture: "static-proof-wrong-law", expected: &[("static.raise", "a * b")] },
-    FailProbe { fixture: "static-proof-missing-law", expected: &[("type.generic.constraint_unsatisfied", "kg(1) * kg(1)")] },
+    FailProbe {
+        fixture: "absorbed-plus-equivalent-dose",
+        expected: &[("type.call.argument_mismatch", "Sv(1)")],
+    },
+    FailProbe {
+        fixture: "energy-plus-torque",
+        expected: &[("type.call.argument_mismatch", "Nm(1)")],
+    },
+    FailProbe {
+        fixture: "frequency-plus-radioactivity",
+        expected: &[("type.call.argument_mismatch", "Bq(1)")],
+    },
+    FailProbe {
+        fixture: "unsupported-semantic-product",
+        expected: &[("type.generic.constraint_unsatisfied", "N(10) * h(2)")],
+    },
+    FailProbe {
+        fixture: "wrong-unit-observation",
+        expected: &[("type.generic.constraint_unsatisfied", "km(1).in(J)")],
+    },
+    FailProbe {
+        fixture: "static-proof-wrong-value",
+        expected: &[("static.raise", "Verifier.verify()")],
+    },
+    FailProbe {
+        fixture: "static-proof-wrong-law",
+        expected: &[("static.raise", "a * b")],
+    },
+    FailProbe {
+        fixture: "static-proof-missing-law",
+        expected: &[("type.generic.constraint_unsatisfied", "kg(1) * kg(1)")],
+    },
 ];
 
 #[test]
@@ -208,9 +241,19 @@ fn measure_compile_fail_fixtures_report_their_exact_diagnostics() {
 
         let fixture_module = errors
             .iter()
-            .find(|diag| probe.expected.iter().any(|(code, text)| *code == diag.code.as_str() && *text == span_text(&source, diag)))
+            .find(|diag| {
+                probe
+                    .expected
+                    .iter()
+                    .any(|(code, text)| *code == diag.code.as_str() && *text == span_text(&source, diag))
+            })
             .map(|diag| diag.primary.module.clone())
-            .unwrap_or_else(|| panic!("{}: expected diagnostic {:?} not reported; reported {reported:?}", probe.fixture, probe.expected));
+            .unwrap_or_else(|| {
+                panic!(
+                    "{}: expected diagnostic {:?} not reported; reported {reported:?}",
+                    probe.fixture, probe.expected
+                )
+            });
 
         let unrelated: Vec<_> = errors
             .iter()
@@ -229,7 +272,11 @@ fn measure_compile_fail_fixtures_report_their_exact_diagnostics() {
             .map(|diag| (diag.code.as_str(), span_text(&source, diag)))
             .collect();
         let expected: BTreeSet<(&str, &str)> = probe.expected.iter().copied().collect();
-        assert_eq!(observed, expected, "{}: fixture-module diagnostics differ from the exact catalog", probe.fixture);
+        assert_eq!(
+            observed, expected,
+            "{}: fixture-module diagnostics differ from the exact catalog",
+            probe.fixture
+        );
     }
 }
 
@@ -257,7 +304,11 @@ fn measure_compile_pass_fixtures_analyze_without_errors() {
         assert!(
             package_errors.is_empty(),
             "{name} must compile with no error diagnostics: {:?}",
-            package_errors.iter().take(40).map(|diag| (&diag.primary.module, diag.primary.range, diag.code.as_str(), diag.message.as_str())).collect::<Vec<_>>()
+            package_errors
+                .iter()
+                .take(40)
+                .map(|diag| (&diag.primary.module, diag.primary.range, diag.code.as_str(), diag.message.as_str()))
+                .collect::<Vec<_>>()
         );
     }
 }
@@ -298,7 +349,11 @@ fn measure_weight_reduces_with_its_checked_quantity_type() {
         static_outcome_summary(&product.outcome),
         measure_static_failure_context(&analyzed)
     );
-    let result_type = product.authority.as_ref().and_then(|authority| authority.result_type).expect("weight result type");
+    let result_type = product
+        .authority
+        .as_ref()
+        .and_then(|authority| authority.result_type)
+        .expect("weight result type");
     assert_eq!(analyzed.semantic.store.format_type(result_type), "Quantity<Force, Rational>");
     let value = product.value().expect("reduced weight value");
     let values = analyzed.semantic.static_values();
@@ -318,38 +373,66 @@ fn measure_weight_reduces_with_its_checked_quantity_type() {
         .expect("the checked initializer expression is the mass-by-gravity call");
     let callable = multiplication.callable.as_ref().expect("checked multiplication selects one callable");
     assert_eq!(callable.selector.encode(), "*(_)", "the checked `mass * gravity` operator target");
-    assert_eq!(callable.try_declaration_owner(), Some(&quantity.owner), "the selected method belongs to Quantity");
+    assert_eq!(
+        callable.try_declaration_owner(),
+        Some(&quantity.owner),
+        "the selected method belongs to Quantity"
+    );
     assert_eq!(callable.side, telos_semantic::identity::DispatchSide::Instance);
     let signature = analyzed
         .semantic
         .callable_signatures()
         .get(callable)
         .expect("selected Quantity multiplication belongs to the canonical signature table");
-    assert_eq!(&signature.callable, callable, "the signature table retains the exact selected callable identity");
+    assert_eq!(
+        &signature.callable, callable,
+        "the signature table retains the exact selected callable identity"
+    );
     assert_eq!(signature.owner, quantity.owner, "the checked signature has Quantity as its canonical owner");
-    assert_eq!(signature.selector, callable.selector, "the signature selector agrees with the checked call target");
-    let specialization = multiplication.call_specialization.as_ref().expect("checked multiplication carries its specialization");
+    assert_eq!(
+        signature.selector, callable.selector,
+        "the signature selector agrees with the checked call target"
+    );
+    let specialization = multiplication
+        .call_specialization
+        .as_ref()
+        .expect("checked multiplication carries its specialization");
     assert_eq!(&specialization.callable, callable, "specialization belongs to the selected callable");
     assert!(!specialization.bindings.is_empty(), "generic quantity multiplication is specialized");
     assert_eq!(analyzed.semantic.store.format_type(specialized_type(&analyzed, specialization, "K")), "Mass");
-    assert_eq!(analyzed.semantic.store.format_type(specialized_type(&analyzed, specialization, "N")), "Rational");
-    assert_eq!(analyzed.semantic.store.format_type(specialized_type(&analyzed, specialization, "R")), "Acceleration");
+    assert_eq!(
+        analyzed.semantic.store.format_type(specialized_type(&analyzed, specialization, "N")),
+        "Rational"
+    );
+    assert_eq!(
+        analyzed.semantic.store.format_type(specialized_type(&analyzed, specialization, "R")),
+        "Acceleration"
+    );
     let product_kind_evidence = specialization
         .conformances
         .iter()
         .find(|binding| binding.callee_conformance.trait_ref.declaration.name.as_ref() == "ProductKind")
         .expect("checked specialization carries ProductKind conformance evidence");
     let telos_semantic::types::parameter::TypeTerm::Canonical(subject) = &product_kind_evidence.callee_conformance.subject else {
-        panic!("ProductKind subject must be canonical after specialization: {:?}", product_kind_evidence.callee_conformance.subject);
+        panic!(
+            "ProductKind subject must be canonical after specialization: {:?}",
+            product_kind_evidence.callee_conformance.subject
+        );
     };
     assert_eq!(analyzed.semantic.store.format_type(*subject), "Mass");
     assert_eq!(product_kind_evidence.callee_conformance.trait_ref.arguments.len(), 1);
     assert_eq!(
-        analyzed.semantic.store.format_type(product_kind_evidence.callee_conformance.trait_ref.arguments[0]),
+        analyzed
+            .semantic
+            .store
+            .format_type(product_kind_evidence.callee_conformance.trait_ref.arguments[0]),
         "Acceleration"
     );
     let GenericCallConformanceSource::Exact { evidence } = &product_kind_evidence.source else {
-        panic!("Mass |= ProductKind<Acceleration> must retain its selected exact witness, got {:?}", product_kind_evidence.source);
+        panic!(
+            "Mass |= ProductKind<Acceleration> must retain its selected exact witness, got {:?}",
+            product_kind_evidence.source
+        );
     };
     assert_eq!(analyzed.semantic.store.format_type(evidence.exact_target), "Mass");
     assert_eq!(analyzed.semantic.store.format_type(evidence.exact_trait_ref.arguments[0]), "Acceleration");
@@ -378,7 +461,6 @@ fn measure_weight_reduces_with_its_checked_quantity_type() {
         }),
         "the checked mass-by-gravity initializer must not cross a Dynamic boundary"
     );
-
 }
 
 #[test]
@@ -386,13 +468,13 @@ fn materialized_measure_weight_keeps_its_exact_runtime_type() {
     let limits = telos_compiler_artifact::limits::ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory for canonical Universe artifact");
     let universe = super::modules_package_chain_support::full_universe(&limits, scratch.path());
-    let analyzed = ProgramAnalyzer::analyze_entry_selection_with_image(
-        EntrySelection::Project(measure_package()),
-        universe.formal_image.clone(),
-    )
-    .unwrap_or_else(|error| panic!("measure must analyze against the canonical image: {error}"));
+    let analyzed = ProgramAnalyzer::analyze_entry_selection_with_image(EntrySelection::Project(measure_package()), universe.formal_image.clone())
+        .unwrap_or_else(|error| panic!("measure must analyze against the canonical image: {error}"));
     let compiled = ProgramCompiler::compile_analyzed(&analyzed).expect("measure compiles with its reduced constants");
-    let metadata = compiled.semantic_metadata.as_deref().expect("compiled program retains runtime semantic metadata");
+    let metadata = compiled
+        .semantic_metadata
+        .as_deref()
+        .expect("compiled program retains runtime semantic metadata");
     for (name, expected_type) in [
         ("kg", "LinearUnit<Mass>"),
         ("mps2", "LinearUnit<Acceleration>"),
@@ -405,9 +487,18 @@ fn materialized_measure_weight_keeps_its_exact_runtime_type() {
             .iter()
             .find_map(|(id, product)| (id.name() == name).then_some(product))
             .unwrap_or_else(|| panic!("missing materialized measure const `{name}`"));
-        assert!(matches!(product.outcome, StaticEvalOutcome::Reduced(_)), "`{name}` must be Reduced: {:?}", product.outcome);
+        assert!(
+            matches!(product.outcome, StaticEvalOutcome::Reduced(_)),
+            "`{name}` must be Reduced: {:?}",
+            product.outcome
+        );
         assert_eq!(
-            product.authority.as_ref().and_then(|authority| authority.result_type).map(|ty| analyzed.semantic.store.format_type(ty)).as_deref(),
+            product
+                .authority
+                .as_ref()
+                .and_then(|authority| authority.result_type)
+                .map(|ty| analyzed.semantic.store.format_type(ty))
+                .as_deref(),
             Some(expected_type),
             "checked type for materialized `{name}`"
         );
@@ -415,11 +506,7 @@ fn materialized_measure_weight_keeps_its_exact_runtime_type() {
         let StaticValueData::Data(data_id) = analyzed.semantic.static_values().get(value).expect("static constant value is valid") else {
             panic!("`{name}` must be a data product for runtime materialization");
         };
-        let data = analyzed
-            .semantic
-            .static_values()
-            .get_data(*data_id)
-            .expect("static data value exists");
+        let data = analyzed.semantic.static_values().get_data(*data_id).expect("static data value exists");
         assert_eq!(analyzed.semantic.store.format_type(data.result_type), expected_type, "stored type for `{name}`");
 
         let module = compiled.modules.get(product.id.module()).expect("compiled owner module");
@@ -428,7 +515,8 @@ fn materialized_measure_weight_keeps_its_exact_runtime_type() {
             .static_constants
             .get(name)
             .unwrap_or_else(|| panic!("compiled lowering has no static constant `{name}`"));
-        let Some(telos_core::modules::semantic_lowering::StaticConstantRuntimeDescriptor::Data { construction, .. }) = spec.runtime_descriptor.as_deref() else {
+        let Some(telos_core::modules::semantic_lowering::StaticConstantRuntimeDescriptor::Data { construction, .. }) = spec.runtime_descriptor.as_deref()
+        else {
             panic!("`{name}` must carry a declared-data runtime construction recipe");
         };
         let (origin, arguments): (&str, &[&str]) = match name {
@@ -445,7 +533,11 @@ fn materialized_measure_weight_keeps_its_exact_runtime_type() {
     let mut vm = universe.new_vm().expect("canonical artifact VM");
     vm.set_output(Box::new(output));
     vm.run_compiled(&compiled).expect("measure initializes and runs with materialized weight");
-    assert!(captured.bytes().ends_with(b"15000\n"), "runtime observes the materialized weight: {:?}", captured.bytes());
+    assert!(
+        captured.bytes().ends_with(b"15000\n"),
+        "runtime observes the materialized weight: {:?}",
+        captured.bytes()
+    );
 }
 
 #[test]
@@ -515,5 +607,9 @@ fn static_proof_project_runs_with_exact_values() {
         .run_compiled(&compiled)
         .expect("static-proof runs with materialized constants");
     let expected = "distance = 180 km\nweight = 15000 N\nload = 6000 N\nspeed = 15 km/h\nwork = 30 J\nthermal = 10 ΔC\nstatically verified = true\n";
-    assert!(captured.bytes().ends_with(expected.as_bytes()), "unexpected static-proof output: {:?}", captured.bytes());
+    assert!(
+        captured.bytes().ends_with(expected.as_bytes()),
+        "unexpected static-proof output: {:?}",
+        captured.bytes()
+    );
 }

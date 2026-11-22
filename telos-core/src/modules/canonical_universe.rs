@@ -5,7 +5,9 @@
 //! each [`crate::vm::VM`].
 
 use crate::modules::{AnalyzedProgram, CompiledProgram, ProgramCompiler};
-use crate::native::{MODULE_FUNCTION_PRIMITIVES, NativeSourceIndex, NativeContractMode, PRIMITIVES, verify_native_contracts, verify_native_module_functions};
+use crate::native::{MODULE_FUNCTION_PRIMITIVES, NativeContractMode, NativeSourceIndex, PRIMITIVES, verify_native_contracts, verify_native_module_functions};
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
 use telos_common::identity::BUILTIN_UNIVERSE;
 use telos_common::range::SourceRange;
 use telos_modules::{
@@ -15,8 +17,6 @@ use telos_modules::{
 use telos_semantic::identity::{CallableId, ExpressionId};
 use telos_semantic::match_semantics::ExhaustivenessResult;
 use telos_semantic::snapshot::SemanticSnapshot;
-use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock};
 use thiserror::Error;
 
 #[cfg(test)]
@@ -258,15 +258,18 @@ pub(crate) fn build_canonical_universe_program_with_image(
         }
         CanonicalUniverseBuildError::NativeContracts(message)
     })?;
-    verify_native_module_functions(&source_index, &MODULE_FUNCTION_PRIMITIVES.iter().collect::<Vec<_>>(), NativeContractMode::Strict).map_err(
-        |error| {
-            let mut message = error.to_string();
-            if telos_modules::builtin::universe_source_mode() == telos_modules::builtin::UniverseSourceMode::Live {
-                message.push_str("; binary built before the Universe edit? rebuild with cargo");
-            }
-            CanonicalUniverseBuildError::NativeContracts(message)
-        },
-    )?;
+    verify_native_module_functions(
+        &source_index,
+        &MODULE_FUNCTION_PRIMITIVES.iter().collect::<Vec<_>>(),
+        NativeContractMode::Strict,
+    )
+    .map_err(|error| {
+        let mut message = error.to_string();
+        if telos_modules::builtin::universe_source_mode() == telos_modules::builtin::UniverseSourceMode::Live {
+            message.push_str("; binary built before the Universe edit? rebuild with cargo");
+        }
+        CanonicalUniverseBuildError::NativeContracts(message)
+    })?;
 
     let project_universe = Arc::new(ProjectUniverse::new());
     let filesystem = FilesystemSourceProvider::new();
@@ -332,7 +335,15 @@ pub(crate) fn build_canonical_universe_program_with_image(
         for (module, diagnostics) in semantic.diagnostics.iter() {
             for d in diagnostics.iter() {
                 if d.severity == telos_semantic::DiagnosticSeverity::Error {
-                    eprintln!("DEBUGDIAG {:?} {:?} {:?} {} {:?} {:?}", module, d.code, d.primary_range, d.message, d.notes, d.labels.iter().map(|l| l.message.clone()).collect::<Vec<_>>());
+                    eprintln!(
+                        "DEBUGDIAG {:?} {:?} {:?} {} {:?} {:?}",
+                        module,
+                        d.code,
+                        d.primary_range,
+                        d.message,
+                        d.notes,
+                        d.labels.iter().map(|l| l.message.clone()).collect::<Vec<_>>()
+                    );
                 }
             }
         }

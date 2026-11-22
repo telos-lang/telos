@@ -13,10 +13,10 @@ use crate::trait_dispatch::{TraitDispatchResolution, selected_callable, target_f
 use crate::types::evidence::TypeKnowledge;
 use crate::types::relation::TypeHierarchy;
 use crate::types::store::{TypeData, TypeStore};
-use telos_common::range::SourceRange;
-use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorSlot};
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use telos_common::range::SourceRange;
+use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorSlot};
 
 /// Dispatch side used while resolving an editor receiver.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

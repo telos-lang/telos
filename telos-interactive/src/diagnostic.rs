@@ -33,10 +33,7 @@ pub struct CellDiagnostic {
 pub enum InteractiveFailure {
     Syntax(SyntaxError),
     Dependency(PhError),
-    Compile {
-        error: PhError,
-        source_id: u32,
-    },
+    Compile { error: PhError, source_id: u32 },
     Runtime(PhError),
     Resource(VmResourceTermination),
     Fatal(FatalVmFault),
@@ -61,15 +58,8 @@ impl InteractiveFailure {
         match self {
             Self::Syntax(err) => {
                 let (line, col) = line_col(src, err.range.start);
-                let source = telos_core::diagnostics::syntax::SyntaxDiagnosticSource {
-                    path: None,
-                    text: src,
-                };
-                let message = telos_core::diagnostics::syntax::render_syntax_diagnostic(
-                    err,
-                    Some(source),
-                    &plain,
-                );
+                let source = telos_core::diagnostics::syntax::SyntaxDiagnosticSource { path: None, text: src };
+                let message = telos_core::diagnostics::syntax::render_syntax_diagnostic(err, Some(source), &plain);
                 CellDiagnostic {
                     phase: CellDiagnosticPhase::Parse,
                     message,
@@ -88,12 +78,8 @@ impl InteractiveFailure {
             Self::Compile { error, source_id } => {
                 let source_text = module.and_then(|m| m.source_at(*source_id)).map(|s| s.as_str());
                 let path = module.map(|m| m.path.as_str());
-                let source = source_text.map(|text| telos_core::diagnostics::compiler::DiagnosticSource {
-                    path,
-                    text,
-                });
-                let message =
-                    telos_core::diagnostics::compiler::render_compile_failure(error, source, &plain);
+                let source = source_text.map(|text| telos_core::diagnostics::compiler::DiagnosticSource { path, text });
+                let message = telos_core::diagnostics::compiler::render_compile_failure(error, source, &plain);
                 CellDiagnostic {
                     phase: CellDiagnosticPhase::Compile,
                     message,

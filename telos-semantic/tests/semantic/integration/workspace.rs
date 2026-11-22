@@ -1,6 +1,9 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedModuleInterface};
+use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::project::ProjectUniverse;
@@ -11,9 +14,6 @@ use telos_semantic::types::environment::{TypeEnvironment, TypeView};
 use telos_semantic::types::id::KindId;
 use telos_semantic::types::store::TypeData;
 use telos_semantic::{SemanticWorkspaceInput, SemanticWorkspaceSession, analyze_single_module, analyze_workspace};
-use std::collections::BTreeMap;
-use std::fs;
-use std::sync::Arc;
 use tempfile::TempDir;
 
 fn batch_source(path: &str) -> SourceLocation {
@@ -154,7 +154,16 @@ fn removing_bodyless_intrinsic_type_retires_its_semantic_and_source_products() {
     let stable = DeclarationId::new(module.clone(), "Stable".into());
     assert!(first.snapshot.declarations.get(&form).is_some());
     assert!(first.snapshot.declarations.get(&stable).is_some());
-    assert!(first.snapshot.source_index.module(&module).unwrap().workspace_symbols().iter().any(|symbol| symbol.name.as_ref() == "Form"));
+    assert!(
+        first
+            .snapshot
+            .source_index
+            .module(&module)
+            .unwrap()
+            .workspace_symbols()
+            .iter()
+            .any(|symbol| symbol.name.as_ref() == "Form")
+    );
 
     let removed = session
         .apply_module_mutations([WorkspaceSourceBatchMutation::SetOverlay {
@@ -165,8 +174,14 @@ fn removing_bodyless_intrinsic_type_retires_its_semantic_and_source_products() {
         }])
         .expect("intrinsic type removal publication");
 
-    assert!(removed.snapshot.declarations.get(&form).is_none(), "removed intrinsic declaration must leave the catalog");
-    assert!(removed.snapshot.declarations.get(&stable).is_some(), "unaffected nominal declaration must remain");
+    assert!(
+        removed.snapshot.declarations.get(&form).is_none(),
+        "removed intrinsic declaration must leave the catalog"
+    );
+    assert!(
+        removed.snapshot.declarations.get(&stable).is_some(),
+        "unaffected nominal declaration must remain"
+    );
     let module_index = removed.snapshot.source_index.module(&module).expect("updated source module");
     assert!(module_index.structure.declaration_sources.get(&form).is_none());
     assert!(!module_index.workspace_symbols().iter().any(|symbol| symbol.name.as_ref() == "Form"));
@@ -341,10 +356,15 @@ fn linked_alias_workspace(modules: Vec<LinkedAliasModule>) -> (Arc<LinkedProgram
             .map(|name| {
                 (
                     (*name).into(),
-                    crate::route_fixture::binding_getter(*name, SymbolId {
+                    crate::route_fixture::binding_getter(
+                        *name,
+                        SymbolId {
                             module: module.clone(),
                             name: (*name).into(),
-                        }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+                        },
+                        telos_modules::interface::ModuleBindingSemantics::Declaration,
+                        telos_common::range::SourceRange::default(),
+                    ),
                 )
             })
             .collect::<BTreeMap<_, _>>();
@@ -515,8 +535,18 @@ export Client
         module: client_module.clone(),
         name: "Client".into(),
     };
-    let service_export = crate::route_fixture::binding_getter("Service", service_symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default());
-    let client_export = crate::route_fixture::binding_getter("Client", client_symbol, telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default());
+    let service_export = crate::route_fixture::binding_getter(
+        "Service",
+        service_symbol.clone(),
+        telos_modules::interface::ModuleBindingSemantics::Declaration,
+        Default::default(),
+    );
+    let client_export = crate::route_fixture::binding_getter(
+        "Client",
+        client_symbol,
+        telos_modules::interface::ModuleBindingSemantics::Declaration,
+        Default::default(),
+    );
     let mut modules = BTreeMap::new();
     modules.insert(
         api_module.clone(),
@@ -524,7 +554,10 @@ export Client
             interface: LinkedModuleInterface {
                 module: api_module.clone(),
                 kind: ModuleKind::Module,
-                routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Service".into(), service_export)]))),
+                routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                    "Service".into(),
+                    service_export,
+                )]))),
                 metadata: ModuleMetadata::default(),
             },
             bindings: ModuleBindingLayout {
@@ -542,7 +575,10 @@ export Client
             interface: LinkedModuleInterface {
                 module: client_module.clone(),
                 kind: ModuleKind::Module,
-                routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Client".into(), client_export)]))),
+                routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                    "Client".into(),
+                    client_export,
+                )]))),
                 metadata: ModuleMetadata::default(),
             },
             bindings: ModuleBindingLayout {
@@ -662,10 +698,15 @@ fn workspace_multi_module_linking_resolution_and_cycles() {
     let mut point_exports = BTreeMap::new();
     point_exports.insert(
         "Point".into(),
-        crate::route_fixture::binding_getter("Point", SymbolId {
+        crate::route_fixture::binding_getter(
+            "Point",
+            SymbolId {
                 module: point_mod.clone(),
                 name: "Point".into(),
-            }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+            },
+            telos_modules::interface::ModuleBindingSemantics::Declaration,
+            telos_common::range::SourceRange::default(),
+        ),
     );
     modules.insert(
         point_mod.clone(),
@@ -691,10 +732,15 @@ fn workspace_multi_module_linking_resolution_and_cycles() {
     let mut circle_exports = BTreeMap::new();
     circle_exports.insert(
         "Circle".into(),
-        crate::route_fixture::binding_getter("Circle", SymbolId {
+        crate::route_fixture::binding_getter(
+            "Circle",
+            SymbolId {
                 module: circle_mod.clone(),
                 name: "Circle".into(),
-            }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+            },
+            telos_modules::interface::ModuleBindingSemantics::Declaration,
+            telos_common::range::SourceRange::default(),
+        ),
     );
     modules.insert(
         circle_mod.clone(),
@@ -777,10 +823,15 @@ fn inheritance_cycle_is_rejected_in_workspace() {
                 kind: ModuleKind::Module,
                 routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                     "A".into(),
-                    crate::route_fixture::binding_getter("A", SymbolId {
+                    crate::route_fixture::binding_getter(
+                        "A",
+                        SymbolId {
                             module: mod_a.clone(),
                             name: "A".into(),
-                        }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+                        },
+                        telos_modules::interface::ModuleBindingSemantics::Declaration,
+                        telos_common::range::SourceRange::default(),
+                    ),
                 )]))),
                 metadata: ModuleMetadata::default(),
             },
@@ -805,10 +856,15 @@ fn inheritance_cycle_is_rejected_in_workspace() {
                 kind: ModuleKind::Module,
                 routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                     "B".into(),
-                    crate::route_fixture::binding_getter("B", SymbolId {
+                    crate::route_fixture::binding_getter(
+                        "B",
+                        SymbolId {
                             module: mod_b.clone(),
                             name: "B".into(),
-                        }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+                        },
+                        telos_modules::interface::ModuleBindingSemantics::Declaration,
+                        telos_common::range::SourceRange::default(),
+                    ),
                 )]))),
                 metadata: ModuleMetadata::default(),
             },
@@ -995,10 +1051,15 @@ fn deterministic_fresh_store_analysis_matches_structurally() {
                     kind: ModuleKind::Module,
                     routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                         "Base".into(),
-                        crate::route_fixture::binding_getter("Base", SymbolId {
+                        crate::route_fixture::binding_getter(
+                            "Base",
+                            SymbolId {
                                 module: mod_a.clone(),
                                 name: "Base".into(),
-                            }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+                            },
+                            telos_modules::interface::ModuleBindingSemantics::Declaration,
+                            telos_common::range::SourceRange::default(),
+                        ),
                     )]))),
                     metadata: ModuleMetadata::default(),
                 },
@@ -1020,10 +1081,15 @@ fn deterministic_fresh_store_analysis_matches_structurally() {
                     kind: ModuleKind::Module,
                     routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                         "Sub".into(),
-                        crate::route_fixture::binding_getter("Sub", SymbolId {
+                        crate::route_fixture::binding_getter(
+                            "Sub",
+                            SymbolId {
                                 module: mod_b.clone(),
                                 name: "Sub".into(),
-                            }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
+                            },
+                            telos_modules::interface::ModuleBindingSemantics::Declaration,
+                            telos_common::range::SourceRange::default(),
+                        ),
                     )]))),
                     metadata: ModuleMetadata::default(),
                 },

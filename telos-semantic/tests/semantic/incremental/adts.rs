@@ -1,6 +1,7 @@
 //! Incremental ADT declaration, candidate, and match-product scenarios.
 
 use super::support::{multi_module_input, single_module_input};
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_semantic::db::QueryKey;
@@ -9,7 +10,6 @@ use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::match_semantics::{PatternResolution, PatternSpaceSummary};
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::snapshot::SemanticSnapshot;
-use std::sync::Arc;
 
 fn module() -> ModuleId {
     ModuleId::resolved(ResolvedProjectId::from_raw(505), ModulePath::root())
@@ -189,8 +189,7 @@ fn adt_incr_04_adding_callable_family_member_changes_gap_candidates() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
     let source_a = "data Animal { Dog(_ age: Int) Cat }\nclass Test { run(_ value: Animal) -> Dynamic { match value { Dog* => 1 _ => 0 } } }\n";
-    let source_b =
-        "data Animal { Dog(_ age: Int) Dog(_ age: Int, breed: String) Cat }\nclass Test { run(_ value: Animal) -> Dynamic { match value { Dog* => 1 _ => 0 } } }\n";
+    let source_b = "data Animal { Dog(_ age: Int) Dog(_ age: Int, breed: String) Cat }\nclass Test { run(_ value: Animal) -> Dynamic { match value { Dog* => 1 _ => 0 } } }\n";
     let first = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -241,10 +240,8 @@ fn adt_incr_06_gadt_specialization_edit_changes_branch_product() {
 fn adt_incr_07_alias_union_expansion_invalidates_exhaustiveness() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
-    let source_a =
-        "data Choice { A B }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
-    let source_b =
-        "data Choice { A B C }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
+    let source_a = "data Choice { A B }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
+    let source_b = "data Choice { A B C }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
     let _ = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -264,10 +261,8 @@ fn adt_incr_07_alias_union_expansion_invalidates_exhaustiveness() {
 fn adt_incr_08_alias_union_contraction_updates_residual_witness() {
     let module = module();
     let mut session = SemanticWorkspaceSession::new();
-    let source_a =
-        "data Choice { A B C }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
-    let source_b =
-        "data Choice { A B }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
+    let source_a = "data Choice { A B C }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
+    let source_b = "data Choice { A B }\ntype ChoiceAlias = Choice\nclass Test { run(_ value: ChoiceAlias) -> Dynamic { match value { Choice::A => 1 Choice::B => 2 } } }\n";
     let _ = session
         .update(single_module_input(module.clone(), source_a, 1))
         .expect("semantic test update should succeed");
@@ -454,7 +449,10 @@ fn data_incr_03_unrelated_module_edit_reuses_data_product() {
 
     let second = session
         .update(multi_module_input(
-            vec![(data_module, data_source.into()), (unrelated_module, "class Other { value() -> Dynamic { 2 } }\n".into())],
+            vec![
+                (data_module, data_source.into()),
+                (unrelated_module, "class Other { value() -> Dynamic { 2 } }\n".into()),
+            ],
             2,
         ))
         .expect("semantic test update should succeed");
@@ -513,12 +511,8 @@ fn data_incr_04_visibility_edit_changes_access_without_changing_identity() {
         second.snapshot.diagnostics
     );
 
-    let cold = telos_semantic::analyze_single_module(
-        module.clone(),
-        Arc::from(source_private),
-        Arc::new(telos_ast::parse(source_private, 0).program),
-    )
-    .expect("semantic test analysis should succeed");
+    let cold = telos_semantic::analyze_single_module(module.clone(), Arc::from(source_private), Arc::new(telos_ast::parse(source_private, 0).program))
+        .expect("semantic test analysis should succeed");
     assert_eq!(
         second.snapshot.all_diagnostics().map(|diagnostic| diagnostic.code).collect::<Vec<_>>(),
         cold.snapshot.all_diagnostics().map(|diagnostic| diagnostic.code).collect::<Vec<_>>(),

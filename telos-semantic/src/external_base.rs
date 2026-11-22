@@ -23,9 +23,9 @@ use crate::traits::{TraitHeaderTable, TraitSurfaceTable};
 use crate::type_alias::TypeAliasTable;
 use crate::types::relation::MapTypeHierarchy;
 use crate::types::store::TypeStore;
-use telos_modules::{ExternalModuleAuthority, ExternalModuleAuthoritySet};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use telos_modules::{ExternalModuleAuthority, ExternalModuleAuthoritySet};
 
 fn incomplete(message: impl Into<String>) -> CanonicalImageError {
     CanonicalImageError::IncompletePublication(message.into())
@@ -491,7 +491,9 @@ impl ExternalSemanticSessionSeed {
             for (callable, lowering) in snapshot.static_callable_programs.iter() {
                 validate_owner(&modules, generation_index, callable.module(), "static callable program")?;
                 if static_callable_programs.get(callable).is_some() {
-                    return Err(incomplete(format!("static callable is owned by multiple immutable artifact generations: {callable:?}")));
+                    return Err(incomplete(format!(
+                        "static callable is owned by multiple immutable artifact generations: {callable:?}"
+                    )));
                 }
                 static_callable_programs.insert(callable.clone(), lowering.clone());
             }
@@ -546,11 +548,7 @@ impl ExternalSemanticSessionSeed {
                 };
                 let parent_route = dispatch
                     .effective_route(&parent.receiver, parent.side, &parent.selector)
-                    .ok_or_else(|| {
-                        incomplete(format!(
-                            "effective dispatch route {key:?} references missing parent route {parent:?}"
-                        ))
-                    })?;
+                    .ok_or_else(|| incomplete(format!("effective dispatch route {key:?} references missing parent route {parent:?}")))?;
                 let parent_arm = parent_route.arms.get(usize::from(*parent_rank)).ok_or_else(|| {
                     incomplete(format!(
                         "effective dispatch route {key:?} references parent rank {parent_rank} outside {parent:?}"

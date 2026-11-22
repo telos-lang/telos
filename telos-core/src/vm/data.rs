@@ -159,8 +159,7 @@ impl VM {
         };
 
         let component_slots = (0..spec.components.len()).map(|index| index as u32).collect::<Vec<_>>().into_boxed_slice();
-        let (layout_id, represented_slots) =
-            self.compose_represented_data_layout(&spec.owner, layout_spec, Some(&component_slots), None)?;
+        let (layout_id, represented_slots) = self.compose_represented_data_layout(&spec.owner, layout_spec, Some(&component_slots), None)?;
         let layout = self
             .heap
             .product_layouts
@@ -185,13 +184,9 @@ impl VM {
             return Ok(Some(descriptor_id));
         }
 
-        let descriptor_id = self.data_registry.register_with_component_slots(
-            spec.owner.clone(),
-            behavior_class,
-            None,
-            layout_id,
-            Some(component_slots),
-        );
+        let descriptor_id = self
+            .data_registry
+            .register_with_component_slots(spec.owner.clone(), behavior_class, None, layout_id, Some(component_slots));
         self.data_registry.set_descriptor_represented_slots(descriptor_id, represented_slots);
         Ok(Some(descriptor_id))
     }
@@ -293,12 +288,8 @@ impl VM {
         self.install_data_storage_representations(&spec.constructor.owner)?;
         let exact_type = self.data_spec_exact_type(spec, env_id)?;
         let component_slots = Some(spec.component_to_logical.clone());
-        let (layout_id, represented_slots) = self.compose_represented_data_layout(
-            &spec.constructor.owner,
-            &spec.layout,
-            component_slots.as_deref(),
-            Some(exact_type),
-        )?;
+        let (layout_id, represented_slots) =
+            self.compose_represented_data_layout(&spec.constructor.owner, &spec.layout, component_slots.as_deref(), Some(exact_type))?;
         let base_descriptor = self
             .data_registry
             .descriptor_by_declaration(&spec.constructor.owner)
@@ -314,10 +305,12 @@ impl VM {
         };
         let descriptor = if is_nominal_base_type && let Some(base_descriptor) = base_descriptor {
             self.data_registry.bind_nominal_type(base_descriptor.runtime_id, exact_type);
-            self.data_registry.set_descriptor_represented_slots(base_descriptor.runtime_id, represented_slots);
+            self.data_registry
+                .set_descriptor_represented_slots(base_descriptor.runtime_id, represented_slots);
             base_descriptor.runtime_id
         } else {
-            let descriptor = self.data_registry
+            let descriptor = self
+                .data_registry
                 .intern_exact_with_component_slots(
                     crate::data::RuntimeDataSpecialization {
                         semantic_owner: spec.constructor.owner.clone(),
@@ -529,7 +522,9 @@ impl VM {
                     .and_then(|slots| slots.get(component_index as usize))
                     .is_some_and(Option::is_some)
                 {
-                    return Err(RuntimeError::Internal("represented data component cannot be read synchronously without Rep.read".into()));
+                    return Err(RuntimeError::Internal(
+                        "represented data component cannot be read synchronously without Rep.read".into(),
+                    ));
                 }
                 return data_obj
                     .storage
@@ -572,7 +567,9 @@ impl VM {
                 .and_then(|slots| slots.get(logical_index as usize))
                 .is_some_and(Option::is_some)
             {
-                return Err(RuntimeError::Internal("represented data product slot cannot be read synchronously without Rep.read".into()));
+                return Err(RuntimeError::Internal(
+                    "represented data product slot cannot be read synchronously without Rep.read".into(),
+                ));
             }
             return data_obj
                 .storage
@@ -698,12 +695,7 @@ mod physical_slot_repr_tests {
 
         let traced_value = vm.alloc_string_value("traced product component".to_owned());
         let traced_ref = traced_value.as_obj().expect("string value is heap allocated");
-        let values = [
-            Value::float(3.5),
-            Value::bool(true),
-            Value::symbol(crate::interner::Symbol(41)),
-            traced_value,
-        ];
+        let values = [Value::float(3.5), Value::bool(true), Value::symbol(crate::interner::Symbol(41)), traced_value];
         let storage = ProductStorage::from_values(ProductLayoutId(0), &physical_layout, &values).expect("values encode under the P-derived layout");
 
         assert_eq!(storage.word_len(), 5);
@@ -713,7 +705,10 @@ mod physical_slot_repr_tests {
         assert_eq!(storage.load_component(&physical_layout, 3), Ok(values[3]));
         let (payload, meta) = traced_value.raw_words();
         assert_eq!(&storage.words()[3..5], &[payload, meta]);
-        assert_eq!(vm.heap.as_string(traced_ref).expect("traced object remains in the heap").value(), "traced product component");
+        assert_eq!(
+            vm.heap.as_string(traced_ref).expect("traced object remains in the heap").value(),
+            "traced product component"
+        );
     }
 
     #[test]
@@ -754,10 +749,10 @@ mod physical_slot_repr_tests {
 
         let float_value = Value::float(3.5);
         let object_value = vm.alloc_string_value("object-backed physical slot".to_owned());
-        let float_storage = ProductStorage::from_values(float_layout_id, &float_layout, &[float_value])
-            .expect("Float value encodes in the registered Float64 layout");
-        let object_storage = ProductStorage::from_values(object_layout_id, &object_layout, &[object_value])
-            .expect("Object value encodes in the registered Value layout");
+        let float_storage =
+            ProductStorage::from_values(float_layout_id, &float_layout, &[float_value]).expect("Float value encodes in the registered Float64 layout");
+        let object_storage =
+            ProductStorage::from_values(object_layout_id, &object_layout, &[object_value]).expect("Object value encodes in the registered Value layout");
 
         assert_eq!(float_storage.layout_id(), float_layout_id);
         assert_eq!(object_storage.layout_id(), object_layout_id);
@@ -803,7 +798,10 @@ mod physical_slot_repr_tests {
             Ok(physical_value),
         );
         assert_eq!(
-            vm.heap.as_string(physical_ref).expect("P-derived Value slot traces the physical reference").value(),
+            vm.heap
+                .as_string(physical_ref)
+                .expect("P-derived Value slot traces the physical reference")
+                .value(),
             "physical reference for logical bool",
         );
 
@@ -903,12 +901,8 @@ mod physical_slot_repr_tests {
             "expected Bool for Bool component slot"
         );
         assert_eq!(
-            ProductStorage::from_values(
-                layout_id,
-                &physical_layout,
-                &[Value::float(1.5), Value::bool(true), Value::int(3)],
-            )
-            .expect_err("Symbol slots reject non-symbol values"),
+            ProductStorage::from_values(layout_id, &physical_layout, &[Value::float(1.5), Value::bool(true), Value::int(3)],)
+                .expect_err("Symbol slots reject non-symbol values"),
             "expected Symbol for Symbol component slot"
         );
     }

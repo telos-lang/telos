@@ -1,6 +1,8 @@
 use crate::semantic::support::WorkspaceFixture;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_modules::identity::{ModuleComponent, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedModuleInterface};
+use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::SymbolId;
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout};
 use telos_modules::metadata::ModuleMetadata;
@@ -14,8 +16,6 @@ use telos_semantic::{
     static_eval::{StaticEvalError, StaticEvalOutcome, StaticEvaluator},
     static_value::{StaticValueData, StaticValueStore},
 };
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 #[test]
 fn session_publishes_checked_static_body_with_stable_const_reads() {
@@ -494,7 +494,10 @@ fn session_publishes_checked_static_body_with_stable_const_reads() {
         &CancellationToken::new(),
         &[],
     )
-    .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits { max_semantic_bytes: 2, ..Default::default() })
+    .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits {
+        max_semantic_bytes: 2,
+        ..Default::default()
+    })
     .with_semantic_tables(
         fixture.analysis.snapshot.store(),
         &fixture.analysis.snapshot.data_semantics,
@@ -575,7 +578,10 @@ fn session_publishes_checked_static_body_with_stable_const_reads() {
 
     let mut exhausted_budget = QueryBudget::default();
     let budget_result = StaticEvaluator::new(applied, &mut StaticValueStore::new(), &mut exhausted_budget, &CancellationToken::new(), &[])
-        .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits { max_fuel: 0, ..Default::default() })
+        .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits {
+            max_fuel: 0,
+            ..Default::default()
+        })
         .with_static_definitions(fixture.analysis.snapshot.static_definitions())
         .evaluate();
     assert!(matches!(budget_result, StaticEvalOutcome::BudgetExceeded(_)));
@@ -803,8 +809,7 @@ type BreakCaller: Int { BreakCallee<> }
         .values()
         .find_map(|analysis| match analysis.denotation.as_ref() {
             Some(
-                telos_semantic::types::denotation::SemanticDenotation::TypeForm(form)
-                | telos_semantic::types::denotation::SemanticDenotation::StaticTerm(form),
+                telos_semantic::types::denotation::SemanticDenotation::TypeForm(form) | telos_semantic::types::denotation::SemanticDenotation::StaticTerm(form),
             ) => Some(*form),
             _ => None,
         })
@@ -907,7 +912,10 @@ type WhileNonBool: Int { while 1 { break }
             .unwrap_or_else(|| panic!("checked static definition {name}"));
         let mut values = StaticValueStore::new();
         let mut evaluator = StaticEvaluator::new(checked, &mut values, budget, cancellation, &[])
-            .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits { max_fuel, ..Default::default() })
+            .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits {
+                max_fuel,
+                ..Default::default()
+            })
             .with_type_store(fixture.analysis.snapshot.store())
             .with_static_definitions(fixture.analysis.snapshot.static_definitions());
         let outcome = evaluator.evaluate();
@@ -948,10 +956,7 @@ type WhileNonBool: Int { while 1 { break }
     let mut long_budget = QueryBudget::new(1_000_000);
     let (long, _, long_fuel) = evaluate("WhileLong", &mut long_budget, &CancellationToken::new(), 1_000_000);
     assert!(matches!(long, StaticEvalOutcome::Reduced(_)));
-    assert!(
-        long_fuel > short_fuel,
-        "longer loops must charge more semantic fuel"
-    );
+    assert!(long_fuel > short_fuel, "longer loops must charge more semantic fuel");
 
     let mut bounded_budget = QueryBudget::default();
     let (bounded, _, _) = evaluate("WhileForever", &mut bounded_budget, &CancellationToken::new(), 64);
@@ -977,7 +982,10 @@ type WhileNonBool: Int { while 1 { break }
     let mut active_budget = QueryBudget::new(10_000_000);
     let mut values = StaticValueStore::new();
     let mut evaluator = StaticEvaluator::new(checked, &mut values, &mut active_budget, &cancellation, &[])
-        .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits { max_fuel: u64::MAX, ..Default::default() })
+        .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits {
+            max_fuel: u64::MAX,
+            ..Default::default()
+        })
         .with_type_store(fixture.analysis.snapshot.store())
         .with_static_definitions(fixture.analysis.snapshot.static_definitions());
     let active = evaluator.evaluate();
@@ -1129,7 +1137,12 @@ fn imported_const_input(provider_source: &str, generation: u64) -> (SemanticWork
         module: provider.clone(),
         name: "base".into(),
     };
-    let export = crate::route_fixture::binding_getter("base", symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default());
+    let export = crate::route_fixture::binding_getter(
+        "base",
+        symbol.clone(),
+        telos_modules::interface::ModuleBindingSemantics::Declaration,
+        Default::default(),
+    );
     let provider_linked = LinkedModule {
         interface: LinkedModuleInterface {
             module: provider.clone(),
@@ -1240,7 +1253,12 @@ fn imported_const_expr_input(provider_source: &str, consumer_source: &str, gener
         module: provider.clone(),
         name: "base".into(),
     };
-    let export = crate::route_fixture::binding_getter("base", symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default());
+    let export = crate::route_fixture::binding_getter(
+        "base",
+        symbol.clone(),
+        telos_modules::interface::ModuleBindingSemantics::Declaration,
+        Default::default(),
+    );
     let provider_linked = LinkedModule {
         interface: LinkedModuleInterface {
             module: provider.clone(),

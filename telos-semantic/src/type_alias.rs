@@ -4,10 +4,10 @@ use crate::diagnostic::SemanticSourceSpan;
 use crate::identity::DeclarationId;
 use crate::types::id::{KindId, TypeId};
 use crate::types::parameter::GenericSignature;
-use telos_modules::identity::ModuleId;
-use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use telos_modules::identity::ModuleId;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, SortedMapEntriesError};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TypeAliasInfo {

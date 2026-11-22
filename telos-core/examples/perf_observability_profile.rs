@@ -1,8 +1,8 @@
-use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
-use telos_core::vm::{BufferedOutput, VM};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
+use telos_core::vm::{BufferedOutput, VM};
 use telos_observability::{ObservabilityLevel, PerfLifecycle, PerfRecorder, PerfRunMetadata};
 
 #[path = "support/perf_workloads.rs"]

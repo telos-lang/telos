@@ -97,13 +97,8 @@ pub enum SignatureUnknownReasonDto {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SignatureEvidenceDto {
-    Declared {
-        basis: String,
-    },
-    Inferred {
-        status: Option<String>,
-        origin: Option<String>,
-    },
+    Declared { basis: String },
+    Inferred { status: Option<String>, origin: Option<String> },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -315,13 +310,9 @@ pub enum QueryRequestDto {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SemanticQueryDto {
     #[serde(rename_all = "camelCase")]
-    DeclarationLookup {
-        declaration_identity_key: String,
-    },
+    DeclarationLookup { declaration_identity_key: String },
     #[serde(rename_all = "camelCase")]
-    MemberLookup {
-        member_identity_key: String,
-    },
+    MemberLookup { member_identity_key: String },
     #[serde(rename_all = "camelCase")]
     RelationCheck {
         relation_kind: BrowserRelationKindDto,
@@ -329,10 +320,7 @@ pub enum SemanticQueryDto {
         target_identity_key: String,
     },
     #[serde(rename_all = "camelCase")]
-    ConformanceCheck {
-        type_identity_key: String,
-        trait_identity_key: String,
-    },
+    ConformanceCheck { type_identity_key: String, trait_identity_key: String },
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -349,13 +337,9 @@ pub enum ArtifactProductQueryDto {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum KnownQueryValueDto {
     #[serde(rename_all = "camelCase")]
-    Declaration {
-        declaration: BrowserDeclarationDto,
-    },
+    Declaration { declaration: BrowserDeclarationDto },
     #[serde(rename_all = "camelCase")]
-    Member {
-        member: BrowserMemberDto,
-    },
+    Member { member: BrowserMemberDto },
     #[serde(rename_all = "camelCase")]
     Relation {
         relation_kind: BrowserRelationKindDto,
@@ -381,10 +365,7 @@ pub enum KnownQueryValueDto {
 #[serde(tag = "outcome", rename_all = "camelCase")]
 pub enum QueryResponseDto {
     #[serde(rename_all = "camelCase")]
-    Known {
-        snapshot_version: String,
-        value: KnownQueryValueDto,
-    },
+    Known { snapshot_version: String, value: KnownQueryValueDto },
     #[serde(rename_all = "camelCase")]
     Unknown {
         snapshot_version: String,
@@ -485,7 +466,9 @@ pub enum RuntimeValueDto {
 pub enum CellResultDto {
     Unit,
     #[serde(rename_all = "camelCase")]
-    Value { value: RuntimeValueDto },
+    Value {
+        value: RuntimeValueDto,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -498,20 +481,11 @@ pub enum CellResponseDto {
         diagnostics: Vec<DiagnosticDto>,
     },
     #[serde(rename_all = "camelCase")]
-    Failed {
-        runtime_version: String,
-        diagnostics: Vec<DiagnosticDto>,
-    },
+    Failed { runtime_version: String, diagnostics: Vec<DiagnosticDto> },
     #[serde(rename_all = "camelCase")]
-    Cancelled {
-        runtime_version: String,
-        diagnostics: Vec<DiagnosticDto>,
-    },
+    Cancelled { runtime_version: String, diagnostics: Vec<DiagnosticDto> },
     #[serde(rename_all = "camelCase")]
-    BudgetExceeded {
-        runtime_version: String,
-        diagnostics: Vec<DiagnosticDto>,
-    },
+    BudgetExceeded { runtime_version: String, diagnostics: Vec<DiagnosticDto> },
 }
 
 #[derive(Debug, Clone, Serialize)]

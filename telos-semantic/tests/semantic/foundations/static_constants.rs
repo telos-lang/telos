@@ -1,4 +1,5 @@
 use crate::semantic::incremental::support::{multi_module_input, single_module_input};
+use std::sync::Arc;
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_modules::linker::{ImportBindingId, LinkedReadSpec, SymbolId};
@@ -12,7 +13,6 @@ use telos_semantic::static_eval::residual::{StaticResidualParameter, StaticResid
 use telos_semantic::static_eval::{StaticEvalError, StaticEvalOutcome, StaticEvaluator};
 use telos_semantic::static_value::{StaticInt, StaticSequenceFamily, StaticValueData};
 use telos_semantic::types::store::TypeData;
-use std::sync::Arc;
 
 fn test_module() -> ModuleId {
     ModuleId::resolved(
@@ -64,8 +64,15 @@ fn product_constant_reduces_to_canonical_data_value() {
         panic!("point must be a canonical static Data value");
     };
     let data = snapshot.static_values().get_data(*id).expect("Data value");
-    let values = data.components.iter().map(|(_, value)| snapshot.static_values().get(*value).unwrap().clone()).collect::<Vec<_>>();
-    assert_eq!(values, vec![StaticValueData::Int(StaticInt::Small(3)), StaticValueData::Int(StaticInt::Small(5))]);
+    let values = data
+        .components
+        .iter()
+        .map(|(_, value)| snapshot.static_values().get(*value).unwrap().clone())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        values,
+        vec![StaticValueData::Int(StaticInt::Small(3)), StaticValueData::Int(StaticInt::Small(5))]
+    );
 }
 
 #[test]
@@ -546,7 +553,10 @@ fn test_static_sequence_budget_and_cancellation_do_not_publish_roots() {
     let mut values = telos_semantic::static_value::StaticValueStore::new();
     let mut budget = QueryBudget::default();
     let bounded = StaticEvaluator::for_constant(product.checked.as_deref().unwrap(), &mut values, &mut budget, &CancellationToken::new())
-        .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits { max_fuel: 0, ..Default::default() })
+        .with_static_limits(telos_semantic::static_eval::budget::StaticEvalLimits {
+            max_fuel: 0,
+            ..Default::default()
+        })
         .with_type_store(update.snapshot.store())
         .evaluate();
     assert!(matches!(bounded, StaticEvalOutcome::BudgetExceeded(_)));

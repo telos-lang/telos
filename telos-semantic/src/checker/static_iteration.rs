@@ -8,8 +8,8 @@ use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
 use crate::types::id::{KindId, TypeId};
 use crate::types::row::RecordRowTail;
 use crate::types::store::{TypeData, TypeStore};
-use telos_common::range::SourceRange;
 use std::collections::{BTreeMap, BTreeSet};
+use telos_common::range::SourceRange;
 
 /// The semantic mode of static structural iteration.
 #[derive(Clone, Debug, Eq, PartialEq)]

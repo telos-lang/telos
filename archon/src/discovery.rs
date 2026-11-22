@@ -138,17 +138,10 @@ pub fn discover(start: &Path) -> Option<PathBuf> {
 }
 
 /// Discovers the full invocation context (either standalone package or workspace with optional selected member).
-pub fn discover_context(
-    start_dir: &Path,
-    explicit_manifest: Option<&Path>,
-) -> Result<InvocationContext, DiscoveryError> {
+pub fn discover_context(start_dir: &Path, explicit_manifest: Option<&Path>) -> Result<InvocationContext, DiscoveryError> {
     match explicit_manifest {
         Some(path) => {
-            let candidate = if path.is_relative() {
-                start_dir.join(path)
-            } else {
-                path.to_path_buf()
-            };
+            let candidate = if path.is_relative() { start_dir.join(path) } else { path.to_path_buf() };
 
             if !candidate.is_file() {
                 return Err(DiscoveryError::ExplicitPathMissing(path.to_path_buf()));
@@ -202,12 +195,8 @@ pub fn discover_context(
         }
         None => {
             let canonical_start = start_dir.canonicalize()?;
-            let first_manifest = discover(&canonical_start)
-                .ok_or_else(|| DiscoveryError::NotFound(start_dir.to_path_buf()))?;
-            let first_dir = first_manifest
-                .parent()
-                .expect("manifest has parent")
-                .to_path_buf();
+            let first_manifest = discover(&canonical_start).ok_or_else(|| DiscoveryError::NotFound(start_dir.to_path_buf()))?;
+            let first_dir = first_manifest.parent().expect("manifest has parent").to_path_buf();
 
             let doc = ArchonDocument::load_file(&first_manifest)?;
             match doc {
@@ -262,9 +251,7 @@ pub fn resolve_selection(
     match context {
         InvocationContext::Standalone(_) => Ok(Vec::new()),
         InvocationContext::Workspace {
-            workspace,
-            selected_member,
-            ..
+            workspace, selected_member, ..
         } => {
             if let Some(pkg_str) = package_flag {
                 let parsed_name = PackageName::parse(pkg_str);
@@ -329,11 +316,7 @@ pub fn resolve_selection(
 pub fn locate_project(explicit: Option<&Path>, current_dir: &Path) -> Result<DiscoveredProject, DiscoveryError> {
     let manifest_path = match explicit {
         Some(path) => {
-            let candidate = if path.is_relative() {
-                current_dir.join(path)
-            } else {
-                path.to_path_buf()
-            };
+            let candidate = if path.is_relative() { current_dir.join(path) } else { path.to_path_buf() };
             if !candidate.is_file() {
                 return Err(DiscoveryError::ExplicitPathMissing(path.to_path_buf()));
             }
@@ -381,9 +364,7 @@ mod tests {
         let ctx = discover_context(ws_root, None).unwrap();
         match ctx {
             InvocationContext::Workspace {
-                workspace,
-                selected_member,
-                ..
+                workspace, selected_member, ..
             } => {
                 assert_eq!(workspace.members.len(), 1);
                 assert!(selected_member.is_none());
@@ -403,9 +384,7 @@ mod tests {
         let ctx = discover_context(&member_dir, None).unwrap();
         match ctx {
             InvocationContext::Workspace {
-                workspace,
-                selected_member,
-                ..
+                workspace, selected_member, ..
             } => {
                 assert_eq!(workspace.members.len(), 1);
                 assert_eq!(selected_member, Some(WorkspaceMemberId(0)));

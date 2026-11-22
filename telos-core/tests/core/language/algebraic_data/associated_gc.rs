@@ -1,10 +1,10 @@
 //! GC edges for associated-family capabilities (Part 4).
 
+use std::sync::Arc;
 use telos_core::heap::{InstanceObject, Object};
 use telos_core::modules::semantic_lowering::ExecutableFamilyDescriptor;
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::sync::Arc;
 
 #[test]
 fn bound_owner_survives_only_while_associated_family_is_rooted() {

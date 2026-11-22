@@ -1,11 +1,5 @@
 //! Deterministic primitive-attribute census and generated-surface drift gate.
 
-use telos_common::selector::{Selector, SelectorKind};
-use telos_native_decl::{
-    NormalizedModuleFunctionDecl, NormalizedPrimitiveDecl, docs_from_attributes, parse_module_function_attribute, parse_primitive_attribute,
-};
-use telos_native_meta::*;
-use telos_type_syntax::{CallableType, GenericConstraintRelation, ParameterTuple, TypeExpr, parse_callable_type, parse_type_expr};
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use std::collections::BTreeMap;
@@ -14,6 +8,12 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use telos_common::selector::{Selector, SelectorKind};
+use telos_native_decl::{
+    NormalizedModuleFunctionDecl, NormalizedPrimitiveDecl, docs_from_attributes, parse_module_function_attribute, parse_primitive_attribute,
+};
+use telos_native_meta::*;
+use telos_type_syntax::{CallableType, GenericConstraintRelation, ParameterTuple, TypeExpr, parse_callable_type, parse_type_expr};
 
 fn main() {
     if let Err(error) = run() {
@@ -92,7 +92,12 @@ fn collect_declarations(
                 {
                     let mut declaration = parse_primitive_attribute(attribute).map_err(|error| format!("{}: {error}", file.display()))?;
                     declaration.docs = docs_from_attributes(&function.attrs);
-                    let key = (declaration.key.owner, declaration.side, declaration.key.selector.clone(), declaration.key.arm.clone());
+                    let key = (
+                        declaration.key.owner,
+                        declaration.side,
+                        declaration.key.selector.clone(),
+                        declaration.key.arm.clone(),
+                    );
                     if declarations.insert(key.clone(), declaration).is_some() {
                         return Err(format!("duplicate native key {:?} in {}", key, file.display()));
                     }
@@ -135,10 +140,7 @@ fn collect_rs(root: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
     Ok(())
 }
 
-fn generate_surface_source(
-    declarations: &[NormalizedPrimitiveDecl],
-    module_functions: &[NormalizedModuleFunctionDecl],
-) -> Result<String, String> {
+fn generate_surface_source(declarations: &[NormalizedPrimitiveDecl], module_functions: &[NormalizedModuleFunctionDecl]) -> Result<String, String> {
     let count = declarations.len();
     let mut records = Vec::new();
     for decl in declarations {

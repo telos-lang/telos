@@ -1,6 +1,7 @@
 //! Incremental invalidation for callable-local and variant-local generic contracts.
 
 use super::support::single_module_input;
+use std::sync::Arc;
 use telos_common::selector::{SelectorBase, SelectorKind};
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_semantic::checker::analysis::{AnalysisStatus, ExpressionAnalysis};
@@ -11,7 +12,6 @@ use telos_semantic::match_semantics::{PatternResolution, PatternUsefulness};
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::snapshot::SemanticSnapshot;
 use telos_semantic::types::proof::FrozenMatchResolution;
-use std::sync::Arc;
 
 fn module(raw: u32) -> ModuleId {
     ModuleId::resolved(

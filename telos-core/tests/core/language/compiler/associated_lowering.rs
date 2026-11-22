@@ -1,5 +1,6 @@
 //! Compiler lowering conformance for associated ADT expressions (Part 4).
 
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_common::selector::SelectorKind;
 use telos_core::bytecode::Bytecode;
@@ -8,7 +9,6 @@ use telos_core::error::PhError;
 use telos_core::modules::compile::{CompiledProgram, EntrySelection, ProgramCompiler};
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::sync::Arc;
 
 fn compile_inline(source: &str) -> Result<(VM, CompiledProgram, telos_core::heap::ObjRef), PhError> {
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).map_err(PhError::from)?;

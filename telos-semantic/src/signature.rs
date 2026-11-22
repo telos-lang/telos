@@ -7,14 +7,14 @@ use super::types::evidence::{EvidenceOrigin, EvidenceStatus, TypeKnowledge, Unkn
 use super::types::parameter::{GenericSignature, TypeTerm};
 use crate::types::id::TypeId;
 use crate::types::store::{AnonymousTupleRemainder, TypeStore};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 use telos_ast::ast::RestMode;
 use telos_common::modifier::ImplementationKind;
 use telos_common::selector::Selector;
 use telos_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
 use telos_native_surface::NativeSurfaceId;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::Arc;
 
 /// Epistemic certification state for a source return contract.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -372,7 +372,11 @@ impl StoredPropertyProduct {
             property_name: allocations.boxed_str(&self.property_name)?,
             backing_field: self.backing_field.clone_with_allocation_budget(allocations)?,
             getter: self.getter.clone_with_allocation_budget(allocations)?,
-            setter: self.setter.as_ref().map(|setter| setter.clone_with_allocation_budget(allocations)).transpose()?,
+            setter: self
+                .setter
+                .as_ref()
+                .map(|setter| setter.clone_with_allocation_budget(allocations))
+                .transpose()?,
             backing_origin: self.backing_origin,
         })
     }

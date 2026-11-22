@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_modules::ModuleId;
 use telos_modules::identity::{ModuleComponent, ModulePath, ResolvedProjectId};
 use telos_modules::interface::LinkedModuleInterface;
@@ -8,8 +10,6 @@ use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::source::ParsedModuleUnit;
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 fn module_id() -> ModuleId {
     ModuleId::resolved(

@@ -1,7 +1,7 @@
-use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
-use telos_core::vm::VM;
 use std::fs;
 use std::path::PathBuf;
+use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
+use telos_core::vm::VM;
 use tempfile::TempDir;
 
 #[test]

@@ -7,9 +7,9 @@ use super::row::{RecordRowFormationError, RecordRowTail, SurfaceRestEntry, Surfa
 use super::store::{PackFormationError, StaticArgument, TypeData, TypeStore};
 use super::substitution::TypeSubstitution;
 use super::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
-use crate::identity::{DeclarationId, ModuleId};
 use crate::diagnostic::SemanticSourceSpan;
 use crate::field_key::FieldKey;
+use crate::identity::{DeclarationId, ModuleId};
 use im::Vector;
 use telos_common::selector::{Selector, SelectorPattern};
 
@@ -524,8 +524,13 @@ impl TypeLambdaArena {
     }
 
     fn has_free_bound_surface_row(&self, row: &ScopedSurfaceRow, current_depth: u32) -> bool {
-        row.entries.iter().any(|e| e.arms.iter().any(|a| self.has_free_bound(a.signature, current_depth)))
-            || row.rest_entries.iter().any(|e| e.arms.iter().any(|a| self.has_free_bound(a.signature, current_depth)))
+        row.entries
+            .iter()
+            .any(|e| e.arms.iter().any(|a| self.has_free_bound(a.signature, current_depth)))
+            || row
+                .rest_entries
+                .iter()
+                .any(|e| e.arms.iter().any(|a| self.has_free_bound(a.signature, current_depth)))
             || match row.tail {
                 ScopedSurfaceRowTail::Bound { depth, .. } => depth >= current_depth,
                 ScopedSurfaceRowTail::Projection(ty) => self.has_free_bound(ty, current_depth),
@@ -935,20 +940,14 @@ impl TypeLambdaArena {
             ScopedTypeData::TypeMemberProjection(proj) => {
                 let subject = match proj.subject {
                     ScopedProjectionSubject::Type(ty) => ScopedProjectionSubject::Type(self.substitute_free_scoped(ty, substitution, store)),
-                    ScopedProjectionSubject::RecordRow(row) => {
-                        ScopedProjectionSubject::RecordRow(self.substitute_free_scoped(row, substitution, store))
-                    }
+                    ScopedProjectionSubject::RecordRow(row) => ScopedProjectionSubject::RecordRow(self.substitute_free_scoped(row, substitution, store)),
                 };
                 let arguments = proj
                     .arguments
                     .iter()
                     .map(|arg| match arg {
-                        ScopedTypeMemberArgument::Type(ty) => {
-                            ScopedTypeMemberArgument::Type(self.substitute_free_scoped(*ty, substitution, store))
-                        }
-                        ScopedTypeMemberArgument::RecordRow(row) => {
-                            ScopedTypeMemberArgument::RecordRow(self.substitute_free_scoped(*row, substitution, store))
-                        }
+                        ScopedTypeMemberArgument::Type(ty) => ScopedTypeMemberArgument::Type(self.substitute_free_scoped(*ty, substitution, store)),
+                        ScopedTypeMemberArgument::RecordRow(row) => ScopedTypeMemberArgument::RecordRow(self.substitute_free_scoped(*row, substitution, store)),
                         ScopedTypeMemberArgument::Const(c) => ScopedTypeMemberArgument::Const(c.clone()),
                     })
                     .collect::<Vec<_>>()
@@ -1552,18 +1551,14 @@ impl TypeLambdaArena {
             ScopedTypeData::TypeMemberProjection(proj) => {
                 let subject = match proj.subject {
                     ScopedProjectionSubject::Type(ty) => ScopedProjectionSubject::Type(self.subst_scoped_partial(ty, depth, args, store)),
-                    ScopedProjectionSubject::RecordRow(row) => {
-                        ScopedProjectionSubject::RecordRow(self.subst_scoped_partial(row, depth, args, store))
-                    }
+                    ScopedProjectionSubject::RecordRow(row) => ScopedProjectionSubject::RecordRow(self.subst_scoped_partial(row, depth, args, store)),
                 };
                 let arguments = proj
                     .arguments
                     .iter()
                     .map(|arg| match arg {
                         ScopedTypeMemberArgument::Type(ty) => ScopedTypeMemberArgument::Type(self.subst_scoped_partial(*ty, depth, args, store)),
-                        ScopedTypeMemberArgument::RecordRow(row) => {
-                            ScopedTypeMemberArgument::RecordRow(self.subst_scoped_partial(*row, depth, args, store))
-                        }
+                        ScopedTypeMemberArgument::RecordRow(row) => ScopedTypeMemberArgument::RecordRow(self.subst_scoped_partial(*row, depth, args, store)),
                         ScopedTypeMemberArgument::Const(c) => ScopedTypeMemberArgument::Const(c.clone()),
                     })
                     .collect::<Vec<_>>()
@@ -1741,8 +1736,7 @@ impl TypeLambdaArena {
                 tail = tail_row.tail;
             }
         }
-        let canonical = SurfaceRowData::new(entries, rest_entries, tail)
-            .map_err(|_| BetaReductionError::UnsupportedRecordRowArgument)?;
+        let canonical = SurfaceRowData::new(entries, rest_entries, tail).map_err(|_| BetaReductionError::UnsupportedRecordRowArgument)?;
         Ok(store.intern_surface_row(canonical))
     }
 

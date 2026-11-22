@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use telos_ast::parse;
 use telos_common::modifier::Visibility;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ProjectIdentity, ResolvedProjectId};
@@ -5,7 +6,6 @@ use telos_semantic::analyze_single_module;
 use telos_semantic::editor::{AccessContext, is_member_accessible};
 use telos_semantic::identity::DeclarationId;
 use telos_semantic::types::relation::MapTypeHierarchy;
-use std::sync::Arc;
 
 fn comp(name: &str) -> ModuleComponent {
     ModuleComponent::from_identifier(name).expect("valid module component")

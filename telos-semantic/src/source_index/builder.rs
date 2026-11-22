@@ -14,8 +14,8 @@ use crate::source_index::site::{SourceSite, SourceSiteKind};
 use crate::traits::AssociatedTypeRequirementId;
 use crate::types::annotation::TypeResolver;
 use telos_ast::ast::{
-    BehaviorMember, BindingKind, BlockExpr, ClassDef, ClassMember, EnumDef, Expr, ForStatement, FunctionDef, GenericConstraintSyntax, LetBinding,
-    MemberBody, Pattern, Program, Statement, TypeAnnotation, TypeAnnotationExpr, WhereClauseSyntax,
+    BehaviorMember, BindingKind, BlockExpr, ClassDef, ClassMember, EnumDef, Expr, ForStatement, FunctionDef, GenericConstraintSyntax, LetBinding, MemberBody,
+    Pattern, Program, Statement, TypeAnnotation, TypeAnnotationExpr, WhereClauseSyntax,
 };
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
@@ -228,8 +228,7 @@ impl TypeReferenceTargetCollector<'_> {
                             self.where_clause(method.where_clause.as_ref(), &method_bound);
                         }
                         ClassMember::Initializer(initializer) => {
-                            let initializer_bound =
-                                self.generic_parameters_with_plain_binders(&class_bound, &initializer.generic_parameters, true);
+                            let initializer_bound = self.generic_parameters_with_plain_binders(&class_bound, &initializer.generic_parameters, true);
                             for parameter in &initializer.params {
                                 self.parameter_annotation(parameter, &initializer_bound);
                             }
@@ -600,7 +599,9 @@ impl TypeReferenceTargetCollector<'_> {
                 self.annotation(origin, bound);
                 for argument in arguments {
                     match argument {
-                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => self.annotation(annotation, bound),
+                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => {
+                            self.annotation(annotation, bound)
+                        }
                         telos_ast::ast::GenericArgumentSyntax::Expansion(expansion) => self.annotation(&expansion.operand, bound),
                         telos_ast::ast::GenericArgumentSyntax::Remainder(remainder) => {
                             if let telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. } = &remainder.remainder {
@@ -729,9 +730,7 @@ impl TypeReferenceTargetCollector<'_> {
                     }
                 }
             }
-            TypeAnnotationExpr::Unit { .. }
-            | TypeAnnotationExpr::SelfType { .. }
-            | TypeAnnotationExpr::Invalid { .. } => {}
+            TypeAnnotationExpr::Unit { .. } | TypeAnnotationExpr::SelfType { .. } | TypeAnnotationExpr::Invalid { .. } => {}
         }
     }
 
@@ -748,7 +747,9 @@ impl TypeReferenceTargetCollector<'_> {
                 self.trait_annotation(origin, bound);
                 for argument in arguments {
                     match argument {
-                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => self.annotation(annotation, bound),
+                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => {
+                            self.annotation(annotation, bound)
+                        }
                         telos_ast::ast::GenericArgumentSyntax::Expansion(expansion) => self.annotation(&expansion.operand, bound),
                         telos_ast::ast::GenericArgumentSyntax::Remainder(remainder) => {
                             if let telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. } = &remainder.remainder {
@@ -1006,7 +1007,9 @@ impl SourceScopeBuilder<'_> {
                 self.visit_annotation_projection_targets(origin);
                 for argument in arguments {
                     match argument {
-                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => self.visit_annotation_projection_targets(annotation),
+                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => {
+                            self.visit_annotation_projection_targets(annotation)
+                        }
                         telos_ast::ast::GenericArgumentSyntax::Expansion(expansion) => self.visit_annotation_projection_targets(&expansion.operand),
                         telos_ast::ast::GenericArgumentSyntax::Remainder(remainder) => {
                             if let telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. } = &remainder.remainder {
@@ -1100,10 +1103,7 @@ impl SourceScopeBuilder<'_> {
                     }
                 }
             }
-            TypeAnnotationExpr::Reference(_)
-            | TypeAnnotationExpr::Unit { .. }
-            | TypeAnnotationExpr::SelfType { .. }
-            | TypeAnnotationExpr::Invalid { .. } => {}
+            TypeAnnotationExpr::Reference(_) | TypeAnnotationExpr::Unit { .. } | TypeAnnotationExpr::SelfType { .. } | TypeAnnotationExpr::Invalid { .. } => {}
         }
     }
 
@@ -1461,16 +1461,7 @@ impl SourceScopeBuilder<'_> {
             ProtocolMemberKind::Property { annotation, .. } => {
                 self.visit_annotation_projection_targets(annotation);
             }
-            ProtocolMemberKind::Method {
-                params,
-                return_annotation,
-                ..
-            }
-            | ProtocolMemberKind::IndexGet {
-                params,
-                return_annotation,
-                ..
-            } => {
+            ProtocolMemberKind::Method { params, return_annotation, .. } | ProtocolMemberKind::IndexGet { params, return_annotation, .. } => {
                 for param in params {
                     self.visit_protocol_param_projection_targets(param);
                 }
@@ -1889,7 +1880,9 @@ impl SourceScopeBuilder<'_> {
                 });
             }
             ClassMember::Initializer(initializer) => {
-                let Some(callable) = crate::checker::declaration_signature::initializer_body_id(declaration, initializer) else { return };
+                let Some(callable) = crate::checker::declaration_signature::initializer_body_id(declaration, initializer) else {
+                    return;
+                };
                 self.visit_callable(CallableVisit {
                     parent,
                     callable,
@@ -2010,7 +2003,9 @@ impl SourceScopeBuilder<'_> {
                         has_explicit_return_annotation: property.annotation.is_some(),
                     });
                 }
-                if property.writable && let Ok(selector) = Selector::setter(&property.name) {
+                if property.writable
+                    && let Ok(selector) = Selector::setter(&property.name)
+                {
                     self.visit_callable(CallableVisit {
                         parent,
                         callable: CallableId::new(declaration.clone(), selector, side),
@@ -2052,12 +2047,7 @@ impl SourceScopeBuilder<'_> {
         }
     }
 
-    fn method_callable(
-        &self,
-        declaration: &DeclarationId,
-        method: &telos_ast::ast::MethodDef,
-        member_side: DispatchSide,
-    ) -> Option<CallableId> {
+    fn method_callable(&self, declaration: &DeclarationId, method: &telos_ast::ast::MethodDef, member_side: DispatchSide) -> Option<CallableId> {
         let slots = method
             .params
             .iter()
@@ -2174,8 +2164,7 @@ impl SourceScopeBuilder<'_> {
             Pattern::Tuple { entries, .. } => {
                 for entry in entries {
                     let child = match entry {
-                        telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
-                        | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
+                        telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
                     };
                     self.declare_pattern_with_annotation(scope, child, SourceBindingKind::Destructure, mutable, has_explicit_annotation);
                 }

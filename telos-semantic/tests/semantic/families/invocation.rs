@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::semantic::support::WorkspaceFixture;
+use std::collections::BTreeMap;
 use telos_common::selector::{SelectorKind, SelectorSlot};
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_modules::interface::InterfaceBuilder;
@@ -15,7 +16,6 @@ use telos_semantic::source::ParsedModuleUnit;
 use telos_semantic::types::denotation::SemanticDenotation;
 use telos_semantic::types::store::TypeData;
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::BTreeMap;
 
 #[test]
 fn associated_equality_generic_family_routes_forward_caller_evidence() {
@@ -170,10 +170,7 @@ fn enum_singleton_resolution_survives_package_root_reexport() {
             panic!("expected exact enum singleton resolution, got {:?}", resolution.kind);
         };
         assert_eq!(variant.owner, fixture.decl("metadata", "UUIDVersion"));
-        assert_eq!(
-            variant.selector,
-            telos_common::selector::Selector::getter("Random").expect("variant selector")
-        );
+        assert_eq!(variant.selector, telos_common::selector::Selector::getter("Random").expect("variant selector"));
     }
 }
 

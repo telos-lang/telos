@@ -2,10 +2,10 @@
 
 use crate::semantic::support::Fixture;
 use telos_common::selector::Selector;
+use telos_semantic::TraitDispatchResolution;
 use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::identity::DispatchSide;
 use telos_semantic::traits::TraitRef;
-use telos_semantic::TraitDispatchResolution;
 
 #[test]
 fn diamond_reaching_same_exact_trait_has_one_contract_and_dispatch_candidate() {
@@ -23,7 +23,11 @@ class Caller { read(_ user: User) -> Int { user.tag } }
 
     let bottom = fixture.analysis.snapshot.trait_surfaces.get(&fixture.decl("Bottom")).expect("Bottom surface");
     assert_eq!(
-        bottom.transitive_supertraits.iter().filter(|parent| parent.declaration == fixture.decl("Root")).count(),
+        bottom
+            .transitive_supertraits
+            .iter()
+            .filter(|parent| parent.declaration == fixture.decl("Root"))
+            .count(),
         1,
         "the diamond must canonicalize its repeated exact Root reference: {:?}",
         bottom.transitive_supertraits
@@ -164,7 +168,12 @@ class Caller { read(_ user: User) -> String { user.tag } }
 "#,
     );
 
-    let combined = fixture.analysis.snapshot.trait_surfaces.get(&fixture.decl("Combined")).expect("Combined surface");
+    let combined = fixture
+        .analysis
+        .snapshot
+        .trait_surfaces
+        .get(&fixture.decl("Combined"))
+        .expect("Combined surface");
     assert_eq!(combined.members.len(), 2, "both trait-owned `tag` requirements are inherited");
     let selector = Selector::getter("tag").expect("tag selector");
     let resolution = fixture
@@ -209,11 +218,17 @@ impl Combined for User { type Item = Int }
 "#,
     );
 
-    let combined = fixture.analysis.snapshot.trait_surfaces.get(&fixture.decl("Combined")).expect("Combined surface");
+    let combined = fixture
+        .analysis
+        .snapshot
+        .trait_surfaces
+        .get(&fixture.decl("Combined"))
+        .expect("Combined surface");
     assert_eq!(combined.associated_types.len(), 2, "associated types stay trait-owned");
     let unknown = fixture.diagnostics(DiagnosticCode::AssociatedTypeUnknown);
     assert!(
-        unknown.iter().any(|diagnostic| diagnostic.message.contains("ambiguous")) && unknown.iter().all(|diagnostic| !diagnostic.message.contains("matches no")),
+        unknown.iter().any(|diagnostic| diagnostic.message.contains("ambiguous"))
+            && unknown.iter().all(|diagnostic| !diagnostic.message.contains("matches no")),
         "an unqualified binding of a name two traits declare is ambiguous: {unknown:#?}"
     );
 }

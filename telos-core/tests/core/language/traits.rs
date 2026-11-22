@@ -1,9 +1,9 @@
 //! C3 trait compiler/runtime boundary tests.
 
 use super::vm_support;
+use std::sync::Arc;
 use telos_core::modules::compile::{EntrySelection, ProgramAnalyzer, ProgramCompiler};
 use telos_core::value::Value;
-use std::sync::Arc;
 
 fn analyze_against_canonical_image(source: &str) -> telos_core::modules::compile::AnalyzedProgram {
     let limits = telos_compiler_artifact::limits::ValidationLimits::default();

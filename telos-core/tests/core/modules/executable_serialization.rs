@@ -89,7 +89,13 @@ fn canonical_universe_executable_capture_structurally_round_trips() {
     assert!(!decoded.prototypes.is_empty(), "canonical executable image must contain emitted prototypes");
     let mut module_function_templates = 0;
     for constant in &decoded.constants {
-        let ConstantRecipeV1::ClosureTemplate { prototype, lexical_class, super_anchor, .. } = constant else {
+        let ConstantRecipeV1::ClosureTemplate {
+            prototype,
+            lexical_class,
+            super_anchor,
+            ..
+        } = constant
+        else {
             continue;
         };
         let telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { callable } = &decoded.prototypes[prototype.0 as usize].owner else {

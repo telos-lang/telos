@@ -137,17 +137,15 @@ fn canonical_universe_intrinsic_type_members_match_evaluator_catalog() {
 
 #[test]
 fn source_type_members_publish_checked_signatures_without_changing_namespace_selection() {
+    use std::sync::Arc;
     use telos_semantic::associated::{AssociatedFamilyKind, AssociatedMemberId};
     use telos_semantic::types::type_member::{
         TypeMemberApplicationError, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector, validate_type_member_arguments,
     };
-    use std::sync::Arc;
 
     let module = module();
-    let source_a =
-        "data Shape { Scalar }\ndata Other { Point }\nclass Geometry {\n  type Transform<S: Shape>: Shape\n  type Preserve<T: Shape>: Shape\n}\n";
-    let source_b =
-        "data Shape { Scalar }\ndata Other { Point }\nclass Geometry {\n  type Transform<S: Shape>: Other\n  type Preserve<T: Shape>: Shape\n}\n";
+    let source_a = "data Shape { Scalar }\ndata Other { Point }\nclass Geometry {\n  type Transform<S: Shape>: Shape\n  type Preserve<T: Shape>: Shape\n}\n";
+    let source_b = "data Shape { Scalar }\ndata Other { Point }\nclass Geometry {\n  type Transform<S: Shape>: Other\n  type Preserve<T: Shape>: Shape\n}\n";
     let mut session = SemanticWorkspaceSession::new();
 
     let initial = session
@@ -162,14 +160,8 @@ fn source_type_members_publish_checked_signatures_without_changing_namespace_sel
     let shape_decl = DeclarationId::new(module.clone(), "Shape".into());
     let shape_form = initial.snapshot.declarations.form(&shape_decl).expect("Shape declaration form");
     let shape = telos_semantic::types::type_member::TypeMemberDomain::ValueType(shape_form);
-    assert_eq!(
-        first_transform.signature.parameters[0].domain,
-        shape
-    );
-    assert_eq!(
-        first_transform.signature.result_domain,
-        shape
-    );
+    assert_eq!(first_transform.signature.parameters[0].domain, shape);
+    assert_eq!(first_transform.signature.result_domain, shape);
     let wrong_domain_form = initial.snapshot.declarations.form(&owner).expect("ordinary Type-domain owner form");
     let mut store = (*initial.snapshot.store).clone();
     assert!(matches!(
@@ -384,7 +376,14 @@ fn data_cases_distinguish_singleton_from_empty_constructor() {
     let empty = VariantId::new(owner.clone(), Selector::method("Empty", []).unwrap());
     let table = &result.snapshot.enum_semantics;
     assert!(table.variant_info(&singleton).unwrap().constructor.is_none());
-    assert!(table.variant_info(&empty).unwrap().constructor.as_ref().is_some_and(|signature| signature.parameters.is_empty()));
+    assert!(
+        table
+            .variant_info(&empty)
+            .unwrap()
+            .constructor
+            .as_ref()
+            .is_some_and(|signature| signature.parameters.is_empty())
+    );
     assert!(table.variant_info(&VariantId::new(owner, Selector::getter("Empty").unwrap())).is_none());
 }
 
@@ -401,7 +400,14 @@ fn recursive_data_case_payload_resolves_its_owner() {
     assert!(!result.snapshot.has_errors(), "diagnostics: {:?}", result.snapshot.diagnostics);
     let owner = DeclarationId::new(module, "Tree".into());
     let branch = VariantId::new(owner.clone(), Selector::method("Branch", [SelectorSlot::Positional]).unwrap());
-    let signature = result.snapshot.enum_semantics.variant_info(&branch).expect("Branch variant").constructor.as_ref().expect("constructor");
+    let signature = result
+        .snapshot
+        .enum_semantics
+        .variant_info(&branch)
+        .expect("Branch variant")
+        .constructor
+        .as_ref()
+        .expect("constructor");
     assert_eq!(signature.parameters.len(), 1);
     let tree = result.snapshot.declarations.form(&owner).expect("Tree form");
     assert_eq!(signature.parameters[0].declared_type.canonical_type(), Some(tree));
@@ -706,26 +712,38 @@ fn associated_data_case_edit_invalidates_and_matches_cold_analysis() {
     let state = DeclarationId::new(module.clone(), "Packet::State".into());
     let first_state = first.snapshot.enum_semantics.enum_info(&state).expect("initial associated data");
     let geometry = DeclarationId::new(module.clone(), "Geometry".into());
-    let keep = telos_semantic::types::type_member::TypeMemberDeclarationId::new(geometry, telos_semantic::types::type_member::TypeMemberSelector::named("Keep"));
+    let keep =
+        telos_semantic::types::type_member::TypeMemberDeclarationId::new(geometry, telos_semantic::types::type_member::TypeMemberSelector::named("Keep"));
     let first_keep = first.snapshot.type_member_declarations.get(&keep).expect("unrelated Keep product");
 
     let updated = incremental.update(single_module_input(module.clone(), source_b, 2)).expect("updated analysis");
     assert!(!updated.snapshot.has_errors(), "updated diagnostics: {:?}", updated.snapshot.diagnostics);
     let updated_state = updated.snapshot.enum_semantics.enum_info(&state).expect("updated associated data");
     assert_ne!(first_state.variants, updated_state.variants, "case rename changes published variants");
-    assert_eq!(first_keep.signature, updated.snapshot.type_member_declarations.get(&keep).expect("Keep product").signature);
+    assert_eq!(
+        first_keep.signature,
+        updated.snapshot.type_member_declarations.get(&keep).expect("Keep product").signature
+    );
 
-    let cold = SemanticWorkspaceSession::new().update(single_module_input(module, source_b, 1)).expect("cold analysis");
+    let cold = SemanticWorkspaceSession::new()
+        .update(single_module_input(module, source_b, 1))
+        .expect("cold analysis");
     assert!(!cold.snapshot.has_errors(), "cold diagnostics: {:?}", cold.snapshot.diagnostics);
-    assert_eq!(updated_state.variants, cold.snapshot.enum_semantics.enum_info(&state).expect("cold associated data").variants);
-    assert_eq!(updated.snapshot.associated_surfaces.surfaces.get(&packet), cold.snapshot.associated_surfaces.surfaces.get(&packet));
+    assert_eq!(
+        updated_state.variants,
+        cold.snapshot.enum_semantics.enum_info(&state).expect("cold associated data").variants
+    );
+    assert_eq!(
+        updated.snapshot.associated_surfaces.surfaces.get(&packet),
+        cold.snapshot.associated_surfaces.surfaces.get(&packet)
+    );
 }
 
 #[test]
 fn associated_static_case_signature_edit_invalidates_and_matches_cold_analysis() {
+    use std::sync::Arc;
     use telos_semantic::identity::{AssociatedStaticDomainDeclarationId, StaticDomainDeclarationId};
     use telos_semantic::static_case::StaticCaseShape;
-    use std::sync::Arc;
 
     let module = module();
     let source_a = "data Shape { Scalar }\ndata Other { Point }\nclass Parser { data State { Value(_ shape: Shape); Stay(_ shape: Shape) } }\n";
@@ -788,11 +806,11 @@ fn associated_static_case_signature_edit_invalidates_and_matches_cold_analysis()
 
 #[test]
 fn associated_static_case_payload_tracks_generic_owner_kind_edit_with_cold_parity() {
+    use std::sync::Arc;
     use telos_semantic::identity::{AssociatedStaticDomainDeclarationId, StaticDomainDeclarationId};
     use telos_semantic::static_case::StaticCaseShape;
     use telos_semantic::types::id::KindId;
     use telos_semantic::types::kind::KindData;
-    use std::sync::Arc;
 
     let module = module();
     let source_type = "data Shape { Scalar }\nclass Container<T: Type> { data State { Box(_ value: T) } }\n";
@@ -849,10 +867,8 @@ fn inherent_impl_static_case_signature_edit_invalidates_and_matches_cold_analysi
     use telos_semantic::static_case::StaticCaseShape;
 
     let module = module();
-    let source_a =
-        "data Shape { Scalar }\ndata Other { Point }\ndata Packet(bytes: Int)\nimpl Packet { data State { Value(_ shape: Shape) } }\n";
-    let source_b =
-        "data Shape { Scalar }\ndata Other { Point }\ndata Packet(bytes: Int)\nimpl Packet { data State { Value(_ shape: Other) } }\n";
+    let source_a = "data Shape { Scalar }\ndata Other { Point }\ndata Packet(bytes: Int)\nimpl Packet { data State { Value(_ shape: Shape) } }\n";
+    let source_b = "data Shape { Scalar }\ndata Other { Point }\ndata Packet(bytes: Int)\nimpl Packet { data State { Value(_ shape: Other) } }\n";
     let mut incremental = SemanticWorkspaceSession::new();
     let first = incremental
         .update(single_module_input(module.clone(), source_a, 1))

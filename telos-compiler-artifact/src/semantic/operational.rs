@@ -169,18 +169,58 @@ pub(crate) fn validate_op(
             if *slot >= local_count {
                 return Err(invalid("operational local slot write out of range"));
             }
-            validate_op(value, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(
+                value,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
         }
         OperationalOpV1::TypeForm { .. } => {}
         OperationalOpV1::ProofPredicate { goal, result_type } => {
             validate_proof_goal(goal, *result_type, context, limits)?;
         }
         OperationalOpV1::Binary { left, right, .. } => {
-            validate_op(left, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
-            validate_op(right, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(
+                left,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
+            validate_op(
+                right,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
         }
         OperationalOpV1::Unary { operand, .. } => {
-            validate_op(operand, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(
+                operand,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
         }
         OperationalOpV1::StaticApplication {
             application_ordinal,
@@ -214,7 +254,17 @@ pub(crate) fn validate_op(
                 }
             }
             for arg in arguments {
-                validate_op(arg, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+                validate_op(
+                    arg,
+                    param_count,
+                    local_count,
+                    applications,
+                    call_count,
+                    pattern_count,
+                    depth + 1,
+                    limits,
+                    context,
+                )?;
             }
         }
         OperationalOpV1::StaticConstruction { target, arguments, .. } => {
@@ -232,24 +282,74 @@ pub(crate) fn validate_op(
                 return Err(invalid("static construction argument budget exceeded"));
             }
             for arg in arguments {
-                validate_op(arg, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+                validate_op(
+                    arg,
+                    param_count,
+                    local_count,
+                    applications,
+                    call_count,
+                    pattern_count,
+                    depth + 1,
+                    limits,
+                    context,
+                )?;
             }
         }
         OperationalOpV1::MemberProjection { target, member } => {
             if member.is_empty() || member.len() > limits.max_string_bytes {
                 return Err(invalid("invalid member projection name"));
             }
-            validate_op(target, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(
+                target,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
         }
         OperationalOpV1::If {
             condition,
             then_branch,
             else_branch,
         } => {
-            validate_op(condition, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
-            validate_op(then_branch, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(
+                condition,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
+            validate_op(
+                then_branch,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
             if let Some(eb) = else_branch {
-                validate_op(eb, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+                validate_op(
+                    eb,
+                    param_count,
+                    local_count,
+                    applications,
+                    call_count,
+                    pattern_count,
+                    depth + 1,
+                    limits,
+                    context,
+                )?;
             }
         }
         OperationalOpV1::Sequence { elements, .. } => {
@@ -257,7 +357,17 @@ pub(crate) fn validate_op(
                 return Err(invalid("sequence element budget exceeded"));
             }
             for el in elements {
-                validate_op(el, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+                validate_op(
+                    el,
+                    param_count,
+                    local_count,
+                    applications,
+                    call_count,
+                    pattern_count,
+                    depth + 1,
+                    limits,
+                    context,
+                )?;
             }
         }
         OperationalOpV1::Tuple { elements } => {
@@ -265,7 +375,17 @@ pub(crate) fn validate_op(
                 return Err(invalid("tuple element budget exceeded"));
             }
             for el in elements {
-                validate_op(el, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+                validate_op(
+                    el,
+                    param_count,
+                    local_count,
+                    applications,
+                    call_count,
+                    pattern_count,
+                    depth + 1,
+                    limits,
+                    context,
+                )?;
             }
         }
         OperationalOpV1::Block {
@@ -280,45 +400,133 @@ pub(crate) fn validate_op(
                 validate_op(s, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
             }
             if let Some(res) = result {
-                validate_op(res, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+                validate_op(
+                    res,
+                    param_count,
+                    local_count,
+                    applications,
+                    call_count,
+                    pattern_count,
+                    depth + 1,
+                    limits,
+                    context,
+                )?;
             }
         }
         OperationalOpV1::Return { value } => {
             if let Some(val) = value {
-                validate_op(val, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+                validate_op(
+                    val,
+                    param_count,
+                    local_count,
+                    applications,
+                    call_count,
+                    pattern_count,
+                    depth + 1,
+                    limits,
+                    context,
+                )?;
             }
         }
         OperationalOpV1::ReadReceiver | OperationalOpV1::Break | OperationalOpV1::Continue | OperationalOpV1::Raise => {}
         OperationalOpV1::Call { site, receiver, arguments } => {
-            if usize::try_from(*site).map_or(true, |index| index >= call_count)
-                || arguments.len() > limits.max_semantic_entries_per_family
-            {
+            if usize::try_from(*site).map_or(true, |index| index >= call_count) || arguments.len() > limits.max_semantic_entries_per_family {
                 return Err(invalid("operational call references an absent checked call row or exceeds its argument budget"));
             }
             if let Some(receiver) = receiver {
-                validate_op(receiver, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+                validate_op(
+                    receiver,
+                    param_count,
+                    local_count,
+                    applications,
+                    call_count,
+                    pattern_count,
+                    depth + 1,
+                    limits,
+                    context,
+                )?;
             }
             for argument in arguments {
-                validate_op(argument, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+                validate_op(
+                    argument,
+                    param_count,
+                    local_count,
+                    applications,
+                    call_count,
+                    pattern_count,
+                    depth + 1,
+                    limits,
+                    context,
+                )?;
             }
         }
         OperationalOpV1::ComponentProjection { target, .. } => {
-            validate_op(target, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(
+                target,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
         }
         OperationalOpV1::While { condition, body } => {
-            validate_op(condition, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
-            validate_op(body, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(
+                condition,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
+            validate_op(
+                body,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
         }
         OperationalOpV1::Match { scrutinee, arms } => {
             if arms.len() > limits.max_semantic_entries_per_family {
                 return Err(invalid("operational match arm budget exceeded"));
             }
-            validate_op(scrutinee, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+            validate_op(
+                scrutinee,
+                param_count,
+                local_count,
+                applications,
+                call_count,
+                pattern_count,
+                depth + 1,
+                limits,
+                context,
+            )?;
             for arm in arms {
                 if usize::try_from(arm.pattern).map_or(true, |index| index >= pattern_count) {
                     return Err(invalid("operational match references an absent checked pattern row"));
                 }
-                validate_op(&arm.body, param_count, local_count, applications, call_count, pattern_count, depth + 1, limits, context)?;
+                validate_op(
+                    &arm.body,
+                    param_count,
+                    local_count,
+                    applications,
+                    call_count,
+                    pattern_count,
+                    depth + 1,
+                    limits,
+                    context,
+                )?;
             }
         }
     }
@@ -403,16 +611,10 @@ fn is_bool_type(ty: ArtifactTypeId, type_graph: &super::type_store::TypeGraphV1)
 }
 
 fn is_structural_classifier_declaration(declaration: &StableDeclarationRef) -> bool {
-    if !is_universe_project(&declaration.module.project)
-        || declaration.module.path.iter().map(AsRef::as_ref).ne(["reflection", "structural"])
-    {
+    if !is_universe_project(&declaration.module.project) || declaration.module.path.iter().map(AsRef::as_ref).ne(["reflection", "structural"]) {
         return false;
     }
-    declaration.path.len() == 1
-        && matches!(
-            declaration.path[0].as_ref(),
-            "Product" | "OrderedProduct" | "UnorderedProduct" | "Sum"
-        )
+    declaration.path.len() == 1 && matches!(declaration.path[0].as_ref(), "Product" | "OrderedProduct" | "UnorderedProduct" | "Sum")
 }
 
 fn is_universe_declaration(declaration: &StableDeclarationRef, module: &[&str], name: &str) -> bool {

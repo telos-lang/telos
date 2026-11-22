@@ -14,7 +14,12 @@ pub struct TypingObject {
 #[derive(Debug)]
 pub enum TypingPayload {
     Context(TypingContextData),
-    Descriptor { context: ObjRef, handle: RuntimeSemanticHandle },
+    Descriptor {
+        context: ObjRef,
+        handle: RuntimeSemanticHandle,
+    },
     /// A descriptor whose handles belong to the VM's runtime typing owner.
-    RuntimeDescriptor { handle: RuntimeSemanticHandle },
+    RuntimeDescriptor {
+        handle: RuntimeSemanticHandle,
+    },
 }

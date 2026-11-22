@@ -121,7 +121,12 @@ fn snowflake_package_and_fixtures_link_against_authored_bytes_interface() {
     );
     let id_module = ModuleId::resolved(package_id, ModulePath::from_components(vec![ModuleComponent::from_identifier("id").unwrap()]));
     assert_eq!(
-        linked.modules[&fixture].imports.get("SnowflakeId").expect("fixture imports SnowflakeId").target.symbol(),
+        linked.modules[&fixture]
+            .imports
+            .get("SnowflakeId")
+            .expect("fixture imports SnowflakeId")
+            .target
+            .symbol(),
         Some(&SymbolId {
             module: id_module,
             name: "SnowflakeId".into()

@@ -5,8 +5,8 @@
 //! covers the current unexecuted line.
 
 use crate::snapshot::{Member, ReplSnapshot};
-use telos_core::heap::ClassId;
 use std::sync::{Arc, Mutex};
+use telos_core::heap::ClassId;
 
 /// Query interface for completion, hints, and syntax highlighting.
 pub struct ReplOracle {

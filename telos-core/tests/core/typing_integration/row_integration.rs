@@ -172,13 +172,7 @@ fn int_row_03_monad_bind_solves_hkt_and_records() {
         constructor,
         telos_semantic::types::evidence::EvidenceStatus::Assumed,
     );
-    f.assert_generic_solution_exact(
-        run,
-        bind_call,
-        a_param,
-        input_record,
-        telos_semantic::types::evidence::EvidenceStatus::Assumed,
-    );
+    f.assert_generic_solution_exact(run, bind_call, a_param, input_record, telos_semantic::types::evidence::EvidenceStatus::Assumed);
     f.assert_generic_solution_exact(
         run,
         bind_call,

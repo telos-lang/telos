@@ -1,10 +1,10 @@
 use num_bigint::BigInt;
+use std::sync::Arc;
 use telos_core::bytecode::Bytecode;
 use telos_core::heap::Object;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::sync::Arc;
 
 fn run_inline_module_with_vm(source: &str, mut vm: VM) -> (VM, telos_core::heap::ObjRef) {
     let src: Arc<str> = source.into();

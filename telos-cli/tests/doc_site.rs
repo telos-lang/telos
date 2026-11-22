@@ -2,13 +2,13 @@
 //! artifact with no source on disk. Most site behaviour is covered in
 //! `telos-doc-site` over synthetic sections; this pins the driver wiring.
 
-use telos_compiler_artifact::limits::ValidationLimits;
-use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
-use telos_core::modules::canonical_universe::canonical_universe_program;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
+use telos_core::modules::canonical_universe::canonical_universe_program;
 
 /// The Universe the fixture compiles over; `TELOS_TEST_FULL_TELOSC_PATH` names a reusable copy.
 fn universe_path() -> &'static Path {
@@ -144,7 +144,10 @@ fn site_is_generated_from_source_and_from_a_source_free_artifact() {
     // The same documentation read source-free from the artifact yields the identical site.
     let artifact = scratch.path().join("counting.telosc");
     let state = scratch.path().join("counting-state");
-    assert_eq!(run(&["compile", "--documentation", "all", "--output", path(&artifact), "--state", path(&state)]), 0);
+    assert_eq!(
+        run(&["compile", "--documentation", "all", "--output", path(&artifact), "--state", path(&state)]),
+        0
+    );
     std::fs::remove_dir_all(scratch.path().join("counting")).expect("remove package source");
     let from_artifact = scratch.path().join("site-from-artifact");
     assert_eq!(

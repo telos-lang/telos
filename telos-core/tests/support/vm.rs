@@ -1,11 +1,11 @@
 //! Shared VM/compiler helpers for semantic responsibility-owned tests.
 
-use telos_core::error::PhError;
-use telos_core::modules::compile::{CompiledProgram, EntrySelection, ProgramCompiler};
-use telos_core::vm::VM;
 use std::sync::Arc;
 #[cfg(feature = "test-timings")]
 use std::time::{Duration, Instant};
+use telos_core::error::PhError;
+use telos_core::modules::compile::{CompiledProgram, EntrySelection, ProgramCompiler};
+use telos_core::vm::VM;
 
 /// Creates kernel-only VM state for tests that do not need native primitives
 /// or source-authored Universe behavior.

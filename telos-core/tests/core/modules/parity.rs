@@ -1,3 +1,6 @@
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_core::heap::{FamilySpec, Object, RuntimeExportRef};
 use telos_core::modules::compile::{EntrySelection, ProgramAnalyzer};
@@ -11,9 +14,6 @@ use telos_modules::{
 };
 use telos_semantic::SemanticWorkspaceSession;
 use telos_semantic::identity::SemanticTargetId;
-use std::fs;
-use std::path::Path;
-use std::sync::Arc;
 use tempfile::TempDir;
 
 fn location(path: &Path) -> SourceLocation {
@@ -97,8 +97,16 @@ fn imported_static_variant_uses_owner_link_and_local_shadowing() {
     );
     assert_eq!(global("shadowed").as_int(), Some(7), "a method parameter shadows the imported static constant");
     assert_eq!(global("captured").as_int(), Some(6), "a captured local shadows the imported static constant");
-    assert_eq!(global("owner_shadowed").as_int(), Some(9), "a method parameter shadows an owner-local static constant");
-    assert_eq!(global("owner_captured").as_int(), Some(8), "a captured local shadows an owner-local static constant");
+    assert_eq!(
+        global("owner_shadowed").as_int(),
+        Some(9),
+        "a method parameter shadows an owner-local static constant"
+    );
+    assert_eq!(
+        global("owner_captured").as_int(),
+        Some(8),
+        "a captured local shadows an owner-local static constant"
+    );
 }
 
 #[test]
@@ -134,8 +142,15 @@ fn nested_static_data_products_use_exact_types_and_one_owner_cached_instance() {
         RuntimeExportRef::StaticConstant(reference) => reference,
         other => panic!("expected canonical Data constant export, got {other:?}"),
     };
-    assert_eq!(selected.as_obj(), selected_again.as_obj(), "every owner-local read reuses the cached Data instance");
-    assert_eq!(selected.as_obj(), Some(vm.heap.module(constants).static_constants[&pair_ref.name].as_obj().unwrap()));
+    assert_eq!(
+        selected.as_obj(),
+        selected_again.as_obj(),
+        "every owner-local read reuses the cached Data instance"
+    );
+    assert_eq!(
+        selected.as_obj(),
+        Some(vm.heap.module(constants).static_constants[&pair_ref.name].as_obj().unwrap())
+    );
     assert_eq!(vm.heap.module(main).get(vm.interner.find("first_x").unwrap()).unwrap().as_int(), Some(10));
     assert_eq!(vm.heap.module(main).get(vm.interner.find("second_y").unwrap()).unwrap().as_int(), Some(40));
 
@@ -147,8 +162,24 @@ fn nested_static_data_products_use_exact_types_and_one_owner_cached_instance() {
     let pair_layout = vm.heap.product_layouts.get(pair_descriptor.layout).expect("Pair runtime layout");
     let first = pair_data.storage.load_component(pair_layout, 0).unwrap().as_obj().unwrap();
     let second = pair_data.storage.load_component(pair_layout, 1).unwrap().as_obj().unwrap();
-    assert_eq!(vm.data_registry.descriptor(vm.heap.data(first).descriptor).unwrap().semantic_owner.name.as_ref(), "Point");
-    assert_eq!(vm.data_registry.descriptor(vm.heap.data(second).descriptor).unwrap().semantic_owner.name.as_ref(), "Point");
+    assert_eq!(
+        vm.data_registry
+            .descriptor(vm.heap.data(first).descriptor)
+            .unwrap()
+            .semantic_owner
+            .name
+            .as_ref(),
+        "Point"
+    );
+    assert_eq!(
+        vm.data_registry
+            .descriptor(vm.heap.data(second).descriptor)
+            .unwrap()
+            .semantic_owner
+            .name
+            .as_ref(),
+        "Point"
+    );
 
     vm.force_gc();
     assert!(vm.heap.as_data(pair_object).is_some(), "owner cache retains the outer Data product");
@@ -174,7 +205,8 @@ fn nested_user_variant_static_products_load_after_owner_registration() {
     let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(EntrySelection::Package(temp.path().to_path_buf()))
         .expect("nested user Variant constant compiles to a deferred owner-local read");
     let mut vm = VM::new();
-    vm.run_compiled(&program).expect("nested user Variant constant initializes after its enum owner");
+    vm.run_compiled(&program)
+        .expect("nested user Variant constant initializes after its enum owner");
     let entry = vm.module_registry.get(&program.entry).unwrap().object;
     let module = vm.heap.module(entry);
     let first = module.get(vm.interner.find("first").unwrap()).unwrap();
@@ -236,11 +268,7 @@ fn exported_static_char_constants_keep_canonical_identity_across_reexports_and_g
 #[test]
 fn exported_static_constants_keep_canonical_identity_across_reexports_and_gc() {
     let temp = TempDir::new().unwrap();
-    fs::write(
-        temp.path().join(".telos"),
-        "expose .main\nexpose .source\nexpose .facade\nexpose .facade2\n",
-    )
-    .unwrap();
+    fs::write(temp.path().join(".telos"), "expose .main\nexpose .source\nexpose .facade\nexpose .facade2\n").unwrap();
     fs::write(
         temp.path().join("source.telos"),
         "const pi: Float = 3.141592653589793\nconst message: String = \"persistent constant\"\nconst huge: Int = 999999999999999999999999999999\nexport pi, message, huge\n",
@@ -346,8 +374,7 @@ fn exported_static_constants_keep_canonical_identity_across_reexports_and_gc() {
     assert_eq!(vm.heap.as_string(read("message").as_obj().unwrap()).unwrap().as_str(), "persistent constant");
     let large = vm.heap.as_large_int(read("huge").as_obj().unwrap()).unwrap();
     assert_eq!(large.to_string(), "999999999999999999999999999999");
-    let dependencies =
-        telos_core::primitive::reflection::module_dependencies(&mut vm, &Value::obj(facade2_obj), &[]).expect("Module.dependencies reflection");
+    let dependencies = telos_core::primitive::reflection::module_dependencies(&mut vm, &Value::obj(facade2_obj), &[]).expect("Module.dependencies reflection");
     let dependency_values = vm.tuple_view_value(dependencies).expect("dependencies tuple").positionals();
     assert!(!dependency_values.is_empty(), "reflection reports runtime dependencies");
     let mut found_source_dependency = false;

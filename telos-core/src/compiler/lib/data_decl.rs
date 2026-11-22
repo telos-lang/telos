@@ -4,8 +4,8 @@ use crate::bytecode::Bytecode;
 use crate::compiler::lib::Compiler;
 use crate::compiler::lib::error::CompilerError;
 use crate::value::Value;
-use telos_ast::ast::DataDef;
 use std::sync::Arc;
+use telos_ast::ast::DataDef;
 
 impl<'vm> Compiler<'vm> {
     /// Binds an intrinsic structural data declaration to its existing runtime

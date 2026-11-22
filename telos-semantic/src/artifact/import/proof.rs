@@ -405,24 +405,26 @@ impl ProofImport<'_> {
                 }
                 native::PatternResolution::Tuple(self.allocations.boxed_slice(entries).map_err(allocation_error)?)
             }
-            P::TupleCoordinates { entries: source_entries } => {
-                native::PatternResolution::Tuple(self.map_boxed(source_entries, |import, entry| {
-                    let coordinate = match &entry.coordinate {
-                        wire::CallableTuplePatternCoordinateV1::Positional { index } => native::TuplePatternCoordinate::Positional {
-                            index: usize::try_from(*index).map_err(|_| referential("tuple pattern positional coordinate overflows host index"))?,
-                        },
-                        wire::CallableTuplePatternCoordinateV1::Labeled { label } => native::TuplePatternCoordinate::Labeled {
-                            label: import.allocations.boxed_str(label).map_err(allocation_error)?,
-                        },
-                    };
-                    let child = import.pattern(&entry.child)?;
-                    Ok(native::ResolvedTuplePatternEntry {
-                        coordinate,
-                        component_index: entry.component_index.map(usize::try_from).transpose().map_err(|_| referential("tuple pattern component index overflows host index"))?,
-                        child,
-                    })
-                })?)
-            }
+            P::TupleCoordinates { entries: source_entries } => native::PatternResolution::Tuple(self.map_boxed(source_entries, |import, entry| {
+                let coordinate = match &entry.coordinate {
+                    wire::CallableTuplePatternCoordinateV1::Positional { index } => native::TuplePatternCoordinate::Positional {
+                        index: usize::try_from(*index).map_err(|_| referential("tuple pattern positional coordinate overflows host index"))?,
+                    },
+                    wire::CallableTuplePatternCoordinateV1::Labeled { label } => native::TuplePatternCoordinate::Labeled {
+                        label: import.allocations.boxed_str(label).map_err(allocation_error)?,
+                    },
+                };
+                let child = import.pattern(&entry.child)?;
+                Ok(native::ResolvedTuplePatternEntry {
+                    coordinate,
+                    component_index: entry
+                        .component_index
+                        .map(usize::try_from)
+                        .transpose()
+                        .map_err(|_| referential("tuple pattern component index overflows host index"))?,
+                    child,
+                })
+            })?),
             P::List { prefix, rest } => native::PatternResolution::List(native::ResolvedListPattern {
                 prefix: self.map_boxed(prefix, |import, pattern| import.pattern(pattern))?,
                 rest: rest

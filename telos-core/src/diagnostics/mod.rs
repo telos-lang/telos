@@ -20,10 +20,10 @@ pub mod syntax;
 pub mod toolchain;
 pub mod traceback;
 
-use telos_common::range::SourceRange;
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 use style::{ColorMode, RenderConfig, Role, Styler};
+use telos_common::range::SourceRange;
 
 /// The process-wide [`RenderConfig`], installed once by `telos dev`
 /// (`telos-cli/src/dev.rs`) from the `--color`/`--plain` flags.

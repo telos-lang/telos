@@ -4,11 +4,11 @@
 //! adapter consumes. Advisory runtime shapes are a separate semantic domain
 //! and are intentionally not compared with formal presentations here.
 
-use telos_modules::ModuleId;
-use telos_semantic::{FormalPresentation, SemanticTargetId};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use telos_modules::ModuleId;
+use telos_semantic::{FormalPresentation, SemanticTargetId};
 
 /// Maximum number of canonical samples retained for test diagnostics.
 pub const MAX_SAMPLES: usize = 64;

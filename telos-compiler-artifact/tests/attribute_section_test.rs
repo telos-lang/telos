@@ -1,8 +1,7 @@
 use telos_compiler_artifact::attribute::{
-    ATTRIBUTE_SECTION_SCHEMA_V1, AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableAttributeApplicationIdV1,
-    PortableAttributeArgumentIdV1, PortableAttributeAnalysisContextV1, PortableAttributeEffectKindV1, PortableAttributeOwnerV1,
-    PortableAttributePublicationAppV1, PortableAttributeStageKindV1, PortableDeclarationAttributePublicationV1,
-    PortableModuleAttributeSemanticV1,
+    ATTRIBUTE_SECTION_SCHEMA_V1, AttributeArtifactSectionV1, AttributeSectionLimitsV1, PortableAttributeAnalysisContextV1, PortableAttributeApplicationIdV1,
+    PortableAttributeArgumentIdV1, PortableAttributeEffectKindV1, PortableAttributeOwnerV1, PortableAttributePublicationAppV1, PortableAttributeStageKindV1,
+    PortableDeclarationAttributePublicationV1, PortableModuleAttributeSemanticV1,
 };
 use telos_compiler_artifact::*;
 use telos_type_meta::allocation::AllocationBudget;
@@ -127,11 +126,8 @@ fn attribute_section_round_trips_deterministically_and_enforces_envelope() {
     assert_eq!(decoded, section);
 
     // Container round-trip with capability + REQUIRED section.
-    let mut header = base_header(
-        TeloscCapabilities::CANONICAL_COMPILER_IMAGE_V1
-            | TeloscCapabilities::RUNTIME_PUBLIC_METADATA
-            | TeloscCapabilities::ATTRIBUTE_PUBLICATION,
-    );
+    let mut header =
+        base_header(TeloscCapabilities::CANONICAL_COMPILER_IMAGE_V1 | TeloscCapabilities::RUNTIME_PUBLIC_METADATA | TeloscCapabilities::ATTRIBUTE_PUBLICATION);
     let mut builder = TeloscContainerBuilder::new(header.clone());
     add_required_base_sections(&mut builder);
     builder.add_section(SectionKind::Attributes, ATTRIBUTE_SECTION_SCHEMA_V1, SectionFlags::REQUIRED, encoded_a.clone());
@@ -144,7 +140,10 @@ fn attribute_section_round_trips_deterministically_and_enforces_envelope() {
     add_required_base_sections(&mut missing_sec_builder);
     let missing_sec_bytes = missing_sec_builder.build().expect("build missing section");
     let err = TeloscContainerView::parse(&missing_sec_bytes, &limits).unwrap_err();
-    assert!(matches!(err, ArtifactError::Container(ContainerError::MissingRequiredSection(SectionKind::Attributes))));
+    assert!(matches!(
+        err,
+        ArtifactError::Container(ContainerError::MissingRequiredSection(SectionKind::Attributes))
+    ));
 
     // Section present without capability -> rejected.
     header.capabilities.remove(TeloscCapabilities::ATTRIBUTE_PUBLICATION);
@@ -153,20 +152,34 @@ fn attribute_section_round_trips_deterministically_and_enforces_envelope() {
     missing_cap_builder.add_section(SectionKind::Attributes, ATTRIBUTE_SECTION_SCHEMA_V1, SectionFlags::REQUIRED, encoded_a.clone());
     let missing_cap_bytes = missing_cap_builder.build().expect("build missing capability");
     let err = TeloscContainerView::parse(&missing_cap_bytes, &limits).unwrap_err();
-    assert!(matches!(err, ArtifactError::Container(ContainerError::CapabilitySectionMismatch { section: SectionKind::Attributes, .. })));
+    assert!(matches!(
+        err,
+        ArtifactError::Container(ContainerError::CapabilitySectionMismatch {
+            section: SectionKind::Attributes,
+            ..
+        })
+    ));
 
     // Unsupported schema version -> rejected.
-    let unsupported_schema_header = base_header(
-        TeloscCapabilities::CANONICAL_COMPILER_IMAGE_V1
-            | TeloscCapabilities::RUNTIME_PUBLIC_METADATA
-            | TeloscCapabilities::ATTRIBUTE_PUBLICATION,
-    );
+    let unsupported_schema_header =
+        base_header(TeloscCapabilities::CANONICAL_COMPILER_IMAGE_V1 | TeloscCapabilities::RUNTIME_PUBLIC_METADATA | TeloscCapabilities::ATTRIBUTE_PUBLICATION);
     let mut bad_schema_builder = TeloscContainerBuilder::new(unsupported_schema_header);
     add_required_base_sections(&mut bad_schema_builder);
-    bad_schema_builder.add_section(SectionKind::Attributes, ATTRIBUTE_SECTION_SCHEMA_V1 + 1, SectionFlags::REQUIRED, encoded_a.clone());
+    bad_schema_builder.add_section(
+        SectionKind::Attributes,
+        ATTRIBUTE_SECTION_SCHEMA_V1 + 1,
+        SectionFlags::REQUIRED,
+        encoded_a.clone(),
+    );
     let bad_schema_bytes = bad_schema_builder.build().expect("build bad schema");
     let err = TeloscContainerView::parse(&bad_schema_bytes, &limits).unwrap_err();
-    assert!(matches!(err, ArtifactError::Container(ContainerError::UnsupportedSectionSchema { section: SectionKind::Attributes, .. })));
+    assert!(matches!(
+        err,
+        ArtifactError::Container(ContainerError::UnsupportedSectionSchema {
+            section: SectionKind::Attributes,
+            ..
+        })
+    ));
 
     // Allocation budget failure is transactional.
     let mut tiny_budget = AllocationBudget::new(8);

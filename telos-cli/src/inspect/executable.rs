@@ -1,10 +1,10 @@
 //! Executable image inspection: `executable`, `disassemble`, `callgraph`.
 
 use crate::inspect::loader::ArtifactLoader;
-use telos_diagnostics::primitives::FieldList;
-use telos_diagnostics::style::{RenderConfig, Role};
 use serde::Serialize;
 use std::fmt::Write as _;
+use telos_diagnostics::primitives::FieldList;
+use telos_diagnostics::style::{RenderConfig, Role};
 
 // ---------------------------------------------------------------------------
 // 1. executable

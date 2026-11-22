@@ -149,6 +149,8 @@ pub use witness_import::ImportedWitnessPreflightAuthority;
 #[path = "compatibility_tests.rs"]
 mod compatibility_tests;
 
+#[cfg(test)]
+use std::sync::Arc;
 use telos_compiler_artifact::ArtifactError;
 #[cfg(test)]
 use telos_compiler_artifact::ValidationError;
@@ -181,8 +183,6 @@ use telos_modules::{ProjectUniverse, TrustedPackageResolver, stage_artifact_proj
 #[cfg(test)]
 use telos_type_meta::SemanticMetadataBundle;
 use telos_type_meta::allocation::AllocationBudget;
-#[cfg(test)]
-use std::sync::Arc;
 
 /// A completed compiler image ready to be encoded into a `.telosc` container.
 #[derive(Clone, Debug, PartialEq)]
@@ -509,7 +509,8 @@ impl<'a> ArtifactImportTransaction<'a> {
             query_import::validate_query_owner_authority(&payload.query_image, &owners)?;
             query_import::validate_structural_root_row_ownership(&payload.query_image, &payload.semantic_world)?;
             let mut reconstructed = type_import::reconstruct_type_graph(&payload.semantic_world.type_graph, &self.limits, &owners, child)?;
-            let mut static_values = static_import::reconstruct_static_values(&payload.semantic_world.static_values, &reconstructed, &owners, &self.limits, child)?;
+            let mut static_values =
+                static_import::reconstruct_static_values(&payload.semantic_world.static_values, &reconstructed, &owners, &self.limits, child)?;
             let static_constant_authority =
                 static_constant_import::reconstruct_static_constants(&payload.semantic_world.static_constants, &static_values, &reconstructed, &owners, child)?;
             let static_definition_authority = static_definition_import::reconstruct_static_definitions(

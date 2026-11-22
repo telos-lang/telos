@@ -8,6 +8,8 @@ use crate::static_value::{StaticFloat, StaticValueRef, StaticValueStore};
 use crate::types::id::TypeId;
 use crate::types::row::{RecordRowField, RecordRowTail};
 use crate::types::store::{StaticArgument, TupleTypeElement, TypeStore};
+use std::collections::HashMap;
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::ProjectUniverse;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath};
@@ -16,8 +18,6 @@ use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef};
 use telos_type_meta::static_value::{StaticValueNode, StaticValueNodeId};
 use telos_type_meta::type_node::{StaticArgumentRef, TypeNode, TypeNodeId};
 use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
-use std::collections::HashMap;
-use std::sync::Arc;
 
 pub fn resolve_stable_module(module: &StableModuleRef, projects: &ProjectUniverse) -> Option<ModuleId> {
     let project = projects.resolve_stable_project(&module.project)?;
@@ -192,10 +192,7 @@ impl<'a> SemanticMetadataImporter<'a> {
         Ok(ty)
     }
 
-    fn resolve_surface_row(
-        &mut self,
-        row: &telos_type_meta::type_node::SurfaceRowRef,
-    ) -> Result<crate::types::row::SurfaceRowData, MetadataExportError> {
+    fn resolve_surface_row(&mut self, row: &telos_type_meta::type_node::SurfaceRowRef) -> Result<crate::types::row::SurfaceRowData, MetadataExportError> {
         let mut entries = Vec::with_capacity(row.entries.len());
         for entry in row.entries.iter() {
             let selector = telos_common::selector::Selector::try_decode_exact(&entry.selector)
@@ -235,9 +232,7 @@ impl<'a> SemanticMetadataImporter<'a> {
         let tail = match &row.tail {
             telos_type_meta::type_node::SurfaceRowTailRef::Closed => crate::types::row::SurfaceRowTail::Closed,
             telos_type_meta::type_node::SurfaceRowTailRef::Open => crate::types::row::SurfaceRowTail::Open,
-            telos_type_meta::type_node::SurfaceRowTailRef::Projection(proj) => {
-                crate::types::row::SurfaceRowTail::Projection(self.resolve_type(*proj)?)
-            }
+            telos_type_meta::type_node::SurfaceRowTailRef::Projection(proj) => crate::types::row::SurfaceRowTail::Projection(self.resolve_type(*proj)?),
             telos_type_meta::type_node::SurfaceRowTailRef::Parameter(_) => {
                 return Err(MetadataExportError::StaticValue(
                     "parameterized surface row tail is not supported in static-value import".into(),
@@ -295,7 +290,10 @@ impl<'a> SemanticMetadataImporter<'a> {
                     .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
             }
             StaticValueNode::Record(fields) => {
-                let rec_fields = fields.iter().map(|(k, v)| Ok((from_field_key_ref(k), self.resolve_value(*v)?))).collect::<Result<Vec<_>, MetadataExportError>>()?;
+                let rec_fields = fields
+                    .iter()
+                    .map(|(k, v)| Ok((from_field_key_ref(k), self.resolve_value(*v)?)))
+                    .collect::<Result<Vec<_>, MetadataExportError>>()?;
                 self.store
                     .intern_record(rec_fields)
                     .map_err(|e| MetadataExportError::StaticValue(e.to_string()))?
@@ -317,8 +315,8 @@ impl<'a> SemanticMetadataImporter<'a> {
                 components,
             } => {
                 let res_ty = self.resolve_type(*result_type)?;
-                let decl = resolve_stable_declaration(owner, self.projects)
-                    .ok_or_else(|| MetadataExportError::StaticValue("unknown data owner in import".into()))?;
+                let decl =
+                    resolve_stable_declaration(owner, self.projects).ok_or_else(|| MetadataExportError::StaticValue("unknown data owner in import".into()))?;
                 let constructor = crate::identity::DataConstructorId::new(decl.clone());
                 let comp_values = components
                     .iter()
@@ -381,11 +379,11 @@ impl<'a> SemanticMetadataImporter<'a> {
 #[cfg(test)]
 mod stable_module_identity_tests {
     use super::resolve_stable_module;
+    use std::fs;
     use telos_modules::ProjectUniverse;
     use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ProjectIdentity};
     use telos_type_meta::fingerprint::Fingerprint128;
     use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
-    use std::fs;
     use tempfile::TempDir;
 
     fn loaded_project() -> (TempDir, ProjectUniverse, StableModuleRef) {

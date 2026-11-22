@@ -77,10 +77,7 @@ impl ExecutionControl {
         if let Some(limit) = self.budget.max_steps
             && self.steps > limit
         {
-            return Err(crate::error::VmResourceTermination::StepBudgetExceeded {
-                limit,
-                used: self.steps,
-            });
+            return Err(crate::error::VmResourceTermination::StepBudgetExceeded { limit, used: self.steps });
         }
         if let Some(deadline) = self.budget.deadline
             && Instant::now() >= deadline

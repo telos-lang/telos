@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use telos_modules::identity::ModuleId;
 use telos_semantic::analyze_single_module;
 use telos_semantic::identity::{AssociatedStaticDomainDeclarationId, DeclarationId};
@@ -7,7 +8,6 @@ use telos_semantic::types::kind::KindData;
 use telos_semantic::types::parameter::{TypeParameterData, TypeParameterOwner};
 use telos_semantic::types::store::{StaticArgument, StaticDataFormationError, TypeData, TypeStore};
 use telos_semantic::types::substitution::{TypeSubstitution, TypeSubstitutionError};
-use std::sync::Arc;
 
 fn test_decl(name: &str) -> DeclarationId {
     DeclarationId::new(ModuleId::universe_root(), name.into())
@@ -342,7 +342,12 @@ fn source_generic_binder_resolves_associated_nested_data_as_nominal_type_member(
     let holder = DeclarationId::new(module, "Holder".into());
     let signature = analysis.snapshot.declarations.generic_signature(&holder).expect("Holder generic signature");
     let s_param = analysis.snapshot.store.type_parameter(signature.parameters[0]);
-    assert_eq!(s_param.kind, KindId::TYPE, "S should have kind TYPE, got {}", analysis.snapshot.store.format_kind(s_param.kind));
+    assert_eq!(
+        s_param.kind,
+        KindId::TYPE,
+        "S should have kind TYPE, got {}",
+        analysis.snapshot.store.format_kind(s_param.kind)
+    );
     let value_classifier = s_param.value_classifier.expect("S should have a value classifier");
     let (decl, args) = analysis
         .snapshot
@@ -368,5 +373,9 @@ fn data_case_can_be_used_as_a_runtime_value() {
     let parsed = telos_ast::parse(&source, 0);
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
     let analysis = analyze_single_module(module, source, Arc::new(parsed.program)).expect("semantic test analysis should succeed");
-    assert!(!analysis.snapshot.has_errors(), "data cases materialize as runtime values: {:?}", analysis.snapshot.diagnostics);
+    assert!(
+        !analysis.snapshot.has_errors(),
+        "data cases materialize as runtime values: {:?}",
+        analysis.snapshot.diagnostics
+    );
 }

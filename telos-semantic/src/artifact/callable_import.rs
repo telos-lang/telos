@@ -14,18 +14,18 @@ use crate::identity::{CallableId, CallableParameterId, DispatchSide};
 use crate::impls::{CallableDefinitionBodyProvenance, CallableDefinitionOrigin, CoveringImplSubstitution, EffectiveCallableDefinition, InherentBodyContext};
 use crate::signature::{CallableParameterSemantic, CallableSemanticSignature, ParameterContract, RestValueContract, ReturnContractValidation};
 use crate::types::evidence::{DynamicReason, EvidenceOrigin, EvidenceSet, EvidenceStatus, TypeKnowledge, UnknownReason};
+use std::sync::Arc;
 use telos_ast::ast::RestMode;
 use telos_common::modifier::ImplementationKind;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::semantic::aggregates::{DeclaredTypeFactV1, DynamicReasonV1, UnknownReasonV1};
 use telos_compiler_artifact::semantic::world::{
     CallableDefinitionBodyProvenanceV1, CallableDefinitionOriginV1, CallableDefinitionRecordV1, CallableSignatureRecordV1, EffectSpecV1, EvidenceOriginV1,
-    EvidenceStatusV1, ImplementationKindV1, ParameterContractV1, RaisesSpecV1, RestValueContractV1, ReturnContractValidationV1, ReturnFlowV1,
-    TypeExprSpecV1, TypeKnowledgeV1,
+    EvidenceStatusV1, ImplementationKindV1, ParameterContractV1, RaisesSpecV1, RestValueContractV1, ReturnContractValidationV1, ReturnFlowV1, TypeExprSpecV1,
+    TypeKnowledgeV1,
 };
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
-use std::sync::Arc;
 
 #[derive(Clone, Debug, Default)]
 pub struct ImportedCallableAuthority {
@@ -225,8 +225,8 @@ pub(crate) fn reconstruct_callable_signature(
     if callable.side != side {
         return Err(referential("callable signature side disagrees with its stable callable identity"));
     }
-    let (callable_selector, _) = crate::identity::split_source_callable_selector(&record.callable.selector)
-        .ok_or_else(|| referential("callable source disambiguator is malformed"))?;
+    let (callable_selector, _) =
+        crate::identity::split_source_callable_selector(&record.callable.selector).ok_or_else(|| referential("callable source disambiguator is malformed"))?;
     if record.selector.as_ref() != callable_selector {
         return Err(referential("callable signature selector disagrees with its stable callable identity"));
     }
@@ -525,9 +525,7 @@ fn matches_native_type_expr(spec: &telos_native_meta::TypeExprSpec, wire: &TypeE
                     _ => false,
                 }
         }
-        (Native::OpenCompletePack(elem), TypeExprSpecV1::OpenCompletePack { elem: wire_elem }) => {
-            matches_native_type_expr(elem, wire_elem)
-        }
+        (Native::OpenCompletePack(elem), TypeExprSpecV1::OpenCompletePack { elem: wire_elem }) => matches_native_type_expr(elem, wire_elem),
         _ => false,
     }
 }
@@ -604,12 +602,15 @@ pub(super) fn import_native_metadata(
         let record = if native_id.arm.is_empty() {
             telos_native_surface::find_native_surface(owner, side, &native_id.selector)
         } else {
-            telos_native_surface::native_typed_arms(owner, side, &native_id.selector)
-                .find(|record| record.id().0.arm == native_id.arm.as_ref())
+            telos_native_surface::native_typed_arms(owner, side, &native_id.selector).find(|record| record.id().0.arm == native_id.arm.as_ref())
         }
         .ok_or_else(|| referential("native surface identity is absent from the trusted catalog"))?;
         let expected_key = record.id().0;
-        if expected_key.owner != owner || expected_key.side != side || expected_key.selector != native_id.selector.as_ref() || expected_key.arm != native_id.arm.as_ref() {
+        if expected_key.owner != owner
+            || expected_key.side != side
+            || expected_key.selector != native_id.selector.as_ref()
+            || expected_key.arm != native_id.arm.as_ref()
+        {
             return Err(referential("native surface identity does not match its trusted catalog row"));
         }
         if !matches_native_effects(record.effects(), &signature.effects)

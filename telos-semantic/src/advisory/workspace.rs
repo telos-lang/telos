@@ -4,10 +4,10 @@
 //! source and semantic identities with formal products, but their status and
 //! uncertainty never become formal checker state.
 
-use telos_type_meta::stable_hash::StableHasher;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
+use telos_type_meta::stable_hash::StableHasher;
 
 use crate::db::ProductFingerprint;
 use crate::identity::{CallableId, FieldId, ModuleId, SemanticTargetId, SourceSiteId};

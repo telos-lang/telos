@@ -1,9 +1,9 @@
+use std::path::PathBuf;
 use telos_modules::UNIVERSE_NODES;
 use telos_modules::builtin::UniverseSourceProvider;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath};
 use telos_modules::project::ProjectUniverse;
 use telos_modules::source::{FilesystemSourceProvider, ModuleKind, SourceProvider};
-use std::path::PathBuf;
 
 fn path(parts: &[&str]) -> ModulePath {
     ModulePath::from_components(

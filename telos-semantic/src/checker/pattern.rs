@@ -1,8 +1,8 @@
+use std::collections::{BTreeMap, BTreeSet};
 use telos_ast::ast::{Pattern, TuplePatternEntry, VariantPattern, VariantPatternMode};
 use telos_ast::selector::{selector_from_exact_variant_pattern, selector_pattern_from_variant_pattern};
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase, SelectorKind};
-use std::collections::{BTreeMap, BTreeSet};
 
 use crate::checker::context::CheckingContext;
 use crate::enum_semantics::VariantShape;
@@ -204,19 +204,25 @@ fn resolve_pattern_with_mode(
                         (crate::match_semantics::TuplePatternCoordinate::Positional { index }, None, pattern)
                     }
                     TuplePatternEntry::Labeled { label, pattern, .. } => (
-                        crate::match_semantics::TuplePatternCoordinate::Labeled { label: label.clone().into_boxed_str() },
+                        crate::match_semantics::TuplePatternCoordinate::Labeled {
+                            label: label.clone().into_boxed_str(),
+                        },
                         Some(label.as_str()),
                         pattern,
                     ),
                 };
-                let (physical_index, elem_ty, elem_local_ty) = tuple_component(ctx.store, &subject.local, subject.canonical, &coordinate)
-                    .unwrap_or_else(|| {
+                let (physical_index, elem_ty, elem_local_ty) =
+                    tuple_component(ctx.store, &subject.local, subject.canonical, &coordinate).unwrap_or_else(|| {
                         let fallback = ctx.core_type(&ctx.core_ids.object.clone()).unwrap_or(subject.canonical);
                         (None, fallback, LocalType::Canonical(fallback))
                     });
                 let elem_subject = CoverageSubject::from_parts(elem_ty, elem_local_ty);
                 let elem_res = resolve_pattern_with_mode(ctx, child, &elem_subject, bindings, binding_mode);
-                tuple_res.push(crate::match_semantics::ResolvedTuplePatternEntry { coordinate, component_index: physical_index, child: elem_res });
+                tuple_res.push(crate::match_semantics::ResolvedTuplePatternEntry {
+                    coordinate,
+                    component_index: physical_index,
+                    child: elem_res,
+                });
             }
             PatternResolution::Tuple(tuple_res.into_boxed_slice())
         }
@@ -318,10 +324,9 @@ pub(crate) fn tuple_component_index(
             .filter(|(_, element)| element.label.is_none())
             .nth(*index)
             .map(|(index, _)| index),
-        crate::match_semantics::TuplePatternCoordinate::Labeled { label } => tuple
-            .elements
-            .iter()
-            .position(|element| element.label.as_deref() == Some(label.as_ref())),
+        crate::match_semantics::TuplePatternCoordinate::Labeled { label } => {
+            tuple.elements.iter().position(|element| element.label.as_deref() == Some(label.as_ref()))
+        }
     }
 }
 

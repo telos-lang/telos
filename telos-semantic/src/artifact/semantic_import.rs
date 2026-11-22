@@ -20,6 +20,8 @@ use crate::types::id::{AlgebraicStaticConstructorId, KindId, StaticDomainId, Typ
 use crate::types::parameter::{GenericConstraint, GenericParameterMode, GenericSignature, SelfRole, SelfTypeTerm, TypeParameterOwner, TypeTerm};
 use crate::types::store::{StaticDomainData, TypeData};
 use crate::types::variance::Variance;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 use telos_ast::ast::ExpansionMode;
 use telos_common::modifier::Visibility;
 use telos_compiler_artifact::semantic::aggregates as wire;
@@ -31,8 +33,6 @@ use telos_compiler_artifact::semantic::type_store::{ArtifactStaticConstructorId,
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::identity::StableDeclarationRef;
-use std::collections::{BTreeMap, HashSet};
-use std::sync::Arc;
 
 /// Reconstructed native structural products carried by an imported image.
 #[derive(Clone, Debug)]

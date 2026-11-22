@@ -12,10 +12,10 @@ use crate::source_index::{CallableSourceInfo, SourceCallableKind};
 use crate::types::evidence::TypeKnowledge;
 use crate::types::id::TypeId;
 use crate::types::store::TypeStore;
-use telos_common::range::SourceRange;
-use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
+use telos_common::range::SourceRange;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap};
 
 /// Canonical formal presentation state for one semantic site.
 #[derive(Clone, Debug, Eq, PartialEq)]

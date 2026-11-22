@@ -28,11 +28,11 @@ use crate::types::parameter::{GenericConstraint, GenericParameterMode, GenericSi
 use crate::types::row::RecordRowTail;
 use crate::types::store::{StaticArgument, TypeData, TypeStore};
 use crate::types::substitution::TypeSubstitution;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::Hash;
 use telos_ast::ast::{BehaviorMember, ImplDef, ImplMember, TypeAnnotationExpr};
 use telos_native_meta::UniverseKey;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::hash::Hash;
 
 /// Lists the conditional inherent members that are proven applicable for one
 /// canonical receiver form. Terminal candidates are dropped, so this projection
@@ -178,7 +178,10 @@ pub fn resolve_effective_inherent_witness(
         .into_iter()
         .find(|(_, member, _)| member.callable.selector == *selector && member.callable.side == side)
     {
-        let signature = callable_signatures.get(&member.callable).cloned().unwrap_or_else(|| member.signature_template.clone());
+        let signature = callable_signatures
+            .get(&member.callable)
+            .cloned()
+            .unwrap_or_else(|| member.signature_template.clone());
         return match applicability {
             ImplApplicabilityResult::Applicable(applicability) => EffectiveInherentWitnessResolution::Candidate(EffectiveInherentWitness {
                 callable: member.callable,
@@ -1075,11 +1078,7 @@ fn normalize_exact_requirement_signature(
         .generics
         .as_ref()
         .map(|generics| {
-            crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-                &generics.constraints,
-                generics.owner.clone(),
-                trait_surfaces,
-            )
+            crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), trait_surfaces)
         })
         .transpose()
         .map_err(|error| {
@@ -1109,11 +1108,12 @@ fn normalize_exact_requirement_signature(
         };
         let mut budget = QueryBudget::default();
         let cancel = CancellationToken::new();
-        let mut context = crate::types::ProjectionNormalizationContext::new(mode, &mut budget, &cancel)
-            .with_current_exact_evidence(target, trait_ref, associated_types);
+        let mut context =
+            crate::types::ProjectionNormalizationContext::new(mode, &mut budget, &cancel).with_current_exact_evidence(target, trait_ref, associated_types);
         match crate::types::normalize_type(store, ty, &mut context) {
-            crate::types::ProjectionNormalizationResult::Normalized(normalized)
-            | crate::types::ProjectionNormalizationResult::Symbolic(normalized) => Ok(normalized),
+            crate::types::ProjectionNormalizationResult::Normalized(normalized) | crate::types::ProjectionNormalizationResult::Symbolic(normalized) => {
+                Ok(normalized)
+            }
             other => Err(other),
         }
     };
@@ -1885,7 +1885,9 @@ pub enum ConformanceFailure {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ConformanceCompleteness {
     Complete,
-    Incomplete { failures: Box<[ConformanceFailure]> },
+    Incomplete {
+        failures: Box<[ConformanceFailure]>,
+    },
     /// Two or more impls supply the same conformance obligation.
     CoherenceConflict(Box<[ImplId]>),
     Unknown(UnknownReason),
@@ -2052,7 +2054,10 @@ fn check_additional_application_contracts(
             continue;
         };
         enum Candidate {
-            Callable { signature: CallableSemanticSignature, visibility: MemberVisibility },
+            Callable {
+                signature: CallableSemanticSignature,
+                visibility: MemberVisibility,
+            },
             Data(TypeId),
         }
         let candidate = match selection {
@@ -2133,12 +2138,21 @@ fn check_additional_application_contracts(
                     let application = if contract.application.arguments.is_empty() {
                         contract.application.declaration.name.to_string()
                     } else {
-                        let arguments = contract.application.arguments.iter().map(|&argument| store.format_type(argument)).collect::<Vec<_>>();
+                        let arguments = contract
+                            .application
+                            .arguments
+                            .iter()
+                            .map(|&argument| store.format_type(argument))
+                            .collect::<Vec<_>>();
                         format!("{}<{}>", contract.application.declaration.name, arguments.join(", "))
                     };
                     failures.push(ConformanceFailure::Behavioral(RequirementFailure {
                         requirement: requirement.clone(),
-                        reason: format!("witness is incompatible with the contract inherited through `{application}`: {}", mismatch.reason).into_boxed_str(),
+                        reason: format!(
+                            "witness is incompatible with the contract inherited through `{application}`: {}",
+                            mismatch.reason
+                        )
+                        .into_boxed_str(),
                     }));
                     requirements.remove(requirement);
                     break;
@@ -2211,10 +2225,7 @@ impl ConformanceEvidence {
     }
 
     pub fn conformance_key(&self) -> crate::generic_evidence::GenericConformanceKey {
-        crate::generic_evidence::GenericConformanceKey::new(
-            TypeTerm::Canonical(self.exact_target),
-            self.exact_trait_ref.clone(),
-        )
+        crate::generic_evidence::GenericConformanceKey::new(TypeTerm::Canonical(self.exact_target), self.exact_trait_ref.clone())
     }
 }
 
@@ -2308,11 +2319,7 @@ pub fn build_conformance_witness_plan(
             if explicit.is_some() || inherent_candidates.contains_key(requirement) || data_candidates.contains_key(requirement) {
                 failures.push(ConformanceFailure::Behavioral(RequirementFailure {
                     requirement: requirement.clone(),
-                    reason: format!(
-                        "cannot redefine final trait member `{}`",
-                        requirement.selector.encode()
-                    )
-                    .into_boxed_str(),
+                    reason: format!("cannot redefine final trait member `{}`", requirement.selector.encode()).into_boxed_str(),
                 }));
                 continue;
             }
@@ -2327,11 +2334,7 @@ pub fn build_conformance_witness_plan(
             }
             failures.push(ConformanceFailure::Behavioral(RequirementFailure {
                 requirement: requirement.clone(),
-                reason: format!(
-                    "final trait member `{}` has no implementation",
-                    requirement.selector.encode()
-                )
-                .into_boxed_str(),
+                reason: format!("final trait member `{}` has no implementation", requirement.selector.encode()).into_boxed_str(),
             }));
             continue;
         }
@@ -2359,13 +2362,7 @@ pub fn build_conformance_witness_plan(
                         continue;
                     }
                     if let Some(source) = conformance_index.get(head_id) {
-                        candidate = normalize_source_signature_in_store(
-                            store,
-                            &source.trait_ref,
-                            source.target_head,
-                            associated_plan,
-                            candidate,
-                        );
+                        candidate = normalize_source_signature_in_store(store, &source.trait_ref, source.target_head, associated_plan, candidate);
                     }
                 }
                 match check_witness_compatibility_with_visibility(
@@ -2849,25 +2846,9 @@ pub fn resolve_conformance_evidence_with_surfaces(
                 continue;
             }
 
-            match resolve_conformance_evidence_with_surfaces(
-                index,
-                plans,
-                trait_surfaces,
-                declarations,
-                store,
-                hierarchy,
-                target,
-                &head.exact_trait_ref,
-            ) {
+            match resolve_conformance_evidence_with_surfaces(index, plans, trait_surfaces, declarations, store, hierarchy, target, &head.exact_trait_ref) {
                 ConformanceResolution::Proven(child_evidence) => {
-                    let parent_environment = conformance_environment(
-                        store,
-                        Some(declarations),
-                        trait_surface,
-                        trait_ref,
-                        target,
-                        &head.impl_bindings,
-                    );
+                    let parent_environment = conformance_environment(store, Some(declarations), trait_surface, trait_ref, target, &head.impl_bindings);
                     let parent_views = trait_surface.instantiate(store, &parent_environment);
                     let mut parent_requirements = BTreeMap::new();
                     for requirement in trait_surface.members.keys() {
@@ -3430,7 +3411,9 @@ impl ConformanceIndex {
     }
 
     pub fn get(&self, head_id: &ConformanceHeadId) -> Option<&ConformanceContribution> {
-        self.contributions.get(head_id).or_else(|| self.parent.as_ref().and_then(|parent| parent.get(head_id)))
+        self.contributions
+            .get(head_id)
+            .or_else(|| self.parent.as_ref().and_then(|parent| parent.get(head_id)))
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&ConformanceHeadId, &ConformanceContribution)> {
@@ -3444,7 +3427,9 @@ impl ConformanceIndex {
     /// unbound. A non-empty result is a matcher bug: evidence built from such a
     /// match would leave the parameter free in its impl environment.
     pub fn unbound_impl_parameters(&self, head_match: &ConformanceHeadMatch) -> Vec<TypeParameterId> {
-        let Some(contribution) = self.get(&head_match.head_id) else { return Vec::new() };
+        let Some(contribution) = self.get(&head_match.head_id) else {
+            return Vec::new();
+        };
         contribution
             .generic_signature
             .as_ref()
@@ -3503,10 +3488,7 @@ impl ConformanceIndex {
                     exact_trait_ref,
                     impl_bindings: bindings,
                 };
-                debug_assert!(
-                    self.unbound_impl_parameters(&head_match).is_empty(),
-                    "query_exact left impl parameters unbound"
-                );
+                debug_assert!(self.unbound_impl_parameters(&head_match).is_empty(), "query_exact left impl parameters unbound");
                 matches.push(head_match);
             }
         }
@@ -3972,16 +3954,12 @@ fn match_conformance_head_with_mode(
                     (ls, rs) => ls == rs,
                 };
                 if subject_ok
-                    && left_proj
-                        .arguments
-                        .iter()
-                        .zip(right_proj.arguments.iter())
-                        .all(|(la, ra)| match (la, ra) {
-                            (crate::types::type_member::TypeMemberArgument::Type(lt), crate::types::type_member::TypeMemberArgument::Type(rt)) => {
-                                match_conformance_head_with_mode(store, *lt, *rt, mode, &mut saved)
-                            }
-                            (la, ra) => la == ra,
-                        })
+                    && left_proj.arguments.iter().zip(right_proj.arguments.iter()).all(|(la, ra)| match (la, ra) {
+                        (crate::types::type_member::TypeMemberArgument::Type(lt), crate::types::type_member::TypeMemberArgument::Type(rt)) => {
+                            match_conformance_head_with_mode(store, *lt, *rt, mode, &mut saved)
+                        }
+                        (la, ra) => la == ra,
+                    })
                 {
                     *bindings = saved;
                     return true;
@@ -4426,9 +4404,7 @@ pub fn resolve_conformance_head(
                 return Err(diagnostics);
             }
             for parameter in &impl_type_parameter_ids {
-                if *parameter != target_param
-                    && !trait_ref.arguments.iter().any(|&arg| ctx.store.contains_type_parameter(arg, *parameter))
-                {
+                if *parameter != target_param && !trait_ref.arguments.iter().any(|&arg| ctx.store.contains_type_parameter(arg, *parameter)) {
                     let name = ctx.store.type_parameter(*parameter).name.clone();
                     diagnostics.push(SemanticDiagnostic::error_in(
                         ctx.current_module.clone(),
@@ -4613,9 +4589,9 @@ use crate::associated::AssociatedSurface;
 use crate::data_semantics::DataInfo;
 use crate::identity::{DataComponentId, FieldId, VariantId};
 use crate::surface::DeclarationSurface;
-use telos_common::selector::Selector;
 use std::collections::HashSet;
 use std::sync::Arc;
+use telos_common::selector::Selector;
 
 /// A conditional member contributed by a specialized or constrained inherent impl block.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -4749,9 +4725,10 @@ impl ConditionalInherentMemberSet {
         // A rest-carrying member (`of(_, ***arguments)`) is indexed under its
         // fixed-slot selector; an incoming send with more slots only matches
         // through `accepts_selector`.
-        self.members
-            .iter()
-            .find(|member| member.signature_template.side == side && crate::checker::declaration_signature::project_semantic_signature(&member.signature_template).accepts_selector(selector))
+        self.members.iter().find(|member| {
+            member.signature_template.side == side
+                && crate::checker::declaration_signature::project_semantic_signature(&member.signature_template).accepts_selector(selector)
+        })
     }
 }
 
@@ -5227,10 +5204,7 @@ pub fn build_effective_surface(
                 let (err_code, err_msg) = if is_primary_final {
                     (
                         DiagnosticCode::FinalMemberOverridden,
-                        format!(
-                            "cannot replace final member `{}` on `{}` with an inherent impl member",
-                            selector, owner.name
-                        ),
+                        format!("cannot replace final member `{}` on `{}` with an inherent impl member", selector, owner.name),
                     )
                 } else {
                     let msg = match existing {
@@ -5263,12 +5237,7 @@ pub fn build_effective_surface(
                 };
 
                 let span_range = member.signature.source.as_ref().map(|s| s.range).unwrap_or_default();
-                diagnostics.push(SemanticDiagnostic::error_in(
-                    owner.module.clone(),
-                    err_code,
-                    err_msg,
-                    span_range,
-                ));
+                diagnostics.push(SemanticDiagnostic::error_in(owner.module.clone(), err_code, err_msg, span_range));
                 continue;
             }
 
@@ -6981,7 +6950,10 @@ fn untyped_exact_catalog_record(
             && spec.params.rest.is_none_or(|rest| rest.ty.is_none_or(|ty| erased(ty)));
         let any_unknown = spec.params.positional.iter().any(|ty| matches!(ty, TypeExprSpec::Unknown))
             || spec.params.labeled.iter().any(|parameter| matches!(parameter.ty, TypeExprSpec::Unknown))
-            || spec.params.rest.is_some_and(|rest| rest.ty.is_none_or(|ty| matches!(ty, TypeExprSpec::Unknown)))
+            || spec
+                .params
+                .rest
+                .is_some_and(|rest| rest.ty.is_none_or(|ty| matches!(ty, TypeExprSpec::Unknown)))
             || matches!(spec.return_type, TypeExprSpec::Unknown);
         any_unknown || (params_erased && erased(spec.return_type))
     })
@@ -7280,14 +7252,12 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 Ok(products) => products,
                 Err(error) => {
                     let (message, range) = match error {
-                        crate::checker::declaration_signature::StoredPropertyError::BackingFieldNotFound(range) => (
-                            format!("stored property `{}` backing field was not found", property.name),
-                            range,
-                        ),
-                        crate::checker::declaration_signature::StoredPropertyError::BackingFieldMustBeMutable(range) => (
-                            format!("stored property `{}` requires mutable backing storage", property.name),
-                            range,
-                        ),
+                        crate::checker::declaration_signature::StoredPropertyError::BackingFieldNotFound(range) => {
+                            (format!("stored property `{}` backing field was not found", property.name), range)
+                        }
+                        crate::checker::declaration_signature::StoredPropertyError::BackingFieldMustBeMutable(range) => {
+                            (format!("stored property `{}` requires mutable backing storage", property.name), range)
+                        }
                     };
                     diagnostics.push(SemanticDiagnostic::error_in(
                         ctx.current_module.clone(),
@@ -7416,10 +7386,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
         // `Unknown` or the erased `Object`) cannot own the checked signature:
         // the typed source declaration is published instead, bound to the
         // row's native identity, effects, raises, flow and lifecycle.
-        if !syntax.has_body()
-            && syntax.implementation() == telos_common::modifier::ImplementationKind::Native
-            && native_anchor_record.is_none()
-        {
+        if !syntax.has_body() && syntax.implementation() == telos_common::modifier::ImplementationKind::Native && native_anchor_record.is_none() {
             catalog_typed_record = callable_id_for_syntax(&target_owner, syntax, side)
                 .and_then(|source| untyped_exact_catalog_record(target_owner.declaration(), side, &source.selector));
         }

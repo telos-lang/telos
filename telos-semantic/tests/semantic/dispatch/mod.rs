@@ -4,5 +4,5 @@
 //! This package adds the independent-oracle differential layer required by
 //! `ARCH-VERIFY-NO-IMPLEMENTATION-ORACLE`.
 
-mod oracle;
 mod differential;
+mod oracle;

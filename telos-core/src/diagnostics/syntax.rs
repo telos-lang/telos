@@ -1,9 +1,9 @@
 //! Pure syntax diagnostic presentation shared by the compiler and frontends.
 
+use serde_json::{Value, json};
 use telos_ast::error::{SyntaxError, SyntaxErrorKind};
 use telos_common::range::SourceRange;
 use telos_diagnostics::{Label, LabelKind, RenderConfig, ReportNote, ReportSection, ReportSectionKind, Severity, SourceSnippet, format_diagnostic};
-use serde_json::{Value, json};
 
 /// Source text and display path for a syntax error.
 pub struct SyntaxDiagnosticSource<'a> {
@@ -107,10 +107,7 @@ fn syntax_headline(kind: &SyntaxErrorKind) -> String {
 
 fn syntax_fix(error: &SyntaxError) -> Option<(&'static str, std::ops::Range<usize>)> {
     match &error.kind {
-        SyntaxErrorKind::RetiredTypeData { fix_range } => Some((
-            "Delete the `type ` prefix to declare ordinary `data`.",
-            fix_range.clone(),
-        )),
+        SyntaxErrorKind::RetiredTypeData { fix_range } => Some(("Delete the `type ` prefix to declare ordinary `data`.", fix_range.clone())),
         _ => None,
     }
 }
@@ -180,7 +177,14 @@ mod tests {
         let error = telos_ast::parse_source(text, 0).expect_err("source has an unexpected token");
         let config = RenderConfig::from_env(ColorMode::Never, true);
 
-        let rendered = render_syntax_diagnostic(&error, Some(SyntaxDiagnosticSource { path: Some("main.telos"), text }), &config);
+        let rendered = render_syntax_diagnostic(
+            &error,
+            Some(SyntaxDiagnosticSource {
+                path: Some("main.telos"),
+                text,
+            }),
+            &config,
+        );
         assert!(rendered.contains(&format!("error[{}]", error.code())));
         assert!(rendered.contains("main.telos"));
         assert!(rendered.contains("found: `)`"));

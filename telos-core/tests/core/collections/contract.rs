@@ -880,7 +880,10 @@ fn mutable_collection_key_is_rejected() {
     let mutable_key = send0(&mut vm, list_class, "new()");
     let sym_insert = vm.get_or_intern("insert(_,for)");
     let result = vm.send_dynamic(map, sym_insert, &[Value::int(1), mutable_key]);
-    assert!(result.is_err(), "MutMap#insert(_,for) with a mutable List key must raise, not silently admit it");
+    assert!(
+        result.is_err(),
+        "MutMap#insert(_,for) with a mutable List key must raise, not silently admit it"
+    );
 
     let mut_set_class = Value::obj(vm.universe.classes.mut_set_class);
     let set = send0(&mut vm, mut_set_class, "new()");

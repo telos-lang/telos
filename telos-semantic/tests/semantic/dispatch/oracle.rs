@@ -130,28 +130,18 @@ impl Model {
             .iter()
             .copied()
             .filter(|candidate| {
-                !applicable.iter().copied().any(|other| {
-                    other != *candidate && self.strictly_more_specific(&arms[other], &arms[*candidate])
-                })
+                !applicable
+                    .iter()
+                    .copied()
+                    .any(|other| other != *candidate && self.strictly_more_specific(&arms[other], &arms[*candidate]))
             })
             .collect::<Vec<_>>();
 
-        if minima.len() == 1 {
-            Some(minima[0])
-        } else {
-            None
-        }
+        if minima.len() == 1 { Some(minima[0]) } else { None }
     }
 
     pub(crate) fn covering_arms(&self, arms: &[Arm], slot_atoms: &[Vec<usize>]) -> Option<Vec<usize>> {
-        fn visit(
-            model: &Model,
-            arms: &[Arm],
-            slot_atoms: &[Vec<usize>],
-            slot: usize,
-            current: &mut Vec<usize>,
-            selected: &mut Vec<usize>,
-        ) -> bool {
+        fn visit(model: &Model, arms: &[Arm], slot_atoms: &[Vec<usize>], slot: usize, current: &mut Vec<usize>, selected: &mut Vec<usize>) -> bool {
             if slot == slot_atoms.len() {
                 let Some(arm) = model.select(arms, current) else {
                     return false;
@@ -189,20 +179,32 @@ mod tests {
         // 0 Any, 1 A, 2 A1, 3 B, 4 B1, 5 R.
         let model = Model::new(vec![None, Some(0), Some(1), Some(0), Some(3), Some(0)]);
         let arms = vec![
-            Arm { parameters: vec![2, 3], result: 5 },
-            Arm { parameters: vec![1, 4], result: 5 },
+            Arm {
+                parameters: vec![2, 3],
+                result: 5,
+            },
+            Arm {
+                parameters: vec![1, 4],
+                result: 5,
+            },
         ];
         assert_eq!(model.validate(&arms), Err(FormationFailure::MissingMeet));
 
         let mut repaired = arms;
-        repaired.push(Arm { parameters: vec![2, 4], result: 5 });
+        repaired.push(Arm {
+            parameters: vec![2, 4],
+            result: 5,
+        });
         assert_eq!(model.validate(&repaired), Ok(()));
     }
 
     #[test]
     fn oracle_returns_none_for_miss_and_wrong_arity() {
         let model = Model::new(vec![None, Some(0), Some(0)]);
-        let arms = vec![Arm { parameters: vec![1], result: 0 }];
+        let arms = vec![Arm {
+            parameters: vec![1],
+            result: 0,
+        }];
         assert_eq!(model.select(&arms, &[2]), None, "a genuine route miss is not an oracle panic");
         assert_eq!(model.select(&arms, &[]), None, "too few arguments cannot be admitted by zip truncation");
         assert_eq!(model.select(&arms, &[1, 1]), None, "too many arguments cannot be admitted by zip truncation");
@@ -212,10 +214,22 @@ mod tests {
     fn oracle_selects_the_unique_most_specific_arm() {
         let model = Model::new(vec![None, Some(0), Some(1), Some(0), Some(3), Some(0)]);
         let arms = vec![
-            Arm { parameters: vec![1, 3], result: 5 },
-            Arm { parameters: vec![2, 3], result: 5 },
-            Arm { parameters: vec![1, 4], result: 5 },
-            Arm { parameters: vec![2, 4], result: 5 },
+            Arm {
+                parameters: vec![1, 3],
+                result: 5,
+            },
+            Arm {
+                parameters: vec![2, 3],
+                result: 5,
+            },
+            Arm {
+                parameters: vec![1, 4],
+                result: 5,
+            },
+            Arm {
+                parameters: vec![2, 4],
+                result: 5,
+            },
         ];
         assert_eq!(model.select(&arms, &[2, 4]), Some(3));
         assert_eq!(model.select(&arms, &[2, 3]), Some(1));

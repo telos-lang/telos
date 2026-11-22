@@ -8,11 +8,10 @@ use telos_compiler_artifact::semantic::world::{
     CallableBindingConsistencyV1, CallableBindingRowV1, CallableCallSpecializationV1, CallableCausalInvalidityV1, CallableConformanceEvidenceNodeV1,
     CallableExactConformanceEvidenceV1, CallableExpressionRowV1, CallableFlowEdgeKindV1, CallableFlowEdgeV1, CallableFlowGraphV1, CallableFlowNodeKindV1,
     CallableFlowNodeV1, CallableFlowStateSummaryV1, CallableGenericCallConformanceBindingV1, CallableGenericCallConformanceSourceV1,
-    CallableGenericConformanceProofRefV1, CallableInitializationStateV1, CallableTypeEnvironmentV1, ConstructorSuperInitializerV1, EvidenceOriginV1,
-    EvidenceSetV1, EvidenceStatusV1, GenericConformanceKeyV1, ModuleExecutionAuthorityV1, ModuleStaticBindingIndexV1, ModuleStaticBindingPhaseV1,
-    ModuleStaticBindingRecordV1, ModuleStaticBindingVisibleNameV1, CallableSignatureRecordV1, ReturnContractValidationV1, SemanticWorldV3, SemanticWorldV4,
-    StaticConstantSymbolV1,
-    TypeKnowledgeV1,
+    CallableGenericConformanceProofRefV1, CallableInitializationStateV1, CallableSignatureRecordV1, CallableTypeEnvironmentV1, ConstructorSuperInitializerV1,
+    EvidenceOriginV1, EvidenceSetV1, EvidenceStatusV1, GenericConformanceKeyV1, ModuleExecutionAuthorityV1, ModuleStaticBindingIndexV1,
+    ModuleStaticBindingPhaseV1, ModuleStaticBindingRecordV1, ModuleStaticBindingVisibleNameV1, ReturnContractValidationV1, SemanticWorldV3, SemanticWorldV4,
+    StaticConstantSymbolV1, TypeKnowledgeV1,
 };
 use telos_type_meta::identity::{
     StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableImplRef, StableModuleRef, StableProjectRef,
@@ -502,9 +501,7 @@ fn callable_conformance_references_are_kind_checked_and_graph_cycles_fail_closed
     cyclic.conformance_heads = vec![telos_compiler_artifact::semantic::world::ConformanceHeadRecordV1 {
         head_id: source_head.clone(),
         source_module: source_impl.module.clone(),
-        target: telos_compiler_artifact::semantic::world::ConformanceTargetV1::Declaration {
-            declaration: owner_ref(),
-        },
+        target: telos_compiler_artifact::semantic::world::ConformanceTargetV1::Declaration { declaration: owner_ref() },
         target_type: telos_compiler_artifact::semantic::type_store::ArtifactTypeId(0),
         trait_ref: key.trait_ref.clone(),
         generic_signature: None,
@@ -789,9 +786,9 @@ fn valid_static_callable_match_world() -> SemanticWorldV4 {
     use telos_compiler_artifact::semantic::operational::{OperationalMatchArmV1, OperationalOpV1};
     use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, KindV1, TypeEntryV1, TypeV1};
     use telos_compiler_artifact::semantic::world::{
-        CallableBranchProofV1, CallableExhaustivenessV1, CallableMatchArmV1, CallableMatchResolutionV1, CallablePatternBindingV1,
-        CallablePatternSpaceV1, CallablePatternUsefulnessV1, StaticCallableBodyLaneV1, StaticCallableBodyRecordV1, StaticCallablePatternBindingV1,
-        StaticCallablePatternV1, StaticCallableProgramV1,
+        CallableBranchProofV1, CallableExhaustivenessV1, CallableMatchArmV1, CallableMatchResolutionV1, CallablePatternBindingV1, CallablePatternSpaceV1,
+        CallablePatternUsefulnessV1, StaticCallableBodyLaneV1, StaticCallableBodyRecordV1, StaticCallablePatternBindingV1, StaticCallablePatternV1,
+        StaticCallableProgramV1,
     };
 
     fn checked_pattern_binding(binding: u32, name: &str) -> CallablePatternBindingV1 {
@@ -889,12 +886,12 @@ fn valid_static_callable_match_world() -> SemanticWorldV4 {
 fn static_callable_body_codec_requires_exact_owner_lane_and_checked_references() {
     use telos_compiler_artifact::semantic::operational::{OperationalMatchArmV1, OperationalOpV1};
     use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, KindV1, TypeEntryV1, TypeV1};
-    use telos_compiler_artifact::semantic::world::{
-        ImplementationKindV1, StaticCallContractV1, StaticCallableCallSiteV1, StaticCallableDispatchV1,
-    };
+    use telos_compiler_artifact::semantic::world::{ImplementationKindV1, StaticCallContractV1, StaticCallableCallSiteV1, StaticCallableDispatchV1};
 
     let valid = valid_static_callable_world();
-    valid.validate(&Default::default()).expect("valid public const entry is owned by its exact signature and checked analysis");
+    valid
+        .validate(&Default::default())
+        .expect("valid public const entry is owned by its exact signature and checked analysis");
     let encoded = valid.encode().expect("static callable body world encodes");
     let decoded = SemanticWorldV4::decode(&encoded, &Default::default()).expect("static callable body world decodes");
     assert_eq!(decoded, valid, "body table survives the current semantic-world codec exactly");
@@ -950,7 +947,9 @@ fn static_callable_body_codec_requires_exact_owner_lane_and_checked_references()
 
     let mut foreign_target_without_signature = valid.clone();
     let mut foreign_target = callable();
-    let StableCallableOwnerRef::Declaration(owner) = &mut foreign_target.owner else { unreachable!() };
+    let StableCallableOwnerRef::Declaration(owner) = &mut foreign_target.owner else {
+        unreachable!()
+    };
     owner.module.project = StableProjectRef::SourceArtifact {
         logical_uri: "source://dependency".into(),
         source_fingerprint: telos_type_meta::fingerprint::Fingerprint128::ZERO,
@@ -2122,12 +2121,10 @@ fn behavioral_family_capture_requires_conditional_member_authority() {
     assert!(missing_member_authority.validate(&Default::default()).is_err());
 }
 
-
 #[test]
 fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
     use telos_compiler_artifact::semantic::world::{
-        CallableBudgetKindV1, CallableBudgetReportV1, CallableExpressionStatusV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9,
-        SEMANTIC_WORLD_SCHEMA_V10,
+        CallableBudgetKindV1, CallableBudgetReportV1, CallableExpressionStatusV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9, SEMANTIC_WORLD_SCHEMA_V10,
     };
 
     let cases = [
@@ -2146,8 +2143,7 @@ fn static_budget_kinds_round_trip_in_schema_v9_and_v8_keeps_its_old_tag_set() {
 
         let encoded = world.encode().unwrap_or_else(|error| panic!("{label} report encodes in schema V10: {error}"));
         assert_eq!(u32::from_le_bytes(encoded[..4].try_into().unwrap()), SEMANTIC_WORLD_SCHEMA_V10);
-        let decoded = SemanticWorldV4::decode(&encoded, &Default::default())
-            .unwrap_or_else(|error| panic!("{label} report decodes in schema V10: {error}"));
+        let decoded = SemanticWorldV4::decode(&encoded, &Default::default()).unwrap_or_else(|error| panic!("{label} report decodes in schema V10: {error}"));
         assert_eq!(decoded, world, "{label} report should round trip without changing its kind or counts");
 
         let mut schema_v9 = encoded.clone();
@@ -2184,8 +2180,7 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
     use telos_compiler_artifact::semantic::operational::{OperationalOpV1, ProofPredicateGoalV1};
     use telos_compiler_artifact::semantic::type_store::{ArtifactKindId, ArtifactTypeId, KindV1, TypeEntryV1, TypeV1};
     use telos_compiler_artifact::semantic::world::{
-        EnumRequirementSourceV1, GenericConformanceKeyV1, TraitSurfaceRecordV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9,
-        SEMANTIC_WORLD_SCHEMA_V10,
+        EnumRequirementSourceV1, GenericConformanceKeyV1, SEMANTIC_WORLD_SCHEMA_V8, SEMANTIC_WORLD_SCHEMA_V9, SEMANTIC_WORLD_SCHEMA_V10, TraitSurfaceRecordV1,
     };
 
     let bool_declaration = StableDeclarationRef {
@@ -2229,7 +2224,10 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
         bytes[..4].copy_from_slice(&schema.to_le_bytes());
         let decoded = SemanticWorldV4::decode(&bytes, &Default::default())
             .unwrap_or_else(|error| panic!("legacy-compatible world remains readable in schema V{schema}: {error}"));
-        assert_eq!(decoded, legacy, "legacy-compatible world decodes without changing its content in schema V{schema}");
+        assert_eq!(
+            decoded, legacy,
+            "legacy-compatible world decodes without changing its content in schema V{schema}"
+        );
     }
 
     let valid = with_root(predicate(equivalent(1, 0), ArtifactTypeId(0)));
@@ -2250,7 +2248,10 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
 
     let reject = |world: SemanticWorldV4, why: &str| assert!(world.validate(&Default::default()).is_err(), "{why}");
     reject(with_root(predicate(equivalent(1, 0), ArtifactTypeId(1))), "result domain must be Bool");
-    reject(with_root(predicate(equivalent(9, 0), ArtifactTypeId(0))), "goal operands must be closed over the type graph");
+    reject(
+        with_root(predicate(equivalent(9, 0), ArtifactTypeId(0))),
+        "goal operands must be closed over the type graph",
+    );
     reject(
         with_root(predicate(
             ProofPredicateGoalV1::Conforms {

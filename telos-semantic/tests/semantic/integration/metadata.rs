@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_common::selector::Selector;
 use telos_modules::{DeclarationId, ModuleComponent, ModuleId, ModulePath, ProjectIdentity, ProjectUniverse};
@@ -26,7 +27,6 @@ use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StablePro
 use telos_type_meta::kind::{KindNode, StaticDomainRef};
 use telos_type_meta::type_node::{StaticArgumentRef, TypeNode};
 use telos_type_meta::validate::{ValidationLimits, validate_metadata_bundle};
-use std::sync::Arc;
 
 fn dummy_module() -> ModuleId {
     ModuleId::universe(ModulePath::from_components(vec![
@@ -96,8 +96,7 @@ fn query_identity_keeps_unrelated_source_revisions_out_of_type_fingerprints() {
         telos_semantic::metadata::stable_identity::to_stable_declaration_with_context(&declaration, &StableIdentityContext::for_query(&projects));
     std::fs::write(root.path().join("main.telos"), "type R = Int\n// unrelated edit\n").unwrap();
     let after_artifact = telos_semantic::metadata::stable_identity::to_stable_declaration_with_context(&declaration, &StableIdentityContext::new(&projects));
-    let after_query =
-        telos_semantic::metadata::stable_identity::to_stable_declaration_with_context(&declaration, &StableIdentityContext::for_query(&projects));
+    let after_query = telos_semantic::metadata::stable_identity::to_stable_declaration_with_context(&declaration, &StableIdentityContext::for_query(&projects));
     assert_ne!(before_artifact, after_artifact);
     assert_eq!(before_query, after_query);
 }
@@ -345,9 +344,7 @@ fn metadata_exports_associated_static_domain_identity_and_owner_environment() {
         KindId::RECORD_ROW,
     ));
     let row_declaration = AssociatedStaticDomainDeclarationId::new(row_owner.clone(), "State");
-    let row = store
-        .record_row_checked(Vec::new(), telos_semantic::types::row::RecordRowTail::Closed)
-        .unwrap();
+    let row = store.record_row_checked(Vec::new(), telos_semantic::types::row::RecordRowTail::Closed).unwrap();
     let row_domain = store.associated_static_domain(row_declaration, vec![StaticArgument::RecordRow(row)].into_boxed_slice());
     let row_constructor = store.intern_static_constructor(row_domain, row_owner, "Parsed", Box::new([]));
     let row_term = store
@@ -691,6 +688,7 @@ fn metadata_round_trip_preserves_callable_generic_owner_and_constraints() {
 
 #[test]
 fn cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metadata() {
+    use std::collections::BTreeMap;
     use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface};
     use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
     use telos_modules::source::ModuleKind;
@@ -700,7 +698,6 @@ fn cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metada
     use telos_type_meta::declaration::{PublishedTypeAuthority, PublishedTypeSlot};
     use telos_type_meta::encode::{decode_metadata_json, encode_metadata_json};
     use telos_type_meta::identity::StableDispatchSide;
-    use std::collections::BTreeMap;
 
     let api_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("metadata_api").unwrap()]));
     let client_module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("metadata_client").unwrap()]));
@@ -719,10 +716,15 @@ fn cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metada
     };
     let api_unit = parse_unit(&api_module, api_source);
     let client_unit = parse_unit(&client_module, client_source);
-    let export_api = crate::route_fixture::binding_getter("Api", SymbolId {
+    let export_api = crate::route_fixture::binding_getter(
+        "Api",
+        SymbolId {
             module: api_module.clone(),
             name: "Api".into(),
-        }, telos_modules::interface::ModuleBindingSemantics::Declaration, SourceRange::default());
+        },
+        telos_modules::interface::ModuleBindingSemantics::Declaration,
+        SourceRange::default(),
+    );
     let api_program = api_unit.program.clone();
     let client_program = client_unit.program.clone();
     let api_globals = InterfaceBuilder::build(api_module.clone(), ModuleKind::Module, &api_program)
@@ -746,7 +748,10 @@ fn cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metada
                 interface: LinkedModuleInterface {
                     module: api_module.clone(),
                     kind: ModuleKind::Module,
-                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Api".into(), export_api)]))),
+                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                        "Api".into(),
+                        export_api,
+                    )]))),
                     metadata: telos_modules::metadata::ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
@@ -1513,10 +1518,7 @@ fn schema_v10_exports_open_tuple_and_anonymous_record_with_presence_and_remainde
             RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type: symbol_key_ty }),
         )
         .unwrap();
-    let anon_record_ty = store.intern_with_kind(
-        telos_semantic::types::store::TypeData::Record(row_id),
-        telos_semantic::types::id::KindId::TYPE,
-    );
+    let anon_record_ty = store.intern_with_kind(telos_semantic::types::store::TypeData::Record(row_id), telos_semantic::types::id::KindId::TYPE);
 
     let mut exporter = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
     let tuple_node_id = exporter.export_type_form(open_tuple_ty).unwrap();
@@ -1632,14 +1634,8 @@ fn structural_member_presence_and_remainder_affect_fingerprints() {
         .record_row_checked(vec![RecordRowField::symbol_optional("x", int_ty)], RecordRowTail::Closed)
         .unwrap();
 
-    let rec_req = store.intern_with_kind(
-        telos_semantic::types::store::TypeData::Record(row_req),
-        telos_semantic::types::id::KindId::TYPE,
-    );
-    let rec_opt = store.intern_with_kind(
-        telos_semantic::types::store::TypeData::Record(row_opt),
-        telos_semantic::types::id::KindId::TYPE,
-    );
+    let rec_req = store.intern_with_kind(telos_semantic::types::store::TypeData::Record(row_req), telos_semantic::types::id::KindId::TYPE);
+    let rec_opt = store.intern_with_kind(telos_semantic::types::store::TypeData::Record(row_opt), telos_semantic::types::id::KindId::TYPE);
 
     let mut exp1 = MetadataExporter::new(&store, None, None, None, MetadataProfile::RuntimePublic);
     let id_req = exp1.export_type_form(rec_req).unwrap();

@@ -14,12 +14,12 @@ use crate::diagnostic::SemanticDiagnostic;
 use crate::static_constant::StaticConstantId;
 use crate::static_value::StaticValueRef;
 use crate::types::id::TypeId;
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::semantic::world::{StaticConstantOutcomeV1, StaticConstantRecordV1, StaticConstantSymbolV1};
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_modules::linker::SymbolId;
 use telos_type_meta::allocation::AllocationBudget;
-use std::sync::Arc;
 
 /// Exact checked P7 authority for one static constant.
 #[derive(Clone, Debug)]

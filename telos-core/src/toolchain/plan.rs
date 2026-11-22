@@ -4,10 +4,10 @@
 //! no "artifact or source" fallback, and no target ambiguity can be expressed.
 
 use crate::compiler::attributes::CompileMode;
-use telos_compiler_artifact::digest::ArtifactDigest;
-use telos_modules::{ModuleComponent, ModulePath};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use telos_compiler_artifact::digest::ArtifactDigest;
+use telos_modules::{ModuleComponent, ModulePath};
 
 /// Dense index of a project node inside one [`ResolvedBuildPlan`].
 ///

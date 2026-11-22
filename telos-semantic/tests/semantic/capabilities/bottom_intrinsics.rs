@@ -123,7 +123,10 @@ class Probe {
     f.assert_binding_type(assign, "assigned", int_ty);
 
     let match_join = f.callable("Probe", "matchJoin", DispatchSide::Class);
-    let match_expr = f.expression(match_join, "match flag {\n      Bool::True => \"ok\"\n      Bool::False => unreachable()\n    }");
+    let match_expr = f.expression(
+        match_join,
+        "match flag {\n      Bool::True => \"ok\"\n      Bool::False => unreachable()\n    }",
+    );
     assert_eq!(match_expr.knowledge.ty(), Some(string_ty));
 }
 

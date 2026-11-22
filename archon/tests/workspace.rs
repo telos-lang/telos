@@ -27,7 +27,12 @@ fn json(stdout: &str) -> serde_json::Value {
 }
 
 fn names(array: &serde_json::Value) -> Vec<String> {
-    array.as_array().expect("array").iter().map(|v| v.as_str().expect("string").to_string()).collect()
+    array
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|v| v.as_str().expect("string").to_string())
+        .collect()
 }
 
 fn write(root: &Path, relative: &str, text: &str) {
@@ -103,7 +108,10 @@ fn fixture() -> Fixture {
     write(
         &toolchain,
         "toolchain.toml",
-        &format!("id = \"test-toolchain\"\ncompatibility = \"test-compat\"\nuniverse = \"{}\"\n", universe_path().display()),
+        &format!(
+            "id = \"test-toolchain\"\ncompatibility = \"test-compat\"\nuniverse = \"{}\"\n",
+            universe_path().display()
+        ),
     );
 
     write(&ws, "Archon.toml", "[workspace]\nmembers = [\"packages/*\"]\n");
@@ -129,7 +137,12 @@ fn workspace_discovery_from_root_and_subdirectories() {
         let (code, stdout, stderr) = run_archon(&dir, &["workspace", "list", "--json"]);
         assert_eq!(code, 0, "workspace list failed from {}: {stderr}", dir.display());
         let members = json(&stdout);
-        let listed: Vec<String> = members.as_array().expect("array").iter().map(|m| m["name"].as_str().unwrap().to_string()).collect();
+        let listed: Vec<String> = members
+            .as_array()
+            .expect("array")
+            .iter()
+            .map(|m| m["name"].as_str().unwrap().to_string())
+            .collect();
         assert_eq!(listed, expected, "from {}", dir.display());
     }
 
@@ -185,7 +198,12 @@ fn workspace_graph_and_metadata_json() {
     let metadata = json(&stdout);
     assert_eq!(metadata["version"], 2);
     assert_eq!(metadata["workspace_root"], canonical(&fx.ws));
-    let members: Vec<&str> = metadata["workspace_members"].as_array().expect("array").iter().map(|m| m["name"].as_str().expect("name")).collect();
+    let members: Vec<&str> = metadata["workspace_members"]
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|m| m["name"].as_str().expect("name"))
+        .collect();
     assert_eq!(members, ["app_a", "app_b", "shared", "tools"]);
     assert!(metadata["selected_members"].is_array());
 }
@@ -309,7 +327,10 @@ fn test_lane_matrix_matches_standalone_and_workspace() {
     write(
         &toolchain,
         "toolchain.toml",
-        &format!("id = \"test-toolchain\"\ncompatibility = \"test-compat\"\nuniverse = \"{}\"\n", universe_path().display()),
+        &format!(
+            "id = \"test-toolchain\"\ncompatibility = \"test-compat\"\nuniverse = \"{}\"\n",
+            universe_path().display()
+        ),
     );
 
     fn write_test_package(package: &Path, name: &str, runtime: bool, source: bool) {

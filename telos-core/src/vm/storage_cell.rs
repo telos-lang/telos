@@ -28,15 +28,12 @@ impl VM {
         locator: StorageLocator,
         access: CellAccess,
     ) -> Result<Value, RuntimeError> {
-        let is_live_or_pending_callback_frame = self.frame_token_is_live(activation)
-            || (activation.frame_index == self.frames.len() && activation.generation == self.next_frame_generation);
+        let is_live_or_pending_callback_frame =
+            self.frame_token_is_live(activation) || (activation.frame_index == self.frames.len() && activation.generation == self.next_frame_generation);
         if !is_live_or_pending_callback_frame {
             return Err(rejected("owning activation is no longer live"));
         }
-        if representation
-            .as_obj()
-            .is_some_and(|object| self.heap.try_get(object).is_none())
-        {
+        if representation.as_obj().is_some_and(|object| self.heap.try_get(object).is_none()) {
             return Err(rejected("representation value contains a stale object handle"));
         }
         self.validate_storage_locator(&storage, &locator)?;
@@ -129,11 +126,7 @@ impl VM {
         if cell.revoked || !self.frame_token_is_live(cell.activation) {
             return Err(rejected("owning activation is no longer live"));
         }
-        if cell
-            .representation
-            .as_obj()
-            .is_some_and(|object| self.heap.try_get(object).is_none())
-        {
+        if cell.representation.as_obj().is_some_and(|object| self.heap.try_get(object).is_none()) {
             return Err(rejected("representation value contains a stale object handle"));
         }
         if matches!(&cell.locator, StorageLocator::DataComponent { .. }) && cell.access != CellAccess::LoadOnly {
@@ -171,8 +164,7 @@ impl VM {
                 }
                 match self.heap.try_get(*class) {
                     Some(Object::Class(class_object))
-                        if usize::from(*slot) < class_object.static_slots.len()
-                            && self.class_is_or_inherits(*class, declaring_class) =>
+                        if usize::from(*slot) < class_object.static_slots.len() && self.class_is_or_inherits(*class, declaring_class) =>
                     {
                         Ok(())
                     }
@@ -235,10 +227,7 @@ impl VM {
                 _ => Err(rejected("static field owner is stale or has the wrong kind")),
             },
             StorageLocator::DataComponent {
-                owner,
-                layout,
-                physical_slot,
-                ..
+                owner, layout, physical_slot, ..
             } => match self.heap.try_get(*owner) {
                 Some(Object::Data(data)) => {
                     let layout = self
@@ -280,10 +269,7 @@ impl VM {
                 }
             }
             StorageLocator::DataComponent {
-                owner,
-                layout,
-                physical_slot,
-                ..
+                owner, layout, physical_slot, ..
             } => {
                 let product_layout = self
                     .heap
@@ -319,10 +305,7 @@ impl VM {
     }
 
     fn declared_field_layout(&self, field: &FieldId) -> Result<(crate::heap::ClassId, u16), RuntimeError> {
-        let declaring_class = if let Some(stable_decl) = self
-            .typing_registry
-            .declaration_identity(&field.owner.module, field.owner.name.as_ref())
-        {
+        let declaring_class = if let Some(stable_decl) = self.typing_registry.declaration_identity(&field.owner.module, field.owner.name.as_ref()) {
             self.typing_registry
                 .resolve_nominal(stable_decl)
                 .ok_or_else(|| rejected("canonical FieldId owner has no runtime class binding"))?
@@ -427,10 +410,8 @@ mod tests {
         let declaration = DeclarationId::new(vm.heap.module(module).id.clone(), "StorageCellOwner".into());
         let field_name = vm.interner.intern("value");
         vm.heap.class_mut(owner_class).field_slots.insert(field_name, 0);
-        vm.typing_registry.register_nominal_binding(
-            telos_semantic::metadata::stable_identity::to_stable_declaration(&declaration),
-            owner_class,
-        );
+        vm.typing_registry
+            .register_nominal_binding(telos_semantic::metadata::stable_identity::to_stable_declaration(&declaration), owner_class);
 
         let activation = push_test_frame(&mut vm, module);
 
@@ -456,7 +437,10 @@ mod tests {
         vm.frames.clear();
         let replacement_activation = push_test_frame(&mut vm, module);
         assert_eq!(replacement_activation.frame_index, stale_activation.frame_index, "frame slot is reused");
-        assert_ne!(replacement_activation.generation, stale_activation.generation, "reused slot gets a new generation");
+        assert_ne!(
+            replacement_activation.generation, stale_activation.generation,
+            "reused slot gets a new generation"
+        );
         assert!(!vm.frame_token_is_live(stale_activation));
         assert!(vm.frame_token_is_live(replacement_activation));
         assert!(matches!(vm.storage_cell_load(cell), Err(RuntimeError::NotAllowed(_))));
@@ -469,13 +453,19 @@ mod tests {
         vm.force_gc();
         assert!(vm.heap.try_get(cell_handle).is_some(), "the explicit cell root keeps the cell alive");
         assert!(vm.heap.try_get(owner).is_some(), "the live cell traces its physical storage owner");
-        assert!(vm.heap.try_get(representation_object).is_some(), "the live cell traces its representation object");
+        assert!(
+            vm.heap.try_get(representation_object).is_some(),
+            "the live cell traces its representation object"
+        );
 
         vm.stack.truncate(root_depth);
         vm.force_gc();
         assert!(vm.heap.try_get(cell_handle).is_none(), "the cell is collectible after dropping its root");
         assert!(vm.heap.try_get(owner).is_none(), "the owner is collectible after the cell is swept");
-        assert!(vm.heap.try_get(representation_object).is_none(), "the representation is collectible after the cell is swept");
+        assert!(
+            vm.heap.try_get(representation_object).is_none(),
+            "the representation is collectible after the cell is swept"
+        );
     }
 
     #[test]
@@ -499,15 +489,10 @@ mod tests {
         .build_layout()
         .expect("valid product layout");
         let layout_id = vm.heap.product_layouts.register(layout.clone());
-        let descriptor = vm.data_registry.register_with_component_slots(
-            declaration.clone(),
-            behavior_class,
-            None,
-            layout_id,
-            Some(vec![1].into_boxed_slice()),
-        );
-        let data_storage = ProductStorage::from_values(layout_id, &layout, &[Value::int(5), Value::int(17)])
-            .expect("data storage matches the product layout");
+        let descriptor = vm
+            .data_registry
+            .register_with_component_slots(declaration.clone(), behavior_class, None, layout_id, Some(vec![1].into_boxed_slice()));
+        let data_storage = ProductStorage::from_values(layout_id, &layout, &[Value::int(5), Value::int(17)]).expect("data storage matches the product layout");
         let owner = vm.heap.alloc_data(descriptor, data_storage);
         let activation = push_test_frame(&mut vm, module);
         let locator = StorageLocator::DataComponent {
@@ -571,10 +556,7 @@ mod tests {
         assert_eq!(vm.storage_cell_load(cell).unwrap(), Value::int(17));
         assert!(matches!(vm.storage_cell_store(cell, Value::int(29)), Err(RuntimeError::NotAllowed(_))));
         let product_layout = vm.heap.product_layouts.get(layout_id).expect("registered product layout");
-        assert_eq!(
-            vm.heap.data(owner).storage.load_component(product_layout, 1).unwrap(),
-            Value::int(17)
-        );
+        assert_eq!(vm.heap.data(owner).storage.load_component(product_layout, 1).unwrap(), Value::int(17));
 
         let bool_physical = crate::typing::reify::runtime_type_of_value(&mut vm, Value::bool(true));
         let mismatched_type_cell = Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(StorageCellObject {
@@ -605,10 +587,8 @@ mod tests {
         vm.heap.class_mut(metaclass).field_slots.insert(field_name, 0);
         vm.heap.class_mut(owner_class).static_slots = vec![Value::int(17), Value::int(29)].into_boxed_slice();
         vm.heap.class_mut(unrelated_class).static_slots = vec![Value::int(41)].into_boxed_slice();
-        vm.typing_registry.register_nominal_binding(
-            telos_semantic::metadata::stable_identity::to_stable_declaration(&declaration),
-            owner_class,
-        );
+        vm.typing_registry
+            .register_nominal_binding(telos_semantic::metadata::stable_identity::to_stable_declaration(&declaration), owner_class);
 
         let activation = push_test_frame(&mut vm, module);
         let storage = AttributeStorageId::Field(FieldId::new(declaration, "sharedValue", DispatchSide::Class));
@@ -624,31 +604,16 @@ mod tests {
                 access: CellAccess::LoadStore,
                 revoked: false,
             };
-            Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(StorageCellObject {
-                class: owner_class,
-                payload,
-            }))))
+            Value::obj(vm.heap.alloc(Object::StorageCell(Box::new(StorageCellObject { class: owner_class, payload }))))
         };
 
-        let cell = make_cell(
-            &mut vm,
-            StorageLocator::StaticField {
-                class: owner_class,
-                slot: 0,
-            },
-        );
+        let cell = make_cell(&mut vm, StorageLocator::StaticField { class: owner_class, slot: 0 });
         assert_eq!(vm.storage_cell_load(cell).unwrap(), Value::int(17));
         assert_eq!(vm.storage_cell_store(cell, Value::int(23)).unwrap(), Value::unit());
         assert_eq!(vm.storage_cell_load(cell).unwrap(), Value::int(23));
 
         assert_eq!(vm.heap.class(owner_class).static_slots.len(), 2, "wrong slot is in bounds");
-        let wrong_slot = make_cell(
-            &mut vm,
-            StorageLocator::StaticField {
-                class: owner_class,
-                slot: 1,
-            },
-        );
+        let wrong_slot = make_cell(&mut vm, StorageLocator::StaticField { class: owner_class, slot: 1 });
         assert!(matches!(vm.storage_cell_load(wrong_slot), Err(RuntimeError::NotAllowed(_))));
         assert!(matches!(vm.storage_cell_store(wrong_slot, Value::int(31)), Err(RuntimeError::NotAllowed(_))));
         assert_eq!(vm.heap.class(owner_class).static_slots[0], Value::int(23));

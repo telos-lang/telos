@@ -166,7 +166,14 @@ pub fn prepare_insert_distinct(vm: &mut VM, root: Option<ObjRef>, key: Value, ha
 ///
 /// `known_hash` replaces the `hash` send when present. `distinct` asserts the key
 /// class is absent, so leaf and collision equality checks are skipped.
-fn prepare_insert_impl(vm: &mut VM, root: Option<ObjRef>, key: Value, payload: Value, known_hash: Option<i64>, distinct: bool) -> crate::error::VmDriveResult<InsertPlan> {
+fn prepare_insert_impl(
+    vm: &mut VM,
+    root: Option<ObjRef>,
+    key: Value,
+    payload: Value,
+    known_hash: Option<i64>,
+    distinct: bool,
+) -> crate::error::VmDriveResult<InsertPlan> {
     let depth = vm.temp_root_depth();
     if let Some(r) = root {
         vm.push_temp_root(Value::obj(r));
@@ -175,7 +182,10 @@ fn prepare_insert_impl(vm: &mut VM, root: Option<ObjRef>, key: Value, payload: V
     vm.push_temp_root(payload);
 
     let res = (|| -> crate::error::VmDriveResult<InsertPlan> {
-        let hash = match known_hash { Some(h) => h, None => hash_key(vm, key)? };
+        let hash = match known_hash {
+            Some(h) => h,
+            None => hash_key(vm, key)?,
+        };
 
         let Some(root_ref) = root else {
             return Ok(InsertPlan {

@@ -117,7 +117,9 @@ pub fn elaborate_declaration(
                 continue;
             }
             let mut effects = Vec::new();
-            executor.execute(application, reference, phase, &mut effects).map_err(ElaborationFailure::Rejected)?;
+            executor
+                .execute(application, reference, phase, &mut effects)
+                .map_err(ElaborationFailure::Rejected)?;
             for effect in effects {
                 debug_assert_eq!(effect.application(), reference, "hooks may only issue effects for their own application");
                 transaction.record(effect);
@@ -166,10 +168,7 @@ pub fn bind_staged_effect(
             key: key.clone(),
             logical: *logical,
         },
-        Staged::Represent {
-            representation,
-            evidence,
-        } => {
+        Staged::Represent { representation, evidence } => {
             let Some(storage) = &application.storage else {
                 return Err(staged_target_rejection(reference, "represent"));
             };
@@ -180,22 +179,14 @@ pub fn bind_staged_effect(
                 evidence: evidence.clone(),
             }
         }
-        Staged::Transform {
-            frame,
-            transformer,
-            evidence,
-        } => AttributeEffect::Transform {
+        Staged::Transform { frame, transformer, evidence } => AttributeEffect::Transform {
             application: application_ref,
             target: callable().ok_or_else(|| staged_target_rejection(reference, "transform"))?,
             frame: *frame,
             transformer: *transformer,
             evidence: evidence.clone(),
         },
-        Staged::Provide {
-            frame,
-            body,
-            evidence,
-        } => AttributeEffect::Provide {
+        Staged::Provide { frame, body, evidence } => AttributeEffect::Provide {
             application: application_ref,
             target: callable().ok_or_else(|| staged_target_rejection(reference, "provide"))?,
             frame: *frame,
@@ -216,11 +207,7 @@ pub fn bind_staged_effect(
             interceptor: *interceptor,
             evidence: evidence.clone(),
         },
-        Staged::Publish {
-            key,
-            metadata,
-            evidence,
-        } => AttributeEffect::Publish {
+        Staged::Publish { key, metadata, evidence } => AttributeEffect::Publish {
             application: application_ref,
             target: callable().ok_or_else(|| staged_target_rejection(reference, "publish"))?,
             key: *key,
@@ -280,10 +267,7 @@ impl ModuleAttributePlans {
 }
 
 /// Elaborates one module using canonical semantic provider preflight.
-pub fn elaborate_module(
-    snapshot: &telos_semantic::SemanticSnapshot,
-    module: &telos_semantic::identity::ModuleId,
-) -> ModuleAttributePlans {
+pub fn elaborate_module(snapshot: &telos_semantic::SemanticSnapshot, module: &telos_semantic::identity::ModuleId) -> ModuleAttributePlans {
     let module_applications = snapshot
         .privileged_attributes
         .iter()
@@ -305,7 +289,11 @@ pub fn elaborate_module(
         ..ModuleAttributePlans::default()
     };
     for (host, applications) in applications_by_host(&module_applications) {
-        let surface = Arc::new(DeclaredSurface::from_snapshot(snapshot, &host, result.pending.get(&host).cloned().unwrap_or_default()));
+        let surface = Arc::new(DeclaredSurface::from_snapshot(
+            snapshot,
+            &host,
+            result.pending.get(&host).cloned().unwrap_or_default(),
+        ));
         match elaborate_declaration(surface, &applications, &mut executor) {
             Ok(plan) => {
                 result.plans.insert(host, Arc::new(plan));

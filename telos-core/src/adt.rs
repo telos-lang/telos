@@ -6,9 +6,9 @@
 
 use crate::heap::ClassId;
 use crate::value::Value;
+use std::collections::HashMap;
 use telos_modules::DeclarationId;
 use telos_semantic::identity::VariantId;
-use std::collections::HashMap;
 use thiserror::Error;
 
 /// VM-local runtime identity of an enum root.
@@ -189,11 +189,7 @@ impl RuntimeAdtRegistry {
         self.native_bool
     }
 
-    pub fn get_or_register_specialization(
-        &mut self,
-        enum_id: RuntimeEnumId,
-        exact_type: crate::typing::handle::RuntimeTypeRef,
-    ) -> RuntimeSumSpecializationId {
+    pub fn get_or_register_specialization(&mut self, enum_id: RuntimeEnumId, exact_type: crate::typing::handle::RuntimeTypeRef) -> RuntimeSumSpecializationId {
         let key = (enum_id, exact_type);
         if let Some(&existing) = self.specialization_by_key.get(&key) {
             return existing;

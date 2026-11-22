@@ -2,6 +2,7 @@ use crate::artifact::{
     CompilerArtifactImage, ImportedOperationalNode, decode_and_validate_artifact, encode_artifact, import_compiler_image,
     import_compiler_image_bytes_with_project_catalog,
 };
+use std::sync::Arc;
 use telos_compiler_artifact::ArtifactError;
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::header::{
@@ -36,9 +37,10 @@ use telos_compiler_artifact::semantic::world::{
     DispatchCallableFactV1, EffectSpecV1, EnumRequirementOwnerV1, EnumRequirementRecordV1, EnumRequirementSourceV1, ExactSelectorV1, FieldSignatureV1,
     ImplementationKindV1, InherentImplDomainV1, InherentImplTargetV1, ModuleExecutionAuthorityV1, ModuleStaticBindingIndexV1, ModuleStaticBindingPhaseV1,
     ModuleStaticBindingRecordV1, ModuleStaticBindingVisibleNameV1, NativeLifecycleSpecV1, RaisesSpecV1, ReturnContractValidationV1, ReturnFlowV1,
-    SelectorKindV1, SemanticDenotationV1, SemanticWorldV4, StableConformanceHeadRefV1, StaticCallContractV1, StaticCaseDomainV1, StaticCaseHeaderV1, StaticCaseShapeV1, StaticConstantOutcomeV1,
-    StaticConstantRecordV1, StaticConstantSymbolV1, StaticDefinitionRecordV1, StaticDefinitionSignatureV1, StaticDomainCaseCatalogRecordV1,
-    StaticValueDomainV1, TraitSurfaceRecordV1, TypeKnowledgeV1, TypeMemberDeclarationRecordV1, TypeMemberDomainV1, TypeMemberImplementationV1, WitnessPlanV1,
+    SelectorKindV1, SemanticDenotationV1, SemanticWorldV4, StableConformanceHeadRefV1, StaticCallContractV1, StaticCaseDomainV1, StaticCaseHeaderV1,
+    StaticCaseShapeV1, StaticConstantOutcomeV1, StaticConstantRecordV1, StaticConstantSymbolV1, StaticDefinitionRecordV1, StaticDefinitionSignatureV1,
+    StaticDomainCaseCatalogRecordV1, StaticValueDomainV1, TraitSurfaceRecordV1, TypeKnowledgeV1, TypeMemberDeclarationRecordV1, TypeMemberDomainV1,
+    TypeMemberImplementationV1, WitnessPlanV1,
 };
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::fingerprint::Fingerprint128;
@@ -49,7 +51,6 @@ use telos_type_meta::{
     ArtifactIdentityScheme, KindNode, KindNodeEntry, KindNodeId, MetadataFeatures, MetadataProfile, NATIVE_SURFACE_SCHEMA_VERSION, ProducerIdentity,
     SEMANTIC_MODEL_VERSION, SemanticMetadataBundle, SemanticMetadataHeader, TYPE_METADATA_SCHEMA_VERSION, TypeNode, TypeNodeEntry,
 };
-use std::sync::Arc;
 
 fn sample_bundle() -> SemanticMetadataBundle {
     SemanticMetadataBundle {
@@ -1394,7 +1395,11 @@ fn p7_constructor_initialization_reconstructs_as_snapshot_authority_without_read
     let imported = import_compiler_image(payload, &limits, &mut import_budget).expect("reconstruct P7 constructor authority");
 
     assert_eq!(imported.constructor_initialization_authority.len(), 1);
-    let (_, constructor) = imported.constructor_initialization_authority.iter().next().expect("imported constructor authority");
+    let (_, constructor) = imported
+        .constructor_initialization_authority
+        .iter()
+        .next()
+        .expect("imported constructor authority");
     assert_eq!(
         constructor.field_input_fingerprint.fingerprint().as_u128(),
         0x689a_1121_1193_98a9_89de_4665_f4f8_0a65,

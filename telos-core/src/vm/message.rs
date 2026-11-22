@@ -64,10 +64,7 @@ impl VM {
         self.stack.push(arguments);
         match contract {
             Some(contract) => self.construct_data_from_spec(contract, vec![selector_value, arguments]),
-            None => self.construct_unparameterized_message([
-                (MESSAGE_SELECTOR_COMPONENT, selector_value),
-                (MESSAGE_ARGUMENTS_COMPONENT, arguments),
-            ]),
+            None => self.construct_unparameterized_message([(MESSAGE_SELECTOR_COMPONENT, selector_value), (MESSAGE_ARGUMENTS_COMPONENT, arguments)]),
         }
     }
 
@@ -310,18 +307,14 @@ impl VM {
     /// invocation layout expected by direct captured-method activation:
     /// positionals, then labeled values in selector order, then setter RHS.
     pub(crate) fn message_physical_invocation(&mut self, message: Value) -> Result<(Symbol, Vec<Value>), RuntimeError> {
-        let selector = self
-            .message_selector_symbol(message)
-            .ok_or_else(|| RuntimeError::Type {
-                expected: "Message",
-                found: message.type_name(),
-            })?;
-        let arguments = self
-            .message_component(message, MESSAGE_ARGUMENTS_COMPONENT)
-            .ok_or_else(|| RuntimeError::Type {
-                expected: "Message",
-                found: message.type_name(),
-            })?;
+        let selector = self.message_selector_symbol(message).ok_or_else(|| RuntimeError::Type {
+            expected: "Message",
+            found: message.type_name(),
+        })?;
+        let arguments = self.message_component(message, MESSAGE_ARGUMENTS_COMPONENT).ok_or_else(|| RuntimeError::Type {
+            expected: "Message",
+            found: message.type_name(),
+        })?;
         let (_, slots, kind) = decode_selector(self.resolve_symbol(selector));
         let structural_positionals = slots.iter().filter(|slot| slot.is_none()).count();
         let labels = slots
@@ -329,10 +322,7 @@ impl VM {
             .filter_map(|slot| slot.as_ref())
             .map(|label| self.interner.intern(label))
             .collect::<Vec<_>>();
-        let setter_value = matches!(
-            kind,
-            crate::method::SignatureKind::Setter | crate::method::SignatureKind::SubscriptSet(_)
-        );
+        let setter_value = matches!(kind, crate::method::SignatureKind::Setter | crate::method::SignatureKind::SubscriptSet(_));
 
         let view = self
             .pack_view_value(arguments)

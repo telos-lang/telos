@@ -1,8 +1,8 @@
 //! Advisory fact metadata and bounded provenance.
 
-use telos_type_meta::stable_hash::StableHasher;
 use std::cmp::Ordering;
 use std::hash::Hash;
+use telos_type_meta::stable_hash::StableHasher;
 
 use crate::advisory::{AdvisoryOrigin, ValueShape};
 use crate::db::ProductFingerprint;

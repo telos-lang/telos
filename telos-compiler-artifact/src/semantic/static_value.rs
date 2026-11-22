@@ -42,24 +42,33 @@ record!(#[derive(serde::Serialize)] StaticSequenceV1 {
     result_type: ArtifactTypeId,
     elements: Vec<ArtifactStaticValueId>,
 });
-record!(#[derive(serde::Serialize)] StaticRecordFieldV1 {
-    key: FieldKeyV1,
-    value: ArtifactStaticValueId,
-});
-record!(#[derive(serde::Serialize)] StaticDataComponentV1 {
-    index: u32,
-    value: ArtifactStaticValueId,
-});
+record!(
+    #[derive(serde::Serialize)]
+    StaticRecordFieldV1 {
+        key: FieldKeyV1,
+        value: ArtifactStaticValueId,
+    }
+);
+record!(
+    #[derive(serde::Serialize)]
+    StaticDataComponentV1 {
+        index: u32,
+        value: ArtifactStaticValueId,
+    }
+);
 record!(#[derive(serde::Serialize)] StaticDataValueV1 {
     owner: StableDeclarationRef,
     constructor_owner: StableDeclarationRef,
     result_type: ArtifactTypeId,
     components: Vec<StaticDataComponentV1>,
 });
-record!(#[derive(serde::Serialize)] StaticVariantFieldV1 {
-    index: u32,
-    value: ArtifactStaticValueId,
-});
+record!(
+    #[derive(serde::Serialize)]
+    StaticVariantFieldV1 {
+        index: u32,
+        value: ArtifactStaticValueId,
+    }
+);
 record!(#[derive(serde::Serialize)] StaticVariantValueV1 {
     variant: StableVariantRef,
     result_type: ArtifactTypeId,
@@ -70,13 +79,16 @@ record!(#[derive(serde::Serialize)] StaticPackBackingV1 {
     labels: Vec<ArtifactStaticSymbolId>,
     labeled_values: Vec<ArtifactStaticValueId>,
 });
-record!(#[derive(serde::Serialize)] StaticPackSliceV1 {
-    backing: ArtifactStaticPackBackingId,
-    positional_start: u32,
-    positional_len: u32,
-    labeled_start: u32,
-    labeled_len: u32,
-});
+record!(
+    #[derive(serde::Serialize)]
+    StaticPackSliceV1 {
+        backing: ArtifactStaticPackBackingId,
+        positional_start: u32,
+        positional_len: u32,
+        labeled_start: u32,
+        labeled_len: u32,
+    }
+);
 
 tagged!(#[derive(serde::Serialize)] StaticValueV1 limit max_static_values {
     0 => Unit,

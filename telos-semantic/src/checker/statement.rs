@@ -46,9 +46,7 @@ fn static_iteration_type_form_overrides(
     let mut overrides = std::collections::BTreeMap::new();
     for (pattern, _, _, _, index_binding, type_forms, _) in lane_facts {
         if let Some(index_binding) = index_binding {
-            let form = ctx
-                .store
-                .exact_int(crate::scalar::StaticInt::new(num_bigint::BigInt::from(item_index)));
+            let form = ctx.store.exact_int(crate::scalar::StaticInt::new(num_bigint::BigInt::from(item_index)));
             overrides.insert(index_binding.name.clone(), TypeLevelBinding::TypeForm(form));
         }
         if let (Pattern::Name { name, .. }, Some(type_forms)) = (pattern, type_forms)
@@ -263,7 +261,11 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                             ctx.record_static_iteration_lane(resolution);
                             (elem_knowledge, crate::checker::causal::CausalInvalidity::Clean, type_forms)
                         } else {
-                            (TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause), iter_typed.causal_invalidity, None)
+                            (
+                                TypeKnowledge::Unknown(UnknownReason::SuppressedByInvalidCause),
+                                iter_typed.causal_invalidity,
+                                None,
+                            )
                         }
                     }
                 };
@@ -296,7 +298,6 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                     iter_typed.expression_id,
                 ));
             }
-
 
             let before = ctx.flow.clone();
 
@@ -335,103 +336,11 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                             };
                             let body_res = step_ctx.with_static_iteration_path_frame(iteration_frame, |step_ctx| {
                                 step_ctx.with_type_level_binding_overrides(&type_level_overrides, |step_ctx| {
-                                    super::control::analyze_branch_with_prelude(
-                                        step_ctx,
-                                        &for_stmt.body,
-                                        &ExpectedType::None,
-                                        |ctx| {
-                                    for (pat, fact, causal, explanation, index_binding, type_forms, _) in &lane_facts {
-                                        if let Some(index) = index_binding {
-                                            let int_ty = ctx.core_type(&ctx.core_ids.int.clone()).unwrap_or_else(|| ctx.store.unit());
-                                            let index_form = ctx
-                                                .store
-                                                .exact_int(crate::scalar::StaticInt::new(num_bigint::BigInt::from(item_idx)));
-                                            ctx.bind_pattern_binding_with_causal(
-                                                index.name.clone(),
-                                                ValueSemanticFact::new(TypeKnowledge::established(int_ty, EvidenceOrigin::Syntax))
-                                                    .with_denotation(SemanticDenotation::StaticTerm(index_form)),
-                                                index.range,
-                                                crate::checker::causal::CausalInvalidity::Clean,
-                                            );
-                                        }
-                                        let lane_knowledge = if item_k.ty().is_some() { item_k } else { &fact.knowledge };
-                                        let elem_ty = lane_knowledge.ty().unwrap_or_else(|| ctx.store.unit());
-                                        let subject =
-                                            crate::checker::coverage::CoverageSubject::from_parts(elem_ty, crate::types::LocalType::Canonical(elem_ty));
-                                        let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
-                                        if let Some(reason) = crate::checker::pattern::subject_knowledge_block(lane_knowledge) {
-                                            engine.retain_blocked(reason);
-                                        }
-                                        let mut arm_bindings = Vec::new();
-                                        let pattern_res =
-                                            crate::checker::pattern::resolve_pattern_for_knowledge(ctx, pat, &subject, lane_knowledge, &mut arm_bindings);
-                                        set_static_iteration_pattern_denotation(ctx, pat, &arm_bindings, type_forms.as_deref(), item_idx);
-                                        if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
-                                            engine.retain_blocked(reason.clone());
-                                        }
-                                        let coverage_pat = crate::checker::pattern::coverage_pattern_for_resolution(engine.arena_mut(), &pattern_res);
-                                        let usefulness =
-                                            engine.classify_arm(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, coverage_pat);
-                                        if usefulness == crate::match_semantics::PatternUsefulness::Impossible {
-                                            ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
-                                                ctx.current_module.clone(),
-                                                crate::diagnostic::DiagnosticCode::MatchPatternImpossible,
-                                                "impossible match pattern: it cannot match any value of the target type",
-                                                pat.range(),
-                                            ));
-                                        }
-                                        for b in arm_bindings.iter() {
-                                            ctx.attach_causal_invalidity_to_binding(b.binding, *causal);
-                                            if let Some(exp) = *explanation {
-                                                ctx.flow.set_binding_explanation(b.binding, exp);
-                                            }
-                                        }
-                                        ctx.record_pattern_site_resolution(crate::match_semantics::PatternSiteResolution {
-                                            kind: crate::match_semantics::PatternSiteKind::ForLane,
-                                            range: pat.range(),
-                                            subject: item_k.clone(),
-                                            pattern: pattern_res,
-                                            bindings: arm_bindings.into_boxed_slice(),
-                                            usefulness,
-                                        });
-                                    }
-                                        },
-                                    )
-                                })
-                            });
-                            let body_flow = step_ctx.flow.clone();
-                            let loop_frame = step_ctx.pop_loop_frame();
-                            if body_res.completes_normally() {
-                                backedges.push(body_flow);
-                            }
-                            breaks.extend(loop_frame.breaks);
-                            backedges.extend(loop_frame.continues);
-                            total_causal = total_causal.join(body_res.causal_invalidity);
-                        } else {
-                            let iteration_frame = crate::checker::static_iteration::StaticIterationPathStep {
-                                source_expression,
-                                item_index: item_idx,
-                            };
-                            let probe_res = step_ctx.run_flow_probe(current_header.clone(), |probe_ctx| {
-                                // Reuse body-local identities across exact rows. Each
-                                // row is a different semantic instance of the same AST.
-                                probe_ctx.next_local_expr_id = iteration_expression_id_start;
-                                probe_ctx.next_binding_id = iteration_binding_id_start;
-                                probe_ctx.push_loop_frame();
-                                let type_level_overrides = static_iteration_type_form_overrides(probe_ctx, &lane_facts, item_idx);
-                                let body_res = probe_ctx.with_static_iteration_path_frame(iteration_frame, |probe_ctx| {
-                                    probe_ctx.with_type_level_binding_overrides(&type_level_overrides, |probe_ctx| {
-                                        super::control::analyze_branch_with_prelude(
-                                            probe_ctx,
-                                            &for_stmt.body,
-                                            &ExpectedType::None,
-                                            |ctx| {
+                                    super::control::analyze_branch_with_prelude(step_ctx, &for_stmt.body, &ExpectedType::None, |ctx| {
                                         for (pat, fact, causal, explanation, index_binding, type_forms, _) in &lane_facts {
                                             if let Some(index) = index_binding {
                                                 let int_ty = ctx.core_type(&ctx.core_ids.int.clone()).unwrap_or_else(|| ctx.store.unit());
-                                                let index_form = ctx
-                                                    .store
-                                                    .exact_int(crate::scalar::StaticInt::new(num_bigint::BigInt::from(item_idx)));
+                                                let index_form = ctx.store.exact_int(crate::scalar::StaticInt::new(num_bigint::BigInt::from(item_idx)));
                                                 ctx.bind_pattern_binding_with_causal(
                                                     index.name.clone(),
                                                     ValueSemanticFact::new(TypeKnowledge::established(int_ty, EvidenceOrigin::Syntax))
@@ -458,7 +367,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                             let coverage_pat = crate::checker::pattern::coverage_pattern_for_resolution(engine.arena_mut(), &pattern_res);
                                             let usefulness =
                                                 engine.classify_arm(ctx.declarations, ctx.store, &ctx.hierarchy, &mut ctx.rigids, ctx.enum_table, coverage_pat);
-                                            if is_real_pass && usefulness == crate::match_semantics::PatternUsefulness::Impossible {
+                                            if usefulness == crate::match_semantics::PatternUsefulness::Impossible {
                                                 ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
                                                     ctx.current_module.clone(),
                                                     crate::diagnostic::DiagnosticCode::MatchPatternImpossible,
@@ -472,9 +381,98 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                                     ctx.flow.set_binding_explanation(b.binding, exp);
                                                 }
                                             }
+                                            ctx.record_pattern_site_resolution(crate::match_semantics::PatternSiteResolution {
+                                                kind: crate::match_semantics::PatternSiteKind::ForLane,
+                                                range: pat.range(),
+                                                subject: item_k.clone(),
+                                                pattern: pattern_res,
+                                                bindings: arm_bindings.into_boxed_slice(),
+                                                usefulness,
+                                            });
                                         }
-                                            },
-                                        )
+                                    })
+                                })
+                            });
+                            let body_flow = step_ctx.flow.clone();
+                            let loop_frame = step_ctx.pop_loop_frame();
+                            if body_res.completes_normally() {
+                                backedges.push(body_flow);
+                            }
+                            breaks.extend(loop_frame.breaks);
+                            backedges.extend(loop_frame.continues);
+                            total_causal = total_causal.join(body_res.causal_invalidity);
+                        } else {
+                            let iteration_frame = crate::checker::static_iteration::StaticIterationPathStep {
+                                source_expression,
+                                item_index: item_idx,
+                            };
+                            let probe_res = step_ctx.run_flow_probe(current_header.clone(), |probe_ctx| {
+                                // Reuse body-local identities across exact rows. Each
+                                // row is a different semantic instance of the same AST.
+                                probe_ctx.next_local_expr_id = iteration_expression_id_start;
+                                probe_ctx.next_binding_id = iteration_binding_id_start;
+                                probe_ctx.push_loop_frame();
+                                let type_level_overrides = static_iteration_type_form_overrides(probe_ctx, &lane_facts, item_idx);
+                                let body_res = probe_ctx.with_static_iteration_path_frame(iteration_frame, |probe_ctx| {
+                                    probe_ctx.with_type_level_binding_overrides(&type_level_overrides, |probe_ctx| {
+                                        super::control::analyze_branch_with_prelude(probe_ctx, &for_stmt.body, &ExpectedType::None, |ctx| {
+                                            for (pat, fact, causal, explanation, index_binding, type_forms, _) in &lane_facts {
+                                                if let Some(index) = index_binding {
+                                                    let int_ty = ctx.core_type(&ctx.core_ids.int.clone()).unwrap_or_else(|| ctx.store.unit());
+                                                    let index_form = ctx.store.exact_int(crate::scalar::StaticInt::new(num_bigint::BigInt::from(item_idx)));
+                                                    ctx.bind_pattern_binding_with_causal(
+                                                        index.name.clone(),
+                                                        ValueSemanticFact::new(TypeKnowledge::established(int_ty, EvidenceOrigin::Syntax))
+                                                            .with_denotation(SemanticDenotation::StaticTerm(index_form)),
+                                                        index.range,
+                                                        crate::checker::causal::CausalInvalidity::Clean,
+                                                    );
+                                                }
+                                                let lane_knowledge = if item_k.ty().is_some() { item_k } else { &fact.knowledge };
+                                                let elem_ty = lane_knowledge.ty().unwrap_or_else(|| ctx.store.unit());
+                                                let subject =
+                                                    crate::checker::coverage::CoverageSubject::from_parts(elem_ty, crate::types::LocalType::Canonical(elem_ty));
+                                                let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
+                                                if let Some(reason) = crate::checker::pattern::subject_knowledge_block(lane_knowledge) {
+                                                    engine.retain_blocked(reason);
+                                                }
+                                                let mut arm_bindings = Vec::new();
+                                                let pattern_res = crate::checker::pattern::resolve_pattern_for_knowledge(
+                                                    ctx,
+                                                    pat,
+                                                    &subject,
+                                                    lane_knowledge,
+                                                    &mut arm_bindings,
+                                                );
+                                                set_static_iteration_pattern_denotation(ctx, pat, &arm_bindings, type_forms.as_deref(), item_idx);
+                                                if let Some(reason) = crate::checker::pattern::blocked_reason_for_resolution(&pattern_res) {
+                                                    engine.retain_blocked(reason.clone());
+                                                }
+                                                let coverage_pat = crate::checker::pattern::coverage_pattern_for_resolution(engine.arena_mut(), &pattern_res);
+                                                let usefulness = engine.classify_arm(
+                                                    ctx.declarations,
+                                                    ctx.store,
+                                                    &ctx.hierarchy,
+                                                    &mut ctx.rigids,
+                                                    ctx.enum_table,
+                                                    coverage_pat,
+                                                );
+                                                if is_real_pass && usefulness == crate::match_semantics::PatternUsefulness::Impossible {
+                                                    ctx.emit_diagnostic(crate::diagnostic::SemanticDiagnostic::error_in(
+                                                        ctx.current_module.clone(),
+                                                        crate::diagnostic::DiagnosticCode::MatchPatternImpossible,
+                                                        "impossible match pattern: it cannot match any value of the target type",
+                                                        pat.range(),
+                                                    ));
+                                                }
+                                                for b in arm_bindings.iter() {
+                                                    ctx.attach_causal_invalidity_to_binding(b.binding, *causal);
+                                                    if let Some(exp) = *explanation {
+                                                        ctx.flow.set_binding_explanation(b.binding, exp);
+                                                    }
+                                                }
+                                            }
+                                        })
                                     })
                                 });
                                 let body_flow = probe_ctx.flow.clone();
@@ -672,7 +670,9 @@ fn bind_declaration_pattern(
                         (crate::match_semantics::TuplePatternCoordinate::Positional { index }, pattern)
                     }
                     telos_ast::ast::TuplePatternEntry::Labeled { label, pattern, .. } => (
-                        crate::match_semantics::TuplePatternCoordinate::Labeled { label: label.clone().into_boxed_str() },
+                        crate::match_semantics::TuplePatternCoordinate::Labeled {
+                            label: label.clone().into_boxed_str(),
+                        },
                         pattern,
                     ),
                 };
@@ -718,10 +718,7 @@ fn bind_declaration_pattern(
         }
         Pattern::List { elements, rest, .. } => {
             let list_origin = ctx.core_type(&ctx.core_ids.list.clone());
-            let sequence_types = fact
-                .knowledge
-                .ty()
-                .and_then(|ty| super::pattern::sequence_pattern_types(ctx, ty));
+            let sequence_types = fact.knowledge.ty().and_then(|ty| super::pattern::sequence_pattern_types(ctx, ty));
             let element_knowledge = match sequence_types {
                 Some((element, _)) => fact.knowledge.derive_known_type(element, EvidenceOrigin::PatternDecomposition),
                 None => list_origin
@@ -751,7 +748,11 @@ fn bind_declaration_pattern(
                         .unwrap_or_else(|| fact.knowledge.clone()),
                 };
                 // Only a List subject shares its local shape with the fresh rest.
-                let rest_local_type = if rest_knowledge.ty() == fact.knowledge.ty() { local_type.clone() } else { None };
+                let rest_local_type = if rest_knowledge.ty() == fact.knowledge.ty() {
+                    local_type.clone()
+                } else {
+                    None
+                };
                 bind_declaration_pattern(
                     ctx,
                     rest,
@@ -858,8 +859,7 @@ fn validate_declaration_pattern(ctx: &mut CheckingContext<'_>, pattern: &Pattern
         Pattern::Tuple { entries, .. } => {
             for entry in entries {
                 let child = match entry {
-                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
-                    | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
+                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. } | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
                 };
                 validate_declaration_pattern(ctx, child);
             }
@@ -1050,9 +1050,7 @@ pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindi
                         _ => DiagnosticCode::GenericInferenceUnderconstrained,
                     };
                     let msg = match &outcome {
-                        crate::checker::inference::InferenceOutcome::Conflicting(_) => {
-                            "conflicting type constraints for inference hole `_`".to_string()
-                        }
+                        crate::checker::inference::InferenceOutcome::Conflicting(_) => "conflicting type constraints for inference hole `_`".to_string(),
                         _ => "inference hole `_` could not be solved; insufficient type evidence from initializer".to_string(),
                     };
                     ctx.emit_diagnostic(SemanticDiagnostic::error_in(ctx.current_module.clone(), diag_code, msg, hole.range));

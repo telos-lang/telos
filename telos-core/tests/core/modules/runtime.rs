@@ -1,9 +1,9 @@
+use std::path::PathBuf;
+use std::sync::Arc;
 use telos_core::error::{PhError, VmDriveError};
 use telos_core::modules::compile::{EntrySelection, ProgramCompileError, ProgramCompiler};
 use telos_core::vm::{BufferedOutput, VM};
 use telos_semantic::DiagnosticCode;
-use std::path::PathBuf;
-use std::sync::Arc;
 
 #[test]
 fn test_logical_imports_execute_without_physical_paths() {

@@ -253,11 +253,7 @@ impl ClassPresentation {
             };
             let primitive_kw = if m.is_primitive { "primitive " } else { "" };
             let side_head = if m.side == DispatchSide::Class {
-                if m.selector.starts_with('[') {
-                    "Self "
-                } else {
-                    "Self."
-                }
+                if m.selector.starts_with('[') { "Self " } else { "Self." }
             } else {
                 ""
             };

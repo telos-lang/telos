@@ -13,9 +13,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::ops::Range;
 use std::path::{Component, Path, PathBuf};
-use telos_modules::manifest::{
-    ArchonDocument, Manifest, ManifestResolutionDigest, PackageName, WorkspaceManifest, WorkspaceMemberPattern,
-};
+use telos_modules::manifest::{ArchonDocument, Manifest, ManifestResolutionDigest, PackageName, WorkspaceManifest, WorkspaceMemberPattern};
 use thiserror::Error;
 
 /// Stable identifier for a workspace member in deterministic order.
@@ -192,8 +190,7 @@ impl WorkspaceError {
                 message,
                 span,
             } => {
-                let mut diag = ArchonDiagnostic::new(self.code(), format!("workspace manifest is invalid: {message}"))
-                    .with_manifest(manifest_path);
+                let mut diag = ArchonDiagnostic::new(self.code(), format!("workspace manifest is invalid: {message}")).with_manifest(manifest_path);
                 if let Some(src) = manifest_source {
                     diag = diag.with_manifest_source(src);
                 }
@@ -208,11 +205,7 @@ impl WorkspaceError {
                 span,
                 suggestion,
             } => {
-                let mut diag = ArchonDiagnostic::new(
-                    self.code(),
-                    format!("workspace member path `{pattern}` was not found"),
-                )
-                .with_manifest(workspace_manifest);
+                let mut diag = ArchonDiagnostic::new(self.code(), format!("workspace member path `{pattern}` was not found")).with_manifest(workspace_manifest);
                 if let Some(sp) = span {
                     diag = diag.with_span(sp.clone());
                 }
@@ -229,10 +222,7 @@ impl WorkspaceError {
             } => {
                 let mut diag = ArchonDiagnostic::new(
                     self.code(),
-                    format!(
-                        "workspace member at `{}` is not a valid package: {reason}",
-                        member_manifest.display()
-                    ),
+                    format!("workspace member at `{}` is not a valid package: {reason}", member_manifest.display()),
                 )
                 .with_manifest(workspace_manifest);
                 if let Some(sp) = span {
@@ -246,11 +236,8 @@ impl WorkspaceError {
                 span,
                 reason,
             } => {
-                let mut diag = ArchonDiagnostic::new(
-                    self.code(),
-                    format!("workspace member `{pattern}` escapes workspace root: {reason}"),
-                )
-                .with_manifest(workspace_manifest);
+                let mut diag = ArchonDiagnostic::new(self.code(), format!("workspace member `{pattern}` escapes workspace root: {reason}"))
+                    .with_manifest(workspace_manifest);
                 if let Some(sp) = span {
                     diag = diag.with_span(sp.clone());
                 }
@@ -263,10 +250,7 @@ impl WorkspaceError {
             } => {
                 let mut diag = ArchonDiagnostic::new(
                     self.code(),
-                    format!(
-                        "workspace member path `{}` contains or is a symlink, which is prohibited",
-                        path.display()
-                    ),
+                    format!("workspace member path `{}` contains or is a symlink, which is prohibited", path.display()),
                 )
                 .with_manifest(workspace_manifest);
                 if let Some(sp) = span {
@@ -323,11 +307,7 @@ impl WorkspaceError {
             } => {
                 let mut diag = ArchonDiagnostic::new(
                     self.code(),
-                    format!(
-                        "workspace member `{}` is nested inside member `{}`",
-                        inner_root.display(),
-                        outer_root.display()
-                    ),
+                    format!("workspace member `{}` is nested inside member `{}`", inner_root.display(), outer_root.display()),
                 )
                 .with_manifest(workspace_manifest);
                 if let Some(sp) = span {
@@ -347,10 +327,7 @@ impl WorkspaceError {
                 ),
             )
             .with_manifest(workspace_manifest)
-            .with_help(format!(
-                "remove `{}` and run archon from the workspace root",
-                lockfile_path.display()
-            )),
+            .with_help(format!("remove `{}` and run archon from the workspace root", lockfile_path.display())),
             Self::DefaultMemberNotFound {
                 workspace_manifest,
                 package_name,
@@ -487,9 +464,7 @@ impl WorkspaceLoader {
                     });
                 }
 
-                let mut entries = fs::read_dir(&prefix_abs)?
-                    .filter_map(|e| e.ok())
-                    .collect::<Vec<_>>();
+                let mut entries = fs::read_dir(&prefix_abs)?.filter_map(|e| e.ok()).collect::<Vec<_>>();
                 entries.sort_by_key(|e| e.file_name());
 
                 for entry in entries {
@@ -506,10 +481,7 @@ impl WorkspaceLoader {
                         if meta.file_type().is_symlink() {
                             let is_excluded = excluded_dirs.contains(&rel_entry)
                                 || excluded_dirs.contains(&entry_path)
-                                || entry_path
-                                    .canonicalize()
-                                    .map(|c| excluded_dirs.contains(&c))
-                                    .unwrap_or(false);
+                                || entry_path.canonicalize().map(|c| excluded_dirs.contains(&c)).unwrap_or(false);
                             if !is_excluded {
                                 return Err(WorkspaceError::MemberSymlink {
                                     workspace_manifest: manifest_path,
@@ -527,10 +499,7 @@ impl WorkspaceLoader {
                     // Check if excluded before loading manifest
                     if excluded_dirs.contains(&rel_entry)
                         || excluded_dirs.contains(&entry_path)
-                        || entry_path
-                            .canonicalize()
-                            .map(|c| excluded_dirs.contains(&c))
-                            .unwrap_or(false)
+                        || entry_path.canonicalize().map(|c| excluded_dirs.contains(&c)).unwrap_or(false)
                     {
                         continue;
                     }
@@ -574,10 +543,7 @@ impl WorkspaceLoader {
 
                 if excluded_dirs.contains(&rel_path)
                     || excluded_dirs.contains(&abs_path)
-                    || abs_path
-                        .canonicalize()
-                        .map(|c| excluded_dirs.contains(&c))
-                        .unwrap_or(false)
+                    || abs_path.canonicalize().map(|c| excluded_dirs.contains(&c)).unwrap_or(false)
                 {
                     continue;
                 }
@@ -598,11 +564,7 @@ impl WorkspaceLoader {
                     let bad_name = rel_path.file_name().and_then(|n| n.to_str()).unwrap_or("");
                     let sugg = suggest_closest_name(bad_name, siblings.iter().map(|s| s.as_str())).map(|s| {
                         if let Some(p) = rel_path.parent() {
-                            if p.as_os_str().is_empty() {
-                                s
-                            } else {
-                                format!("{}/{}", p.display(), s)
-                            }
+                            if p.as_os_str().is_empty() { s } else { format!("{}/{}", p.display(), s) }
                         } else {
                             s
                         }
@@ -681,11 +643,7 @@ impl WorkspaceLoader {
             let id = WorkspaceMemberId(idx as u32);
             let member_lockfile = candidate.canonical_root.join(LOCKFILE_NAME);
             if member_lockfile.is_file() {
-                let member_name = candidate
-                    .relative_root
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or("unknown");
+                let member_name = candidate.relative_root.file_name().and_then(|n| n.to_str()).unwrap_or("unknown");
                 return Err(WorkspaceError::MemberLockfile {
                     workspace_manifest: manifest_path,
                     member_name: member_name.to_string(),
@@ -694,13 +652,11 @@ impl WorkspaceLoader {
             }
 
             let member_manifest_path = candidate.canonical_root.join(crate::discovery::MANIFEST_NAME);
-            let member_doc = ArchonDocument::load_file(&member_manifest_path).map_err(|e| {
-                WorkspaceError::MemberNotPackage {
-                    workspace_manifest: manifest_path.clone(),
-                    member_manifest: member_manifest_path.clone(),
-                    span: candidate.declared_span.clone(),
-                    reason: e.to_string(),
-                }
+            let member_doc = ArchonDocument::load_file(&member_manifest_path).map_err(|e| WorkspaceError::MemberNotPackage {
+                workspace_manifest: manifest_path.clone(),
+                member_manifest: member_manifest_path.clone(),
+                span: candidate.declared_span.clone(),
+                reason: e.to_string(),
             })?;
 
             let manifest = match member_doc {
@@ -832,12 +788,7 @@ fn validate_pattern_syntax(pattern: &WorkspaceMemberPattern, ws_manifest: &Path)
     Ok(())
 }
 
-fn check_no_symlinks(
-    root: &Path,
-    rel: &Path,
-    span: Option<Range<usize>>,
-    ws_manifest: &Path,
-) -> Result<(), WorkspaceError> {
+fn check_no_symlinks(root: &Path, rel: &Path, span: Option<Range<usize>>, ws_manifest: &Path) -> Result<(), WorkspaceError> {
     let mut current = root.to_path_buf();
     for comp in rel.components() {
         if let Component::Normal(segment) = comp {
@@ -975,11 +926,7 @@ mod tests {
     fn duplicate_canonical_root_rejected() {
         let tmp = tempdir().unwrap();
         let ws_root = tmp.path();
-        fs::write(
-            ws_root.join("Archon.toml"),
-            "[workspace]\nmembers = [\"packages/pkg_a\", \"packages/*\"]\n",
-        )
-        .unwrap();
+        fs::write(ws_root.join("Archon.toml"), "[workspace]\nmembers = [\"packages/pkg_a\", \"packages/*\"]\n").unwrap();
 
         write_pkg(&ws_root.join("packages/pkg_a"), "pkg_a");
 
@@ -991,11 +938,7 @@ mod tests {
     fn duplicate_normalized_package_name_rejected() {
         let tmp = tempdir().unwrap();
         let ws_root = tmp.path();
-        fs::write(
-            ws_root.join("Archon.toml"),
-            "[workspace]\nmembers = [\"packages/pkg1\", \"packages/pkg2\"]\n",
-        )
-        .unwrap();
+        fs::write(ws_root.join("Archon.toml"), "[workspace]\nmembers = [\"packages/pkg1\", \"packages/pkg2\"]\n").unwrap();
 
         write_pkg(&ws_root.join("packages/pkg1"), "foo-bar");
         write_pkg(&ws_root.join("packages/pkg2"), "foo_bar");

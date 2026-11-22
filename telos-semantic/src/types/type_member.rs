@@ -347,9 +347,7 @@ fn value_term_domain(store: &mut TypeStore, ty: TypeId) -> TypeMemberDomain {
         return TypeMemberDomain::Kind(store.kind_of(ty));
     }
     match store.get(ty) {
-        crate::types::store::TypeData::Exact(value) => {
-            TypeMemberDomain::ValueType(store.value_classifier(*value).unwrap_or(ty))
-        }
+        crate::types::store::TypeData::Exact(value) => TypeMemberDomain::ValueType(store.value_classifier(*value).unwrap_or(ty)),
         crate::types::store::TypeData::ConstInt(_) => {
             let int = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
             TypeMemberDomain::ValueType(store.nominal(int))
@@ -381,9 +379,7 @@ pub fn validate_type_member_arguments(
                 // `kind_of` alone.
                 let actual = match argument {
                     TypeMemberArgument::Type(ty) => match store.get(*ty) {
-                        crate::types::store::TypeData::Exact(_) => {
-                            store.static_domain_kind(store.const_int_domain())
-                        }
+                        crate::types::store::TypeData::Exact(_) => store.static_domain_kind(store.const_int_domain()),
                         _ => store.kind_of(*ty),
                     },
                     TypeMemberArgument::Const(ConstTerm::Int(_)) => store.static_domain_kind(store.const_int_domain()),

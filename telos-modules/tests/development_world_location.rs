@@ -1,12 +1,12 @@
 //! A directory declared as a development world by its package's `Archon.toml`
 //! locates, classifies and loads as that world, never as the production one.
 
+use std::fs;
+use std::path::Path;
 use telos_modules::manifest::{DevelopmentKind, World};
 use telos_modules::project::ProjectUniverse;
 use telos_modules::source::{EntryOwnership, classify_entry_ownership};
 use telos_modules::{discover_owning_project, locate_project};
-use std::fs;
-use std::path::Path;
 
 const MANIFEST: &str = r#"[package]
 name = "slot-map"

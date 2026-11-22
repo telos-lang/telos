@@ -419,12 +419,11 @@ impl VM {
         ]));
         let ellipsis = match self.static_constant_spec(&ellipsis_module, "ellipsis") {
             Some(spec) => {
-                let reference = self.ensure_static_constant_materialized(&spec).map_err(|error| {
-                    crate::error::VmBootstrapError::Invariant(format!("canonical ellipsis constant failed to materialize: {error:?}"))
-                })?;
-                self.resolve_static_constant(reference).map_err(|error| {
-                    crate::error::VmBootstrapError::Invariant(format!("canonical ellipsis constant failed to resolve: {error:?}"))
-                })?
+                let reference = self
+                    .ensure_static_constant_materialized(&spec)
+                    .map_err(|error| crate::error::VmBootstrapError::Invariant(format!("canonical ellipsis constant failed to materialize: {error:?}")))?;
+                self.resolve_static_constant(reference)
+                    .map_err(|error| crate::error::VmBootstrapError::Invariant(format!("canonical ellipsis constant failed to resolve: {error:?}")))?
             }
             None => self
                 .universe_global(&["ellipsis"], "ellipsis")

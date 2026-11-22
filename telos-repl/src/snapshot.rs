@@ -4,11 +4,11 @@
 //! chains for auto-completion, hints, and live-layer syntax highlighting without
 //! executing user code on keystrokes.
 
+use std::collections::{HashMap, HashSet};
 use telos_core::heap::{ClassId, ObjRef, Object};
 use telos_core::interner::Symbol;
 use telos_core::method::{SignatureKind, decode_selector};
 use telos_core::vm::VM;
-use std::collections::{HashMap, HashSet};
 
 /// Classification of a class member for completion rendering and arity insertion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

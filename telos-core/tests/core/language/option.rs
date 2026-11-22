@@ -24,7 +24,10 @@ fn constructors_return_same_immediate_representation() {
     assert_eq!(via_call.option_depth(), 1);
     assert!(via_call.as_obj().is_none());
     let new_selector = vm.get_or_intern("new(_)");
-    assert!(vm.send_dynamic(some_class, new_selector, &[Value::int(42)]).is_err(), "Some.new is an ordinary missing method");
+    assert!(
+        vm.send_dynamic(some_class, new_selector, &[Value::int(42)]).is_err(),
+        "Some.new is an ordinary missing method"
+    );
 }
 
 #[test]

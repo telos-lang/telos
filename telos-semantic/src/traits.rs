@@ -17,10 +17,10 @@ use crate::types::parameter::GenericSignature;
 use crate::types::parameter::{GenericConstraint, TypeTerm};
 use crate::types::relation::{TypeHierarchy, is_subtype};
 use crate::types::store::TypeStore;
-use telos_ast::ast::{BehaviorMember, TraitDef, TraitMember, TraitPropertyRequirement};
-use telos_common::selector::Selector;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use telos_ast::ast::{BehaviorMember, TraitDef, TraitMember, TraitPropertyRequirement};
+use telos_common::selector::Selector;
 
 /// A canonical reference to an instantiated trait contract.
 ///
@@ -685,11 +685,7 @@ pub enum ExistentialRejection {
 ///
 /// `bound` lists the associated types the existential fixes. The result is
 /// empty exactly when `any Tr` may be formed.
-pub fn existential_dispatchability(
-    surface: &TraitSurface,
-    store: &TypeStore,
-    bound: &[(AssociatedTypeRequirementId, TypeId)],
-) -> Vec<ExistentialRejection> {
+pub fn existential_dispatchability(surface: &TraitSurface, store: &TypeStore, bound: &[(AssociatedTypeRequirementId, TypeId)]) -> Vec<ExistentialRejection> {
     let mut rejections = Vec::new();
     for (requirement, member) in surface.members.iter() {
         if requirement.side == DispatchSide::Class {
@@ -860,12 +856,15 @@ pub(crate) fn check_member_existential_formation(
                 let Some(target) = trait_surfaces.get(&trait_declaration) else { continue };
                 let trait_ref = TraitRef::new(trait_declaration.clone(), Vec::new());
                 for rejection in existential_dispatchability(&target, store, &[]) {
-                    diagnostics_by_module.entry(member.source.module.clone()).or_default().push(crate::diagnostic::SemanticDiagnostic::error_in(
-                        member.source.module.clone(),
-                        crate::diagnostic::DiagnosticCode::ExistentialNotDispatchable,
-                        crate::types::annotation::existential_rejection_message(&trait_ref, &rejection),
-                        member.source.range,
-                    ));
+                    diagnostics_by_module
+                        .entry(member.source.module.clone())
+                        .or_default()
+                        .push(crate::diagnostic::SemanticDiagnostic::error_in(
+                            member.source.module.clone(),
+                            crate::diagnostic::DiagnosticCode::ExistentialNotDispatchable,
+                            crate::types::annotation::existential_rejection_message(&trait_ref, &rejection),
+                            member.source.range,
+                        ));
                 }
             }
         }
@@ -886,11 +885,7 @@ pub struct TraitSurfaceTable {
 /// hierarchies such as `Child<T> |= Middle<T>` and `Middle<U> |= Parent<U>`:
 /// the parent application is `Parent<T>` for `Child<T>`, then `Parent<Int>`
 /// for an exact `Child<Int>` reference.
-pub(crate) fn instantiated_supertrait_closure(
-    surfaces: &TraitSurfaceTable,
-    trait_ref: &TraitRef,
-    store: &mut TypeStore,
-) -> Option<Vec<TraitRef>> {
+pub(crate) fn instantiated_supertrait_closure(surfaces: &TraitSurfaceTable, trait_ref: &TraitRef, store: &mut TypeStore) -> Option<Vec<TraitRef>> {
     fn visit(
         surfaces: &TraitSurfaceTable,
         current: &TraitRef,
@@ -1263,8 +1258,7 @@ pub(crate) fn build_trait_surface(ctx: &mut crate::checker::CheckingContext<'_>,
             .source
             .clone()
             .unwrap_or_else(|| SemanticSourceSpan::new(ctx.current_module.clone(), trait_member.range()));
-        let default_present = syntax.has_body()
-            || (syntax.implementation() == telos_common::modifier::ImplementationKind::Native && signature.is_final);
+        let default_present = syntax.has_body() || (syntax.implementation() == telos_common::modifier::ImplementationKind::Native && signature.is_final);
         let default_source = default_present.then(|| source.clone());
         surface.members.insert(
             requirement.clone(),
@@ -1300,11 +1294,7 @@ pub(crate) fn elaborate_supertrait_closures(
 
     for decl in &trait_decls {
         let Some(surface) = trait_surfaces.get(decl).cloned() else { continue };
-        fn find_cycle(
-            current: &DeclarationId,
-            trait_surfaces: &TraitSurfaceTable,
-            path: &mut Vec<DeclarationId>,
-        ) -> Option<Vec<DeclarationId>> {
+        fn find_cycle(current: &DeclarationId, trait_surfaces: &TraitSurfaceTable, path: &mut Vec<DeclarationId>) -> Option<Vec<DeclarationId>> {
             let Some(surface) = trait_surfaces.get(current) else { return None };
             for supertrait in surface.direct_supertraits.iter() {
                 if let Some(position) = path.iter().position(|item| item == &supertrait.declaration) {
@@ -1336,7 +1326,13 @@ pub(crate) fn elaborate_supertrait_closures(
         let root_arguments = surface
             .generic_signature
             .as_ref()
-            .map(|signature| signature.parameters.iter().map(|&parameter| store.parameter_form(parameter)).collect::<Vec<_>>())
+            .map(|signature| {
+                signature
+                    .parameters
+                    .iter()
+                    .map(|&parameter| store.parameter_form(parameter))
+                    .collect::<Vec<_>>()
+            })
             .unwrap_or_default();
         let root_ref = TraitRef::new(decl.clone(), root_arguments);
         let Some(closure) = instantiated_supertrait_closure(trait_surfaces, &root_ref, store) else {
@@ -1467,7 +1463,10 @@ mod supertrait_overlay_tests {
         elaborate_supertrait_closures(&mut TypeStore::new(), &mut overlay, &mut BTreeMap::new());
 
         assert!(Arc::ptr_eq(overlay.get(&parent_id).unwrap(), &parent_surface));
-        assert_eq!(overlay.get(&child_id).unwrap().transitive_supertraits.as_ref(), &[TraitRef::new(parent_id, Vec::new())]);
+        assert_eq!(
+            overlay.get(&child_id).unwrap().transitive_supertraits.as_ref(),
+            &[TraitRef::new(parent_id, Vec::new())]
+        );
     }
 }
 

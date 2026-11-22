@@ -2957,7 +2957,12 @@ impl<'vm> Compiler<'vm> {
         if !(direct_executable && reflected_executable) {
             let attempt = match (direct_executable, reflected_executable) {
                 (true, false) => Some((left_slot, right_slot, direct, crate::modules::semantic_lowering::BilateralOrientation::Direct)),
-                (false, true) => Some((right_slot, left_slot, reflected, crate::modules::semantic_lowering::BilateralOrientation::Reflected)),
+                (false, true) => Some((
+                    right_slot,
+                    left_slot,
+                    reflected,
+                    crate::modules::semantic_lowering::BilateralOrientation::Reflected,
+                )),
                 _ => None,
             };
             let mut success = None;

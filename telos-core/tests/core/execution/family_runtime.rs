@@ -1,4 +1,5 @@
 use indexmap::IndexMap;
+use std::sync::Arc;
 use telos_common::selector::{SelectorKindPattern, SelectorPattern};
 use telos_core::bytecode::{Bytecode, FamilySpecKind};
 use telos_core::error::{PhError, RuntimeError, VmDriveError};
@@ -13,7 +14,6 @@ use telos_core::primitive::method_family::{method_family_bind, method_family_met
 use telos_core::primitive::object::object_method_for;
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::sync::Arc;
 
 fn compile_inline(source: &str) -> Result<(VM, CompiledProgram, telos_core::heap::ObjRef), PhError> {
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).map_err(PhError::from)?;
@@ -202,7 +202,9 @@ fn method_family_bind_captures_receiver_without_live_selection() {
 
 #[test]
 fn captured_method_can_use_dynamic_behavior_on_foreign_receiver() {
-    let (mut vm, module) = run_inline_module("class Source {\n  init Self() {}\n  label -> Int = self.title\n}\nclass Target {\n  init Self() {}\n  title -> Int = 42\n}\nlet source = Source()\nlet target = Target()\n");
+    let (mut vm, module) = run_inline_module(
+        "class Source {\n  init Self() {}\n  label -> Int = self.title\n}\nclass Target {\n  init Self() {}\n  title -> Int = 42\n}\nlet source = Source()\nlet target = Target()\n",
+    );
 
     let source = vm.heap.module(module).get(vm.interner.intern("source")).expect("source should exist");
     let target = vm.heap.module(module).get(vm.interner.intern("target")).expect("target should exist");
@@ -233,7 +235,9 @@ fn captured_method_rejects_foreign_field_layout_before_slot_access() {
 
 #[test]
 fn captured_method_nested_native_block_preserves_foreign_layout_guard() {
-    let (mut vm, module) = run_inline_module("class Source {\n  _field: Int\n  init Self() { _field = 41 }\n  read -> Dynamic = true.ifTrue { _field }\n}\nclass Target {\n  _other: Int\n  init Self() { _other = 99 }\n}\nlet source = Source()\nlet target = Target()\n");
+    let (mut vm, module) = run_inline_module(
+        "class Source {\n  _field: Int\n  init Self() { _field = 41 }\n  read -> Dynamic = true.ifTrue { _field }\n}\nclass Target {\n  _other: Int\n  init Self() { _other = 99 }\n}\nlet source = Source()\nlet target = Target()\n",
+    );
 
     let source = vm.heap.module(module).get(vm.interner.intern("source")).expect("source should exist");
     let target = vm.heap.module(module).get(vm.interner.intern("target")).expect("target should exist");
@@ -246,7 +250,9 @@ fn captured_method_nested_native_block_preserves_foreign_layout_guard() {
 
 #[test]
 fn captured_method_allows_subclass_layout_and_lexical_super() {
-    let (mut vm, module) = run_inline_module("base class Parent {\n  init Self() {}\n  value -> Int = 7\n}\nbase class Source is Parent {\n  _field: Int\n  init Self() { super()\n    _field = 41 }\n  read -> Int = _field\n  viaSuper -> Int = super.value\n}\nclass Child is Source {\n  _child: Int\n  init Self() { super()\n    _child = 42 }\n}\nlet source = Source()\nlet child = Child()\n");
+    let (mut vm, module) = run_inline_module(
+        "base class Parent {\n  init Self() {}\n  value -> Int = 7\n}\nbase class Source is Parent {\n  _field: Int\n  init Self() { super()\n    _field = 41 }\n  read -> Int = _field\n  viaSuper -> Int = super.value\n}\nclass Child is Source {\n  _child: Int\n  init Self() { super()\n    _child = 42 }\n}\nlet source = Source()\nlet child = Child()\n",
+    );
 
     let source = vm.heap.module(module).get(vm.interner.intern("source")).expect("source should exist");
     let child = vm.heap.module(module).get(vm.interner.intern("child")).expect("child should exist");
@@ -325,7 +331,9 @@ fn method_family_reflection_exposes_snapshot_routes_without_allocation_access() 
 
 #[test]
 fn any_named_bound_family_prefers_method_shape_over_accessor_shapes() {
-    let (mut vm, module) = run_inline_module("class Source {\n  init Self() {}\n  mark -> Int = 1\n  mark() -> Int = 2\n  mark=(_ value: Int) -> Int = 3\n  mark(_ value: Int) -> Int = 4\n}\nlet source = Source()\nlet family = Source >> #mark(...)\nlet bound = family.bind(source)\nlet nullary = bound()\nlet unary = bound(9)\n");
+    let (mut vm, module) = run_inline_module(
+        "class Source {\n  init Self() {}\n  mark -> Int = 1\n  mark() -> Int = 2\n  mark=(_ value: Int) -> Int = 3\n  mark(_ value: Int) -> Int = 4\n}\nlet source = Source()\nlet family = Source >> #mark(...)\nlet bound = family.bind(source)\nlet nullary = bound()\nlet unary = bound(9)\n",
+    );
     let nullary = vm.heap.module(module).get(vm.interner.intern("nullary")).expect("nullary result should exist");
     let unary = vm.heap.module(module).get(vm.interner.intern("unary")).expect("unary result should exist");
     assert_eq!(nullary, Value::int(2));

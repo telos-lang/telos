@@ -4,6 +4,7 @@
 //! `PresentationSectionV1` values, so the suite runs in milliseconds and needs no
 //! compiled Universe.
 
+use std::collections::{BTreeMap, BTreeSet};
 use telos_compiler_artifact::presentation::{
     DocumentationCoverageV1 as Coverage, DocumentationRetentionV1, PortableApiDeclarationShapeV1, PortableApiEntityRefV1, PortableApiGroupRoleV1,
     PortableApiMember, PortableApiMemberFlagsV1, PortableApiMemberKindV1, PortableApiReferenceKindV1, PortableApiReferenceV1, PortableApiRelationship,
@@ -11,11 +12,10 @@ use telos_compiler_artifact::presentation::{
     PortableApiTokenRoleV1, PortableApiVisibility, PortableDocDirectiveV1, PortableDocExampleModeV1, PortableDocExampleV1, PortableDocMemberSideV1,
     PortableDocReferenceV1, PortableDocumentationOwnerV1, PortableDocumentationRecordV1, PresentationSectionV1,
 };
+use telos_doc_site::{CompilerDiagnostic, PackageLabel, SiteError, SiteFiles, SiteInput, SiteLimits, SitePath, generate};
 use telos_type_meta::identity::{
     StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableFieldRef, StableModuleRef, StableProjectRef, StableVariantRef,
 };
-use std::collections::{BTreeMap, BTreeSet};
-use telos_doc_site::{CompilerDiagnostic, PackageLabel, SiteError, SiteFiles, SiteInput, SiteLimits, SitePath, generate};
 
 fn module(parts: &[&str]) -> StableModuleRef {
     StableModuleRef {
@@ -690,7 +690,10 @@ fn site_i1_no_machine_local_paths() {
     let files = site(&section(records));
     for (path, body) in &files.files {
         let html = std::str::from_utf8(body).unwrap();
-        assert!(!html.contains("/Users/") && !html.contains("secret") && !html.contains("counter.telos"), "{path}");
+        assert!(
+            !html.contains("/Users/") && !html.contains("secret") && !html.contains("counter.telos"),
+            "{path}"
+        );
     }
 }
 

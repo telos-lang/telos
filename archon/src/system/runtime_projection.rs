@@ -7,8 +7,8 @@
 use crate::system::identity::RuntimeIdentityTable;
 use crate::system::limits::HostLimits;
 use crate::system::protocol::{
-    RuntimeClassDto, RuntimeObjectDto, RuntimeOwnDataSlotDto, RuntimeScalarDto,
-    RuntimeSnapshotDto, RuntimeTruncationDto, RuntimeTruncationReasonDto, RuntimeValueDto,
+    RuntimeClassDto, RuntimeObjectDto, RuntimeOwnDataSlotDto, RuntimeScalarDto, RuntimeSnapshotDto, RuntimeTruncationDto, RuntimeTruncationReasonDto,
+    RuntimeValueDto,
 };
 use crate::system::static_world::RuntimeStaticLinks;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -35,12 +35,7 @@ impl BudgetTracker {
 }
 
 /// Projects one cell return `Value` cleanly without dispatching.
-pub fn project_cell_value_passive(
-    vm: &VM,
-    value: Value,
-    identities: &mut RuntimeIdentityTable,
-    limits: &HostLimits,
-) -> RuntimeValueDto {
+pub fn project_cell_value_passive(vm: &VM, value: Value, identities: &mut RuntimeIdentityTable, limits: &HostLimits) -> RuntimeValueDto {
     let mut tracker = BudgetTracker {
         bytes_used: 0,
         max_bytes: limits.runtime_max_total_bytes,
@@ -89,12 +84,7 @@ pub fn inspect_runtime_passive(
     let mut ordered_classes: Vec<(ClassId, String, ClassId, Option<ClassId>)> = Vec::new();
     vm.visit_loaded_classes(|class_id, class_obj| {
         if seen_classes.insert(class_id) {
-            ordered_classes.push((
-                class_id,
-                class_obj.name.clone(),
-                class_obj.class,
-                class_obj.superclass,
-            ));
+            ordered_classes.push((class_id, class_obj.name.clone(), class_obj.class, class_obj.superclass));
         }
     });
     ordered_classes.sort_by(|a, b| {
@@ -103,9 +93,7 @@ pub fn inspect_runtime_passive(
             .cmp(&class_to_decl_key.contains_key(&a.0))
             .then_with(|| a.1.cmp(&b.1))
     });
-    for (class_id, display_name, meta_id, super_id) in
-        ordered_classes.into_iter().take(limits.runtime_max_classes)
-    {
+    for (class_id, display_name, meta_id, super_id) in ordered_classes.into_iter().take(limits.runtime_max_classes) {
         if !tracker.account(128 + display_name.len()) {
             break;
         }
@@ -138,11 +126,7 @@ pub fn inspect_runtime_passive(
     let mut extra_modules: Vec<(String, ObjRef)> = vm
         .module_registry
         .iter()
-        .filter(|(mod_id, record)| {
-            !mod_id.project.is_universe()
-                && !vm.privileged_modules.contains(&record.object)
-                && record.object != module_ref
-        })
+        .filter(|(mod_id, record)| !mod_id.project.is_universe() && !vm.privileged_modules.contains(&record.object) && record.object != module_ref)
         .map(|(mod_id, record)| (mod_id.to_string(), record.object))
         .collect();
     extra_modules.sort_by(|a, b| a.0.cmp(&b.0));
@@ -176,12 +160,7 @@ pub fn inspect_runtime_passive(
         let Some(heap_obj) = vm.heap.try_get(obj_ref) else {
             continue;
         };
-        let (class_id, display_name, raw_slots) = match extract_object_slots(
-            vm,
-            heap_obj,
-            &class_to_decl_key,
-            static_links,
-        ) {
+        let (class_id, display_name, raw_slots) = match extract_object_slots(vm, heap_obj, &class_to_decl_key, static_links) {
             Some(parts) => parts,
             None => continue,
         };
@@ -193,9 +172,7 @@ pub fn inspect_runtime_passive(
         let class_key = identities.key_for_obj(class_id);
 
         let mut own_data_slots = Vec::new();
-        for (slot_idx, (slot_name, member_identity_key, slot_val)) in
-            raw_slots.into_iter().enumerate()
-        {
+        for (slot_idx, (slot_name, member_identity_key, slot_val)) in raw_slots.into_iter().enumerate() {
             if slot_idx >= limits.runtime_max_slots_per_object {
                 tracker.truncation.slot_limit_reached = true;
                 break;
@@ -219,9 +196,7 @@ pub fn inspect_runtime_passive(
                     });
                     continue;
                 }
-                if objects.len() + queue.len() >= limits.runtime_max_objects
-                    && !queued.contains(&child_ref)
-                {
+                if objects.len() + queue.len() >= limits.runtime_max_objects && !queued.contains(&child_ref) {
                     tracker.truncation.object_limit_reached = true;
                 } else if queued.insert(child_ref) {
                     enqueue_child = Some((child_ref, next_depth));
@@ -230,8 +205,7 @@ pub fn inspect_runtime_passive(
             if let Some(next) = enqueue_child {
                 queue.push_back(next);
             }
-            let projected_val =
-                project_value(vm, slot_val, identities, limits, &mut tracker);
+            let projected_val = project_value(vm, slot_val, identities, limits, &mut tracker);
             own_data_slots.push(RuntimeOwnDataSlotDto {
                 name: slot_name,
                 member_identity_key,
@@ -256,10 +230,7 @@ pub fn inspect_runtime_passive(
 }
 
 fn is_inspectable_object(vm: &VM, obj: ObjRef) -> bool {
-    matches!(
-        vm.heap.try_get(obj),
-        Some(Object::Instance(_) | Object::List(_) | Object::Array(_))
-    )
+    matches!(vm.heap.try_get(obj), Some(Object::Instance(_) | Object::List(_) | Object::Array(_)))
 }
 
 fn extract_object_slots(
@@ -270,13 +241,10 @@ fn extract_object_slots(
 ) -> Option<(ClassId, Option<String>, Vec<(String, Option<String>, Value)>)> {
     match heap_obj {
         Object::Instance(inst) => {
-            let class_name = vm
-                .heap
-                .try_get(inst.class)
-                .and_then(|o| match o {
-                    Object::Class(c) => Some(c.name.clone()),
-                    _ => None,
-                });
+            let class_name = vm.heap.try_get(inst.class).and_then(|o| match o {
+                Object::Class(c) => Some(c.name.clone()),
+                _ => None,
+            });
             let slot_meta = collect_class_field_slots(vm, inst.class);
             let slots = inst
                 .slots
@@ -286,12 +254,7 @@ fn extract_object_slots(
                     if let Some((defining_class_id, field_name)) = slot_meta.get(&(idx as u16)) {
                         let member_key = class_to_decl_key
                             .get(defining_class_id)
-                            .and_then(|decl_key| {
-                                static_links
-                                    .field_member_keys
-                                    .get(&(decl_key.clone(), field_name.clone()))
-                                    .cloned()
-                            });
+                            .and_then(|decl_key| static_links.field_member_keys.get(&(decl_key.clone(), field_name.clone())).cloned());
                         (field_name.clone(), member_key, v)
                     } else {
                         (format!("slot[{idx}]"), None, v)
@@ -302,22 +265,12 @@ fn extract_object_slots(
         }
         Object::List(list) => {
             let list_class = vm.universe.classes.list_class;
-            let slots = list
-                .elements()
-                .iter()
-                .enumerate()
-                .map(|(i, &v)| (format!("[{i}]"), None, v))
-                .collect();
+            let slots = list.elements().iter().enumerate().map(|(i, &v)| (format!("[{i}]"), None, v)).collect();
             Some((list_class, Some(format!("List({})", list.len())), slots))
         }
         Object::Array(arr) => {
             let arr_class = vm.universe.classes.array_class;
-            let slots = arr
-                .elements()
-                .iter()
-                .enumerate()
-                .map(|(i, &v)| (format!("[{i}]"), None, v))
-                .collect();
+            let slots = arr.elements().iter().enumerate().map(|(i, &v)| (format!("[{i}]"), None, v)).collect();
             Some((arr_class, Some(format!("Array({})", arr.len())), slots))
         }
         _ => None,
@@ -343,25 +296,16 @@ fn collect_class_field_slots(vm: &VM, class_id: ClassId) -> BTreeMap<u16, (Class
     for cid in chain {
         if let Some(Object::Class(class_obj)) = vm.heap.try_get(cid) {
             for (&sym, &slot) in &class_obj.field_slots {
-                map.entry(slot)
-                    .or_insert_with(|| (cid, vm.resolve_symbol(sym).to_string()));
+                map.entry(slot).or_insert_with(|| (cid, vm.resolve_symbol(sym).to_string()));
             }
         }
     }
     map
 }
 
-fn project_value(
-    vm: &VM,
-    value: Value,
-    identities: &mut RuntimeIdentityTable,
-    limits: &HostLimits,
-    tracker: &mut BudgetTracker,
-) -> RuntimeValueDto {
+fn project_value(vm: &VM, value: Value, identities: &mut RuntimeIdentityTable, limits: &HostLimits, tracker: &mut BudgetTracker) -> RuntimeValueDto {
     if value.is_nil() || value.is_none() {
-        return RuntimeValueDto::Scalar {
-            scalar: RuntimeScalarDto::Nil,
-        };
+        return RuntimeValueDto::Scalar { scalar: RuntimeScalarDto::Nil };
     }
     if let Some(b) = value.as_bool() {
         return RuntimeValueDto::Scalar {
@@ -370,9 +314,7 @@ fn project_value(
     }
     if let Some(i) = value.as_int() {
         return RuntimeValueDto::Scalar {
-            scalar: RuntimeScalarDto::Int {
-                value: i.to_string(),
-            },
+            scalar: RuntimeScalarDto::Int { value: i.to_string() },
         };
     }
     if let Some(f) = value.as_float() {
@@ -409,10 +351,7 @@ fn project_value(
                     let slice = raw[..end].to_string();
                     let _ = tracker.account(slice.len());
                     RuntimeValueDto::Scalar {
-                        scalar: RuntimeScalarDto::String {
-                            value: slice,
-                            truncated: true,
-                        },
+                        scalar: RuntimeScalarDto::String { value: slice, truncated: true },
                     }
                 } else {
                     let _ = tracker.account(raw.len());
@@ -425,31 +364,20 @@ fn project_value(
                 }
             }
             Object::LargeInt(bi) => RuntimeValueDto::Scalar {
-                scalar: RuntimeScalarDto::Int {
-                    value: bi.to_string(),
-                },
+                scalar: RuntimeScalarDto::Int { value: bi.to_string() },
             },
             other => {
                 let (class_id, display_name) = match other {
                     Object::Instance(inst) => {
-                        let name = vm
-                            .heap
-                            .try_get(inst.class)
-                            .and_then(|o| match o {
-                                Object::Class(c) => Some(c.name.clone()),
-                                _ => None,
-                            });
+                        let name = vm.heap.try_get(inst.class).and_then(|o| match o {
+                            Object::Class(c) => Some(c.name.clone()),
+                            _ => None,
+                        });
                         (inst.class, name)
                     }
                     Object::Class(c) => (c.class, Some(c.name.clone())),
-                    Object::List(l) => (
-                        vm.universe.classes.list_class,
-                        Some(format!("List({})", l.len())),
-                    ),
-                    Object::Array(a) => (
-                        vm.universe.classes.array_class,
-                        Some(format!("Array({})", a.len())),
-                    ),
+                    Object::List(l) => (vm.universe.classes.list_class, Some(format!("List({})", l.len()))),
+                    Object::Array(a) => (vm.universe.classes.array_class, Some(format!("Array({})", a.len()))),
                     _ => (obj_ref, None),
                 };
                 RuntimeValueDto::Reference {

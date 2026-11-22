@@ -118,8 +118,13 @@ pub struct SurfaceRecordFieldSpec {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum SurfaceRecordTailSpec {
     Closed,
-    AnonymousUnconstrained { key_type: Box<SurfaceTypeTerm> },
-    AnonymousTyped { key_type: Box<SurfaceTypeTerm>, value_type: Box<SurfaceTypeTerm> },
+    AnonymousUnconstrained {
+        key_type: Box<SurfaceTypeTerm>,
+    },
+    AnonymousTyped {
+        key_type: Box<SurfaceTypeTerm>,
+        value_type: Box<SurfaceTypeTerm>,
+    },
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -272,10 +277,7 @@ fn value_matches_bigint(vm: &VM, value: Value, expected: &BigInt) -> bool {
     if let Some(i) = value.as_int() {
         return BigInt::from(i) == *expected;
     }
-    value
-        .as_obj()
-        .and_then(|id| vm.heap.as_large_int(id))
-        .is_some_and(|actual| actual == expected)
+    value.as_obj().and_then(|id| vm.heap.as_large_int(id)).is_some_and(|actual| actual == expected)
 }
 
 fn reified_value_type_ref(vm: &mut VM, value: Value) -> Option<RuntimeTypeRef> {
@@ -377,10 +379,7 @@ fn check_structural_product<T: Clone>(
         .collect();
 
     let expected_pos: Vec<&T> = expected_elements.iter().filter_map(|(lbl, t)| lbl.is_none().then_some(t)).collect();
-    let expected_lab: Vec<(&str, &T)> = expected_elements
-        .iter()
-        .filter_map(|(lbl, t)| lbl.as_deref().map(|name| (name, t)))
-        .collect();
+    let expected_lab: Vec<(&str, &T)> = expected_elements.iter().filter_map(|(lbl, t)| lbl.as_deref().map(|name| (name, t))).collect();
 
     if actual_pos.len() < expected_pos.len() {
         return ReflectedMembership::NotMember;
@@ -413,9 +412,7 @@ fn check_structural_product<T: Clone>(
 
     let tail_pos_check = match &pos_remainder {
         ProductRemainder::None | ProductRemainder::Unconstrained => ReflectedMembership::Member,
-        ProductRemainder::Typed(rem_ty) => all_membership(actual_pos.iter().skip(expected_pos.len()), |val| {
-            check_elem(vm, *val, rem_ty)
-        }),
+        ProductRemainder::Typed(rem_ty) => all_membership(actual_pos.iter().skip(expected_pos.len()), |val| check_elem(vm, *val, rem_ty)),
     };
     if tail_pos_check == ReflectedMembership::NotMember {
         return ReflectedMembership::NotMember;
@@ -443,10 +440,7 @@ fn check_structural_product<T: Clone>(
         ),
     };
 
-    all_membership(
-        [fixed_pos_check, tail_pos_check, fixed_lab_check, tail_lab_check],
-        |m| m,
-    )
+    all_membership([fixed_pos_check, tail_pos_check, fixed_lab_check, tail_lab_check], |m| m)
 }
 
 #[derive(Clone)]
@@ -558,18 +552,10 @@ fn value_matches_static_value_node(vm: &mut VM, value: Value, pool: MetadataPool
             let expected = f64::from_bits(bits);
             ReflectedMembership::from_bool(value.as_float().is_some_and(|actual| actual == expected))
         }
-        StaticValueNode::String(s) => ReflectedMembership::from_bool(
-            value
-                .as_obj()
-                .and_then(|id| vm.heap.as_string(id))
-                .is_some_and(|actual| actual.as_str() == &*s),
-        ),
-        StaticValueNode::Symbol(s) => ReflectedMembership::from_bool(
-            value
-                .as_symbol()
-                .ok()
-                .is_some_and(|sym| vm.interner.lookup(sym) == &*s),
-        ),
+        StaticValueNode::String(s) => {
+            ReflectedMembership::from_bool(value.as_obj().and_then(|id| vm.heap.as_string(id)).is_some_and(|actual| actual.as_str() == &*s))
+        }
+        StaticValueNode::Symbol(s) => ReflectedMembership::from_bool(value.as_symbol().ok().is_some_and(|sym| vm.interner.lookup(sym) == &*s)),
         StaticValueNode::Type(ty_node) | StaticValueNode::StaticTerm(ty_node) => {
             let Some(actual_ty) = reified_value_type_ref(vm, value) else {
                 return ReflectedMembership::NotMember;
@@ -800,12 +786,7 @@ fn check_method_arm_callable(
     }
 }
 
-fn check_callable_membership(
-    vm: &mut VM,
-    value: Value,
-    target: CallableCheckTarget<'_>,
-    viewer: Option<&ModuleId>,
-) -> ReflectedMembership {
+fn check_callable_membership(vm: &mut VM, value: Value, target: CallableCheckTarget<'_>, viewer: Option<&ModuleId>) -> ReflectedMembership {
     let Some(obj_id) = value.as_obj() else {
         return ReflectedMembership::NotMember;
     };
@@ -890,10 +871,7 @@ fn check_callable_membership(
 }
 
 fn base_tuple_elements(pool: MetadataPoolId, elements: &[TupleElementRef]) -> Vec<(Option<Box<str>>, RuntimeTypeRef)> {
-    elements
-        .iter()
-        .map(|e| (e.label.clone(), RuntimeTypeRef::Base { pool, node: e.ty }))
-        .collect()
+    elements.iter().map(|e| (e.label.clone(), RuntimeTypeRef::Base { pool, node: e.ty })).collect()
 }
 
 fn base_tuple_remainder(pool: MetadataPoolId, rem: AnonymousTupleRemainderRef) -> ProductRemainder<RuntimeTypeRef> {
@@ -905,12 +883,7 @@ fn base_tuple_remainder(pool: MetadataPoolId, rem: AnonymousTupleRemainderRef) -
 }
 
 /// Checks one retained value against a reified target type with an optional lexical viewer.
-pub(crate) fn reflected_value_membership_with_viewer(
-    vm: &mut VM,
-    value: Value,
-    target: RuntimeTypeRef,
-    viewer: Option<&ModuleId>,
-) -> ReflectedMembership {
+pub(crate) fn reflected_value_membership_with_viewer(vm: &mut VM, value: Value, target: RuntimeTypeRef, viewer: Option<&ModuleId>) -> ReflectedMembership {
     match target {
         RuntimeTypeRef::Overlay(id) => {
             let Some(node) = vm.runtime_typing_context.overlay.type_node(id).cloned() else {
@@ -921,9 +894,9 @@ pub(crate) fn reflected_value_membership_with_viewer(
                 RuntimeOverlayTypeNode::Special(name) if &*name == "Never" => ReflectedMembership::NotMember,
                 RuntimeOverlayTypeNode::Special(name) if &*name == "Unit" => ReflectedMembership::from_bool(value.is_unit()),
                 RuntimeOverlayTypeNode::Nominal { class } => ReflectedMembership::from_bool(value_in_class_ancestry(vm, value, class)),
-                RuntimeOverlayTypeNode::Union(members) => any_membership(members.iter(), |member| {
-                    reflected_value_membership_with_viewer(vm, value, *member, viewer)
-                }),
+                RuntimeOverlayTypeNode::Union(members) => {
+                    any_membership(members.iter(), |member| reflected_value_membership_with_viewer(vm, value, *member, viewer))
+                }
                 RuntimeOverlayTypeNode::Tuple(elements) => {
                     let expected: Vec<(Option<Box<str>>, RuntimeTypeRef)> = elements.iter().map(|e| (e.label.clone(), e.ty)).collect();
                     check_structural_product(
@@ -975,9 +948,7 @@ pub(crate) fn reflected_value_membership_with_viewer(
                         reflected_value_membership_with_viewer(vm, v, *ty, viewer)
                     })
                 }
-                RuntimeOverlayTypeNode::Callable { .. } => {
-                    check_callable_membership(vm, value, CallableCheckTarget::Reified(target), viewer)
-                }
+                RuntimeOverlayTypeNode::Callable { .. } => check_callable_membership(vm, value, CallableCheckTarget::Reified(target), viewer),
                 RuntimeOverlayTypeNode::Applied { .. } => check_applied_membership(vm, value, target),
                 RuntimeOverlayTypeNode::SurfaceOf(inner) => {
                     if let Some(proxy_surface) = vm.generated_proxy_source_surface(value)
@@ -1017,13 +988,7 @@ pub(crate) fn reflected_value_membership_with_viewer(
                     let Some(actual_ty) = reified_value_type_ref(vm, value) else {
                         return ReflectedMembership::NotMember;
                     };
-                    match relation::runtime_type_kind_matches_base_kind(
-                        &vm.runtime_typing_context,
-                        &vm.typing_registry,
-                        actual_ty,
-                        pool,
-                        kind_node,
-                    ) {
+                    match relation::runtime_type_kind_matches_base_kind(&vm.runtime_typing_context, &vm.typing_registry, actual_ty, pool, kind_node) {
                         Some(matched) => ReflectedMembership::from_bool(matched),
                         None => ReflectedMembership::Unavailable,
                     }
@@ -1170,7 +1135,10 @@ pub(crate) fn reflected_value_membership_with_viewer(
                     let surface = vm
                         .runtime_typing_context
                         .overlay
-                        .type_ref(RuntimeOverlayTypeNode::SurfaceOf(RuntimeTypeRef::Base { pool, node: projection.subject }));
+                        .type_ref(RuntimeOverlayTypeNode::SurfaceOf(RuntimeTypeRef::Base {
+                            pool,
+                            node: projection.subject,
+                        }));
                     reflected_value_membership_with_viewer(vm, value, surface, viewer)
                 }
                 TypeNode::SurfaceSelf(_)
@@ -1195,9 +1163,7 @@ pub(crate) fn reflected_value_membership_with_viewer(
 fn check_reified_surface_membership(vm: &mut VM, value: Value, target: RuntimeTypeRef, viewer: Option<&ModuleId>) -> ReflectedMembership {
     let actual = reify::runtime_type_of_value(vm, value);
     let value_class = value.class(vm);
-    let class_side_target = value
-        .as_obj()
-        .and_then(|id| matches!(vm.heap.get(id), Object::Class(_)).then_some(id));
+    let class_side_target = value.as_obj().and_then(|id| matches!(vm.heap.get(id), Object::Class(_)).then_some(id));
     match relation::value_satisfies_runtime_surface(
         &vm.runtime_typing_context,
         &vm.typing_registry,
@@ -1227,7 +1193,11 @@ fn check_reified_surface_membership(vm: &mut VM, value: Value, target: RuntimeTy
 /// data cases. Returns `None` for any other target.
 fn dynamic_application_membership(vm: &mut VM, value: Value, target: RuntimeTypeRef) -> Option<ReflectedMembership> {
     let arguments = inspect::static_arguments(&vm.runtime_typing_context, &vm.typing_registry, target)?;
-    if arguments.is_empty() || !arguments.iter().all(|argument| matches!(argument, crate::typing::overlay::RuntimeStaticArgument::DynamicType)) {
+    if arguments.is_empty()
+        || !arguments
+            .iter()
+            .all(|argument| matches!(argument, crate::typing::overlay::RuntimeStaticArgument::DynamicType))
+    {
         return None;
     }
     let origin = inspect::nominal_origin_class(&vm.runtime_typing_context, &vm.typing_registry, target)?;
@@ -1642,9 +1612,7 @@ fn value_matches_surface_term(
         SurfaceTypeTerm::Surface(row) => {
             let actual = reify::runtime_type_of_value(vm, value);
             let value_class = value.class(vm);
-            let class_side_target = value
-                .as_obj()
-                .and_then(|id| matches!(vm.heap.get(id), Object::Class(_)).then_some(id));
+            let class_side_target = value.as_obj().and_then(|id| matches!(vm.heap.get(id), Object::Class(_)).then_some(id));
             match relation::value_satisfies_surface_row_spec(
                 &vm.runtime_typing_context,
                 &vm.typing_registry,
@@ -1665,16 +1633,13 @@ fn value_matches_surface_term(
             }
         }
         SurfaceTypeTerm::RecursiveSelf(_) => ReflectedMembership::Unavailable,
-        SurfaceTypeTerm::Union(members) => any_membership(members.iter(), |member| {
-            value_matches_surface_term(vm, value, member, resolved_recipes, viewer)
-        }),
+        SurfaceTypeTerm::Union(members) => any_membership(members.iter(), |member| value_matches_surface_term(vm, value, member, resolved_recipes, viewer)),
         SurfaceTypeTerm::Tuple {
             elements,
             positional_remainder,
             labeled_remainder,
         } => {
-            let expected: Vec<(Option<Box<str>>, SurfaceTypeTerm)> =
-                elements.iter().map(|e| (e.label.clone(), e.ty.clone())).collect();
+            let expected: Vec<(Option<Box<str>>, SurfaceTypeTerm)> = elements.iter().map(|e| (e.label.clone(), e.ty.clone())).collect();
             check_structural_product(
                 vm,
                 value,
@@ -1690,8 +1655,7 @@ fn value_matches_surface_term(
             positional_remainder,
             labeled_remainder,
         } => {
-            let expected: Vec<(Option<Box<str>>, SurfaceTypeTerm)> =
-                elements.iter().map(|e| (e.label.clone(), e.ty.clone())).collect();
+            let expected: Vec<(Option<Box<str>>, SurfaceTypeTerm)> = elements.iter().map(|e| (e.label.clone(), e.ty.clone())).collect();
             check_structural_product(
                 vm,
                 value,
@@ -1703,11 +1667,7 @@ fn value_matches_surface_term(
             )
         }
         SurfaceTypeTerm::Record(rec) => {
-            let fields: Vec<(FieldKey, SurfaceTypeTerm, bool)> = rec
-                .fields
-                .iter()
-                .map(|f| (f.key.clone(), f.ty.clone(), f.optional))
-                .collect();
+            let fields: Vec<(FieldKey, SurfaceTypeTerm, bool)> = rec.fields.iter().map(|f| (f.key.clone(), f.ty.clone(), f.optional)).collect();
             let tail = match &rec.tail {
                 SurfaceRecordTailSpec::Closed => RecordTailCheck::Closed,
                 SurfaceRecordTailSpec::AnonymousUnconstrained { key_type } => RecordTailCheck::Unconstrained {
@@ -1722,12 +1682,7 @@ fn value_matches_surface_term(
                 value_matches_surface_term(vm, v, sub_term, resolved_recipes, viewer)
             })
         }
-        SurfaceTypeTerm::Callable { .. } => check_callable_membership(
-            vm,
-            value,
-            CallableCheckTarget::Surface { term, resolved_recipes },
-            Some(viewer),
-        ),
+        SurfaceTypeTerm::Callable { .. } => check_callable_membership(vm, value, CallableCheckTarget::Surface { term, resolved_recipes }, Some(viewer)),
         SurfaceTypeTerm::Applied { .. } | SurfaceTypeTerm::ExactCase { .. } => {
             let actual = reify::runtime_type_of_value(vm, value);
             match relation::runtime_type_satisfies_surface_term(
@@ -1754,12 +1709,7 @@ fn value_matches_surface_term(
 /// `TypeDescriptor.of(value).surface(viewedFrom: viewer) <: P`, nominal union
 /// ancestry, mixed reified subterms, or surface-bearing compound types).
 /// Never dispatches a user `is` selector.
-pub(crate) fn value_satisfies_surface(
-    vm: &mut VM,
-    value: Value,
-    spec: &SurfaceTestSpec,
-    environment: RuntimeTypeEnvironmentId,
-) -> Result<bool, RuntimeError> {
+pub(crate) fn value_satisfies_surface(vm: &mut VM, value: Value, spec: &SurfaceTestSpec, environment: RuntimeTypeEnvironmentId) -> Result<bool, RuntimeError> {
     let mut recipes = HashSet::new();
     for recipe in spec.reified.iter() {
         recipes.insert(*recipe);
@@ -1806,9 +1756,7 @@ pub(crate) fn value_satisfies_surface(
     if !spec.surfaces.is_empty() {
         let actual = reify::runtime_type_of_value(vm, value);
         let value_class = value.class(vm);
-        let class_side_target = value
-            .as_obj()
-            .and_then(|id| matches!(vm.heap.get(id), Object::Class(_)).then_some(id));
+        let class_side_target = value.as_obj().and_then(|id| matches!(vm.heap.get(id), Object::Class(_)).then_some(id));
         for surface in spec.surfaces.iter() {
             match relation::value_satisfies_surface_row_spec(
                 &vm.runtime_typing_context,
@@ -1864,8 +1812,8 @@ mod tests {
     use telos_semantic::scalar::StaticInt;
     use telos_type_meta::bundle::SemanticMetadataBundle;
     use telos_type_meta::declaration::{
-        CallableParameterRecord, CallableSemanticRecord, DeclarationTypeFlags, DeclarationTypeRecord, PublishedTypeAuthority, PublishedTypeSlot,
-        RestModeRef, StaticCallContractRef,
+        CallableParameterRecord, CallableSemanticRecord, DeclarationTypeFlags, DeclarationTypeRecord, PublishedTypeAuthority, PublishedTypeSlot, RestModeRef,
+        StaticCallContractRef,
     };
     use telos_type_meta::fingerprint::Fingerprint128;
     use telos_type_meta::header::*;
@@ -1955,8 +1903,7 @@ mod tests {
                 occurrences: Box::new([]),
                 extensions: Box::new([]),
             };
-            vm.typing_registry
-                .register_pool(LoadedSemanticMetadata::new(pool_id, Arc::new(bundle)))
+            vm.typing_registry.register_pool(LoadedSemanticMetadata::new(pool_id, Arc::new(bundle)))
         }
     }
 
@@ -1995,12 +1942,9 @@ mod tests {
         let str_decl = to_stable_declaration(&universe_declaration(UniverseKey::String));
         let bool_decl = to_stable_declaration(&universe_declaration(UniverseKey::Bool));
 
-        vm.typing_registry
-            .register_nominal_binding(int_decl.clone(), vm.universe.classes.int_class);
-        vm.typing_registry
-            .register_nominal_binding(str_decl.clone(), vm.universe.classes.string_class);
-        vm.typing_registry
-            .register_nominal_binding(bool_decl.clone(), vm.universe.classes.bool_class);
+        vm.typing_registry.register_nominal_binding(int_decl.clone(), vm.universe.classes.int_class);
+        vm.typing_registry.register_nominal_binding(str_decl.clone(), vm.universe.classes.string_class);
+        vm.typing_registry.register_nominal_binding(bool_decl.clone(), vm.universe.classes.bool_class);
 
         let mut b = MetaBuilder::new();
         let int_t = b.add_type(TypeNode::Nominal { declaration: int_decl.clone() });
@@ -2102,10 +2046,7 @@ mod tests {
         );
 
         let rec_one = make_record(&mut vm, vec![(FieldKey::symbol("x"), Value::int(3))]);
-        let rec_two = make_record(
-            &mut vm,
-            vec![(FieldKey::symbol("x"), Value::int(3)), (FieldKey::symbol("y"), hi)],
-        );
+        let rec_two = make_record(&mut vm, vec![(FieldKey::symbol("x"), Value::int(3)), (FieldKey::symbol("y"), hi)]);
         assert_eq!(
             reflected_value_membership(&mut vm, rec_one, RuntimeTypeRef::Base { pool, node: rec_t }),
             ReflectedMembership::Member
@@ -2153,8 +2094,7 @@ mod tests {
 
         let mut vm = VM::new();
         let int_decl = to_stable_declaration(&universe_declaration(UniverseKey::Int));
-        vm.typing_registry
-            .register_nominal_binding(int_decl.clone(), vm.universe.classes.int_class);
+        vm.typing_registry.register_nominal_binding(int_decl.clone(), vm.universe.classes.int_class);
 
         let mut b = MetaBuilder::new();
         let int_t = b.add_type(TypeNode::Nominal { declaration: int_decl.clone() });
@@ -2258,34 +2198,47 @@ mod tests {
         let open_pack_ty = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::OpenPack {
             elements: Box::new([
                 RuntimeTupleElement { label: None, ty: int_ty },
-                RuntimeTupleElement { label: Some("tag".into()), ty: string_ty },
+                RuntimeTupleElement {
+                    label: Some("tag".into()),
+                    ty: string_ty,
+                },
             ]),
             positional_remainder: RuntimePackRemainder::Typed(int_ty),
             labeled_remainder: RuntimePackRemainder::Typed(string_ty),
         });
 
         let make_pack = |vm: &mut VM, pos: Vec<Value>, labeled: Vec<(&str, Value)>| {
-            let labeled = labeled
-                .into_iter()
-                .map(|(k, v)| (vm.interner.intern(k), v))
-                .collect::<Vec<_>>();
+            let labeled = labeled.into_iter().map(|(k, v)| (vm.interner.intern(k), v)).collect::<Vec<_>>();
             crate::product::finish_pack_value(vm, pos, labeled).expect("pack")
         };
 
         let tag_str = vm.alloc_string_value("ok".into());
         let extra_str = vm.alloc_string_value("extra".into());
 
-        let valid = make_pack(&mut vm, vec![Value::int(1), Value::int(2), Value::int(3)], vec![("tag", tag_str), ("meta", extra_str)]);
+        let valid = make_pack(
+            &mut vm,
+            vec![Value::int(1), Value::int(2), Value::int(3)],
+            vec![("tag", tag_str), ("meta", extra_str)],
+        );
         assert_eq!(reflected_value_membership(&mut vm, valid, open_pack_ty), ReflectedMembership::Member);
 
         let missing_fixed_label = make_pack(&mut vm, vec![Value::int(1)], vec![("meta", extra_str)]);
-        assert_eq!(reflected_value_membership(&mut vm, missing_fixed_label, open_pack_ty), ReflectedMembership::NotMember);
+        assert_eq!(
+            reflected_value_membership(&mut vm, missing_fixed_label, open_pack_ty),
+            ReflectedMembership::NotMember
+        );
 
         let wrong_pos_tail = make_pack(&mut vm, vec![Value::int(1), extra_str], vec![("tag", tag_str)]);
-        assert_eq!(reflected_value_membership(&mut vm, wrong_pos_tail, open_pack_ty), ReflectedMembership::NotMember);
+        assert_eq!(
+            reflected_value_membership(&mut vm, wrong_pos_tail, open_pack_ty),
+            ReflectedMembership::NotMember
+        );
 
         let wrong_labeled_tail = make_pack(&mut vm, vec![Value::int(1)], vec![("tag", tag_str), ("count", Value::int(7))]);
-        assert_eq!(reflected_value_membership(&mut vm, wrong_labeled_tail, open_pack_ty), ReflectedMembership::NotMember);
+        assert_eq!(
+            reflected_value_membership(&mut vm, wrong_labeled_tail, open_pack_ty),
+            ReflectedMembership::NotMember
+        );
 
         let unconstrained_ty = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::OpenPack {
             elements: Box::new([]),
@@ -2295,6 +2248,9 @@ mod tests {
         let pos_only = make_pack(&mut vm, vec![Value::int(1), extra_str], vec![]);
         assert_eq!(reflected_value_membership(&mut vm, pos_only, unconstrained_ty), ReflectedMembership::Member);
         let with_unexpected_label = make_pack(&mut vm, vec![Value::int(1)], vec![("tag", tag_str)]);
-        assert_eq!(reflected_value_membership(&mut vm, with_unexpected_label, unconstrained_ty), ReflectedMembership::NotMember);
+        assert_eq!(
+            reflected_value_membership(&mut vm, with_unexpected_label, unconstrained_ty),
+            ReflectedMembership::NotMember
+        );
     }
 }

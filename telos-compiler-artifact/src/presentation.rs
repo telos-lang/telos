@@ -11,13 +11,13 @@ use crate::error::{ArtifactError, ValidationError};
 use crate::limits::ValidationLimits;
 use crate::module_world::{Decode, Wire, record, tagged};
 use crate::semantic::type_store::{ArtifactKindId, ArtifactTypeId, ArtifactTypeLambdaId, ArtifactTypeParameterId, SelfTypeV1, TypeGraphV1};
+use serde::Serialize;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::generic::StableAssociatedTypeRequirementRef;
 use telos_type_meta::identity::{
     StableCallableOwnerRef, StableCallableRef, StableDataComponentRef, StableDeclarationRef, StableDispatchSide, StableFieldRef, StableModuleRef,
     StableProjectRef, StableStaticDomainDeclarationRef, StableTypeMemberRef, StableVariantFieldRef, StableVariantRef,
 };
-use serde::Serialize;
 
 /// Schema version of the rich `PRESENTATION` section payload.
 pub const PRESENTATION_SCHEMA_V2: u32 = 2;

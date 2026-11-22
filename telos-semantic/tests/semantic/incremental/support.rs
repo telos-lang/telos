@@ -1,5 +1,7 @@
 //! Shared one-module workspace fixture for incremental semantic tests.
 
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_modules::identity::ModuleId;
 use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface};
 use telos_modules::linker::{GlobalBindingId, LinkedModule, LinkedProgram, ModuleBindingLayout};
@@ -7,8 +9,6 @@ use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
 use telos_semantic::source::ParsedModuleUnit;
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 /// Build minimal linked input while keeping source parsing identical across
 /// every incremental scenario.

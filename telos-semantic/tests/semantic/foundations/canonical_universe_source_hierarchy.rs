@@ -105,7 +105,12 @@ class Probe {
     let index_source_type = canonical_source_nominal(&mut store, "errors.argument", "IndexError");
     assert_eq!(duplicate_type, duplicate_source_type);
     assert!(is_subtype(&mut store, fixture.analysis.snapshot.hierarchy.as_ref(), duplicate_type, error_type));
-    assert!(is_subtype(&mut store, fixture.analysis.snapshot.hierarchy.as_ref(), index_source_type, error_type));
+    assert!(is_subtype(
+        &mut store,
+        fixture.analysis.snapshot.hierarchy.as_ref(),
+        index_source_type,
+        error_type
+    ));
     fixture.assert_no_error_diagnostics();
 }
 
@@ -184,7 +189,10 @@ fn superclass_declared_later_in_the_module_publishes_before_its_subclass() {
     let child = f.ty("Child");
     let parent = f.ty("Parent");
     let mut store = (*f.analysis.snapshot.store).clone();
-    assert!(is_subtype(&mut store, f.analysis.snapshot.hierarchy.as_ref(), child, parent), "Child must be a subtype of Parent");
+    assert!(
+        is_subtype(&mut store, f.analysis.snapshot.hierarchy.as_ref(), child, parent),
+        "Child must be a subtype of Parent"
+    );
 }
 
 #[test]

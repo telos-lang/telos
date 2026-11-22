@@ -5,8 +5,8 @@ pub mod membership;
 pub(crate) mod store;
 
 pub use artifact::{
-    BudgetedDeclarationResolver, BudgetedVariantResolver, EmptyStaticValueContractLookup, StaticExportContext, StaticRelocation,
-    StaticValueContractLookup, import_static_value_graph, import_static_value_graph_into_store_with_allocation_budget,
+    BudgetedDeclarationResolver, BudgetedVariantResolver, EmptyStaticValueContractLookup, StaticExportContext, StaticRelocation, StaticValueContractLookup,
+    import_static_value_graph, import_static_value_graph_into_store_with_allocation_budget,
     import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup, import_static_value_graph_with_allocation_budget,
     import_static_value_graph_with_allocation_budget_and_contract_lookup,
 };

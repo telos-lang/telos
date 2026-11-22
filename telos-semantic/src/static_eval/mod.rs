@@ -1,12 +1,12 @@
 pub mod application;
 pub mod budget;
 mod const_native_cost;
-pub(crate) mod value_cost;
 mod error;
 pub mod machine;
 pub(crate) mod pattern;
 pub mod residual;
 pub mod specialize;
+pub(crate) mod value_cost;
 
 pub use application::{
     CanonicalStaticProofFact, StaticApplicationEnvironmentKey, StaticApplicationKey, StaticArgumentIdentity, StaticArgumentSummary, StaticCycle,

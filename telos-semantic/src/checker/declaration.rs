@@ -8,10 +8,10 @@ use crate::identity::DeclarationId;
 use crate::signature::CallableSemanticSignature;
 use crate::surface::{DeclarationSurface, MemberVisibility};
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
-use crate::types::substitution::TypeSubstitution;
 use crate::types::relation::TypeHierarchy;
-use telos_ast::ast::{ClassDef, ClassMember, ParameterDef, Statement};
+use crate::types::substitution::TypeSubstitution;
 use std::collections::HashMap;
+use telos_ast::ast::{ClassDef, ClassMember, ParameterDef, Statement};
 
 /// Validates declaration-owned behavior members against the dynamically
 /// reachable ancestor contract selected for the same selector and side.
@@ -61,17 +61,15 @@ pub(crate) fn validate_class_overrides(ctx: &mut CheckingContext<'_>, class_def:
             )
         });
 
-        if let Some((is_final, _, source_loc)) = &base_info && *is_final {
+        if let Some((is_final, _, source_loc)) = &base_info
+            && *is_final
+        {
             let (base_module, base_range) = source_loc.clone().unwrap_or((ctx.current_module.clone(), class_def.range));
             ctx.diagnostics.push(
                 crate::diagnostic::SemanticDiagnostic::error_in(
                     ctx.current_module.clone(),
                     DiagnosticCode::FinalMemberOverridden,
-                    format!(
-                        "cannot override final member `{}` declared on `{}`",
-                        callable.selector.encode(),
-                        ancestor.name
-                    ),
+                    format!("cannot override final member `{}` declared on `{}`", callable.selector.encode(), ancestor.name),
                     candidate_range,
                 )
                 .with_label_in(base_module, base_range, "the final member is declared here"),
@@ -80,10 +78,10 @@ pub(crate) fn validate_class_overrides(ctx: &mut CheckingContext<'_>, class_def:
 
         // The `const` contract is one-way: an ordinary override of a `const`
         // base is rejected, while an ordinary base may be overridden as `const`.
-        let is_base_const = base_info.as_ref().is_some_and(|(_, contract, _)| *contract == crate::signature::StaticCallContract::DeclaredConst);
-        if is_base_const
-            && candidate_semantic.static_call_contract == crate::signature::StaticCallContract::RuntimeOrdinary
-        {
+        let is_base_const = base_info
+            .as_ref()
+            .is_some_and(|(_, contract, _)| *contract == crate::signature::StaticCallContract::DeclaredConst);
+        if is_base_const && candidate_semantic.static_call_contract == crate::signature::StaticCallContract::RuntimeOrdinary {
             let (base_module, base_range) = base_info
                 .as_ref()
                 .and_then(|(_, _, loc)| loc.clone())
@@ -509,11 +507,15 @@ pub fn build_declared_class_surface(
                         let (code, message, range) = match error {
                             super::declaration_signature::StoredPropertyError::BackingFieldNotFound(range) => (
                                 DiagnosticCode::DelegationFieldNotFound,
-                                format!("stored property `{}` backing field `{}` was not found", property.name, match &property.backing {
-                                    telos_ast::ast::PropertyBackingSyntax::Implicit => "<generated>",
-                                    telos_ast::ast::PropertyBackingSyntax::Existing { field, .. }
-                                    | telos_ast::ast::PropertyBackingSyntax::Fused { field, .. } => field,
-                                }),
+                                format!(
+                                    "stored property `{}` backing field `{}` was not found",
+                                    property.name,
+                                    match &property.backing {
+                                        telos_ast::ast::PropertyBackingSyntax::Implicit => "<generated>",
+                                        telos_ast::ast::PropertyBackingSyntax::Existing { field, .. }
+                                        | telos_ast::ast::PropertyBackingSyntax::Fused { field, .. } => field,
+                                    }
+                                ),
                                 range,
                             ),
                             super::declaration_signature::StoredPropertyError::BackingFieldMustBeMutable(range) => (
@@ -522,7 +524,12 @@ pub fn build_declared_class_surface(
                                 range,
                             ),
                         };
-                        ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(ctx.current_module.clone(), code, message, range));
+                        ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+                            ctx.current_module.clone(),
+                            code,
+                            message,
+                            range,
+                        ));
                         continue;
                     }
                 };
@@ -549,18 +556,25 @@ pub fn build_declared_class_surface(
                 if has_collision || surface.get_stored_property(product.side, &product.property_name).is_some() {
                     ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
                         ctx.current_module.clone(),
-                        if has_collision { DiagnosticCode::ImplMemberConflict } else { DiagnosticCode::DeclarationDuplicateSelector },
+                        if has_collision {
+                            DiagnosticCode::ImplMemberConflict
+                        } else {
+                            DiagnosticCode::DeclarationDuplicateSelector
+                        },
                         format!("stored property `{}` collides with an existing declaration", property.name),
                         property.range,
                     ));
                     continue;
                 }
-                surface.add_field_with_visibility(product.side, product.backing_field.name.as_ref(),
+                surface.add_field_with_visibility(
+                    product.side,
+                    product.backing_field.name.as_ref(),
                     ctx.resolve_field_signature(&decl_id, product.side, &product.backing_field.name)
                         .map(super::declaration_signature::project_field_signature)
                         .unwrap_or_else(|| TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence)),
-                    visibility);
-                surface.add_stored_property(product,);
+                    visibility,
+                );
+                surface.add_stored_property(product);
                 for signature in generated {
                     let projection = super::declaration_signature::project_semantic_signature(&signature);
                     surface.add_callable_with_visibility(signature.side, projection, visibility);

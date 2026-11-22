@@ -1,3 +1,6 @@
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
@@ -19,9 +22,6 @@ use telos_semantic::canonical_image::CanonicalSemanticWorldId;
 use telos_semantic::identity::WorkspaceId;
 use telos_semantic::types::store::TypeStore;
 use telos_type_meta::allocation::AllocationBudget;
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 struct CountingAllocator;
 
@@ -548,8 +548,7 @@ fn full_universe_telosc_load_allocation_equality_and_n_minus_one() {
     };
     let (failed_local, failed_local_requested) = load_universe_telosc_from_bytes_with_allocation_summary(&artifact_bytes, &limits_local_stage);
     match failed_local {
-        Err(TeloscArtifactError::Artifact(telos_compiler_artifact::ArtifactError::Allocation(telos_type_meta::allocation::AllocationError::Exhausted))) => {
-        }
+        Err(TeloscArtifactError::Artifact(telos_compiler_artifact::ArtifactError::Allocation(telos_type_meta::allocation::AllocationError::Exhausted))) => {}
         Err(other) => panic!("expected typed local AllocationError::Exhausted, got {other:?}"),
         Ok(_) => panic!("load with insufficient section budget must fail closed"),
     }

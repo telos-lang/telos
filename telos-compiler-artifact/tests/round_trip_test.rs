@@ -359,7 +359,10 @@ fn v4_query_image_rejects_v5_conformance_head_owner() {
     let head = StableConformanceHeadRefV1 {
         source_impl: StableImplRef {
             module: StableModuleRef {
-                project: StableProjectRef::Builtin { namespace: "universe".into(), version: "0.1.0".into() },
+                project: StableProjectRef::Builtin {
+                    namespace: "universe".into(),
+                    version: "0.1.0".into(),
+                },
                 path: Box::new([]),
             },
             local_id: 3,
@@ -370,7 +373,10 @@ fn v4_query_image_rejects_v5_conformance_head_owner() {
     let image = QueryImageV4 {
         supported_roots: vec![],
         dependency_evidence: vec![DependencyEvidenceEntryV4 {
-            key: PortableQueryKeyV1 { kind: PortableQueryKindV1::ConformanceDispatch, owner: owner.clone() },
+            key: PortableQueryKeyV1 {
+                kind: PortableQueryKindV1::ConformanceDispatch,
+                owner: owner.clone(),
+            },
             stable_aggregate_owner: owner,
             product_fingerprint: 7,
         }],
@@ -986,7 +992,10 @@ fn semantic_world_v4_validation_matches_projected_v3_for_shared_hostile_cases() 
         local_id: 7,
     };
     bad_witness.witness_plans.push(WitnessPlanV1 {
-        head_id: StableConformanceHeadRefV1 { source_impl: implementation.clone(), index: 0 },
+        head_id: StableConformanceHeadRefV1 {
+            source_impl: implementation.clone(),
+            index: 0,
+        },
         source_module: module.clone(),
         trait_ref_template: TraitRefV1 {
             declaration: trait_owner,
@@ -1451,7 +1460,10 @@ fn current_worlds_refuse_to_encode_unavailable_class_instantiation() {
 
     let mut world = sample_semantic_world();
     world.class_instantiations = ClassInstantiationRowsV1::Unavailable;
-    assert!(world.encode().is_err(), "unavailable class facts must not be relabeled as a complete current world");
+    assert!(
+        world.encode().is_err(),
+        "unavailable class facts must not be relabeled as a complete current world"
+    );
 }
 
 #[test]

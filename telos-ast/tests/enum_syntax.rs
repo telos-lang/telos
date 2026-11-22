@@ -1,9 +1,4 @@
-use telos_ast::{
-    ast::Statement,
-    lexer::Lexer,
-    parse_source,
-    token::Token,
-};
+use telos_ast::{ast::Statement, lexer::Lexer, parse_source, token::Token};
 
 #[test]
 fn retired_enum_spelling_is_not_a_keyword() {

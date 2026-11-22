@@ -106,10 +106,7 @@ impl<'a> ProjectionNormalizationContext<'a> {
     ///
     /// The map is internal evaluator state, not a portable assertion. Each
     /// witness is checked against the exact projection goal before use.
-    pub(crate) fn with_proven_conformances(
-        mut self,
-        proofs: &'a BTreeMap<GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>,
-    ) -> Self {
+    pub(crate) fn with_proven_conformances(mut self, proofs: &'a BTreeMap<GenericConformanceKey, crate::generic_evidence::GenericConformanceEvidence>) -> Self {
         self.proven_conformances = Some(proofs);
         self
     }
@@ -118,10 +115,7 @@ impl<'a> ProjectionNormalizationContext<'a> {
     ///
     /// Merely supplying a proof to `with_proven_conformances` does not make it a
     /// dependency. Nested projections contribute their own goals when consumed.
-    pub(crate) fn with_used_proof_goals(
-        mut self,
-        used: &'a mut BTreeSet<GenericConformanceKey>,
-    ) -> Self {
+    pub(crate) fn with_used_proof_goals(mut self, used: &'a mut BTreeSet<GenericConformanceKey>) -> Self {
         self.used_proof_goals = Some(used);
         self
     }
@@ -203,8 +197,10 @@ pub fn normalize_type(store: &mut TypeStore, ty: TypeId, context: &mut Projectio
     context.normalization_depth -= 1;
 
     if root_query {
-        if matches!(&result, ProjectionNormalizationResult::Normalized(_) | ProjectionNormalizationResult::Symbolic(_))
-            && let Some(used) = context.used_proof_goals.as_mut()
+        if matches!(
+            &result,
+            ProjectionNormalizationResult::Normalized(_) | ProjectionNormalizationResult::Symbolic(_)
+        ) && let Some(used) = context.used_proof_goals.as_mut()
         {
             used.extend(context.pending_proof_goals.iter().cloned());
         }
@@ -214,11 +210,7 @@ pub fn normalize_type(store: &mut TypeStore, ty: TypeId, context: &mut Projectio
     result
 }
 
-fn normalize_type_inner(
-    store: &mut TypeStore,
-    ty: TypeId,
-    context: &mut ProjectionNormalizationContext<'_>,
-) -> ProjectionNormalizationResult {
+fn normalize_type_inner(store: &mut TypeStore, ty: TypeId, context: &mut ProjectionNormalizationContext<'_>) -> ProjectionNormalizationResult {
     #[cfg(feature = "perf-observability")]
     telos_observability::PerfContext::current_thread().record_counter(telos_observability::PerfCounter::TypeNormalizationCalls, 1);
     if let Err(report) = context.budget.charge_step() {
@@ -230,7 +222,11 @@ fn normalize_type_inner(
 
     match store.get(ty).clone() {
         TypeData::AssociatedProjection(projection) => normalize_projection(store, ty, projection, context),
-        TypeData::StaticApplication { definition, arguments, result_kind } => {
+        TypeData::StaticApplication {
+            definition,
+            arguments,
+            result_kind,
+        } => {
             let mut symbolic = false;
             let mut normalized_arguments = Vec::with_capacity(arguments.len());
             for &argument in arguments.iter() {
@@ -596,7 +592,10 @@ fn normalize_projection(
     // When a condition already proved this exact proposition, normalize with
     // that witness instead of re-running conformance selection. Abstract and
     // source-conformance modes retain their existing formation authority.
-    if matches!(&context.mode, ProjectionNormalizationMode::Exact { .. } | ProjectionNormalizationMode::Generic { .. }) {
+    if matches!(
+        &context.mode,
+        ProjectionNormalizationMode::Exact { .. } | ProjectionNormalizationMode::Generic { .. }
+    ) {
         let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
         let proof = context.proven_conformances.and_then(|proofs| proofs.get(&key)).cloned();
         if let Some(proof) = proof {
@@ -615,27 +614,39 @@ fn normalize_projection(
                         }
                         exact_source.associated_types.get(&projection.requirement).map(|binding| binding.value.clone())
                     }
-                    DerivedConformanceOrigin::GuardedRule { rule, exact_subject, exact_trait_ref } => {
+                    DerivedConformanceOrigin::GuardedRule {
+                        rule,
+                        exact_subject,
+                        exact_trait_ref,
+                    } => {
                         if *exact_subject != subject || exact_trait_ref != &trait_ref {
                             return ProjectionNormalizationResult::InternalFailure("derived witness does not establish the projection goal".into());
                         }
-                        rule.associated_type_plan.bindings.get(&projection.requirement).map(|binding| match &binding.value_template {
-                            AssociatedTypeBindingValue::Type(ty) => AssociatedTypeBindingValue::Type(derived.impl_bindings.apply(store, *ty)),
-                            AssociatedTypeBindingValue::Dynamic => AssociatedTypeBindingValue::Dynamic,
-                        })
+                        rule.associated_type_plan
+                            .bindings
+                            .get(&projection.requirement)
+                            .map(|binding| match &binding.value_template {
+                                AssociatedTypeBindingValue::Type(ty) => AssociatedTypeBindingValue::Type(derived.impl_bindings.apply(store, *ty)),
+                                AssociatedTypeBindingValue::Dynamic => AssociatedTypeBindingValue::Dynamic,
+                            })
                     }
                 },
                 GenericConformanceEvidence::Assumed(_) | GenericConformanceEvidence::CompilerDerived(_) => {
                     return ProjectionNormalizationResult::InternalFailure("projection requires an exact proven witness".into());
                 }
             };
-            let Some(value) = value else { return ProjectionNormalizationResult::Incomplete };
+            let Some(value) = value else {
+                return ProjectionNormalizationResult::Incomplete;
+            };
             if !context.active.insert(projection.clone()) {
                 return ProjectionNormalizationResult::Recursive;
             }
             let result = normalize_associated_binding(store, &value, context);
             context.active.remove(&projection);
-            if matches!(&result, ProjectionNormalizationResult::Normalized(_) | ProjectionNormalizationResult::Symbolic(_)) {
+            if matches!(
+                &result,
+                ProjectionNormalizationResult::Normalized(_) | ProjectionNormalizationResult::Symbolic(_)
+            ) {
                 context.pending_proof_goals.insert(key);
             }
             return result;
@@ -644,7 +655,10 @@ fn normalize_projection(
 
     // Staged bindings retain their exact authority inside quantified method
     // signatures as well as fully concrete signatures.
-    if matches!(&context.mode, ProjectionNormalizationMode::Exact { .. } | ProjectionNormalizationMode::Generic { .. }) {
+    if matches!(
+        &context.mode,
+        ProjectionNormalizationMode::Exact { .. } | ProjectionNormalizationMode::Generic { .. }
+    ) {
         if let Some(current) = context.current_exact_evidence.as_ref()
             && current.target == subject
             && current.trait_ref == &trait_ref
@@ -1569,8 +1583,10 @@ fn normalize_surface_operator(
     }
     // TMAP-IDENTITY: an identity recipe maps every surface, including a
     // symbolic one, to itself.
-    if matches!(operation, IntrinsicTypeOperation::ProtocolMapResults | IntrinsicTypeOperation::ProtocolMapArguments)
-        && let Some(TypeMemberArgument::Type(transform)) = arguments.first()
+    if matches!(
+        operation,
+        IntrinsicTypeOperation::ProtocolMapResults | IntrinsicTypeOperation::ProtocolMapArguments
+    ) && let Some(TypeMemberArgument::Type(transform)) = arguments.first()
         && is_identity_type_map(store, *transform)
     {
         return Some(subject);
@@ -1928,10 +1944,16 @@ mod proven_condition_tests {
             &mut budget,
             &cancel,
         );
-        assert_eq!(normalize_type(&mut store, projection, &mut context), ProjectionNormalizationResult::Symbolic(projection));
+        assert_eq!(
+            normalize_type(&mut store, projection, &mut context),
+            ProjectionNormalizationResult::Symbolic(projection)
+        );
         let mut used = BTreeSet::new();
         let mut context = context.with_proven_conformances(&proofs).with_used_proof_goals(&mut used);
-        assert_eq!(normalize_type(&mut store, projection, &mut context), ProjectionNormalizationResult::Normalized(output));
+        assert_eq!(
+            normalize_type(&mut store, projection, &mut context),
+            ProjectionNormalizationResult::Normalized(output)
+        );
         drop(context);
 
         assert_eq!(used, [outer_key, inner_key].into());

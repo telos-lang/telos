@@ -301,7 +301,8 @@ fn caller_surface_image() -> ExecutableImageV1 {
     }];
     let pool = &mut image.semantic_pools[0];
     pool.type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
-    pool.exact_value_types.push(PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) });
+    pool.exact_value_types
+        .push(PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) });
     image
 }
 

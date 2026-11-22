@@ -230,7 +230,13 @@ tagged!(#[derive(serde::Serialize)] StaticDomainV1 { 0 => ConstInt, 1 => Nominal
 record!(#[derive(serde::Serialize)] StaticConstructorV1 { domain: ArtifactStaticDomainId, declaration: StableDeclarationRef, case_name: String, parameter_kinds: Vec<ArtifactKindId> });
 tagged!(#[derive(serde::Serialize)] PackLaneV1 { 0 => Positionals, 1 => Labeled, 2 => Complete });
 tagged!(#[derive(serde::Serialize)] BinderModeV1 { 0 => Single, 1 => Positional, 2 => Labeled, 3 => Complete, 4 => Fields });
-record!(#[derive(serde::Serialize)] ParameterClassifierV1 { mode: BinderModeV1, element: ArtifactTypeId });
+record!(
+    #[derive(serde::Serialize)]
+    ParameterClassifierV1 {
+        mode: BinderModeV1,
+        element: ArtifactTypeId
+    }
+);
 tagged!(#[derive(serde::Serialize)] KindV1 limit max_kind_nodes {
     0 => Type,
     1 => Row { field: ArtifactTypeId },
@@ -292,13 +298,27 @@ record!(
         role: SelfRoleV1
     }
 );
-record!(#[derive(serde::Serialize)] ExistentialBindingV1 { requirement_owner: StableDeclarationRef, requirement_index: u32, ty: ArtifactTypeId });
+record!(
+    #[derive(serde::Serialize)]
+    ExistentialBindingV1 {
+        requirement_owner: StableDeclarationRef,
+        requirement_index: u32,
+        ty: ArtifactTypeId
+    }
+);
 record!(#[derive(serde::Serialize)] AssociatedProjectionV1 { subject: ArtifactTypeId, trait_owner: StableDeclarationRef, trait_arguments: Vec<ArtifactTypeId>, requirement_owner: StableDeclarationRef, requirement_index: u32 });
 tagged!(#[derive(serde::Serialize)] TypeMemberSelectorV1 { 0 => Named { name: String }, 1 => Subscript });
 tagged!(#[derive(serde::Serialize)] ProjectionSubjectV1 { 0 => Type { ty: ArtifactTypeId }, 1 => RecordRow { row: ArtifactRecordRowId } });
 tagged!(#[derive(serde::Serialize)] TypeMemberArgumentV1 { 0 => Type { ty: ArtifactTypeId }, 1 => ConstInt { decimal: String }, 2 => RecordRow { row: ArtifactRecordRowId } });
 record!(#[derive(serde::Serialize)] TypeProjectionV1 { subject: ProjectionSubjectV1, selector: TypeMemberSelectorV1, arguments: Vec<TypeMemberArgumentV1>, source: Option<StableTypeMemberRef>, viewer: Option<StableModuleRef> });
-record!(#[derive(serde::Serialize)] SurfaceRouteArmV1 { signature: ArtifactTypeId, is_final: bool, routable: bool });
+record!(
+    #[derive(serde::Serialize)]
+    SurfaceRouteArmV1 {
+        signature: ArtifactTypeId,
+        is_final: bool,
+        routable: bool
+    }
+);
 record!(#[derive(serde::Serialize)] SurfaceRowEntryV1 { selector_encoded: String, optional: bool, arms: Vec<SurfaceRouteArmV1> });
 record!(#[derive(serde::Serialize)] SurfaceRestEntryV1 { pattern_encoded: String, optional: bool, arms: Vec<SurfaceRouteArmV1> });
 tagged!(#[derive(serde::Serialize)] SurfaceRowTailV1 {
@@ -360,7 +380,14 @@ record!(
 tagged!(#[derive(serde::Serialize)] ScopedProjectionSubjectV1 { 0 => Type { ty: ArtifactScopedTypeId }, 1 => RecordRow { row: ArtifactScopedTypeId } });
 tagged!(#[derive(serde::Serialize)] ScopedTypeMemberArgumentV1 { 0 => Type { ty: ArtifactScopedTypeId }, 1 => ConstInt { decimal: String }, 2 => RecordRow { row: ArtifactScopedTypeId } });
 record!(#[derive(serde::Serialize)] ScopedTypeProjectionV1 { subject: ScopedProjectionSubjectV1, selector: TypeMemberSelectorV1, arguments: Vec<ScopedTypeMemberArgumentV1>, source: Option<StableTypeMemberRef>, viewer: Option<StableModuleRef>, result_kind: ArtifactKindId });
-record!(#[derive(serde::Serialize)] ScopedSurfaceRouteArmV1 { signature: ArtifactScopedTypeId, is_final: bool, routable: bool });
+record!(
+    #[derive(serde::Serialize)]
+    ScopedSurfaceRouteArmV1 {
+        signature: ArtifactScopedTypeId,
+        is_final: bool,
+        routable: bool
+    }
+);
 record!(#[derive(serde::Serialize)] ScopedSurfaceRowEntryV1 { selector_encoded: String, optional: bool, arms: Vec<ScopedSurfaceRouteArmV1> });
 record!(#[derive(serde::Serialize)] ScopedSurfaceRestEntryV1 { pattern_encoded: String, optional: bool, arms: Vec<ScopedSurfaceRouteArmV1> });
 tagged!(#[derive(serde::Serialize)] ScopedSurfaceRowTailV1 {
@@ -621,7 +648,14 @@ impl TypeGraphV1 {
             source = Some(("types", ordinal));
             index!(entry.kind, kinds);
             match &entry.form {
-                TypeV1::Never | TypeV1::Unit | TypeV1::Any | TypeV1::ClassObject { .. } | TypeV1::Nominal { .. } | TypeV1::SelfType { .. } | TypeV1::ConstInt { .. } | TypeV1::BoundType { .. } => {}
+                TypeV1::Never
+                | TypeV1::Unit
+                | TypeV1::Any
+                | TypeV1::ClassObject { .. }
+                | TypeV1::Nominal { .. }
+                | TypeV1::SelfType { .. }
+                | TypeV1::ConstInt { .. }
+                | TypeV1::BoundType { .. } => {}
                 TypeV1::TypeForm { kind } => index!(kind, kinds),
                 TypeV1::Exact { value } => value!(value),
                 TypeV1::StaticDomainForm { domain } => index!(domain, static_domains),
@@ -822,9 +856,7 @@ impl TypeGraphV1 {
                     }
                     index!(projection.result_kind, kinds);
                 }
-                ScopedTypeV1::Surface { row }
-                | ScopedTypeV1::SurfaceRow { row }
-                | ScopedTypeV1::RecursiveSurface { row } => {
+                ScopedTypeV1::Surface { row } | ScopedTypeV1::SurfaceRow { row } | ScopedTypeV1::RecursiveSurface { row } => {
                     for entry in &row.entries {
                         for arm in &entry.arms {
                             index!(arm.signature, scoped);
@@ -1077,9 +1109,7 @@ impl TypeGraphV1 {
                             }
                         }
                     }
-                    ScopedTypeV1::Surface { row }
-                    | ScopedTypeV1::SurfaceRow { row }
-                    | ScopedTypeV1::RecursiveSurface { row } => {
+                    ScopedTypeV1::Surface { row } | ScopedTypeV1::SurfaceRow { row } | ScopedTypeV1::RecursiveSurface { row } => {
                         for entry in &row.entries {
                             for arm in &entry.arms {
                                 self.walk(arm.signature, next)?;

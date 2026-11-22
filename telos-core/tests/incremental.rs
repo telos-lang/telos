@@ -1,11 +1,11 @@
 //! Verification tests for the incremental state directory and engine (IC-01, IC-11, IC-16..IC-19).
 
-use telos_compiler_artifact::digest::ArtifactDigest;
-use telos_core::incremental::{BuildError, BuildRequest, ColdCause, Disposition, FailPoint, IncrementalBuilder, PackageStateDir, set_failpoint};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use telos_compiler_artifact::digest::ArtifactDigest;
+use telos_core::incremental::{BuildError, BuildRequest, ColdCause, Disposition, FailPoint, IncrementalBuilder, PackageStateDir, set_failpoint};
 use telos_producer_fingerprint::{PRODUCER, ProducerFamily};
 
 /// Lays out a package the way real packages are: sources (including the `.telos` package-root

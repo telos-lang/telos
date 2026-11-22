@@ -7,12 +7,12 @@ use super::store::{TupleTypeElement, TypeStore};
 use crate::declarations::DeclarationTypeTable;
 use crate::identity::DeclarationId;
 use crate::types::parameter::{GenericConstraint, GenericSignature, TypeParameterData, TypeParameterOwner, TypeTerm};
+use std::collections::HashMap;
 use telos_common::selector::{Selector, SelectorBase, SelectorSlot};
 use telos_native_meta::types::TypeExprSpec;
 use telos_native_meta::universe::UniverseKey;
 use telos_native_meta::{GenericConstraintSpec, NativeAnchorPolicy, NativeDispatch, NativeSignatureMode, PrimitiveAbi, PrimitiveKey, ReturnFlowSpec};
 use telos_native_surface::{NATIVE_SURFACES, NativeCatalogFingerprint, NativeSurfaceId, NativeSurfaceRecord, catalog_fingerprint, catalog_fingerprint_for};
-use std::collections::HashMap;
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum NativeTypeResolutionError {
@@ -232,9 +232,8 @@ fn import_native_generic_signature(
     let mut parameter_kinds = Vec::with_capacity(spec.type_params.len());
     for (index, parameter) in spec.type_params.iter().enumerate() {
         let (kind, value_classifier) = crate::declarations::lower_kind_spec_with_classifier(store, &parameter.kind);
-        let parameter_id = store.intern_type_parameter(
-            TypeParameterData::new(owner.clone(), index as u32, parameter.name, kind).with_optional_value_classifier(value_classifier),
-        );
+        let parameter_id = store
+            .intern_type_parameter(TypeParameterData::new(owner.clone(), index as u32, parameter.name, kind).with_optional_value_classifier(value_classifier));
         let form = store.parameter_form(parameter_id);
         parameter_ids.push(parameter_id);
         parameter_kinds.push(kind);
@@ -388,10 +387,7 @@ pub(crate) fn native_signature_for_callable(
             crate::signature::CallableParameterSemantic::new(
                 crate::identity::CallableParameterId::new(callable_id.clone(), index),
                 labeled.label,
-                crate::declaration_type::DeclaredTypeFact::from_knowledge_with_basis(
-                    &knowledge,
-                    crate::declaration_type::DeclaredTypeBasis::NativeSignature,
-                ),
+                crate::declaration_type::DeclaredTypeFact::from_knowledge_with_basis(&knowledge, crate::declaration_type::DeclaredTypeBasis::NativeSignature),
             )
             .with_label(labeled.label),
         );
@@ -408,41 +404,40 @@ pub(crate) fn native_signature_for_callable(
             crate::signature::CallableParameterSemantic::new(
                 crate::identity::CallableParameterId::new(callable_id.clone(), index),
                 "rest",
-                crate::declaration_type::DeclaredTypeFact::from_knowledge_with_basis(
-                    &knowledge,
-                    crate::declaration_type::DeclaredTypeBasis::NativeSignature,
-                ),
+                crate::declaration_type::DeclaredTypeFact::from_knowledge_with_basis(&knowledge, crate::declaration_type::DeclaredTypeBasis::NativeSignature),
             )
             .with_rest(telos_ast::ast::RestMode::Complete),
         );
     }
 
-    let return_knowledge =
-        match record.flow() {
-            ReturnFlowSpec::Receiver => {
-                let self_ty = store.self_type(crate::types::parameter::SelfTypeTerm {
-                    owner: decl.clone(),
-                    side,
-                    role: crate::types::parameter::SelfRole::InstanceType,
-                });
-                TypeKnowledge::established(self_ty, EvidenceOrigin::NativeSignature)
-            }
-            ReturnFlowSpec::Never => TypeKnowledge::established(store.never(), EvidenceOrigin::NativeSignature),
-            ReturnFlowSpec::Argument(index) => parameters.get(index).map(|parameter| parameter.declared_type.to_knowledge()).ok_or_else(|| {
-                NativeSurfaceImportError::UnsupportedMetadata {
+    let return_knowledge = match record.flow() {
+        ReturnFlowSpec::Receiver => {
+            let self_ty = store.self_type(crate::types::parameter::SelfTypeTerm {
+                owner: decl.clone(),
+                side,
+                role: crate::types::parameter::SelfRole::InstanceType,
+            });
+            TypeKnowledge::established(self_ty, EvidenceOrigin::NativeSignature)
+        }
+        ReturnFlowSpec::Never => TypeKnowledge::established(store.never(), EvidenceOrigin::NativeSignature),
+        ReturnFlowSpec::Argument(index) => {
+            parameters
+                .get(index)
+                .map(|parameter| parameter.declared_type.to_knowledge())
+                .ok_or_else(|| NativeSurfaceImportError::UnsupportedMetadata {
                     key: record.surface.key,
                     reason: format!("return flow references missing parameter {index}"),
-                }
-            })?,
-            _ => import_native_type(
-                store,
-                declarations,
-                &parameter_forms,
-                &universe_resolver,
-                record.surface.key,
-                callable_spec.return_type,
-            )?,
-        };
+                })?
+        }
+        _ => import_native_type(
+            store,
+            declarations,
+            &parameter_forms,
+            &universe_resolver,
+            record.surface.key,
+            callable_spec.return_type,
+        )?,
+    };
 
     // A primary class-side `call()` whose native contract returns the
     // receiver's instance type preserves the declaration constructor
@@ -754,8 +749,8 @@ mod tests {
         };
         let changed_records = [changed_record];
         let changed_fingerprint = catalog_fingerprint_for(&changed_records);
-        let changed_report = register_native_surfaces_from_records(&changed_records, &mut store, &declarations, &mut dispatch)
-            .expect("modified native catalog imports");
+        let changed_report =
+            register_native_surfaces_from_records(&changed_records, &mut store, &declarations, &mut dispatch).expect("modified native catalog imports");
 
         let (callable, signature) = report.callable_signatures.first().expect("imported callable");
         let generics = signature.generics.as_ref().expect("generic native signature");

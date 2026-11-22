@@ -9,11 +9,11 @@ use super::policy::incremental_query_persistence;
 use crate::artifact::portable_query_kind;
 use crate::db::{QueryFingerprint, QueryKey, SemanticDb};
 use crate::metadata::stable_identity::StableIdentityContext;
+use std::collections::BTreeMap;
 use telos_compiler_artifact::codec::{BinaryReader, BinaryWriter};
 use telos_compiler_artifact::error::CodecError;
 use telos_compiler_artifact::query::PortableQueryKindV1;
 use telos_modules::project::ProjectUniverse;
-use std::collections::BTreeMap;
 use thiserror::Error;
 
 /// Magic bytes identifying an incremental evidence graph (`"TELOSIQG"`).

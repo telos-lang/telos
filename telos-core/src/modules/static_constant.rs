@@ -25,11 +25,7 @@ impl VM {
         }
     }
 
-    pub(crate) fn materialize_runtime_descriptor(
-        &mut self,
-        descriptor: &StaticConstantRuntimeDescriptor,
-        owner: &dyn std::fmt::Display,
-    ) -> PhResult<Value> {
+    pub(crate) fn materialize_runtime_descriptor(&mut self, descriptor: &StaticConstantRuntimeDescriptor, owner: &dyn std::fmt::Display) -> PhResult<Value> {
         use StaticConstantRuntimeDescriptor as D;
 
         let value = match descriptor {
@@ -70,8 +66,7 @@ impl VM {
                     let symbol = self.interner.intern(name);
                     labeled_values.push((symbol, self.materialize_runtime_descriptor(element, owner)?));
                 }
-                crate::product::finish_pack(self, positional_values, labeled_values)
-                    .map_err(|error| RuntimeError::Internal(format!("{error:?}")))?
+                crate::product::finish_pack(self, positional_values, labeled_values).map_err(|error| RuntimeError::Internal(format!("{error:?}")))?
             }
             D::Variant { variant, payload } => {
                 let runtime_variant = self
@@ -96,7 +91,11 @@ impl VM {
                     _ => RuntimeError::NotAllowed("represented static data construction suspended unexpectedly".into()).into(),
                 })?
             }
-            D::LayoutSlot { application, key, dynamic_type } => self.materialize_attribute_layout_slot(application, key, *dynamic_type)?,
+            D::LayoutSlot {
+                application,
+                key,
+                dynamic_type,
+            } => self.materialize_attribute_layout_slot(application, key, *dynamic_type)?,
         };
         self.push_temp_root(value);
         Ok(value)
@@ -124,11 +123,7 @@ impl VM {
         }
     }
 
-    pub(crate) fn materialize_descriptor(
-        &mut self,
-        descriptor: &MaterializationDescriptor,
-        owner: &dyn std::fmt::Display,
-    ) -> PhResult<Value> {
+    pub(crate) fn materialize_descriptor(&mut self, descriptor: &MaterializationDescriptor, owner: &dyn std::fmt::Display) -> PhResult<Value> {
         let value = match descriptor {
             MaterializationDescriptor::Unit => Value::unit(),
             MaterializationDescriptor::Bool(value) => Value::bool(*value),
@@ -254,10 +249,10 @@ impl VM {
 
         // A variant is only addressable once its enum body has registered it, which can
         // happen after export linking; `resolve_static_constant` materializes it on first read.
-        let runtime_ready = spec
-            .runtime_descriptor
-            .as_deref()
-            .map_or_else(|| self.descriptor_variants_registered(&spec.descriptor), |descriptor| self.runtime_descriptor_ready(descriptor));
+        let runtime_ready = spec.runtime_descriptor.as_deref().map_or_else(
+            || self.descriptor_variants_registered(&spec.descriptor),
+            |descriptor| self.runtime_descriptor_ready(descriptor),
+        );
         if !runtime_ready {
             return Ok(RuntimeStaticConstantRef { module: owner, name });
         }
@@ -316,11 +311,11 @@ impl VM {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
     use telos_modules::{ModuleComponent, ModuleId, ModulePath};
     use telos_semantic::materialization::{DeferredStructuralKind, SequenceMaterializationKind};
     use telos_semantic::scalar::StaticInt;
     use telos_semantic::static_constant::StaticConstantId;
-    use std::sync::Arc;
 
     #[test]
     fn option_variant_constants_materialize_as_immediates() {

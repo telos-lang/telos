@@ -590,10 +590,7 @@ pub enum MethodRoute {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FrozenMethodBinding {
     Direct(ObjRef),
-    Route {
-        head: ObjRef,
-        arms: std::sync::Arc<[Option<ObjRef>]>,
-    },
+    Route { head: ObjRef, arms: std::sync::Arc<[Option<ObjRef>]> },
 }
 
 impl FrozenMethodBinding {

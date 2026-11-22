@@ -131,8 +131,7 @@ fn proof_goal_is_open(ctx: &CheckingContext<'_>, goal: &crate::checker::proof_pr
         ProofPredicateGoal::Equivalent { left, right } => type_is_open(ctx, *left) || type_is_open(ctx, *right),
         ProofPredicateGoal::Subtype { lower, upper } => type_is_open(ctx, *lower) || type_is_open(ctx, *upper),
         ProofPredicateGoal::Conforms { key } => {
-            is_refining_conformance(ctx, key)
-                && (term_is_open(ctx, &key.subject) || key.trait_ref.arguments.iter().copied().any(|ty| type_is_open(ctx, ty)))
+            is_refining_conformance(ctx, key) && (term_is_open(ctx, &key.subject) || key.trait_ref.arguments.iter().copied().any(|ty| type_is_open(ctx, ty)))
         }
     }
 }
@@ -159,13 +158,8 @@ fn extract_direct_proof_fact(ctx: &CheckingContext<'_>, condition: &Expr, truth:
 
     let fact = match &resolution.goal {
         crate::checker::proof_predicate::ProofPredicateGoal::Equivalent { left, right } => ProofFact::equal(*left, *right),
-        crate::checker::proof_predicate::ProofPredicateGoal::Subtype { lower, upper } => ProofFact::Subtype {
-            lower: *lower,
-            upper: *upper,
-        },
-        crate::checker::proof_predicate::ProofPredicateGoal::Conforms { key } if is_refining_conformance(ctx, key) => {
-            ProofFact::Conforms { key: key.clone() }
-        }
+        crate::checker::proof_predicate::ProofPredicateGoal::Subtype { lower, upper } => ProofFact::Subtype { lower: *lower, upper: *upper },
+        crate::checker::proof_predicate::ProofPredicateGoal::Conforms { key } if is_refining_conformance(ctx, key) => ProofFact::Conforms { key: key.clone() },
         crate::checker::proof_predicate::ProofPredicateGoal::Conforms { .. } => return ProofFactSet::new(),
     };
 
@@ -599,8 +593,7 @@ fn resolve_predicate_callable(ctx: &mut CheckingContext<'_>, condition: &Expr, c
                     .get_current_type(binding.id)
                     .and_then(|k| k.ty())
                     .or_else(|| ctx.core_type(&ctx.core_ids.object.clone()))?;
-                let selector =
-                    telos_common::selector::Selector::method(call.method.as_str(), vec![telos_common::selector::SelectorSlot::Positional]).ok()?;
+                let selector = telos_common::selector::Selector::method(call.method.as_str(), vec![telos_common::selector::SelectorSlot::Positional]).ok()?;
                 let target = ctx.resolve_dispatch_target(receiver_ty, &selector, crate::dispatch::DispatchLookup::Normal);
                 if let crate::dispatch::ResolvedDispatchResult::Found(found) = target {
                     Some(found.callable)
@@ -843,10 +836,7 @@ mod proof_fact_extraction_tests {
             1,
             structural_range,
             ProofPredicateGoal::Conforms {
-                key: GenericConformanceKey::new(
-                    TypeTerm::Canonical(TypeId(5)),
-                    TraitRef::new(structural.product, Vec::<TypeId>::new()),
-                ),
+                key: GenericConformanceKey::new(TypeTerm::Canonical(TypeId(5)), TraitRef::new(structural.product, Vec::<TypeId>::new())),
             },
         );
         assert!(extract_proof_facts(&ctx, &proof_expr(structural_range), true).positive.is_empty());
@@ -858,10 +848,7 @@ mod proof_fact_extraction_tests {
             2,
             nominal_range,
             ProofPredicateGoal::Conforms {
-                key: GenericConformanceKey::new(
-                    TypeTerm::Canonical(TypeId(5)),
-                    TraitRef::new(nominal, Vec::<TypeId>::new()),
-                ),
+                key: GenericConformanceKey::new(TypeTerm::Canonical(TypeId(5)), TraitRef::new(nominal, Vec::<TypeId>::new())),
             },
         );
         // A conformance goal cannot refine without an available trait surface.

@@ -169,9 +169,18 @@ mod tests {
         let hierarchy = MapTypeHierarchy::default();
         let unit = values.intern_unit();
         let (unit_type, any, never) = (types.unit(), types.any(), types.never());
-        assert_eq!(static_value_in_type(&mut values, &mut types, &hierarchy, tables, unit, unit_type), StaticMembership::Member);
-        assert_eq!(static_value_in_type(&mut values, &mut types, &hierarchy, tables, unit, any), StaticMembership::Member);
-        assert_eq!(static_value_in_type(&mut values, &mut types, &hierarchy, tables, unit, never), StaticMembership::NotMember);
+        assert_eq!(
+            static_value_in_type(&mut values, &mut types, &hierarchy, tables, unit, unit_type),
+            StaticMembership::Member
+        );
+        assert_eq!(
+            static_value_in_type(&mut values, &mut types, &hierarchy, tables, unit, any),
+            StaticMembership::Member
+        );
+        assert_eq!(
+            static_value_in_type(&mut values, &mut types, &hierarchy, tables, unit, never),
+            StaticMembership::NotMember
+        );
     }
 
     #[test]
@@ -188,7 +197,10 @@ mod tests {
             static_value_in_type(&mut values, &mut types, &hierarchy, tables, value, type_classifier),
             StaticMembership::Member
         );
-        assert_eq!(static_value_in_type(&mut values, &mut types, &hierarchy, tables, value, unit_type), StaticMembership::NotMember);
+        assert_eq!(
+            static_value_in_type(&mut values, &mut types, &hierarchy, tables, value, unit_type),
+            StaticMembership::NotMember
+        );
     }
 
     #[test]
@@ -214,14 +226,7 @@ mod tests {
         let mut other_values = StaticValueStore::new();
         let unavailable_seven = other_values.intern_int(7);
         assert_eq!(
-            static_value_in_type(
-                &mut values,
-                &mut types,
-                &hierarchy,
-                tables,
-                unavailable_seven,
-                exact_seven,
-            ),
+            static_value_in_type(&mut values, &mut types, &hierarchy, tables, unavailable_seven, exact_seven,),
             StaticMembership::Unknown
         );
     }
@@ -233,15 +238,9 @@ mod tests {
         let mut values = StaticValueStore::new();
         let mut types = TypeStore::new();
         let hierarchy = MapTypeHierarchy::default();
-        let int_type = types.nominal_type(crate::core_surface::universe_declaration(
-            telos_native_meta::UniverseKey::Int,
-        ));
-        let string_type = types.nominal_type(crate::core_surface::universe_declaration(
-            telos_native_meta::UniverseKey::String,
-        ));
-        let bool_type = types.nominal_type(crate::core_surface::universe_declaration(
-            telos_native_meta::UniverseKey::Bool,
-        ));
+        let int_type = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
+        let string_type = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
+        let bool_type = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Bool));
         let int_or_string = types.union(&[int_type, string_type]);
         let bool_or_string = types.union(&[bool_type, string_type]);
         let value = values.intern_int(7);
@@ -286,16 +285,8 @@ mod tests {
         let mut values = StaticValueStore::new();
         let mut types = TypeStore::new();
         let hierarchy = MapTypeHierarchy::default();
-        let owner = TypeParameterOwner::Declaration(DeclarationId::new(
-            ModuleId::universe_root(),
-            "Membership".into(),
-        ));
-        let parameter = types.intern_type_parameter(TypeParameterData::new(
-            owner,
-            0,
-            "T",
-            KindId::TYPE,
-        ));
+        let owner = TypeParameterOwner::Declaration(DeclarationId::new(ModuleId::universe_root(), "Membership".into()));
+        let parameter = types.intern_type_parameter(TypeParameterData::new(owner, 0, "T", KindId::TYPE));
         let open_target = types.parameter_form(parameter);
         let value = values.intern_int(7);
 
@@ -363,9 +354,7 @@ mod tests {
         let seven = values.intern_int(7);
         let eight = values.intern_int(8);
         let exact_eight = types.exact(&values, eight).expect("same-lineage exact value");
-        let int_type = types.nominal_type(crate::core_surface::universe_declaration(
-            telos_native_meta::UniverseKey::Int,
-        ));
+        let int_type = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
         let exact_eight_or_int = types.union(&[exact_eight, int_type]);
 
         assert_eq!(
@@ -386,9 +375,7 @@ mod tests {
         let exact_eight = types.exact(&values, eight).expect("same-lineage exact value");
         // Registers `Int` so the ordinary classifier of `7` is available to refute `String`.
         types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int));
-        let string_type = types.nominal_type(crate::core_surface::universe_declaration(
-            telos_native_meta::UniverseKey::String,
-        ));
+        let string_type = types.nominal_type(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::String));
         let exact_eight_or_string = types.union(&[exact_eight, string_type]);
 
         assert_eq!(

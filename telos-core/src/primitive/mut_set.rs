@@ -12,10 +12,10 @@
 
 use crate::error::{MapMutationError, PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{MapObject, ObjRef};
+use crate::primitive::option::wrap_some;
 use crate::primitive::ordered_hash::{self, KeyedCollectionKind};
 use crate::primitive::persistent_keyed;
 use crate::primitive::{expect_mut_set, expect_set, is_mutable_collection_key, mutable_key_error};
-use crate::primitive::option::wrap_some;
 use crate::value::Value;
 use crate::vm::VM;
 
@@ -131,10 +131,7 @@ pub fn mut_set_remove(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveR
     let (_, slot) = locate(vm, id, args[0])?;
     match slot {
         Some(index) => {
-            vm.heap
-                .mut_set_mut(id)
-                .remove_at(index)
-                .map_err(|err| set_mutation_error(err, "MutSet"))?;
+            vm.heap.mut_set_mut(id).remove_at(index).map_err(|err| set_mutation_error(err, "MutSet"))?;
             Ok(Value::bool(true))
         }
         None => Ok(Value::bool(false)),
@@ -231,9 +228,7 @@ pub fn mut_set_raw_from_set(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
     for entry in persistent_keyed::live_entries(&vm.heap, &base) {
         let key = persistent_keyed::entry_key(&vm.heap, entry);
         let hash = persistent_keyed::entry_hash(&vm.heap, entry);
-        backing
-            .insert_new(hash, key, Value::nil())
-            .map_err(|err| set_mutation_error(err, "MutSet"))?;
+        backing.insert_new(hash, key, Value::nil()).map_err(|err| set_mutation_error(err, "MutSet"))?;
     }
     Ok(Value::obj(vm.heap.alloc_mut_set_with(backing)))
 }

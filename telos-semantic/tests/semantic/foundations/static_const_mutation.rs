@@ -1,9 +1,9 @@
 use crate::semantic::incremental::support::{multi_module_input, single_module_input};
+use std::sync::Arc;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_modules::linker::{ImportBindingId, LinkedReadSpec, SymbolId};
 use telos_semantic::diagnostic::DiagnosticCode;
 use telos_semantic::session::SemanticWorkspaceSession;
-use std::sync::Arc;
 
 fn module(name: &str) -> ModuleId {
     ModuleId::resolved(

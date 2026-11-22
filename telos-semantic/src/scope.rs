@@ -1,8 +1,8 @@
 //! Semantic scope model for declaration symbols and local bindings.
 
 use crate::identity::BindingId;
-use telos_common::range::SourceRange;
 use std::collections::HashMap;
+use telos_common::range::SourceRange;
 
 #[derive(Clone, Debug, Default)]
 pub struct ScopeTable {

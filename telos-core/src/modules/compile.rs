@@ -88,10 +88,7 @@ fn attribute_forward_proofs(
 
             // Inherited class-wide chains are descendant publications even
             // though their declaration contract belongs to the ancestor.
-            if plan
-                .class_wide_mediators()
-                .iter()
-                .any(|mediator| mediator.tier == MediationTier::Dynamic)
+            if plan.class_wide_mediators().iter().any(|mediator| mediator.tier == MediationTier::Dynamic)
                 && let Some(targets) = snapshot.class_wide_attribute_targets.get(plan.owner())
             {
                 publications.extend(
@@ -1305,13 +1302,9 @@ fn route_predicate_read_requirements(snapshot: &telos_semantic::SemanticSnapshot
                     .cloned(),
             );
             for effective in snapshot.dispatch.effective_routes_for(declaration, side) {
-                let has_local_arm = effective
-                    .arms
-                    .iter()
-                    .any(|arm| matches!(arm.binding, EffectiveRouteArmBinding::Local { .. }));
-                let has_class_wide_mediation = class_wide_targets.is_some_and(|targets| {
-                    effective.arms.iter().any(|arm| targets.contains(&arm.arm.source_callable))
-                });
+                let has_local_arm = effective.arms.iter().any(|arm| matches!(arm.binding, EffectiveRouteArmBinding::Local { .. }));
+                let has_class_wide_mediation =
+                    class_wide_targets.is_some_and(|targets| effective.arms.iter().any(|arm| targets.contains(&arm.arm.source_callable)));
                 if has_local_arm || has_class_wide_mediation {
                     routes.push(effective.surface_route());
                 }
@@ -1718,12 +1711,8 @@ pub(crate) fn callable_method_generic_evidence(
     else {
         return Ok(telos_semantic::generic_evidence::GenericEvidenceEnvironment::empty());
     };
-    telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
-        &generics.constraints,
-        generics.owner.clone(),
-        &snapshot.trait_surfaces,
-    )
-    .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))
+    telos_semantic::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), &snapshot.trait_surfaces)
+        .map_err(|error| ProgramCompileError::GenericEvidenceLayout(format!("{error:?}")))
 }
 
 /// Builds the canonical runtime evidence layout for one callable's lexical context.
@@ -3241,19 +3230,12 @@ impl ProgramCompiler {
                                 callee.clone(),
                                 parameter,
                                 ty,
-                                format!(
-                                    "call-environment-{}-{}-{}",
-                                    call_site.stable_label(),
-                                    callee.selector,
-                                    parameter.index()
-                                ),
+                                format!("call-environment-{}-{}-{}", call_site.stable_label(), callee.selector, parameter.index()),
                             ));
                         }
                         for (index, conformance) in specialization.conformances.iter().enumerate() {
                             if let Some(evidence) = checked_call_conformance(&conformance.source) {
-                                add_call_conformance_roots(
-                                    &mut runtime_call_root_specs, id, call_site, callee, &evidence, &format!("generic-{index}"),
-                                );
+                                add_call_conformance_roots(&mut runtime_call_root_specs, id, call_site, callee, &evidence, &format!("generic-{index}"));
                             }
                         }
                     }
@@ -3295,9 +3277,7 @@ impl ProgramCompiler {
                     if let Some(telos_semantic::trait_dispatch::TraitDispatchSite::Evidenced(selection)) = expression.trait_dispatch.as_ref() {
                         if let Some(selected) = telos_semantic::trait_dispatch::selected_callable(&selection.selection) {
                             let callee = specialization.map_or(&selected, |specialization| &specialization.callable);
-                            add_call_conformance_roots(
-                                &mut runtime_call_root_specs, id, call_site, callee, &selection.evidence, "selected",
-                            );
+                            add_call_conformance_roots(&mut runtime_call_root_specs, id, call_site, callee, &selection.evidence, "selected");
                         }
                         if let Some(evidence) = analyzed.semantic.conformance_evidence_for(selection.exact_target, &selection.exact_trait_ref) {
                             add_runtime_trait_environment_roots(
@@ -4181,8 +4161,13 @@ impl ProgramCompiler {
                                 };
                                 let nested_slots = if let Some(telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable }) = selected {
                                     populate_trait_default_nested_slots(
-                                        callable, &slot_key.conformance.trait_ref.declaration, &evidence, caller_callable, &caller_evidence,
-                                    )?.into_vec()
+                                        callable,
+                                        &slot_key.conformance.trait_ref.declaration,
+                                        &evidence,
+                                        caller_callable,
+                                        &caller_evidence,
+                                    )?
+                                    .into_vec()
                                 } else {
                                     Vec::new()
                                 };
@@ -4191,7 +4176,9 @@ impl ProgramCompiler {
                                     caller: caller_callable,
                                     caller_evidence: &caller_evidence,
                                     type_binding: &|parameter, ty| {
-                                        call_type_recipes.get(&(caller_callable.owner.module().clone(), call_site, callee.clone(), parameter, ty)).cloned()
+                                        call_type_recipes
+                                            .get(&(caller_callable.owner.module().clone(), call_site, callee.clone(), parameter, ty))
+                                            .cloned()
                                     },
                                 };
                                 slots[idx] = Some(projection.selected_slot(&mut materialization_store, &evidence, slot_key, nested_slots, false)?);
@@ -4788,10 +4775,10 @@ fn bind_receiver_owner_parameters_from_bindings<'k>(
     slot_keys: impl Iterator<Item = &'k telos_semantic::generic_evidence::GenericEvidenceSlotKey>,
     bindings: impl Iterator<Item = &'k telos_semantic::checker::analysis::GenericCallConformanceBinding> + Clone,
 ) -> Result<(), ProgramCompileError> {
+    use std::collections::HashMap;
     use telos_semantic::types::parameter::{TypeParameterOwner, TypeTerm};
     use telos_semantic::types::store::TypeData;
     use telos_semantic::types::type_member::{ProjectionSubject, TypeMemberArgument};
-    use std::collections::HashMap;
     fn matches(
         store: &telos_semantic::types::store::TypeStore,
         owner: &TypeParameterOwner,
@@ -4804,9 +4791,7 @@ fn bind_receiver_owner_parameters_from_bindings<'k>(
             return true;
         }
         match (store.get(pattern), store.get(concrete)) {
-            (TypeData::Parameter(parameter), _)
-                if &store.type_parameter(*parameter).owner == owner && instantiation.argument(*parameter).is_none() =>
-            {
+            (TypeData::Parameter(parameter), _) if &store.type_parameter(*parameter).owner == owner && instantiation.argument(*parameter).is_none() => {
                 *found.entry(*parameter).or_insert(concrete) == concrete
             }
             (TypeData::TypeMemberProjection(left), TypeData::TypeMemberProjection(right)) => {
@@ -4821,13 +4806,25 @@ fn bind_receiver_owner_parameters_from_bindings<'k>(
                         (left, right) => left == right,
                     })
             }
-            (TypeData::Applied { origin: left_origin, arguments: left }, TypeData::Applied { origin: right_origin, arguments: right }) => {
+            (
+                TypeData::Applied {
+                    origin: left_origin,
+                    arguments: left,
+                },
+                TypeData::Applied {
+                    origin: right_origin,
+                    arguments: right,
+                },
+            ) => {
                 left_origin == right_origin
                     && left.len() == right.len()
-                    && left.iter().zip(right.iter()).all(|(left, right)| match (left.as_type_id(), right.as_type_id()) {
-                        (Some(left), Some(right)) => matches(store, owner, instantiation, left, right, found),
-                        _ => left == right,
-                    })
+                    && left
+                        .iter()
+                        .zip(right.iter())
+                        .all(|(left, right)| match (left.as_type_id(), right.as_type_id()) {
+                            (Some(left), Some(right)) => matches(store, owner, instantiation, left, right, found),
+                            _ => left == right,
+                        })
             }
             _ => false,
         }

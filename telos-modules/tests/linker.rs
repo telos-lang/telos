@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use telos_ast::parser::parse;
 use telos_modules::{
     AvailabilityAuthority, AvailabilityContract, AvailabilityProof, DependencyPhase, ImportBindingId, ImportPhaseSummary, InterfaceBuilder, LinkError,
@@ -5,8 +7,6 @@ use telos_modules::{
     PhaseEvidenceCoverage, ProjectUniverse, ResolvedProjectId, RuntimeDependencyReason, RuntimeDependencyRequirement, RuntimeRequirementProducer,
     RuntimeRequirementProduct, RuntimeRequirementProvenance, RuntimeRequirementTarget, RuntimeRequirementTiming, SymbolId, UnlinkedModuleInterface,
 };
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 fn module(name: &str) -> ModuleId {
     ModuleId {
@@ -845,11 +845,7 @@ fn link_06_cyclic_reexport_rejected() {
     let linker = ModuleLinker::new(Arc::new(ProjectUniverse::new()), iface_map);
     let result = linker.link(mod_a, &resolved);
 
-    assert!(
-        matches!(result, Err(LinkError::CyclicRoute { .. })),
-        "expected CyclicRoute, got {:?}",
-        result
-    );
+    assert!(matches!(result, Err(LinkError::CyclicRoute { .. })), "expected CyclicRoute, got {:?}", result);
 }
 
 /// LINK-07 — Diamond dependency is deduplicated in initialization order

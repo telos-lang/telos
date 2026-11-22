@@ -17,6 +17,7 @@ use crate::dispatch::ConditionalDispatchSelection;
 use crate::identity::{BindingId, BodyId, CallableId, DiagnosticCauseId, ExplanationId, ExpressionId, LocalExpressionId};
 use crate::types::denotation::SemanticDenotation;
 use crate::types::evidence::{DynamicReason, TypeKnowledge};
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::semantic::aggregates::DynamicReasonV1;
 use telos_compiler_artifact::semantic::world::{
@@ -25,7 +26,6 @@ use telos_compiler_artifact::semantic::world::{
 };
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
-use std::sync::Arc;
 
 /// Exact presence/count manifest for expression authority that belongs to the
 /// separate P7 proof/dispatch/specialization import stages.

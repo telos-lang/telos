@@ -12,12 +12,12 @@
 //! default), because the edited tree is injected through
 //! `TELOS_UNIVERSE_LIVE_ROOT`.
 
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::section::SectionKind;
-use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// Environment variable that redirects the live Universe source root.
 const LIVE_ROOT_ENV: &str = "TELOS_UNIVERSE_LIVE_ROOT";

@@ -315,16 +315,14 @@ impl PortablePrototypeV1 {
     }
 
     pub(crate) fn encode_for_schema(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
-        if schema < super::EXECUTABLE_SCHEMA_V14
-            && self
-                .send_sites
-                .iter()
-                .any(|site| site.caller_surface.is_some())
-        {
+        if schema < super::EXECUTABLE_SCHEMA_V14 && self.send_sites.iter().any(|site| site.caller_surface.is_some()) {
             return Err(invalid("caller surfaces require executable schema 14"));
         }
         if schema < super::EXECUTABLE_SCHEMA_V15
-            && self.send_sites.iter().any(|site| site.proven_arguments.is_some() || site.proven_result.is_some())
+            && self
+                .send_sites
+                .iter()
+                .any(|site| site.proven_arguments.is_some() || site.proven_result.is_some())
         {
             return Err(invalid("proven site contracts require executable schema 15"));
         }
@@ -700,7 +698,12 @@ fn decode_inner(
         Vec::new()
     };
     let resolved_call_environments = if schema >= super::EXECUTABLE_SCHEMA_V12 {
-        let count = count(&mut input.reader, caps.max_resolved_call_environments, 8, "prototype resolved call environments")?;
+        let count = count(
+            &mut input.reader,
+            caps.max_resolved_call_environments,
+            8,
+            "prototype resolved call environments",
+        )?;
         let mut sites = input.allocations.vector(count)?;
         for _ in 0..count {
             let instruction = input.reader.read_u32()?;

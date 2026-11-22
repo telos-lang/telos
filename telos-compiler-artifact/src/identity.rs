@@ -6,11 +6,11 @@ use crate::error::ValidationError;
 use crate::header::TeloscHeaderV2;
 use crate::module_world::Wire;
 use crate::{ArtifactError, ValidationLimits};
+use serde::{Deserialize, Serialize};
 use telos_common::identity::BUILTIN_UNIVERSE;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::identity::StableProjectRef;
-use serde::{Deserialize, Serialize};
 
 /// Portable package identity serialized into `.telosc` artifacts.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize)]

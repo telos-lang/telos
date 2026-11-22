@@ -256,7 +256,7 @@ fn data_sum_shape_syntax() {
         panic!("expected data");
     };
     assert_eq!(data_def.name, "Shape");
-        assert!(data_def.is_sum());
+    assert!(data_def.is_sum());
     let cases = data_def.cases().expect("expected cases");
     assert_eq!(cases.len(), 2);
     assert_eq!(cases[0].name, "Scalar");
@@ -271,7 +271,7 @@ fn intrinsic_product_data_syntax() {
         panic!("expected data");
     };
     assert_eq!(data_def.name, "Probe");
-        assert_eq!(data_def.implementation, ImplementationKind::Intrinsic);
+    assert_eq!(data_def.implementation, ImplementationKind::Intrinsic);
     assert!(data_def.is_product());
     let components = data_def.components().unwrap();
     assert!(components.is_empty());
@@ -285,7 +285,7 @@ fn intrinsic_sum_data_syntax() {
         panic!("expected data");
     };
     assert_eq!(data_def.name, "ShapeKind");
-        assert_eq!(data_def.implementation, ImplementationKind::Intrinsic);
+    assert_eq!(data_def.implementation, ImplementationKind::Intrinsic);
     assert!(data_def.is_sum());
 }
 
@@ -295,7 +295,7 @@ fn sum_data_parses() {
     let Statement::Data(data_def) = &program.statements[0] else {
         panic!("expected data");
     };
-        assert!(data_def.is_sum());
+    assert!(data_def.is_sum());
     assert_eq!(data_def.cases().unwrap().len(), 2);
 }
 

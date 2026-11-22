@@ -7,7 +7,11 @@ fn telos_bin() -> PathBuf {
 }
 
 fn run_bin(args: &[&str]) -> Output {
-    Command::new(telos_bin()).args(["dev", "run"]).args(args).output().expect("failed to spawn the `telos` binary")
+    Command::new(telos_bin())
+        .args(["dev", "run"])
+        .args(args)
+        .output()
+        .expect("failed to spawn the `telos` binary")
 }
 
 fn strip_ansi(s: &str) -> String {

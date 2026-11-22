@@ -1,6 +1,6 @@
 use super::vm_support;
-use telos_core::modules::compile::{EntrySelection, ProgramAnalyzer, ProgramCompiler};
 use std::sync::Arc;
+use telos_core::modules::compile::{EntrySelection, ProgramAnalyzer, ProgramCompiler};
 
 #[test]
 fn range_iterator_take_infers_and_publishes_specialized_constructor_result() {
@@ -407,11 +407,9 @@ class Caller {
         exact_trait_ref.declaration.clone()
     )));
     let nested_exact = match derived.nested.as_ref() {
-        [
-            telos_semantic::generic_evidence::NestedGenericEvidence::Conformance(telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(
-                exact,
-            )),
-        ] => exact,
+        [telos_semantic::generic_evidence::NestedGenericEvidence::Conformance(telos_semantic::generic_evidence::GenericConformanceEvidence::Exact(exact))] => {
+            exact
+        }
         other => panic!("expected exactly one nested exact Iterator proof, got {other:#?}"),
     };
     assert!(

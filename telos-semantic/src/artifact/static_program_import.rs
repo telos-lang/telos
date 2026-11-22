@@ -76,7 +76,10 @@ pub enum ImportedOperationalNode {
         value: Box<ImportedOperationalNode>,
     },
     TypeForm(TypeId),
-    ProofPredicate { goal: ProofPredicateGoal, result_type: TypeId },
+    ProofPredicate {
+        goal: ProofPredicateGoal,
+        result_type: TypeId,
+    },
     Binary {
         op: ImportedStaticBinaryOp,
         left: Box<ImportedOperationalNode>,

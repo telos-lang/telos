@@ -12,10 +12,7 @@ fn package_world() -> ModuleWorldV5 {
         version: "1.0.0".into(),
         artifact_fingerprint: Fingerprint128([3; 16]),
     };
-    let identity = StableModuleRef {
-        project,
-        path: Box::new([]),
-    };
+    let identity = StableModuleRef { project, path: Box::new([]) };
     let module = ModuleV3 {
         identity,
         path: vec![],

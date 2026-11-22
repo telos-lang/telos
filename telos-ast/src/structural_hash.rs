@@ -6,8 +6,8 @@
 //! identity, not resolved semantic equivalence. The caller chooses the hasher.
 
 use crate::ast::*;
-use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
 use std::hash::Hasher;
+use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorKindPattern, SelectorPattern, SelectorSlot};
 
 /// Hashes ordered syntax structure, excluding all source ranges.
 ///
@@ -529,18 +529,32 @@ impl StructuralHash for ProtocolMemberKind {
     fn hash_structure(&self, state: &mut impl Hasher) {
         "ProtocolMemberKind".hash_structure(state);
         match self {
-            Self::Getter { name, name_range: _, return_annotation } => {
+            Self::Getter {
+                name,
+                name_range: _,
+                return_annotation,
+            } => {
                 0u16.hash_structure(state);
                 name.hash_structure(state);
                 return_annotation.hash_structure(state);
             }
-            Self::Setter { name, name_range: _, param, return_annotation } => {
+            Self::Setter {
+                name,
+                name_range: _,
+                param,
+                return_annotation,
+            } => {
                 1u16.hash_structure(state);
                 name.hash_structure(state);
                 param.hash_structure(state);
                 return_annotation.hash_structure(state);
             }
-            Self::Property { name, name_range: _, annotation, mutable } => {
+            Self::Property {
+                name,
+                name_range: _,
+                annotation,
+                mutable,
+            } => {
                 2u16.hash_structure(state);
                 name.hash_structure(state);
                 annotation.hash_structure(state);
@@ -2828,8 +2842,8 @@ pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Ha
 #[cfg(test)]
 mod tests {
     use super::*;
-    use telos_type_meta::stable_hash::StableHasher;
     use std::hash::Hasher;
+    use telos_type_meta::stable_hash::StableHasher;
 
     fn fingerprint(value: &(impl StructuralHash + ?Sized)) -> u64 {
         let mut state = StableHasher::new();

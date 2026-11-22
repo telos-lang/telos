@@ -602,11 +602,7 @@ impl fmt::Display for SelectorPattern {
 /// Subscript selectors return [`SelectorError::SubscriptAliasUnsupported`].
 pub fn rebase_selector(selector: &Selector, public_base: &str) -> Result<Selector, SelectorError> {
     match &selector.base {
-        SelectorBase::Named(_) => Selector::new(
-            SelectorBase::Named(public_base.to_string()),
-            selector.kind,
-            selector.slots.clone(),
-        ),
+        SelectorBase::Named(_) => Selector::new(SelectorBase::Named(public_base.to_string()), selector.kind, selector.slots.clone()),
         SelectorBase::Subscript => Err(SelectorError::SubscriptAliasUnsupported),
     }
 }
@@ -615,10 +611,7 @@ pub fn rebase_selector(selector: &Selector, public_base: &str) -> Result<Selecto
 ///
 /// Aliases are only supported on named patterns.
 /// Subscript patterns return [`SelectorError::SubscriptAliasUnsupported`].
-pub fn rebase_selector_pattern(
-    pattern: &SelectorPattern,
-    public_base: &str,
-) -> Result<SelectorPattern, SelectorError> {
+pub fn rebase_selector_pattern(pattern: &SelectorPattern, public_base: &str) -> Result<SelectorPattern, SelectorError> {
     match &pattern.base {
         SelectorBase::Named(_) => SelectorPattern::new(
             SelectorBase::Named(public_base.to_string()),
@@ -1024,6 +1017,9 @@ mod tests {
         assert_eq!(rebased_accessors.encode(), "new=");
 
         let subscript_pattern = SelectorPattern::try_decode_pattern("[...]").unwrap();
-        assert_eq!(rebase_selector_pattern(&subscript_pattern, "new"), Err(SelectorError::SubscriptAliasUnsupported));
+        assert_eq!(
+            rebase_selector_pattern(&subscript_pattern, "new"),
+            Err(SelectorError::SubscriptAliasUnsupported)
+        );
     }
 }

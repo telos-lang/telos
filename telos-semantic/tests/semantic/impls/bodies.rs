@@ -1,3 +1,5 @@
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleId, ModulePath, ResolvedProjectId};
 use telos_modules::interface::LinkedModuleInterface;
@@ -12,8 +14,6 @@ use telos_semantic::types::id::{RecordRowId, StaticDomainId, TypeId, TypeLambdaI
 use telos_semantic::types::parameter::{GenericConstraint, TypeParameterOwner, TypeTerm};
 use telos_semantic::types::store::{StaticArgument, StaticDomainData, TypeData, TypeStore};
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::{BTreeMap, HashSet};
-use std::sync::Arc;
 
 pub(super) fn test_module() -> ModuleId {
     ModuleId::resolved(ResolvedProjectId::from_raw(42), ModulePath::root())
@@ -150,7 +150,16 @@ impl ImplParameterGraph<'_> {
             }
             TypeData::StaticDomainForm { domain } => self.contains_domain(*domain),
             TypeData::StaticData(term) => self.contains_domain(term.domain) || term.arguments.iter().any(|argument| self.contains_argument(*argument)),
-            TypeData::Never | TypeData::Any | TypeData::Unit | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::Exact(_) | TypeData::TypeForm(_) | TypeData::BoundType(_) => false,
+            TypeData::Never
+            | TypeData::Any
+            | TypeData::Unit
+            | TypeData::ClassObject { .. }
+            | TypeData::Nominal { .. }
+            | TypeData::SelfType(_)
+            | TypeData::ConstInt(_)
+            | TypeData::Exact(_)
+            | TypeData::TypeForm(_)
+            | TypeData::BoundType(_) => false,
         }
     }
 
@@ -1367,9 +1376,7 @@ impl<T> Same for Box<T> {
 }
 "#;
     let mut session = SemanticWorkspaceSession::new();
-    let update = session
-        .update(single_module_input(module, src))
-        .expect("semantic test update should succeed");
+    let update = session.update(single_module_input(module, src)).expect("semantic test update should succeed");
     assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
 }
 

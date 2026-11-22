@@ -3,13 +3,13 @@
 //! The driver is exercised through its public entry point with explicit
 //! inputs only: no package here has a manifest of any kind.
 
-use telos_compiler_artifact::limits::ValidationLimits;
-use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
-use telos_core::modules::canonical_universe::canonical_universe_program;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command as ProcessCommand;
 use std::sync::OnceLock;
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
+use telos_core::modules::canonical_universe::canonical_universe_program;
 
 /// The Universe all tests share. `TELOS_TEST_FULL_TELOSC_PATH` names a
 /// reusable location: it is used if present and written if absent.

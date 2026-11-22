@@ -3,6 +3,7 @@
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
+use std::fs;
 use telos_core::error::{PhError, RuntimeError, VmDriveError};
 use telos_core::modules::ModuleFailure;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
@@ -11,7 +12,6 @@ use telos_core::native::registry::MODULE_FUNCTION_PRIMITIVES;
 use telos_core::native::registry::PRIMITIVES;
 use telos_core::value::{NumericPolicy, Value};
 use telos_core::vm::VM;
-use std::fs;
 use tempfile::TempDir;
 
 fn compile_package(source: &str) -> (TempDir, telos_core::modules::compile::CompiledProgram) {

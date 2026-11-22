@@ -377,10 +377,7 @@ class Probe {
     let observed = f.binding(run, "observed");
     assert_eq!(observed.current.ty(), Some(f.ty("Object")));
     assert_eq!(observed.current.status(), Some(telos_semantic::types::evidence::EvidenceStatus::Established));
-    assert_eq!(
-        observed.current.origin(),
-        Some(telos_semantic::types::evidence::EvidenceOrigin::FieldLifecycle)
-    );
+    assert_eq!(observed.current.origin(), Some(telos_semantic::types::evidence::EvidenceOrigin::FieldLifecycle));
     let field = run.entry_flow.fields.values().next().expect("field flow");
     assert_eq!(field.contract.ty(), Some(f.ty("Object")));
     assert_eq!(field.current.ty(), Some(f.ty("Object")));

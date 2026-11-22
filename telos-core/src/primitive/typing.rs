@@ -335,9 +335,7 @@ fn descriptor_class_for_handle(vm: &VM, context: ObjRef, handle: RuntimeTypeRef)
                     RuntimeOverlayTypeNode::Special(_) => "SpecialType",
                     RuntimeOverlayTypeNode::SelfType(_) => "SelfType",
                     RuntimeOverlayTypeNode::CallKey(_) => "CallKey",
-                    RuntimeOverlayTypeNode::SurfaceOf(_)
-                    | RuntimeOverlayTypeNode::Surface(_)
-                    | RuntimeOverlayTypeNode::SurfaceSelf(_) => "SurfaceType",
+                    RuntimeOverlayTypeNode::SurfaceOf(_) | RuntimeOverlayTypeNode::Surface(_) | RuntimeOverlayTypeNode::SurfaceSelf(_) => "SurfaceType",
                     RuntimeOverlayTypeNode::Nominal { .. } => "TypeDescriptor",
                 }),
                 TypingPayload::Descriptor { .. } | TypingPayload::RuntimeDescriptor { .. } => None,
@@ -1034,10 +1032,16 @@ fn descriptor_kind(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<
 }
 
 fn descriptor_display(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    if let Some(handle) = receiver.as_obj().and_then(|id| vm.heap.as_typing_object(id)).and_then(|object| match object.payload {
-        TypingPayload::RuntimeDescriptor { handle: RuntimeSemanticHandle::Type(handle) } => Some(handle),
-        _ => None,
-    }) {
+    if let Some(handle) = receiver
+        .as_obj()
+        .and_then(|id| vm.heap.as_typing_object(id))
+        .and_then(|object| match object.payload {
+            TypingPayload::RuntimeDescriptor {
+                handle: RuntimeSemanticHandle::Type(handle),
+            } => Some(handle),
+            _ => None,
+        })
+    {
         let rendered = inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, handle);
         return Ok(vm.alloc_string_value(rendered));
     }

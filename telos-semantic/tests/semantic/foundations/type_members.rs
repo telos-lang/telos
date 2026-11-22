@@ -850,8 +850,7 @@ fn record_fields_projection_preserves_exact_row_identity() {
     assert_eq!(fields_projection.source_declaration.as_ref(), Some(&expected_member));
     assert!(matches!(&fields_projection.subject, ProjectionSubject::Type(subject) if *subject == source_record));
 
-    let mut exporter =
-        telos_semantic::metadata::MetadataExporter::new(&env.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic);
+    let mut exporter = telos_semantic::metadata::MetadataExporter::new(&env.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic);
     let fields_node = exporter
         .export_type_form(fields)
         .expect("source-authored Record::Fields projection is exportable");

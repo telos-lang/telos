@@ -7,11 +7,9 @@ use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainer
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
 use telos_compiler_artifact::executable::semantic::{
-    PortableConformanceSlotEntryV1, PortableConformanceSlotV1, PortableRuntimeTypeRecipeV1,
-    PortableTypeBindingV1, PortableTypeParameterOwnerV1, PortableTypeParameterRefV1,
-    PortableTypeRecipeId,
+    PortableConformanceSlotEntryV1, PortableConformanceSlotV1, PortableRuntimeTypeRecipeV1, PortableTypeBindingV1, PortableTypeParameterOwnerV1,
+    PortableTypeParameterRefV1, PortableTypeRecipeId,
 };
-use telos_type_meta::identity::{StableCallableOwnerRef, StableImplRef};
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::section::SectionKind;
 use telos_core::heap::Object;
@@ -19,6 +17,7 @@ use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_by
 use telos_core::value::Value;
 use telos_core::vm::{BufferedOutput, VM};
 use telos_type_meta::allocation::AllocationBudget;
+use telos_type_meta::identity::{StableCallableOwnerRef, StableImplRef};
 
 fn named(vm: &VM, module: telos_core::heap::ObjRef, name: &str) -> Option<Value> {
     let symbol = vm.interner.find(name)?;
@@ -206,19 +205,14 @@ fn test_12_carrier_survives_gc_and_traces_underlying_value() {
 
     // Allocate target instance
     let class = vm.universe.classes.object_class;
-    let target = vm.heap.alloc(Object::Instance(telos_core::heap::InstanceObject {
-        class,
-        slots: Box::new([]),
-    }));
+    let target = vm.heap.alloc(Object::Instance(telos_core::heap::InstanceObject { class, slots: Box::new([]) }));
     assert_eq!(vm.heap.live_count(), before + 1);
 
     // Allocate existential carrier wrapping target
-    let carrier_obj = vm.heap.alloc(Object::Existential(Box::new(
-        telos_core::heap::ExistentialCarrierObject {
-            underlying: Value::obj(target),
-            evidence: telos_core::typing::conformance_environment::RuntimeExistentialEvidenceId::EMPTY,
-        },
-    )));
+    let carrier_obj = vm.heap.alloc(Object::Existential(Box::new(telos_core::heap::ExistentialCarrierObject {
+        underlying: Value::obj(target),
+        evidence: telos_core::typing::conformance_environment::RuntimeExistentialEvidenceId::EMPTY,
+    })));
     assert_eq!(vm.heap.live_count(), before + 2);
     let existential_val = Value::existential(carrier_obj);
 
@@ -265,9 +259,8 @@ fn create_temp_package(root: &Path, name: &str, files: &[(&str, &str)]) -> PathB
     let pkg = root.join(name);
     let src = pkg.join("src");
     std::fs::create_dir_all(&src).expect("create source dir");
-    let manifest = format!(
-        "[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"{name}\"\nentry = \"{name}.main\"\n"
-    );
+    let manifest =
+        format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"{name}\"\nentry = \"{name}.main\"\n");
     std::fs::write(pkg.join("Archon.toml"), manifest).expect("write manifest");
     for (rel, content) in files {
         std::fs::write(src.join(rel), content).expect("write file");
@@ -343,16 +336,13 @@ System.print(w.greet)
     .expect("decode package executable image");
 
     // Verify semantic pools contain existential packs and invocations
-    let has_existential_pack = decoded_image
-        .semantic_pools
-        .iter()
-        .any(|p| !p.existential_packs.is_empty());
-    let has_existential_invoke = decoded_image
-        .semantic_pools
-        .iter()
-        .any(|p| !p.existential_requirement_invocations.is_empty());
+    let has_existential_pack = decoded_image.semantic_pools.iter().any(|p| !p.existential_packs.is_empty());
+    let has_existential_invoke = decoded_image.semantic_pools.iter().any(|p| !p.existential_requirement_invocations.is_empty());
     assert!(has_existential_pack, "decoded executable image must contain existential packs");
-    assert!(has_existential_invoke, "decoded executable image must contain existential requirement invocations");
+    assert!(
+        has_existential_invoke,
+        "decoded executable image must contain existential requirement invocations"
+    );
 
     // Remove source and load artifact into VM
     std::fs::remove_dir_all(pkg_dir.join("src")).expect("remove source");
@@ -452,9 +442,7 @@ System.print(w.greet)
                                             selector: selector.clone(),
                                             bindings: vec![PortableTypeBindingV1 {
                                                 parameter: PortableTypeParameterRefV1 {
-                                                    owner: PortableTypeParameterOwnerV1::Implementation {
-                                                        owner: impl_owner,
-                                                    },
+                                                    owner: PortableTypeParameterOwnerV1::Implementation { owner: impl_owner },
                                                     index: 0,
                                                 },
                                                 recipe: PortableRuntimeTypeRecipeV1::Closed {

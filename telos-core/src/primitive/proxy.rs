@@ -68,10 +68,7 @@ pub fn proxy_raw_transform(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
     let authority = vm.proxy_creator_authority();
     let surface = vm.current_native_generic_type(0);
     let Some((creation, _, creator_env, creator_closure)) = vm.proxy_creation_site() else {
-        return Err(RuntimeError::Message(
-            "Proxy.transforming has no compiler-certified creation evidence at this call site".into(),
-        )
-        .into());
+        return Err(RuntimeError::Message("Proxy.transforming has no compiler-certified creation evidence at this call site".into()).into());
     };
     if !creation.argument_map_identity {
         return Err(RuntimeError::Message(
@@ -125,16 +122,10 @@ pub fn capability_raw_attenuate(vm: &mut VM, _receiver: &Value, args: &[Value]) 
         .into());
     };
     let Some((spec, authority, _, _)) = vm.proxy_creation_site() else {
-        return Err(RuntimeError::Message(
-            "Capability.attenuate(_) has no compiler-certified surface evidence at this call site".into(),
-        )
-        .into());
+        return Err(RuntimeError::Message("Capability.attenuate(_) has no compiler-certified surface evidence at this call site".into()).into());
     };
     let Some(selectors) = spec.selectors.as_ref() else {
-        return Err(RuntimeError::Message(
-            "Capability.attenuate(_) has no compiler-certified surface selectors at this call site".into(),
-        )
-        .into());
+        return Err(RuntimeError::Message("Capability.attenuate(_) has no compiler-certified surface selectors at this call site".into()).into());
     };
     let only = selectors.iter().map(|selector| vm.get_or_intern(selector)).collect::<Vec<_>>();
     vm.synthesize_proxy(*target, None, None, None, Some(&only), authority)

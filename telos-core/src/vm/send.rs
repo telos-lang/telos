@@ -802,7 +802,17 @@ impl VM {
         send_site: Option<crate::chunk::ExecutableSendSite>,
     ) -> VmDriveResult<()> {
         self.call_selected_method_at_site(
-            callee, method, arity, selector, layout, source_range, caller_authority, type_environment, conformance_environment, send_site, None,
+            callee,
+            method,
+            arity,
+            selector,
+            layout,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+            send_site,
+            None,
         )
     }
 
@@ -906,7 +916,11 @@ impl VM {
         if templates.is_empty() {
             return Ok(());
         }
-        let environment = self.runtime_type_environments.get(type_environment).cloned().unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
+        let environment = self
+            .runtime_type_environments
+            .get(type_environment)
+            .cloned()
+            .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
         let viewer = self.current_viewer_module().map(|module_obj| self.heap.module(module_obj).id.clone());
         for (slot, template) in templates {
             if slot >= arity {
@@ -1055,7 +1069,13 @@ impl VM {
         }
         match self.heap.method(method).kind {
             MethodKind::Closure(closure_id) => self.activate_method_closure(
-                *callee, closure_id, receiver_idx, source_range, type_environment, conformance_environment, checked_return,
+                *callee,
+                closure_id,
+                receiver_idx,
+                source_range,
+                type_environment,
+                conformance_environment,
+                checked_return,
             ),
             MethodKind::Primitive(PrimitiveFn::Shape(native_fn)) => {
                 let layout = match layout {
@@ -1821,37 +1841,39 @@ impl VM {
         let total = view.physical_arity();
         let before = self.frames.len();
         let outcome = if self.heap.method(method).signature.rest.is_some()
-            && !matches!(self.heap.method(method).kind, MethodKind::Primitive(PrimitiveFn::Shape(_)) | MethodKind::ProxyStub)
-        {
-                self.call_rest_method_as_with_environments(
-                    &receiver,
-                    method,
-                    receiver_idx,
-                    view.positional_count(),
-                    view.labels(),
-                    source_range,
-                    view.caller_authority(),
-                    type_environment,
-                    conformance_environment,
-                )?;
-                if self.frames.len() > before {
-                    CallOutcome::EnteredFrame
-                } else {
-                    CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil))
-                }
+            && !matches!(
+                self.heap.method(method).kind,
+                MethodKind::Primitive(PrimitiveFn::Shape(_)) | MethodKind::ProxyStub
+            ) {
+            self.call_rest_method_as_with_environments(
+                &receiver,
+                method,
+                receiver_idx,
+                view.positional_count(),
+                view.labels(),
+                source_range,
+                view.caller_authority(),
+                type_environment,
+                conformance_environment,
+            )?;
+            if self.frames.len() > before {
+                CallOutcome::EnteredFrame
             } else {
-                self.dispatch_world_binding_as_with_environments(
-                    &receiver,
-                    binding,
-                    total,
-                    actual_selector,
-                    Some(view.layout().clone()),
-                    source_range,
-                    view.caller_authority(),
-                    type_environment,
-                    conformance_environment,
-                )?
-            };
+                CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil))
+            }
+        } else {
+            self.dispatch_world_binding_as_with_environments(
+                &receiver,
+                binding,
+                total,
+                actual_selector,
+                Some(view.layout().clone()),
+                source_range,
+                view.caller_authority(),
+                type_environment,
+                conformance_environment,
+            )?
+        };
 
         if self.frames.len() > before
             && matches!(self.heap.method(method).kind, MethodKind::Closure(_))
@@ -2564,7 +2586,10 @@ impl VM {
                     crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
                     send_site,
                     checked_return,
-                    Some(SelectedSend { binding: &binding, world: Some(capture) }),
+                    Some(SelectedSend {
+                        binding: &binding,
+                        world: Some(capture),
+                    }),
                 )
             }
             None => Err(RuntimeError::Internal("doesNotUnderstand(_) missing from captured dispatch world — kernel invariant violated".into()).into()),
@@ -2668,8 +2693,28 @@ impl VM {
         type_environment: crate::typing::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> VmDriveResult<Value> {
+        self.invoke_captured_method_with_selector_as(
+            method_id,
+            receiver,
+            selector,
+            args,
+            type_environment,
+            conformance_environment,
+            self.current_caller_authority(),
+        )
+    }
+
+    fn invoke_captured_method_with_selector_as(
+        &mut self,
+        method_id: ObjRef,
+        receiver: Value,
+        selector: Symbol,
+        args: &[Value],
+        type_environment: crate::typing::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
+    ) -> VmDriveResult<Value> {
         let layout = self.invocation_layout_for_selector(selector, args.len())?;
-        let caller_authority = self.current_caller_authority();
         self.authorize_method_access_as(method_id, caller_authority.0, caller_authority.1)?;
 
         let receiver_idx = self.stack.len();
@@ -2690,6 +2735,53 @@ impl VM {
     /// synchronous host/native callers.
     pub fn invoke_method_object(&mut self, method_id: ObjRef, receiver: Value, args: &[Value]) -> VmDriveResult<Value> {
         self.invoke_method_object_with_conformance_environment(method_id, receiver, args, crate::typing::RuntimeConformanceEnvironmentId::EMPTY)
+    }
+
+    /// Invokes an already-materialized source callable without selector lookup.
+    ///
+    /// The callable identity is the authority for the method object. Receiverless
+    /// module functions use their owning module object as the implicit receiver;
+    /// declaration-owned callables require an explicit receiver. This is the
+    /// execution primitive used by artifact-backed direct test entries.
+    pub fn invoke_callable(&mut self, callable: &telos_semantic::identity::CallableId, receiver: Option<Value>, args: &[Value]) -> VmDriveResult<Value> {
+        let method = self
+            .detached_method(callable)
+            .or_else(|| {
+                let declaration = callable.owner.try_declaration()?;
+                let class = self.resolve_declaration_class(declaration).ok()?;
+                let owner = if callable.side.is_class() { self.heap.class(class).class } else { class };
+                let selector = self.interner.intern(&callable.selector.encode());
+                self.capture_dispatch_world()
+                    .world()
+                    .local_method(owner, selector)
+                    .map(|binding| binding.head())
+            })
+            .ok_or_else(|| crate::error::RuntimeError::Message(format!("callable `{callable:?}` has no executable method")))?;
+        let (receiver, authority) = match (callable.is_module_function(), receiver) {
+            (true, None) => {
+                let module_id = callable.owner.module();
+                let module = self
+                    .module_registry
+                    .get(module_id)
+                    .ok_or_else(|| crate::error::RuntimeError::Message(format!("callable module `{module_id}` is not registered in VM")))?
+                    .object;
+                (Value::obj(module), (None, self.access_origin_for_module(module)))
+            }
+            (true, Some(receiver)) | (false, Some(receiver)) => (receiver, self.current_caller_authority()),
+            (false, None) => {
+                return Err(crate::error::RuntimeError::Message(format!("callable `{callable:?}` requires a receiver")).into());
+            }
+        };
+        let selector = self.heap.method(method).signature.selector;
+        self.invoke_captured_method_with_selector_as(
+            method,
+            receiver,
+            selector,
+            args,
+            crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            authority,
+        )
     }
 
     pub(crate) fn invoke_method_object_with_conformance_environment(

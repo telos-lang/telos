@@ -100,9 +100,11 @@ impl DerivedConformanceEvidence {
     pub fn key(&self) -> GenericConformanceKey {
         match &self.origin {
             DerivedConformanceOrigin::ConditionalSource { exact_source } => exact_source.conformance_key(),
-            DerivedConformanceOrigin::GuardedRule { exact_subject, exact_trait_ref, .. } => {
-                GenericConformanceKey::new(TypeTerm::Canonical(*exact_subject), exact_trait_ref.clone())
-            }
+            DerivedConformanceOrigin::GuardedRule {
+                exact_subject,
+                exact_trait_ref,
+                ..
+            } => GenericConformanceKey::new(TypeTerm::Canonical(*exact_subject), exact_trait_ref.clone()),
         }
     }
 }
@@ -260,10 +262,7 @@ impl GenericEvidenceLayout {
 
     /// Builds an executable evidence layout from the transported constraint
     /// sequence and canonical trait requirement layouts.
-    pub fn build(
-        constraints: &[GenericConstraint],
-        trait_surfaces: &TraitSurfaceTable,
-    ) -> Result<Self, GenericEvidenceLayoutError> {
+    pub fn build(constraints: &[GenericConstraint], trait_surfaces: &TraitSurfaceTable) -> Result<Self, GenericEvidenceLayoutError> {
         let mut seen = BTreeSet::new();
         let mut slot_keys = Vec::new();
         for constraint in constraints {
@@ -414,12 +413,10 @@ impl GenericEvidenceEnvironment {
         for constraint in constraints {
             if let GenericConstraint::Conforms { subject, trait_ref } = constraint {
                 let key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
-                conformances
-                    .entry(key.clone())
-                    .or_insert_with(|| AssumedConformanceEvidence {
-                        key,
-                        origin: AssumedConformanceOrigin::GenericParameter { owner: owner.clone() },
-                    });
+                conformances.entry(key.clone()).or_insert_with(|| AssumedConformanceEvidence {
+                    key,
+                    origin: AssumedConformanceOrigin::GenericParameter { owner: owner.clone() },
+                });
             }
         }
         let (equivalences, refinements) = build_equivalences_and_refinements(constraints);
@@ -485,23 +482,33 @@ impl GenericEvidenceEnvironment {
 
         let mut conformances = self.conformances.clone();
         for (key, evidence) in &other.conformances {
-            conformances.entry(key.clone()).and_modify(|existing| {
-                if matches!(&existing.origin, AssumedConformanceOrigin::ProofCondition { .. })
-                    && matches!(&evidence.origin, AssumedConformanceOrigin::GenericParameter { .. })
-                {
-                    *existing = evidence.clone();
-                }
-            }).or_insert_with(|| evidence.clone());
+            conformances
+                .entry(key.clone())
+                .and_modify(|existing| {
+                    if matches!(&existing.origin, AssumedConformanceOrigin::ProofCondition { .. })
+                        && matches!(&evidence.origin, AssumedConformanceOrigin::GenericParameter { .. })
+                    {
+                        *existing = evidence.clone();
+                    }
+                })
+                .or_insert_with(|| evidence.clone());
         }
 
         let (equivalences, refinements) = build_equivalences_and_refinements(&combined_constraints);
-        let runtime_constraints = combined_constraints.iter().filter(|constraint| match constraint {
-            GenericConstraint::Conforms { subject, trait_ref } => {
-                let key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
-                !matches!(conformances.get(&key).map(|evidence| &evidence.origin), Some(AssumedConformanceOrigin::ProofCondition { .. }))
-            }
-            _ => true,
-        }).cloned().collect::<Vec<_>>();
+        let runtime_constraints = combined_constraints
+            .iter()
+            .filter(|constraint| match constraint {
+                GenericConstraint::Conforms { subject, trait_ref } => {
+                    let key = GenericConformanceKey::new(subject.clone(), trait_ref.clone());
+                    !matches!(
+                        conformances.get(&key).map(|evidence| &evidence.origin),
+                        Some(AssumedConformanceOrigin::ProofCondition { .. })
+                    )
+                }
+                _ => true,
+            })
+            .cloned()
+            .collect::<Vec<_>>();
         let layout = GenericEvidenceLayout::build(&runtime_constraints, trait_surfaces)?;
         Ok(Self {
             constraints: combined_constraints.into_boxed_slice(),
@@ -540,7 +547,10 @@ impl GenericEvidenceEnvironment {
                         key: key.clone(),
                         origin: AssumedConformanceOrigin::ProofCondition { expression: *expression },
                     });
-                    GenericConstraint::Conforms { subject: key.subject.clone(), trait_ref: key.trait_ref.clone() }
+                    GenericConstraint::Conforms {
+                        subject: key.subject.clone(),
+                        trait_ref: key.trait_ref.clone(),
+                    }
                 }
             };
             if !constraints.contains(&constraint) {
@@ -548,7 +558,13 @@ impl GenericEvidenceEnvironment {
             }
         }
         let (equivalences, refinements) = build_equivalences_and_refinements(&constraints);
-        Self { constraints: constraints.into_boxed_slice(), conformances, equivalences, refinements, layout: self.layout.clone() }
+        Self {
+            constraints: constraints.into_boxed_slice(),
+            conformances,
+            equivalences,
+            refinements,
+            layout: self.layout.clone(),
+        }
     }
 
     /// Returns the positive branch equality facts needed for one equivalence.
@@ -1110,10 +1126,10 @@ pub fn prove_constraint(constraint: &GenericConstraint, substitution: &TypeSubst
             // implied by an assumption in the forward direction.
             if let Some(environment) = context.lexical_evidence {
                 let assumed = environment.constraints().iter().any(|constraint| match constraint {
-                    GenericConstraint::Subtype { lower: assumed_lower, upper: assumed_upper } => {
-                        environment.are_equivalent(assumed_lower, &lower).is_proven()
-                            && environment.are_equivalent(assumed_upper, &upper).is_proven()
-                    }
+                    GenericConstraint::Subtype {
+                        lower: assumed_lower,
+                        upper: assumed_upper,
+                    } => environment.are_equivalent(assumed_lower, &lower).is_proven() && environment.are_equivalent(assumed_upper, &upper).is_proven(),
                     _ => false,
                 });
                 if assumed {
@@ -1241,8 +1257,7 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
         if let (Some(surfaces), Some(store)) = (context.trait_surfaces, context.store.as_deref_mut()) {
             for (assumed_key, assumed_evidence) in env.conformances() {
                 if let Some(surface) = surfaces.get(&assumed_key.trait_ref.declaration) {
-                    let same_subject = assumed_key.subject == key.subject
-                        || env.are_equivalent(&assumed_key.subject, &key.subject).is_proven();
+                    let same_subject = assumed_key.subject == key.subject || env.are_equivalent(&assumed_key.subject, &key.subject).is_proven();
                     if same_subject
                         && crate::traits::instantiated_supertrait_closure(surfaces, &assumed_key.trait_ref, store)
                             .is_some_and(|supertraits| supertraits.iter().any(|supertrait| supertrait == &key.trait_ref))
@@ -1286,9 +1301,10 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
                 return GenericConformanceProof::Missing;
             }
             let satisfied = match kind {
-                CompilerDerivedConformanceKind::Behavioral => {
-                    !matches!(store.get(target_type), crate::types::store::TypeData::Never | crate::types::store::TypeData::Parameter(_))
-                }
+                CompilerDerivedConformanceKind::Behavioral => !matches!(
+                    store.get(target_type),
+                    crate::types::store::TypeData::Never | crate::types::store::TypeData::Parameter(_)
+                ),
                 _ => crate::types::projection::is_protocol_form(store, target_type),
             };
             if !satisfied {
@@ -1779,12 +1795,12 @@ mod refinement_tests {
     use crate::types::parameter::TypeParameterData;
     use crate::types::projection::{ProjectionNormalizationContext, ProjectionNormalizationMode, ProjectionNormalizationResult};
     use crate::types::store::{TupleTypeElement, TypeData};
+    use std::sync::Arc;
     use telos_common::modifier::ImplementationKind;
     use telos_common::range::SourceRange;
     use telos_common::selector::Selector;
     use telos_modules::identity::ModuleId;
     use telos_native_meta::{EffectSpec, NativeLifecycleSpec, RaisesSpec, ReturnFlowSpec};
-    use std::sync::Arc;
 
     fn declaration(name: &str) -> DeclarationId {
         DeclarationId::new(ModuleId::universe_root(), name.into())
@@ -1797,17 +1813,24 @@ mod refinement_tests {
         let upper = TypeTerm::Canonical(parameter(&mut store, "Owner", 1));
         let alias = TypeTerm::Canonical(parameter(&mut store, "Owner", 2));
         let constraints = [
-            GenericConstraint::Subtype { lower: lower.clone(), upper: upper.clone() },
-            GenericConstraint::Equivalent { left: lower.clone(), right: alias.clone() },
+            GenericConstraint::Subtype {
+                lower: lower.clone(),
+                upper: upper.clone(),
+            },
+            GenericConstraint::Equivalent {
+                left: lower.clone(),
+                right: alias.clone(),
+            },
         ];
-        let environment = GenericEvidenceEnvironment::try_from_constraints(
-            &constraints,
-            TypeParameterOwner::Declaration(declaration("Owner")),
-            &TraitSurfaceTable::new(),
-        ).unwrap();
+        let environment =
+            GenericEvidenceEnvironment::try_from_constraints(&constraints, TypeParameterOwner::Declaration(declaration("Owner")), &TraitSurfaceTable::new())
+                .unwrap();
         let mut context = ConformanceProofContext::new(Some(&environment), None, None, None, None, None, None);
         let substitution = TypeSubstitution::new();
-        let forward = GenericConstraint::Subtype { lower: alias, upper: upper.clone() };
+        let forward = GenericConstraint::Subtype {
+            lower: alias,
+            upper: upper.clone(),
+        };
         assert!(prove_constraint(&forward, &substitution, &mut context).is_proven());
         let reverse = GenericConstraint::Subtype { lower: upper, upper: lower };
         assert!(!prove_constraint(&reverse, &substitution, &mut context).is_proven());
@@ -1828,21 +1851,35 @@ mod refinement_tests {
         facts.insert_positive(ProofFact::Conforms { key: key.clone() }, expression);
         facts.insert_negative(ProofFact::Conforms { key: negative_key.clone() }, expression);
         let environment = GenericEvidenceEnvironment::empty().with_branch_assumptions(&facts);
-        assert!(matches!(environment.assumed_conformance(&key).map(|e| &e.origin), Some(AssumedConformanceOrigin::ProofCondition { expression: id }) if *id == expression));
+        assert!(
+            matches!(environment.assumed_conformance(&key).map(|e| &e.origin), Some(AssumedConformanceOrigin::ProofCondition { expression: id }) if *id == expression)
+        );
         assert!(environment.assumed_conformance(&negative_key).is_none());
         assert!(environment.layout().is_empty());
-        assert!(environment.constraints().iter().all(|constraint| !matches!(constraint, GenericConstraint::Conforms { trait_ref, .. } if trait_ref == &negative_key.trait_ref)));
+        assert!(
+            environment
+                .constraints()
+                .iter()
+                .all(|constraint| !matches!(constraint, GenericConstraint::Conforms { trait_ref, .. } if trait_ref == &negative_key.trait_ref))
+        );
         let composed = environment.try_compose(&GenericEvidenceEnvironment::empty(), &surfaces).unwrap();
         assert!(composed.layout().is_empty(), "composition must not turn branch assumptions into runtime slots");
         let declared = GenericEvidenceEnvironment::try_from_constraints(
-            &[GenericConstraint::Conforms { subject: key.subject.clone(), trait_ref: key.trait_ref.clone() }],
+            &[GenericConstraint::Conforms {
+                subject: key.subject.clone(),
+                trait_ref: key.trait_ref.clone(),
+            }],
             TypeParameterOwner::Declaration(declaration("Owner")),
             &surfaces,
-        ).unwrap();
+        )
+        .unwrap();
         assert!(!declared.layout().is_empty());
         let combined = environment.try_compose(&declared, &surfaces).unwrap();
         assert_eq!(combined.layout(), declared.layout());
-        assert!(matches!(combined.assumed_conformance(&key).map(|e| &e.origin), Some(AssumedConformanceOrigin::GenericParameter { .. })));
+        assert!(matches!(
+            combined.assumed_conformance(&key).map(|e| &e.origin),
+            Some(AssumedConformanceOrigin::GenericParameter { .. })
+        ));
     }
 
     #[test]
@@ -1857,8 +1894,14 @@ mod refinement_tests {
         let b_term = TypeTerm::Canonical(b);
         let c_term = TypeTerm::Canonical(c);
         let lexical = equality_environment([
-            GenericConstraint::Equivalent { left: a_term.clone(), right: b_term.clone() },
-            GenericConstraint::Equivalent { left: b_term, right: c_term.clone() },
+            GenericConstraint::Equivalent {
+                left: a_term.clone(),
+                right: b_term.clone(),
+            },
+            GenericConstraint::Equivalent {
+                left: b_term,
+                right: c_term.clone(),
+            },
         ]);
         let mut facts = ProofFactSet::new();
         facts.insert_positive(ProofFact::equal(a, c), proof_expression(1));
@@ -1892,7 +1935,9 @@ mod refinement_tests {
         facts.insert_positive(unrelated.clone(), proof_expression(3));
 
         for (left, right) in [(&a_term, &c_term), (&c_term, &a_term)] {
-            let dependencies = lexical.branch_equivalence_dependencies(&facts, left, right).expect("one branch fact completes the path");
+            let dependencies = lexical
+                .branch_equivalence_dependencies(&facts, left, right)
+                .expect("one branch fact completes the path");
             let expected_origin = proof_expression(2);
             assert_eq!(dependencies.positive, [needed.clone()].into());
             assert_eq!(dependencies.positive_origins.get(&needed), Some(&expected_origin));
@@ -1988,9 +2033,11 @@ mod refinement_tests {
         facts.insert_negative(ProofFact::equal(b, c), proof_expression(2));
         facts.positive.insert(ProofFact::equal(a, c));
 
-        assert!(GenericEvidenceEnvironment::empty()
-            .branch_equivalence_dependencies(&facts, &a_term, &c_term)
-            .is_none());
+        assert!(
+            GenericEvidenceEnvironment::empty()
+                .branch_equivalence_dependencies(&facts, &a_term, &c_term)
+                .is_none()
+        );
     }
 
     fn parameter(store: &mut TypeStore, owner: &str, index: u32) -> TypeId {
@@ -2121,12 +2168,7 @@ mod refinement_tests {
         let owner = TypeParameterOwner::Declaration(declaration("EvidenceOwner"));
         let source_environment = GenericEvidenceEnvironment::try_from_constraints(&source_constraints, owner.clone(), &surfaces).unwrap();
         let relocated_environment = GenericEvidenceEnvironment::try_from_constraints(&relocated_constraints, owner.clone(), &surfaces).unwrap();
-        let expected = vec![
-            (0, "alpha".to_owned()),
-            (0, "beta".to_owned()),
-            (1, "alpha".to_owned()),
-            (1, "beta".to_owned()),
-        ];
+        let expected = vec![(0, "alpha".to_owned()), (0, "beta".to_owned()), (1, "alpha".to_owned()), (1, "beta".to_owned())];
         assert_eq!(logical_layout(&source_store, &source_environment), expected);
         assert_eq!(logical_layout(&relocated_store, &relocated_environment), expected);
 
@@ -2136,12 +2178,7 @@ mod refinement_tests {
         assert_eq!(composed.constraints(), &[source_constraints[1].clone(), source_constraints[0].clone()]);
         assert_eq!(
             logical_layout(&source_store, &composed),
-            vec![
-                (1, "alpha".to_owned()),
-                (1, "beta".to_owned()),
-                (0, "alpha".to_owned()),
-                (0, "beta".to_owned()),
-            ],
+            vec![(1, "alpha".to_owned()), (1, "beta".to_owned()), (0, "alpha".to_owned()), (0, "beta".to_owned()),],
             "composition keeps the first constraint sequence and drops exact duplicates"
         );
     }

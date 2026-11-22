@@ -476,11 +476,7 @@ impl AuthorityTransaction {
         fs::create_dir_all(&tx_dir)?;
         let journal_path = tx_dir.join(JOURNAL_FILE);
 
-        let expected_gen_str = self
-            .expected_generation
-            .as_ref()
-            .map(|g| g.as_str().to_owned())
-            .unwrap_or_default();
+        let expected_gen_str = self.expected_generation.as_ref().map(|g| g.as_str().to_owned()).unwrap_or_default();
 
         let journal = TransactionJournal {
             schema: JOURNAL_SCHEMA_V2,
@@ -517,13 +513,11 @@ impl AuthorityTransaction {
             match op.action {
                 FileAction::Replace => {
                     let staged = op.staged.as_ref().expect("replace op has staged path");
-                    atomic_replace_file(staged, &op.target)
-                        .map_err(|e| TxError::CommitFailed(format!("failed to replace {}: {e}", op.target.display())))?;
+                    atomic_replace_file(staged, &op.target).map_err(|e| TxError::CommitFailed(format!("failed to replace {}: {e}", op.target.display())))?;
                 }
                 FileAction::Remove => {
                     if op.target.is_file() {
-                        fs::remove_file(&op.target)
-                            .map_err(|e| TxError::CommitFailed(format!("failed to remove {}: {e}", op.target.display())))?;
+                        fs::remove_file(&op.target).map_err(|e| TxError::CommitFailed(format!("failed to remove {}: {e}", op.target.display())))?;
                         sync_parent_dir(&op.target);
                     }
                 }
@@ -535,9 +529,7 @@ impl AuthorityTransaction {
                 }
             } else if op.action == FileAction::Replace {
                 if fault == Some(CommitFaultPoint::AfterManifestReplace(manifest_replace_idx)) {
-                    return Err(TxError::CommitFailed(format!(
-                        "injected fault after manifest replace #{manifest_replace_idx}"
-                    )));
+                    return Err(TxError::CommitFailed(format!("injected fault after manifest replace #{manifest_replace_idx}")));
                 }
                 manifest_replace_idx += 1;
             }
@@ -567,9 +559,10 @@ impl AuthorityTransaction {
                             }
                         } else if current_digest == op.old_digest {
                             // Needs staged replacement applied
-                            let staged = op.staged.as_ref().ok_or_else(|| {
-                                TxError::RecoveryFailed(format!("journal operation for `{}` is missing staged path", op.target.display()))
-                            })?;
+                            let staged = op
+                                .staged
+                                .as_ref()
+                                .ok_or_else(|| TxError::RecoveryFailed(format!("journal operation for `{}` is missing staged path", op.target.display())))?;
                             if !staged.is_file() {
                                 return Err(TxError::RecoveryFailed(format!(
                                     "staged payload `{}` for `{}` is missing while target still matches pre-transaction state",
@@ -586,9 +579,8 @@ impl AuthorityTransaction {
                                     op.new_digest
                                 )));
                             }
-                            atomic_replace_file(staged, &op.target).map_err(|e| {
-                                TxError::RecoveryFailed(format!("failed to apply staged replacement for `{}`: {e}", op.target.display()))
-                            })?;
+                            atomic_replace_file(staged, &op.target)
+                                .map_err(|e| TxError::RecoveryFailed(format!("failed to apply staged replacement for `{}`: {e}", op.target.display())))?;
                         } else {
                             return Err(TxError::RecoveryFailed(format!(
                                 "recovery conflict on `{}`: target digest {:?} matches neither old digest {:?} nor new digest {:?}",
@@ -603,8 +595,7 @@ impl AuthorityTransaction {
                         if current_digest.is_none() {
                             // Already removed
                         } else if current_digest == op.old_digest {
-                            fs::remove_file(&op.target)
-                                .map_err(|e| TxError::RecoveryFailed(format!("failed to remove `{}`: {e}", op.target.display())))?;
+                            fs::remove_file(&op.target).map_err(|e| TxError::RecoveryFailed(format!("failed to remove `{}`: {e}", op.target.display())))?;
                             sync_parent_dir(&op.target);
                         } else {
                             return Err(TxError::RecoveryFailed(format!(
@@ -888,9 +879,7 @@ mod tests {
             tx.replace_file(&m1, b"m1-new".to_vec());
             tx.replace_file(&m2, b"m2-new".to_vec());
             tx.replace_lockfile(&lock, b"lock-new".to_vec());
-            let _ = tx
-                .commit_with_fault(Some(CommitFaultPoint::AfterManifestReplace(fault_idx)))
-                .unwrap_err();
+            let _ = tx.commit_with_fault(Some(CommitFaultPoint::AfterManifestReplace(fault_idx))).unwrap_err();
 
             assert_eq!(fs::read_to_string(&m1).unwrap(), "m1-new");
             if fault_idx == 0 {

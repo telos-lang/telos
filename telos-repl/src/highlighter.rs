@@ -12,12 +12,12 @@
 
 use crate::oracle::ReplOracle;
 use nu_ansi_term::{Color, Style};
-use telos_ast::lexer::Lexer;
-use telos_ast::token::Token;
 use reedline::{Highlighter, StyledText};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use telos_ast::lexer::Lexer;
+use telos_ast::token::Token;
 
 #[allow(dead_code)]
 #[derive(Clone, Copy)]

@@ -1,8 +1,10 @@
 //! Incremental static artifact and constant dependency verification (P8.T11 / G11).
 
 use super::support::single_module_input;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedModuleInterface};
+use telos_modules::interface::LinkedModuleInterface;
 use telos_modules::linker::SymbolId;
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout};
 use telos_modules::project::ProjectUniverse;
@@ -11,8 +13,6 @@ use telos_semantic::SemanticWorkspaceSession;
 use telos_semantic::static_constant::StaticConstantId;
 use telos_semantic::static_value::{StaticInt, StaticValueData};
 use telos_semantic::workspace::SemanticWorkspaceInput;
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 struct ModulePair {
     #[allow(dead_code)]
@@ -43,12 +43,20 @@ fn artifact_input(provider_source: &str, consumer_source: &str, generation: u64)
         module: provider.clone(),
         name: "exported_const".into(),
     };
-    let export = crate::route_fixture::binding_getter("exported_const", symbol.clone(), telos_modules::interface::ModuleBindingSemantics::StaticConstant, Default::default());
+    let export = crate::route_fixture::binding_getter(
+        "exported_const",
+        symbol.clone(),
+        telos_modules::interface::ModuleBindingSemantics::StaticConstant,
+        Default::default(),
+    );
     let provider_linked = LinkedModule {
         interface: LinkedModuleInterface {
             module: provider.clone(),
             kind: ModuleKind::Module,
-            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("exported_const".into(), export)]))),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                "exported_const".into(),
+                export,
+            )]))),
             metadata: Default::default(),
         },
         bindings: ModuleBindingLayout {
@@ -165,7 +173,10 @@ let result: Pick<Input> = FirstChoice()
     let second = incremental
         .update(single_module_input(module.clone(), &source_false, 2))
         .expect("second semantic update should succeed");
-    assert!(second.snapshot.has_errors(), "changing choose to false must make the unchanged initializer mismatch");
+    assert!(
+        second.snapshot.has_errors(),
+        "changing choose to false must make the unchanged initializer mismatch"
+    );
     let incremental_diagnostics = second.snapshot.all_diagnostics().collect::<Vec<_>>();
     assert!(
         incremental_diagnostics
@@ -182,8 +193,7 @@ let result: Pick<Input> = FirstChoice()
     assert!(cold_final.snapshot.has_errors(), "cold false revision must report the same mismatch");
     let cold_diagnostics = cold_final.snapshot.all_diagnostics().collect::<Vec<_>>();
     assert_eq!(
-        incremental_diagnostics,
-        cold_diagnostics,
+        incremental_diagnostics, cold_diagnostics,
         "incremental type application diagnostics must match cold analysis"
     );
 }

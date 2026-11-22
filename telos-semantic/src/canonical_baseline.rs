@@ -18,11 +18,11 @@ use crate::identity::{DeclarationId, WorkspaceId};
 use crate::resolver::LinkedTypeResolver;
 use crate::session::{SemanticWorkspaceSession, canonical_universe_linked_program, implementation_owner, ready_kind_for_predeclaration};
 use crate::signature::CallableSignatureTable;
+use crate::types::annotation::TypeResolver;
 use crate::types::id::KindId;
 use crate::types::native::register_native_surfaces;
 use crate::types::parameter::{GenericBinderHeader, TypeParameterData, TypeParameterOwner};
 use crate::types::relation::MapTypeHierarchy;
-use crate::types::annotation::TypeResolver;
 use crate::types::store::TypeStore;
 use crate::types::type_member::TypeMemberDeclarationId;
 
@@ -136,10 +136,7 @@ impl CanonicalUniverseSemanticBaseline {
         let mut base_hierarchy = MapTypeHierarchy::new();
         for relation in telos_native_meta::UNIVERSE_CLASS_RELATIONS {
             let declaration = crate::core_surface::universe_declaration(relation.class);
-            base_hierarchy.insert_inheritance_policy(
-                declaration.clone(),
-                crate::types::relation::ClassInheritancePolicy::default(),
-            );
+            base_hierarchy.insert_inheritance_policy(declaration.clone(), crate::types::relation::ClassInheritancePolicy::default());
             if let Some(superclass) = relation.superclass {
                 base_hierarchy.insert(declaration, crate::core_surface::universe_declaration(superclass));
             }
@@ -244,13 +241,15 @@ impl CanonicalUniverseSemanticBaseline {
                         } else {
                             let kind = store.arrow_kind_for_parameters(&parameter_ids, result_kind);
                             let form = store.nominal_form(decl_id.clone(), kind);
-                            let signature =
-                                crate::types::parameter::GenericSignature::new(TypeParameterOwner::Declaration(decl_id.clone()), parameter_ids.into_boxed_slice())
-                                    .with_parameter_metadata(
-                                        parameter_kinds.clone().into_boxed_slice(),
-                                        vec![crate::types::variance::Variance::Invariant; parameter_kinds.len()].into_boxed_slice(),
-                                    )
-                                    .with_parameter_modes(parameter_modes.into_boxed_slice());
+                            let signature = crate::types::parameter::GenericSignature::new(
+                                TypeParameterOwner::Declaration(decl_id.clone()),
+                                parameter_ids.into_boxed_slice(),
+                            )
+                            .with_parameter_metadata(
+                                parameter_kinds.clone().into_boxed_slice(),
+                                vec![crate::types::variance::Variance::Invariant; parameter_kinds.len()].into_boxed_slice(),
+                            )
+                            .with_parameter_modes(parameter_modes.into_boxed_slice());
                             (form, kind, Some(signature))
                         };
                         base_declarations.replace_authoritative(DeclarationTypeInfo {
@@ -533,25 +532,20 @@ impl CanonicalUniverseSemanticBaseline {
                 let declaration = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
                 if !class_def.generic_parameters.is_empty() && class_def.where_clause.is_some() {
                     if let Some(mut info) = base_declarations.get(&declaration).cloned() {
-                        let formation_site = crate::types::annotation::TypeFormationSite::member(
-                            module_id.clone(),
-                            declaration.clone(),
-                            DispatchSide::Instance,
-                        );
+                        let formation_site =
+                            crate::types::annotation::TypeFormationSite::member(module_id.clone(), declaration.clone(), DispatchSide::Instance);
                         let mut header_diags = Vec::new();
-                        if let crate::types::annotation::TypeFormationOutcome::Ready(signature) =
-                            crate::types::annotation::resolve_generic_signature(
-                                &mut store,
-                                &base_declarations,
-                                &resolver,
-                                &formation_site,
-                                TypeParameterOwner::Declaration(declaration.clone()),
-                                crate::types::annotation::GenericBinderSite::NominalDeclaration,
-                                &class_def.generic_parameters,
-                                class_def.where_clause.as_ref(),
-                                &mut header_diags,
-                            )
-                        {
+                        if let crate::types::annotation::TypeFormationOutcome::Ready(signature) = crate::types::annotation::resolve_generic_signature(
+                            &mut store,
+                            &base_declarations,
+                            &resolver,
+                            &formation_site,
+                            TypeParameterOwner::Declaration(declaration.clone()),
+                            crate::types::annotation::GenericBinderSite::NominalDeclaration,
+                            &class_def.generic_parameters,
+                            class_def.where_clause.as_ref(),
+                            &mut header_diags,
+                        ) {
                             info.generic_binder_header = Some(GenericBinderHeader::from_signature(&store, &signature));
                             info.generic_signature = Some(signature);
                             base_declarations.replace_authoritative(info);

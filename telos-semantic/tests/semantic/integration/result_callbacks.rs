@@ -1,6 +1,6 @@
+use std::sync::Arc;
 use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
 use telos_semantic::{DiagnosticCode, SemanticWorkspaceSession};
-use std::sync::Arc;
 
 fn analyze(source: &str) -> Arc<telos_semantic::SemanticSnapshot> {
     let location = SourceLocation {

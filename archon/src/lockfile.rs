@@ -172,20 +172,16 @@ impl<'a> LockIndex<'a> {
         let mut by_name = BTreeMap::new();
         if let Some(lock) = lockfile {
             for pkg in &lock.packages {
-                let pkg_name = PackageName::parse(&pkg.name)
-                    .map_err(|_| LockfileError::Syntax(format!("invalid package name in lockfile: {}", pkg.name)))?;
-                let version = semver::Version::parse(&pkg.version)
-                    .map_err(|_| LockfileError::Syntax(format!("invalid semver in lockfile: {}", pkg.version)))?;
+                let pkg_name = PackageName::parse(&pkg.name).map_err(|_| LockfileError::Syntax(format!("invalid package name in lockfile: {}", pkg.name)))?;
+                let version =
+                    semver::Version::parse(&pkg.version).map_err(|_| LockfileError::Syntax(format!("invalid semver in lockfile: {}", pkg.version)))?;
                 if by_coordinate.insert((pkg_name.clone(), version), pkg).is_some() {
                     return Err(LockfileError::DuplicatePackage(format!("{} {}", pkg.name, pkg.version)));
                 }
                 by_name.entry(pkg_name).or_insert_with(Vec::new).push(pkg);
             }
         }
-        Ok(Self {
-            by_coordinate,
-            by_name,
-        })
+        Ok(Self { by_coordinate, by_name })
     }
 
     /// Looks up a locked package by exact coordinate.
@@ -200,11 +196,7 @@ impl<'a> LockIndex<'a> {
 }
 
 /// Determines the transaction commit action for `Archon.lock`.
-pub fn lockfile_commit<'a>(
-    existing: Option<&Lockfile>,
-    candidate: Option<&'a Lockfile>,
-    candidate_bytes: Option<&'a [u8]>,
-) -> crate::tx::LockfileCommit<'a> {
+pub fn lockfile_commit<'a>(existing: Option<&Lockfile>, candidate: Option<&'a Lockfile>, candidate_bytes: Option<&'a [u8]>) -> crate::tx::LockfileCommit<'a> {
     match (existing, candidate, candidate_bytes) {
         (None, None, _) => crate::tx::LockfileCommit::Unchanged,
         (Some(_), None, _) => crate::tx::LockfileCommit::Remove,
@@ -242,10 +234,7 @@ impl Lockfile {
         if !path.is_file() {
             return Ok(None);
         }
-        let text = fs::read_to_string(&path).map_err(|e| LockfileError::Io {
-            path: path.clone(),
-            source: e,
-        })?;
+        let text = fs::read_to_string(&path).map_err(|e| LockfileError::Io { path: path.clone(), source: e })?;
         Self::parse(&text).map(Some)
     }
 
@@ -271,9 +260,7 @@ impl Lockfile {
                 }
 
                 let source = match &node.source {
-                    ResolvedPackageSource::StandaloneRoot { .. } | ResolvedPackageSource::WorkspaceMember { .. } => {
-                        continue
-                    }
+                    ResolvedPackageSource::StandaloneRoot { .. } | ResolvedPackageSource::WorkspaceMember { .. } => continue,
                     ResolvedPackageSource::Path { lock_source, .. } => format!("path+{lock_source}"),
                     ResolvedPackageSource::Registry { registry, .. } => format!("registry+{registry}"),
                 };
@@ -292,11 +279,7 @@ impl Lockfile {
                 for edge in &node.edges {
                     if edge.kind == telos_modules::manifest::DependencyKind::Normal {
                         let target = graph.node(edge.target);
-                        dependencies.push(RawLockedDep::Legacy(format!(
-                            "{} {}",
-                            target.name.spelling(),
-                            target.version
-                        )));
+                        dependencies.push(RawLockedDep::Legacy(format!("{} {}", target.name.spelling(), target.version)));
                     }
                 }
                 dependencies.sort_by(|a, b| a.package_name().cmp(b.package_name()));
@@ -337,10 +320,7 @@ impl Lockfile {
     }
 
     /// Projects a candidate lockfile v2 for a workspace and its resolved graph.
-    pub fn candidate_for_workspace(
-        workspace: &Workspace,
-        graph: &ResolvedPackageGraph,
-    ) -> Result<Option<Self>, LockfileError> {
+    pub fn candidate_for_workspace(workspace: &Workspace, graph: &ResolvedPackageGraph) -> Result<Option<Self>, LockfileError> {
         let mut members = Vec::new();
         let mut member_digests = Vec::new();
         for m in workspace.members.iter() {
@@ -481,9 +461,9 @@ impl Lockfile {
         let candidate_index = LockIndex::build(Some(&candidate))?;
 
         for (coord, locked_pkg) in &existing_index.by_coordinate {
-            let cand_pkg = candidate_index.get_exact(&coord.0, &coord.1).ok_or_else(|| {
-                LockfileError::OutOfSync(format!("package `{} {}` is locked but no longer reachable", coord.0, coord.1))
-            })?;
+            let cand_pkg = candidate_index
+                .get_exact(&coord.0, &coord.1)
+                .ok_or_else(|| LockfileError::OutOfSync(format!("package `{} {}` is locked but no longer reachable", coord.0, coord.1)))?;
 
             if locked_pkg.source != cand_pkg.source {
                 return Err(LockfileError::OutOfSync(format!(
@@ -503,10 +483,7 @@ impl Lockfile {
 
         for coord in candidate_index.by_coordinate.keys() {
             if existing_index.get_exact(&coord.0, &coord.1).is_none() {
-                return Err(LockfileError::OutOfSync(format!(
-                    "new package `{} {}` is not in Archon.lock",
-                    coord.0, coord.1
-                )));
+                return Err(LockfileError::OutOfSync(format!("new package `{} {}` is not in Archon.lock", coord.0, coord.1)));
             }
         }
 
@@ -514,11 +491,7 @@ impl Lockfile {
     }
 
     /// Verifies exact adherence of a candidate resolved graph and workspace to this lockfile in workspace mode.
-    pub fn verify_workspace_against_graph(
-        &self,
-        graph: &ResolvedPackageGraph,
-        workspace: &Workspace,
-    ) -> Result<(), LockfileError> {
+    pub fn verify_workspace_against_graph(&self, graph: &ResolvedPackageGraph, workspace: &Workspace) -> Result<(), LockfileError> {
         if self.version != LOCKFILE_VERSION_V2 {
             return Err(LockfileError::OutOfSync(format!(
                 "expected workspace lockfile version 2, found version {}",
@@ -526,13 +499,13 @@ impl Lockfile {
             )));
         }
 
-        let header = self.workspace.as_ref().ok_or_else(|| {
-            LockfileError::OutOfSync("missing [workspace] header table in workspace lockfile".into())
-        })?;
+        let header = self
+            .workspace
+            .as_ref()
+            .ok_or_else(|| LockfileError::OutOfSync("missing [workspace] header table in workspace lockfile".into()))?;
 
-        let candidate = Self::candidate_for_workspace(workspace, graph)?.ok_or_else(|| {
-            LockfileError::OutOfSync("failed to compute candidate lockfile from workspace graph".into())
-        })?;
+        let candidate = Self::candidate_for_workspace(workspace, graph)?
+            .ok_or_else(|| LockfileError::OutOfSync("failed to compute candidate lockfile from workspace graph".into()))?;
 
         let cand_header = candidate.workspace.as_ref().unwrap();
         if header.resolution_digest != cand_header.resolution_digest {
@@ -550,9 +523,9 @@ impl Lockfile {
         let candidate_index = LockIndex::build(Some(&candidate))?;
 
         for (coord, locked_pkg) in &existing_index.by_coordinate {
-            let cand_pkg = candidate_index.get_exact(&coord.0, &coord.1).ok_or_else(|| {
-                LockfileError::OutOfSync(format!("package `{} {}` is locked but no longer reachable", coord.0, coord.1))
-            })?;
+            let cand_pkg = candidate_index
+                .get_exact(&coord.0, &coord.1)
+                .ok_or_else(|| LockfileError::OutOfSync(format!("package `{} {}` is locked but no longer reachable", coord.0, coord.1)))?;
 
             if locked_pkg.source != cand_pkg.source {
                 return Err(LockfileError::OutOfSync(format!(
@@ -572,10 +545,7 @@ impl Lockfile {
 
         for coord in candidate_index.by_coordinate.keys() {
             if existing_index.get_exact(&coord.0, &coord.1).is_none() {
-                return Err(LockfileError::OutOfSync(format!(
-                    "new package `{} {}` is not in Archon.lock",
-                    coord.0, coord.1
-                )));
+                return Err(LockfileError::OutOfSync(format!("new package `{} {}` is not in Archon.lock", coord.0, coord.1)));
             }
         }
 
@@ -662,10 +632,7 @@ impl Lockfile {
     pub fn write_to_dir(&self, dir: &Path) -> Result<PathBuf, LockfileError> {
         let path = dir.join(LOCKFILE_NAME);
         let text = self.serialize_deterministic();
-        atomic_write(&path, text.as_bytes()).map_err(|e| LockfileError::Io {
-            path: path.clone(),
-            source: e,
-        })?;
+        atomic_write(&path, text.as_bytes()).map_err(|e| LockfileError::Io { path: path.clone(), source: e })?;
         Ok(path)
     }
 }
@@ -811,9 +778,6 @@ version = "0.1.0"
         ));
 
         // Removed
-        assert!(matches!(
-            lockfile_commit(Some(&lock1), None, None),
-            crate::tx::LockfileCommit::Remove
-        ));
+        assert!(matches!(lockfile_commit(Some(&lock1), None, None), crate::tx::LockfileCommit::Remove));
     }
 }

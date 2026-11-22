@@ -1,10 +1,10 @@
 //! Documentation presentation inspection: `presentation`.
 
 use crate::inspect::loader::ArtifactLoader;
-use telos_diagnostics::primitives::FieldList;
-use telos_diagnostics::style::RenderConfig;
 use serde::Serialize;
 use std::fmt::Write as _;
+use telos_diagnostics::primitives::FieldList;
+use telos_diagnostics::style::RenderConfig;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct PresentationReport {

@@ -28,8 +28,14 @@ pub fn module_hidden_name(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
 
 #[telos_native_macros::primitive(Module, "namespace")]
 pub fn module_namespace(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type { expected: "Module", found: receiver.type_name() })?;
-    let root = { let module = vm.heap.module(id); module.root_package.or(module.package) };
+    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
+        expected: "Module",
+        found: receiver.type_name(),
+    })?;
+    let root = {
+        let module = vm.heap.module(id);
+        module.root_package.or(module.package)
+    };
     match root {
         Some(root) => {
             let descriptor = package_info_descriptor(vm, root);
@@ -69,8 +75,14 @@ pub fn module_root_package(vm: &mut VM, receiver: &Value, _args: &[Value]) -> Ph
 
 #[telos_native_macros::primitive(Module, "packageInfo")]
 pub fn module_package_info(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type { expected: "Module", found: receiver.type_name() })?;
-    let root = { let module = vm.heap.module(id); module.root_package.or(module.package) };
+    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
+        expected: "Module",
+        found: receiver.type_name(),
+    })?;
+    let root = {
+        let module = vm.heap.module(id);
+        module.root_package.or(module.package)
+    };
     match root {
         Some(root) => {
             let descriptor = package_info_descriptor(vm, root);
@@ -316,7 +328,10 @@ fn package_info_descriptor(vm: &mut VM, root_ref: crate::heap::ObjRef) -> Packag
 
 #[telos_native_macros::primitive(Package, "packageInfo")]
 pub fn package_package_info(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type { expected: "Package", found: receiver.type_name() })?;
+    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
+        expected: "Package",
+        found: receiver.type_name(),
+    })?;
     let root = vm.heap.module(id).root_package.unwrap_or(id);
     let descriptor = package_info_descriptor(vm, root);
     Ok(ReflectionCache::get_or_create_package_info(vm, &descriptor)?)
@@ -350,7 +365,10 @@ pub fn package_is_root(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResu
 
 #[telos_native_macros::primitive(Package, "__version__")]
 pub fn package_version(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type { expected: "Package", found: receiver.type_name() })?;
+    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
+        expected: "Package",
+        found: receiver.type_name(),
+    })?;
     let root = vm.heap.module(id).root_package.unwrap_or(id);
     match package_info_descriptor(vm, root).version {
         Some(version) => Ok(vm.alloc_string_value(version).wrap_some()?),
@@ -360,7 +378,10 @@ pub fn package_version(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResu
 
 #[telos_native_macros::primitive(Package, "__namespace__")]
 pub fn package_namespace(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type { expected: "Package", found: receiver.type_name() })?;
+    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
+        expected: "Package",
+        found: receiver.type_name(),
+    })?;
     let root = vm.heap.module(id).root_package.unwrap_or(id);
     let descriptor = package_info_descriptor(vm, root);
     Ok(Value::symbol(vm.interner.intern(&descriptor.namespace)))
@@ -619,13 +640,11 @@ pub fn export_value(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<
     };
     let expected_variant = ReflectionCache::universe_variant_id(vm, telos_native_meta::UniverseKey::ExportKind, expected_kind)?;
     if !vm.value_is_variant(kind, expected_variant) {
-        return Err(
-            RuntimeError::Internal(format!(
-                "Export descriptor '{}' classification no longer matches its module entry",
-                vm.interner.lookup(name)
-            ))
-            .into(),
-        );
+        return Err(RuntimeError::Internal(format!(
+            "Export descriptor '{}' classification no longer matches its module entry",
+            vm.interner.lookup(name)
+        ))
+        .into());
     }
 
     match export_ref {

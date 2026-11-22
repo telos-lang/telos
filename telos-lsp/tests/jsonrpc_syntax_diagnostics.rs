@@ -9,9 +9,9 @@
 //! the plan's "golden JSON-RPC" tier for Stage 1
 //! (`docs/forge/units/U-LSP/plan.md` § Tests / verification).
 
+use serde_json::{Value, json};
 use telos_lsp::Backend;
 use telos_lsp::line_index::LineIndex;
-use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tower_lsp::{LspService, Server};
 

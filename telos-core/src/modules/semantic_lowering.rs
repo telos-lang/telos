@@ -850,9 +850,8 @@ fn project_interception_handler_live_spec(
         }
         _ => None,
     };
-    let mut exporter =
-        telos_semantic::metadata::MetadataExporter::new(store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
-            .with_project_universe(projects);
+    let mut exporter = telos_semantic::metadata::MetadataExporter::new(store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
+        .with_project_universe(projects);
     let mut overrides = Vec::new();
     for (head_id, contribution) in snapshot.conformance_index.iter() {
         if *head_id == selection.source_head
@@ -892,8 +891,7 @@ fn project_interception_handler_live_spec(
         if !matches!(plan.completeness, telos_semantic::impls::ConformanceCompleteness::Complete) {
             continue;
         }
-        let Some(telos_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { callable }) = plan.requirements.get(&selection.requirement)
-        else {
+        let Some(telos_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { callable }) = plan.requirements.get(&selection.requirement) else {
             continue;
         };
         let mut binder_renames = Vec::new();
@@ -1285,12 +1283,10 @@ fn attribute_runtime_value(
     value: telos_semantic::static_value::StaticValueRef,
     role: &str,
 ) -> Result<Arc<StaticConstantRuntimeDescriptor>, ProjectionError> {
-    values.get(&value).cloned().ok_or_else(|| {
-        ProjectionError::StaticDataProjection(format!(
-            "{role} {:?} has no projected runtime descriptor",
-            value
-        ))
-    })
+    values
+        .get(&value)
+        .cloned()
+        .ok_or_else(|| ProjectionError::StaticDataProjection(format!("{role} {:?} has no projected runtime descriptor", value)))
 }
 
 fn attribute_protocol_requirement(
@@ -1306,12 +1302,7 @@ fn attribute_protocol_requirement(
         selector,
         side: telos_semantic::identity::DispatchSide::Instance,
     };
-    if snapshot
-        .trait_surfaces
-        .get(&owner)
-        .and_then(|surface| surface.get(&requirement))
-        .is_none()
-    {
+    if snapshot.trait_surfaces.get(&owner).and_then(|surface| surface.get(&requirement)).is_none() {
         return Err(ProjectionError::GenericEvidenceLayout(format!(
             "canonical attribute protocol {trait_name} has no requirement {selector_text}"
         )));
@@ -1329,10 +1320,7 @@ fn attribute_protocol_conformance<'a>(
     ),
     ProjectionError,
 > {
-    let mut matches = evidence
-        .conformances
-        .iter()
-        .filter(|(key, _)| key.trait_ref.declaration == requirement.owner);
+    let mut matches = evidence.conformances.iter().filter(|(key, _)| key.trait_ref.declaration == requirement.owner);
     let first = matches.next().ok_or_else(|| {
         ProjectionError::GenericEvidenceLayout(format!(
             "privileged attribute operation retained no checked conformance for {}",
@@ -1361,11 +1349,8 @@ fn checked_attribute_physical_type(
             ));
         }
     };
-    let initialize_result = initialize_result.ok_or_else(|| {
-        ProjectionError::GenericEvidenceLayout(
-            "storage representation initialize(_) has no canonical instantiated result type".into(),
-        )
-    })?;
+    let initialize_result = initialize_result
+        .ok_or_else(|| ProjectionError::GenericEvidenceLayout("storage representation initialize(_) has no canonical instantiated result type".into()))?;
     if physical_type != initialize_result {
         return Err(ProjectionError::GenericEvidenceLayout(format!(
             "storage representation Physical type {} disagrees with instantiated initialize(_) result {}",
@@ -1403,11 +1388,8 @@ fn instantiate_guarded_attribute_physical_types(
             ));
         }
     };
-    let initialize_template = initialize_result.ok_or_else(|| {
-        ProjectionError::GenericEvidenceLayout(
-            "guarded StorageRepresentation initialize(_) has no canonical result template".into(),
-        )
-    })?;
+    let initialize_template = initialize_result
+        .ok_or_else(|| ProjectionError::GenericEvidenceLayout("guarded StorageRepresentation initialize(_) has no canonical result template".into()))?;
 
     let mut substitution_store = store.clone();
     let physical_type = impl_bindings
@@ -1437,13 +1419,14 @@ fn attribute_storage_physical_type(
     use telos_semantic::generic_evidence::{DerivedConformanceOrigin, GenericConformanceEvidence};
 
     let trait_owner = telos_semantic::attribute_context::attribute_declaration("StorageRepresentation");
-    let surface = snapshot.trait_surfaces.get(&trait_owner).ok_or_else(|| {
-        ProjectionError::GenericEvidenceLayout("canonical StorageRepresentation trait surface is missing".into())
-    })?;
+    let surface = snapshot
+        .trait_surfaces
+        .get(&trait_owner)
+        .ok_or_else(|| ProjectionError::GenericEvidenceLayout("canonical StorageRepresentation trait surface is missing".into()))?;
     let mut physical_requirements = surface.associated_types_by_name("Physical");
-    let physical_requirement = physical_requirements.next().ok_or_else(|| {
-        ProjectionError::GenericEvidenceLayout("canonical StorageRepresentation trait has no Physical associated type".into())
-    })?;
+    let physical_requirement = physical_requirements
+        .next()
+        .ok_or_else(|| ProjectionError::GenericEvidenceLayout("canonical StorageRepresentation trait has no Physical associated type".into()))?;
     if physical_requirements.next().is_some() || physical_requirement.requirement.owner != trait_owner {
         return Err(ProjectionError::GenericEvidenceLayout(
             "canonical StorageRepresentation Physical associated type is ambiguous".into(),
@@ -1460,41 +1443,48 @@ fn attribute_storage_physical_type(
 
     let (binding, initialize_result) = match proof {
         GenericConformanceEvidence::Exact(exact) => {
-            let binding = exact.associated_types.get(&physical_requirement.requirement).ok_or_else(|| {
-                ProjectionError::GenericEvidenceLayout("exact StorageRepresentation proof omits Physical".into())
-            })?;
+            let binding = exact
+                .associated_types
+                .get(&physical_requirement.requirement)
+                .ok_or_else(|| ProjectionError::GenericEvidenceLayout("exact StorageRepresentation proof omits Physical".into()))?;
             if binding.requirement != physical_requirement.requirement {
                 return Err(ProjectionError::GenericEvidenceLayout(
                     "exact StorageRepresentation Physical binding has a mismatched identity".into(),
                 ));
             }
-            let view = exact.requirement_views.get(&initialize_requirement).ok_or_else(|| {
-                ProjectionError::MissingTraitRequirementSlot(initialize_requirement.clone())
-            })?;
+            let view = exact
+                .requirement_views
+                .get(&initialize_requirement)
+                .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(initialize_requirement.clone()))?;
             (binding.value.clone(), view.signature.declared_return.canonical_type())
         }
         GenericConformanceEvidence::Derived(derived) => match &derived.origin {
             DerivedConformanceOrigin::ConditionalSource { exact_source } => {
-                let binding = exact_source.associated_types.get(&physical_requirement.requirement).ok_or_else(|| {
-                    ProjectionError::GenericEvidenceLayout("derived StorageRepresentation proof omits exact Physical evidence".into())
-                })?;
+                let binding = exact_source
+                    .associated_types
+                    .get(&physical_requirement.requirement)
+                    .ok_or_else(|| ProjectionError::GenericEvidenceLayout("derived StorageRepresentation proof omits exact Physical evidence".into()))?;
                 if binding.requirement != physical_requirement.requirement {
                     return Err(ProjectionError::GenericEvidenceLayout(
                         "derived StorageRepresentation Physical binding has a mismatched identity".into(),
                     ));
                 }
-                let view = exact_source.requirement_views.get(&initialize_requirement).ok_or_else(|| {
-                    ProjectionError::MissingTraitRequirementSlot(initialize_requirement.clone())
-                })?;
+                let view = exact_source
+                    .requirement_views
+                    .get(&initialize_requirement)
+                    .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(initialize_requirement.clone()))?;
                 (binding.value.clone(), view.signature.declared_return.canonical_type())
             }
             DerivedConformanceOrigin::GuardedRule { rule, .. } => {
-                let binding = rule.associated_type_plan.bindings.get(&physical_requirement.requirement).ok_or_else(|| {
-                    ProjectionError::GenericEvidenceLayout("guarded StorageRepresentation rule omits Physical".into())
-                })?;
-                let view = derived.requirement_views().get(&initialize_requirement).ok_or_else(|| {
-                    ProjectionError::MissingTraitRequirementSlot(initialize_requirement.clone())
-                })?;
+                let binding = rule
+                    .associated_type_plan
+                    .bindings
+                    .get(&physical_requirement.requirement)
+                    .ok_or_else(|| ProjectionError::GenericEvidenceLayout("guarded StorageRepresentation rule omits Physical".into()))?;
+                let view = derived
+                    .requirement_views()
+                    .get(&initialize_requirement)
+                    .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(initialize_requirement.clone()))?;
                 let (physical_type, initialize_result) = instantiate_guarded_attribute_physical_types(
                     &binding.value_template,
                     view.signature.declared_return.canonical_type(),
@@ -1578,10 +1568,7 @@ fn project_attribute_protocol_slot(
     use telos_semantic::generic_evidence::{GenericConformanceEvidence, GenericEvidenceEnvironment, GenericEvidenceSlotKey};
 
     let selected_callable = match proof {
-        GenericConformanceEvidence::Exact(exact) => exact
-            .requirements
-            .get(requirement)
-            .and_then(telos_semantic::trait_dispatch::selected_callable),
+        GenericConformanceEvidence::Exact(exact) => exact.requirements.get(requirement).and_then(telos_semantic::trait_dispatch::selected_callable),
         GenericConformanceEvidence::Derived(derived) => derived
             .requirements()
             .get(requirement)
@@ -1600,26 +1587,19 @@ fn project_attribute_protocol_slot(
                 "storage attribute protocol witness {trait_name} depends on caller-forwarded evidence"
             )));
         }
-        (AttributeWitnessAmbientScope::Storage(_), _) => selected_callable.as_ref().ok_or_else(|| {
-            ProjectionError::GenericEvidenceLayout(format!(
-                "attribute protocol witness {trait_name} selected no executable callable"
-            ))
-        })?,
+        (AttributeWitnessAmbientScope::Storage(_), _) => selected_callable
+            .as_ref()
+            .ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("attribute protocol witness {trait_name} selected no executable callable")))?,
     };
     let (caller_evidence, allows_templates) = match scope {
         AttributeWitnessAmbientScope::Callable(caller) => (
-            super::compile::callable_generic_evidence(snapshot, caller)
-                .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?,
+            super::compile::callable_generic_evidence(snapshot, caller).map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))?,
             true,
         ),
         AttributeWitnessAmbientScope::Storage(owner_decl) => {
             if let Some(owner_sig) = snapshot.declarations.generic_signature(owner_decl) {
-                let env = GenericEvidenceEnvironment::try_from_constraints(
-                    &owner_sig.constraints,
-                    owner_sig.owner.clone(),
-                    &snapshot.trait_surfaces,
-                )
-                .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
+                let env = GenericEvidenceEnvironment::try_from_constraints(&owner_sig.constraints, owner_sig.owner.clone(), &snapshot.trait_surfaces)
+                    .map_err(|error| ProjectionError::GenericEvidenceLayout(format!("{error:?}")))?;
                 (env, !owner_sig.parameters.is_empty())
             } else {
                 // Closed storage representation witnesses have no ambient callable
@@ -1630,22 +1610,15 @@ fn project_attribute_protocol_slot(
         }
     };
     let type_bindings = attribute_protocol_type_bindings(proof, snapshot, projects, runtime_type_roots)?;
-    if !allows_templates
-        && type_bindings.values().any(|(_, recipe)| matches!(recipe, RuntimeTypeRecipe::Template(_)))
-    {
+    if !allows_templates && type_bindings.values().any(|(_, recipe)| matches!(recipe, RuntimeTypeRecipe::Template(_))) {
         return Err(ProjectionError::GenericEvidenceLayout(format!(
             "closed storage attribute protocol witness {trait_name} requires an ambient runtime type environment"
         )));
     }
     let key = GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
-    super::compile::project_checked_conformance_slot(
-        snapshot,
-        caller,
-        &caller_evidence,
-        proof,
-        &key,
-        &|parameter, ty| type_bindings.get(&(parameter, ty)).cloned(),
-    )
+    super::compile::project_checked_conformance_slot(snapshot, caller, &caller_evidence, proof, &key, &|parameter, ty| {
+        type_bindings.get(&(parameter, ty)).cloned()
+    })
     .map_err(|error| ProjectionError::GenericEvidenceLayout(error.to_string()))
 }
 
@@ -1660,16 +1633,7 @@ fn project_attribute_protocol_witness(
 ) -> Result<AttributeProtocolWitnessLoweringSpec, ProjectionError> {
     let requirement = attribute_protocol_requirement(snapshot, trait_name, selector_text)?;
     let (conformance, proof) = attribute_protocol_conformance(evidence, &requirement)?;
-    let recipe = project_attribute_protocol_slot(
-        conformance,
-        proof,
-        &requirement,
-        trait_name,
-        scope,
-        snapshot,
-        projects,
-        runtime_type_roots,
-    )?;
+    let recipe = project_attribute_protocol_slot(conformance, proof, &requirement, trait_name, scope, snapshot, projects, runtime_type_roots)?;
     Ok(AttributeProtocolWitnessLoweringSpec { requirement, recipe })
 }
 
@@ -1834,13 +1798,8 @@ fn project_attribute_chain(
                 projects,
                 runtime_type_roots,
             )?;
-            let projected_evidence = project_attribute_call_evidence(
-                evidence,
-                AttributeWitnessAmbientScope::Callable(target),
-                snapshot,
-                projects,
-                runtime_type_roots,
-            )?;
+            let projected_evidence =
+                project_attribute_call_evidence(evidence, AttributeWitnessAmbientScope::Callable(target), snapshot, projects, runtime_type_roots)?;
             AttributeChainBodyLoweringSpec::Provided {
                 application: application.id.clone(),
                 range: application.range,
@@ -1853,17 +1812,24 @@ fn project_attribute_chain(
     };
     Ok(AttributeExecutableChainLoweringSpec {
         target: target.clone(),
-        rest_arm_pack: if chain.mediators.iter().any(|mediator| mediator.tier == crate::compiler::attribute_plan::MediationTier::Dynamic)
-            && snapshot.callable_signatures.get(target).is_some_and(|signature| {
-                signature.parameters.iter().any(|parameter| parameter.rest != telos_ast::ast::RestMode::None)
-            })
+        rest_arm_pack: if chain
+            .mediators
+            .iter()
+            .any(|mediator| mediator.tier == crate::compiler::attribute_plan::MediationTier::Dynamic)
+            && snapshot
+                .callable_signatures
+                .get(target)
+                .is_some_and(|signature| signature.parameters.iter().any(|parameter| parameter.rest != telos_ast::ast::RestMode::None))
         {
-            let ty = snapshot.attribute_argument_packs.get(target).copied().ok_or_else(|| {
-                ProjectionError::StaticDataProjection(format!("missing declared argument Pack for {target:?}"))
-            })?;
-            let root = runtime_type_roots.get(&ty).copied().ok_or_else(|| {
-                ProjectionError::StaticDataProjection(format!("missing runtime argument Pack root for {target:?}"))
-            })?;
+            let ty = snapshot
+                .attribute_argument_packs
+                .get(target)
+                .copied()
+                .ok_or_else(|| ProjectionError::StaticDataProjection(format!("missing declared argument Pack for {target:?}")))?;
+            let root = runtime_type_roots
+                .get(&ty)
+                .copied()
+                .ok_or_else(|| ProjectionError::StaticDataProjection(format!("missing runtime argument Pack root for {target:?}")))?;
             Some(runtime_type_recipe_for(&snapshot.store, ty, root))
         } else {
             None
@@ -2105,8 +2071,7 @@ pub fn proxy_transform_argument(
     let index = telos_semantic::core_surface::proxy_transform_parameter(&specialization.callable)?;
     specialization.bindings.iter().find_map(|(parameter, argument)| match argument {
         telos_semantic::types::store::StaticArgument::Term(ty)
-            if store.type_parameter(*parameter).index == index
-                && telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(store, *ty) =>
+            if store.type_parameter(*parameter).index == index && telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(store, *ty) =>
         {
             Some(*ty)
         }
@@ -2173,8 +2138,8 @@ fn project_proxy_creation(
             RuntimeTypeRecipe::Closed(runtime_ty)
         })
     });
-    let argument_map_identity = proxy_argument_map_argument(store, specialization)
-        .is_some_and(|ty| telos_semantic::types::projection::is_identity_type_map(store, ty));
+    let argument_map_identity =
+        proxy_argument_map_argument(store, specialization).is_some_and(|ty| telos_semantic::types::projection::is_identity_type_map(store, ty));
     if selectors.is_none() && handler.is_none() && transform.is_none() {
         return Ok(None);
     }
@@ -3775,10 +3740,7 @@ pub(crate) fn project_module_lowering_with_source(
     let attribute_configurations = attached_static_attribute_configurations(module, snapshot)
         .map(|(range, value)| {
             let descriptor = attribute_values.get(&value).cloned().ok_or_else(|| {
-                ProjectionError::StaticDataProjection(format!(
-                    "accepted attribute configuration {:?} has no projected runtime descriptor",
-                    value
-                ))
+                ProjectionError::StaticDataProjection(format!("accepted attribute configuration {:?} has no projected runtime descriptor", value))
             })?;
             Ok((range, descriptor))
         })
@@ -3867,14 +3829,7 @@ pub(crate) fn project_module_lowering_with_source(
             }
         }
         for (target, chain) in plan.chains() {
-            let spec = project_attribute_chain(
-                target,
-                chain,
-                &attribute_values,
-                snapshot,
-                projects,
-                runtime_data_type_roots,
-            )?;
+            let spec = project_attribute_chain(target, chain, &attribute_values, snapshot, projects, runtime_data_type_roots)?;
             if attribute_chains.insert(target.clone(), spec).is_some() {
                 return Err(ProjectionError::StaticDataProjection(format!(
                     "duplicate committed attribute chain for callable {}",
@@ -3888,22 +3843,16 @@ pub(crate) fn project_module_lowering_with_source(
                 body: crate::compiler::attribute_plan::ChainBody::Declared,
             };
             let receiver = plan.owner();
-            let class_wide_targets = snapshot.class_wide_attribute_targets.get(receiver).ok_or_else(|| {
-                ProjectionError::StaticDataProjection(format!("missing class-wide publication closure for {receiver:?}"))
-            })?;
+            let class_wide_targets = snapshot
+                .class_wide_attribute_targets
+                .get(receiver)
+                .ok_or_else(|| ProjectionError::StaticDataProjection(format!("missing class-wide publication closure for {receiver:?}")))?;
 
             for target in class_wide_targets {
                 if target.try_declaration_owner() == Some(receiver) {
                     continue;
                 }
-                let spec = project_attribute_chain(
-                    target,
-                    &publication_chain,
-                    &attribute_values,
-                    snapshot,
-                    projects,
-                    runtime_data_type_roots,
-                )?;
+                let spec = project_attribute_chain(target, &publication_chain, &attribute_values, snapshot, projects, runtime_data_type_roots)?;
                 attribute_publication_chains.insert((receiver.clone(), target.clone()), spec);
 
                 if snapshot.dispatch.effective_route(receiver, target.side, &target.selector).is_none() {
@@ -3941,22 +3890,14 @@ pub(crate) fn project_module_lowering_with_source(
     let inherited_direct_aliases = inherited_direct_aliases
         .into_iter()
         .map(|(receiver, mut aliases)| {
-            aliases.sort_by(|left, right| {
-                (left.side, &left.selector, &left.source_callable)
-                    .cmp(&(right.side, &right.selector, &right.source_callable))
-            });
+            aliases.sort_by(|left, right| (left.side, &left.selector, &left.source_callable).cmp(&(right.side, &right.selector, &right.source_callable)));
             (receiver, aliases.into_boxed_slice())
         })
         .collect();
 
     let route_arms = project_route_arms(snapshot, module, runtime_data_type_roots)?;
-    let (effective_route_arms, inherited_route_aliases) = project_effective_route_arms(
-        snapshot,
-        module,
-        runtime_data_type_roots,
-        &route_arms,
-        &attribute_publication_chains,
-    )?;
+    let (effective_route_arms, inherited_route_aliases) =
+        project_effective_route_arms(snapshot, module, runtime_data_type_roots, &route_arms, &attribute_publication_chains)?;
 
     if let Some(program) = source_program {
         for (range, ty) in block_literal_type_roots(module, snapshot, program) {
@@ -4073,15 +4014,13 @@ fn project_call_boundary_send_site(
     match boundary {
         telos_semantic::caller_contract::CallBoundaryAnalysis::Proven(contract) => {
             let caller_contract = match (contract.arguments, contract.result) {
-                (Some(arguments), Some(result)) => {
-                    match (runtime_data_type_roots.get(&arguments), runtime_data_type_roots.get(&result)) {
-                        (Some(&arg_root), Some(&res_root)) => Some(crate::chunk::ProvenCallSiteSpec {
-                            arguments: runtime_type_recipe_for(&snapshot.store, arguments, arg_root),
-                            result: runtime_type_recipe_for(&snapshot.store, result, res_root),
-                        }),
-                        _ => None,
-                    }
-                }
+                (Some(arguments), Some(result)) => match (runtime_data_type_roots.get(&arguments), runtime_data_type_roots.get(&result)) {
+                    (Some(&arg_root), Some(&res_root)) => Some(crate::chunk::ProvenCallSiteSpec {
+                        arguments: runtime_type_recipe_for(&snapshot.store, arguments, arg_root),
+                        result: runtime_type_recipe_for(&snapshot.store, result, res_root),
+                    }),
+                    _ => None,
+                },
                 _ => None,
             };
             Ok(crate::chunk::ExecutableSendSite::Proven {
@@ -4125,26 +4064,27 @@ fn project_send_site(
     checked_send_site_types: &mut BTreeMap<CallEnvironmentSite, TypeId>,
 ) -> Result<(), ProjectionError> {
     let site = CallEnvironmentSite::for_expression(expression);
-    let caller_surface = expression.caller_surface
-        .and_then(|surface| runtime_data_type_roots.get(&surface).map(|&root| runtime_type_recipe_for(&snapshot.store, surface, root)));
+    let caller_surface = expression.caller_surface.and_then(|surface| {
+        runtime_data_type_roots
+            .get(&surface)
+            .map(|&root| runtime_type_recipe_for(&snapshot.store, surface, root))
+    });
     match boundary {
         telos_semantic::caller_contract::CallBoundaryAnalysis::Proven(_) => {
             if checked_send_site_types.contains_key(&site) {
                 return Err(ProjectionError::AmbiguousSendSite(site));
             }
         }
-        telos_semantic::caller_contract::CallBoundaryAnalysis::Checked(contract) => {
-            match checked_send_site_types.get(&site) {
-                Some(previous) if *previous == contract.message_type => return Ok(()),
-                Some(_) => return Err(ProjectionError::AmbiguousSendSite(site)),
-                None => {
-                    if matches!(send_sites.get(&site), Some(crate::chunk::ExecutableSendSite::Proven { .. })) {
-                        return Err(ProjectionError::AmbiguousSendSite(site));
-                    }
-                    checked_send_site_types.insert(site, contract.message_type);
+        telos_semantic::caller_contract::CallBoundaryAnalysis::Checked(contract) => match checked_send_site_types.get(&site) {
+            Some(previous) if *previous == contract.message_type => return Ok(()),
+            Some(_) => return Err(ProjectionError::AmbiguousSendSite(site)),
+            None => {
+                if matches!(send_sites.get(&site), Some(crate::chunk::ExecutableSendSite::Proven { .. })) {
+                    return Err(ProjectionError::AmbiguousSendSite(site));
                 }
+                checked_send_site_types.insert(site, contract.message_type);
             }
-        }
+        },
     }
     let projected = project_call_boundary_send_site(caller_surface, boundary, snapshot, projects, runtime_data_type_roots)?;
     send_sites.insert(site, projected);
@@ -4160,12 +4100,14 @@ fn project_bilateral_send_sites(
     send_sites: &mut BTreeMap<(CallEnvironmentSite, BilateralOrientation), crate::chunk::ExecutableSendSite>,
 ) -> Result<(), ProjectionError> {
     let site = CallEnvironmentSite::for_expression(expression);
-    let direct_surface = plan.left_type.and_then(|ty| runtime_data_type_roots.get(&ty).copied()).map(|root| {
-        runtime_type_recipe_for(&snapshot.store, plan.left_type.expect("surface type was used to obtain the root"), root)
-    });
-    let reflected_surface = plan.right_type.and_then(|ty| runtime_data_type_roots.get(&ty).copied()).map(|root| {
-        runtime_type_recipe_for(&snapshot.store, plan.right_type.expect("surface type was used to obtain the root"), root)
-    });
+    let direct_surface = plan
+        .left_type
+        .and_then(|ty| runtime_data_type_roots.get(&ty).copied())
+        .map(|root| runtime_type_recipe_for(&snapshot.store, plan.left_type.expect("surface type was used to obtain the root"), root));
+    let reflected_surface = plan
+        .right_type
+        .and_then(|ty| runtime_data_type_roots.get(&ty).copied())
+        .map(|root| runtime_type_recipe_for(&snapshot.store, plan.right_type.expect("surface type was used to obtain the root"), root));
     if let Some(boundary) = plan.direct_boundary.as_ref() {
         let projected = project_call_boundary_send_site(direct_surface, boundary, snapshot, projects, runtime_data_type_roots)?;
         send_sites.insert((site, BilateralOrientation::Direct), projected);
@@ -4248,15 +4190,9 @@ pub(crate) fn project_effective_route_arms(
         if &receiver.module != module {
             continue;
         }
-        for side in [
-            telos_semantic::identity::DispatchSide::Instance,
-            telos_semantic::identity::DispatchSide::Class,
-        ] {
+        for side in [telos_semantic::identity::DispatchSide::Instance, telos_semantic::identity::DispatchSide::Class] {
             for effective in snapshot.dispatch.effective_routes_for(receiver, side) {
-                let has_local_arm = effective
-                    .arms
-                    .iter()
-                    .any(|arm| matches!(arm.binding, EffectiveRouteArmBinding::Local { .. }));
+                let has_local_arm = effective.arms.iter().any(|arm| matches!(arm.binding, EffectiveRouteArmBinding::Local { .. }));
                 let has_class_wide_mediation = effective
                     .arms
                     .iter()
@@ -4278,10 +4214,7 @@ pub(crate) fn project_effective_route_arms(
                             source_callable
                         ))
                     })?;
-                    if projected
-                        .insert((receiver.clone(), source_callable.clone()), spec)
-                        .is_some()
-                    {
+                    if projected.insert((receiver.clone(), source_callable.clone()), spec).is_some() {
                         return Err(ProjectionError::StaticDataProjection(format!(
                             "duplicate effective typed-route publication for {:?}::{:?}",
                             receiver, source_callable
@@ -4295,17 +4228,14 @@ pub(crate) fn project_effective_route_arms(
                                 effective.key.selector.encode()
                             )));
                         }
-                        aliases
-                            .entry(receiver.clone())
-                            .or_default()
-                            .push(InheritedRouteAliasLoweringSpec {
-                                receiver: receiver.clone(),
-                                side,
-                                selector: effective.key.selector.clone(),
-                                source_callable,
-                                parent: parent.clone(),
-                                parent_rank: *parent_rank,
-                            });
+                        aliases.entry(receiver.clone()).or_default().push(InheritedRouteAliasLoweringSpec {
+                            receiver: receiver.clone(),
+                            side,
+                            selector: effective.key.selector.clone(),
+                            source_callable,
+                            parent: parent.clone(),
+                            parent_rank: *parent_rank,
+                        });
                     }
                 }
             }
@@ -4316,8 +4246,12 @@ pub(crate) fn project_effective_route_arms(
         .into_iter()
         .map(|(receiver, mut rows)| {
             rows.sort_by(|left, right| {
-                (left.side, &left.selector, left.parent_rank, &left.source_callable)
-                    .cmp(&(right.side, &right.selector, right.parent_rank, &right.source_callable))
+                (left.side, &left.selector, left.parent_rank, &left.source_callable).cmp(&(
+                    right.side,
+                    &right.selector,
+                    right.parent_rank,
+                    &right.source_callable,
+                ))
             });
             (receiver, rows.into_boxed_slice())
         })
@@ -4457,7 +4391,9 @@ fn static_value_contains_surface(
                 .is_ok_and(|elems| elems.iter().any(|(_, e)| static_value_contains_surface(store, e.value_id(), visited)));
             pos || lab
         }
-        StaticValueData::LayoutSlot(id) => values.get_layout_slot(*id).is_ok_and(|slot| type_contains_surface(store, slot.result_type, visited)),
+        StaticValueData::LayoutSlot(id) => values
+            .get_layout_slot(*id)
+            .is_ok_and(|slot| type_contains_surface(store, slot.result_type, visited)),
     }
 }
 
@@ -5104,7 +5040,9 @@ fn project_surface_static_value(
                 .collect::<Result<Box<[_]>, ProjectionError>>()?;
             Ok(SurfaceStaticValueSpec::Pack { positionals, labeled })
         }
-        StaticValueData::LayoutSlot(_) => Err(ProjectionError::DataTypeMetadata("layout slot handle cannot be projected as surface value".into())),
+        StaticValueData::LayoutSlot(_) => Err(ProjectionError::DataTypeMetadata(
+            "layout slot handle cannot be projected as surface value".into(),
+        )),
     }
 }
 
@@ -5707,13 +5645,19 @@ fn project_static_constant_runtime_descriptor(
             }
         }
         StaticValueData::LayoutSlot(id) => {
-            let slot = store.get_layout_slot(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
+            let slot = store
+                .get_layout_slot(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?;
             let dynamic = snapshot.store.nominal_origin_declaration(slot.result_type)
-                == Some(&telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::DynamicLayoutSlot));
+                == Some(&telos_semantic::core_surface::universe_declaration(
+                    telos_native_meta::UniverseKey::DynamicLayoutSlot,
+                ));
             let dynamic_type = if dynamic {
-                Some(*runtime_data_type_roots.get(&slot.result_type).ok_or_else(|| {
-                    ProjectionError::StaticDataProjection("dynamic layout slot has no exact runtime type".into())
-                })?)
+                Some(
+                    *runtime_data_type_roots
+                        .get(&slot.result_type)
+                        .ok_or_else(|| ProjectionError::StaticDataProjection("dynamic layout slot has no exact runtime type".into()))?,
+                )
             } else {
                 None
             };
@@ -6741,12 +6685,7 @@ fn push_data_construction_root(ty: TypeId, seen: &mut BTreeSet<TypeId>, roots: &
     }
 }
 
-fn push_variant_construction_root(
-    ty: TypeId,
-    snapshot: &SemanticSnapshot,
-    seen: &mut BTreeSet<TypeId>,
-    roots: &mut Vec<TypeId>,
-) {
+fn push_variant_construction_root(ty: TypeId, snapshot: &SemanticSnapshot, seen: &mut BTreeSet<TypeId>, roots: &mut Vec<TypeId>) {
     if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, ty) {
         push_data_construction_root(ty, seen, roots);
     }
@@ -6879,11 +6818,7 @@ pub(crate) fn effective_route_expected_type_roots(module: &ModuleId, snapshot: &
     atoms.into_values().collect()
 }
 
-fn collect_route_expected_atoms(
-    slots: &[telos_semantic::routes::RouteExpectedSlot],
-    snapshot: &SemanticSnapshot,
-    atoms: &mut BTreeMap<DeclarationId, TypeId>,
-) {
+fn collect_route_expected_atoms(slots: &[telos_semantic::routes::RouteExpectedSlot], snapshot: &SemanticSnapshot, atoms: &mut BTreeMap<DeclarationId, TypeId>) {
     for atom in slots.iter().flat_map(|slot| slot.atoms.iter()) {
         if let TypeData::Nominal { declaration } = snapshot.store.get(atom.ty) {
             atoms.insert(declaration.clone(), atom.ty);
@@ -7001,10 +6936,7 @@ pub fn static_data_construction_type_roots(module: &ModuleId, snapshot: &Semanti
     Ok(roots)
 }
 
-fn privileged_attribute_static_values(
-    module: &ModuleId,
-    snapshot: &SemanticSnapshot,
-) -> Vec<telos_semantic::static_value::StaticValueRef> {
+fn privileged_attribute_static_values(module: &ModuleId, snapshot: &SemanticSnapshot) -> Vec<telos_semantic::static_value::StaticValueRef> {
     use telos_semantic::attribute_context::{HookOutcome, StagedHookEffect as Effect};
 
     let mut seen = BTreeSet::new();
@@ -7051,7 +6983,9 @@ fn attached_static_attribute_configurations<'a>(
     snapshot: &'a SemanticSnapshot,
 ) -> impl Iterator<Item = (SourceRange, telos_semantic::static_value::StaticValueRef)> + 'a {
     use telos_semantic::attribute_analysis::AttributeOwnerId;
-    snapshot.privileged_attributes.values()
+    snapshot
+        .privileged_attributes
+        .values()
         .filter(move |application| application.id.module() == module && application.is_admitted())
         .filter(|application| {
             matches!(
@@ -7288,10 +7222,7 @@ fn build_declaration_reflections(
                 callable_map.entry(callable.clone()).or_default().push(convert_app(app));
             }
         }
-        let callable_applications = callable_map
-            .into_iter()
-            .map(|(k, v)| (k, v.into_boxed_slice()))
-            .collect();
+        let callable_applications = callable_map.into_iter().map(|(k, v)| (k, v.into_boxed_slice())).collect();
 
         // Storage members (fields & stored properties on class declarations)
         let mut raw_storage_members = Vec::new();
@@ -7300,16 +7231,16 @@ fn build_declaration_reflections(
                 let member_surface = surface.surface(side);
                 let mut owned_backing_fields = BTreeSet::new();
                 for product in member_surface.stored_properties.values() {
-                    if matches!(product.backing_origin, StoredPropertyBackingOrigin::Implicit | StoredPropertyBackingOrigin::Fused) {
+                    if matches!(
+                        product.backing_origin,
+                        StoredPropertyBackingOrigin::Implicit | StoredPropertyBackingOrigin::Fused
+                    ) {
                         owned_backing_fields.insert(product.backing_field.clone());
                     }
                 }
                 for product in member_surface.stored_properties.values() {
                     let backing_sig = snapshot.field_signatures.get(&product.backing_field);
-                    let span_start = backing_sig
-                        .and_then(|s| s.source.as_ref())
-                        .map(|s| s.range.start)
-                        .unwrap_or(usize::MAX);
+                    let span_start = backing_sig.and_then(|s| s.source.as_ref()).map(|s| s.range.start).unwrap_or(usize::MAX);
                     let visibility = member_surface
                         .callable_visibility
                         .get(&product.getter.selector)
@@ -7317,15 +7248,20 @@ fn build_declaration_reflections(
                         .or_else(|| member_surface.field_visibility.get(product.backing_field.name.as_ref()).copied())
                         .unwrap_or_default();
                     let is_mutable = product.setter.is_some();
-                    let logical_type_id = backing_sig
-                        .and_then(|s| s.declared_type.canonical_type())
-                        .or_else(|| snapshot.callable_signatures.get(&product.getter).and_then(|s| s.declared_return.canonical_type()));
+                    let logical_type_id = backing_sig.and_then(|s| s.declared_type.canonical_type()).or_else(|| {
+                        snapshot
+                            .callable_signatures
+                            .get(&product.getter)
+                            .and_then(|s| s.declared_return.canonical_type())
+                    });
                     let member_apps = pub_apps
                         .iter()
                         .filter(|app| {
                             matches!(&app.application_id.owner, AttributeOwnerId::StoredProperty(c) if c == &product.getter)
-                                || (matches!(product.backing_origin, StoredPropertyBackingOrigin::Implicit | StoredPropertyBackingOrigin::Fused)
-                                    && matches!(&app.application_id.owner, AttributeOwnerId::Field(f) if f == &product.backing_field))
+                                || (matches!(
+                                    product.backing_origin,
+                                    StoredPropertyBackingOrigin::Implicit | StoredPropertyBackingOrigin::Fused
+                                ) && matches!(&app.application_id.owner, AttributeOwnerId::Field(f) if f == &product.backing_field))
                         })
                         .map(convert_app)
                         .collect::<Vec<_>>()
@@ -7348,10 +7284,7 @@ fn build_declaration_reflections(
                         continue;
                     }
                     let field_sig = snapshot.field_signatures.get(field_id);
-                    let span_start = field_sig
-                        .and_then(|s| s.source.as_ref())
-                        .map(|s| s.range.start)
-                        .unwrap_or(usize::MAX);
+                    let span_start = field_sig.and_then(|s| s.source.as_ref()).map(|s| s.range.start).unwrap_or(usize::MAX);
                     let visibility = member_surface.field_visibility.get(field_name).copied().unwrap_or_default();
                     let is_mutable = field_sig.map(|s| s.mutable).unwrap_or(true);
                     let logical_type_id = field_sig.and_then(|s| s.declared_type.canonical_type());
@@ -7470,10 +7403,18 @@ fn collect_static_data_construction_roots(
         return Ok(());
     }
     let result_type = match values.get(value).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))? {
-        StaticValueData::Data(id) => Some(values.get_data(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?.result_type),
-        StaticValueData::LayoutSlot(id) => {
-            Some(values.get_layout_slot(*id).map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?.result_type)
-        }
+        StaticValueData::Data(id) => Some(
+            values
+                .get_data(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+                .result_type,
+        ),
+        StaticValueData::LayoutSlot(id) => Some(
+            values
+                .get_layout_slot(*id)
+                .map_err(|error| ProjectionError::StaticDataProjection(error.to_string()))?
+                .result_type,
+        ),
         _ => None,
     };
     if let Some(result_type) = result_type {
@@ -7825,15 +7766,8 @@ fn project_associated_resolution(
         AssociatedResolutionKind::ExactValue { member, value_type } => {
             let spec = match member {
                 AssociatedMemberId::Variant(v) => {
-                    let construction = build_variant_construction_spec(
-                        snapshot,
-                        projects,
-                        v,
-                        *value_type,
-                        0,
-                        runtime_data_type_roots.get(value_type).copied(),
-                    )
-                    .ok();
+                    let construction =
+                        build_variant_construction_spec(snapshot, projects, v, *value_type, 0, runtime_data_type_roots.get(value_type).copied()).ok();
                     AssociatedLoweringSpec::SingletonLoad {
                         variant: v.clone(),
                         construction,
@@ -9311,8 +9245,8 @@ pub(crate) fn caller_evidence_slot_for(
 mod tests {
     use super::{
         ProjectedAntecedentSlot, ProjectionError, attribute_protocol_conformance, checked_attribute_physical_type,
-        classify_realization_prerequisite_projection, contains_exact_case, instantiate_guarded_attribute_physical_types,
-        project_derived_antecedent_slots, runtime_type_recipe_for, static_data_argument_mapping, static_value_children,
+        classify_realization_prerequisite_projection, contains_exact_case, instantiate_guarded_attribute_physical_types, project_derived_antecedent_slots,
+        runtime_type_recipe_for, static_data_argument_mapping, static_value_children,
     };
     use crate::typing::RuntimeTypeRef;
     use std::collections::BTreeMap;
@@ -9343,35 +9277,21 @@ mod tests {
         let store = TypeStore::new();
         let physical = store.never();
         assert_eq!(
-            checked_attribute_physical_type(
-                &telos_semantic::impls::AssociatedTypeBindingValue::Type(physical),
-                Some(physical),
-                &store,
-            )
-            .expect("exact reifiable Physical type"),
+            checked_attribute_physical_type(&telos_semantic::impls::AssociatedTypeBindingValue::Type(physical), Some(physical), &store,)
+                .expect("exact reifiable Physical type"),
             physical,
         );
-        assert!(checked_attribute_physical_type(
-            &telos_semantic::impls::AssociatedTypeBindingValue::Dynamic,
-            Some(physical),
-            &store,
-        )
-        .is_err());
-        assert!(checked_attribute_physical_type(
-            &telos_semantic::impls::AssociatedTypeBindingValue::Type(physical),
-            Some(store.unit()),
-            &store,
-        )
-        .is_err());
+        assert!(checked_attribute_physical_type(&telos_semantic::impls::AssociatedTypeBindingValue::Dynamic, Some(physical), &store,).is_err());
+        assert!(checked_attribute_physical_type(&telos_semantic::impls::AssociatedTypeBindingValue::Type(physical), Some(store.unit()), &store,).is_err());
     }
 
     #[test]
     fn guarded_attribute_physical_type_substitutes_to_a_runtime_template() {
         use crate::typing::{MetadataPoolId, RuntimeTypeRecipe, RuntimeTypeRef};
-        use telos_type_meta::type_node::TypeNodeId;
         use telos_semantic::impls::AssociatedTypeBindingValue;
         use telos_semantic::types::parameter::TypeParameterData;
         use telos_semantic::types::substitution::TypeSubstitution;
+        use telos_type_meta::type_node::TypeNodeId;
 
         let module = ModuleId::universe_root();
         let mut store = TypeStore::new();
@@ -9383,13 +9303,9 @@ mod tests {
         let host_type = store.parameter_form(host_parameter);
         let bindings = TypeSubstitution::from_bindings(std::collections::HashMap::from([(rule_parameter, host_type)]));
 
-        let (physical_type, initialize_result) = instantiate_guarded_attribute_physical_types(
-            &AssociatedTypeBindingValue::Type(rule_type),
-            Some(rule_type),
-            &bindings,
-            &store,
-        )
-        .expect("checked guarded substitution preserves the generic physical parameter");
+        let (physical_type, initialize_result) =
+            instantiate_guarded_attribute_physical_types(&AssociatedTypeBindingValue::Type(rule_type), Some(rule_type), &bindings, &store)
+                .expect("checked guarded substitution preserves the generic physical parameter");
         assert_eq!(physical_type, host_type);
         assert_eq!(initialize_result, host_type);
         assert_eq!(
@@ -9406,21 +9322,13 @@ mod tests {
                 node: TypeNodeId(7),
             }),
         );
-        assert!(instantiate_guarded_attribute_physical_types(
-            &AssociatedTypeBindingValue::Dynamic,
-            Some(rule_type),
-            &bindings,
-            &store,
-        )
-        .is_err());
+        assert!(instantiate_guarded_attribute_physical_types(&AssociatedTypeBindingValue::Dynamic, Some(rule_type), &bindings, &store,).is_err());
     }
 
     #[test]
     fn attribute_protocol_conformance_rejects_ambiguous_staged_evidence() {
         use telos_semantic::attribute_context::StagedCallEvidence;
-        use telos_semantic::generic_evidence::{
-            AssumedConformanceEvidence, AssumedConformanceOrigin, GenericConformanceEvidence, GenericConformanceKey,
-        };
+        use telos_semantic::generic_evidence::{AssumedConformanceEvidence, AssumedConformanceOrigin, GenericConformanceEvidence, GenericConformanceKey};
         use telos_semantic::identity::DispatchSide;
         use telos_semantic::traits::{TraitRef, TraitRequirementId};
 
@@ -10457,7 +10365,10 @@ mod tests {
 fn module_function_call_is_statically_bound(status: &telos_semantic::checker::analysis::AnalysisStatus) -> bool {
     use telos_semantic::checker::analysis::AnalysisStatus;
     use telos_semantic::types::outcome::BlockReason;
-    matches!(status, AnalysisStatus::Ready | AnalysisStatus::DynamicBoundary(_) | AnalysisStatus::Blocked(BlockReason::UnknownType(_)))
+    matches!(
+        status,
+        AnalysisStatus::Ready | AnalysisStatus::DynamicBoundary(_) | AnalysisStatus::Blocked(BlockReason::UnknownType(_))
+    )
 }
 
 #[cfg(test)]

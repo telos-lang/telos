@@ -1,9 +1,9 @@
 //! Deterministic module graphs and performance acceptance tests.
 
-use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceModuleSession, WorkspaceSourceBatchMutation};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use telos_modules::{SourceId, SourceLocation, SourceRevision, WorkspaceModuleSession, WorkspaceSourceBatchMutation};
 use tempfile::TempDir;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -236,7 +236,11 @@ fn acceptance_matrix_module_work_counts() {
     assert!(unrelated.stats.negative_resolutions_reused >= 1);
 
     let missing = session
-        .set_overlay(location(root, "missing.telos"), Arc::from("class Missing {}\nexport Missing\n"), SourceRevision(1))
+        .set_overlay(
+            location(root, "missing.telos"),
+            Arc::from("class Missing {}\nexport Missing\n"),
+            SourceRevision(1),
+        )
         .unwrap();
     assert_eq!(missing.stats.imports_resolved, 1);
 }

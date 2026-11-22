@@ -19,10 +19,10 @@
 
 use telos_ast::{
     ast::{
-        AssociatedMemberSyntax, ClassMember, ExpansionMode, Expr, GenericArgumentSyntax, GenericConstraintSyntax, GenericParameterBoundSyntax, ImplementationKind, ClassifierSyntax, MemberBody,
-        MetadataLiteral, Pattern, RecordLiteralEntry, ReturnStatement, SetLiteralEntry, Statement, StaticDefinitionBody, SymbolLiteralKind, TypeAnnotationExpr,
-        TypeCallableItem, TypeMemberArgumentSyntax, TypeMemberParameterDomainSyntax, TypeMemberResultSyntax, TypeMemberSelectorSyntax, TypeTupleItem,
-        VarianceSyntax,
+        AssociatedMemberSyntax, ClassMember, ClassifierSyntax, ExpansionMode, Expr, GenericArgumentSyntax, GenericConstraintSyntax,
+        GenericParameterBoundSyntax, ImplementationKind, MemberBody, MetadataLiteral, Pattern, RecordLiteralEntry, ReturnStatement, SetLiteralEntry, Statement,
+        StaticDefinitionBody, SymbolLiteralKind, TypeAnnotationExpr, TypeCallableItem, TypeMemberArgumentSyntax, TypeMemberParameterDomainSyntax,
+        TypeMemberResultSyntax, TypeMemberSelectorSyntax, TypeTupleItem, VarianceSyntax,
     },
     error::SyntaxErrorKind,
     parse as parse_with_recovery, parse_source,
@@ -658,7 +658,7 @@ fn class_side_declarations_use_self_and_class_attribute_is_retired() {
     use telos_ast::ast::{ClassMember, MemberSideSyntax, PropertyBackingSyntax};
 
     let program = parse_source("class Counter {\n  Self.shared: Int = 0\n  Self.make() -> Counter = Counter()\n}\n", 0)
-    .expect("Self-prefixed class-side declarations parse");
+        .expect("Self-prefixed class-side declarations parse");
     let Statement::Class(class) = &program.statements[0] else {
         panic!("expected class declaration");
     };
@@ -933,7 +933,11 @@ fn error_unexpected_token() {
 #[test]
 fn bare_brace_block_is_a_lexical_block_expression() {
     let program = parse_source("{ System.print(\"hi\") }", 0).expect("bare braced block should parse");
-    let Statement::Expr { expr: Expr::LexicalBlock(block), .. } = &program.statements[0] else {
+    let Statement::Expr {
+        expr: Expr::LexicalBlock(block),
+        ..
+    } = &program.statements[0]
+    else {
         panic!("expected bare braced block to be a lexical block expression")
     };
     assert_eq!(block.body.len(), 1);
@@ -1099,7 +1103,9 @@ impl<K> LinearUnit<K> {
     let Statement::Impl(implementation) = &program.statements[1] else {
         panic!("expected impl");
     };
-    assert!(matches!(implementation.members[0].behavior(), Some(telos_ast::ast::BehaviorMember::Method(method)) if matches!(method.body, MemberBody::Expression(_))));
+    assert!(
+        matches!(implementation.members[0].behavior(), Some(telos_ast::ast::BehaviorMember::Method(method)) if matches!(method.body, MemberBody::Expression(_)))
+    );
 }
 
 #[test]
@@ -2683,9 +2689,7 @@ fn qualified_projection_is_a_type_form_expression_in_if_and_return() {
     let StaticDefinitionBody::Expression(body) = &select.body else {
         panic!("expected expression body")
     };
-    let Expr::If(if_expr) = body.as_ref() else {
-        panic!("expected if expression")
-    };
+    let Expr::If(if_expr) = body.as_ref() else { panic!("expected if expression") };
     let Expr::Binary(condition) = &if_expr.condition else {
         panic!("expected comparison condition")
     };
@@ -2693,7 +2697,11 @@ fn qualified_projection_is_a_type_form_expression_in_if_and_return() {
     let Expr::LexicalBlock(then_block) = &if_expr.then_branch else {
         panic!("expected braced then branch to be a lexical block")
     };
-    let Statement::Expr { expr: Expr::TypeForm(projection), .. } = &then_block.body[0] else {
+    let Statement::Expr {
+        expr: Expr::TypeForm(projection),
+        ..
+    } = &then_block.body[0]
+    else {
         panic!("expected projection TypeForm in then branch")
     };
     assert!(matches!(&projection.expr, TypeAnnotationExpr::QualifiedAssociatedTypeProjection { .. }));
@@ -2733,11 +2741,14 @@ fn type_lambda_expression_still_parses_after_projection_primary() {
 
 #[test]
 fn bodyless_intrinsic_type_is_distinct_from_static_definitions() {
-    let program = parse_source("intrinsic type Never\nintrinsic type Form<T: Type>: Type\n", 0)
-        .expect("bodyless intrinsic type declarations should parse");
-    let Statement::TypeDefinition(never) = &program.statements[0] else { panic!("expected type declaration") };
+    let program = parse_source("intrinsic type Never\nintrinsic type Form<T: Type>: Type\n", 0).expect("bodyless intrinsic type declarations should parse");
+    let Statement::TypeDefinition(never) = &program.statements[0] else {
+        panic!("expected type declaration")
+    };
     assert!(matches!(&never.body, StaticDefinitionBody::Intrinsic { .. }));
-    let Statement::TypeDefinition(form) = &program.statements[1] else { panic!("expected type declaration") };
+    let Statement::TypeDefinition(form) = &program.statements[1] else {
+        panic!("expected type declaration")
+    };
     assert_eq!(form.parameters.len(), 1);
     assert!(form.result_domain.is_some());
     assert!(matches!(&form.body, StaticDefinitionBody::Intrinsic { .. }));
@@ -2746,7 +2757,9 @@ fn bodyless_intrinsic_type_is_distinct_from_static_definitions() {
     assert!(parse_source("native type MissingBody\n", 0).is_err());
 
     let expression = parse_source("intrinsic type Unit = Tuple<>\n", 0).expect("existing intrinsic static definitions remain valid");
-    let Statement::TypeDefinition(unit) = &expression.statements[0] else { panic!("expected type declaration") };
+    let Statement::TypeDefinition(unit) = &expression.statements[0] else {
+        panic!("expected type declaration")
+    };
     assert!(matches!(&unit.body, StaticDefinitionBody::Expression(_)));
 }
 
@@ -3309,7 +3322,10 @@ fn loop_then_forms_parse_with_brace_less_bodies() {
 #[test]
 fn braced_then_body_is_lexical_block() {
     let program = parse_source("while c then { f() }", 0).expect("while-then braced should parse");
-    let Statement::Expr { expr: Expr::While(while_expr), .. } = &program.statements[0] else {
+    let Statement::Expr {
+        expr: Expr::While(while_expr), ..
+    } = &program.statements[0]
+    else {
         panic!("expected while expression statement")
     };
     assert!(matches!(while_expr.body, Expr::LexicalBlock(_)));
@@ -3391,7 +3407,10 @@ fn primitive_rejects_foreign_in_either_order() {
 fn primitive_native_order_is_rejected() {
     let result = parse_with_recovery("primitive native class Number {}\n", 0);
     assert!(
-        result.errors.iter().any(|e| matches!(&e.kind, SyntaxErrorKind::Message(msg) if msg.contains("modifier.order"))),
+        result
+            .errors
+            .iter()
+            .any(|e| matches!(&e.kind, SyntaxErrorKind::Message(msg) if msg.contains("modifier.order"))),
         "{:?}",
         result.errors
     );
@@ -3407,7 +3426,10 @@ fn intrinsic_primitive_is_accepted_and_primitive_intrinsic_is_rejected() {
     assert_eq!(class.implementation, telos_common::modifier::ImplementationKind::Native);
     let result = parse_with_recovery("primitive intrinsic class Number {}\n", 0);
     assert!(
-        result.errors.iter().any(|e| matches!(&e.kind, SyntaxErrorKind::Message(msg) if msg.contains("modifier.order"))),
+        result
+            .errors
+            .iter()
+            .any(|e| matches!(&e.kind, SyntaxErrorKind::Message(msg) if msg.contains("modifier.order"))),
         "{:?}",
         result.errors
     );
@@ -3439,7 +3461,10 @@ fn class_only_modifiers_before_implementation_are_rejected() {
     ] {
         let result = parse_with_recovery(source, 0);
         assert!(
-            result.errors.iter().any(|e| matches!(&e.kind, SyntaxErrorKind::Message(msg) if msg.contains("modifier.order"))),
+            result
+                .errors
+                .iter()
+                .any(|e| matches!(&e.kind, SyntaxErrorKind::Message(msg) if msg.contains("modifier.order"))),
             "expected modifier.order for {source:?}, got {:?}",
             result.errors
         );

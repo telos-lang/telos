@@ -103,11 +103,7 @@ impl<'a> StructuralReflectionProjector<'a> {
         }
     }
 
-    pub fn with_budget(
-        mut self,
-        budget: &'a mut crate::static_eval::budget::StaticEvalBudget,
-        cancellation: &'a crate::db::CancellationToken,
-    ) -> Self {
+    pub fn with_budget(mut self, budget: &'a mut crate::static_eval::budget::StaticEvalBudget, cancellation: &'a crate::db::CancellationToken) -> Self {
         self.budget = Some(budget);
         self.cancellation = Some(cancellation);
         self
@@ -159,8 +155,8 @@ impl<'a> StructuralReflectionProjector<'a> {
     }
 
     fn intern_int_charged(&mut self, i: num_bigint::BigInt) -> Result<StaticValueRef, StructuralReflectionError> {
-        let bytes = crate::static_eval::value_cost::bigint_shallow_bytes(&i)
-            .map_err(|_| StructuralReflectionError::TypeFormation("int size overflow".into()))?;
+        let bytes =
+            crate::static_eval::value_cost::bigint_shallow_bytes(&i).map_err(|_| StructuralReflectionError::TypeFormation("int size overflow".into()))?;
         self.charge_bytes(bytes)?;
         Ok(self.values.intern_int(i))
     }
@@ -171,13 +167,16 @@ impl<'a> StructuralReflectionProjector<'a> {
     }
 
     fn intern_type_charged(&mut self, ty: TypeId) -> Result<StaticValueRef, StructuralReflectionError> {
-        let bytes = crate::static_eval::value_cost::type_shallow_bytes()
-            .map_err(|_| StructuralReflectionError::TypeFormation("type size overflow".into()))?;
+        let bytes = crate::static_eval::value_cost::type_shallow_bytes().map_err(|_| StructuralReflectionError::TypeFormation("type size overflow".into()))?;
         self.charge_bytes(bytes)?;
         self.values.intern_type(ty, self.types).map_err(Into::into)
     }
 
-    fn intern_pack_charged(&mut self, positionals: Vec<StaticValueRef>, labeled: Vec<(crate::static_value::StaticSymbolId, StaticValueRef)>) -> Result<StaticValueRef, StructuralReflectionError> {
+    fn intern_pack_charged(
+        &mut self,
+        positionals: Vec<StaticValueRef>,
+        labeled: Vec<(crate::static_value::StaticSymbolId, StaticValueRef)>,
+    ) -> Result<StaticValueRef, StructuralReflectionError> {
         let label_lens: Vec<usize> = labeled.iter().filter_map(|(id, _)| self.values.get_symbol(*id).map(str::len)).collect();
         let dummy_cancel = crate::db::CancellationToken::new();
         let cancel = self.cancellation.unwrap_or(&dummy_cancel);

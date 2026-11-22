@@ -516,10 +516,10 @@ fn adt_lower_10_executable_lowering_contains_no_gadt_proof_products() {
 
 #[test]
 fn adt_lower_11_missing_semantic_product_returns_typed_error() {
+    use std::sync::Arc;
     use telos_core::compiler::lib::CompilerError;
     use telos_core::error::PhError;
     use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
-    use std::sync::Arc;
 
     let source = "data State { Ready Done }\nlet result = match State::Ready { State::Ready => 1 State::Done => 2 }\n";
     let mut program =

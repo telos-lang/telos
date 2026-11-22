@@ -331,10 +331,7 @@ fn p3_symbolic_labeled_transition_to_disjoint_and_duplicate() {
     let res_disjoint = materialize_type(&mut store, concat, &inst_disjoint, RowMaterializationMode::PreserveUnboundStableTail);
     assert!(res_disjoint.is_ok());
     let materialized_ty = res_disjoint.unwrap();
-    assert!(matches!(
-        store.get(materialized_ty),
-        telos_semantic::types::store::TypeData::LabeledTypePack(_)
-    ));
+    assert!(matches!(store.get(materialized_ty), telos_semantic::types::store::TypeData::LabeledTypePack(_)));
 
     // 2. Transition to duplicate: [dup: Int] ++ [dup: Int] -> Error
     let left_dup = store

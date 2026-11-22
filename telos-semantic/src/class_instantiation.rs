@@ -158,19 +158,12 @@ pub fn derive_class_instantiation(
             });
         }
     }
-    ClassInstantiationProduct {
-        declared_abstract,
-        unresolved,
-    }
+    ClassInstantiationProduct { declared_abstract, unresolved }
 }
 
 /// Route domain of the arm realized by `callable`, when its dispatch entry in
 /// `owner` is a typed route set.
-fn route_domain_of(
-    dispatch: &crate::dispatch::SurfaceDispatchResolver,
-    owner: &DeclarationId,
-    callable: &CallableId,
-) -> Option<RouteDomainId> {
+fn route_domain_of(dispatch: &crate::dispatch::SurfaceDispatchResolver, owner: &DeclarationId, callable: &CallableId) -> Option<RouteDomainId> {
     let surface = dispatch.surface(owner)?;
     let signature = surface.surface(callable.side).callable_signatures.get(&callable.selector)?;
     let route = signature.route.as_ref()?;
@@ -309,7 +302,10 @@ mod tests {
         let base = derive_class_instantiation(false, None, no_domain, &[member("A", "area", DispatchSide::Instance, true)]);
         let redeclared = derive_class_instantiation(false, Some(&base), no_domain, &[member("B", "area", DispatchSide::Instance, true)]);
         assert_eq!(redeclared.unresolved.len(), 1);
-        assert_eq!(redeclared.unresolved.iter().next().unwrap().callable.owner, CallableOwnerId::Declaration(decl("B")));
+        assert_eq!(
+            redeclared.unresolved.iter().next().unwrap().callable.owner,
+            CallableOwnerId::Declaration(decl("B"))
+        );
     }
 }
 
@@ -325,7 +321,8 @@ mod artifact_round_trip_tests {
     use telos_modules::project::ProjectUniverse;
     use telos_type_meta::allocation::AllocationBudget;
 
-    const SOURCE: &str = "abstract base class Marker {}\nbase class Shape {\n  area -> Int\n  perimeter -> Int\n}\nclass Half is Shape {\n  area -> Int { 1 }\n}\n";
+    const SOURCE: &str =
+        "abstract base class Marker {}\nbase class Shape {\n  area -> Int\n  perimeter -> Int\n}\nclass Half is Shape {\n  area -> Int { 1 }\n}\n";
 
     /// Exported rows import to the identical table, and a later analysis that
     /// has only the imported rows for the base classes (no base source)
@@ -362,7 +359,11 @@ mod artifact_round_trip_tests {
 
         let seeded = build_class_instantiation_table(&base, &classes, &snapshot.hierarchy, &snapshot.dispatch, &snapshot.pending_attribute_providers);
         let half = DeclarationId::new(module.clone(), "Half".into());
-        assert_eq!(seeded.get(&half), snapshot.class_instantiation.get(&half), "seeded subclass agrees with full analysis");
+        assert_eq!(
+            seeded.get(&half),
+            snapshot.class_instantiation.get(&half),
+            "seeded subclass agrees with full analysis"
+        );
         assert_eq!(seeded.get(&half).expect("Half row").unresolved.len(), 1, "perimeter stays required");
         assert!(seeded.get(&half).expect("Half row").is_effectively_abstract());
     }
@@ -372,7 +373,8 @@ mod artifact_round_trip_tests {
     #[test]
     fn legacy_unavailable_rows_import_as_an_empty_table() {
         let mut budget = AllocationBudget::new(1 << 20);
-        let imported = import_class_instantiations(&telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1::Unavailable, &mut budget).expect("import");
+        let imported =
+            import_class_instantiations(&telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1::Unavailable, &mut budget).expect("import");
         assert!(imported.is_empty());
     }
 }
@@ -416,7 +418,10 @@ mod canonical_baseline_coverage_tests {
             }
         }
         assert!(source_classes > 0, "Universe must declare source classes");
-        assert!(missing_rows.is_empty(), "Universe source classes without an instantiation row: {missing_rows:?}");
+        assert!(
+            missing_rows.is_empty(),
+            "Universe source classes without an instantiation row: {missing_rows:?}"
+        );
         assert!(policy_mismatches.is_empty(), "baseline policy disagrees with source: {policy_mismatches:#?}");
     }
 }

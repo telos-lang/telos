@@ -390,8 +390,7 @@ pub(crate) fn project_semantic_pool(
         // portable metadata pool (sentinel pool u32::MAX); otherwise project
         // the exact variant specialization recipe.
         let type_recipe = match spec.type_recipe {
-            RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool, .. })
-            | RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool, .. })
+            RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base { pool, .. }) | RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool, .. })
                 if pool.0 == u32::MAX =>
             {
                 continue;
@@ -1005,7 +1004,11 @@ fn canonicalize_attribute_type_recipes(section: &mut PortableExecutableAttribute
         for member in &mut spec.storage_members {
             optional(&mut member.logical_type)?;
         }
-        for component in spec.components.iter_mut().chain(spec.variants.iter_mut().flat_map(|variant| &mut variant.components)) {
+        for component in spec
+            .components
+            .iter_mut()
+            .chain(spec.variants.iter_mut().flat_map(|variant| &mut variant.components))
+        {
             optional(&mut component.logical_type)?;
         }
     }
@@ -1989,7 +1992,9 @@ fn trait_requirement_order(left: &PortableTraitRequirementV1, right: &PortableTr
 fn portable_interception_handler_live(
     live: &crate::modules::semantic_lowering::InterceptionHandlerLiveSpec,
 ) -> telos_compiler_artifact::executable::semantic::PortableInterceptionHandlerLiveV1 {
-    use telos_compiler_artifact::executable::semantic::{PortableInterceptionHandlerLiveV1, PortableInterceptionHandlerOverrideV1, PortableTypeParameterRenameV1};
+    use telos_compiler_artifact::executable::semantic::{
+        PortableInterceptionHandlerLiveV1, PortableInterceptionHandlerOverrideV1, PortableTypeParameterRenameV1,
+    };
     PortableInterceptionHandlerLiveV1 {
         proven_target: live.proven_target.as_ref().map(to_stable_declaration),
         overrides: live

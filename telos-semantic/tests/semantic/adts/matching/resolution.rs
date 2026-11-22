@@ -133,8 +133,9 @@ fn match_res_03_qualified_nullary_has_constructor_identity() {
 
 #[test]
 fn match_res_04_exact_positional_constructor_projects_field() {
-    let case =
-        analyze_adt("data Status { Ready(_ code: Int) Done }\nclass Test { run(_ value: Status) -> Int { match value { Status::Ready(code) => code _ => 0 } } }\n");
+    let case = analyze_adt(
+        "data Status { Ready(_ code: Int) Done }\nclass Test { run(_ value: Status) -> Int { match value { Status::Ready(code) => code _ => 0 } } }\n",
+    );
     let handle = case.only_match();
     assert_eq!(handle.arm(0).resolution().bindings.len(), 1);
     handle.arm(0).assert_binding_names(&["code"]);
@@ -202,7 +203,8 @@ fn match_res_09_nested_contextual_resolution_uses_specialized_payload_domain() {
 
 #[test]
 fn match_res_10_callable_family_includes_only_callable_candidates() {
-    let case = analyze_adt("data Animal { Dog Dog(_ name: String) Cat }\nclass Test { run(_ value: Animal) -> Int { match value { Dog(...) => 1 _ => 0 } } }\n");
+    let case =
+        analyze_adt("data Animal { Dog Dog(_ name: String) Cat }\nclass Test { run(_ value: Animal) -> Int { match value { Dog(...) => 1 _ => 0 } } }\n");
     let arm = case.only_match().arm(0);
     assert!(arm.resolution().bindings.is_empty());
     let PatternResolution::Variant(pattern) = &arm.resolution().pattern else {
@@ -251,7 +253,8 @@ fn match_res_13_prefix_and_suffix_gap_join_field_projections() {
 
 #[test]
 fn match_res_14_whole_family_candidate_set_is_explicit() {
-    let case = analyze_adt("data Animal { Dog Dog() Dog(_ name: String) Cat }\nclass Test { run(_ value: Animal) -> Int { match value { Dog* => 1 Cat => 2 } } }\n");
+    let case =
+        analyze_adt("data Animal { Dog Dog() Dog(_ name: String) Cat }\nclass Test { run(_ value: Animal) -> Int { match value { Dog* => 1 Cat => 2 } } }\n");
     let handle = case.only_match();
     let candidates = match &handle.arm(0).resolution().pattern {
         telos_semantic::match_semantics::PatternResolution::Variant(pattern) => pattern.candidates.len(),

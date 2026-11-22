@@ -90,7 +90,9 @@ fn trait_requirements_cannot_be_const() {
     let errors = errors_of("trait Scalable {\n  const scale(_ n: Int) -> Int\n}\n");
 
     assert!(
-        errors.iter().any(|error| error.contains("const.illegal_target: trait requirements cannot be marked 'const'")),
+        errors
+            .iter()
+            .any(|error| error.contains("const.illegal_target: trait requirements cannot be marked 'const'")),
         "{errors:?}"
     );
 }
@@ -100,7 +102,9 @@ fn const_fields_are_rejected_instead_of_dropped() {
     let errors = errors_of("class Grid {\n  private const _x: Int\n}\n");
 
     assert!(
-        errors.iter().any(|error| error.contains("const.illegal_target: fields cannot be marked 'const'")),
+        errors
+            .iter()
+            .any(|error| error.contains("const.illegal_target: fields cannot be marked 'const'")),
         "{errors:?}"
     );
 }

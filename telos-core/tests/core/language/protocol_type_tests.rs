@@ -133,7 +133,8 @@ export let r_fn_no: Bool = Probe.toAny((Bank >> #close(_)).bind(Bank())) is ((In
 
 #[test]
 fn reified_membership_distinguishes_native_and_class_specializations() {
-    let (mut vm, module) = run_protocol_project(r#"
+    let (mut vm, module) = run_protocol_project(
+        r#"
 type NumRec = { x: Int }
 class Box<T> {
     _value: T
@@ -158,7 +159,8 @@ export let union_yes = Probe.admits<(Int | String)>("ok")
 export let union_no = Probe.admits<(Int | String)>(true)
 export let rec_yes = Probe.admits<NumRec>({ x: 1 })
 export let rec_no = Probe.admits<NumRec>({ x: "no" })
-"#);
+"#,
+    );
     for (name, expected) in [
         ("list_yes", true),
         ("list_no", false),
@@ -184,7 +186,8 @@ export let rec_no = Probe.admits<NumRec>({ x: "no" })
 
 #[test]
 fn literal_values_retain_reified_types() {
-    let (vm, module) = run_protocol_project(r#"
+    let (vm, module) = run_protocol_project(
+        r#"
 class Probe {
     Self.admits<T>(_ value: Any) -> Bool { value is T }
     Self.make<T>(_ value: T) -> Any { |x: T| { true } }
@@ -206,14 +209,21 @@ export let block_yes = Probe.admits<((Int) -> Bool)>(block)
 export let block_no = Probe.admits<((String) -> Bool)>(block)
 export let generic_yes = Probe.admits<((Int) -> Bool)>(Probe.make<Int>(1))
 export let generic_no = Probe.admits<((String) -> Bool)>(Probe.make<Int>(1))
-"#);
+"#,
+    );
     for (name, expected) in [
-        ("list_yes", true), ("list_no", false),
-        ("nested_yes", true), ("nested_no", false),
-        ("array_yes", true), ("array_no", false),
-        ("vector_yes", true), ("vector_no", false),
-        ("block_yes", true), ("block_no", false),
-        ("generic_yes", true), ("generic_no", false),
+        ("list_yes", true),
+        ("list_no", false),
+        ("nested_yes", true),
+        ("nested_no", false),
+        ("array_yes", true),
+        ("array_no", false),
+        ("vector_yes", true),
+        ("vector_no", false),
+        ("block_yes", true),
+        ("block_no", false),
+        ("generic_yes", true),
+        ("generic_no", false),
     ] {
         assert_eq!(named(&vm, module, name).and_then(|value| value.as_bool()), Some(expected), "{name}");
     }

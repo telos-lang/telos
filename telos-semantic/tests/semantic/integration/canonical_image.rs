@@ -127,9 +127,9 @@ fn canonical_formal_image_is_send_and_sync() {
 
 #[test]
 fn canonical_formal_image_source_parity_and_provider_isolation() {
+    use std::sync::Arc;
     use telos_modules::{ModuleComponent, ModuleId, ModulePath, UniverseSourceProvider};
     use telos_semantic::canonical_image::canonical_universe_formal_image_with_provider;
-    use std::sync::Arc;
     let image = canonical_universe_formal_image().unwrap();
     let input = telos_semantic::SemanticWorkspaceInput::new(image.linked().clone(), image.sources().clone(), 0)
         .with_interfaces(image.interfaces().as_source().expect("source image interfaces").clone());
@@ -210,9 +210,9 @@ fn canonical_formal_image_source_parity_and_provider_isolation() {
 
 #[test]
 fn ordinary_image_session_keeps_universe_external_across_replacement() {
+    use std::sync::Arc;
     use telos_modules::{ModuleId, ModulePath, SourceId, SourceLocation, SourceRevision, SyntheticProjectIdAllocator, WorkspaceSourceBatchMutation};
     use telos_semantic::{SemanticWorkspaceSession, identity::WorkspaceId};
-    use std::sync::Arc;
     let image = canonical_universe_formal_image().unwrap();
     let mut ids = SyntheticProjectIdAllocator;
     let local = ModuleId::synthetic(ids.allocate(), ModulePath::root());
@@ -421,12 +421,12 @@ fn ordinary_image_session_keeps_universe_external_across_replacement() {
 
 #[test]
 fn ordinary_image_session_local_edit_reuses_unrelated_local_queries_and_retains_universe_identity() {
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
     use telos_modules::{
         ModuleId, ModulePath, ProjectIdentity, SourceId, SourceLocation, SourceRevision, SyntheticProjectIdAllocator, WorkspaceSourceBatchMutation,
     };
     use telos_semantic::{SemanticWorkspaceSession, db::QueryKey, identity::WorkspaceId};
-    use std::collections::BTreeSet;
-    use std::sync::Arc;
 
     let image = canonical_universe_formal_image().unwrap();
     let mut ids = SyntheticProjectIdAllocator;
@@ -560,9 +560,9 @@ fn ordinary_image_session_local_edit_reuses_unrelated_local_queries_and_retains_
 
 #[test]
 fn ordinary_image_sessions_share_canonical_products_but_isolate_workspace_state() {
+    use std::sync::Arc;
     use telos_modules::{ModuleId, ModulePath, SourceId, SourceLocation, SourceRevision, SyntheticProjectIdAllocator, WorkspaceSourceBatchMutation};
     use telos_semantic::{SemanticWorkspaceSession, db::QueryKey, identity::WorkspaceId};
-    use std::sync::Arc;
 
     let image = canonical_universe_formal_image().unwrap();
     let mut left = SemanticWorkspaceSession::from_image(WorkspaceId::from_raw(737), image.clone());

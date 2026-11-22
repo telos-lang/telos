@@ -4,6 +4,8 @@ use crate::artifact::identity::StableOwnerCatalog;
 use crate::field_key::FieldKey;
 use crate::identity::{CallableId, DeclarationId, ImplId, VariantId};
 use crate::scalar::StaticInt;
+use crate::static_value::artifact::{PairedValueSource, reconstruct_paired_value};
+use crate::static_value::store::{StaticValueRef, StaticValueStore};
 use crate::traits::{AssociatedTypeRequirementId, TraitRef};
 use crate::types::family::{FamilyMemberType, FamilyMemberTypeKind, FamilyOperationShape};
 use crate::types::id::{KindId, RecordRowId, StaticDomainId, SurfaceRowId, TypeId, TypeLambdaId, TypeParameterId, VariantTypeId};
@@ -26,22 +28,20 @@ use crate::types::type_lambda::{
 use crate::types::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
 use crate::types::variance::Variance;
 use num_bigint::BigInt;
+use std::collections::HashSet;
+use std::str::FromStr;
 use telos_ast::ast::RestMode;
 use telos_common::selector::{Selector, SelectorKind, SelectorPattern, SelectorSlot};
+use telos_compiler_artifact::semantic::static_value::ArtifactStaticValueId;
 use telos_compiler_artifact::semantic::type_store as wire;
 use telos_compiler_artifact::semantic::type_store::{
-    ArtifactKindId, ArtifactRecordRowId, ArtifactScopedTypeId, ArtifactTypeId, ArtifactTypeParameterId, BinderModeV1, FamilyMemberKindV1, FieldKeyV1, KindV1, PackLaneV1,
-    ParameterClassifierV1, ParameterModeV1, PresenceV1, ProjectionSubjectV1, RowTailV1, ScopedProjectionSubjectV1, ScopedRemainderV1, ScopedRowTailV1,
-    ScopedSurfaceRowTailV1, ScopedSurfaceRowV1, ScopedTypeMemberArgumentV1, ScopedTypeV1, SelectorKindV1, SelectorSlotV1, StaticArgumentV1, StaticDomainV1,
-    SurfaceRouteArmV1, SurfaceRowTailV1, SurfaceRowV1, TypeMemberArgumentV1, TypeMemberSelectorV1, TypeV1, VarianceV1,
+    ArtifactKindId, ArtifactRecordRowId, ArtifactScopedTypeId, ArtifactTypeId, ArtifactTypeParameterId, BinderModeV1, FamilyMemberKindV1, FieldKeyV1, KindV1,
+    PackLaneV1, ParameterClassifierV1, ParameterModeV1, PresenceV1, ProjectionSubjectV1, RowTailV1, ScopedProjectionSubjectV1, ScopedRemainderV1,
+    ScopedRowTailV1, ScopedSurfaceRowTailV1, ScopedSurfaceRowV1, ScopedTypeMemberArgumentV1, ScopedTypeV1, SelectorKindV1, SelectorSlotV1, StaticArgumentV1,
+    StaticDomainV1, SurfaceRouteArmV1, SurfaceRowTailV1, SurfaceRowV1, TypeMemberArgumentV1, TypeMemberSelectorV1, TypeV1, VarianceV1,
 };
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
-use std::collections::HashSet;
-use crate::static_value::artifact::{reconstruct_paired_value, PairedValueSource};
-use crate::static_value::store::{StaticValueRef, StaticValueStore};
-use telos_compiler_artifact::semantic::static_value::ArtifactStaticValueId;
-use std::str::FromStr;
 
 #[allow(dead_code)]
 #[derive(Clone, Debug)]
@@ -250,7 +250,11 @@ impl<'a> TypeGraphImporter<'a> {
     }
 
     fn resolve_value(&mut self, index: usize) -> Result<StaticValueRef, ArtifactError> {
-        if let Some(value) = self.values.get(index).ok_or_else(|| referential(format!("paired value row {index} is out of bounds")))? {
+        if let Some(value) = self
+            .values
+            .get(index)
+            .ok_or_else(|| referential(format!("paired value row {index} is out of bounds")))?
+        {
             return Ok(*value);
         }
         let node = GraphNode::Value(index);
@@ -561,7 +565,11 @@ impl<'a> TypeGraphImporter<'a> {
                     let viewer = projection
                         .viewer
                         .as_ref()
-                        .map(|module| self.owners.module(module).map_err(|_| referential(format!("unresolved viewer module: {module:?}"))))
+                        .map(|module| {
+                            self.owners
+                                .module(module)
+                                .map_err(|_| referential(format!("unresolved viewer module: {module:?}")))
+                        })
                         .transpose()?;
                     TypeData::TypeMemberProjection(TypeLevelProjection {
                         subject,
@@ -618,8 +626,7 @@ impl<'a> TypeGraphImporter<'a> {
     fn import_surface_row(&mut self, wire: &SurfaceRowV1) -> Result<SurfaceRowId, ArtifactError> {
         let mut entries = Vec::with_capacity(wire.entries.len());
         for entry in &wire.entries {
-            let selector = Selector::try_decode_exact(&entry.selector_encoded)
-                .map_err(|_| referential("invalid surface entry selector"))?;
+            let selector = Selector::try_decode_exact(&entry.selector_encoded).map_err(|_| referential("invalid surface entry selector"))?;
             let mut arms = Vec::with_capacity(entry.arms.len());
             for arm in &entry.arms {
                 arms.push(self.import_surface_arm(arm)?);
@@ -632,8 +639,7 @@ impl<'a> TypeGraphImporter<'a> {
         }
         let mut rest_entries = Vec::with_capacity(wire.rest_entries.len());
         for entry in &wire.rest_entries {
-            let pattern = SelectorPattern::try_decode_pattern(&entry.pattern_encoded)
-                .map_err(|_| referential("invalid surface rest selector pattern"))?;
+            let pattern = SelectorPattern::try_decode_pattern(&entry.pattern_encoded).map_err(|_| referential("invalid surface rest selector pattern"))?;
             let mut arms = Vec::with_capacity(entry.arms.len());
             for arm in &entry.arms {
                 arms.push(self.import_surface_arm(arm)?);
@@ -900,10 +906,21 @@ impl<'a> TypeGraphImporter<'a> {
             let data = match form {
                 KindV1::Type => KindData::Type,
                 KindV1::SelectorRow => KindData::SelectorRow,
-                KindV1::RecordRow => KindData::Row { field: self.store.type_classifier() },
-                KindV1::TypePack => KindData::PackRepr { lane: PackLane::Positional, element: self.store.type_classifier() },
-                KindV1::LabeledTypePack => KindData::PackRepr { lane: PackLane::Labeled, element: self.store.type_classifier() },
-                KindV1::CompleteTypePack => KindData::PackRepr { lane: PackLane::Complete, element: self.store.type_classifier() },
+                KindV1::RecordRow => KindData::Row {
+                    field: self.store.type_classifier(),
+                },
+                KindV1::TypePack => KindData::PackRepr {
+                    lane: PackLane::Positional,
+                    element: self.store.type_classifier(),
+                },
+                KindV1::LabeledTypePack => KindData::PackRepr {
+                    lane: PackLane::Labeled,
+                    element: self.store.type_classifier(),
+                },
+                KindV1::CompleteTypePack => KindData::PackRepr {
+                    lane: PackLane::Complete,
+                    element: self.store.type_classifier(),
+                },
                 KindV1::Row { field } => KindData::Row { field: self.type_id(*field)? },
                 KindV1::Arrow { parameters, result } => {
                     let params = parameters
@@ -1364,7 +1381,11 @@ impl<'a> TypeGraphImporter<'a> {
                     let viewer = projection
                         .viewer
                         .as_ref()
-                        .map(|module| self.owners.module(module).map_err(|_| referential(format!("unresolved scoped viewer module: {module:?}"))))
+                        .map(|module| {
+                            self.owners
+                                .module(module)
+                                .map_err(|_| referential(format!("unresolved scoped viewer module: {module:?}")))
+                        })
                         .transpose()?;
                     ScopedTypeData::TypeMemberProjection(Box::new(ScopedTypeMemberProjection {
                         subject,
@@ -1392,8 +1413,7 @@ impl<'a> TypeGraphImporter<'a> {
     fn import_scoped_surface_row(&mut self, wire: &ScopedSurfaceRowV1) -> Result<ScopedSurfaceRow, ArtifactError> {
         let mut entries = Vec::with_capacity(wire.entries.len());
         for entry in &wire.entries {
-            let selector = Selector::try_decode_exact(&entry.selector_encoded)
-                .map_err(|_| referential("invalid scoped surface entry selector"))?;
+            let selector = Selector::try_decode_exact(&entry.selector_encoded).map_err(|_| referential("invalid scoped surface entry selector"))?;
             let mut arms = Vec::with_capacity(entry.arms.len());
             for arm in &entry.arms {
                 arms.push(ScopedSurfaceRouteArm {
@@ -1410,8 +1430,8 @@ impl<'a> TypeGraphImporter<'a> {
         }
         let mut rest_entries = Vec::with_capacity(wire.rest_entries.len());
         for entry in &wire.rest_entries {
-            let pattern = SelectorPattern::try_decode_pattern(&entry.pattern_encoded)
-                .map_err(|_| referential("invalid scoped surface rest selector pattern"))?;
+            let pattern =
+                SelectorPattern::try_decode_pattern(&entry.pattern_encoded).map_err(|_| referential("invalid scoped surface rest selector pattern"))?;
             let mut arms = Vec::with_capacity(entry.arms.len());
             for arm in &entry.arms {
                 arms.push(ScopedSurfaceRouteArm {
@@ -1429,10 +1449,7 @@ impl<'a> TypeGraphImporter<'a> {
         let tail = match &wire.tail {
             ScopedSurfaceRowTailV1::Closed => ScopedSurfaceRowTail::Closed,
             ScopedSurfaceRowTailV1::Open => ScopedSurfaceRowTail::Open,
-            ScopedSurfaceRowTailV1::Bound { depth, index } => ScopedSurfaceRowTail::Bound {
-                depth: *depth,
-                index: *index,
-            },
+            ScopedSurfaceRowTailV1::Bound { depth, index } => ScopedSurfaceRowTail::Bound { depth: *depth, index: *index },
             ScopedSurfaceRowTailV1::Parameter { parameter } => ScopedSurfaceRowTail::FreeParameter(self.parameter_id(*parameter)?),
             ScopedSurfaceRowTailV1::Projection { ty } => ScopedSurfaceRowTail::Projection(self.scoped_id(*ty)?),
         };
@@ -1587,7 +1604,10 @@ impl<'a> TypeGraphImporter<'a> {
             static_constructors: unwrap(self.static_constructors, "static constructor")?,
             scoped: unwrap(self.scoped, "scoped type")?,
             lambdas: unwrap(self.lambdas, "lambda")?,
-            values: unwrap(self.values.into_iter().map(|value| value.map(StaticValueRef::value_id)).collect(), "paired value")?,
+            values: unwrap(
+                self.values.into_iter().map(|value| value.map(StaticValueRef::value_id)).collect(),
+                "paired value",
+            )?,
         })
     }
 }
@@ -1754,9 +1774,7 @@ mod tests {
             vec![
                 TypeEntryV1 {
                     kind: ArtifactKindId(1),
-                    form: TypeV1::TypeForm {
-                        kind: ArtifactKindId(1),
-                    },
+                    form: TypeV1::TypeForm { kind: ArtifactKindId(1) },
                 },
                 TypeEntryV1 {
                     kind: ArtifactKindId(0),
@@ -1854,7 +1872,9 @@ mod tests {
                 },
                 TypeEntryV1 {
                     kind: ArtifactKindId(1),
-                    form: TypeV1::Lambda { lambda: ArtifactTypeLambdaId(0) },
+                    form: TypeV1::Lambda {
+                        lambda: ArtifactTypeLambdaId(0),
+                    },
                 },
             ],
             vec![
@@ -1873,14 +1893,15 @@ mod tests {
                     result: ArtifactTypeId(3),
                 },
             ],
-            vec![ScopedTypeV1::StaticApplication {
-                definition: stable_definition,
-                arguments: vec![
-                    ArtifactScopedTypeId(1),
-                    ArtifactScopedTypeId(2),
-                ],
-                result_kind: ArtifactKindId(0),
-            }, ScopedTypeV1::Bound { depth: 0, index: 0 }, ScopedTypeV1::Bound { depth: 0, index: 1 }],
+            vec![
+                ScopedTypeV1::StaticApplication {
+                    definition: stable_definition,
+                    arguments: vec![ArtifactScopedTypeId(1), ArtifactScopedTypeId(2)],
+                    result_kind: ArtifactKindId(0),
+                },
+                ScopedTypeV1::Bound { depth: 0, index: 0 },
+                ScopedTypeV1::Bound { depth: 0, index: 1 },
+            ],
             vec![LambdaV1 {
                 parameter_kinds: vec![ArtifactKindId(0), ArtifactKindId(0)],
                 parameter_modes: vec![ParameterModeV1::Single, ParameterModeV1::Single],
@@ -1949,22 +1970,14 @@ mod tests {
             KindId::TYPE,
         );
 
-        let first_bound = source
-            .arena_mut()
-            .intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
-        let second_bound = source
-            .arena_mut()
-            .intern_scoped(ScopedTypeData::Bound { depth: 0, index: 1 });
+        let first_bound = source.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 0 });
+        let second_bound = source.arena_mut().intern_scoped(ScopedTypeData::Bound { depth: 0, index: 1 });
         let signature_body = source.arena_mut().intern_scoped(ScopedTypeData::StaticApplication {
             definition: definition.clone(),
             arguments: vec![first_bound, second_bound].into_boxed_slice(),
             result_kind: KindId::TYPE,
         });
-        source.lambda(
-            vec![KindId::TYPE, KindId::TYPE].into_boxed_slice(),
-            signature_body,
-            KindId::TYPE,
-        );
+        source.lambda(vec![KindId::TYPE, KindId::TYPE].into_boxed_slice(), signature_body, KindId::TYPE);
 
         let stable_definition = crate::metadata::stable_identity::to_stable_declaration(&definition);
         let StableProjectRef::Builtin { .. } = &stable_definition.module.project else {
@@ -1974,24 +1987,22 @@ mod tests {
         module_world.external_projects.push(stable_definition.module.project.clone());
         let projects = telos_modules::ProjectUniverse::new();
         let graph = source
-            .project_artifact(
-                &Default::default(),
-                crate::metadata::stable_identity::StableIdentityContext::new(&projects),
-            )
+            .project_artifact(&Default::default(), crate::metadata::stable_identity::StableIdentityContext::new(&projects))
             .expect("export open static application");
         let owners = StableOwnerCatalog::new(&module_world, &projects).expect("allowed Universe owner");
         let mut budget = AllocationBudget::new(1024 * 1024);
-        let imported = reconstruct_type_graph(&graph, &Default::default(), &owners, &mut budget)
-            .expect("import open static application");
+        let imported = reconstruct_type_graph(&graph, &Default::default(), &owners, &mut budget).expect("import open static application");
 
         let application_index = graph
             .types
             .iter()
-            .position(|entry| matches!(
-                &entry.form,
-                TypeV1::StaticApplication { definition: owner, arguments, .. }
-                    if owner == &stable_definition && arguments.len() == 2
-            ))
+            .position(|entry| {
+                matches!(
+                    &entry.form,
+                    TypeV1::StaticApplication { definition: owner, arguments, .. }
+                        if owner == &stable_definition && arguments.len() == 2
+                )
+            })
             .expect("exported canonical StaticApplication");
         let application = imported.types[application_index];
         let TypeData::StaticApplication {
@@ -2072,7 +2083,10 @@ mod tests {
             let TypeData::Exact(value) = imported.store.get(imported.types[ty.0 as usize]) else {
                 panic!("exact({expected}) was not reconstructed");
             };
-            assert_eq!(imported.store.values().get_value(*value), Some(&StaticValueData::Int(StaticInt::Small(expected))));
+            assert_eq!(
+                imported.store.values().get_value(*value),
+                Some(&StaticValueData::Int(StaticInt::Small(expected)))
+            );
             assert!(imported.values.contains(value));
         }
     }

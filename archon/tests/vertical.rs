@@ -5,13 +5,13 @@
 //! plan Archon builds.
 
 use archon::build::ProjectGraph;
-use telos_compiler_artifact::limits::ValidationLimits;
-use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
-use telos_core::modules::canonical_universe::canonical_universe_program;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command as ProcessCommand;
 use std::sync::{Mutex, OnceLock};
+use telos_compiler_artifact::limits::ValidationLimits;
+use telos_core::modules::canonical_artifact::{build_full_universe_telosc, write_full_universe_telosc};
+use telos_core::modules::canonical_universe::canonical_universe_program;
 
 /// The Universe all tests share. `TELOS_TEST_FULL_TELOSC_PATH` names a
 /// reusable location: it is used if present and written if absent.
@@ -375,7 +375,11 @@ fn transitive_path_dependencies_build_in_dependency_order() {
     let scratch = tempfile::tempdir().expect("scratch");
     let root = scratch.path();
     let manifest = app_with_path_dependency(root);
-    write(root, "leaf/Archon.toml", "[package]\nname = \"leaf\"\nnamespace = \"leaf\"\nversion = \"0.1.0\"\n\n[lib]\n");
+    write(
+        root,
+        "leaf/Archon.toml",
+        "[package]\nname = \"leaf\"\nnamespace = \"leaf\"\nversion = \"0.1.0\"\n\n[lib]\n",
+    );
     write(root, "leaf/src/.telos", "expose .key\n");
     write(root, "leaf/src/key.telos", UTIL_KEY);
     write(
@@ -569,7 +573,10 @@ fn a_hanging_case_times_out_and_the_remaining_cases_still_run() {
         .expect("run archon");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert_eq!(output.status.code(), Some(1), "a timeout fails the run: {stdout}");
-    assert!(stdout.contains("TIMEOUT calc_tests::math::hangs") || stdout.contains("::math::hangs: body after 1s"), "{stdout}");
+    assert!(
+        stdout.contains("TIMEOUT calc_tests::math::hangs") || stdout.contains("::math::hangs: body after 1s"),
+        "{stdout}"
+    );
     assert!(stdout.contains("restarted `runtime` 1 time(s)"), "{stdout}");
     assert!(stdout.contains("2 passed, 1 failed"), "first and after both ran: {stdout}");
     // The timeout is per case and opt-out: with the hang excluded nothing times out.
@@ -639,9 +646,16 @@ fn the_test_catalog_lists_tests_without_running_any_body() {
     assert!(!text.contains("PROGRAM-RAN"), "catalog listing must not load or run the program: {text}");
 
     // Ids are stable across rebuilds and distinct per test.
-    let ids = |text: &str| text.lines().filter(|line| line.contains("::Checks::")).map(|line| line.to_owned()).collect::<Vec<_>>();
+    let ids = |text: &str| {
+        text.lines()
+            .filter(|line| line.contains("::Checks::"))
+            .map(|line| line.to_owned())
+            .collect::<Vec<_>>()
+    };
     let first = ids(&text);
-    assert_eq!(first.len(), 2, "{text}");
+    // The fixture has both its authored `runtime` target and the inferred
+    // `main` target. Each target carries the same package-owned registrations.
+    assert_eq!(first.len(), 4, "{text}");
     let (_, again) = archon_output(&manifest, &toolchain, &["--catalog"]);
     assert_eq!(first, ids(&again), "ids are deterministic");
     let id = |line: &str| line.rsplit("  ").next().unwrap().to_owned();
@@ -690,4 +704,3 @@ fn a_plan_from_the_catalog_keeps_deselected_tests_from_starting() {
     assert!(text.contains("not in this artifact's catalog"), "{text}");
     assert!(!text.contains("ALPHA-RAN") && !text.contains("BETA-RAN"), "{text}");
 }
-

@@ -82,11 +82,7 @@ impl ModuleWorldV7 {
     }
 
     /// Decodes and validates schema 7 under a cumulative allocation budget.
-    pub fn decode_with_allocation_budget(
-        bytes: &[u8],
-        limits: &ValidationLimits,
-        transaction: &mut AllocationBudget,
-    ) -> Result<Self, ArtifactError> {
+    pub fn decode_with_allocation_budget(bytes: &[u8], limits: &ValidationLimits, transaction: &mut AllocationBudget) -> Result<Self, ArtifactError> {
         let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| ArtifactError::Allocation(AllocationError::Overflow))?;
         let mut section = transaction.child(section_limit);
         let world = {
@@ -120,16 +116,13 @@ impl ModuleWorldV7 {
 
     /// Decodes schema 7 with a default section allocation budget.
     pub fn decode(bytes: &[u8], limits: &ValidationLimits) -> Result<Self, ArtifactError> {
-        let mut budget = AllocationBudget::new(usize::try_from(limits.max_decoded_section_bytes).map_err(|_| ArtifactError::Allocation(AllocationError::Overflow))?);
+        let mut budget =
+            AllocationBudget::new(usize::try_from(limits.max_decoded_section_bytes).map_err(|_| ArtifactError::Allocation(AllocationError::Overflow))?);
         Self::decode_with_allocation_budget(bytes, limits, &mut budget)
     }
 
     /// Decodes schemas 2 through 7, lifting older worlds into schema 7.
-    pub fn decode_any_with_allocation_budget(
-        bytes: &[u8],
-        limits: &ValidationLimits,
-        transaction: &mut AllocationBudget,
-    ) -> Result<Self, ArtifactError> {
+    pub fn decode_any_with_allocation_budget(bytes: &[u8], limits: &ValidationLimits, transaction: &mut AllocationBudget) -> Result<Self, ArtifactError> {
         let schema = BinaryReader::new(bytes).read_u32()?;
         if schema == MODULE_WORLD_SCHEMA_V7 {
             return Self::decode_with_allocation_budget(bytes, limits, transaction);
@@ -146,8 +139,7 @@ impl ModuleWorldV7 {
         for (m_idx, module) in v6.module_world.modules.iter().enumerate() {
             let module_id = ArtifactModuleId(m_idx as u32);
             for export in &module.exports {
-                let getter = Selector::getter(&export.exported_name)
-                    .map_err(|_| invalid("old export name cannot form a canonical getter selector"))?;
+                let getter = Selector::getter(&export.exported_name).map_err(|_| invalid("old export name cannot form a canonical getter selector"))?;
                 let target = match &export.target {
                     UnlinkedTargetV2::Local { name } => {
                         if let Some(decl) = module.declarations.iter().find(|d| &d.name == name) {
@@ -157,8 +149,7 @@ impl ModuleWorldV7 {
                                 access: BindingAccessV1::Get,
                             }
                         } else {
-                            let local_getter = Selector::getter(name)
-                                .map_err(|_| invalid("old imported local export name cannot form a getter selector"))?;
+                            let local_getter = Selector::getter(name).map_err(|_| invalid("old imported local export name cannot form a getter selector"))?;
                             RouteTargetV1::ImportedLocal {
                                 local: name.clone(),
                                 local_selector: local_getter.encode(),
@@ -166,21 +157,18 @@ impl ModuleWorldV7 {
                         }
                     }
                     UnlinkedTargetV2::ReExport { path, remote } => {
-                        let remote_getter = Selector::getter(remote)
-                            .map_err(|_| invalid("old re-export remote name cannot form a getter selector"))?;
+                        let remote_getter = Selector::getter(remote).map_err(|_| invalid("old re-export remote name cannot form a getter selector"))?;
                         RouteTargetV1::ReExport {
                             import_path: format_import_path(path),
                             remote: remote_getter.encode(),
                         }
                     }
-                    UnlinkedTargetV2::CanonicalDeclaration { module: target_mod, name } => {
-                        RouteTargetV1::CanonicalBinding {
-                            module: *target_mod,
-                            name: name.clone(),
-                            semantics: BindingSemanticsV1::Declaration,
-                            access: BindingAccessV1::Get,
-                        }
-                    }
+                    UnlinkedTargetV2::CanonicalDeclaration { module: target_mod, name } => RouteTargetV1::CanonicalBinding {
+                        module: *target_mod,
+                        name: name.clone(),
+                        semantics: BindingSemanticsV1::Declaration,
+                        access: BindingAccessV1::Get,
+                    },
                 };
                 routes.push(ModuleRouteV1 {
                     module: module_id,
@@ -192,14 +180,11 @@ impl ModuleWorldV7 {
         }
 
         for func in v6.function_exports {
-            let fn_sel = Selector::try_decode_exact(&func.selector)
-                .map_err(|_| invalid("invalid function export selector in v6 lift"))?;
+            let fn_sel = Selector::try_decode_exact(&func.selector).map_err(|_| invalid("invalid function export selector in v6 lift"))?;
             routes.push(ModuleRouteV1 {
                 module: func.module,
                 public_selector: fn_sel.encode(),
-                target: RouteTargetV1::LocalFunction {
-                    selector: fn_sel.encode(),
-                },
+                target: RouteTargetV1::LocalFunction { selector: fn_sel.encode() },
                 span: func.span,
             });
         }
@@ -244,8 +229,8 @@ impl ModuleWorldV7 {
             if route.public_selector.is_empty() || route.span.start > route.span.end {
                 return Err(invalid("route has an empty selector or reversed source span"));
             }
-            let public_selector = Selector::try_decode_exact(&route.public_selector)
-                .map_err(|_| invalid("route public selector is not canonical exact syntax"))?;
+            let public_selector =
+                Selector::try_decode_exact(&route.public_selector).map_err(|_| invalid("route public selector is not canonical exact syntax"))?;
             if public_selector.encode() != route.public_selector {
                 return Err(invalid("route public selector is not canonical spelling"));
             }
@@ -270,8 +255,7 @@ impl ModuleWorldV7 {
                     if selector.is_empty() {
                         return Err(invalid("local function route has empty selector"));
                     }
-                    let fn_sel = Selector::try_decode_exact(selector)
-                        .map_err(|_| invalid("local function target selector is not canonical exact syntax"))?;
+                    let fn_sel = Selector::try_decode_exact(selector).map_err(|_| invalid("local function target selector is not canonical exact syntax"))?;
                     if fn_sel.encode() != *selector {
                         return Err(invalid("local function target selector is not canonical spelling"));
                     }
@@ -280,8 +264,7 @@ impl ModuleWorldV7 {
                     if local.is_empty() || local_selector.is_empty() {
                         return Err(invalid("imported local route has empty local name or selector"));
                     }
-                    let sel = Selector::try_decode_exact(local_selector)
-                        .map_err(|_| invalid("imported local selector is not canonical exact syntax"))?;
+                    let sel = Selector::try_decode_exact(local_selector).map_err(|_| invalid("imported local selector is not canonical exact syntax"))?;
                     if sel.encode() != *local_selector {
                         return Err(invalid("imported local selector is not canonical spelling"));
                     }
@@ -290,8 +273,7 @@ impl ModuleWorldV7 {
                     if import_path.is_empty() || remote.is_empty() {
                         return Err(invalid("re-export route has empty import path or remote selector"));
                     }
-                    let sel = Selector::try_decode_exact(remote)
-                        .map_err(|_| invalid("re-export remote selector is not canonical exact syntax"))?;
+                    let sel = Selector::try_decode_exact(remote).map_err(|_| invalid("re-export remote selector is not canonical exact syntax"))?;
                     if sel.encode() != *remote {
                         return Err(invalid("re-export remote selector is not canonical spelling"));
                     }
@@ -320,8 +302,7 @@ impl ModuleWorldV7 {
             if pattern.import_path.is_empty() || pattern.remote.is_empty() || pattern.span.start > pattern.span.end {
                 return Err(invalid("route pattern has empty path/remote or reversed span"));
             }
-            let pat = SelectorPattern::try_decode_pattern(&pattern.remote)
-                .map_err(|_| invalid("route pattern remote is not valid pattern syntax"))?;
+            let pat = SelectorPattern::try_decode_pattern(&pattern.remote).map_err(|_| invalid("route pattern remote is not valid pattern syntax"))?;
             if pat.encode() != pattern.remote {
                 return Err(invalid("route pattern remote is not canonical spelling"));
             }

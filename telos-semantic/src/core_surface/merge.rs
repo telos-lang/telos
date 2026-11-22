@@ -2,8 +2,8 @@
 
 use super::source::{SourceClassRecord, SourceDeclarationRecord, SourceEnumRecord, SourceMemberRecord, SourceNativeBindingRole};
 use crate::identity::{DeclarationId, DispatchSide};
-use telos_native_surface::NativeSurfaceRecord;
 use std::collections::BTreeMap;
+use telos_native_surface::NativeSurfaceRecord;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SurfaceMergeOutcome<'a> {

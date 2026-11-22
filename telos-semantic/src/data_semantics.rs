@@ -6,8 +6,8 @@ use crate::types::id::{KindId, TypeId};
 use crate::types::parameter::GenericSignature;
 use crate::types::row::RecordRowTail;
 use crate::types::store::{StaticArgument, TypeData, TypeStore};
-use telos_common::modifier::Visibility;
 use std::sync::Arc;
+use telos_common::modifier::Visibility;
 use thiserror::Error;
 
 /// Structural shape of a data declaration: Tuple vs Record.

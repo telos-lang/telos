@@ -1,7 +1,7 @@
 use num_bigint::BigInt;
+use std::cmp::Ordering;
 use telos_semantic::field_key::{FieldKey, FieldKeyKind};
 use telos_semantic::scalar::StaticInt;
-use std::cmp::Ordering;
 
 #[test]
 fn field_key_variants_and_kinds() {

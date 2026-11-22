@@ -1,5 +1,8 @@
 //! Comprehensive unit and integration test suite for REPL session intelligence.
 
+use reedline::{Completer, Highlighter, Validator};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use telos_core::vm::VM;
 use telos_repl::completer::TelosCompleter;
 use telos_repl::highlighter::TelosHighlighter;
@@ -7,9 +10,6 @@ use telos_repl::oracle::ReplOracle;
 use telos_repl::repl::{CellOutcome, ReplSession, ValueExt};
 use telos_repl::snapshot::ReplSnapshot;
 use telos_repl::validator::{TelosValidator, Verdict, classify, explicit_continuation};
-use reedline::{Completer, Highlighter, Validator};
-use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
 
 // --- §04 Continuation Tests ---
 

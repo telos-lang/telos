@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+use std::collections::HashSet;
+use std::sync::Arc;
 use telos_ast::parse;
 use telos_common::range::SourceRange;
 use telos_common::selector::SelectorBase;
@@ -16,8 +18,6 @@ use telos_semantic::types::evidence::{DynamicReason, EvidenceOrigin, EvidenceSta
 use telos_semantic::types::row::RecordRowTail;
 use telos_semantic::types::store::TypeData;
 use telos_semantic::{TypeId, is_subtype};
-use std::collections::HashSet;
-use std::sync::Arc;
 
 pub type Analysis = telos_semantic::workspace::SemanticAnalysis;
 
@@ -532,12 +532,7 @@ impl Fixture {
         telos_semantic::causal_trace(&callable.explanations, id)
     }
 
-    pub fn assert_trace_has(
-        &self,
-        callable: &CallableAnalysis,
-        expression: &ExpressionAnalysis,
-        predicate: impl Fn(&telos_semantic::ExplanationStep) -> bool,
-    ) {
+    pub fn assert_trace_has(&self, callable: &CallableAnalysis, expression: &ExpressionAnalysis, predicate: impl Fn(&telos_semantic::ExplanationStep) -> bool) {
         let trace = self.explanation_trace(callable, expression);
         assert!(trace.iter().any(|node| predicate(&node.step)), "missing expected trace step: {trace:#?}");
     }

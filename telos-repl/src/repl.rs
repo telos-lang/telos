@@ -79,11 +79,7 @@ impl ReplSession {
 
     /// Evaluates one input cell and renders any failures to stderr.
     pub fn eval(&mut self, src: &str) -> CellOutcome {
-        let src_norm = if src.ends_with('\n') {
-            src.to_string()
-        } else {
-            format!("{src}\n")
-        };
+        let src_norm = if src.ends_with('\n') { src.to_string() } else { format!("{src}\n") };
         match self.inner.eval(src) {
             InteractiveOutcome::Value(val) => CellOutcome::Value(val),
             InteractiveOutcome::Unit => CellOutcome::Unit,
@@ -98,14 +94,8 @@ impl ReplSession {
         let config = telos_core::diagnostics::active_render_config();
         match failure {
             InteractiveFailure::Syntax(e) => {
-                let source = telos_core::diagnostics::syntax::SyntaxDiagnosticSource {
-                    path: None,
-                    text: src_norm,
-                };
-                eprint!(
-                    "{}",
-                    telos_core::diagnostics::syntax::render_syntax_diagnostic(e, Some(source), &config)
-                );
+                let source = telos_core::diagnostics::syntax::SyntaxDiagnosticSource { path: None, text: src_norm };
+                eprint!("{}", telos_core::diagnostics::syntax::render_syntax_diagnostic(e, Some(source), &config));
             }
             InteractiveFailure::Dependency(err) => {
                 eprintln!("Dependency resolution error: {err}");
@@ -137,12 +127,7 @@ impl ReplSession {
         match self.inner.reload() {
             Ok(()) => true,
             Err((cell_num, failure)) => {
-                let src = self
-                    .inner
-                    .history
-                    .get(cell_num.saturating_sub(1))
-                    .cloned()
-                    .unwrap_or_default();
+                let src = self.inner.history.get(cell_num.saturating_sub(1)).cloned().unwrap_or_default();
                 self.render_failure(&src, &failure);
                 eprintln!("Reload halted at cell {cell_num}: evaluation failed.");
                 false

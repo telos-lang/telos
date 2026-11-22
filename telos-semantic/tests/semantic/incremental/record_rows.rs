@@ -1,6 +1,7 @@
 //! Incremental coverage for canonical open-record products.
 
 use super::support::single_module_input;
+use std::sync::Arc;
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_semantic::checker::analysis::CallableAnalysisStatus;
@@ -10,7 +11,6 @@ use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::types::row::RecordRowTail;
 use telos_semantic::types::store::TypeData;
-use std::sync::Arc;
 
 fn module(raw: u32) -> ModuleId {
     ModuleId::resolved(

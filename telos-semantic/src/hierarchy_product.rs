@@ -47,11 +47,7 @@ impl HierarchyEdgeProduct {
         }
     }
 
-    pub fn new_rejected_with_policy(
-        class_decl: DeclarationId,
-        diagnostic: SemanticDiagnostic,
-        policy: ClassInheritancePolicy,
-    ) -> Self {
+    pub fn new_rejected_with_policy(class_decl: DeclarationId, diagnostic: SemanticDiagnostic, policy: ClassInheritancePolicy) -> Self {
         Self {
             class_decl,
             super_decl: None,

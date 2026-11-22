@@ -1,28 +1,28 @@
 //! Portable type-graph projection and relocation at the TypeStore ownership boundary.
 use super::*;
-use crate::types::kind::{BinderMode, PackLane, ParameterClassifier};
 use crate::field_key::FieldKey;
 use crate::identity::{AssociatedStaticDomainDeclarationId, CallableId, CallableOwnerId};
 use crate::metadata::stable_identity::{
     StableIdentityContext, to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_dispatch_side, to_stable_impl_with_context,
     to_stable_module_with_context,
 };
+use crate::static_value::artifact::{PairedValueSource, reconstruct_paired_value};
+use crate::static_value::artifact::{StaticExportContext, StaticTypeExport};
+use crate::static_value::store::{StaticValueEdgeRef, StaticValueId, StaticValueRef, StaticValueStore};
 use crate::types::family::FamilyOperationShape;
 use crate::types::id::ScopedTypeId;
+use crate::types::kind::{BinderMode, PackLane, ParameterClassifier};
 use crate::types::parameter::{GenericParameterMode, SelfRole};
 use crate::types::type_lambda::*;
 use crate::types::type_member::{ConstTerm, TypeMemberArgument};
+use std::collections::{BTreeMap, BTreeSet};
 use telos_common::identity::BUILTIN_UNIVERSE;
 use telos_common::selector::{Selector, SelectorBase, SelectorPattern};
+use telos_compiler_artifact::semantic::static_value::ArtifactStaticValueId;
 use telos_compiler_artifact::semantic::type_store::*;
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, BudgetedSortedMap};
 use telos_type_meta::identity::*;
-use std::collections::{BTreeMap, BTreeSet};
-use crate::static_value::artifact::{StaticExportContext, StaticTypeExport};
-use crate::static_value::store::{StaticValueEdgeRef, StaticValueId, StaticValueRef, StaticValueStore};
-use crate::static_value::artifact::{reconstruct_paired_value, PairedValueSource};
-use telos_compiler_artifact::semantic::static_value::ArtifactStaticValueId;
 
 fn invalid(message: impl Into<String>) -> ArtifactError {
     ValidationError::ReferentialIntegrity(message.into()).into()
@@ -462,7 +462,9 @@ impl<'identity> ExportIds<'identity> {
                     StaticArgument::Term(ty) => StaticArgumentV1::Term { term: self.ty(*ty)? },
                     StaticArgument::RecordRow(row) => StaticArgumentV1::RecordRow { row: self.row(*row)? },
                     StaticArgument::DynamicType => StaticArgumentV1::DynamicType,
-                    StaticArgument::Value(value) => StaticArgumentV1::Value { value: self.paired_value(*value)? },
+                    StaticArgument::Value(value) => StaticArgumentV1::Value {
+                        value: self.paired_value(*value)?,
+                    },
                 })
             })
             .collect()
@@ -695,14 +697,13 @@ impl<'identity> ExportIds<'identity> {
                             })
                         })
                         .transpose()?,
-                    viewer: value
-                        .viewer
-                        .as_ref()
-                        .map(|module| to_stable_module_with_context(module, &self.identity)),
+                    viewer: value.viewer.as_ref().map(|module| to_stable_module_with_context(module, &self.identity)),
                 },
             },
             TypeData::ConstInt(value) => TypeV1::ConstInt { decimal: value.to_string() },
-            TypeData::Exact(value) => TypeV1::Exact { value: self.paired_value(*value)? },
+            TypeData::Exact(value) => TypeV1::Exact {
+                value: self.paired_value(*value)?,
+            },
             TypeData::StaticData(value) => TypeV1::StaticData {
                 domain: self.domain(value.domain)?,
                 constructor: self.constructor(value.constructor)?,
@@ -730,11 +731,7 @@ impl<'identity> ExportIds<'identity> {
                 Ok(SurfaceRowEntryV1 {
                     selector_encoded: entry.selector.encode(),
                     optional: entry.optional,
-                    arms: entry
-                        .arms
-                        .iter()
-                        .map(|arm| self.surface_arm_out(arm))
-                        .collect::<Result<Vec<_>, _>>()?,
+                    arms: entry.arms.iter().map(|arm| self.surface_arm_out(arm)).collect::<Result<Vec<_>, _>>()?,
                 })
             })
             .collect::<Result<Vec<_>, ArtifactError>>()?;
@@ -745,11 +742,7 @@ impl<'identity> ExportIds<'identity> {
                 Ok(SurfaceRestEntryV1 {
                     pattern_encoded: entry.pattern.encode(),
                     optional: entry.optional,
-                    arms: entry
-                        .arms
-                        .iter()
-                        .map(|arm| self.surface_arm_out(arm))
-                        .collect::<Result<Vec<_>, _>>()?,
+                    arms: entry.arms.iter().map(|arm| self.surface_arm_out(arm)).collect::<Result<Vec<_>, _>>()?,
                 })
             })
             .collect::<Result<Vec<_>, ArtifactError>>()?;
@@ -761,11 +754,7 @@ impl<'identity> ExportIds<'identity> {
             },
             SurfaceRowTail::Projection(ty) => SurfaceRowTailV1::Projection { ty: self.ty(ty)? },
         };
-        Ok(SurfaceRowV1 {
-            entries,
-            rest_entries,
-            tail,
-        })
+        Ok(SurfaceRowV1 { entries, rest_entries, tail })
     }
     fn scoped_form(&self, value: &ScopedTypeData) -> Result<ScopedTypeV1, ArtifactError> {
         Ok(match value {
@@ -897,9 +886,7 @@ impl<'identity> ExportIds<'identity> {
                 projection: ScopedTypeProjectionV1 {
                     subject: match proj.subject {
                         crate::types::type_lambda::ScopedProjectionSubject::Type(ty) => ScopedProjectionSubjectV1::Type { ty: self.scoped(ty)? },
-                        crate::types::type_lambda::ScopedProjectionSubject::RecordRow(row) => {
-                            ScopedProjectionSubjectV1::RecordRow { row: self.scoped(row)? }
-                        }
+                        crate::types::type_lambda::ScopedProjectionSubject::RecordRow(row) => ScopedProjectionSubjectV1::RecordRow { row: self.scoped(row)? },
                     },
                     selector: selector_out(&proj.selector),
                     arguments: proj
@@ -907,9 +894,7 @@ impl<'identity> ExportIds<'identity> {
                         .iter()
                         .map(|arg| {
                             Ok(match arg {
-                                crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty) => {
-                                    ScopedTypeMemberArgumentV1::Type { ty: self.scoped(*ty)? }
-                                }
+                                crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty) => ScopedTypeMemberArgumentV1::Type { ty: self.scoped(*ty)? },
                                 crate::types::type_lambda::ScopedTypeMemberArgument::Const(ConstTerm::Int(val)) => {
                                     ScopedTypeMemberArgumentV1::ConstInt { decimal: val.to_string() }
                                 }
@@ -929,10 +914,7 @@ impl<'identity> ExportIds<'identity> {
                             })
                         })
                         .transpose()?,
-                    viewer: proj
-                        .viewer
-                        .as_ref()
-                        .map(|module| to_stable_module_with_context(module, &self.identity)),
+                    viewer: proj.viewer.as_ref().map(|module| to_stable_module_with_context(module, &self.identity)),
                     result_kind: self.kind(proj.result_kind)?,
                 },
             },
@@ -1001,11 +983,7 @@ impl<'identity> ExportIds<'identity> {
             },
             ScopedSurfaceRowTail::Projection(ty) => ScopedSurfaceRowTailV1::Projection { ty: self.scoped(ty)? },
         };
-        Ok(ScopedSurfaceRowV1 {
-            entries,
-            rest_entries,
-            tail,
-        })
+        Ok(ScopedSurfaceRowV1 { entries, rest_entries, tail })
     }
     fn scoped_anonymous(&self, value: ScopedAnonymousRecordRemainder) -> Result<ScopedRowTailV1, ArtifactError> {
         Ok(match value {
@@ -1225,7 +1203,14 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
         let result = (|| {
             self.visit_kind(self.store.kind_of(value))?;
             match self.store.get(value).clone() {
-                TypeData::Never | TypeData::Unit | TypeData::Any | TypeData::ClassObject { .. } | TypeData::Nominal { .. } | TypeData::SelfType(_) | TypeData::ConstInt(_) | TypeData::BoundType(_) => {}
+                TypeData::Never
+                | TypeData::Unit
+                | TypeData::Any
+                | TypeData::ClassObject { .. }
+                | TypeData::Nominal { .. }
+                | TypeData::SelfType(_)
+                | TypeData::ConstInt(_)
+                | TypeData::BoundType(_) => {}
                 TypeData::Exact(value) => self.visit_value(value)?,
                 TypeData::TypeForm(kind) => self.visit_kind(kind)?,
                 TypeData::StaticDomainForm { domain } => self.visit_domain(domain)?,
@@ -1396,7 +1381,9 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
         }
         let data = self.store.type_parameter(value);
         let (kind, value_classifier) = (data.kind, data.value_classifier);
-        let result = self.visit_kind(kind).and_then(|()| value_classifier.map_or(Ok(()), |classifier| self.visit_type(classifier)));
+        let result = self
+            .visit_kind(kind)
+            .and_then(|()| value_classifier.map_or(Ok(()), |classifier| self.visit_type(classifier)));
         self.leave(node, result)
     }
 
@@ -1865,9 +1852,7 @@ impl TypeStore {
                     },
                     KindData::Bound { level } => KindV1::Bound { level: *level },
                     KindData::Parameter(_) => {
-                        return Err(ValidationError::ReferentialIntegrity(
-                            "cannot persist internal Parameter kind to compiler artifact".to_string(),
-                        ).into());
+                        return Err(ValidationError::ReferentialIntegrity("cannot persist internal Parameter kind to compiler artifact".to_string()).into());
                     }
                     KindData::PackRepr { lane, element } => KindV1::PackRepr {
                         lane: match lane {
@@ -2126,8 +2111,8 @@ mod paired_value_codec_tests {
     use crate::types::kind::ParameterClassifier;
     use crate::types::store::{StaticArgument, TypeData};
     use crate::types::{KindId, TypeId};
-    use telos_compiler_artifact::semantic::type_store::{StaticArgumentV1, TypeGraphV1, TypeV1};
     use telos_compiler_artifact::ValidationLimits;
+    use telos_compiler_artifact::semantic::type_store::{StaticArgumentV1, TypeGraphV1, TypeV1};
     use telos_type_meta::allocation::AllocationBudget;
 
     fn vector_float_3(types: &mut TypeStore) -> TypeId {
@@ -2178,7 +2163,12 @@ mod paired_value_codec_tests {
         let graph = project(&source);
         assert_eq!(graph.values.values.len(), 1, "the extent and exact(3) share one paired value");
         assert!(graph.types.iter().any(|entry| matches!(entry.form, TypeV1::Exact { .. })));
-        assert!(graph.types.iter().any(|entry| matches!(&entry.form, TypeV1::Applied { arguments, .. } if matches!(arguments.as_slice(), [_, StaticArgumentV1::Value { .. }]))));
+        assert!(
+            graph
+                .types
+                .iter()
+                .any(|entry| matches!(&entry.form, TypeV1::Applied { arguments, .. } if matches!(arguments.as_slice(), [_, StaticArgumentV1::Value { .. }])))
+        );
 
         // Fresh store: TypeIds are artifact indices into a frozen prefix.
         let (fresh, relocation) = TypeStore::import_type_graph(&graph, &ValidationLimits::default()).expect("fresh import");
@@ -2200,14 +2190,25 @@ mod paired_value_codec_tests {
         .expect("receiver import");
         let received = relocation.types[source_index(&source, vector, &graph)];
         assert_eq!(int_value(&receiver, extent(&receiver, received)), StaticInt::Small(3));
-        assert_eq!(relocation.value(telos_compiler_artifact::semantic::static_value::ArtifactStaticValueId(0)).unwrap(), extent(&receiver, received));
+        assert_eq!(
+            relocation
+                .value(telos_compiler_artifact::semantic::static_value::ArtifactStaticValueId(0))
+                .unwrap(),
+            extent(&receiver, received)
+        );
 
         // A receiver that already holds the same type reuses it.
         let mut warm = TypeStore::new();
         let warm_vector = vector_float_3(&mut warm);
         let mut budget = AllocationBudget::new(1 << 24);
-        let relocation = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut warm, &graph, None, &ValidationLimits::default(), &mut budget)
-            .expect("warm receiver import");
+        let relocation = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
+            &mut warm,
+            &graph,
+            None,
+            &ValidationLimits::default(),
+            &mut budget,
+        )
+        .expect("warm receiver import");
         assert_eq!(relocation.types[source_index(&source, vector, &graph)], warm_vector);
     }
 
@@ -2223,11 +2224,18 @@ mod paired_value_codec_tests {
         let kind = values.intern_int(2);
         let slot = values.intern_int(3);
         let pack = values.intern_pack(vec![slot], vec![]).unwrap();
-        let value = values.intern_data_reconstructed(owner.clone(), DataConstructorId::new(owner.clone()), ty, vec![
-            (DataComponentId::new(owner.clone(), 0), base),
-            (DataComponentId::new(owner.clone(), 1), kind),
-            (DataComponentId::new(owner.clone(), 2), pack),
-        ]).unwrap();
+        let value = values
+            .intern_data_reconstructed(
+                owner.clone(),
+                DataConstructorId::new(owner.clone()),
+                ty,
+                vec![
+                    (DataComponentId::new(owner.clone(), 0), base),
+                    (DataComponentId::new(owner.clone(), 1), kind),
+                    (DataComponentId::new(owner.clone(), 2), pack),
+                ],
+            )
+            .unwrap();
         let exact = source.exact(&values, value).unwrap();
         let graph = project(&source);
         let mut legacy = graph.clone();
@@ -2238,12 +2246,10 @@ mod paired_value_codec_tests {
         let mut receiver = TypeStore::new();
         let mut budget = AllocationBudget::new(1 << 24);
         let limits = ValidationLimits::default();
-        let canonical = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
-            &mut receiver, &graph, None, &limits, &mut budget,
-        ).unwrap();
-        let viewed = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
-            &mut receiver, &legacy, None, &limits, &mut budget,
-        ).unwrap();
+        let canonical =
+            TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut receiver, &graph, None, &limits, &mut budget).unwrap();
+        let viewed =
+            TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(&mut receiver, &legacy, None, &limits, &mut budget).unwrap();
         let index = source_index(&source, exact, &graph);
         assert_eq!(canonical.types[index], viewed.types[index]);
     }
@@ -2556,8 +2562,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
     fn surface_row_in(&mut self, wire: &SurfaceRowV1) -> Result<SurfaceRowId, ArtifactError> {
         let mut entries = Vec::with_capacity(wire.entries.len());
         for entry in &wire.entries {
-            let selector = Selector::try_decode_exact(&entry.selector_encoded)
-                .map_err(|_| invalid("invalid canonical surface entry selector"))?;
+            let selector = Selector::try_decode_exact(&entry.selector_encoded).map_err(|_| invalid("invalid canonical surface entry selector"))?;
             let arms = entry
                 .arms
                 .iter()
@@ -2572,8 +2577,8 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         }
         let mut rest_entries = Vec::with_capacity(wire.rest_entries.len());
         for entry in &wire.rest_entries {
-            let pattern = SelectorPattern::try_decode_pattern(&entry.pattern_encoded)
-                .map_err(|_| invalid("invalid canonical surface rest selector pattern"))?;
+            let pattern =
+                SelectorPattern::try_decode_pattern(&entry.pattern_encoded).map_err(|_| invalid("invalid canonical surface rest selector pattern"))?;
             let arms = entry
                 .arms
                 .iter()
@@ -2592,8 +2597,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             SurfaceRowTailV1::Parameter { parameter } => SurfaceRowTail::Parameter(self.parameter(*parameter)?),
             SurfaceRowTailV1::Projection { ty } => SurfaceRowTail::Projection(self.ty(*ty)?),
         };
-        let row = SurfaceRowData::new(entries, rest_entries, tail)
-            .map_err(|e| invalid(format!("noncanonical surface row: {e}")))?;
+        let row = SurfaceRowData::new(entries, rest_entries, tail).map_err(|e| invalid(format!("noncanonical surface row: {e}")))?;
         Ok(self.finish_surface_row(row))
     }
 
@@ -2767,9 +2771,18 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             KindV1::Type => KindData::Type,
             KindV1::SelectorRow => KindData::SelectorRow,
             KindV1::RecordRow => KindData::Row { field: TypeId(0) },
-            KindV1::TypePack => KindData::PackRepr { lane: PackLane::Positional, element: TypeId(0) },
-            KindV1::LabeledTypePack => KindData::PackRepr { lane: PackLane::Labeled, element: TypeId(0) },
-            KindV1::CompleteTypePack => KindData::PackRepr { lane: PackLane::Complete, element: TypeId(0) },
+            KindV1::TypePack => KindData::PackRepr {
+                lane: PackLane::Positional,
+                element: TypeId(0),
+            },
+            KindV1::LabeledTypePack => KindData::PackRepr {
+                lane: PackLane::Labeled,
+                element: TypeId(0),
+            },
+            KindV1::CompleteTypePack => KindData::PackRepr {
+                lane: PackLane::Complete,
+                element: TypeId(0),
+            },
             KindV1::Row { field } => KindData::Row { field: self.ty(*field)? },
             KindV1::Arrow { parameters, result } => {
                 if parameters.is_empty() {
@@ -3066,7 +3079,10 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 let mut bindings = Vec::with_capacity(associated.len());
                 for binding in associated {
                     let requirement_owner = declaration_in_with_allocation_budget(&binding.requirement_owner, self.allocations, self.owner_catalog)?;
-                    bindings.push((AssociatedTypeRequirementId::new(requirement_owner, binding.requirement_index), self.ty(binding.ty)?));
+                    bindings.push((
+                        AssociatedTypeRequirementId::new(requirement_owner, binding.requirement_index),
+                        self.ty(binding.ty)?,
+                    ));
                 }
                 if bindings.windows(2).any(|pair| pair[0].0 >= pair[1].0) {
                     return Err(invalid("existential associated bindings are not strictly sorted"));
@@ -3249,9 +3265,9 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                 for arg in &projection.arguments {
                     arguments.push(match arg {
                         ScopedTypeMemberArgumentV1::Type { ty } => ScopedTypeMemberArgument::Type(self.scoped(*ty)?),
-                        ScopedTypeMemberArgumentV1::ConstInt { decimal } => ScopedTypeMemberArgument::Const(ConstTerm::Int(
-                            integer_in_with_allocation_budget(decimal, self.limits, self.allocations)?,
-                        )),
+                        ScopedTypeMemberArgumentV1::ConstInt { decimal } => {
+                            ScopedTypeMemberArgument::Const(ConstTerm::Int(integer_in_with_allocation_budget(decimal, self.limits, self.allocations)?))
+                        }
                         ScopedTypeMemberArgumentV1::RecordRow { row } => ScopedTypeMemberArgument::RecordRow(self.scoped(*row)?),
                     });
                 }
@@ -3295,8 +3311,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
     fn scoped_surface_row_in(&mut self, wire: &ScopedSurfaceRowV1) -> Result<ScopedSurfaceRow, ArtifactError> {
         let mut entries = self.allocations.vector(wire.entries.len()).map_err(ArtifactError::Allocation)?;
         for entry in &wire.entries {
-            let selector = Selector::try_decode_exact(&entry.selector_encoded)
-                .map_err(|_| invalid("invalid canonical scoped surface entry selector"))?;
+            let selector = Selector::try_decode_exact(&entry.selector_encoded).map_err(|_| invalid("invalid canonical scoped surface entry selector"))?;
             let mut arms = self.allocations.vector(entry.arms.len()).map_err(ArtifactError::Allocation)?;
             for arm in &entry.arms {
                 arms.push(ScopedSurfaceRouteArm {
@@ -3313,8 +3328,8 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         }
         let mut rest_entries = self.allocations.vector(wire.rest_entries.len()).map_err(ArtifactError::Allocation)?;
         for entry in &wire.rest_entries {
-            let pattern = SelectorPattern::try_decode_pattern(&entry.pattern_encoded)
-                .map_err(|_| invalid("invalid canonical scoped surface rest selector pattern"))?;
+            let pattern =
+                SelectorPattern::try_decode_pattern(&entry.pattern_encoded).map_err(|_| invalid("invalid canonical scoped surface rest selector pattern"))?;
             let mut arms = self.allocations.vector(entry.arms.len()).map_err(ArtifactError::Allocation)?;
             for arm in &entry.arms {
                 arms.push(ScopedSurfaceRouteArm {
@@ -3332,10 +3347,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         let tail = match &wire.tail {
             ScopedSurfaceRowTailV1::Closed => ScopedSurfaceRowTail::Closed,
             ScopedSurfaceRowTailV1::Open => ScopedSurfaceRowTail::Open,
-            ScopedSurfaceRowTailV1::Bound { depth, index } => ScopedSurfaceRowTail::Bound {
-                depth: *depth,
-                index: *index,
-            },
+            ScopedSurfaceRowTailV1::Bound { depth, index } => ScopedSurfaceRowTail::Bound { depth: *depth, index: *index },
             ScopedSurfaceRowTailV1::Parameter { parameter } => ScopedSurfaceRowTail::FreeParameter(self.parameter(*parameter)?),
             ScopedSurfaceRowTailV1::Projection { ty } => ScopedSurfaceRowTail::Projection(self.scoped(*ty)?),
         };
@@ -3417,11 +3429,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             _ => {}
         }
         match data {
-            TypeData::StaticApplication {
-                arguments,
-                result_kind,
-                ..
-            } => {
+            TypeData::StaticApplication { arguments, result_kind, .. } => {
                 if *result_kind != KindId::TYPE || kind != *result_kind {
                     return Err(invalid("static type application must return Type"));
                 }
@@ -3624,8 +3632,8 @@ fn callable_in_with_allocation_budget(
             StableDispatchSide::Class => crate::identity::DispatchSide::Class,
         },
         selector: {
-            let (selector, _) = crate::identity::split_source_callable_selector(&value.selector)
-                .ok_or_else(|| invalid("callable source disambiguator is malformed"))?;
+            let (selector, _) =
+                crate::identity::split_source_callable_selector(&value.selector).ok_or_else(|| invalid("callable source disambiguator is malformed"))?;
             crate::artifact::import::import_stable_selector_with_allocation_budget(selector, allocations)?
         },
         local: crate::identity::split_source_callable_selector(&value.selector)
@@ -4010,9 +4018,21 @@ impl TypeStore {
             .ok_or_else(|| invalid("canonical type graph omits Type classifier primitive"))?;
 
         if kinds.get(KindId::ROW_OF_TYPE.index()) != Some(&KindData::Row { field: type_classifier_id })
-            || kinds.get(KindId::POSITIONAL_TYPE_PACK.index()) != Some(&KindData::PackRepr { lane: PackLane::Positional, element: type_classifier_id })
-            || kinds.get(KindId::LABELED_TYPE_PACK.index()) != Some(&KindData::PackRepr { lane: PackLane::Labeled, element: type_classifier_id })
-            || kinds.get(KindId::COMPLETE_TYPE_PACK.index()) != Some(&KindData::PackRepr { lane: PackLane::Complete, element: type_classifier_id })
+            || kinds.get(KindId::POSITIONAL_TYPE_PACK.index())
+                != Some(&KindData::PackRepr {
+                    lane: PackLane::Positional,
+                    element: type_classifier_id,
+                })
+            || kinds.get(KindId::LABELED_TYPE_PACK.index())
+                != Some(&KindData::PackRepr {
+                    lane: PackLane::Labeled,
+                    element: type_classifier_id,
+                })
+            || kinds.get(KindId::COMPLETE_TYPE_PACK.index())
+                != Some(&KindData::PackRepr {
+                    lane: PackLane::Complete,
+                    element: type_classifier_id,
+                })
         {
             return Err(invalid("canonical type graph omits required primitive kinds"));
         }
@@ -4236,7 +4256,10 @@ impl TypeStore {
             constructors: complete(import_constructors, allocations)?,
             scoped: complete(import_scoped, allocations)?,
             lambdas: complete(import_lambdas, allocations)?,
-            values: complete(import_values.into_iter().map(|value| value.map(StaticValueRef::value_id)).collect(), allocations)?,
+            values: complete(
+                import_values.into_iter().map(|value| value.map(StaticValueRef::value_id)).collect(),
+                allocations,
+            )?,
         };
 
         Ok((store, relocation))
@@ -4321,7 +4344,19 @@ impl TypeStore {
                 values,
                 ..
             } = import;
-            (types, kinds, parameters, rows, families, variants, domains, constructors, scoped, lambdas, values)
+            (
+                types,
+                kinds,
+                parameters,
+                rows,
+                families,
+                variants,
+                domains,
+                constructors,
+                scoped,
+                lambdas,
+                values,
+            )
         };
 
         // Preserve the current-binder selection invariant independently of
@@ -4392,7 +4427,10 @@ impl TypeStore {
             constructors: complete(import_constructors, allocations)?,
             scoped: complete(import_scoped, allocations)?,
             lambdas: complete(import_lambdas, allocations)?,
-            values: complete(import_values.into_iter().map(|value| value.map(StaticValueRef::value_id)).collect(), allocations)?,
+            values: complete(
+                import_values.into_iter().map(|value| value.map(StaticValueRef::value_id)).collect(),
+                allocations,
+            )?,
         };
         candidate
             .validate_paired_values()

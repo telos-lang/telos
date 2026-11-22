@@ -1,10 +1,10 @@
 //! Source-owned complex arithmetic and principal-branch numerical regressions.
 
+use std::fs;
 use telos_core::heap::ObjRef;
 use telos_core::modules::compile::{CompiledProgram, EntrySelection, ProgramCompiler};
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use std::fs;
 use tempfile::TempDir;
 
 #[path = "../../reference/math_complex_reference.rs"]

@@ -1,6 +1,7 @@
 //! Lazy, budgeted decoding of `.telosc` container sections for inspection.
 
 use std::cell::OnceCell;
+use telos_compiler_artifact::BinaryReader;
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
 use telos_compiler_artifact::limits::ValidationLimits;
@@ -11,7 +12,6 @@ use telos_compiler_artifact::presentation::PresentationSectionV1;
 use telos_compiler_artifact::query::QueryImageV4;
 use telos_compiler_artifact::section::SectionKind;
 use telos_compiler_artifact::semantic::world::SemanticWorldV4;
-use telos_compiler_artifact::BinaryReader;
 use telos_type_meta::allocation::AllocationBudget;
 
 /// Demand-driven section loader for a `.telosc` artifact.

@@ -66,13 +66,7 @@ impl PartialOrd for PrivilegedProtocol {
 impl PrivilegedProtocol {
     /// Canonical lifecycle phase order (`lifecycle.md` §2):
     /// `Layout -> Implementation -> Registration -> Dynamic -> DynamicClass`.
-    pub const PHASE_ORDER: [Self; 5] = [
-        Self::Layout,
-        Self::Implementation,
-        Self::Registration,
-        Self::Dynamic,
-        Self::DynamicClass,
-    ];
+    pub const PHASE_ORDER: [Self; 5] = [Self::Layout, Self::Implementation, Self::Registration, Self::Dynamic, Self::DynamicClass];
 
     /// Every privileged protocol in canonical phase order.
     pub const ALL: [Self; 5] = Self::PHASE_ORDER;
@@ -296,11 +290,17 @@ pub(crate) fn class_wide_attribute_targets(
     let hosts = applications
         .values()
         .filter_map(|application| {
-            let AttributeOwnerId::Declaration(host) = &application.id.owner else { return None };
-            application.hooks.iter().any(|hook| {
-                matches!(&hook.outcome, HookOutcome::Completed(effects)
+            let AttributeOwnerId::Declaration(host) = &application.id.owner else {
+                return None;
+            };
+            application
+                .hooks
+                .iter()
+                .any(|hook| {
+                    matches!(&hook.outcome, HookOutcome::Completed(effects)
                     if effects.iter().any(|effect| matches!(effect, StagedHookEffect::Intercept { class_wide: true, .. })))
-            }).then_some(host)
+                })
+                .then_some(host)
         })
         .collect::<BTreeSet<_>>();
 
@@ -314,36 +314,54 @@ pub(crate) fn class_wide_attribute_targets(
         .flat_map(|(factory, product)| [factory, &product.initializer])
         .collect::<BTreeSet<_>>();
 
-    hosts.into_iter().map(|host| {
-        let class = instantiation.get(host);
-        let mut targets = BTreeSet::new();
-        for side in [DispatchSide::Instance, DispatchSide::Class] {
-            targets.extend(dispatch.effective_direct_callables(hierarchy, host, side));
-            for route in dispatch.effective_routes_for(host, side) {
-                targets.extend(route.arms.iter().map(|arm| arm.arm.source_callable.clone()));
+    hosts
+        .into_iter()
+        .map(|host| {
+            let class = instantiation.get(host);
+            let mut targets = BTreeSet::new();
+            for side in [DispatchSide::Instance, DispatchSide::Class] {
+                targets.extend(dispatch.effective_direct_callables(hierarchy, host, side));
+                for route in dispatch.effective_routes_for(host, side) {
+                    targets.extend(route.arms.iter().map(|arm| arm.arm.source_callable.clone()));
+                }
             }
-        }
-        targets.retain(|target| {
-            !constructor_callables.contains(target)
-                && signatures.get(target).is_some_and(|signature| !signature.is_intrinsic && signature.implementation.is_telos())
-                && !class.is_some_and(|class| class.unresolved.iter().any(|requirement| &requirement.callable == target))
-        });
-        (host.clone(), targets)
-    }).collect()
+            targets.retain(|target| {
+                !constructor_callables.contains(target)
+                    && signatures
+                        .get(target)
+                        .is_some_and(|signature| !signature.is_intrinsic && signature.implementation.is_telos())
+                    && !class.is_some_and(|class| class.unresolved.iter().any(|requirement| &requirement.callable == target))
+            });
+            (host.clone(), targets)
+        })
+        .collect()
 }
 
 /// Diagnostic for a hook that rejected or could not execute.
-pub fn hook_failure(id: &AttributeArgumentId, protocol: PrivilegedProtocol, outcome: &crate::attribute_context::HookOutcome, range: SourceRange) -> Option<SemanticDiagnostic> {
+pub fn hook_failure(
+    id: &AttributeArgumentId,
+    protocol: PrivilegedProtocol,
+    outcome: &crate::attribute_context::HookOutcome,
+    range: SourceRange,
+) -> Option<SemanticDiagnostic> {
     use crate::attribute_context::HookOutcome;
     let (code, message) = match outcome {
         HookOutcome::Completed(_) => return None,
         HookOutcome::Rejected(message) => (
             DiagnosticCode::AttributeHookRejected,
-            format!("attribute `@{}` rejected this declaration in `{}`: {message}", id.attribute_name, protocol.trait_name()),
+            format!(
+                "attribute `@{}` rejected this declaration in `{}`: {message}",
+                id.attribute_name,
+                protocol.trait_name()
+            ),
         ),
         HookOutcome::Failed(cause) => (
             DiagnosticCode::AttributeHookNonStatic,
-            format!("attribute `@{}` hook of `{}` is not statically executable: {cause}", id.attribute_name, protocol.trait_name()),
+            format!(
+                "attribute `@{}` hook of `{}` is not statically executable: {cause}",
+                id.attribute_name,
+                protocol.trait_name()
+            ),
         ),
     };
     Some(SemanticDiagnostic::error_in(id.module().clone(), code, message, range))
@@ -369,9 +387,7 @@ pub type PendingAttributeProviders = std::collections::BTreeMap<crate::identity:
 /// Identifies declarations that may expose a pending view to preflight.
 /// The provider frame publishes the nominal instance receiver, so class-side
 /// callables require a separate receiver contract before they can be pending.
-pub(crate) fn provider_eligible_callables(
-    classes: &std::collections::BTreeMap<DeclarationId, &telos_ast::ast::ClassDef>,
-) -> BTreeSet<CallableId> {
+pub(crate) fn provider_eligible_callables(classes: &std::collections::BTreeMap<DeclarationId, &telos_ast::ast::ClassDef>) -> BTreeSet<CallableId> {
     use crate::checker::declaration_signature::callable_ids_for_members;
     use crate::class_instantiation::class_member_is_requirement;
     use telos_ast::ast::ClassMember;
@@ -395,14 +411,14 @@ pub(crate) fn provider_eligible_callables(
     eligible
 }
 
-pub(crate) fn provider_preflight(
-    applications: &BTreeMap<AttributeArgumentId, Arc<PrivilegedAttributeApplication>>,
-) -> PendingAttributeProviders {
+pub(crate) fn provider_preflight(applications: &BTreeMap<AttributeArgumentId, Arc<PrivilegedAttributeApplication>>) -> PendingAttributeProviders {
     let mut pending = PendingAttributeProviders::new();
     for (id, application) in applications {
         let AttributeOwnerId::Callable(callable) = &id.owner else { continue };
         if application.is_admitted()
-            && application.protocol(PrivilegedProtocol::Implementation).is_some_and(|selected| selected.view.kind.is_pending())
+            && application
+                .protocol(PrivilegedProtocol::Implementation)
+                .is_some_and(|selected| selected.view.kind.is_pending())
         {
             pending.entry(callable.clone()).or_default().push(id.clone());
         }
@@ -455,7 +471,13 @@ pub fn target_views(store: &mut TypeStore, declarations: &DeclarationTypeTable, 
             }
             views.extend(apply_view(store, declarations, TargetViewKind::Storage, &[host, *logical]));
         }
-        TargetShape::Callable { kind, parameters, argument_pack, result, provider_eligible } => {
+        TargetShape::Callable {
+            kind,
+            parameters,
+            argument_pack,
+            result,
+            provider_eligible,
+        } => {
             let specialized = match (kind, parameters.as_ref()) {
                 (SelectorKind::Getter, []) => apply_view(store, declarations, TargetViewKind::Getter, &[host, *result]),
                 (SelectorKind::Method, []) => apply_view(store, declarations, TargetViewKind::NullaryMethod, &[host, *result]),
@@ -550,7 +572,15 @@ pub(crate) fn declared_argument_pack(store: &mut TypeStore, parameters: &[crate:
     }
     let fixed_positionals = store.type_pack(positionals.into_iter().map(|element| element.ty).collect()).ok()?;
     let fixed_labeled = store
-        .labeled_type_pack(labeled.into_iter().map(|element| LabeledTypePackElement { label: element.label.expect("labeled lane"), element: element.ty }).collect())
+        .labeled_type_pack(
+            labeled
+                .into_iter()
+                .map(|element| LabeledTypePackElement {
+                    label: element.label.expect("labeled lane"),
+                    element: element.ty,
+                })
+                .collect(),
+        )
         .ok()?;
     positional_lanes.insert(0, fixed_positionals);
     labeled_lanes.insert(0, fixed_labeled);
@@ -621,7 +651,11 @@ pub fn owner_description(id: &AttributeArgumentId) -> String {
 }
 
 fn protocol_list(protocols: &[PrivilegedProtocol]) -> String {
-    protocols.iter().map(|protocol| format!("`{}`", protocol.trait_name())).collect::<Vec<_>>().join(", ")
+    protocols
+        .iter()
+        .map(|protocol| format!("`{}`", protocol.trait_name()))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// `attribute.illegal-target`: a discovered protocol has no applicable view.
@@ -697,10 +731,17 @@ mod tests {
         for protocol in PrivilegedProtocol::ALL {
             let declaration = protocol.declaration();
             assert_eq!(PrivilegedProtocol::from_declaration(&declaration), Some(protocol));
-            assert_eq!(declaration, DeclarationId::new(crate::core_surface::universe_module(&["attribute"]), protocol.trait_name().into()));
+            assert_eq!(
+                declaration,
+                DeclarationId::new(crate::core_surface::universe_module(&["attribute"]), protocol.trait_name().into())
+            );
         }
         let user = DeclarationId::new(crate::core_surface::universe_module(&["other"]), "LayoutDerive".into());
-        assert_eq!(PrivilegedProtocol::from_declaration(&user), None, "same-named trait elsewhere is not privileged");
+        assert_eq!(
+            PrivilegedProtocol::from_declaration(&user),
+            None,
+            "same-named trait elsewhere is not privileged"
+        );
     }
 
     #[test]

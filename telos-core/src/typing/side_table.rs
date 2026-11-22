@@ -3,8 +3,8 @@
 
 use crate::heap::ObjRef;
 use crate::typing::handle::{MetadataPoolId, RuntimeTypeRef};
-use telos_type_meta::declaration::CallableRecordId;
 use std::collections::HashMap;
+use telos_type_meta::declaration::CallableRecordId;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RuntimeCallableRef {

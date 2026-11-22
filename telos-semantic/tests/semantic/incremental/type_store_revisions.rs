@@ -1,10 +1,10 @@
 use super::support::{multi_module_input, single_module_input};
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
 use telos_semantic::db::QueryKey;
 use telos_semantic::identity::DeclarationId;
 use telos_semantic::session::SemanticWorkspaceSession;
-use std::sync::Arc;
 
 #[test]
 fn unchanged_module_semantic_structure_shard_is_retained() {
@@ -616,14 +616,14 @@ fn snapshot_metadata_does_not_publish_data_cases_as_static_domains() {
     .build_bundle(&[])
     .expect("revision B snapshot metadata");
 
-    assert!(bundle
-        .static_domains
-        .iter()
-        .all(|record| {
+    assert!(
+        bundle.static_domains.iter().all(|record| {
             !matches!(&record.declaration,
             StableStaticDomainDeclarationRef::Nominal(declaration)
                 if declaration.path.last().is_some_and(|name| name.as_ref() == "Shape"))
-        }), "ordinary data must not be exported as a static-only domain");
+        }),
+        "ordinary data must not be exported as a static-only domain"
+    );
     validate_metadata_bundle(&bundle, &ValidationLimits::default()).expect("revision B metadata validates");
 
     let json = encode_metadata_json(&bundle).expect("encode snapshot metadata");

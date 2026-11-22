@@ -8,6 +8,16 @@ use crate::error::{PhError, VmBootstrapError};
 use crate::modules::canonical_universe::{CanonicalCompilerImageView, CanonicalUniverseBuildError};
 use crate::modules::compile::{CompiledProgram, EntrySelection, ProgramCompilationOptions, ProgramCompileError, ProgramCompiler};
 use crate::modules::package_image::PackageCompilerImageError;
+#[cfg(test)]
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+#[cfg(feature = "allocation-diagnostics")]
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 use telos_compiler_artifact::attribute::{ATTRIBUTE_SECTION_SCHEMA_V1, AttributeArtifactSectionV1, AttributeSectionLimitsV1};
 use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainerView};
 use telos_compiler_artifact::digest::{
@@ -21,9 +31,7 @@ use telos_compiler_artifact::header::{
 use telos_compiler_artifact::identity::TeloscPackageIdentity;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::metadata::{METADATA_SECTION_SCHEMA_V1, MetadataPreflightLimits, MetadataSectionError, MetadataSectionV1};
-use telos_compiler_artifact::module_world::{
-    ArtifactModuleId, AvailabilityAuthorityV1, AvailabilityProductV1, AvailabilityTimingV1, TargetV1,
-};
+use telos_compiler_artifact::module_world::{ArtifactModuleId, AvailabilityAuthorityV1, AvailabilityProductV1, AvailabilityTimingV1, TargetV1};
 use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
 use telos_compiler_artifact::module_world_v8::{MODULE_WORLD_SCHEMA_V8, ModuleWorldV8};
 use telos_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V2, PresentationSectionV1};
@@ -45,16 +53,6 @@ use telos_semantic::static_value::StaticExportContext;
 use telos_semantic::types::store::artifact::TypeExportContext;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::{SEMANTIC_MODEL_VERSION, SemanticMetadataBundle, TYPE_METADATA_SCHEMA_VERSION};
-#[cfg(test)]
-use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet};
-use std::fs::File;
-use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-#[cfg(feature = "allocation-diagnostics")]
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
 
 #[cfg(feature = "allocation-diagnostics")]
 const LOAD_ALLOCATION_DIAGNOSTIC_STAGE_NAMES: [&str; 15] = [
@@ -521,12 +519,7 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     );
     let attributes_len = attributes_bytes.as_ref().map_or(0, Vec::len);
     if let Some(bytes) = attributes_bytes {
-        builder.add_section(
-            SectionKind::Attributes,
-            ATTRIBUTE_SECTION_SCHEMA_V1,
-            SectionFlags::REQUIRED,
-            bytes,
-        );
+        builder.add_section(SectionKind::Attributes, ATTRIBUTE_SECTION_SCHEMA_V1, SectionFlags::REQUIRED, bytes);
     }
     builder.add_section(SectionKind::Presentation, PRESENTATION_SCHEMA_V2, SectionFlags::empty(), presentation_bytes);
 
@@ -688,8 +681,8 @@ pub(crate) fn relower_full_universe_telosc(
         .ok_or(TeloscArtifactError::Capability("canonical Universe product has no compiler image"))?;
     let compiler_view = TeloscContainerView::parse(compiler_bytes, limits)?;
     let metadata_bytes = encode_universe_metadata(view.metadata, limits)?;
-    let (staged, executable_attributes) = crate::artifact::capture::capture_canonical_universe_executable_with_attributes(canonical)
-        .map_err(TeloscArtifactError::from)?;
+    let (staged, executable_attributes) =
+        crate::artifact::capture::capture_canonical_universe_executable_with_attributes(canonical).map_err(TeloscArtifactError::from)?;
     let executable_limits = ExecutableImageLimitsV1::default();
     let mut budget = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
     let image = Arc::new(ExecutableImageV1::decode(staged.payload(), limits, &executable_limits, &mut budget)?);
@@ -747,12 +740,7 @@ pub(crate) fn relower_full_universe_telosc(
         metadata_bytes.clone(),
     );
     if let Some(bytes) = merged_attributes_bytes {
-        builder.add_section(
-            SectionKind::Attributes,
-            ATTRIBUTE_SECTION_SCHEMA_V1,
-            SectionFlags::REQUIRED,
-            bytes,
-        );
+        builder.add_section(SectionKind::Attributes, ATTRIBUTE_SECTION_SCHEMA_V1, SectionFlags::REQUIRED, bytes);
     }
     builder.add_section(
         SectionKind::Executable,
@@ -1440,10 +1428,7 @@ fn validate_reader_header(header: &TeloscHeaderV2) -> Result<(), TeloscArtifactE
     }
     super::telosc_staging::validate_compiler_header_abi(header)?;
     let compiler = WireCapabilities::CANONICAL_COMPILER_IMAGE_V1 | WireCapabilities::RUNTIME_PUBLIC_METADATA;
-    let allowed = compiler
-        | WireCapabilities::PORTABLE_EXECUTABLE
-        | WireCapabilities::PRESENTATION
-        | WireCapabilities::ATTRIBUTE_PUBLICATION;
+    let allowed = compiler | WireCapabilities::PORTABLE_EXECUTABLE | WireCapabilities::PRESENTATION | WireCapabilities::ATTRIBUTE_PUBLICATION;
     if !header.capabilities.contains(compiler) || (header.capabilities & !allowed) != WireCapabilities::empty() {
         return Err(TeloscArtifactError::Capability("unsupported Universe artifact capability set"));
     }

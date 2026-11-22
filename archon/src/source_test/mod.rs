@@ -5,11 +5,11 @@ pub mod matcher;
 pub mod materialize;
 pub mod outcome;
 
+use crate::test_identity::TestIdentity;
 use crate::toolchain::Toolchain;
 use fixture::{DiscoveredFixture, discover_fixtures};
 use matcher::{Mismatch, match_fixture};
 use materialize::materialize_fixture;
-use crate::test_identity::TestIdentity;
 use outcome::{SourceFixtureResult, SourceOutcome};
 use std::path::Path;
 

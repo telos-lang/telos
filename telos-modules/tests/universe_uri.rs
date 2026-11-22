@@ -1,6 +1,4 @@
-use telos_modules::{
-    ModuleComponent, ModuleId, ModulePath, ProjectIdentity, ResolvedProjectId, UNIVERSE_NODES, universe_module_from_uri, universe_module_uri,
-};
+use telos_modules::{ModuleComponent, ModuleId, ModulePath, ProjectIdentity, ResolvedProjectId, UNIVERSE_NODES, universe_module_from_uri, universe_module_uri};
 
 fn node_id(path: &[&str]) -> ModuleId {
     let components = path

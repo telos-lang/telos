@@ -296,7 +296,8 @@ impl<'a> StableRowLackCollector<'a> {
             | TypeData::Nominal { .. }
             | TypeData::Parameter(_)
             | TypeData::SelfType(_)
-            | TypeData::ConstInt(_) | TypeData::Exact(_)
+            | TypeData::ConstInt(_)
+            | TypeData::Exact(_)
             | TypeData::TypeForm(_)
             | TypeData::BoundType(_) => {}
         }
@@ -470,12 +471,13 @@ impl<'a> StableRowLackCollector<'a> {
             ScopedTypeData::PackProjection { subject, .. } => self.visit_scoped_type(subject),
             ScopedTypeData::TypeMemberProjection(proj) => {
                 match proj.subject {
-                    crate::types::type_lambda::ScopedProjectionSubject::Type(ty)
-                    | crate::types::type_lambda::ScopedProjectionSubject::RecordRow(ty) => self.visit_scoped_type(ty),
+                    crate::types::type_lambda::ScopedProjectionSubject::Type(ty) | crate::types::type_lambda::ScopedProjectionSubject::RecordRow(ty) => {
+                        self.visit_scoped_type(ty)
+                    }
                 }
                 for arg in proj.arguments.iter() {
-                    if let crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty)
-                    | crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(ty) = arg
+                    if let crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty) | crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(ty) =
+                        arg
                     {
                         self.visit_scoped_type(*ty);
                     }

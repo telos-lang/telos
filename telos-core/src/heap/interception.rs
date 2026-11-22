@@ -3,13 +3,13 @@
 //! Only the VM constructs these objects (INT-INVOCATION-INTERNAL-CONSTRUCTION):
 //! every field is crate-private and the source language has no constructor.
 
-use std::sync::Arc;
 use crate::heap::{ClassId, ObjRef};
 use crate::interner::Symbol;
 use crate::method::RuntimeAccessOrigin;
 use crate::modules::semantic_lowering::DataConstructionLoweringSpec;
 use crate::typing::RuntimeTypeRef;
 use crate::value::Value;
+use std::sync::Arc;
 
 /// Immutable call state shared by an invocation and escaped continuations.
 ///
@@ -158,7 +158,11 @@ impl InterceptionObject {
         let origin = crate::typing::inspect::nominal_overlay(context, self.class);
         context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
             origin,
-            arguments: self.indices.iter().map(|index| crate::typing::overlay::RuntimeStaticArgument::Term(*index)).collect(),
+            arguments: self
+                .indices
+                .iter()
+                .map(|index| crate::typing::overlay::RuntimeStaticArgument::Term(*index))
+                .collect(),
         })
     }
 }

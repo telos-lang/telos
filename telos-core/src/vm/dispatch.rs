@@ -481,8 +481,16 @@ impl VM {
         if self.heap.method(method).attribute_chain.is_some() {
             let arity = self.stack.len() - receiver_idx - 1;
             return self.call_method_with_selector_as_and_environments_at_site(
-                receiver, method, arity, caller_selector, None, source_range, caller_authority,
-                type_environment, conformance_environment, send_site,
+                receiver,
+                method,
+                arity,
+                caller_selector,
+                None,
+                source_range,
+                caller_authority,
+                type_environment,
+                conformance_environment,
+                send_site,
             );
         }
         self.reshape_rest_method_arguments(receiver_idx, positional_count, labels, &layout)?;
@@ -884,12 +892,7 @@ impl VM {
     /// Freezes an inherited delegate at publication. An ordinary selector
     /// looks up from the parent; a route arm binds the immediate parent's
     /// certified rank.
-    fn prepare_inherited_method_alias(
-        &mut self,
-        target_class: crate::heap::ClassId,
-        selector: Symbol,
-        method_id: ObjRef,
-    ) -> PhResult<()> {
+    fn prepare_inherited_method_alias(&mut self, target_class: crate::heap::ClassId, selector: Symbol, method_id: ObjRef) -> PhResult<()> {
         let target = self
             .heap
             .method(method_id)
@@ -903,10 +906,12 @@ impl VM {
             .class(target_class)
             .superclass
             .ok_or_else(|| RuntimeError::Internal("inherited alias target has no immediate superclass".into()))?;
-        let missing_binding = || RuntimeError::Internal(format!(
-            "inherited alias selector {} is absent from the parent publication",
-            self.resolve_symbol(selector)
-        ));
+        let missing_binding = || {
+            RuntimeError::Internal(format!(
+                "inherited alias selector {} is absent from the parent publication",
+                self.resolve_symbol(selector)
+            ))
+        };
         let delegate = match target {
             crate::method::InheritedMethodAliasTarget::Direct => {
                 let parent_binding = crate::heap::lookup_method_in_hierarchy(&self.heap, parent, selector).ok_or_else(missing_binding)?;
@@ -914,7 +919,8 @@ impl VM {
                     return Err(RuntimeError::Internal(format!(
                         "direct inherited alias {} resolved to a typed route head",
                         self.resolve_symbol(selector),
-                    )).into());
+                    ))
+                    .into());
                 }
                 parent_binding
             }
@@ -935,13 +941,7 @@ impl VM {
 
         let (signature, visibility, holder, access_owner, origin) = {
             let source = self.heap.method(delegate);
-            (
-                source.signature.clone(),
-                source.visibility,
-                source.holder,
-                source.access_owner,
-                source.origin,
-            )
+            (source.signature.clone(), source.visibility, source.holder, source.access_owner, source.origin)
         };
         let alias = self.heap.method_mut(method_id);
         alias.signature = signature;
@@ -949,11 +949,7 @@ impl VM {
         alias.holder = holder;
         alias.access_owner = access_owner;
         alias.origin = origin;
-        alias
-            .inherited_alias
-            .as_mut()
-            .expect("alias descriptor checked above")
-            .delegate = Some(delegate);
+        alias.inherited_alias.as_mut().expect("alias descriptor checked above").delegate = Some(delegate);
         Ok(())
     }
 
@@ -2248,13 +2244,7 @@ impl VM {
         let selector = self.interner.intern(&spec.requirement.selector.encode());
         let layout = self.invocation_layout_for_selector(selector, arity as usize)?;
         let (type_environment, method_conf_env) = if let Some(recipe) = spec.call_environment_recipe.as_deref() {
-            self.compose_trait_requirement_environments_in_world(
-                &slot_entry,
-                binding.head(),
-                recipe,
-                conformance_environment,
-                &dispatch_world,
-            )?
+            self.compose_trait_requirement_environments_in_world(&slot_entry, binding.head(), recipe, conformance_environment, &dispatch_world)?
         } else {
             let type_environment = if slot_entry.type_environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
                 slot_entry.type_environment
@@ -2349,15 +2339,14 @@ impl VM {
             .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
         for (parameter, type_recipe) in recipe.bindings.iter().cloned() {
             let target_parameter = match &parameter.owner {
-                telos_type_meta::generic::StableTypeParameterOwnerRef::Callable(_) => witness_parameters
-                    .get(parameter.index as usize)
-                    .cloned()
-                    .ok_or_else(|| {
+                telos_type_meta::generic::StableTypeParameterOwnerRef::Callable(_) => {
+                    witness_parameters.get(parameter.index as usize).cloned().ok_or_else(|| {
                         RuntimeError::Internal(format!(
                             "trait requirement witness {:?} lacks method generic parameter at index {}",
                             actual_callable, parameter.index
                         ))
-                    })?,
+                    })?
+                }
                 _ => parameter,
             };
             let ty = crate::typing::instantiate_type_recipe(type_recipe, &caller_type_env, &mut self.runtime_typing_context, &self.typing_registry)
@@ -2582,7 +2571,10 @@ impl VM {
                 type_environment,
                 conformance_environment,
                 send_site,
-                Some(super::send::SelectedSend { binding: &binding, world: Some(&dispatch_world) }),
+                Some(super::send::SelectedSend {
+                    binding: &binding,
+                    world: Some(&dispatch_world),
+                }),
             )?;
             return Ok(());
         }
@@ -2929,12 +2921,8 @@ impl VM {
             for (slot, recipe) in nested_slots.iter() {
                 // Each checked prerequisite is expressed in the original
                 // caller's bindings, with its own independent witness layout.
-                slots[*slot as usize] = self.materialize_single_conformance_slot_against(
-                    recipe,
-                    caller_type_environment,
-                    caller_conformance_env_id,
-                    capture,
-                )?;
+                slots[*slot as usize] =
+                    self.materialize_single_conformance_slot_against(recipe, caller_type_environment, caller_conformance_env_id, capture)?;
             }
             self.runtime_conformance_environments.intern(RuntimeConformanceEnvironment::new(slots))
         };
@@ -3792,7 +3780,10 @@ impl VM {
                             type_environment,
                             conformance_environment,
                             send_site,
-                            Some(super::send::SelectedSend { binding: &binding, world: Some(&dispatch_world) }),
+                            Some(super::send::SelectedSend {
+                                binding: &binding,
+                                world: Some(&dispatch_world),
+                            }),
                         )?;
                         if self.frames.len() > frames_before {
                             self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
@@ -3927,16 +3918,7 @@ impl VM {
                                 .and_then(|reps| reps.get(slot as usize).copied().flatten())
                             {
                                 let target_index = self.stack.len();
-                                self.start_represented_class_field_read(
-                                    receiver,
-                                    id,
-                                    false,
-                                    slot,
-                                    rep_id,
-                                    target_index,
-                                    callable.chunk.span_at(ip),
-                                    None,
-                                )?;
+                                self.start_represented_class_field_read(receiver, id, false, slot, rep_id, target_index, callable.chunk.span_at(ip), None)?;
                                 continue;
                             }
                             let val = instance.slots.get(slot as usize).copied().unwrap_or(Value::nil());
@@ -3948,16 +3930,7 @@ impl VM {
                                 .and_then(|reps| reps.get(slot as usize).copied().flatten())
                             {
                                 let target_index = self.stack.len();
-                                self.start_represented_class_field_read(
-                                    receiver,
-                                    id,
-                                    true,
-                                    slot,
-                                    rep_id,
-                                    target_index,
-                                    callable.chunk.span_at(ip),
-                                    None,
-                                )?;
+                                self.start_represented_class_field_read(receiver, id, true, slot, rep_id, target_index, callable.chunk.span_at(ip), None)?;
                                 continue;
                             }
                             let val = class.static_slots.get(slot as usize).copied().unwrap_or(Value::nil());
@@ -4014,16 +3987,7 @@ impl VM {
                         {
                             let target_index = self.stack.len();
                             let name_hint = callable.chunk.constants[name_idx as usize].symbol_value();
-                            self.start_represented_class_field_read(
-                                receiver,
-                                id,
-                                false,
-                                slot,
-                                rep_id,
-                                target_index,
-                                callable.chunk.span_at(ip),
-                                name_hint,
-                            )?;
+                            self.start_represented_class_field_read(receiver, id, false, slot, rep_id, target_index, callable.chunk.span_at(ip), name_hint)?;
                             continue;
                         }
                         instance.slots.get(slot as usize).copied().unwrap_or(Value::nil())
@@ -4035,16 +3999,7 @@ impl VM {
                         {
                             let target_index = self.stack.len();
                             let name_hint = callable.chunk.constants[name_idx as usize].symbol_value();
-                            self.start_represented_class_field_read(
-                                receiver,
-                                id,
-                                true,
-                                slot,
-                                rep_id,
-                                target_index,
-                                callable.chunk.span_at(ip),
-                                name_hint,
-                            )?;
+                            self.start_represented_class_field_read(receiver, id, true, slot, rep_id, target_index, callable.chunk.span_at(ip), name_hint)?;
                             continue;
                         }
                         class.static_slots.get(slot as usize).copied().unwrap_or(Value::nil())
@@ -4304,7 +4259,8 @@ impl VM {
                                 let send_site = callable.chunk.dispatch_send_site_at(ip);
                                 let layout = self.invocation_layout_for_selector(selector, arity)?;
                                 let caller_authority = self.current_caller_authority();
-                                let (type_environment, conformance_environment) = if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip).cloned() {
+                                let (type_environment, conformance_environment) = if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip).cloned()
+                                {
                                     self.validate_specialized_call(&recipe, method)?;
                                     (
                                         self.materialize_call_environment(&recipe)?,
@@ -4327,7 +4283,10 @@ impl VM {
                                     type_environment,
                                     conformance_environment,
                                     send_site,
-                                    Some(super::send::SelectedSend { binding: &binding, world: Some(&dispatch_world) }),
+                                    Some(super::send::SelectedSend {
+                                        binding: &binding,
+                                        world: Some(&dispatch_world),
+                                    }),
                                 );
                                 self.native_candidate_boundary = None;
                                 match outcome {
@@ -4637,10 +4596,8 @@ impl VM {
                                 .as_ref()
                                 .and_then(|slots| slots.get(logical_index as usize).copied())
                                 .or_else(|| desc.component_slots.is_none().then_some(logical_index as u32))
-                            && let Some(Some((rep_id, exact_physical))) = desc
-                                .represented_slots
-                                .as_ref()
-                                .and_then(|slots| slots.get(product_slot as usize).copied())
+                            && let Some(Some((rep_id, exact_physical))) =
+                                desc.represented_slots.as_ref().and_then(|slots| slots.get(product_slot as usize).copied())
                         {
                             let target_index = self.stack.len();
                             self.start_represented_data_slot_read(
@@ -4667,10 +4624,8 @@ impl VM {
                         let descriptor = data_obj.descriptor;
                         let layout_id = data_obj.storage.layout_id();
                         if let Some(desc) = self.data_registry.descriptor(descriptor)
-                            && let Some(Some((rep_id, exact_physical))) = desc
-                                .represented_slots
-                                .as_ref()
-                                .and_then(|slots| slots.get(logical_index as usize).copied())
+                            && let Some(Some((rep_id, exact_physical))) =
+                                desc.represented_slots.as_ref().and_then(|slots| slots.get(logical_index as usize).copied())
                         {
                             let target_index = self.stack.len();
                             self.start_represented_data_slot_read(
@@ -6105,8 +6060,7 @@ mod tests {
             MethodKind::Closure(old_body),
             Some(parent),
         ))));
-        vm.install_method_binding(parent, selector, old)
-            .expect("old parent publication");
+        vm.install_method_binding(parent, selector, old).expect("old parent publication");
 
         let mut alias = MethodObject::new_single(signature.clone(), MethodKind::InheritedAlias);
         alias.inherited_alias = Some(crate::method::InheritedMethodAliasRuntime {
@@ -6116,8 +6070,7 @@ mod tests {
         let alias = vm.heap.alloc(Object::Method(Box::new(alias)));
         vm.prepare_inherited_method_alias(child, selector, alias)
             .expect("child freezes inherited delegate");
-        vm.install_method_binding(child, selector, alias)
-            .expect("child publication");
+        vm.install_method_binding(child, selector, alias).expect("child publication");
 
         let new_body = vm.compile_closure(module, "2\n").expect("replacement parent body");
         let replacement = vm.heap.alloc(Object::Method(Box::new(MethodObject::new(
@@ -6125,8 +6078,7 @@ mod tests {
             MethodKind::Closure(new_body),
             Some(parent),
         ))));
-        vm.install_method_binding(parent, selector, replacement)
-            .expect("later parent republication");
+        vm.install_method_binding(parent, selector, replacement).expect("later parent republication");
 
         assert_eq!(
             vm.heap.method(alias).inherited_alias.as_ref().and_then(|alias| alias.delegate),
@@ -6159,28 +6111,24 @@ mod tests {
 
         let mut source = MethodObject::new(signature.clone(), MethodKind::Closure(body), Some(parent));
         source.access_owner = Some(parent);
-        source.route = Some(Box::new(crate::method::MethodRoute::Arm(
-            crate::method::RouteArmRuntime {
-                rank: 0,
-                arm_count: 2,
-                expected_slots: 0,
-                slots: Vec::new(),
-                expected: Some(Arc::from([])),
-            },
-        )));
+        source.route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+            rank: 0,
+            arm_count: 2,
+            expected_slots: 0,
+            slots: Vec::new(),
+            expected: Some(Arc::from([])),
+        })));
         let source = vm.heap.alloc(Object::Method(Box::new(source)));
 
         let second_body = vm.compile_closure(module, "42\n").expect("second source closure");
         let mut second = MethodObject::new(signature.clone(), MethodKind::Closure(second_body), Some(parent));
-        second.route = Some(Box::new(crate::method::MethodRoute::Arm(
-            crate::method::RouteArmRuntime {
-                rank: 1,
-                arm_count: 2,
-                expected_slots: 0,
-                slots: Vec::new(),
-                expected: Some(Arc::from([])),
-            },
-        )));
+        second.route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+            rank: 1,
+            arm_count: 2,
+            expected_slots: 0,
+            slots: Vec::new(),
+            expected: Some(Arc::from([])),
+        })));
         let second = vm.heap.alloc(Object::Method(Box::new(second)));
 
         let mut parent_head = MethodObject::new(signature.clone(), MethodKind::RouteHead, Some(parent));
@@ -6195,15 +6143,13 @@ mod tests {
             target: crate::method::InheritedMethodAliasTarget::RouteArm { parent_rank: 0 },
             delegate: None,
         });
-        alias.route = Some(Box::new(crate::method::MethodRoute::Arm(
-            crate::method::RouteArmRuntime {
-                rank: 1,
-                arm_count: 3,
-                expected_slots: 0,
-                slots: Vec::new(),
-                expected: Some(Arc::from([])),
-            },
-        )));
+        alias.route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+            rank: 1,
+            arm_count: 3,
+            expected_slots: 0,
+            slots: Vec::new(),
+            expected: Some(Arc::from([])),
+        })));
         let alias = vm.heap.alloc(Object::Method(Box::new(alias)));
 
         vm.prepare_inherited_method_alias(child, selector, alias)
@@ -6222,16 +6168,12 @@ mod tests {
         assert_eq!(vm.heap.method(source).access_owner, Some(parent));
 
         let child_head = vm.heap.class(child).get_method(selector).expect("child route head");
-        let crate::method::MethodRoute::Head { arms } =
-            vm.heap.method(child_head).route.as_deref().expect("child route metadata")
-        else {
+        let crate::method::MethodRoute::Head { arms } = vm.heap.method(child_head).route.as_deref().expect("child route metadata") else {
             panic!("child selector must publish a route head");
         };
         assert_eq!(arms.len(), 3);
         assert_eq!(arms[1], Some(alias));
-        let crate::method::MethodRoute::Arm(runtime) =
-            vm.heap.method(alias).route.as_deref().expect("alias route arm metadata")
-        else {
+        let crate::method::MethodRoute::Arm(runtime) = vm.heap.method(alias).route.as_deref().expect("alias route arm metadata") else {
             panic!("alias must remain a descendant route arm");
         };
         assert_eq!((runtime.rank, runtime.arm_count), (1, 3));

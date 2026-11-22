@@ -16,12 +16,12 @@ use crate::traits::{
 };
 use crate::types::parameter::GenericSignature;
 use telos_common::modifier::Visibility;
+use telos_compiler_artifact::semantic::aggregates::TraitRefV1;
 use telos_compiler_artifact::semantic::aggregates::VisibilityV1;
 use telos_compiler_artifact::semantic::world::{
-    CallableAssociatedTypeRequirementIdentityV1, CallableRequirementIdentityV1, TraitAssociatedTypeRequirementV1, TraitRequirementOriginV1, TraitSurfaceMemberV1,
-    TraitSurfaceRecordV1,
+    CallableAssociatedTypeRequirementIdentityV1, CallableRequirementIdentityV1, TraitAssociatedTypeRequirementV1, TraitRequirementOriginV1,
+    TraitSurfaceMemberV1, TraitSurfaceRecordV1,
 };
-use telos_compiler_artifact::semantic::aggregates::TraitRefV1;
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
 
@@ -138,7 +138,14 @@ fn reconstruct_surface(
         .vector::<TraitAssociatedTypeRequirement>(record.associated_types.len())
         .map_err(ArtifactError::Allocation)?;
     for row in &record.associated_types {
-        associated_types.push(reconstruct_associated_type(row, &declaration, &transitive_supertraits, types, owners, allocations)?);
+        associated_types.push(reconstruct_associated_type(
+            row,
+            &declaration,
+            &transitive_supertraits,
+            types,
+            owners,
+            allocations,
+        )?);
     }
     associated_types.sort_by(|left, right| left.requirement.cmp(&right.requirement));
     if associated_types.windows(2).any(|pair| pair[0].requirement == pair[1].requirement) {
@@ -193,7 +200,10 @@ fn reconstruct_trait_ref(
                 .ok_or_else(|| invalid("trait supertrait reference contains an absent type argument"))?,
         );
     }
-    Ok(TraitRef::new(declaration, allocations.boxed_slice(arguments).map_err(ArtifactError::Allocation)?))
+    Ok(TraitRef::new(
+        declaration,
+        allocations.boxed_slice(arguments).map_err(ArtifactError::Allocation)?,
+    ))
 }
 
 fn reconstruct_member(

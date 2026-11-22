@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use telos_ast::parse;
 use telos_common::selector::{Selector, SelectorBase};
 use telos_modules::identity::ModuleId;
@@ -9,7 +10,6 @@ use telos_semantic::explain::{EvidenceRef, ExplanationStep};
 use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide};
 use telos_semantic::types::evidence::{EvidenceOrigin, EvidenceStatus, TypeKnowledge, UnknownReason};
 use telos_semantic::{Assignability, TypeId, analyze_single_module, check_assignability, is_subtype};
-use std::sync::Arc;
 
 type Analysis = telos_semantic::workspace::SemanticAnalysis;
 use crate::semantic::support::Fixture;

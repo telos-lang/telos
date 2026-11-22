@@ -9,6 +9,11 @@
 //! - Test exact allocation budgets (R.G4 baseline: 366,789,583 bytes) and source-denied compiler execution
 
 use clap::{Parser, Subcommand};
+use serde::Serialize;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Instant;
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_core::modules::canonical_artifact::{
@@ -19,11 +24,6 @@ use telos_core::modules::canonical_universe::canonical_universe_program;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::vm::BufferedOutput;
 use telos_core::vm::VM;
-use serde::Serialize;
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::time::Instant;
 
 /// Escapes a field according to standard RFC 4180 CSV rules.
 pub fn csv_escape(s: &str) -> String {

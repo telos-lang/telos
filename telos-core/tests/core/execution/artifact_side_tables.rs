@@ -19,9 +19,8 @@ fn create_temp_package(root: &Path, name: &str, main: &str) -> PathBuf {
     let pkg = root.join(name);
     let src = pkg.join("src");
     std::fs::create_dir_all(&src).expect("create source dir");
-    let manifest = format!(
-        "[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"{name}\"\nentry = \"{name}.main\"\n"
-    );
+    let manifest =
+        format!("[package]\nname = \"{name}\"\nnamespace = \"{name}\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"{name}\"\nentry = \"{name}.main\"\n");
     std::fs::write(pkg.join("Archon.toml"), manifest).expect("write manifest");
     std::fs::write(src.join(".telos"), "expose .main\n").expect("write module manifest");
     std::fs::write(src.join("main.telos"), main).expect("write main");

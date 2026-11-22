@@ -10,11 +10,11 @@ use super::type_import::ReconstructedTypeGraph;
 use crate::diagnostic::SemanticSourceSpan;
 use crate::enum_requirements::{CaseRequirementResult, CaseRequirementStatus, EnumRequirement, EnumRequirementId};
 use crate::identity::{CallableOwnerId, DeclarationId, DispatchSide};
+use std::sync::Arc;
 use telos_common::range::SourceRange;
 use telos_compiler_artifact::semantic::world::{CaseRequirementStatusV1, EnumRequirementOwnerV1};
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
-use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 struct ImportedEnumRequirementOwner {

@@ -219,10 +219,7 @@ fn install_intrinsic_source_members(store: &mut TypeStore, resolver: &mut Simple
                 selector,
                 parameters: parameters
                     .into_iter()
-                    .map(|(name, domain)| TypeMemberParameter {
-                        name: name.into(),
-                        domain,
-                    })
+                    .map(|(name, domain)| TypeMemberParameter { name: name.into(), domain })
                     .collect::<Vec<_>>()
                     .into_boxed_slice(),
                 result_domain,

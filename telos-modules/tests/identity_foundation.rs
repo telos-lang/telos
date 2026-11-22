@@ -1,5 +1,5 @@
-use telos_modules::{ModuleComponent, ModulePath, ProjectRevisionFingerprint, ProjectSourceIdentity, StableModuleKey, StableProjectKey};
 use std::path::PathBuf;
+use telos_modules::{ModuleComponent, ModulePath, ProjectRevisionFingerprint, ProjectSourceIdentity, StableModuleKey, StableProjectKey};
 
 #[test]
 fn stable_module_key_is_source_backed_and_module_qualified() {

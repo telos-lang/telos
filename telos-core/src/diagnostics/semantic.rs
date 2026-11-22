@@ -3,9 +3,10 @@
 //! This module projects evidence already produced by `telos-semantic`; it
 //! does not run inference, type comparison, or name resolution.
 
-use telos_diagnostics::{
-    Label, LabelKind, LabelRole, RenderConfig, ReportNote, ReportSection, ReportSectionKind, Severity, SourceSnippet, format_diagnostic,
-};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use telos_diagnostics::{Label, LabelKind, LabelRole, RenderConfig, ReportNote, ReportSection, ReportSectionKind, Severity, SourceSnippet, format_diagnostic};
 use telos_modules::{identity::ModuleId, source::ParsedModuleUnit};
 use telos_semantic::{
     DiagnosticDetail, DiagnosticGuidance, DiagnosticPresenter, DiagnosticSeverity, ExplanationRef, SemanticDiagnostic, SemanticSnapshot,
@@ -13,9 +14,6 @@ use telos_semantic::{
     presentation::TypePresenter,
     types::{EvidenceStatus, TypeKnowledge},
 };
-use serde_json::{Value, json};
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 /// Source files available to a semantic diagnostic presenter.
 pub struct SemanticDiagnosticSources<'a> {

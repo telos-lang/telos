@@ -1,3 +1,7 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_modules::{
     CanonicalExternalModuleWorld, ExternalModuleAuthority, ExternalModuleAuthoritySet, InterfaceBuilder, ModuleId, ModuleKind, ModuleLinker, ModuleLoadError,
@@ -7,10 +11,6 @@ use telos_modules::{
 };
 use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::identity::StableProjectRef;
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::Path;
-use std::sync::Arc;
 use tempfile::TempDir;
 
 fn project(root: &Path, name: &str, dependencies: &str) -> std::path::PathBuf {

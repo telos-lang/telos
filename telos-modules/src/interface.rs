@@ -88,9 +88,9 @@ impl ModuleSourceContributionCollection {
     /// Every function contribution to the behavior entry of `selector`, in
     /// source order. Source order fixes only the source-callable ordinal.
     pub fn callable_candidates<'a>(&'a self, selector: &'a Selector) -> impl Iterator<Item = &'a ModuleSourceContribution> + 'a {
-        self.contributions.iter().filter(move |contribution| {
-            contribution.kind == ModuleSourceContributionKind::Function && contribution.selector.as_ref() == Some(selector)
-        })
+        self.contributions
+            .iter()
+            .filter(move |contribution| contribution.kind == ModuleSourceContributionKind::Function && contribution.selector.as_ref() == Some(selector))
     }
 
     /// Whether this source has any exact-selector collision.

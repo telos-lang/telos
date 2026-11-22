@@ -14,9 +14,9 @@ use crate::types::outcome::RelationOutcome;
 use crate::types::parameter::GenericSignature;
 use crate::types::relation::TypeHierarchy;
 use crate::types::store::TypeStore;
+use std::sync::Arc;
 use telos_ast::ast::Statement;
 use telos_common::range::SourceRange;
-use std::sync::Arc;
 
 #[allow(deprecated)]
 fn stmt_range(stmt: &Statement) -> SourceRange {
@@ -104,7 +104,11 @@ pub fn analyze_callable_body(context: BodyAnalysisContext<'_>, request: Callable
 }
 
 /// Analyzes a callable whose syntax body is a source expression.
-pub fn analyze_callable_expression_body(context: BodyAnalysisContext<'_>, request: CallableBodyRequest<'_>, expression: &telos_ast::ast::Expr) -> CallableAnalysis {
+pub fn analyze_callable_expression_body(
+    context: BodyAnalysisContext<'_>,
+    request: CallableBodyRequest<'_>,
+    expression: &telos_ast::ast::Expr,
+) -> CallableAnalysis {
     analyze_callable_body_with_attribute_context(context, request, None, Some(expression))
 }
 
@@ -332,7 +336,9 @@ fn analyze_callable_body_with_attribute_context(
         ctx.current_callable = Some(callable.clone());
         ctx.current_class = None;
         ctx.current_side = callable.side;
-        ctx.receiver_context = crate::checker::context::ReceiverContext::Module { module: callable.module().clone() };
+        ctx.receiver_context = crate::checker::context::ReceiverContext::Module {
+            module: callable.module().clone(),
+        };
     } else {
         ctx.current_callable = Some(callable.clone());
         ctx.current_class = match callable.owner {
@@ -343,7 +349,10 @@ fn analyze_callable_body_with_attribute_context(
         ctx.current_side = callable.side;
         if let Some(owner) = ctx.current_class.clone() {
             if callable.side == crate::identity::DispatchSide::Class {
-                let receiver_type = ctx.declaration_info(&owner).and_then(|i| i.class_object_type).unwrap_or_else(|| ctx.store.nominal(owner.clone()));
+                let receiver_type = ctx
+                    .declaration_info(&owner)
+                    .and_then(|i| i.class_object_type)
+                    .unwrap_or_else(|| ctx.store.nominal(owner.clone()));
                 ctx.receiver_context = crate::checker::context::ReceiverContext::Class { owner, receiver_type };
             } else {
                 let receiver_type = ctx.instance_type_of(&owner).unwrap_or_else(|| ctx.store.nominal(owner.clone()));
@@ -379,9 +388,7 @@ fn analyze_callable_body_with_attribute_context(
     let constructor_body = constructor_owner.is_some();
     ctx.current_constructor_owner = constructor_owner.clone();
     if let Some(owner) = constructor_owner.as_ref() {
-        ctx.record_semantic_dependency(
-            crate::checker::analysis::SemanticDependency::ConstructorInitialization(owner.clone()),
-        );
+        ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ConstructorInitialization(owner.clone()));
     }
     if let (Some(owner), Some(products)) = (constructor_owner.as_ref(), constructor_initializations) {
         if let Some(parent) = hierarchy.superclass(owner).cloned() {
@@ -391,11 +398,7 @@ fn analyze_callable_body_with_attribute_context(
                 Some(Statement::Expr {
                     expr: telos_ast::ast::Expr::MethodCall(call),
                     ..
-                }) => {
-                    matches!(&call.object, telos_ast::ast::Expr::SuperVar { .. })
-                        && call.method == "call"
-                        && call.method_range.is_none()
-                }
+                }) => matches!(&call.object, telos_ast::ast::Expr::SuperVar { .. }) && call.method == "call" && call.method_range.is_none(),
                 _ => false,
             };
             ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::HierarchyEdge(owner.clone()));
@@ -410,8 +413,10 @@ fn analyze_callable_body_with_attribute_context(
     );
     // Class invariants run against fully constructed instances, so every
     // instance field is seeded as already initialized.
-    if matches!(attribute_context, None | Some(crate::attribute_analysis::AttributeAnalysisContext::ClassInvariant))
-        && let Some(field_lifecycle) = field_lifecycle
+    if matches!(
+        attribute_context,
+        None | Some(crate::attribute_analysis::AttributeAnalysisContext::ClassInvariant)
+    ) && let Some(field_lifecycle) = field_lifecycle
     {
         ctx.attach_field_lifecycle(field_lifecycle);
         if let Some(owner) = callable.try_declaration_owner() {
@@ -646,14 +651,16 @@ fn analyze_callable_body_with_attribute_context(
                 ctx.expected_return
                     .as_ref()
                     .filter(|contract| !contract.is_dynamic)
-                    .map(|contract| crate::checker::expected::ExpectedType::proper_from(
-                        contract.ty,
-                        crate::checker::expected::ExpectationOrigin::ReturnContract,
-                    ))
+                    .map(|contract| {
+                        crate::checker::expected::ExpectedType::proper_from(contract.ty, crate::checker::expected::ExpectationOrigin::ReturnContract)
+                    })
                     .unwrap_or_default()
             };
             let mut typed = crate::checker::expression::analyze_expression(&mut ctx, expression, &expected);
-            if attribute_context.is_none() && !constructor_body && !setter_body && ctx.flow.is_reachable()
+            if attribute_context.is_none()
+                && !constructor_body
+                && !setter_body
+                && ctx.flow.is_reachable()
                 && let Some(expected_return) = ctx.expected_return.clone().filter(|contract| !contract.is_dynamic)
             {
                 let relation = ctx.apply_knowledge_against_type(

@@ -192,14 +192,17 @@ impl<I> Printable for Stream<I>
         .conformance_index
         .iter()
         .find(|(_, c)| {
-            c.trait_ref.declaration == printable_trait
-                && matches!(c.target, telos_semantic::impls::ConformanceTarget::Declaration(ref d) if d == &stream_decl)
+            c.trait_ref.declaration == printable_trait && matches!(c.target, telos_semantic::impls::ConformanceTarget::Declaration(ref d) if d == &stream_decl)
         })
         .expect("conformance contribution")
         .1;
 
     let sig = contribution.generic_signature.as_ref().expect("impl generic signature");
-    assert_eq!(sig.parameters.len(), 1, "each head determines every parameter from its target or trait reference");
+    assert_eq!(
+        sig.parameters.len(),
+        1,
+        "each head determines every parameter from its target or trait reference"
+    );
     // 2 constraints: Conforms(I, Iterator), Conforms(<I as Iterator>::Item, Printable)
     assert_eq!(sig.constraints.len(), 2);
 
@@ -1323,9 +1326,7 @@ impl<T> Container for Box<T>
 
     let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&key, &mut context);
     match proof {
-        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(
-            derived,
-        )) => {
+        telos_semantic::generic_evidence::GenericConformanceProof::Proven(telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived)) => {
             let exact_source = derived.exact_source().unwrap();
             assert_eq!(exact_source.associated_types.len(), 1);
             let (_req, binding) = exact_source.associated_types.iter().next().unwrap();

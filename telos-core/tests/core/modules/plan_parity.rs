@@ -5,6 +5,8 @@
 //! explicit `ResolvedBuildPlan`. The artifacts must be byte-identical. Failures
 //! of the plan's named objects must fail closed rather than read source.
 
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_core::compiler::attributes::CompileMode;
@@ -15,8 +17,6 @@ use telos_core::modules::canonical_artifact::{
 use telos_core::modules::canonical_universe::canonical_universe_program;
 use telos_core::toolchain::*;
 use telos_modules::{ModuleComponent, ModulePath};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 /// One Universe per test binary: building it dominates the runtime.
 fn shared_universe(limits: &ValidationLimits) -> Arc<LoadedUniverseArtifact> {

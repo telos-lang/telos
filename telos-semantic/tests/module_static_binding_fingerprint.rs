@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use telos_ast::ast::{Pattern, Statement};
 use telos_common::range::SourceRange;
 use telos_common::selector::Selector;
@@ -14,7 +15,6 @@ use telos_semantic::identity::{BindingId, CallableId, DeclarationId, Explanation
 use telos_semantic::module_bindings::ModuleStaticBindingIndex;
 use telos_semantic::signature::ReturnContractValidation;
 use telos_semantic::types::evidence::{TypeKnowledge, UnknownReason};
-use std::sync::Arc;
 
 fn module() -> ModuleId {
     ModuleId::resolved(

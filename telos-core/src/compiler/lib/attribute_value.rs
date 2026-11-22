@@ -10,21 +10,25 @@ use telos_semantic::static_value::StaticInt;
 impl Compiler<'_> {
     /// Emits only construction instructions for a closed payload. In particular
     /// this never sends to the attribute initializer or evaluates its arguments.
-    pub(super) fn emit_attribute_configuration(
-        &mut self,
-        descriptor: &StaticConstantRuntimeDescriptor,
-        range: SourceRange,
-    ) -> Result<(), CompilerError> {
+    pub(super) fn emit_attribute_configuration(&mut self, descriptor: &StaticConstantRuntimeDescriptor, range: SourceRange) -> Result<(), CompilerError> {
         use StaticConstantRuntimeDescriptor as D;
 
         let instruction = match descriptor {
             D::Materialized(MaterializationDescriptor::NullaryVariant(variant)) => {
-                let index = self.functions.last_mut().unwrap().chunk.executable_semantics.add_variant_target(variant, range)?;
+                let index = self
+                    .functions
+                    .last_mut()
+                    .unwrap()
+                    .chunk
+                    .executable_semantics
+                    .add_variant_target(variant, range)?;
                 Bytecode::LoadVariantSingleton(index)
             }
             D::Materialized(descriptor) => {
                 let depth = self.vm.temp_root_depth();
-                let result = self.vm.materialize_descriptor(descriptor, &"attribute configuration")
+                let result = self
+                    .vm
+                    .materialize_descriptor(descriptor, &"attribute configuration")
                     .map_err(|error| CompilerError::Message(format!("unable to materialize attribute configuration: {error}")))
                     .and_then(|value| self.add_constant(value, range));
                 self.vm.truncate_temp_roots(depth);
@@ -34,7 +38,13 @@ impl Compiler<'_> {
                 for component in components.iter() {
                     self.emit_attribute_configuration(component, range)?;
                 }
-                let constructor = self.functions.last_mut().unwrap().chunk.executable_semantics.add_data_construction(construction.clone(), range)?;
+                let constructor = self
+                    .functions
+                    .last_mut()
+                    .unwrap()
+                    .chunk
+                    .executable_semantics
+                    .add_data_construction(construction.clone(), range)?;
                 Bytecode::ConstructData {
                     constructor,
                     arity: checked_send_arity("attribute configuration data", components.len(), range)?,
@@ -44,7 +54,13 @@ impl Compiler<'_> {
                 for field in payload.iter() {
                     self.emit_attribute_configuration(field, range)?;
                 }
-                let variant = self.functions.last_mut().unwrap().chunk.executable_semantics.add_variant_target(variant, range)?;
+                let variant = self
+                    .functions
+                    .last_mut()
+                    .unwrap()
+                    .chunk
+                    .executable_semantics
+                    .add_variant_target(variant, range)?;
                 Bytecode::ConstructVariant {
                     variant,
                     arity: checked_send_arity("attribute configuration variant", payload.len(), range)?,
@@ -82,7 +98,9 @@ impl Compiler<'_> {
                     self.emit(Bytecode::Constant(key), range);
                     self.emit_attribute_configuration(value, range)?;
                 }
-                Bytecode::BuildRecord { fields: checked_product_count("attribute configuration record", fields.len(), range)? }
+                Bytecode::BuildRecord {
+                    fields: checked_product_count("attribute configuration record", fields.len(), range)?,
+                }
             }
             D::Pack { positionals, labeled } => {
                 for value in positionals.iter() {
@@ -99,7 +117,11 @@ impl Compiler<'_> {
                     labeled: checked_product_count("attribute configuration Pack labels", labeled.len(), range)?,
                 }
             }
-            D::LayoutSlot { application, key, dynamic_type } => {
+            D::LayoutSlot {
+                application,
+                key,
+                dynamic_type,
+            } => {
                 let value = self
                     .vm
                     .materialize_attribute_layout_slot(application, key, *dynamic_type)

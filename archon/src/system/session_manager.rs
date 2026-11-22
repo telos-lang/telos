@@ -4,8 +4,7 @@ use crate::system::catalog::{CatalogSourceConfig, EnvironmentCatalogState};
 use crate::system::identity::generate_random_token;
 use crate::system::limits::HostLimits;
 use crate::system::protocol::{
-    ApiErrorCodeDto, BrowserSnapshotDto, CellResponseDto, EnvironmentCatalogDto, QueryRequestDto,
-    QueryResponseDto, RuntimeSnapshotDto, SystemSessionDto,
+    ApiErrorCodeDto, BrowserSnapshotDto, CellResponseDto, EnvironmentCatalogDto, QueryRequestDto, QueryResponseDto, RuntimeSnapshotDto, SystemSessionDto,
 };
 use crate::system::query::{QueryError, QueryExecutionBudget, execute_query};
 use crate::system::runtime_worker::RuntimeWorkerHandle;
@@ -66,11 +65,7 @@ pub struct SessionManager {
 }
 
 impl SessionManager {
-    pub fn from_initial_catalog(
-        catalog: EnvironmentCatalogState,
-        config: CatalogSourceConfig,
-        limits: HostLimits,
-    ) -> Self {
+    pub fn from_initial_catalog(catalog: EnvironmentCatalogState, config: CatalogSourceConfig, limits: HostLimits) -> Self {
         Self {
             limits,
             catalog: RwLock::new(Arc::new(catalog)),
@@ -94,11 +89,7 @@ impl SessionManager {
     }
 
     /// Staged session creation: checks quotas & builds static world before claiming active slot.
-    pub fn create_session(
-        &self,
-        environment_id: &str,
-        root_package_identity_key: &str,
-    ) -> Result<SystemSessionDto, HostApiError> {
+    pub fn create_session(&self, environment_id: &str, root_package_identity_key: &str) -> Result<SystemSessionDto, HostApiError> {
         self.evict_idle_sessions();
         let cat = self.catalog.read().expect("catalog lock").clone();
 
@@ -133,42 +124,35 @@ impl SessionManager {
                     "Environment catalog generation has changed; reload environments.",
                 )
             } else {
+                HostApiError::simple(http::StatusCode::BAD_REQUEST, ApiErrorCodeDto::InvalidRequest, "Unknown environmentId.")
+            }
+        })?;
+
+        let root_pkg = env_entry.resolve_root_package(root_package_identity_key).ok_or_else(|| {
+            let looks_stale = root_package_identity_key.starts_with("catpkg_");
+            if looks_stale {
+                HostApiError::simple(
+                    http::StatusCode::CONFLICT,
+                    ApiErrorCodeDto::StaleCatalog,
+                    "Package catalog generation has changed; reload environments.",
+                )
+            } else {
                 HostApiError::simple(
                     http::StatusCode::BAD_REQUEST,
                     ApiErrorCodeDto::InvalidRequest,
-                    "Unknown environmentId.",
+                    "Unknown rootPackageIdentityKey.",
                 )
             }
         })?;
 
-        let root_pkg = env_entry
-            .resolve_root_package(root_package_identity_key)
-            .ok_or_else(|| {
-                let looks_stale = root_package_identity_key.starts_with("catpkg_");
-                if looks_stale {
-                    HostApiError::simple(
-                        http::StatusCode::CONFLICT,
-                        ApiErrorCodeDto::StaleCatalog,
-                        "Package catalog generation has changed; reload environments.",
-                    )
-                } else {
-                    HostApiError::simple(
-                        http::StatusCode::BAD_REQUEST,
-                        ApiErrorCodeDto::InvalidRequest,
-                        "Unknown rootPackageIdentityKey.",
-                    )
-                }
-            })?;
-
         let session_id = generate_random_token("sess");
-        let static_world = StaticWorld::build_for_root(env_entry, root_pkg, &session_id)
-            .map_err(|e| {
-                HostApiError::simple(
-                    http::StatusCode::INTERNAL_SERVER_ERROR,
-                    ApiErrorCodeDto::Internal,
-                    format!("Failed to analyze package closure: {e}"),
-                )
-            })?;
+        let static_world = StaticWorld::build_for_root(env_entry, root_pkg, &session_id).map_err(|e| {
+            HostApiError::simple(
+                http::StatusCode::INTERNAL_SERVER_ERROR,
+                ApiErrorCodeDto::Internal,
+                format!("Failed to analyze package closure: {e}"),
+            )
+        })?;
 
         let cwd = env_entry
             .graph
@@ -228,28 +212,18 @@ impl SessionManager {
         Ok(session.static_world.browser_snapshot.clone())
     }
 
-    pub fn query(
-        &self,
-        session_id: &str,
-        request: QueryRequestDto,
-    ) -> Result<QueryResponseDto, HostApiError> {
+    pub fn query(&self, session_id: &str, request: QueryRequestDto) -> Result<QueryResponseDto, HostApiError> {
         let session = self.lookup_session(session_id)?;
         let budget = QueryExecutionBudget::new(self.limits.query_timeout, self.limits.query_max_ops);
         execute_query(&session.static_world, request, budget).map_err(|err| match err {
-            QueryError::StaleSnapshot {
-                current_snapshot_version,
-            } => HostApiError {
+            QueryError::StaleSnapshot { current_snapshot_version } => HostApiError {
                 http_status: http::StatusCode::CONFLICT,
                 code: ApiErrorCodeDto::StaleSnapshot,
                 message: "Expected snapshotVersion does not match session snapshot.".to_string(),
                 current_snapshot_version: Some(current_snapshot_version),
                 current_runtime_version: None,
             },
-            QueryError::InvalidRequest { message } => HostApiError::simple(
-                http::StatusCode::BAD_REQUEST,
-                ApiErrorCodeDto::InvalidRequest,
-                message,
-            ),
+            QueryError::InvalidRequest { message } => HostApiError::simple(http::StatusCode::BAD_REQUEST, ApiErrorCodeDto::InvalidRequest, message),
         })
     }
 
@@ -340,11 +314,7 @@ impl SessionManager {
         let ttl = self.limits.session_idle_ttl;
         let mut guard = self.table.lock().expect("session table lock");
         guard.sessions.retain(|_, sess| {
-            let elapsed = sess
-                .last_touched
-                .lock()
-                .map(|t| now.saturating_duration_since(*t))
-                .unwrap_or_default();
+            let elapsed = sess.last_touched.lock().map(|t| now.saturating_duration_since(*t)).unwrap_or_default();
             elapsed < ttl
         });
     }
