@@ -77,6 +77,7 @@ impl VM {
                 lifecycle: crate::vm::fatal::VmLifecycle::Live,
                 pending_candidate_probe: None,
                 bilateral_dispatch_world: None,
+                initializing_hidden_slots: std::collections::HashSet::new(),
                 compiler_internal_dispatch_depth: 0,
                 native_method_contexts: Vec::new(),
                 native_reentry_owners: Vec::new(),

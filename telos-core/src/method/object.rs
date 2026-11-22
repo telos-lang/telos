@@ -675,6 +675,16 @@ pub enum MethodAttributeChain {
     Ready(std::sync::Arc<RuntimeAttributeChain>),
 }
 
+/// Flattened runtime attribute activation plan cached on one exact MethodObject.
+#[derive(Debug, Clone)]
+pub struct ResolvedAttributeActivationPlan {
+    pub body_method: crate::heap::ObjRef,
+    pub rest_arm_pack: Option<crate::typing::RuntimeTypeRecipe>,
+    pub mediators: Box<[RuntimeAttributeMediator]>,
+    pub body: RuntimeAttributeChainBody,
+    pub forward_recipes: crate::modules::semantic_lowering::AttributeForwardRecipes,
+}
+
 /// A callable method: its implementation, signature, and holder class.
 #[derive(Debug)]
 pub struct MethodObject {
@@ -730,6 +740,8 @@ pub struct MethodObject {
     /// Typed route arms retain distinct MethodObjects and therefore distinct
     /// plans even when they share one selector entry.
     pub attribute_chain: Option<MethodAttributeChain>,
+    /// Cached flattened activation plan across inherited aliases and wrappers.
+    pub resolved_activation_plan: Option<std::sync::Arc<ResolvedAttributeActivationPlan>>,
 }
 
 impl MethodObject {
@@ -749,6 +761,7 @@ impl MethodObject {
             proxy_stub: None,
             inherited_alias: None,
             attribute_chain: None,
+            resolved_activation_plan: None,
         }
     }
 

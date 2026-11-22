@@ -920,10 +920,17 @@ impl VM {
                 },
                 ControlPhase::AttributeLayoutSlotInit { slot, receiver } => match transfer {
                     Transfer::Returned(val) => {
-                        self.write_attribute_layout_slot(*slot, *receiver, val)?;
-                        return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into);
+                        let (slot, receiver) = (*slot, *receiver);
+                        match self.finish_attribute_layout_slot_init(slot, receiver, val) {
+                            Ok(()) => return self.complete_control_activation(destination, checked_return, val, base_frames).map_err(Into::into),
+                            Err(error) => {
+                                transfer = Transfer::Raise(error);
+                                continue;
+                            }
+                        }
                     }
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        self.release_hidden_slot_init_for_layout_slot(*slot, *receiver);
                         continue;
                     }
                 },
@@ -999,6 +1006,8 @@ impl VM {
                         }
                     }
                     Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
+                        let key_str = self.resolve_symbol(*key).to_owned();
+                        self.release_hidden_slot_init_for_application(*receiver, application, &key_str);
                         continue;
                     }
                 },

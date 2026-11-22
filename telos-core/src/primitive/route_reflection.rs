@@ -2878,6 +2878,11 @@ fn method_callable_reflection_apps(
 }
 
 fn build_method_descriptor(vm: &mut VM, method: ObjRef, precomputed_route: Option<Value>) -> PhResult<Value> {
+    if precomputed_route.is_none()
+        && let Some(cached) = vm.reflection_cache.cached_method_descriptor(method)
+    {
+        return Ok(cached);
+    }
     vm.ensure_method_semantics(method)?;
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
@@ -2921,6 +2926,9 @@ fn build_method_descriptor(vm: &mut VM, method: ObjRef, precomputed_route: Optio
             ],
         )?;
         vm.stack.push(descriptor);
+        if precomputed_route.is_none() {
+            vm.reflection_cache.cache_method_descriptor(method, descriptor);
+        }
         Ok(descriptor)
     })();
     vm.stack.truncate(rooted);
@@ -2952,23 +2960,35 @@ fn construct_attribute_application_descriptors(
             for (idx, spec) in specs.iter().enumerate() {
                 let value = raw_values[idx];
                 vm.stack.push(value);
-                let stage_variant = match spec.stage {
-                    telos_semantic::attribute_publication::AttributeStageKind::Static => "Static",
-                    telos_semantic::attribute_publication::AttributeStageKind::RuntimeRetained => "RuntimeRetained",
+                let stage = if let Some(cached) = vm.reflection_cache.cached_attribute_stage(spec.stage) {
+                    cached
+                } else {
+                    let stage_variant = match spec.stage {
+                        telos_semantic::attribute_publication::AttributeStageKind::Static => "Static",
+                        telos_semantic::attribute_publication::AttributeStageKind::RuntimeRetained => "RuntimeRetained",
+                    };
+                    let built = construct_variant(vm, &stage_owner, stage_variant, Vec::new())?;
+                    vm.reflection_cache.cache_attribute_stage(spec.stage, built);
+                    built
                 };
-                let stage = construct_variant(vm, &stage_owner, stage_variant, Vec::new())?;
                 vm.stack.push(stage);
                 let mut effect_vals = Vec::with_capacity(spec.effects.len());
                 for eff in spec.effects.iter() {
-                    let eff_variant = match eff {
-                        telos_semantic::attribute_publication::AttributeEffectKind::HiddenState => "HiddenState",
-                        telos_semantic::attribute_publication::AttributeEffectKind::StorageRepresentation => "StorageRepresentation",
-                        telos_semantic::attribute_publication::AttributeEffectKind::ImplementationTransform => "ImplementationTransform",
-                        telos_semantic::attribute_publication::AttributeEffectKind::ImplementationProvider => "ImplementationProvider",
-                        telos_semantic::attribute_publication::AttributeEffectKind::Registration => "Registration",
-                        telos_semantic::attribute_publication::AttributeEffectKind::RuntimeMediation => "RuntimeMediation",
+                    let eff_val = if let Some(cached) = vm.reflection_cache.cached_attribute_effect(*eff) {
+                        cached
+                    } else {
+                        let eff_variant = match eff {
+                            telos_semantic::attribute_publication::AttributeEffectKind::HiddenState => "HiddenState",
+                            telos_semantic::attribute_publication::AttributeEffectKind::StorageRepresentation => "StorageRepresentation",
+                            telos_semantic::attribute_publication::AttributeEffectKind::ImplementationTransform => "ImplementationTransform",
+                            telos_semantic::attribute_publication::AttributeEffectKind::ImplementationProvider => "ImplementationProvider",
+                            telos_semantic::attribute_publication::AttributeEffectKind::Registration => "Registration",
+                            telos_semantic::attribute_publication::AttributeEffectKind::RuntimeMediation => "RuntimeMediation",
+                        };
+                        let built = construct_variant(vm, &effect_owner, eff_variant, Vec::new())?;
+                        vm.reflection_cache.cache_attribute_effect(*eff, built);
+                        built
                     };
-                    let eff_val = construct_variant(vm, &effect_owner, eff_variant, Vec::new())?;
                     vm.stack.push(eff_val);
                     effect_vals.push(eff_val);
                 }

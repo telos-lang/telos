@@ -153,6 +153,10 @@ use telos_compiler_artifact::ArtifactError;
 #[cfg(test)]
 use telos_compiler_artifact::ValidationError;
 #[cfg(test)]
+use telos_compiler_artifact::attribute::{AttributeArtifactSectionV1, AttributeSectionLimitsV1};
+#[cfg(test)]
+use telos_compiler_artifact::container::TeloscContainerView;
+#[cfg(test)]
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::header::TeloscHeaderV2;
 use telos_compiler_artifact::identity::CanonicalCompatibilityIdentity;
@@ -162,7 +166,11 @@ use telos_compiler_artifact::metadata::MetadataPreflightLimits;
 use telos_compiler_artifact::metadata::MetadataSectionV1;
 use telos_compiler_artifact::module_world::ModuleWorldV2;
 use telos_compiler_artifact::payload::CompilerArtifactPayload;
+#[cfg(test)]
+use telos_compiler_artifact::query::PortableQueryKindV1;
 use telos_compiler_artifact::query::QueryImageV4;
+#[cfg(test)]
+use telos_compiler_artifact::section::SectionKind;
 use telos_compiler_artifact::semantic::world::SemanticWorldV4;
 #[cfg(test)]
 use telos_modules::canonical_products::CanonicalExternalModuleWorld;
@@ -403,13 +411,24 @@ impl<'a> ArtifactImportTransaction<'a> {
 
     /// Stages an already-parsed and verified `CompilerArtifactPayload`.
     pub fn stage_payload(&mut self, payload: CompilerArtifactPayload) -> Result<&mut Self, ArtifactError> {
-        self.stage_payload_with_digest(payload, None)
+        self.stage_payload_with_digest_and_attributes(payload, None, None)
     }
 
-    fn stage_payload_with_digest(
+    /// Stages an already-parsed `CompilerArtifactPayload` together with an optional semantic `Attributes` section.
+    #[allow(dead_code)]
+    pub(crate) fn stage_payload_with_attributes(
+        &mut self,
+        payload: CompilerArtifactPayload,
+        attributes: Option<&AttributeArtifactSectionV1>,
+    ) -> Result<&mut Self, ArtifactError> {
+        self.stage_payload_with_digest_and_attributes(payload, None, attributes)
+    }
+
+    fn stage_payload_with_digest_and_attributes(
         &mut self,
         payload: CompilerArtifactPayload,
         validated_artifact_digest: Option<ArtifactDigest>,
+        attributes: Option<&AttributeArtifactSectionV1>,
     ) -> Result<&mut Self, ArtifactError> {
         payload.validate_cross_section(&self.limits)?;
         let module_world = telos_compiler_artifact::module_world_v5::ModuleWorldV5::from(payload.module_world.clone());
@@ -489,8 +508,8 @@ impl<'a> ArtifactImportTransaction<'a> {
             let owners = identity::StableOwnerCatalog::new(&module_world, projects.as_ref())?;
             query_import::validate_query_owner_authority(&payload.query_image, &owners)?;
             query_import::validate_structural_root_row_ownership(&payload.query_image, &payload.semantic_world)?;
-            let reconstructed = type_import::reconstruct_type_graph(&payload.semantic_world.type_graph, &self.limits, &owners, child)?;
-            let static_values = static_import::reconstruct_static_values(&payload.semantic_world.static_values, &reconstructed, &owners, &self.limits, child)?;
+            let mut reconstructed = type_import::reconstruct_type_graph(&payload.semantic_world.type_graph, &self.limits, &owners, child)?;
+            let mut static_values = static_import::reconstruct_static_values(&payload.semantic_world.static_values, &reconstructed, &owners, &self.limits, child)?;
             let static_constant_authority =
                 static_constant_import::reconstruct_static_constants(&payload.semantic_world.static_constants, &static_values, &reconstructed, &owners, child)?;
             let static_definition_authority = static_definition_import::reconstruct_static_definitions(
@@ -502,7 +521,6 @@ impl<'a> ArtifactImportTransaction<'a> {
                 &self.limits,
                 child,
             )?;
-            self.staged_static_values = Some(child.arc(static_values).map_err(ArtifactError::Allocation)?);
             self.staged_static_constant_authority = Some(child.arc(static_constant_authority).map_err(ArtifactError::Allocation)?);
             let static_definition_authority = child.arc(static_definition_authority).map_err(ArtifactError::Allocation)?;
             self.staged_static_definition_authority = Some(static_definition_authority.clone());
@@ -615,11 +633,49 @@ impl<'a> ArtifactImportTransaction<'a> {
                 &owners,
                 child,
             )?;
+            let needs_attribute_query_import = attributes.is_some()
+                || payload
+                    .query_image
+                    .supported_roots
+                    .iter()
+                    .any(|root| root.key.kind == PortableQueryKindV1::AttributePublication);
+            let (loaded_structural, imported_attributes) = if needs_attribute_query_import {
+                let type_relocation = reconstructed.to_type_relocation();
+                let loaded_structural = import::import_structural_primary_contracts_with_owner_catalog(
+                    &payload.semantic_world.structural_contracts,
+                    &mut reconstructed.store,
+                    &type_relocation,
+                    &self.limits,
+                    child,
+                    Some(&owners),
+                )?;
+                let imported_attributes = match attributes {
+                    Some(attr_section) => Some(attribute_import::import_semantic_attributes(
+                        &attr_section.semantic_modules,
+                        Some(&owners),
+                        &loaded_structural.declaration_table,
+                        &type_relocation,
+                        &reconstructed.store,
+                        static_values.store_mut(),
+                        &[],
+                        &self.limits,
+                        child,
+                    )?),
+                    None => None,
+                };
+                (Some(loaded_structural), imported_attributes)
+            } else {
+                (None, None)
+            };
+            self.staged_static_values = Some(child.arc(static_values).map_err(ArtifactError::Allocation)?);
             let query_products = query_product_import::reconstruct_structural_query_products(
                 &payload.query_image,
                 &semantic_aggregates,
                 &associated_authority,
                 &callable_authority,
+                &dispatch_authority,
+                imported_attributes.as_ref(),
+                loaded_structural.as_ref(),
                 &reconstructed.store,
                 &owners,
                 &payload.semantic_world,
@@ -658,15 +714,21 @@ impl<'a> ArtifactImportTransaction<'a> {
 
     /// Stages a raw `.telosc` binary buffer.
     pub fn stage_bytes(&mut self, bytes: &[u8], expected_identity: Option<&CanonicalCompatibilityIdentity>) -> Result<&mut Self, ArtifactError> {
-        let payload = {
+        let (payload, attributes) = {
             let child = self
                 .child_ledger
                 .as_mut()
                 .ok_or_else(|| ArtifactError::Validation(ValidationError::ReferentialIntegrity("transaction already committed".into())))?;
-            CompilerArtifactPayload::decode_and_validate(bytes, &self.limits, expected_identity, child)?
+            let payload = CompilerArtifactPayload::decode_and_validate(bytes, &self.limits, expected_identity, child)?;
+            let container = TeloscContainerView::parse(bytes, &self.limits)?;
+            let attributes = container
+                .get_section(SectionKind::Attributes)
+                .map(|section| AttributeArtifactSectionV1::decode_with_allocation_budget(section, &self.limits, &AttributeSectionLimitsV1::default(), child))
+                .transpose()?;
+            (payload, attributes)
         };
         let artifact_digest = payload.header.artifact_digest;
-        self.stage_payload_with_digest(payload, Some(artifact_digest))
+        self.stage_payload_with_digest_and_attributes(payload, Some(artifact_digest), attributes.as_ref())
     }
 
     /// Commits staged transport data into an `ImportedCompilerImage` value.

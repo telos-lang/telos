@@ -104,6 +104,7 @@ impl VM {
             // candidate frames and fiber suspension. It is execution authority
             // and therefore roots every method/route handle in that world.
             bilateral_dispatch_world,
+            initializing_hidden_slots,
 
             // --- Non-roots (§2.2): Symbols, integers, flags, and Rust-side state.
             // Symbols live in the interner, never the heap, and are never collected.
@@ -204,6 +205,9 @@ impl VM {
         }
         if let Some(lease) = bilateral_dispatch_world {
             lease.trace_handles(&mut |id| out.push(id));
+        }
+        for init_key in initializing_hidden_slots {
+            out.push(init_key.receiver);
         }
         out.extend(runtime_conformance_environments.handles());
         out.extend(runtime_existential_evidence.handles());

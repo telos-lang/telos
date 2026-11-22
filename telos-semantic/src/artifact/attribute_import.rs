@@ -989,4 +989,112 @@ class Second {
         );
         assert_ne!(fp1_first, fp2_first, "changed attributed declaration invalidates its input fingerprint");
     }
+
+    #[test]
+    fn attribute_publication_records_only_export_eligible_dependencies_and_reuses_unrelated_edits() {
+        let mut session = crate::session::SemanticWorkspaceSession::new();
+        let module = test_module("attr_freeze");
+        let source_v1 = r#"
+from universe.attribute import Attribute
+
+export data Tag(val: Int)
+impl Attribute for Tag {}
+
+@Tag(42)
+export class Decorated {
+  init Self() {}
+  greet() -> Int { 1 }
+}
+
+export class Unrelated {
+  init Self() {}
+  compute() -> Int { 10 }
+}
+"#;
+        let _snap1 = analyze_in_session(&mut session, &module, source_v1, 1);
+        let decorated = DeclarationId::new(module.clone(), "Decorated".into());
+        let key = crate::db::QueryKey::AttributePublication(decorated.clone());
+        let pub1 = session
+            .db()
+            .product(&key)
+            .and_then(|p| p.as_attribute_publication())
+            .expect("Decorated AttributePublication must be ready")
+            .clone();
+        let deps = session
+            .db()
+            .index()
+            .dependencies_of(&key)
+            .expect("AttributePublication must record structural dependencies");
+        assert!(
+            deps.iter()
+                .any(|edge| matches!(edge.dependency, crate::db::QueryKey::DeclarationShell(ref d) if d == &decorated)),
+            "AttributePublication must record its own DeclarationShell dependency"
+        );
+        assert!(
+            deps.iter().all(|edge| crate::artifact::query_root_is_reusable(edge.dependency.kind())
+                || edge.dependency.kind() == crate::db::QueryKind::HierarchyEdge),
+            "every recorded dependency of AttributePublication must be export-eligible: {deps:?}"
+        );
+
+        // Editing an unrelated class body must hit the ready cache for Decorated's AttributePublication.
+        let source_v2 = r#"
+from universe.attribute import Attribute
+
+export data Tag(val: Int)
+impl Attribute for Tag {}
+
+@Tag(42)
+export class Decorated {
+  init Self() {}
+  greet() -> Int { 1 }
+}
+
+export class Unrelated {
+  init Self() {}
+  compute() -> Int { 99 }
+}
+"#;
+        let _snap2 = analyze_in_session(&mut session, &module, source_v2, 2);
+        let pub2 = session
+            .db()
+            .product(&key)
+            .and_then(|p| p.as_attribute_publication())
+            .expect("Decorated AttributePublication remains ready on unrelated edit")
+            .clone();
+        assert!(
+            Arc::ptr_eq(&pub1, &pub2),
+            "unrelated body edit must reuse cached AttributePublication product"
+        );
+
+        // Editing attributes on Decorated must invalidate Decorated's AttributePublication.
+        let source_v3 = r#"
+from universe.attribute import Attribute
+
+export data Tag(val: Int)
+impl Attribute for Tag {}
+
+@Tag(42)
+@Tag(77)
+export class Decorated {
+  init Self() {}
+  greet() -> Int { 1 }
+}
+
+export class Unrelated {
+  init Self() {}
+  compute() -> Int { 99 }
+}
+"#;
+        let _snap3 = analyze_in_session(&mut session, &module, source_v3, 3);
+        let pub3 = session
+            .db()
+            .product(&key)
+            .and_then(|p| p.as_attribute_publication())
+            .expect("Decorated AttributePublication must recompute after attribute edit")
+            .clone();
+        assert!(
+            !Arc::ptr_eq(&pub2, &pub3),
+            "attribute argument edit must invalidate and recompute AttributePublication"
+        );
+    }
 }

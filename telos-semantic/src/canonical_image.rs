@@ -986,8 +986,8 @@ impl CanonicalSemanticQueryImage {
                     };
                     if fingerprint != edge.observed_fingerprint {
                         return Err(CanonicalImageError::IncompletePublication(format!(
-                            "external query dependency fingerprint mismatch {:?} -> {:?}",
-                            key, edge.dependency
+                            "external query dependency fingerprint mismatch (freeze) {:?} -> {:?} (ext={}, obs={})",
+                            key, edge.dependency, fingerprint.raw(), edge.observed_fingerprint.raw()
                         )));
                     }
                 }
@@ -1944,7 +1944,16 @@ pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key:
             .dispatch
             .get_surface(id)
             .map(|surface| {
-                fingerprint::declaration_surface_with_generated_product_fingerprint(surface, |callable| snapshot.callable_signatures.get(callable), &snapshot.store)
+                let fp = fingerprint::declaration_surface_with_generated_product_fingerprint(
+                    surface,
+                    |callable| snapshot.callable_signatures.get(callable),
+                    &snapshot.store,
+                );
+                let routes = [crate::identity::DispatchSide::Instance, crate::identity::DispatchSide::Class]
+                    .into_iter()
+                    .flat_map(|side| snapshot.dispatch.effective_routes_for(id, side))
+                    .collect::<Vec<_>>();
+                fingerprint::with_effective_route_fingerprint(fp, &routes, &snapshot.store)
             }),
         QueryKey::TypeMemberDeclaration(id) => snapshot
             .type_member_declarations
@@ -2082,8 +2091,8 @@ fn aggregate_dependency_fingerprints_with_scope(
             };
             if fingerprint != edge.observed_fingerprint {
                 return Err(CanonicalImageError::IncompletePublication(format!(
-                    "external query dependency fingerprint mismatch {:?} -> {:?}",
-                    key, edge.dependency
+                    "external query dependency fingerprint mismatch (agg) {:?} -> {:?} (ext={}, obs={})",
+                    key, edge.dependency, fingerprint.raw(), edge.observed_fingerprint.raw()
                 )));
             }
             fingerprints.insert(edge.dependency.clone(), fingerprint);

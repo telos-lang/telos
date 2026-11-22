@@ -82,6 +82,26 @@ impl ImportedTypeGraph {
     }
 }
 
+impl ReconstructedTypeGraph {
+    #[cfg(test)]
+    pub(crate) fn to_type_relocation(&self) -> crate::types::store::artifact::TypeRelocation {
+        crate::types::store::artifact::TypeRelocation {
+            store_id: self.store.id(),
+            types: self.types.to_vec(),
+            kinds: self.kinds.to_vec(),
+            parameters: self.parameters.to_vec(),
+            rows: self.rows.to_vec(),
+            families: self.families.to_vec(),
+            variants: self.variants.to_vec(),
+            domains: self.static_domains.to_vec(),
+            constructors: self.static_constructors.to_vec(),
+            scoped: self.scoped.to_vec(),
+            lambdas: self.lambdas.to_vec(),
+            values: self.values.to_vec(),
+        }
+    }
+}
+
 pub(crate) fn reconstruct_type_graph(
     graph: &wire::TypeGraphV1,
     limits: &telos_compiler_artifact::limits::ValidationLimits,

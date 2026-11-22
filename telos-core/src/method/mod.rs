@@ -10,7 +10,7 @@ mod object;
 pub(crate) use object::{InheritedMethodAliasRuntime, InheritedMethodAliasTarget};
 
 pub use object::{
-    ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, LegacyPrimitiveFn, MethodAttributeChain, MethodKind, MethodObject, MethodRoute, ModuleProjection, PrimitiveFn, ProxyStubDelivery, ProxyStubRuntimeSpec, RouteArmRuntime, RuntimeAccessOrigin, RuntimeAttributeChain, RuntimeAttributeChainBody, RuntimeAttributeMediator, RuntimeRoutePredicate,
+    ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, LegacyPrimitiveFn, MethodAttributeChain, MethodKind, MethodObject, MethodRoute, ModuleProjection, PrimitiveFn, ProxyStubDelivery, ProxyStubRuntimeSpec, ResolvedAttributeActivationPlan, RouteArmRuntime, RuntimeAccessOrigin, RuntimeAttributeChain, RuntimeAttributeChainBody, RuntimeAttributeMediator, RuntimeRoutePredicate,
 };
 
 use crate::interner::Symbol;

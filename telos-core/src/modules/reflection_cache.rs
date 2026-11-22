@@ -35,6 +35,9 @@ pub struct ReflectionCache {
     export_tables: HashMap<ObjRef, ObjRef>,
     child_module_tables: HashMap<ObjRef, ObjRef>,
     projects: HashMap<String, ObjRef>,
+    method_descriptors: HashMap<ObjRef, Value>,
+    attribute_stages: HashMap<telos_semantic::attribute_publication::AttributeStageKind, Value>,
+    attribute_effects: HashMap<telos_semantic::attribute_publication::AttributeEffectKind, Value>,
 }
 
 impl ReflectionCache {
@@ -316,6 +319,59 @@ impl ReflectionCache {
         for obj in self.projects.values() {
             push(*obj);
         }
+        for value in self.method_descriptors.values() {
+            if let Some(obj) = value.gc_obj_ref() {
+                push(obj);
+            }
+        }
+        for value in self.attribute_stages.values() {
+            if let Some(obj) = value.gc_obj_ref() {
+                push(obj);
+            }
+        }
+        for value in self.attribute_effects.values() {
+            if let Some(obj) = value.gc_obj_ref() {
+                push(obj);
+            }
+        }
+    }
+
+    pub(crate) fn cached_method_descriptor(&self, method: ObjRef) -> Option<Value> {
+        self.method_descriptors.get(&method).copied()
+    }
+
+    pub(crate) fn cache_method_descriptor(&mut self, method: ObjRef, descriptor: Value) {
+        self.method_descriptors.insert(method, descriptor);
+    }
+
+    pub(crate) fn cached_attribute_stage(
+        &self,
+        stage: telos_semantic::attribute_publication::AttributeStageKind,
+    ) -> Option<Value> {
+        self.attribute_stages.get(&stage).copied()
+    }
+
+    pub(crate) fn cache_attribute_stage(
+        &mut self,
+        stage: telos_semantic::attribute_publication::AttributeStageKind,
+        value: Value,
+    ) {
+        self.attribute_stages.insert(stage, value);
+    }
+
+    pub(crate) fn cached_attribute_effect(
+        &self,
+        effect: telos_semantic::attribute_publication::AttributeEffectKind,
+    ) -> Option<Value> {
+        self.attribute_effects.get(&effect).copied()
+    }
+
+    pub(crate) fn cache_attribute_effect(
+        &mut self,
+        effect: telos_semantic::attribute_publication::AttributeEffectKind,
+        value: Value,
+    ) {
+        self.attribute_effects.insert(effect, value);
     }
 
     /// Builds the structured `Uri` data value for already-parsed URI text.

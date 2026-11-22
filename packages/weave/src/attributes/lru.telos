@@ -48,8 +48,8 @@ impl lruCallKey {
       return false
     }
 
-    (self.typeArguments === other.typeArguments)
-      and (self.arguments === other.arguments)
+    (self.typeArguments === other.typeArguments) and
+      (self.arguments === other.arguments)
   }
 }
 

@@ -174,6 +174,15 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                     trace_value(*value, push);
                 }
             }
+            if let Some(plan) = &method.resolved_activation_plan {
+                push(plan.body_method);
+                for mediator in plan.mediators.iter() {
+                    trace_value(mediator.value, push);
+                }
+                if let crate::method::RuntimeAttributeChainBody::Provided { value, .. } = &plan.body {
+                    trace_value(*value, push);
+                }
+            }
         }
         Object::Module(module) => {
             if let Some(behavior_class) = module.behavior_class {
@@ -504,7 +513,12 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             }
         }
         Object::AttributeInvocation(object) => object.trace_handles(push),
-        Object::AttributeLayoutSlot(object) => push(object.class),
+        Object::AttributeLayoutSlot(object) => {
+            push(object.class);
+            if let Some(resolved) = object.resolved.get() {
+                push(resolved.declaring_class);
+            }
+        }
         Object::StorageCell(object) => object.trace_handles(push),
         Object::Interception(object) => {
             push(object.class);

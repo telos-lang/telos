@@ -82,10 +82,10 @@ impl MemoKey {
       return false
     }
 
-    (self.selector === other.selector)
-      and (self.typeArguments === other.typeArguments)
-      and (self.epoch === other.epoch)
-      and (self.arguments === other.arguments)
+    (self.selector === other.selector) and
+      (self.typeArguments === other.typeArguments) and
+      (self.epoch === other.epoch) and
+      (self.arguments === other.arguments)
   }
 }
 

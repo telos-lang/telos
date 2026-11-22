@@ -32,6 +32,11 @@ impl ImportedStaticValueGraph {
         &self.store
     }
 
+    #[cfg(test)]
+    pub(crate) fn store_mut(&mut self) -> &mut StaticValueStore {
+        &mut self.store
+    }
+
     /// Resolves one value row from the artifact's portable graph.
     pub fn value(&self, id: ArtifactStaticValueId) -> Option<StaticValueRef> {
         self.values.get(id.0 as usize).copied()

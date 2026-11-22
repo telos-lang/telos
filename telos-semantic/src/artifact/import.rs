@@ -1046,7 +1046,7 @@ pub fn import_structural_primary_contracts(
     import_structural_primary_contracts_with_owner_catalog(contracts, store, type_relocation, limits, allocations, None)
 }
 
-fn import_structural_primary_contracts_with_owner_catalog(
+pub(crate) fn import_structural_primary_contracts_with_owner_catalog(
     contracts: &StructuralPrimaryContractsV2,
     store: &mut TypeStore,
     type_relocation: &TypeRelocation,

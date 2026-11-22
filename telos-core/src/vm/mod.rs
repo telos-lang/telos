@@ -340,6 +340,8 @@ pub struct VM {
     /// bilateral operator dispatch, if any. Parked fibers store this alongside
     /// their frames/control stack.
     pub(crate) bilateral_dispatch_world: Option<BilateralDispatchWorldLease>,
+    /// Active lazy hidden-slot initializations keyed by `(receiver_object, slot)`.
+    pub(crate) initializing_hidden_slots: std::collections::HashSet<attribute::HiddenSlotInitializationKey>,
     /// Nesting depth of a compiler-emitted internal helper send currently
     /// being authorized. This is nonzero for the single dispatch operation
     /// only; called code never inherits it as ambient authority.

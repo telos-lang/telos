@@ -1489,21 +1489,26 @@ impl ExecutableImageCapture {
                 .get(old_const.0 as usize)
                 .copied()
                 .ok_or_else(|| ExecutableCaptureError::Codec("attribute method constant id out of range after canonicalization".into()))?;
-            let callable_ref = vm
-                .typing_registry
-                .method_semantics
-                .get(method_obj)
-                .ok_or_else(|| ExecutableCaptureError::Codec("attribute method missing semantic callable identity".into()))?;
-            let loaded = vm
-                .typing_registry
-                .get_pool(callable_ref.pool)
-                .ok_or_else(|| ExecutableCaptureError::Codec("attribute method missing metadata pool".into()))?;
-            let stable_callable = loaded
-                .bundle
-                .callables
-                .get(callable_ref.record.0 as usize)
-                .map(|c| c.callable.clone())
-                .ok_or_else(|| ExecutableCaptureError::Codec("attribute method callable record out of range".into()))?;
+            let stable_callable = if let Some(callable_ref) = vm.typing_registry.method_semantics.get(method_obj) {
+                let loaded = vm
+                    .typing_registry
+                    .get_pool(callable_ref.pool)
+                    .ok_or_else(|| ExecutableCaptureError::Codec("attribute method missing metadata pool".into()))?;
+                loaded
+                    .bundle
+                    .callables
+                    .get(callable_ref.record.0 as usize)
+                    .map(|c| c.callable.clone())
+                    .ok_or_else(|| ExecutableCaptureError::Codec("attribute method callable record out of range".into()))?
+            } else if let Some(chain) = vm.heap.method(method_obj).attribute_chain.as_ref() {
+                let target = match chain {
+                    crate::method::MethodAttributeChain::Pending(spec) => &spec.target,
+                    crate::method::MethodAttributeChain::Ready(ready) => &ready.target,
+                };
+                to_stable_callable_with_context(target, &identity)
+            } else {
+                return Err(ExecutableCaptureError::Codec("attribute method missing semantic callable identity".into()));
+            };
             let module_obj = vm
                 .module_registry
                 .get(module_id)

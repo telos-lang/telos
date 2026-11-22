@@ -4807,9 +4807,7 @@ pub fn query_attribute_publication(
             if dependency == key {
                 continue;
             }
-            if crate::canonical_image::canonical_query_persistence(dependency.kind())
-                != crate::canonical_image::CanonicalQueryPersistence::EligibleStructural
-            {
+            if !crate::artifact::query_root_is_reusable(dependency.kind()) && dependency.kind() != crate::db::QueryKind::HierarchyEdge {
                 continue;
             }
             if db.query_state(&dependency).is_some()

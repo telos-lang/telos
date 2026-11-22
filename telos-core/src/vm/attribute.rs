@@ -102,6 +102,12 @@ impl RepresentationRuntimeRegistry {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct HiddenSlotInitializationKey {
+    pub(crate) receiver: ObjRef,
+    pub(crate) slot: u16,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ResolvedHiddenAttributeSlot {
     pub(crate) declaring_class: ClassId,
@@ -167,6 +173,17 @@ impl VM {
         Ok(object)
     }
 
+    /// Reads a hidden slot using an already-resolved slot descriptor.
+    fn read_resolved_hidden_attribute_slot(
+        &self,
+        receiver: Value,
+        resolved: ResolvedHiddenAttributeSlot,
+    ) -> Result<Option<Value>, RuntimeError> {
+        let object = self.validate_hidden_attribute_receiver(receiver, resolved)?;
+        let value = self.heap.instance(object).slots[usize::from(resolved.slot)];
+        Ok((!value.is_uninitialized_binding()).then_some(value))
+    }
+
     /// Reads a hidden slot, distinguishing an uninitialized slot from any stored value.
     pub(crate) fn read_hidden_attribute_slot(
         &self,
@@ -175,9 +192,35 @@ impl VM {
         key: &str,
     ) -> Result<Option<Value>, RuntimeError> {
         let resolved = self.resolve_hidden_attribute_slot(application, key)?;
+        self.read_resolved_hidden_attribute_slot(receiver, resolved)
+    }
+
+    /// Writes one raw VM value into an already-resolved attribute-owned hidden slot,
+    /// rejecting writes while the same `(receiver, slot)` initializer is active.
+    fn write_resolved_hidden_attribute_slot(
+        &mut self,
+        receiver: Value,
+        resolved: ResolvedHiddenAttributeSlot,
+        value: Value,
+    ) -> Result<(), RuntimeError> {
         let object = self.validate_hidden_attribute_receiver(receiver, resolved)?;
-        let value = self.heap.instance(object).slots[usize::from(resolved.slot)];
-        Ok((!value.is_uninitialized_binding()).then_some(value))
+        let init_key = HiddenSlotInitializationKey {
+            receiver: object,
+            slot: resolved.slot,
+        };
+        if self.initializing_hidden_slots.contains(&init_key) {
+            return Err(RuntimeError::NotAllowed(
+                "cannot write a hidden layout slot while its initializer is running".into(),
+            ));
+        }
+        let slot = self
+            .heap
+            .instance_mut(object)
+            .slots
+            .get_mut(usize::from(resolved.slot))
+            .ok_or_else(|| RuntimeError::Internal("validated attribute hidden slot became unavailable".into()))?;
+        *slot = value;
+        Ok(())
     }
 
     /// Writes one raw VM value into an attribute-owned hidden slot.
@@ -189,15 +232,56 @@ impl VM {
         value: Value,
     ) -> Result<(), RuntimeError> {
         let resolved = self.resolve_hidden_attribute_slot(application, key)?;
+        self.write_resolved_hidden_attribute_slot(receiver, resolved, value)
+    }
+
+    fn claim_hidden_slot_init(
+        &mut self,
+        receiver: Value,
+        resolved: ResolvedHiddenAttributeSlot,
+    ) -> Result<HiddenSlotInitializationKey, RuntimeError> {
         let object = self.validate_hidden_attribute_receiver(receiver, resolved)?;
-        let slot = self
-            .heap
-            .instance_mut(object)
-            .slots
-            .get_mut(usize::from(resolved.slot))
-            .ok_or_else(|| RuntimeError::Internal("validated attribute hidden slot became unavailable".into()))?;
-        *slot = value;
-        Ok(())
+        let key = HiddenSlotInitializationKey {
+            receiver: object,
+            slot: resolved.slot,
+        };
+        if !self.initializing_hidden_slots.insert(key) {
+            return Err(RuntimeError::NotAllowed(
+                "reentrant initialization of hidden layout slot is not allowed".into(),
+            ));
+        }
+        Ok(key)
+    }
+
+    fn release_hidden_slot_init_claim(&mut self, key: HiddenSlotInitializationKey) {
+        self.initializing_hidden_slots.remove(&key);
+    }
+
+    pub(crate) fn release_hidden_slot_init_for_application(
+        &mut self,
+        receiver: Value,
+        application: &AttributeApplicationId,
+        key: &str,
+    ) {
+        if let Ok(resolved) = self.resolve_hidden_attribute_slot(application, key)
+            && let Ok(object) = self.validate_hidden_attribute_receiver(receiver, resolved)
+        {
+            self.initializing_hidden_slots.remove(&HiddenSlotInitializationKey {
+                receiver: object,
+                slot: resolved.slot,
+            });
+        }
+    }
+
+    pub(crate) fn release_hidden_slot_init_for_layout_slot(&mut self, slot: Value, receiver: Value) {
+        if let Ok(resolved) = self.resolve_attribute_layout_slot(slot)
+            && let Ok(object) = self.validate_hidden_attribute_receiver(receiver, resolved)
+        {
+            self.initializing_hidden_slots.remove(&HiddenSlotInitializationKey {
+                receiver: object,
+                slot: resolved.slot,
+            });
+        }
     }
 }
 
@@ -329,6 +413,7 @@ pub struct AttributeLayoutSlotObject {
     pub(crate) class: ClassId,
     pub(crate) application: AttributeApplicationId,
     pub(crate) key: Box<str>,
+    pub(crate) resolved: std::cell::OnceCell<ResolvedHiddenAttributeSlot>,
 }
 
 fn attribute_slot_class_key(dynamic: bool) -> telos_native_meta::UniverseKey {
@@ -403,14 +488,12 @@ impl VM {
     fn flatten_method_attribute_chain(
         &mut self,
         selected: ObjRef,
-    ) -> PhResult<(
-        ObjRef,
-        Option<RuntimeTypeRecipe>,
-        Box<[crate::method::RuntimeAttributeMediator]>,
-        RuntimeAttributeChainBody,
-        crate::modules::semantic_lowering::AttributeForwardRecipes,
-    )> {
-        use crate::method::RuntimeAttributeChainBody;
+    ) -> PhResult<Arc<crate::method::ResolvedAttributeActivationPlan>> {
+        use crate::method::{ResolvedAttributeActivationPlan, RuntimeAttributeChainBody};
+
+        if let Some(plan) = self.heap.method(selected).resolved_activation_plan.as_ref() {
+            return Ok(Arc::clone(plan));
+        }
 
         let mut current = selected;
         let mut visited_aliases = Vec::new();
@@ -488,13 +571,15 @@ impl VM {
                         )
                         .into());
                     }
-                    return Ok((
-                        current,
+                    let plan = Arc::new(ResolvedAttributeActivationPlan {
+                        body_method: current,
                         rest_arm_pack,
-                        mediators.into_boxed_slice(),
+                        mediators: mediators.into_boxed_slice(),
                         body,
-                        std::sync::Arc::new(forward_recipes),
-                    ));
+                        forward_recipes: Arc::new(forward_recipes),
+                    });
+                    self.heap.method_mut(selected).resolved_activation_plan = Some(Arc::clone(&plan));
+                    return Ok(plan);
                 }
                 MethodKind::AttributeProvided => {
                     if !matches!(body, RuntimeAttributeChainBody::Provided { .. }) {
@@ -503,13 +588,15 @@ impl VM {
                         )
                         .into());
                     }
-                    return Ok((
-                        current,
+                    let plan = Arc::new(ResolvedAttributeActivationPlan {
+                        body_method: current,
                         rest_arm_pack,
-                        mediators.into_boxed_slice(),
+                        mediators: mediators.into_boxed_slice(),
                         body,
-                        std::sync::Arc::new(forward_recipes),
-                    ));
+                        forward_recipes: Arc::new(forward_recipes),
+                    });
+                    self.heap.method_mut(selected).resolved_activation_plan = Some(Arc::clone(&plan));
+                    return Ok(plan);
                 }
                 MethodKind::Primitive(_)
                 | MethodKind::ModuleProjection(_)
@@ -557,11 +644,10 @@ impl VM {
             .unwrap_or(RuntimeTypeEnvironmentId::EMPTY);
         let current_world = self.capture_dispatch_world_for_send_site(source_range);
         let capture = selected_send.as_ref().and_then(|selected| selected.world).unwrap_or(&current_world);
-        let (body_method, rest_arm_pack, flattened_mediators, flattened_body, forward_recipes) =
-            self.flatten_method_attribute_chain(method)?;
+        let plan = self.flatten_method_attribute_chain(method)?;
         let type_environment = self.attribute_call_type_environment(receiver, type_environment);
         let arguments: Arc<[Value]> = Arc::from(&self.stack[receiver_index + 1..]);
-        let has_dynamic = flattened_mediators.iter().any(|mediator| mediator.tier == MediationTier::Dynamic);
+        let has_dynamic = plan.mediators.iter().any(|mediator| mediator.tier == MediationTier::Dynamic);
         let (type_environment, dynamic) = if has_dynamic {
             let (effective_env, evidence) = self.capture_attribute_dynamic_call_evidence(
                 method,
@@ -572,15 +658,15 @@ impl VM {
                 caller_environment,
                 send_site.as_ref(),
                 selected_send.as_ref().map(|selected| selected.binding),
-                rest_arm_pack,
+                plan.rest_arm_pack,
             )?;
             (effective_env, Some(evidence))
         } else {
             (type_environment, None)
         };
         let mut seen_implementation = false;
-        let mut mediators = Vec::with_capacity(flattened_mediators.len());
-        for mediator in flattened_mediators.iter() {
+        let mut mediators = Vec::with_capacity(plan.mediators.len());
+        for mediator in plan.mediators.iter() {
             match mediator.tier {
                 MediationTier::Dynamic => {
                     if seen_implementation {
@@ -614,7 +700,7 @@ impl VM {
                 }
             }
         }
-        let provider = match &flattened_body {
+        let provider = match &plan.body {
             RuntimeAttributeChainBody::Declared => None,
             RuntimeAttributeChainBody::Provided {
                 application,
@@ -634,13 +720,13 @@ impl VM {
         };
         let call = Arc::new(AttributeImplementationCall {
             method,
-            body_method,
+            body_method: plan.body_method,
             receiver,
             selector,
             source_range,
             type_environment,
             conformance_environment,
-            forward_recipes,
+            forward_recipes: Arc::clone(&plan.forward_recipes),
             dynamic,
             mediators: mediators.into_boxed_slice(),
             provider,
@@ -1129,6 +1215,7 @@ impl VM {
             class,
             application: application.clone(),
             key: key.into(),
+            resolved: std::cell::OnceCell::new(),
         }))));
         if let Some(exact) = dynamic_type {
             self.retain_value_runtime_type(value, exact);
@@ -1146,10 +1233,21 @@ impl VM {
         }
     }
 
+    fn resolve_attribute_layout_slot(&self, slot: Value) -> Result<ResolvedHiddenAttributeSlot, RuntimeError> {
+        let slot_obj = self.attribute_layout_slot(slot)?;
+        if let Some(resolved) = slot_obj.resolved.get().copied() {
+            return Ok(resolved);
+        }
+        let resolved = self.resolve_hidden_attribute_slot(&slot_obj.application, &slot_obj.key)?;
+        let _ = slot_obj.resolved.set(resolved);
+        Ok(resolved)
+    }
+
     pub(crate) fn attribute_layout_slot_get(&self, slot: Value, receiver: Value) -> PhResult<Value> {
-        let slot = self.attribute_layout_slot(slot)?;
-        self.read_hidden_attribute_slot(receiver, &slot.application, &slot.key)?
-            .ok_or_else(|| RuntimeError::NotAllowed(format!("layout slot {:?} read before initialization", slot.key)).into())
+        let resolved = self.resolve_attribute_layout_slot(slot)?;
+        let key = &self.attribute_layout_slot(slot)?.key;
+        self.read_resolved_hidden_attribute_slot(receiver, resolved)?
+            .ok_or_else(|| RuntimeError::NotAllowed(format!("layout slot {:?} read before initialization", key)).into())
     }
 
     pub(crate) fn attribute_layout_slot_set(&mut self, slot: Value, receiver: Value, value: Value) -> PhResult<Value> {
@@ -1158,11 +1256,14 @@ impl VM {
     }
 
     pub(crate) fn write_attribute_layout_slot(&mut self, slot: Value, receiver: Value, value: Value) -> Result<(), RuntimeError> {
-        let (application, key) = {
-            let slot = self.attribute_layout_slot(slot)?;
-            (slot.application.clone(), slot.key.clone())
-        };
-        self.write_hidden_attribute_slot(receiver, &application, &key, value)
+        let resolved = self.resolve_attribute_layout_slot(slot)?;
+        self.write_resolved_hidden_attribute_slot(receiver, resolved, value)
+    }
+
+    pub(crate) fn finish_attribute_layout_slot_init(&mut self, slot: Value, receiver: Value, initialized: Value) -> PhResult<()> {
+        self.release_hidden_slot_init_for_layout_slot(slot, receiver);
+        self.write_attribute_layout_slot(slot, receiver, initialized)?;
+        Ok(())
     }
 
     fn rest_forward_selector_arguments(
@@ -1233,19 +1334,19 @@ impl VM {
             expected: 2,
             found: args.physical_arity(),
         })?;
-        let (application, key) = {
-            let slot_obj = self.attribute_layout_slot(slot)?;
-            (slot_obj.application.clone(), slot_obj.key.clone())
-        };
-        if let Some(current) = self.read_hidden_attribute_slot(receiver, &application, &key)? {
+        let resolved = self.resolve_attribute_layout_slot(slot)?;
+        if let Some(current) = self.read_resolved_hidden_attribute_slot(receiver, resolved)? {
             return Ok(CallOutcome::Returned(current));
         }
+        let init_key = self.claim_hidden_slot_init(receiver, resolved)?;
         let receiver_idx = args.receiver_index();
         let callback_floor = self.frames.len();
         let owner = self.frames.last().and_then(|frame| frame.home_frame_token);
         let caller_auth = args.caller_authority();
         let source_range = SourceRange::default();
-        self.control_stack.push(
+        self.stack[receiver_idx] = initializer;
+        self.stack.truncate(receiver_idx + 1);
+        let id = self.control_stack.push(
             owner,
             receiver_idx,
             callback_floor,
@@ -1254,11 +1355,22 @@ impl VM {
             crate::vm::control::ControlDestination::StackOperand { target_index: receiver_idx },
             crate::vm::control::ControlPhase::AttributeLayoutSlotInit { slot, receiver },
         );
-        self.stack[receiver_idx] = initializer;
-        self.stack.truncate(receiver_idx + 1);
         let layout = crate::method::InvocationLayout::ordinary(0, Box::new([]));
         let view = crate::method::ArgumentView::from_layout(receiver_idx, layout, caller_auth.0, caller_auth.1);
-        self.activate_function(initializer, view, source_range)
+        match self.activate_function(initializer, view, source_range) {
+            Err(error) => {
+                self.discard_control(id);
+                self.release_hidden_slot_init_claim(init_key);
+                Err(error)
+            }
+            Ok(CallOutcome::Returned(initialized)) => {
+                self.discard_control(id);
+                self.finish_attribute_layout_slot_init(slot, receiver, initialized)?;
+                Ok(CallOutcome::Returned(initialized))
+            }
+            Ok(CallOutcome::SwitchedFiber) => Ok(CallOutcome::SwitchedFiber),
+            Ok(CallOutcome::EnteredFrame | CallOutcome::EnteredControl) => Ok(CallOutcome::EnteredControl),
+        }
     }
 
     fn attribute_invocation(&self, value: Value) -> Result<&AttributeInvocationObject, RuntimeError> {
@@ -1602,10 +1714,12 @@ impl VM {
             .ok_or_else(|| RuntimeError::Internal("DeclarationInvocation has no attribute application identity".into()))?;
         let (key_symbol, expected_type) = self.extract_dynamic_layout_slot_key(slot, &application)?;
         let key_str = self.resolve_symbol(key_symbol).to_owned();
-        if let Some(stored) = self.read_hidden_attribute_slot(target_receiver, &application, &key_str)? {
+        let resolved = self.resolve_hidden_attribute_slot(&application, &key_str)?;
+        if let Some(stored) = self.read_resolved_hidden_attribute_slot(target_receiver, resolved)? {
             self.check_interception_value(stored, expected_type)?;
             return Ok(CallOutcome::Returned(stored));
         }
+        let init_key = self.claim_hidden_slot_init(target_receiver, resolved)?;
 
         let authority = self.current_native_caller_authority();
         let floor = self.frames.len();
@@ -1629,6 +1743,7 @@ impl VM {
         match self.enter_callable_activation(initializer, &[], source_range) {
             Err(error) => {
                 self.discard_control(id);
+                self.release_hidden_slot_init_claim(init_key);
                 Err(error)
             }
             Ok(CallOutcome::Returned(initialized)) => {
@@ -1649,6 +1764,8 @@ impl VM {
         expected_type: Option<RuntimeTypeRef>,
         initialized: Value,
     ) -> PhResult<()> {
+        let key_str = self.resolve_symbol(key).to_owned();
+        self.release_hidden_slot_init_for_application(receiver, application, &key_str);
         let root_depth = self.temp_root_depth();
         self.push_temp_root(receiver);
         self.push_temp_root(initialized);
@@ -1656,7 +1773,6 @@ impl VM {
             if let Some(expected) = expected_type {
                 self.check_interception_value(initialized, expected)?;
             }
-            let key_str = self.resolve_symbol(key).to_owned();
             self.write_hidden_attribute_slot(receiver, application, &key_str, initialized)?;
             Ok(())
         })();
@@ -1678,6 +1794,7 @@ impl VM {
         for cell in cells {
             self.revoke_storage_cell(cell);
         }
+        self.initializing_hidden_slots.clear();
         self.control_stack.clear();
     }
 
@@ -2842,5 +2959,245 @@ mod tests {
             format!("{err:?}").contains("cycle"),
             "unexpected error for cyclic alias chain: {err:?}"
         );
+    }
+
+    fn setup_hidden_slot_test_vm() -> (
+        VM,
+        ObjRef,
+        AttributeApplicationId,
+        Value,
+        Value,
+        Value,
+        Value,
+    ) {
+        use crate::vm::ClassLayout;
+        use telos_common::range::SourceRange;
+        use telos_semantic::attribute_analysis::AttributeOwnerId;
+        use telos_semantic::identity::DeclarationId;
+
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("hidden_slot_test", "hidden_slot_test");
+        let mod_id = vm.heap.module(module).id.clone();
+        let object_class = vm.universe.classes.object_class;
+        let slot_owner = VM::canonical_universe_module_id(UniverseKey::LayoutSlot).unwrap();
+        let slot_mod = vm.create_module_with_id(slot_owner, ModuleKind::Module, "attribute", "attribute");
+        let _slot_class = vm.create_class(slot_mod, UniverseKey::LayoutSlot.name(), Some(object_class));
+
+        let decl_id = DeclarationId::new(mod_id.clone(), "Target".into());
+        let app = AttributeApplicationId {
+            owner: AttributeOwnerId::Declaration(decl_id),
+            declaration: DeclarationId::new(mod_id, "SlotAttr".into()),
+            name: "SlotAttr".into(),
+            occurrence: 0,
+        };
+        let class_name = vm.interner.intern("Target");
+        let layout = ClassLayout {
+            name: class_name,
+            field_slots: Default::default(),
+            field_count: 2,
+            hidden_attribute_slots: [
+                ((app.clone(), Box::from("a")), 0),
+                ((app.clone(), Box::from("b")), 1),
+            ]
+            .into(),
+            static_field_slots: Default::default(),
+            static_field_count: 0,
+            immutable_instance_fields: Default::default(),
+            immutable_static_fields: Default::default(),
+            immutable_instance_slots: Default::default(),
+            immutable_static_slots: Default::default(),
+            abstract_members: Default::default(),
+            is_base: false,
+            is_abstract: false,
+            declared_at: SourceRange::default(),
+        };
+        vm.field_layouts.insert(
+            ClassKey {
+                module,
+                name: class_name,
+            },
+            layout,
+        );
+        let target_class = vm.create_class(module, "Target", Some(object_class));
+
+        let slot_a = vm.materialize_attribute_layout_slot(&app, "a", None).unwrap();
+        let slot_b = vm.materialize_attribute_layout_slot(&app, "b", None).unwrap();
+        let r1 = Value::obj(vm.allocate_class_instance(target_class));
+        let r2 = Value::obj(vm.allocate_class_instance(target_class));
+        (vm, module, app, slot_a, slot_b, r1, r2)
+    }
+
+    fn make_test_closure(vm: &mut VM, module: ObjRef, arity: usize, constants: Vec<Value>, code: &[Bytecode]) -> ObjRef {
+        let selector = vm.interner.intern("test_fn");
+        let mut chunk = Chunk::new();
+        chunk.constants = constants;
+        for instruction in code {
+            chunk.add_instruction(*instruction, SourceRange::new(0, 0));
+        }
+        vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
+            callable: Rc::new(Callable {
+                chunk,
+                max_slots: 3,
+                num_upvalues: 0,
+                upvalues: Vec::new(),
+                arity,
+                parameter_shape: ParameterShape::closure(arity, false),
+                name_sym: selector,
+                local_names: Vec::new(),
+            }),
+            module,
+            upvalues: Vec::new(),
+            lexical_class: None,
+            super_anchor: None,
+            foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
+        })))
+    }
+
+    #[test]
+    fn hidden_slot_reentrancy_and_once_cell_and_cleanup() {
+        use crate::frame::FrameToken;
+        use crate::method::RuntimeAccessOrigin;
+        use crate::vm::control::{ControlDestination, ControlPhase, ControlStepOutcome, Transfer};
+
+        let (mut vm, module, _app, slot_a, slot_b, r1, r2) = setup_hidden_slot_test_vm();
+
+        // OnceCell starts empty and caches on first resolution.
+        assert!(vm.attribute_layout_slot(slot_a).unwrap().resolved.get().is_none());
+        let resolved_a = vm.resolve_attribute_layout_slot(slot_a).unwrap();
+        assert_eq!(resolved_a.slot, 0);
+        assert_eq!(vm.attribute_layout_slot(slot_a).unwrap().resolved.get(), Some(&resolved_a));
+        // Second call hits the cached OnceCell.
+        assert_eq!(vm.resolve_attribute_layout_slot(slot_a).unwrap(), resolved_a);
+
+        // Claiming (r1, slot_a) blocks recursive claim on (r1, slot_a) and LayoutSlot.set on (r1, slot_a).
+        let claim_a_r1 = vm.claim_hidden_slot_init(r1, resolved_a).unwrap();
+        let reentrant_err = vm.claim_hidden_slot_init(r1, resolved_a).expect_err("reentrant claim must fail");
+        assert!(matches!(reentrant_err, RuntimeError::NotAllowed(_)));
+        let set_during_init = vm
+            .write_attribute_layout_slot(slot_a, r1, Value::int(10))
+            .expect_err("LayoutSlot.set during active init must fail");
+        assert!(matches!(set_during_init, RuntimeError::NotAllowed(_)));
+
+        // Independent (receiver, slot) pairs do not block each other.
+        let resolved_b = vm.resolve_attribute_layout_slot(slot_b).unwrap();
+        let claim_a_r2 = vm.claim_hidden_slot_init(r2, resolved_a).unwrap();
+        let claim_b_r1 = vm.claim_hidden_slot_init(r1, resolved_b).unwrap();
+        vm.release_hidden_slot_init_claim(claim_a_r2);
+        vm.release_hidden_slot_init_claim(claim_b_r1);
+
+        // Releasing (r1, slot_a) allows initialization to proceed cleanly.
+        vm.release_hidden_slot_init_claim(claim_a_r1);
+        vm.write_attribute_layout_slot(slot_a, r1, Value::int(77)).unwrap();
+        assert_eq!(vm.attribute_layout_slot_get(slot_a, r1).unwrap().as_int(), Some(77));
+
+        // Test AttributeLayoutSlotInit cleanup on Raise and NonLocalReturn.
+        let _claim_b = vm.claim_hidden_slot_init(r1, resolved_b).unwrap();
+        vm.control_stack.push(
+            None,
+            0,
+            0,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::StackOperand { target_index: 0 },
+            ControlPhase::AttributeLayoutSlotInit { slot: slot_b, receiver: r1 },
+        );
+        let raised = RuntimeError::Message("slot init raised".into()).into();
+        assert!(matches!(
+            vm.step_control_transfer(Transfer::Raise(raised)).unwrap(),
+            ControlStepOutcome::Propagate(Transfer::Raise(_))
+        ));
+        assert!(vm.initializing_hidden_slots.is_empty(), "Raise must release hidden slot claim");
+
+        let _claim_b = vm.claim_hidden_slot_init(r1, resolved_b).unwrap();
+        vm.control_stack.push(
+            None,
+            0,
+            0,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::StackOperand { target_index: 0 },
+            ControlPhase::AttributeLayoutSlotInit { slot: slot_b, receiver: r1 },
+        );
+        let target = FrameToken::new(0, 1);
+        assert!(matches!(
+            vm.step_control_transfer(Transfer::NonLocalReturn { target, value: Value::int(9) }).unwrap(),
+            ControlStepOutcome::Propagate(Transfer::NonLocalReturn { .. })
+        ));
+        assert!(vm.initializing_hidden_slots.is_empty(), "NonLocalReturn must release hidden slot claim");
+
+        // Retry with ok_fn via attribute_layout_slot_get_or_init succeeds cleanly.
+        let ok_fn = Value::obj(make_test_closure(&mut vm, module, 0, vec![Value::int(123)], &[Bytecode::Constant(0), Bytecode::Return]));
+        vm.stack.clear();
+        vm.stack.push(slot_b);
+        vm.stack.push(r1);
+        vm.stack.push(ok_fn);
+        let view = crate::method::ArgumentView::from_layout(
+            0,
+            crate::method::InvocationLayout::ordinary(2, Box::new([])),
+            None,
+            RuntimeAccessOrigin::none(),
+        );
+        let outcome = vm.attribute_layout_slot_get_or_init(slot_b, view).unwrap();
+        assert!(matches!(outcome, CallOutcome::EnteredControl));
+        assert_eq!(vm.run_until(0).unwrap().as_int(), Some(123));
+        assert!(vm.initializing_hidden_slots.is_empty());
+    }
+
+    #[test]
+    fn finish_attribute_hidden_slot_init_releases_claim_on_type_error() {
+        let (mut vm, _module, app, _slot_a, _slot_b, r1, _r2) = setup_hidden_slot_test_vm();
+        let resolved = vm.resolve_hidden_attribute_slot(&app, "a").unwrap();
+        let _claim = vm.claim_hidden_slot_init(r1, resolved).unwrap();
+        let key_sym = vm.interner.intern("a");
+        let int_type = nominal_overlay(&mut vm.runtime_typing_context, vm.universe.classes.int_class);
+
+        let err = vm
+            .finish_attribute_hidden_slot_init(r1, &app, key_sym, Some(int_type), Value::unit())
+            .expect_err("unit must fail Int type check");
+        assert!(
+            format!("{err:?}").contains("interception contract"),
+            "unexpected error: {err:?}"
+        );
+        assert!(
+            vm.initializing_hidden_slots.is_empty(),
+            "type-check failure must still release the initialization claim"
+        );
+
+        // Retry with valid Int succeeds.
+        vm.finish_attribute_hidden_slot_init(r1, &app, key_sym, Some(int_type), Value::int(55))
+            .unwrap();
+        assert_eq!(vm.read_hidden_attribute_slot(r1, &app, "a").unwrap(), Some(Value::int(55)));
+    }
+
+    #[test]
+    fn flatten_method_attribute_chain_caches_resolved_activation_plan() {
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("plan_cache_test", "plan_cache_test");
+        let selector = vm.interner.intern("step");
+        let closure = make_test_closure(&mut vm, module, 0, vec![Value::int(1)], &[Bytecode::Constant(0), Bytecode::Return]);
+        let target = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single_positional(
+            selector,
+            SignatureKind::Getter,
+            MethodKind::Closure(closure),
+        ))));
+        let mut alias_method = MethodObject::new_single_positional(
+            selector,
+            SignatureKind::Getter,
+            MethodKind::InheritedAlias,
+        );
+        alias_method.inherited_alias = Some(crate::method::InheritedMethodAliasRuntime {
+            target: crate::method::InheritedMethodAliasTarget::Direct,
+            delegate: Some(target),
+        });
+        let alias = vm.heap.alloc(Object::Method(Box::new(alias_method)));
+
+        assert!(vm.heap.method(alias).resolved_activation_plan.is_none());
+        let first = vm.flatten_method_attribute_chain(alias).unwrap();
+        assert!(vm.heap.method(alias).resolved_activation_plan.is_some());
+        let second = vm.flatten_method_attribute_chain(alias).unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+        assert_eq!(first.body_method, target);
     }
 }
