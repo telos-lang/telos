@@ -119,6 +119,7 @@ negative_probe() { # negative_probe <name> <expected-substring>
 cmd_attribute_negative() {
   negative_probe lru_zero_capacity "@lru capacity must be greater than zero; got 0"
   negative_probe lru_negative_capacity "@lru capacity must be greater than zero; got -1"
+  negative_probe lru_on_setter "@lru cannot be applied to setter declarations; cache hits would skip mutation"
   negative_probe cached_on_method "attribute '@cached'"
   negative_probe retry_zero_attempts "@retry attempts must be at least 1; got 0"
   negative_probe retry_negative_attempts "@retry attempts must be at least 1; got -1"

@@ -50,8 +50,8 @@ cannot work in shadow mode; `Proxy.of` does not exist at run time.
 `scripts/probe.sh attribute-negative` runs the declaration-attribute configuration probes in
 scratch-package shadow mode and **asserts the attribute-owned diagnostic substring** rather than only
 checking that compilation fails. It covers positive-domain rejection for `@lru`, `@retry`,
-`@metered`, `@circuitBreaker`, and `@rateLimit`, plus the illegal-target diagnostic for
-`@cached`. This is a durable package regression command; the individual probe files remain useful
+`@metered`, `@circuitBreaker`, and `@rateLimit`, the explicit `@lru` setter rejection, plus
+the illegal-target diagnostic for `@cached`. This is a durable package regression command; the individual probe files remain useful
 for reproducing one diagnostic in isolation.
 
 ## Benchmark run note — 2026-11-20

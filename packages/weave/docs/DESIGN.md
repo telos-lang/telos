@@ -101,6 +101,7 @@ and `Weave`.
 | `WEAVE-CACHE-NO-SURFACE`, `WEAVE-CACHE-NO-SELECTOR` | `DeclarationIntercept<R>`, key omits `S`, `Site`, selector | `cache_attributes_test` (structural surface convergence, inheritance) |
 | `WEAVE-CACHE-SUCCESS`, `WEAVE-CACHE-ERROR` | `cache.put` runs strictly after `invocation.proceed()` | `cache_attributes_test` (error non-caching for `@lru` and `@cached`) |
 | `WEAVE-CACHE-BOUNDED`, `WEAVE-CACHE-LRU` | `weave.support.Lru<K, Any>` + elaboration-time `context.reject` for `capacity < 1` | `cache_attributes_test` (recency, capacity 1), `probes/lru_*_capacity.telos` |
+| `WEAVE-CACHE-NO-SETTER` | Most-specific `LayoutDerive<R, SetterTarget<R,T>>` rejects named setters because hits would suppress mutation | `probes/lru_on_setter.telos`, `scripts/probe.sh attribute-negative` |
 | `WEAVE-CACHE-NO-RESELECT`, `WEAVE-CACHE-CURSOR` | Frozen mediator `invocation.proceed()` only | `cache_attributes_test` (`@lru` + `@retry` and `@lru` + `@metered` both orders) |
 | `WEAVE-RETRY-POLICY-ERROR` | `retryIntercept` propagates every `WeaveError` immediately | `cache_attributes_test` (direct `WeaveError` and outer `@retry` around exhausted inner quota) |
 | `WEAVE-CIRCUIT-SINGLE-PROBE` | `Circuit.admit` claims `HalfOpen -> Probing`; additional calls reject until probe completion | `cache_attributes_test` (deterministic `ManualClock` half-open success/failure and duplicate-probe rejection) |

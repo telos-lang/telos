@@ -1,7 +1,7 @@
 //! Receiver-local least-recently-used declaration memoization.
 
 from universe.attribute import Attribute
-from universe.attribute import CallableTarget
+from universe.attribute import CallableTarget, SetterTarget
 from universe.attribute import DeclarationIntercept, DeclarationInvocation
 from universe.attribute import DynamicBehavior, DynamicContext, DynamicLayoutSlot
 from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
@@ -85,6 +85,21 @@ impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for lru {
     }
 
     let slot: LayoutSlot<R, Lru<lruCallKey, Any>> = context.reserve(#cache)
+  }
+}
+
+
+/// Setters are a more-specific callable target view. Memoizing one would turn
+/// a cache hit into a skipped mutation, so the attribute rejects the target
+/// during elaboration rather than relying on a purity convention.
+impl<R, T> LayoutDerive<R, SetterTarget<R, T>> for lru {
+  deriveLayout(
+    _ target: SetterTarget<R, T>,
+    _ context: LayoutContext<R, SetterTarget<R, T>>,
+  ) -> Unit {
+    context.reject(
+      "@lru cannot be applied to setter declarations; cache hits would skip mutation"
+    )
   }
 }
 
