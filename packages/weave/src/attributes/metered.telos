@@ -19,6 +19,15 @@ export data metered(_ limit: Int)
 impl Attribute for metered {}
 
 
+/// Preferred spelling for a finite receiver-local invocation quota.
+///
+/// `@metered(limit)` remains supported for compatibility; both spellings use
+/// the same `Budget` state semantics and raise `QuotaExceededError`.
+export data quota(_ limit: Int)
+
+impl Attribute for quota {}
+
+
 impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for metered {
   deriveLayout(
     _ target: CallableTarget<R, A, Out>,
@@ -35,7 +44,23 @@ impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for metered {
 }
 
 
-/// Runtime mediator installed by one `@metered` application.
+impl<R, A, Out> LayoutDerive<R, CallableTarget<R, A, Out>> for quota {
+  deriveLayout(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: LayoutContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    if self.limit < 1 {
+      context.reject(
+        "@quota limit must be greater than zero; got \(self.limit)"
+      )
+    }
+
+    let slot: LayoutSlot<R, Budget> = context.reserve(#budget)
+  }
+}
+
+
+/// Runtime mediator installed by one finite-quota attribute application.
 data meteredIntercept<R>(
   _ limit: Int,
   _ budget: DynamicLayoutSlot<R, Budget>,
@@ -68,6 +93,17 @@ impl<R> DeclarationIntercept<R> for meteredIntercept<R> {
 
 
 impl<R, A, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for metered {
+  bind(
+    _ target: CallableTarget<R, A, Out>,
+    _ context: DynamicContext<R, CallableTarget<R, A, Out>>,
+  ) -> Unit {
+    let slot: DynamicLayoutSlot<R, Budget> = context.layout(#budget)
+    context.intercept(meteredIntercept(self.limit, slot))
+  }
+}
+
+
+impl<R, A, Out> DynamicBehavior<R, CallableTarget<R, A, Out>> for quota {
   bind(
     _ target: CallableTarget<R, A, Out>,
     _ context: DynamicContext<R, CallableTarget<R, A, Out>>,

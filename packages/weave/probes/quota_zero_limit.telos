@@ -1,0 +1,10 @@
+// Question: does `@quota(0)` fail during attribute elaboration with the limit diagnostic?
+// Healthy: compile error `@quota limit must be greater than zero; got 0`.
+from weave import quota
+
+class BadZeroQuota {
+  @quota(0)
+  run(_ x: Int) -> Int { x }
+}
+
+let _ = BadZeroQuota().run(1)

@@ -125,6 +125,8 @@ cmd_attribute_negative() {
   negative_probe retry_negative_attempts "@retry attempts must be at least 1; got -1"
   negative_probe metered_zero_limit "@metered limit must be greater than zero; got 0"
   negative_probe metered_negative_limit "@metered limit must be greater than zero; got -1"
+  negative_probe quota_zero_limit "@quota limit must be greater than zero; got 0"
+  negative_probe quota_negative_limit "@quota limit must be greater than zero; got -1"
   negative_probe circuit_zero_threshold "@circuitBreaker threshold must be at least 1; got 0"
   negative_probe circuit_negative_threshold "@circuitBreaker threshold must be at least 1; got -1"
   negative_probe circuit_negative_cooldown "@circuitBreaker cooldownMs must not be negative; got -1"

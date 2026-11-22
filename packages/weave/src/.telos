@@ -29,7 +29,7 @@ from .errors import WeaveError, ContractViolation, CircuitOpenError, RateLimited
 from .errors import QuotaExceededError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
 from .errors import AmbiguousDispatchError, ReplayMismatchError
 from .support import Attempt, Packs, Viewer, Lru
-from .attributes import lru, cached, retry, metered, circuitBreaker, rateLimit
+from .attributes import lru, cached, retry, metered, quota, circuitBreaker, rateLimit
 from .intercept import Outcome, CallRecord, CallSink, Recorder
 from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencyStats, Histogram
 from .intercept import Tracer, Tracing
@@ -56,7 +56,7 @@ export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
 export QuotaExceededError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
 export AmbiguousDispatchError, ReplayMismatchError
 export Attempt, Packs, Viewer, Lru
-export lru, cached, retry, metered, circuitBreaker, rateLimit
+export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
 export Outcome, CallRecord, CallSink, Recorder
 export TimingRecord, TimingSink, Timing, LeanTiming, LatencyStats, Histogram
 export Tracer, Tracing

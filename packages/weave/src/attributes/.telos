@@ -10,8 +10,8 @@ expose .rate_limit
 from .lru import lru
 from .cached import cached
 from .retry import retry
-from .metered import metered
+from .metered import metered, quota
 from .circuit_breaker import circuitBreaker
 from .rate_limit import rateLimit
 
-export lru, cached, retry, metered, circuitBreaker, rateLimit
+export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
