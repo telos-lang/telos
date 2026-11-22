@@ -22,8 +22,14 @@ base class RateLimitedError is WeaveError {}
 /// that handle admission-control failures as one family.
 class QuotaExceededError is RateLimitedError {}
 
-/// A `Retry` policy used every attempt and the last one still failed.
-class RetryExhaustedError is WeaveError {}
+/// A weave policy error that still represents actual downstream failure.
+///
+/// Circuit breakers count this family as downstream failure even though retry
+/// and other policies still recognize it as a `WeaveError`.
+base class DownstreamFailureError is WeaveError {}
+
+/// A `Retry` policy used every attempt and the last downstream attempt still failed.
+class RetryExhaustedError is DownstreamFailureError {}
 
 /// A revoked capability was used.
 class RevokedError is WeaveError {}
@@ -42,5 +48,5 @@ class AmbiguousDispatchError is WeaveError {}
 class ReplayMismatchError is WeaveError {}
 
 export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
-export QuotaExceededError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
+export QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
 export AmbiguousDispatchError, ReplayMismatchError

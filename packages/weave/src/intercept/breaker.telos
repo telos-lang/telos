@@ -5,7 +5,7 @@ from universe.selector import Selector
 from universe.time.clock import Clock, Instant
 from universe.time.duration import Duration
 from universe.callable.dispatch import CallSite, Intercepted, Intercept, Invocation
-from weave.errors import CircuitOpenError, WeaveError
+from weave.errors import CircuitOpenError, DownstreamFailureError, WeaveError
 from weave.support import Attempt
 
 /// Position of one breaker in its state machine.
@@ -203,6 +203,10 @@ impl<S> Intercept<S> for CircuitBreaker {
         value
       }
       Result::Error(error) => {
+        if error is DownstreamFailureError {
+          circuit.failed
+          throw error
+        }
         if error is WeaveError {
           circuit.ignored
           throw error

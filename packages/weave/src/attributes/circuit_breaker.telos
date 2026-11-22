@@ -8,7 +8,7 @@ from universe.attribute import LayoutDerive, LayoutContext, LayoutSlot
 from universe.callable.dispatch import CallSite, Intercepted
 from universe.time.clock import SystemClock
 from universe.time.duration import Duration
-from weave.errors import WeaveError
+from weave.errors import DownstreamFailureError, WeaveError
 from weave.intercept.breaker import Circuit
 from weave.support import Attempt
 
@@ -79,6 +79,10 @@ impl<R> DeclarationIntercept<R> for circuitBreakerIntercept<R> {
         value
       }
       Result::Error(error) => {
+        if error is DownstreamFailureError {
+          circuit.failed
+          throw error
+        }
         if error is WeaveError {
           circuit.ignored
           throw error

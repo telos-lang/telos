@@ -26,7 +26,7 @@ expose .fixtures
 expose .bench
 
 from .errors import WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
-from .errors import QuotaExceededError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
+from .errors import QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
 from .errors import AmbiguousDispatchError, ReplayMismatchError
 from .support import Attempt, Packs, Viewer, Lru
 from .attributes import lru, cached, retry, metered, quota, circuitBreaker, rateLimit
@@ -53,7 +53,7 @@ from .testing import Take, Tape, Recording, Divergence, Replay, Expect
 from .bench import BenchResult, Bench
 
 export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
-export QuotaExceededError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
+export QuotaExceededError, DownstreamFailureError, RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
 export AmbiguousDispatchError, ReplayMismatchError
 export Attempt, Packs, Viewer, Lru
 export lru, cached, retry, metered, quota, circuitBreaker, rateLimit
