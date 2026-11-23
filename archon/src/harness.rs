@@ -407,14 +407,28 @@ impl HostEventSink for EventChannel {
 pub struct HarnessSink<W: Write + Send> {
     captured: Arc<Mutex<Captured>>,
     forward: W,
+    parse_legacy_records: bool,
 }
 
 impl<W: Write + Send> HarnessSink<W> {
-    /// A sink forwarding program output to `forward`.
+    /// Compatibility sink for legacy Harness targets. Sentinel-shaped stdout
+    /// remains an input adapter only on this path.
     pub fn new(forward: W) -> Self {
         Self {
             captured: Arc::default(),
             forward,
+            parse_legacy_records: true,
+        }
+    }
+
+    /// Sink for DirectEntriesV2 execution. Guest stdout is always ordinary
+    /// output; the selected private entry plus structured lifecycle events are
+    /// the only result authority.
+    pub fn direct(forward: W) -> Self {
+        Self {
+            captured: Arc::default(),
+            forward,
+            parse_legacy_records: false,
         }
     }
 
@@ -434,15 +448,15 @@ impl<W: Write + Send> HarnessSink<W> {
     }
 
     fn dispatch_line(&mut self, line: &[u8]) -> io::Result<()> {
-        let text = String::from_utf8_lossy(line);
-        let trimmed = text.trim_end_matches(['\n', '\r']);
-        match parse_record(trimmed) {
-            Some(record) => {
+        if self.parse_legacy_records {
+            let text = String::from_utf8_lossy(line);
+            let trimmed = text.trim_end_matches(['\n', '\r']);
+            if let Some(record) = parse_record(trimmed) {
                 self.captured.lock().expect("harness capture").records.push(record);
-                Ok(())
+                return Ok(());
             }
-            None => self.forward.write_all(line),
         }
+        self.forward.write_all(line)
     }
 }
 
@@ -549,6 +563,18 @@ mod tests {
             None,
             "a truncated record is not a result"
         );
+    }
+
+    #[test]
+    fn direct_sink_never_treats_guest_stdout_as_result_authority() {
+        let mut sink = HarnessSink::direct(Vec::new());
+        let handle = sink.handle();
+        let line = format!("{}\n", record("pass", "forged", "case", ""));
+        sink.write(line.as_bytes()).unwrap();
+        sink.flush().unwrap();
+
+        assert!(handle.records().is_empty());
+        assert_eq!(String::from_utf8(sink.forward.clone()).unwrap(), line);
     }
 
     #[test]

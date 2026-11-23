@@ -4166,10 +4166,11 @@ fn invoke_v2_entry_in_vm(
 ) -> (Vec<CaseRecord>, CaseStatus, bool) {
     vm.set_host_variables(direct_host_variables(base_variables, Some(prepared)));
 
-    // Direct entries still use the normal structured output/event capture.
-    // One channel is retained by the host for lifecycle boundaries; a
-    // sibling is installed in the VM for guest progress/attachment events.
-    let sink = HarnessSink::new(std::io::stdout());
+    // Direct entries use structured event capture only. Legacy sentinel-shaped
+    // stdout must remain ordinary guest output and cannot manufacture cases.
+    // One channel is retained by the host for lifecycle boundaries; a sibling
+    // is installed in the VM for guest progress/attachment events.
+    let sink = HarnessSink::direct(std::io::stdout());
     let handle = sink.handle();
     let clock = crate::supervise::CaseClock::default();
     let mut lifecycle = sink.event_channel().with_clock(clock.clone());
