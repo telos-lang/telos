@@ -273,17 +273,14 @@ fn sha1_known_answer_vectors_execute_on_source_and_artifact_vms() {
     let scratch = tempfile::tempdir().unwrap();
     let project = scratch.path().join("sha1-vectors");
     std::fs::create_dir_all(project.join("src")).unwrap();
+    testkit_source_project(scratch.path());
     std::fs::write(
         project.join("Archon.toml"),
-        "[package]\nname = \"sha1_vectors\"\nnamespace = \"sha1_vectors\"\nversion = \"0.0.0\"\n[lib]\n[[bin]]\nname = \"sha1_vectors\"\nentry = \"sha1_vectors.main\"\n",
+        "[package]\nname = \"sha1_vectors\"\nnamespace = \"sha1_vectors\"\nversion = \"0.0.0\"\n[lib]\n[[bin]]\nname = \"sha1_vectors\"\nentry = \"sha1_vectors.main\"\n[dependencies]\ntestkit = { path = \"../testkit\" }\n",
     )
     .unwrap();
     std::fs::write(project.join("src/.telos"), "expose .main\n").unwrap();
-    std::fs::write(
-        project.join("src/main.telos"),
-        include_str!("../../../../packages/uuid/tests/src/sha1-test.telos"),
-    )
-    .unwrap();
+    std::fs::write(project.join("src/main.telos"), include_str!("../../../../packages/uuid/tests/sha1.telos")).unwrap();
     assert_eq!(source_output(sha1_entry(scratch.path())), b"PASS uuid-sha1\n");
     let universe = universe_path(scratch.path());
     let output = successful_child(&universe, scratch.path(), "sha1");

@@ -25,7 +25,7 @@ fn load_test_toolchain() -> (tempfile::TempDir, Toolchain) {
 #[test]
 fn discovers_fixtures_before_compiling() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/source_fixtures");
-    let discovered = discover_fixtures("source_fixtures", &root).expect("discover source fixtures");
+    let discovered = discover_fixtures("source_fixtures", "0.1.0", &root).expect("discover source fixtures");
     let names: Vec<String> = discovered.iter().map(|f| f.test_id.filter_name()).collect();
     assert!(names.contains(&"source_fixtures::source::pass/trivial-program".to_string()));
     assert!(names.contains(&"source_fixtures::source::dogfood/initializer-mismatch".to_string()));
@@ -46,7 +46,7 @@ fn discovers_fixtures_before_compiling() {
 fn runs_all_dogfood_and_pass_fixtures() {
     let (_scratch, toolchain) = load_test_toolchain();
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/source_fixtures");
-    let results = run_source_fixtures("source_fixtures", &root, &toolchain, None).expect("discover source fixtures");
+    let results = run_source_fixtures("source_fixtures", "0.1.0", &root, &toolchain, None).expect("discover source fixtures");
     assert_eq!(results.len(), 5, "expected 5 source fixtures");
     for res in &results {
         assert_eq!(
@@ -94,12 +94,12 @@ fn p0_x5_and_dg10_filter_and_mismatched_fixture_yield_typed_outcomes() {
     std::fs::write(mismatch_dir.join("src/main.telos"), "/*@v*/const a: String = 1\n").unwrap();
 
     // Filter selects compile-fail fixture cleanly (D-G10).
-    let filtered = run_source_fixtures("x5pkg", temp.path(), &toolchain, Some("fail-one")).expect("discover filtered fixtures");
+    let filtered = run_source_fixtures("x5pkg", "0.1.0", temp.path(), &toolchain, Some("fail-one")).expect("discover filtered fixtures");
     assert_eq!(filtered.len(), 1);
     assert_eq!(filtered[0].outcome, SourceOutcome::Passed);
 
     // Full run produces 2 Passed + 1 Failed(WrongCode) (P0-X5).
-    let all = run_source_fixtures("x5pkg", temp.path(), &toolchain, None).expect("discover fixtures");
+    let all = run_source_fixtures("x5pkg", "0.1.0", temp.path(), &toolchain, None).expect("discover fixtures");
     assert_eq!(all.len(), 3);
     assert_eq!(all[0].outcome, SourceOutcome::Passed);
     assert_eq!(all[2].outcome, SourceOutcome::Passed);
@@ -135,10 +135,10 @@ fn source_fixtures_plan_into_shared_identities_without_compiling() {
     use archon::source_test::plan_source_fixtures;
     use archon::test_identity::TestLane;
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/source_fixtures");
-    let all = plan_source_fixtures("source_fixtures", &root, None).expect("plan source fixtures");
+    let all = plan_source_fixtures("source_fixtures", "0.1.0", &root, None).expect("plan source fixtures");
     assert_eq!(all.len(), 5);
     assert!(all.iter().all(|id| id.lane == TestLane::Source && id.namespace == "source_fixtures"));
-    let narrowed = plan_source_fixtures("source_fixtures", &root, Some("dogfood/return-mismatch")).expect("plan narrowed source fixtures");
+    let narrowed = plan_source_fixtures("source_fixtures", "0.1.0", &root, Some("dogfood/return-mismatch")).expect("plan narrowed source fixtures");
     assert_eq!(narrowed.len(), 1);
     assert_eq!(narrowed[0].filter_name(), "source_fixtures::source::dogfood/return-mismatch");
 }
