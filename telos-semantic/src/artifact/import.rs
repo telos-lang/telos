@@ -7309,6 +7309,39 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_and
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<ValidatedSemanticParts, ArtifactError> {
+    validate_and_import_semantic_world_into_shared_stores_with_attributes_route_prefix_catalog_and_allocation_budget(
+        world,
+        attributes,
+        module_world,
+        projects,
+        None,
+        receiving_type_store,
+        receiving_static_values,
+        upstream_witness_fingerprints,
+        upstream_static_contracts,
+        upstream_dispatch,
+        upstream_hierarchies,
+        limits,
+        transaction,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_route_prefix_catalog_and_allocation_budget(
+    world: SemanticWorldV4,
+    attributes: Option<&telos_compiler_artifact::attribute::AttributeArtifactSectionV1>,
+    module_world: &telos_compiler_artifact::module_world_v5::ModuleWorldV5,
+    projects: &telos_modules::ProjectUniverse,
+    catalog: Option<&telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2>,
+    receiving_type_store: &mut TypeStore,
+    receiving_static_values: &mut StaticValueStore,
+    upstream_witness_fingerprints: &[(crate::identity::ConformanceHeadId, crate::db::ProductFingerprint)],
+    upstream_static_contracts: &dyn StaticValueContractLookup,
+    upstream_dispatch: &[Arc<crate::dispatch::SurfaceDispatchResolver>],
+    upstream_hierarchies: &[Arc<MapTypeHierarchy>],
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+) -> Result<ValidatedSemanticParts, ArtifactError> {
     let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = transaction.child(section_limit);
     let mut type_candidate = receiving_type_store.clone();
@@ -7318,7 +7351,7 @@ pub fn validate_and_import_semantic_world_into_shared_stores_with_attributes_and
         attributes,
         Some(module_world),
         Some(projects),
-        None,
+        catalog,
         Some(&mut type_candidate),
         Some(&mut static_candidate),
         upstream_witness_fingerprints,

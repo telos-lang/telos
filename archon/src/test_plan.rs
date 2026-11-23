@@ -13,7 +13,9 @@
 
 use std::collections::BTreeMap;
 use telos_compiler_artifact::test_catalog::{TestCatalogEntryV1, TestCatalogSectionV1};
-use telos_compiler_artifact::test_catalog_v2::{TestCatalogEntryV2, TestCatalogSectionV2};
+use telos_compiler_artifact::test_catalog_v2::{
+    ArtifactIdentity, StableTestId, TestCatalogEntryV2, TestCatalogSectionV2, TestEntryId, TestTargetIdentityV2,
+};
 
 /// Host variable listing catalog entries the plan deselected (`\n`-delimited
 /// `Class::method`, leading and trailing newline); the runtime never starts them.
@@ -42,10 +44,15 @@ pub struct TestPlan {
     pub deselected: Vec<TestCatalogEntryV1>,
 }
 
-/// A typed plan for the V2 catalog. Unlike [`TestPlan`], this plan keeps the
-/// canonical callable identity needed by direct artifact execution.
+/// A typed plan for the V2 catalog. Unlike [`TestPlan`], this plan binds
+/// persistent `StableTestId` selection to one `ArtifactIdentity` and
+/// artifact-bound `TestEntryId` execution authority.
 #[derive(Debug, Eq, PartialEq)]
 pub struct TestPlanV2 {
+    /// Logical target identity for which the plan was created.
+    pub target: TestTargetIdentityV2,
+    /// Concrete build generation against which every `entry_id` was issued.
+    pub artifact_identity: ArtifactIdentity,
     /// Entries selected for execution.
     pub selected: Vec<TestCatalogEntryV2>,
     /// Entries excluded before runtime startup.
@@ -53,7 +60,7 @@ pub struct TestPlanV2 {
 }
 
 impl TestPlanV2 {
-    /// Selects V2 entries using explicit registration ids or a stable textual
+    /// Selects V2 entries using explicit stable test ids or a stable textual
     /// identity filter.
     pub fn build(catalog: &TestCatalogSectionV2, target: &str, filter: Option<&str>, ids: &[String]) -> Result<Self, PlanError> {
         Self::build_with_tags(catalog, target, filter, ids, &[])
@@ -73,7 +80,7 @@ impl TestPlanV2 {
         let by_id: BTreeMap<String, &TestCatalogEntryV2> = catalog
             .registrations
             .iter()
-            .map(|entry| (entry.registration_id.to_hex(), entry))
+            .map(|entry| (entry.test_id.to_hex(), entry))
             .collect();
         let wanted = if ids.is_empty() {
             None
@@ -89,7 +96,7 @@ impl TestPlanV2 {
         for entry in &catalog.registrations {
             let identity = format!("{target}::{}::{}::{}", entry.module, entry.owner, entry.selector);
             let identity_selected = match &wanted {
-                Some(wanted) => wanted.iter().any(|candidate| candidate.registration_id == entry.registration_id),
+                Some(wanted) => wanted.iter().any(|candidate| candidate.test_id == entry.test_id),
                 None => filter.is_none_or(|filter| target.contains(filter) || identity.contains(filter)),
             };
             let tags_selected = tags.iter().all(|required| entry.tags.iter().any(|tag| tag == required));
@@ -99,18 +106,26 @@ impl TestPlanV2 {
                 deselected.push(entry.clone());
             }
         }
-        Ok(Self { selected, deselected })
+        Ok(Self {
+            target: catalog.target.clone(),
+            artifact_identity: catalog.artifact_identity,
+            selected,
+            deselected,
+        })
     }
 
-    /// Rejects a plan made for a different package artifact.
+    /// Rejects a plan made for a different artifact generation or target.
     pub fn verify_against(&self, catalog: &TestCatalogSectionV2) -> Result<(), PlanError> {
-        let entries = catalog
+        if self.artifact_identity != catalog.artifact_identity || self.target != catalog.target {
+            return Err(PlanError::Stale(self.target.role.display_role()));
+        }
+        let entries: BTreeMap<(StableTestId, TestEntryId), &TestCatalogEntryV2> = catalog
             .registrations
             .iter()
-            .map(|entry| (entry.registration_id, entry))
-            .collect::<BTreeMap<_, _>>();
+            .map(|entry| ((entry.test_id, entry.entry_id), entry))
+            .collect();
         for entry in self.selected.iter().chain(&self.deselected) {
-            if entries.get(&entry.registration_id) != Some(&entry) {
+            if entries.get(&(entry.test_id, entry.entry_id)) != Some(&entry) {
                 return Err(PlanError::Stale(format!("{}::{}::{}", entry.module, entry.owner, entry.selector)));
             }
         }
@@ -283,31 +298,19 @@ mod tests {
     #[test]
     fn v2_plan_explicit_ids_override_filter_and_detect_stale_catalogs() {
         let catalog = catalog_v2();
-        let id = catalog.registrations[1].registration_id.to_hex();
+        let id = catalog.registrations[1].test_id.to_hex();
         let plan = TestPlanV2::build(&catalog, "runtime", Some("alpha"), &[id]).unwrap();
         assert_eq!(plan.selected[0].selector, "prop(_)");
         assert_eq!(plan.verify_against(&catalog), Ok(()));
 
-        let rebuilt = TestCatalogSectionV2::from_entries(
-            [4; 32],
-            [
-                (
-                    telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test,
-                    "tests/main".into(),
-                    "Checks".into(),
-                    "alpha()".into(),
-                    0,
-                    0,
-                ),
-                (
-                    telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property,
-                    "tests/main".into(),
-                    "Checks".into(),
-                    "prop(_)".into(),
-                    1,
-                    1,
-                ),
-            ],
+        let rebuilt = catalog.with_artifact_identity(ArtifactIdentity([9; 32]));
+        assert_eq!(
+            catalog.registrations[1].test_id, rebuilt.registrations[1].test_id,
+            "stable test id survives artifact rebuild"
+        );
+        assert_ne!(
+            catalog.registrations[1].entry_id, rebuilt.registrations[1].entry_id,
+            "artifact-local entry id rotates on rebuild"
         );
         assert!(matches!(plan.verify_against(&rebuilt), Err(PlanError::Stale(_))));
     }

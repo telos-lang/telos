@@ -57,6 +57,8 @@ struct RawToolchain {
 
 /// A selected toolchain with its Universe loaded and authenticated.
 pub struct Toolchain {
+    /// Toolchain directory on disk.
+    pub directory: PathBuf,
     /// Toolchain authority as handed to the compiler.
     pub authority: ResolvedToolchainAuthority,
     /// Exact Universe authority as handed to the compiler.
@@ -70,6 +72,20 @@ pub struct Toolchain {
 }
 
 impl Toolchain {
+    /// Resolves the `archon` binary path used for `@isolate(Subprocess)` execution.
+    pub fn archon_executable(&self) -> Result<PathBuf, String> {
+        let name = if cfg!(windows) { "archon.exe" } else { "archon" };
+        let bundled = self.directory.join("bin").join(name);
+        if bundled.is_file() {
+            return Ok(bundled);
+        }
+        if let Ok(current) = std::env::current_exe()
+            && current.file_stem().and_then(|stem| stem.to_str()) == Some("archon")
+        {
+            return Ok(current);
+        }
+        Err("subprocess test isolation requires an `archon` executable path".to_string())
+    }
     /// Resolves the toolchain directory from the explicit flag, else the environment.
     ///
     /// # Errors
@@ -112,6 +128,7 @@ impl Toolchain {
         let universe = load_universe_telosc(&universe_path, &limits).map_err(|error| universe_error(error.to_string()))?;
         let docsite = raw.docsite.map(|path| if path.is_absolute() { path } else { directory.join(path) });
         Ok(Self {
+            directory: directory.to_path_buf(),
             authority: ResolvedToolchainAuthority {
                 id: raw.id,
                 compatibility: raw.compatibility.clone(),

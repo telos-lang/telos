@@ -11,8 +11,14 @@ pub const DOMAIN_METADATA: &str = "telos.telosc.v1.metadata";
 pub const DOMAIN_ATTRIBUTES: &str = "telos.telosc.v1.attributes";
 pub const DOMAIN_ARTIFACT: &str = "telos.telosc.v1.artifact";
 pub const DOMAIN_SECTION: &str = "telos.telosc.v1.section";
-/// Domain for compiler-issued runtime test identities.
+/// Domain for compiler-issued runtime test identities (V1).
 pub const DOMAIN_TEST_ID: &str = "telos.telosc.test-id.v1";
+/// Domain for stable logical runtime test identities (V2).
+pub const DOMAIN_TEST_ID_V2: &str = "telos.telosc.test-id.v2";
+/// Domain for artifact-bound executable test entry identities.
+pub const DOMAIN_TEST_ENTRY_ID: &str = "telos.telosc.test-entry-id.v1";
+/// Domain for test catalog build-generation identities.
+pub const DOMAIN_TEST_ARTIFACT_IDENTITY: &str = "telos.telosc.test-artifact-identity.v1";
 /// Domain for package identities computed before the package artifact exists.
 pub const DOMAIN_PACKAGE_IDENTITY: &str = "telos.telosc.package-identity.v1";
 /// Domain for package-owned source provenance independent of checkout paths.

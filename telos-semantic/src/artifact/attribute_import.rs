@@ -78,7 +78,10 @@ pub(crate) fn import_semantic_attributes(
             if !seen_owners.insert(owner.clone()) {
                 return Err(referential("duplicate declaration owner in attribute publication section"));
             }
-            if owner.name.as_ref() != "<main>" && declaration_table.get(&owner).is_none() {
+            if owner.name.as_ref() != "<main>"
+                && !crate::identity::ModuleBehaviorIdentityExt::is_module_behavior(&owner)
+                && declaration_table.get(&owner).is_none()
+            {
                 return Err(referential("attribute publication owner is absent from structural declaration table"));
             }
 

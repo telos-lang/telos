@@ -218,7 +218,11 @@ impl<'a> TeloscContainerView<'a> {
                 SectionKind::Metadata => schema_version == crate::metadata::METADATA_SECTION_SCHEMA_V1,
                 SectionKind::Presentation => schema_version == crate::presentation::PRESENTATION_SCHEMA_V2,
                 SectionKind::Attributes => schema_version == crate::attribute::ATTRIBUTE_SECTION_SCHEMA_V1,
-                SectionKind::TestCatalogV2 => schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V1,
+                SectionKind::TestCatalogV2 => {
+                    schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V1
+                        || schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V2
+                        || schema_version == crate::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V3
+                }
                 SectionKind::Executable => {
                     schema_version == crate::executable::EXECUTABLE_SCHEMA_V1
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V2

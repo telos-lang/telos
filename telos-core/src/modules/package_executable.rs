@@ -20,7 +20,9 @@
 
 use super::canonical_artifact::{LoadedUniverseArtifact, ProgramCompilationFailure, TeloscArtifactError, TeloscCapabilities};
 use super::compile::{CompiledModule, CompiledProgram};
-use super::package_artifact::{BuiltPackageTelosc, PackageBuildOptions, build_package_telosc_with_options, build_package_telosc_with_options_and_compiled};
+use super::package_artifact::{
+    BuiltPackageTelosc, PackageBuildOptions, build_package_telosc_with_options, build_package_telosc_with_options_target_and_compiled,
+};
 use super::package_image::PackageCompilerImage;
 use super::telosc_compiler_wire::{ComposedArtifactSemanticBase, StagedTeloscCompilerWire};
 use crate::artifact::capture::{ExecutableImageCapture, PackageCaptureSource};
@@ -88,7 +90,7 @@ pub fn build_full_package_telosc_with_options(
         limits,
     )
     .map_err(TeloscArtifactError::PackageCompilerImage)?;
-    freeze_full_package(image, prefix, universe, limits, options)
+    freeze_full_package(image, prefix, universe, limits, options, None)
 }
 
 /// A package graph resolved before compilation.
@@ -103,6 +105,8 @@ pub(crate) struct ResolvedPackageGraph {
     pub(crate) root: usize,
     /// Bytes of every artifact node, authenticated by the caller.
     pub(crate) dependency_artifacts: Vec<Vec<u8>>,
+    /// Logical target role used to scope stable testing identity.
+    pub(crate) test_target_role: Option<telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2>,
 }
 
 /// Admits the graph's dependency artifacts and captures the root package's
@@ -155,8 +159,9 @@ pub(crate) fn build_full_package_telosc_from_resolved_graph(
     limits: &ValidationLimits,
     options: &PackageBuildOptions,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
+    let target_role = graph.test_target_role.clone();
     let (image, prefix) = capture_resolved_graph(&graph, universe, limits)?;
-    freeze_full_package(image, prefix, universe, limits, options)
+    freeze_full_package(image, prefix, universe, limits, options, target_role.as_ref())
 }
 
 /// Extracts the documentation and documentation diagnostics of a resolved
@@ -239,8 +244,9 @@ fn freeze_full_package(
     universe: &LoadedUniverseArtifact,
     limits: &ValidationLimits,
     options: &PackageBuildOptions,
+    target_role: Option<&telos_compiler_artifact::test_catalog_v2::TestTargetRoleV2>,
 ) -> Result<BuiltPackageTelosc, TeloscArtifactError> {
-    let (compiler, compiled) = build_package_telosc_with_options_and_compiled(&image, limits, options)?;
+    let (compiler, compiled) = build_package_telosc_with_options_target_and_compiled(&image, limits, options, target_role)?;
 
     let compiled = &compiled;
     let project = match &compiled.entry.project {
@@ -317,6 +323,16 @@ fn freeze_full_package(
         None
     };
 
+    let existing_test_catalog_v2 = view.get_section(SectionKind::TestCatalogV2);
+    let rebound_test_catalog_v2_bytes = if let Some(bytes) = existing_test_catalog_v2 {
+        let catalog = telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2::decode(bytes, limits)?;
+        let executable_digest = ArtifactDigest::digest_domain("telos.telosc.v1.executable", staged.payload());
+        let rebound = catalog.with_artifact_identity(catalog.artifact_identity.with_executable(&executable_digest));
+        Some(rebound.encode()?)
+    } else {
+        None
+    };
+
     let mut header = view.header().clone();
     header.capabilities |= HeaderCapabilities::PORTABLE_EXECUTABLE;
     if merged_attributes_bytes.is_some() {
@@ -333,8 +349,19 @@ fn freeze_full_package(
         if entry.kind == SectionKind::Attributes && merged_attributes_bytes.is_some() {
             continue;
         }
+        if entry.kind == SectionKind::TestCatalogV2 && rebound_test_catalog_v2_bytes.is_some() {
+            continue;
+        }
         let payload = view.require_section(entry.kind).map_err(telos_compiler_artifact::ArtifactError::from)?;
         builder.add_section(entry.kind, entry.schema_version, entry.flags, payload.to_vec());
+    }
+    if let Some(bytes) = rebound_test_catalog_v2_bytes {
+        builder.add_section(
+            SectionKind::TestCatalogV2,
+            telos_compiler_artifact::test_catalog_v2::TEST_CATALOG_V2_SCHEMA_V3,
+            SectionFlags::empty(),
+            bytes,
+        );
     }
     let final_attributes_bytes = if let Some(bytes) = merged_attributes_bytes {
         let len = bytes.len();
@@ -844,8 +871,12 @@ pub enum DirectTestReceiverMode {
 /// no fabricated receiver or executable metadata for catalog-only imports.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResolvedDirectTestEntry {
-    /// Authenticated registration identity from the V2 artifact catalog.
-    pub registration_id: telos_compiler_artifact::test_catalog_v2::RegistrationIdV2,
+    /// Stable logical test identity from the V2 artifact catalog.
+    pub test_id: telos_compiler_artifact::test_catalog_v2::StableTestId,
+    /// Artifact-bound execution entry identity from the same catalog.
+    pub entry_id: telos_compiler_artifact::test_catalog_v2::TestEntryId,
+    /// Build-generation identity that scopes `entry_id`.
+    pub artifact_identity: telos_compiler_artifact::test_catalog_v2::ArtifactIdentity,
     /// Primary registration kind that owns execution semantics.
     pub kind: telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2,
     /// Canonical semantic callable admitted from the artifact.
@@ -976,6 +1007,14 @@ impl LoadedPackageArtifact {
         &self,
         entry: &telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2,
     ) -> Option<ResolvedDirectTestEntry> {
+        let catalog = self.test_catalog_v2()?;
+        if !catalog
+            .registrations
+            .iter()
+            .any(|row| row.test_id == entry.test_id && row.entry_id == entry.entry_id && row == entry)
+        {
+            return None;
+        }
         let callable = self.resolve_test_catalog_entry(entry)?;
         let receiver_mode = if callable.is_module_function() {
             DirectTestReceiverMode::ModuleFunction
@@ -983,7 +1022,9 @@ impl LoadedPackageArtifact {
             DirectTestReceiverMode::Explicit
         };
         Some(ResolvedDirectTestEntry {
-            registration_id: entry.registration_id,
+            test_id: entry.test_id,
+            entry_id: entry.entry_id,
+            artifact_identity: catalog.artifact_identity,
             kind: entry.kind,
             callable,
             receiver_mode,

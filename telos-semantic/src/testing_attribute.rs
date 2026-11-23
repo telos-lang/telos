@@ -2,15 +2,14 @@
 //!
 //! Runtime/catalog registration is derived from the typed key published by a
 //! library-owned `RegistrationDerive` hook, not from the spelling of the
-//! attribute that triggered the hook. This keeps the registration product on
-//! the generalized attribute protocol while the older source-shape diagnostic
-//! bridge still recognizes testkit/Hypothesis marker declarations.
+//! attribute that triggered the hook. Common policy attributes (`@tag`,
+//! `@timeout`, `@isolate`, `@skip`) publish typed policy contributions that are
+//! folded deterministically per primary registration.
 //!
 //! Remaining prototype limits: source-shape diagnostics still identify the
 //! canonical marker declarations by project-relative module path because a
 //! module identity does not carry the package name at that site; the `Unit`
-//! result check is syntactic; policy attributes (`@timeout`, `@tag`) and
-//! their orphan diagnostics do not exist yet.
+//! result check is syntactic.
 
 use crate::attribute_analysis::{AttributeAnalysisContext, AttributeArgumentSite, AttributedMemberKind};
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
@@ -68,6 +67,12 @@ pub fn import_catalog_product(
             policy: EffectiveTestPolicy {
                 tags: row.tags.iter().cloned().map(Into::into).collect::<Vec<Box<str>>>().into(),
                 timeout_nanoseconds: row.timeout_nanoseconds,
+                isolation: row.isolation.map(|isolation| match isolation {
+                    telos_compiler_artifact::test_catalog_v2::TestIsolationV2::InProcess => TestIsolation::InProcess,
+                    telos_compiler_artifact::test_catalog_v2::TestIsolationV2::VirtualMachine => TestIsolation::VirtualMachine,
+                    telos_compiler_artifact::test_catalog_v2::TestIsolationV2::Subprocess => TestIsolation::Subprocess,
+                }),
+                skip_reason: row.skip_reason.as_deref().map(Into::into),
             },
         });
     }
@@ -123,6 +128,11 @@ const TEST_TAG_KEY_NAME: &str = "TestTagKey";
 const TEST_TAG_METADATA_NAME: &str = "TestTagMetadata";
 const TEST_TIMEOUT_KEY_NAME: &str = "TestTimeoutKey";
 const TEST_TIMEOUT_METADATA_NAME: &str = "TestTimeoutMetadata";
+const TEST_ISOLATION_KEY_NAME: &str = "TestIsolationKey";
+const TEST_ISOLATION_METADATA_NAME: &str = "TestIsolationMetadata";
+const TEST_ISOLATION_NAME: &str = "TestIsolation";
+const TEST_SKIP_KEY_NAME: &str = "TestSkipKey";
+const TEST_SKIP_METADATA_NAME: &str = "TestSkipMetadata";
 const DURATION_MODULE: &str = "time/duration";
 const DURATION_NAME: &str = "Duration";
 
@@ -137,11 +147,11 @@ fn declaration_path(declaration: &DeclarationId) -> String {
         .join("/")
 }
 
-fn registration_key_owner(store: &crate::types::store::TypeStore, key: StaticValueRef) -> Option<&DeclarationId> {
-    let crate::static_value::StaticValueData::Data(data) = store.values().get(key).ok()? else {
+fn registration_key_owner(values: &crate::static_value::StaticValueStore, key: StaticValueRef) -> Option<&DeclarationId> {
+    let crate::static_value::StaticValueData::Data(data) = values.get(key).ok()? else {
         return None;
     };
-    store.values().get_data(*data).ok().map(|value| &value.owner)
+    values.get_data(*data).ok().map(|value| &value.owner)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -149,27 +159,31 @@ enum TestingRegistrationKeyKind {
     Primary(TestRegistrationKind),
     Tag,
     Timeout,
+    Isolation,
+    Skip,
 }
 
-fn registration_key_kind(store: &crate::types::store::TypeStore, key: StaticValueRef) -> Option<TestingRegistrationKeyKind> {
-    let owner = registration_key_owner(store, key)?;
+fn registration_key_kind(values: &crate::static_value::StaticValueStore, key: StaticValueRef) -> Option<TestingRegistrationKeyKind> {
+    let owner = registration_key_owner(values, key)?;
     match (declaration_path(owner).as_str(), owner.name.as_ref()) {
         (TEST_MARKER_MODULE, TEST_REGISTRATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Test)),
         (PROPERTY_MARKER_MODULE, PROPERTY_REGISTRATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Primary(TestRegistrationKind::Property)),
         (TEST_MARKER_MODULE, TEST_TAG_KEY_NAME) => Some(TestingRegistrationKeyKind::Tag),
         (TEST_MARKER_MODULE, TEST_TIMEOUT_KEY_NAME) => Some(TestingRegistrationKeyKind::Timeout),
+        (TEST_MARKER_MODULE, TEST_ISOLATION_KEY_NAME) => Some(TestingRegistrationKeyKind::Isolation),
+        (TEST_MARKER_MODULE, TEST_SKIP_KEY_NAME) => Some(TestingRegistrationKeyKind::Skip),
         _ => None,
     }
 }
 
 fn static_data<'a>(
-    store: &'a crate::types::store::TypeStore,
+    values: &'a crate::static_value::StaticValueStore,
     value: StaticValueRef,
 ) -> Option<&'a crate::static_value::StaticDataValue> {
-    let crate::static_value::StaticValueData::Data(id) = store.values().get(value).ok()? else {
+    let crate::static_value::StaticValueData::Data(id) = values.get(value).ok()? else {
         return None;
     };
-    store.values().get_data(*id).ok()
+    values.get_data(*id).ok()
 }
 
 fn data_component(data: &crate::static_value::StaticDataValue, index: u32) -> Option<StaticValueRef> {
@@ -179,36 +193,70 @@ fn data_component(data: &crate::static_value::StaticDataValue, index: u32) -> Op
 }
 
 fn metadata_data<'a>(
-    store: &'a crate::types::store::TypeStore,
+    values: &'a crate::static_value::StaticValueStore,
     metadata: StaticValueRef,
     module: &str,
     name: &str,
 ) -> Option<&'a crate::static_value::StaticDataValue> {
-    let data = static_data(store, metadata)?;
+    let data = static_data(values, metadata)?;
     (declaration_path(&data.owner) == module && data.owner.name.as_ref() == name).then_some(data)
 }
 
-fn tag_from_metadata(store: &crate::types::store::TypeStore, metadata: StaticValueRef) -> Option<Box<str>> {
-    let data = metadata_data(store, metadata, TEST_MARKER_MODULE, TEST_TAG_METADATA_NAME)?;
+fn tag_from_metadata(values: &crate::static_value::StaticValueStore, metadata: StaticValueRef) -> Option<Box<str>> {
+    let data = metadata_data(values, metadata, TEST_MARKER_MODULE, TEST_TAG_METADATA_NAME)?;
     let value = data_component(data, 0)?;
-    let crate::static_value::StaticValueData::Symbol(symbol) = store.values().get(value).ok()? else {
+    let crate::static_value::StaticValueData::Symbol(symbol) = values.get(value).ok()? else {
         return None;
     };
-    store.values().get_symbol(*symbol).map(Into::into)
+    values.get_symbol(*symbol).map(Into::into)
 }
 
-fn timeout_from_metadata(store: &crate::types::store::TypeStore, metadata: StaticValueRef) -> Option<u64> {
-    let policy = metadata_data(store, metadata, TEST_MARKER_MODULE, TEST_TIMEOUT_METADATA_NAME)?;
-    let duration = static_data(store, data_component(policy, 0)?)?;
+fn timeout_from_metadata(values: &crate::static_value::StaticValueStore, metadata: StaticValueRef) -> Option<u64> {
+    let policy = metadata_data(values, metadata, TEST_MARKER_MODULE, TEST_TIMEOUT_METADATA_NAME)?;
+    let duration = static_data(values, data_component(policy, 0)?)?;
     if declaration_path(&duration.owner) != DURATION_MODULE || duration.owner.name.as_ref() != DURATION_NAME {
         return None;
     }
     let nanos = data_component(duration, 0)?;
-    let crate::static_value::StaticValueData::Int(nanos) = store.values().get(nanos).ok()? else {
+    let crate::static_value::StaticValueData::Int(nanos) = values.get(nanos).ok()? else {
         return None;
     };
     let nanos = nanos.try_to_i64()?;
     (nanos > 0).then_some(nanos as u64)
+}
+
+fn isolation_from_metadata(values: &crate::static_value::StaticValueStore, metadata: StaticValueRef) -> Option<TestIsolation> {
+    let policy = metadata_data(values, metadata, TEST_MARKER_MODULE, TEST_ISOLATION_METADATA_NAME)?;
+    let value = data_component(policy, 0)?;
+    let crate::static_value::StaticValueData::Variant(variant_id) = values.get(value).ok()? else {
+        return None;
+    };
+    let variant = values.get_variant(*variant_id).ok()?;
+    if declaration_path(&variant.variant.owner) != TEST_MARKER_MODULE || variant.variant.owner.name.as_ref() != TEST_ISOLATION_NAME {
+        return None;
+    }
+    if !variant.fields.is_empty() {
+        return None;
+    }
+    match &variant.variant.selector.base {
+        telos_common::selector::SelectorBase::Named(name) => match name.as_ref() {
+            "InProcess" => Some(TestIsolation::InProcess),
+            "VirtualMachine" => Some(TestIsolation::VirtualMachine),
+            "Subprocess" => Some(TestIsolation::Subprocess),
+            _ => None,
+        },
+        telos_common::selector::SelectorBase::Subscript => None,
+    }
+}
+
+fn skip_from_metadata(values: &crate::static_value::StaticValueStore, metadata: StaticValueRef) -> Option<Box<str>> {
+    let policy = metadata_data(values, metadata, TEST_MARKER_MODULE, TEST_SKIP_METADATA_NAME)?;
+    let value = data_component(policy, 0)?;
+    let crate::static_value::StaticValueData::String(string_id) = values.get(value).ok()? else {
+        return None;
+    };
+    let reason = values.get_string(*string_id)?;
+    (!reason.is_empty()).then(|| reason.into())
 }
 
 /// Primary testing registration kind emitted by a library-owned attribute.
@@ -218,11 +266,21 @@ pub enum TestRegistrationKind {
     Property,
 }
 
+/// Execution isolation policy for one static test registration.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum TestIsolation {
+    InProcess,
+    VirtualMachine,
+    Subprocess,
+}
+
 /// Effective common testing policy folded from typed policy contributions.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct EffectiveTestPolicy {
     pub tags: Arc<[Box<str>]>,
     pub timeout_nanoseconds: Option<u64>,
+    pub isolation: Option<TestIsolation>,
+    pub skip_reason: Option<Box<str>>,
 }
 
 /// One completed typed registration publication, keyed by canonical callable identity.
@@ -278,6 +336,8 @@ pub struct TestRegistrationProduct {
 enum PolicyContributionKind {
     Tag(Box<str>),
     Timeout(u64),
+    Isolation(TestIsolation),
+    Skip(Box<str>),
 }
 
 #[derive(Clone, Debug)]
@@ -288,11 +348,57 @@ struct PolicyContribution {
     kind: PolicyContributionKind,
 }
 
+fn push_invalid_policy(
+    invalid_policy_callables: &mut BTreeSet<CallableId>,
+    issues: &mut Vec<TestRegistrationIssue>,
+    callable: CallableId,
+    module: ModuleId,
+    primary_range: telos_common::range::SourceRange,
+    message: &str,
+) {
+    invalid_policy_callables.insert(callable);
+    issues.push(TestRegistrationIssue {
+        module,
+        primary_range,
+        first_range: None,
+        first_label: None,
+        code: DiagnosticCode::TestingInvalidPolicy,
+        message: message.to_string(),
+    });
+}
+
+fn record_singleton_policy<T>(
+    seen: &mut BTreeMap<CallableId, telos_common::range::SourceRange>,
+    invalid_policy_callables: &mut BTreeSet<CallableId>,
+    issues: &mut Vec<TestRegistrationIssue>,
+    callable: &CallableId,
+    module: &ModuleId,
+    source: telos_common::range::SourceRange,
+    policy_name: &str,
+    slot: &mut Option<T>,
+    value: T,
+) {
+    if let Some(&first) = seen.get(callable) {
+        invalid_policy_callables.insert(callable.clone());
+        issues.push(TestRegistrationIssue {
+            module: module.clone(),
+            primary_range: source,
+            first_range: Some(first),
+            first_label: Some(format!("first {policy_name} contribution is here")),
+            code: DiagnosticCode::TestingDuplicatePolicy,
+            message: format!("testing {policy_name} is a singleton policy and may be contributed only once"),
+        });
+    } else {
+        seen.insert(callable.clone(), source);
+        *slot = Some(value);
+    }
+}
+
 pub fn build_registration_product(
     analyses: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_analysis::AttributeArgumentAnalysis>>,
     privileged: &BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_staging::PrivilegedAttributeApplication>>,
     signatures: &crate::signature::CallableSignatureTable,
-    store: &crate::types::store::TypeStore,
+    values: &crate::static_value::StaticValueStore,
 ) -> TestRegistrationProduct {
     use crate::attribute_analysis::AttributeOwnerId;
     use crate::attribute_context::{HookOutcome, StagedHookEffect};
@@ -317,7 +423,7 @@ pub fn build_registration_product(
         }) else {
             continue;
         };
-        let Some(key_kind) = registration_key_kind(store, key) else {
+        let Some(key_kind) = registration_key_kind(values, key) else {
             continue;
         };
 
@@ -339,43 +445,69 @@ pub fn build_registration_product(
                     policy: EffectiveTestPolicy::default(),
                 });
             }
-            TestingRegistrationKeyKind::Tag => match tag_from_metadata(store, metadata) {
+            TestingRegistrationKeyKind::Tag => match tag_from_metadata(values, metadata) {
                 Some(tag) => policies.push(PolicyContribution {
                     callable: callable.clone(),
                     module: owner.module,
                     source,
                     kind: PolicyContributionKind::Tag(tag),
                 }),
-                None => {
-                    invalid_policy_callables.insert(callable.clone());
-                    issues.push(TestRegistrationIssue {
-                        module: owner.module,
-                        primary_range: source,
-                        first_range: None,
-                        first_label: None,
-                        code: DiagnosticCode::TestingInvalidPolicy,
-                        message: "test tag metadata is not a closed static Symbol".to_string(),
-                    });
-                }
+                None => push_invalid_policy(
+                    &mut invalid_policy_callables,
+                    &mut issues,
+                    callable.clone(),
+                    owner.module,
+                    source,
+                    "test tag metadata is not a closed static Symbol",
+                ),
             },
-            TestingRegistrationKeyKind::Timeout => match timeout_from_metadata(store, metadata) {
+            TestingRegistrationKeyKind::Timeout => match timeout_from_metadata(values, metadata) {
                 Some(timeout) => policies.push(PolicyContribution {
                     callable: callable.clone(),
                     module: owner.module,
                     source,
                     kind: PolicyContributionKind::Timeout(timeout),
                 }),
-                None => {
-                    invalid_policy_callables.insert(callable.clone());
-                    issues.push(TestRegistrationIssue {
-                        module: owner.module,
-                        primary_range: source,
-                        first_range: None,
-                        first_label: None,
-                        code: DiagnosticCode::TestingInvalidPolicy,
-                        message: "test timeout must be a positive Duration that fits the host nanosecond range".to_string(),
-                    });
-                }
+                None => push_invalid_policy(
+                    &mut invalid_policy_callables,
+                    &mut issues,
+                    callable.clone(),
+                    owner.module,
+                    source,
+                    "test timeout must be a positive Duration that fits the host nanosecond range",
+                ),
+            },
+            TestingRegistrationKeyKind::Isolation => match isolation_from_metadata(values, metadata) {
+                Some(isolation) => policies.push(PolicyContribution {
+                    callable: callable.clone(),
+                    module: owner.module,
+                    source,
+                    kind: PolicyContributionKind::Isolation(isolation),
+                }),
+                None => push_invalid_policy(
+                    &mut invalid_policy_callables,
+                    &mut issues,
+                    callable.clone(),
+                    owner.module,
+                    source,
+                    "test isolation metadata must be a TestIsolation variant",
+                ),
+            },
+            TestingRegistrationKeyKind::Skip => match skip_from_metadata(values, metadata) {
+                Some(reason) => policies.push(PolicyContribution {
+                    callable: callable.clone(),
+                    module: owner.module,
+                    source,
+                    kind: PolicyContributionKind::Skip(reason),
+                }),
+                None => push_invalid_policy(
+                    &mut invalid_policy_callables,
+                    &mut issues,
+                    callable.clone(),
+                    owner.module,
+                    source,
+                    "test skip reason must be a non-empty static String",
+                ),
             },
         }
     }
@@ -422,6 +554,8 @@ pub fn build_registration_product(
         .collect::<BTreeMap<_, _>>();
     let mut tags = BTreeMap::<CallableId, BTreeSet<Box<str>>>::new();
     let mut first_timeout = BTreeMap::<CallableId, telos_common::range::SourceRange>::new();
+    let mut first_isolation = BTreeMap::<CallableId, telos_common::range::SourceRange>::new();
+    let mut first_skip = BTreeMap::<CallableId, telos_common::range::SourceRange>::new();
 
     policies.sort_by(|left, right| (left.callable.clone(), &left.kind, left.source).cmp(&(right.callable.clone(), &right.kind, right.source)));
     for policy in policies {
@@ -443,21 +577,39 @@ pub fn build_registration_product(
             PolicyContributionKind::Tag(tag) => {
                 tags.entry(policy.callable).or_default().insert(tag);
             }
-            PolicyContributionKind::Timeout(timeout) => {
-                if let Some(first) = first_timeout.insert(policy.callable.clone(), policy.source) {
-                    invalid_policy_callables.insert(policy.callable.clone());
-                    issues.push(TestRegistrationIssue {
-                        module: policy.module,
-                        primary_range: policy.source,
-                        first_range: Some(first),
-                        first_label: Some("first timeout contribution is here".to_string()),
-                        code: DiagnosticCode::TestingDuplicatePolicy,
-                        message: "testing timeout is a singleton policy and may be contributed only once".to_string(),
-                    });
-                } else {
-                    accepted[entry_index].policy.timeout_nanoseconds = Some(timeout);
-                }
-            }
+            PolicyContributionKind::Timeout(timeout) => record_singleton_policy(
+                &mut first_timeout,
+                &mut invalid_policy_callables,
+                &mut issues,
+                &policy.callable,
+                &policy.module,
+                policy.source,
+                "timeout",
+                &mut accepted[entry_index].policy.timeout_nanoseconds,
+                timeout,
+            ),
+            PolicyContributionKind::Isolation(isolation) => record_singleton_policy(
+                &mut first_isolation,
+                &mut invalid_policy_callables,
+                &mut issues,
+                &policy.callable,
+                &policy.module,
+                policy.source,
+                "isolation",
+                &mut accepted[entry_index].policy.isolation,
+                isolation,
+            ),
+            PolicyContributionKind::Skip(reason) => record_singleton_policy(
+                &mut first_skip,
+                &mut invalid_policy_callables,
+                &mut issues,
+                &policy.callable,
+                &policy.module,
+                policy.source,
+                "skip",
+                &mut accepted[entry_index].policy.skip_reason,
+                reason,
+            ),
         }
     }
 

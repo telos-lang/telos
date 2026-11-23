@@ -3,7 +3,7 @@
 use crate::build::{BuildError, Builder, RootRequest};
 use crate::discovery::{self, DiscoveryError};
 use crate::graph::ProjectGraph;
-use crate::harness::{CaseStatus, EventKind, EventRecord, HarnessSink, TargetReport};
+use crate::harness::{CaseRecord, CaseStatus, EventKind, EventRecord, HarnessSink, TargetReport};
 use crate::manifest::{Manifest, ManifestError, TargetKind};
 use crate::target::{self, TargetError};
 use crate::toolchain::{Toolchain, ToolchainError};
@@ -150,6 +150,28 @@ pub enum Command {
     Workspace(WorkspaceArgs),
     /// Start the local Telos System browser and interactive workspace server.
     System(SystemArgs),
+    /// Internal single-entry runner used by `@isolate(Subprocess)`.
+    #[command(name = "__run-v2-entry", hide = true)]
+    InternalRunV2Entry(InternalRunV2EntryArgs),
+}
+
+/// Arguments for internal subprocess execution of one V2 test entry.
+#[derive(Debug, Args)]
+pub struct InternalRunV2EntryArgs {
+    #[arg(long)]
+    pub universe: PathBuf,
+    #[arg(long)]
+    pub artifact: PathBuf,
+    #[arg(long = "dep")]
+    pub dependencies: Vec<PathBuf>,
+    #[arg(long)]
+    pub artifact_identity: String,
+    #[arg(long)]
+    pub test_id: String,
+    #[arg(long)]
+    pub entry_id: String,
+    #[arg(long)]
+    pub run: String,
 }
 
 /// Arguments for `archon new`.
@@ -1239,6 +1261,7 @@ fn dispatch(command: Command, options: &DiagnosticOptions) -> Result<(), ArchonE
         Command::Clean(args) => clean(&args),
         Command::Workspace(args) => dispatch_workspace(args, options),
         Command::System(args) => crate::system::run_system_command(args, open_browser),
+        Command::InternalRunV2Entry(args) => dispatch_internal_run_v2_entry(args),
     }
 }
 
@@ -4027,9 +4050,295 @@ struct SupervisedTarget {
     restarts: usize,
 }
 
+const SUBPROCESS_V2_EVENT_PREFIX: &str = "##archon-v2-event\t";
+
+fn effective_v2_timeout(host: Option<std::time::Duration>, policy_nanoseconds: Option<u64>) -> Option<std::time::Duration> {
+    let policy = policy_nanoseconds.map(std::time::Duration::from_nanos);
+    match (host, policy) {
+        (Some(host), Some(policy)) => Some(host.min(policy)),
+        (Some(host), None) => Some(host),
+        (None, Some(policy)) => Some(policy),
+        (None, None) => None,
+    }
+}
+
+fn direct_host_variables(base_variables: &std::collections::BTreeMap<String, String>) -> std::collections::BTreeMap<String, String> {
+    let mut variables = base_variables.clone();
+    variables.insert("ARCHON_TEST_DIRECT".to_string(), "1".to_string());
+    variables
+}
+
+fn invoke_v2_entry_in_vm(
+    vm: &mut telos_core::vm::VM,
+    entry: &telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2,
+    resolved: &telos_core::modules::ResolvedDirectTestEntry,
+    run_identity: &str,
+    base_variables: &std::collections::BTreeMap<String, String>,
+    effective_timeout: Option<std::time::Duration>,
+    on_event: &mut dyn FnMut(&EventRecord),
+) -> (Vec<CaseRecord>, CaseStatus, bool) {
+    vm.set_host_variables(direct_host_variables(base_variables));
+
+    // Direct entries still use the normal structured output/event capture.
+    // One channel is retained by the host for lifecycle boundaries; a
+    // sibling is installed in the VM for guest progress/attachment events.
+    let sink = HarnessSink::new(std::io::stdout());
+    let handle = sink.handle();
+    let clock = crate::supervise::CaseClock::default();
+    let mut lifecycle = sink.event_channel().with_clock(clock.clone());
+    let guest_events = sink.event_channel();
+    vm.set_output(Box::new(sink));
+    vm.set_host_event_sink(Box::new(guest_events));
+
+    let cancellation = telos_core::vm::execution_control::ExecutionCancellation::new();
+    vm.set_execution_control(Default::default(), cancellation.clone());
+
+    let suite = entry.module.clone();
+    let case = format!("{}::{}", entry.owner, entry.selector);
+    let started = EventRecord {
+        kind: EventKind::TestStarted,
+        run: run_identity.to_string(),
+        suite: suite.clone(),
+        case: case.clone(),
+        ordinal: 0,
+        detail: String::new(),
+    };
+    on_event(&started);
+    lifecycle.record(started);
+
+    let watchdog = effective_timeout.map(|limit| crate::supervise::Watchdog::spawn(clock.clone(), cancellation, limit));
+    let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let receiver = match resolved.receiver_mode {
+            telos_core::modules::DirectTestReceiverMode::ModuleFunction => None,
+            telos_core::modules::DirectTestReceiverMode::Explicit => {
+                let declaration = resolved.callable.owner.try_declaration().ok_or_else(|| {
+                    telos_core::error::VmDriveError::from(telos_core::error::RuntimeError::Message(format!(
+                        "explicit receiver entry `{}` has no declaration owner",
+                        resolved.callable.selector
+                    )))
+                })?;
+                if resolved.callable.side.is_class() {
+                    let class_id = vm.resolve_declaration_class(declaration)?;
+                    Some(telos_core::value::Value::obj(class_id))
+                } else {
+                    Some(vm.construct_declaration_receiver(declaration)?)
+                }
+            }
+        };
+        vm.invoke_callable(&resolved.callable, receiver, &[])
+    }));
+    let timed_out = watchdog.is_some_and(crate::supervise::Watchdog::finish);
+
+    let status = if timed_out {
+        let detail = effective_timeout.map(|limit| format!("body after {}s", limit.as_secs_f64())).unwrap_or_else(|| "body".into());
+        CaseStatus::TimedOut(detail)
+    } else {
+        match attempt {
+            Ok(Ok(_)) => CaseStatus::Pass,
+            Ok(Err(telos_core::error::VmDriveError::Guest(error))) => CaseStatus::Fail(format!("{error:?}")),
+            Ok(Err(telos_core::error::VmDriveError::Resource(telos_core::error::VmResourceTermination::Cancelled))) => {
+                CaseStatus::Cancelled("cancelled by host".into())
+            }
+            Ok(Err(telos_core::error::VmDriveError::Resource(error))) => CaseStatus::Crashed(format!("host-failure: {error}")),
+            Ok(Err(telos_core::error::VmDriveError::Fatal(error))) => CaseStatus::Crashed(format!("abort: {error}")),
+            Err(payload) => {
+                let message = payload
+                    .downcast_ref::<&str>()
+                    .map(|text| text.to_string())
+                    .or_else(|| payload.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "non-string panic".to_string());
+                CaseStatus::Crashed(format!("panic: {message}"))
+            }
+        }
+    };
+
+    let (kind, detail) = match &status {
+        CaseStatus::Pass => (EventKind::Passed, String::new()),
+        CaseStatus::Fail(detail) => (EventKind::Failed, detail.clone()),
+        CaseStatus::Skip(detail) => (EventKind::Skipped, detail.clone()),
+        CaseStatus::TimedOut(detail) => (EventKind::TimedOut, detail.clone()),
+        CaseStatus::Crashed(detail) => (EventKind::Crashed, detail.clone()),
+        CaseStatus::Cancelled(detail) => (EventKind::Cancelled, detail.clone()),
+    };
+    let terminal = EventRecord {
+        kind,
+        run: run_identity.to_string(),
+        suite,
+        case,
+        ordinal: 0,
+        detail,
+    };
+    on_event(&terminal);
+    lifecycle.record(terminal);
+    let vm_healthy = !timed_out && matches!(status, CaseStatus::Pass | CaseStatus::Fail(_));
+    (handle.records(), status, vm_healthy)
+}
+
+fn dispatch_internal_run_v2_entry(args: InternalRunV2EntryArgs) -> Result<(), ArchonError> {
+    use std::io::Write as _;
+
+    let limits = telos_compiler_artifact::limits::ValidationLimits::default();
+    let universe = telos_core::modules::canonical_artifact::load_universe_telosc(&args.universe, &limits)
+        .map_err(|error| ArchonError::Run(format!("universe `{}`: {error}", args.universe.display())))?;
+    let loaded = load_package_telosc(&args.artifact, &universe, &args.dependencies, &limits)
+        .map_err(|error| ArchonError::Run(format!("artifact `{}`: {error}", args.artifact.display())))?;
+    let catalog = loaded
+        .test_catalog_v2()
+        .ok_or_else(|| ArchonError::Run(format!("artifact `{}` has no V2 test catalog", args.artifact.display())))?;
+    if catalog.artifact_identity.to_hex() != args.artifact_identity.to_ascii_lowercase() {
+        return Err(ArchonError::Run("stale subprocess test entry plan: artifact identity mismatch".into()));
+    }
+    let entry = catalog
+        .registrations
+        .iter()
+        .find(|row| row.test_id.to_hex() == args.test_id.to_ascii_lowercase() && row.entry_id.to_hex() == args.entry_id.to_ascii_lowercase())
+        .cloned()
+        .ok_or_else(|| ArchonError::Run("stale subprocess test entry plan: entry missing from artifact".into()))?;
+    let resolved = loaded
+        .resolve_direct_test_catalog_entry(&entry)
+        .ok_or_else(|| ArchonError::Run("test entry failed canonical artifact resolution".into()))?;
+
+    let base_variables: std::collections::BTreeMap<String, String> = std::env::vars().collect();
+    let mut vm = universe
+        .new_vm()
+        .map_err(|error| ArchonError::Run(format!("subprocess VM initialization failed: {error:?}")))?;
+    vm.set_host_variables(direct_host_variables(&base_variables));
+    loaded
+        .install_into(&mut vm)
+        .map_err(|error| ArchonError::Run(format!("subprocess artifact installation failed: {error:?}")))?;
+
+    let mut emit = |event: &EventRecord| {
+        let mut stderr = std::io::stderr().lock();
+        let _ = writeln!(stderr, "{SUBPROCESS_V2_EVENT_PREFIX}{}", crate::harness::encode_event(event));
+        let _ = stderr.flush();
+    };
+    let _ = invoke_v2_entry_in_vm(&mut vm, &entry, &resolved, &args.run, &base_variables, None, &mut emit);
+    Ok(())
+}
+
+fn run_v2_entry_subprocess(
+    toolchain: &Toolchain,
+    artifact: &Path,
+    dependencies: &[PathBuf],
+    artifact_identity: telos_compiler_artifact::test_catalog_v2::ArtifactIdentity,
+    entry: &telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2,
+    run_identity: &str,
+    base_variables: &std::collections::BTreeMap<String, String>,
+    effective_timeout: Option<std::time::Duration>,
+) -> Result<Vec<CaseRecord>, String> {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    use std::process::Stdio;
+
+    let exe = toolchain.archon_executable()?;
+    let mut command = std::process::Command::new(exe);
+    command
+        .arg("__run-v2-entry")
+        .arg("--universe")
+        .arg(&toolchain.universe_authority.path)
+        .arg("--artifact")
+        .arg(artifact)
+        .arg("--artifact-identity")
+        .arg(artifact_identity.to_hex())
+        .arg("--test-id")
+        .arg(entry.test_id.to_hex())
+        .arg("--entry-id")
+        .arg(entry.entry_id.to_hex())
+        .arg("--run")
+        .arg(run_identity);
+    for dep in dependencies {
+        command.arg("--dep").arg(dep);
+    }
+    command.envs(base_variables);
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+
+    let mut child = command.spawn().map_err(|error| format!("failed to spawn subprocess isolation worker: {error}"))?;
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+
+    let stdout_thread = std::thread::spawn(move || -> Vec<u8> {
+        let mut buf = Vec::new();
+        if let Some(mut out) = stdout {
+            let _ = out.read_to_end(&mut buf);
+        }
+        buf
+    });
+    let stderr_thread = std::thread::spawn(move || -> (Vec<EventRecord>, Vec<String>) {
+        let mut events = Vec::new();
+        let mut lines = Vec::new();
+        if let Some(err) = stderr {
+            let reader = BufReader::new(err);
+            for line in reader.lines().map_while(Result::ok) {
+                if let Some(payload) = line.strip_prefix(SUBPROCESS_V2_EVENT_PREFIX)
+                    && let Some(event) = crate::harness::parse_event(payload)
+                {
+                    events.push(event);
+                } else {
+                    lines.push(line);
+                }
+            }
+        }
+        (events, lines)
+    });
+
+    let started_at = std::time::Instant::now();
+    let mut timed_out = false;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {
+                if let Some(limit) = effective_timeout
+                    && started_at.elapsed() >= limit
+                {
+                    timed_out = true;
+                    let _ = child.kill();
+                    break child.wait().map_err(|error| format!("failed waiting for timed out subprocess: {error}"))?;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(error) => return Err(format!("failed polling subprocess isolation worker: {error}")),
+        }
+    };
+
+    let stdout_bytes = stdout_thread.join().unwrap_or_default();
+    if !stdout_bytes.is_empty() {
+        let mut out = std::io::stdout().lock();
+        let _ = out.write_all(&stdout_bytes);
+        let _ = out.flush();
+    }
+    let (events, stderr_lines) = stderr_thread.join().unwrap_or_default();
+
+    let suite = entry.module.clone();
+    let case = format!("{}::{}", entry.owner, entry.selector);
+    let saw_start = events.iter().any(|event| event.kind == EventKind::TestStarted);
+    if timed_out {
+        let detail = effective_timeout.map(|limit| format!("body after {}s", limit.as_secs_f64())).unwrap_or_else(|| "body".into());
+        return Ok(vec![CaseRecord {
+            suite,
+            case,
+            status: CaseStatus::TimedOut(detail),
+        }]);
+    }
+    let records: Vec<CaseRecord> = events.iter().filter_map(EventRecord::case_record).collect();
+    if !records.is_empty() {
+        return Ok(records);
+    }
+    if saw_start {
+        return Ok(vec![CaseRecord {
+            suite,
+            case,
+            status: CaseStatus::Crashed(format!("subprocess exited with status {status}")),
+        }]);
+    }
+    let detail = if stderr_lines.is_empty() {
+        format!("subprocess exited with status {status} before starting `{case}`")
+    } else {
+        stderr_lines.join("\n")
+    };
+    Err(detail)
+}
+
 enum V2DirectPlan {
     Absent,
-    LegacyFallback,
     Ready {
         loaded: telos_core::modules::LoadedPackageArtifact,
         entries: Vec<(telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2, telos_core::modules::ResolvedDirectTestEntry)>,
@@ -4056,9 +4365,9 @@ fn prepare_v2_direct_plan(
     };
     let plan = crate::test_plan::TestPlanV2::build_with_tags(catalog, target, request.filter, request.ids, request.tags)
         .map_err(|error| ArchonError::Run(error.to_string()))?;
+    plan.verify_against(catalog).map_err(|error| ArchonError::Run(error.to_string()))?;
     let total = plan.selected.len() + plan.deselected.len();
     let mut entries = Vec::with_capacity(plan.selected.len());
-    let mut needs_legacy_receiver = false;
     for entry in plan.selected {
         let resolved = loaded.resolve_direct_test_catalog_entry(&entry).ok_or_else(|| {
             ArchonError::Run(format!(
@@ -4066,6 +4375,10 @@ fn prepare_v2_direct_plan(
                 entry.module, entry.owner, entry.selector
             ))
         })?;
+        if entry.skip_reason.is_some() {
+            entries.push((entry, resolved));
+            continue;
+        }
         if entry.kind == telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property {
             return Err(ArchonError::Run(format!(
                 "property registration `{target}::{}::{}::{}` requires the Hypothesis direct-entry adapter",
@@ -4078,24 +4391,15 @@ fn prepare_v2_direct_plan(
                 entry.module, entry.owner, entry.selector, resolved.parameter_count
             )));
         }
-        if resolved.receiver_mode == telos_core::modules::DirectTestReceiverMode::Explicit {
-            needs_legacy_receiver = true;
-        }
         entries.push((entry, resolved));
-    }
-    if needs_legacy_receiver {
-        if request.ids.is_empty() && request.tags.is_empty() {
-            return Ok(V2DirectPlan::LegacyFallback);
-        }
-        return Err(ArchonError::Run(
-            "the selected V2 plan contains a declaration-owned test; id/tag selection cannot fall back to reflective execution before direct receiver adapters are installed".into(),
-        ));
     }
     Ok(V2DirectPlan::Ready { loaded, entries, total })
 }
 
 fn run_v2_direct_target(
     target: &str,
+    artifact: &Path,
+    dependencies: &[PathBuf],
     toolchain: &Toolchain,
     loaded: &telos_core::modules::LoadedPackageArtifact,
     entries: &[(telos_compiler_artifact::test_catalog_v2::TestCatalogEntryV2, telos_core::modules::ResolvedDirectTestEntry)],
@@ -4107,104 +4411,104 @@ fn run_v2_direct_target(
         .get("ARCHON_TEST_RUN")
         .cloned()
         .unwrap_or_else(|| format!("archon:{target}"));
+    let mut in_process_vm: Option<telos_core::vm::VM> = None;
 
     for (entry, resolved) in entries {
-        let mut vm = match toolchain.universe.new_vm() {
-            Ok(vm) => vm,
-            Err(error) => {
-                return SupervisedTarget {
-                    records,
-                    run: Err(format!("{error:?}")),
-                    restarts: 0,
-                };
-            }
-        };
-        vm.set_host_variables(base_variables.clone());
-
-        // Direct entries still use the normal structured output/event capture.
-        // One channel is retained by the host for lifecycle boundaries; a
-        // sibling is installed in the VM for guest progress/attachment events.
-        let sink = HarnessSink::new(std::io::stdout());
-        let handle = sink.handle();
-        let clock = crate::supervise::CaseClock::default();
-        let mut lifecycle = sink.event_channel().with_clock(clock.clone());
-        let guest_events = sink.event_channel();
-        vm.set_output(Box::new(sink));
-        vm.set_host_event_sink(Box::new(guest_events));
-
-        let cancellation = telos_core::vm::execution_control::ExecutionCancellation::new();
-        vm.set_execution_control(Default::default(), cancellation.clone());
-        if let Err(error) = loaded.install_into(&mut vm) {
-            records.extend(handle.records());
-            return SupervisedTarget {
-                records,
-                run: Err(format!("{error:?}")),
-                restarts: 0,
-            };
-        }
-
         let suite = entry.module.clone();
         let case = format!("{}::{}", entry.owner, entry.selector);
-        lifecycle.record(EventRecord {
-            kind: EventKind::TestStarted,
-            run: run_identity.clone(),
-            suite: suite.clone(),
-            case: case.clone(),
-            ordinal: 0,
-            detail: String::new(),
-        });
+        if let Some(reason) = &entry.skip_reason {
+            records.push(CaseRecord {
+                suite,
+                case,
+                status: CaseStatus::Skip(reason.clone()),
+            });
+            continue;
+        }
 
-        let policy_timeout = entry.timeout_nanoseconds.map(std::time::Duration::from_nanos);
-        let effective_timeout = match (timeout, policy_timeout) {
-            (Some(host), Some(policy)) => Some(host.min(policy)),
-            (Some(host), None) => Some(host),
-            (None, Some(policy)) => Some(policy),
-            (None, None) => None,
-        };
-        let watchdog = effective_timeout.map(|limit| crate::supervise::Watchdog::spawn(clock.clone(), cancellation, limit));
-        let attempt = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| vm.invoke_callable(&resolved.callable, None, &[])));
-        let timed_out = watchdog.is_some_and(crate::supervise::Watchdog::finish);
-
-        let status = if timed_out {
-            let detail = effective_timeout.map(|limit| format!("body after {}s", limit.as_secs_f64())).unwrap_or_else(|| "body".into());
-            CaseStatus::TimedOut(detail)
-        } else {
-            match attempt {
-                Ok(Ok(_)) => CaseStatus::Pass,
-                Ok(Err(telos_core::error::VmDriveError::Guest(error))) => CaseStatus::Fail(format!("{error:?}")),
-                Ok(Err(telos_core::error::VmDriveError::Resource(telos_core::error::VmResourceTermination::Cancelled))) => {
-                    CaseStatus::Cancelled("cancelled by host".into())
-                }
-                Ok(Err(telos_core::error::VmDriveError::Resource(error))) => CaseStatus::Crashed(format!("host-failure: {error}")),
-                Ok(Err(telos_core::error::VmDriveError::Fatal(error))) => CaseStatus::Crashed(format!("abort: {error}")),
-                Err(payload) => {
-                    let message = payload
-                        .downcast_ref::<&str>()
-                        .map(|text| text.to_string())
-                        .or_else(|| payload.downcast_ref::<String>().cloned())
-                        .unwrap_or_else(|| "non-string panic".to_string());
-                    CaseStatus::Crashed(format!("panic: {message}"))
+        let effective_timeout = effective_v2_timeout(timeout, entry.timeout_nanoseconds);
+        let isolation = entry
+            .isolation
+            .unwrap_or(telos_compiler_artifact::test_catalog_v2::TestIsolationV2::VirtualMachine);
+        match isolation {
+            telos_compiler_artifact::test_catalog_v2::TestIsolationV2::Subprocess => {
+                match run_v2_entry_subprocess(
+                    toolchain,
+                    artifact,
+                    dependencies,
+                    resolved.artifact_identity,
+                    entry,
+                    &run_identity,
+                    base_variables,
+                    effective_timeout,
+                ) {
+                    Ok(entry_records) => records.extend(entry_records),
+                    Err(error) => {
+                        return SupervisedTarget {
+                            records,
+                            run: Err(error),
+                            restarts: 0,
+                        };
+                    }
                 }
             }
-        };
-
-        let (kind, detail) = match status {
-            CaseStatus::Pass => (EventKind::Passed, String::new()),
-            CaseStatus::Fail(detail) => (EventKind::Failed, detail),
-            CaseStatus::Skip(detail) => (EventKind::Skipped, detail),
-            CaseStatus::TimedOut(detail) => (EventKind::TimedOut, detail),
-            CaseStatus::Crashed(detail) => (EventKind::Crashed, detail),
-            CaseStatus::Cancelled(detail) => (EventKind::Cancelled, detail),
-        };
-        lifecycle.record(EventRecord {
-            kind,
-            run: run_identity.clone(),
-            suite,
-            case,
-            ordinal: 0,
-            detail,
-        });
-        records.extend(handle.records());
+            telos_compiler_artifact::test_catalog_v2::TestIsolationV2::InProcess => {
+                let mut vm = match in_process_vm.take() {
+                    Some(vm) => vm,
+                    None => {
+                        let mut vm = match toolchain.universe.new_vm() {
+                            Ok(vm) => vm,
+                            Err(error) => {
+                                return SupervisedTarget {
+                                    records,
+                                    run: Err(format!("{error:?}")),
+                                    restarts: 0,
+                                };
+                            }
+                        };
+                        vm.set_host_variables(direct_host_variables(base_variables));
+                        if let Err(error) = loaded.install_into(&mut vm) {
+                            return SupervisedTarget {
+                                records,
+                                run: Err(format!("{error:?}")),
+                                restarts: 0,
+                            };
+                        }
+                        vm
+                    }
+                };
+                let mut noop = |_event: &EventRecord| {};
+                let (entry_records, _status, vm_healthy) =
+                    invoke_v2_entry_in_vm(&mut vm, entry, resolved, &run_identity, base_variables, effective_timeout, &mut noop);
+                records.extend(entry_records);
+                if vm_healthy {
+                    in_process_vm = Some(vm);
+                }
+            }
+            telos_compiler_artifact::test_catalog_v2::TestIsolationV2::VirtualMachine => {
+                let mut vm = match toolchain.universe.new_vm() {
+                    Ok(vm) => vm,
+                    Err(error) => {
+                        return SupervisedTarget {
+                            records,
+                            run: Err(format!("{error:?}")),
+                            restarts: 0,
+                        };
+                    }
+                };
+                vm.set_host_variables(direct_host_variables(base_variables));
+                if let Err(error) = loaded.install_into(&mut vm) {
+                    return SupervisedTarget {
+                        records,
+                        run: Err(format!("{error:?}")),
+                        restarts: 0,
+                    };
+                }
+                let mut noop = |_event: &EventRecord| {};
+                let (entry_records, _status, _healthy) =
+                    invoke_v2_entry_in_vm(&mut vm, entry, resolved, &run_identity, base_variables, effective_timeout, &mut noop);
+                records.extend(entry_records);
+            }
+        }
     }
 
     SupervisedTarget {
@@ -4458,6 +4762,7 @@ fn act(common: &Common, action: BuildAction) -> Result<(), ArchonError> {
     }
 }
 
+#[derive(Clone, Copy)]
 struct WorkspaceTestRequest<'a> {
     lane: TestLaneArg,
     target: Option<&'a str>,
@@ -4493,6 +4798,41 @@ struct TestRunSummary {
     passed: usize,
     failed: usize,
     crashed: usize,
+    saw_catalog: bool,
+    first_uncataloged_target: Option<String>,
+    matched_ids: std::collections::BTreeSet<String>,
+}
+
+fn matching_target_ids(
+    target: &str,
+    artifact: &Path,
+    ids: &[String],
+    limits: &telos_compiler_artifact::limits::ValidationLimits,
+) -> Result<(bool, Vec<String>), ArchonError> {
+    let bytes = std::fs::read(artifact).map_err(|error| ArchonError::Run(format!("{}: {error}", artifact.display())))?;
+    if let Some(catalog_v2) = telos_compiler_artifact::test_catalog_v2::TestCatalogSectionV2::read_from_artifact(&bytes, limits)
+        .map_err(|error| ArchonError::Run(format!("test catalog V2 of `{target}`: {error}")))?
+    {
+        let present: std::collections::BTreeSet<String> = catalog_v2.registrations.iter().map(|entry| entry.test_id.to_hex()).collect();
+        let matched = ids
+            .iter()
+            .filter(|id| present.contains(&id.to_ascii_lowercase()))
+            .cloned()
+            .collect();
+        return Ok((true, matched));
+    }
+    if let Some(catalog_v1) = telos_compiler_artifact::test_catalog::TestCatalogSectionV1::read_from_artifact(&bytes, limits)
+        .map_err(|error| ArchonError::Run(format!("test catalog of `{target}`: {error}")))?
+    {
+        let present: std::collections::BTreeSet<String> = catalog_v1.tests.iter().map(|entry| entry.test_id.to_hex()).collect();
+        let matched = ids
+            .iter()
+            .filter(|id| present.contains(&id.to_ascii_lowercase()))
+            .cloned()
+            .collect();
+        return Ok((true, matched));
+    }
+    Ok((false, Vec::new()))
 }
 
 impl TestRunSummary {
@@ -4557,13 +4897,41 @@ impl TestRunSummary {
                 }
                 continue;
             }
-            match prepare_v2_direct_plan(&name, &artifact, &outcome.dependency_artifacts, request, toolchain)? {
+            let target_ids: Vec<String>;
+            let target_request = if request.ids.is_empty() {
+                *request
+            } else {
+                let (has_catalog, matched) = matching_target_ids(&name, &artifact, request.ids, &toolchain.limits)?;
+                if has_catalog {
+                    self.saw_catalog = true;
+                } else if self.first_uncataloged_target.is_none() {
+                    self.first_uncataloged_target = Some(name.clone());
+                }
+                for id in &matched {
+                    self.matched_ids.insert(id.to_ascii_lowercase());
+                }
+                if matched.is_empty() {
+                    continue;
+                }
+                target_ids = matched;
+                WorkspaceTestRequest { ids: &target_ids, ..*request }
+            };
+            match prepare_v2_direct_plan(&name, &artifact, &outcome.dependency_artifacts, &target_request, toolchain)? {
                 V2DirectPlan::Ready { loaded, entries, total } => {
                     println!("running test target `{name}`");
                     if entries.len() != total {
-                        println!("  plan: {} of {total} V2 catalog tests selected", entries.len());
+                        println!("  plan: {} of {total} catalog tests selected", entries.len());
                     }
-                    let supervised = run_v2_direct_target(&name, toolchain, &loaded, &entries, &host_variables, request.timeout);
+                    let supervised = run_v2_direct_target(
+                        &name,
+                        &artifact,
+                        &outcome.dependency_artifacts,
+                        toolchain,
+                        &loaded,
+                        &entries,
+                        &host_variables,
+                        request.timeout,
+                    );
                     let run = supervised.run;
                     let report = TargetReport::aggregate(&name, &supervised.records, None);
                     for (case, message) in &report.failed {
@@ -4590,14 +4958,12 @@ impl TestRunSummary {
                     self.failed += report.failed.len() + report.abnormal.len();
                     continue;
                 }
-                V2DirectPlan::Absent | V2DirectPlan::LegacyFallback => {}
+                V2DirectPlan::Absent => {}
             }
 
             println!("running test target `{name}`");
-            // Legacy V1 compatibility lane: declaration-owned tests still use
-            // the reflective testkit adapter until typed receiver construction
-            // is available for direct entries.
-            if let Some(plan) = plan_catalog_tests(&name, &artifact, request, toolchain)? {
+            // Legacy V1 compatibility lane for targets without a V2 test catalog.
+            if let Some(plan) = plan_catalog_tests(&name, &artifact, &target_request, toolchain)? {
                 if !plan.deselected.is_empty() {
                     println!(
                         "  plan: {} of {} catalog tests selected",
@@ -4674,8 +5040,27 @@ impl TestRunSummary {
         Ok(())
     }
 
-    fn finish(self, no_run: bool) -> Result<(), ArchonError> {
-        let Self { passed, failed, crashed } = self;
+    fn finish(self, no_run: bool, validate_ids: bool, requested_ids: &[String]) -> Result<(), ArchonError> {
+        let Self {
+            passed,
+            failed,
+            crashed,
+            saw_catalog,
+            first_uncataloged_target,
+            matched_ids,
+        } = self;
+        if !no_run && validate_ids && !requested_ids.is_empty() {
+            for id in requested_ids {
+                if !matched_ids.contains(&id.to_ascii_lowercase()) {
+                    if !saw_catalog
+                        && let Some(target) = first_uncataloged_target
+                    {
+                        return Err(ArchonError::Run(crate::test_plan::PlanError::NoCatalog(target).to_string()));
+                    }
+                    return Err(ArchonError::Run(crate::test_plan::PlanError::UnknownId(id.clone()).to_string()));
+                }
+            }
+        }
         if failed > 0 || crashed > 0 {
             return Err(ArchonError::TestsFailed { failed, crashed });
         }
@@ -4741,7 +5126,7 @@ fn print_test_catalog(
                         telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Test => "test",
                         telos_compiler_artifact::test_catalog_v2::TestRegistrationKindV2::Property => "property",
                     };
-                    println!("{name}  {}  {kind}", entry.registration_id.to_hex());
+                    println!("{name}  {}  {kind}", entry.test_id.to_hex());
                 } else {
                     println!("{name}");
                 }
@@ -4889,7 +5274,7 @@ fn test(args: &TestArgs) -> Result<(), ArchonError> {
         }
     }
 
-    summary.finish(args.no_run)
+    summary.finish(args.no_run, !args.list && !args.catalog, &args.ids)
 }
 
 /// `archon bench`: builds and runs each selected benchmark target; output goes straight through.

@@ -1,15 +1,17 @@
 # Testing specification verification record
 
-Status: **informative conformance and implementation-status record**, revised 2026-11-21.
+Status: **informative conformance and implementation-status record**, revised 2026-11-23.
 
 ## 1. Scope and baseline
 
 This record separates normative behavior from implementation progress.
 
-The second documentation audit was grounded against feat-attributes after the
-testing architecture commits and current test/attribute work. The exact branch
-head may advance independently; implementation claims below are source-shape
-claims, not a statement that the future architecture is already complete.
+The documentation audit was updated against `feat-attributes` after inferred
+integration topology, typed testing policy contributions (`@tag`, `@timeout`,
+`@isolate`, `@skip`), V2 catalog identity separation, and direct module-function
+execution landed. Exact branch head may advance independently; implementation
+claims below are source-shape claims, not a statement that the full target
+architecture is complete.
 
 Normative owners are the other documents in this subtree; implementation
 architecture is under ../../arch/testing/.
@@ -49,18 +51,20 @@ Current feat-attributes implementation evidence includes:
 | target timeout/crash supervision + restart | implemented |
 | package-relative tests/source fixture discovery | implemented |
 | lane-neutral Archon runtime/source identity | implemented interim model |
-| TEST_CATALOG V1 readable without loading program | implemented prototype |
-| V1 package-digest-derived 128-bit TestId | implemented prototype, not final stable identity |
-| pre-run catalog name/TestId selection | implemented prototype |
+| TEST_CATALOG V1 readable without loading program | implemented compatibility artifact |
+| V1 package-digest-derived 128-bit TestId | implemented compatibility prototype, superseded by V2 |
+| TEST_CATALOG V2 with StableTestId / ArtifactIdentity / TestEntryId split | implemented (`TEST_CATALOG_V2_SCHEMA_V3`) |
+| pre-run catalog text, StableTestId, and tag selection | implemented (`TestPlanV2`) |
 | ARCHON_TEST_DESELECT/FILTER/EXCLUDE compatibility transport | implemented |
-| automatic integration-root discovery | not implemented |
-| default effective [tests] world | not implemented |
+| automatic integration-root discovery | implemented (`PackageTestTopology`) |
+| default effective [tests] world | implemented (`EffectiveTestsWorld`) |
+| module-function static test and property registration | implemented (`RegistrationDerive`) |
+| common policy attributes (`@tag`, `@timeout`, `@isolate`, `@skip`) | implemented (semantic fold, V2 catalog, Archon execution) |
+| direct selected-entry execution for module-function `@test` | implemented (`run_v2_direct_target`) |
+| generated private execution adapters (declaration receivers, `@property`, `@bench`) | not implemented |
 | synthesized production unit-test variants | not implemented |
-| stable TestId / ArtifactIdentity / TestEntryId split | not implemented |
-| direct selected TestEntryId request/invocation | not implemented |
-| module-function static test registration | dependent on attribute applicability/completion |
-| unified structured selection engine | incomplete |
-| body-free static list across every target category | incomplete |
+| unified structured selection engine (`--kind`, `--failed`, `--changed`, sharding) | incomplete |
+| body-free static list across every target category | incomplete (implemented for cataloged targets; unit variants and legacy-only dynamic suites remain) |
 | static reflection-discovery retirement | not implemented |
 
 Exact sources and compatibility boundaries are documented in
@@ -71,11 +75,14 @@ Exact sources and compatibility boundaries are documented in
 The older package-model specification still declares explicit integration tests
 only, authored [tests] worlds, and no production unit-test declarations.
 
-Therefore default tests world, inferred integration roots, and unit-test
-variants remain cross-spec pending until that owner is amended.
+While default `[tests]` worlds and inferred integration roots are now
+implemented in `telos-modules`, synthesized production unit-test variants remain
+pending and cross-spec owner amendments remain required for full ratification.
 
-TEST_CATALOG V2 and stable persistent TestId encoding likewise require compiler
-artifact/stable-identity owner amendments.
+`TEST_CATALOG` V2 (`TEST_CATALOG_V2_SCHEMA_V3`) now implements the
+`StableTestId` / `ArtifactIdentity` / `TestEntryId` split in
+`telos-compiler-artifact`; remaining engine metadata sections (properties and
+benchmarks) will extend the artifact owner specifications as those slices land.
 
 See [cross-spec-reconciliation.md](cross-spec-reconciliation.md).
 

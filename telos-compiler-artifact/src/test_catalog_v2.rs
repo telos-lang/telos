@@ -1,54 +1,197 @@
 //! Portable, typed test-registration catalog.
 //!
-//! Unlike the class-oriented V1 catalog this wire product keeps the primary
-//! registration kind and callable shape, so module functions and property
-//! registrations are not silently discarded.
+//! Unlike the class-oriented V1 catalog this wire product separates stable
+//! logical identity (`StableTestId`) from build-generation identity
+//! (`ArtifactIdentity`) and artifact-bound execution authority (`TestEntryId`),
+//! while retaining primary registration kinds, callable shapes, and folded
+//! common policies (`@tag`, `@timeout`, `@isolate`, `@skip`).
 
 use crate::codec::{BinaryReader, BinaryWriter};
-use crate::digest::{ArtifactDigest, ArtifactHasher, DOMAIN_TEST_ID};
+use crate::digest::{ArtifactDigest, ArtifactHasher, DOMAIN_TEST_ARTIFACT_IDENTITY, DOMAIN_TEST_ENTRY_ID, DOMAIN_TEST_ID, DOMAIN_TEST_ID_V2};
 use crate::error::{ArtifactError, ValidationError};
 use crate::limits::ValidationLimits;
 
 pub const TEST_CATALOG_V2_SCHEMA_V1: u32 = 1;
 pub const TEST_CATALOG_V2_SCHEMA_V2: u32 = 2;
+pub const TEST_CATALOG_V2_SCHEMA_V3: u32 = 3;
 const MAX_FIELD_BYTES: usize = 4096;
 const MAX_TAGS_PER_TEST: usize = 256;
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[repr(u8)]
 pub enum TestRegistrationKindV2 {
     Test = 0,
     Property = 1,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub struct RegistrationIdV2(pub [u8; 16]);
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[repr(u8)]
+pub enum TestIsolationV2 {
+    InProcess = 0,
+    VirtualMachine = 1,
+    Subprocess = 2,
+}
 
-impl RegistrationIdV2 {
-    pub fn derive(package: &[u8; 32], kind: TestRegistrationKindV2, module: &str, owner: &str, selector: &str, occurrence: u32) -> Self {
-        let mut h = ArtifactHasher::new_domain(DOMAIN_TEST_ID);
-        h.write(package);
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum TestTargetRoleV2 {
+    LibraryUnit,
+    BinaryUnit(String),
+    Integration(String),
+}
+
+impl TestTargetRoleV2 {
+    fn write_hash(&self, h: &mut ArtifactHasher) {
+        match self {
+            Self::LibraryUnit => h.write_u8(0),
+            Self::BinaryUnit(name) => {
+                h.write_u8(1);
+                h.write_u32(name.len() as u32);
+                h.write(name.as_bytes());
+            }
+            Self::Integration(name) => {
+                h.write_u8(2);
+                h.write_u32(name.len() as u32);
+                h.write(name.as_bytes());
+            }
+        }
+    }
+
+    pub fn display_role(&self) -> String {
+        match self {
+            Self::LibraryUnit => "lib".to_string(),
+            Self::BinaryUnit(name) => format!("bin:{name}"),
+            Self::Integration(name) => format!("test:{name}"),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TestTargetIdentityV2 {
+    pub package_digest: [u8; 32],
+    pub role: TestTargetRoleV2,
+}
+
+impl TestTargetIdentityV2 {
+    fn write_hash(&self, h: &mut ArtifactHasher) {
+        h.write(&self.package_digest);
+        self.role.write_hash(h);
+    }
+}
+
+/// Concrete build-generation identity of one cataloged artifact.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ArtifactIdentity(pub [u8; 32]);
+
+impl ArtifactIdentity {
+    pub fn derive_compiler(
+        package_digest: &[u8; 32],
+        target: &TestTargetIdentityV2,
+        source_digest: &ArtifactDigest,
+        interface_digest: &ArtifactDigest,
+        semantic_digest: &ArtifactDigest,
+        query_digest: &ArtifactDigest,
+        metadata_digest: &ArtifactDigest,
+        artifact_fingerprint: &[u8; 16],
+    ) -> Self {
+        let mut h = ArtifactHasher::new_domain(DOMAIN_TEST_ARTIFACT_IDENTITY);
+        h.write_u8(0);
+        h.write(package_digest);
+        target.write_hash(&mut h);
+        h.write(source_digest.as_bytes());
+        h.write(interface_digest.as_bytes());
+        h.write(semantic_digest.as_bytes());
+        h.write(query_digest.as_bytes());
+        h.write(metadata_digest.as_bytes());
+        h.write(artifact_fingerprint);
+        Self(*h.finalize().as_bytes())
+    }
+
+    pub fn with_executable(&self, executable_digest: &ArtifactDigest) -> Self {
+        let mut h = ArtifactHasher::new_domain(DOMAIN_TEST_ARTIFACT_IDENTITY);
+        h.write_u8(1);
+        h.write(&self.0);
+        h.write(executable_digest.as_bytes());
+        Self(*h.finalize().as_bytes())
+    }
+
+    pub fn to_hex(self) -> String {
+        self.0.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+}
+
+/// Stable logical test identity independent of artifact bytes and occurrence order.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct StableTestId(pub [u8; 16]);
+
+impl StableTestId {
+    pub fn derive(target: &TestTargetIdentityV2, kind: TestRegistrationKindV2, module: &str, owner: &str, selector: &str) -> Self {
+        let mut h = ArtifactHasher::new_domain(DOMAIN_TEST_ID_V2);
+        target.write_hash(&mut h);
         h.write_u8(kind as u8);
         for part in [module, owner, selector] {
             h.write_u32(part.len() as u32);
             h.write(part.as_bytes());
         }
-        h.write_u32(occurrence);
         let digest: ArtifactDigest = h.finalize();
         let mut id = [0; 16];
         id.copy_from_slice(&digest.as_bytes()[..16]);
         Self(id)
     }
 
-    /// Lowercase hexadecimal rendering used by host-side planning and listing.
+    /// Lowercase hexadecimal rendering used by host-side planning, history, and listing.
     pub fn to_hex(self) -> String {
         self.0.iter().map(|byte| format!("{byte:02x}")).collect()
     }
 }
 
+/// Artifact-local execution entry identity bound to one concrete build generation.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct TestEntryId(pub [u8; 16]);
+
+impl TestEntryId {
+    pub fn derive(artifact: &ArtifactIdentity, test_id: &StableTestId, adapter: &str) -> Self {
+        let mut h = ArtifactHasher::new_domain(DOMAIN_TEST_ENTRY_ID);
+        h.write(&artifact.0);
+        h.write(&test_id.0);
+        h.write_u32(adapter.len() as u32);
+        h.write(adapter.as_bytes());
+        let digest: ArtifactDigest = h.finalize();
+        let mut id = [0; 16];
+        id.copy_from_slice(&digest.as_bytes()[..16]);
+        Self(id)
+    }
+
+    pub fn to_hex(self) -> String {
+        self.0.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+}
+
+/// Legacy V1/V2 registration digest helper retained for backward-compatible
+/// decoding of older catalog payloads.
+fn derive_legacy_registration_id(
+    package: &[u8; 32],
+    kind: TestRegistrationKindV2,
+    module: &str,
+    owner: &str,
+    selector: &str,
+    occurrence: u32,
+) -> [u8; 16] {
+    let mut h = ArtifactHasher::new_domain(DOMAIN_TEST_ID);
+    h.write(package);
+    h.write_u8(kind as u8);
+    for part in [module, owner, selector] {
+        h.write_u32(part.len() as u32);
+        h.write(part.as_bytes());
+    }
+    h.write_u32(occurrence);
+    let digest: ArtifactDigest = h.finalize();
+    let mut id = [0; 16];
+    id.copy_from_slice(&digest.as_bytes()[..16]);
+    id
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct TestCatalogEntryV2 {
-    pub registration_id: RegistrationIdV2,
+pub struct TestCatalogEntryInputV2 {
     pub kind: TestRegistrationKindV2,
     pub module: String,
     pub owner: String,
@@ -57,11 +200,40 @@ pub struct TestCatalogEntryV2 {
     pub parameter_count: u32,
     pub tags: Vec<String>,
     pub timeout_nanoseconds: Option<u64>,
+    pub isolation: Option<TestIsolationV2>,
+    pub skip_reason: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TestCatalogEntryV2 {
+    pub test_id: StableTestId,
+    pub entry_id: TestEntryId,
+    pub kind: TestRegistrationKindV2,
+    pub module: String,
+    pub owner: String,
+    pub selector: String,
+    pub occurrence: u32,
+    pub parameter_count: u32,
+    pub tags: Vec<String>,
+    pub timeout_nanoseconds: Option<u64>,
+    pub isolation: Option<TestIsolationV2>,
+    pub skip_reason: Option<String>,
+}
+
+impl TestCatalogEntryV2 {
+    pub fn adapter_identity(&self) -> String {
+        format!(
+            "direct:v1:{}:{}:{}:{}:{}",
+            self.kind as u8, self.module, self.owner, self.selector, self.parameter_count
+        )
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TestCatalogSectionV2 {
-    pub package_digest: [u8; 32],
+    pub schema_version: u32,
+    pub target: TestTargetIdentityV2,
+    pub artifact_identity: ArtifactIdentity,
     pub registrations: Vec<TestCatalogEntryV2>,
 }
 
@@ -75,48 +247,110 @@ impl TestCatalogSectionV2 {
     }
 
     pub fn from_entries(package_digest: [u8; 32], entries: impl IntoIterator<Item = (TestRegistrationKindV2, String, String, String, u32, u32)>) -> Self {
-        Self::from_entries_with_policy(
+        let target = TestTargetIdentityV2 {
             package_digest,
-            entries.into_iter().map(|(kind, module, owner, selector, occurrence, parameter_count)| {
-                (kind, module, owner, selector, occurrence, parameter_count, Vec::new(), None)
-            }),
-        )
-    }
-
-    pub fn from_entries_with_policy(
-        package_digest: [u8; 32],
-        entries: impl IntoIterator<Item = (TestRegistrationKindV2, String, String, String, u32, u32, Vec<String>, Option<u64>)>,
-    ) -> Self {
-        let mut rows: Vec<_> = entries.into_iter().collect();
-        rows.sort_by(|a, b| (&a.1, &a.2, &a.3, a.4, a.0, a.5).cmp(&(&b.1, &b.2, &b.3, b.4, b.0, b.5)));
-        rows.dedup();
-        let registrations = rows
-            .into_iter()
-            .map(|(kind, module, owner, selector, occurrence, parameter_count, mut tags, timeout_nanoseconds)| {
-                tags.sort();
-                tags.dedup();
-                TestCatalogEntryV2 {
-                    registration_id: RegistrationIdV2::derive(&package_digest, kind, &module, &owner, &selector, occurrence),
+            role: TestTargetRoleV2::Integration("default".to_string()),
+        };
+        let artifact_identity = ArtifactIdentity(package_digest);
+        Self::from_target_entries(
+            target,
+            artifact_identity,
+            entries
+                .into_iter()
+                .map(|(kind, module, owner, selector, occurrence, parameter_count)| TestCatalogEntryInputV2 {
                     kind,
                     module,
                     owner,
                     selector,
                     occurrence,
                     parameter_count,
-                    tags,
-                    timeout_nanoseconds,
-                }
+                    tags: Vec::new(),
+                    timeout_nanoseconds: None,
+                    isolation: None,
+                    skip_reason: None,
+                }),
+        )
+    }
+
+    pub fn from_target_entries(
+        target: TestTargetIdentityV2,
+        artifact_identity: ArtifactIdentity,
+        entries: impl IntoIterator<Item = TestCatalogEntryInputV2>,
+    ) -> Self {
+        let mut rows: Vec<_> = entries.into_iter().collect();
+        rows.sort_by(|a, b| {
+            (&a.module, &a.owner, &a.selector, a.occurrence, a.kind, a.parameter_count)
+                .cmp(&(&b.module, &b.owner, &b.selector, b.occurrence, b.kind, b.parameter_count))
+        });
+        rows.dedup();
+        let registrations = rows
+            .into_iter()
+            .map(|mut input| {
+                input.tags.sort();
+                input.tags.dedup();
+                let test_id = StableTestId::derive(&target, input.kind, &input.module, &input.owner, &input.selector);
+                let mut entry = TestCatalogEntryV2 {
+                    test_id,
+                    entry_id: TestEntryId([0; 16]),
+                    kind: input.kind,
+                    module: input.module,
+                    owner: input.owner,
+                    selector: input.selector,
+                    occurrence: input.occurrence,
+                    parameter_count: input.parameter_count,
+                    tags: input.tags,
+                    timeout_nanoseconds: input.timeout_nanoseconds,
+                    isolation: input.isolation,
+                    skip_reason: input.skip_reason,
+                };
+                entry.entry_id = TestEntryId::derive(&artifact_identity, &entry.test_id, &entry.adapter_identity());
+                entry
             })
             .collect();
-        Self { package_digest, registrations }
+        Self {
+            schema_version: TEST_CATALOG_V2_SCHEMA_V3,
+            target,
+            artifact_identity,
+            registrations,
+        }
+    }
+
+    /// Returns an equivalent catalog rebound to a new `artifact_identity`, keeping
+    /// every `StableTestId` intact while regenerating each `TestEntryId`.
+    pub fn with_artifact_identity(&self, artifact_identity: ArtifactIdentity) -> Self {
+        let registrations = self
+            .registrations
+            .iter()
+            .cloned()
+            .map(|mut entry| {
+                entry.entry_id = TestEntryId::derive(&artifact_identity, &entry.test_id, &entry.adapter_identity());
+                entry
+            })
+            .collect();
+        Self {
+            schema_version: TEST_CATALOG_V2_SCHEMA_V3,
+            target: self.target.clone(),
+            artifact_identity,
+            registrations,
+        }
     }
 
     pub fn validate(&self, limits: &ValidationLimits) -> Result<(), ArtifactError> {
+        match &self.target.role {
+            TestTargetRoleV2::LibraryUnit => {}
+            TestTargetRoleV2::BinaryUnit(name) | TestTargetRoleV2::Integration(name) => {
+                if name.is_empty() || name.len() > MAX_FIELD_BYTES {
+                    return Err(ValidationError::ReferentialIntegrity("test catalog v2 target name is empty or too long".into()).into());
+                }
+            }
+        }
         if self.registrations.len() > limits.max_semantic_entries_per_family {
             return Err(ValidationError::ReferentialIntegrity("test catalog v2 exceeds the entry limit".into()).into());
         }
         let mut previous = None;
         let mut callable_keys = std::collections::BTreeSet::new();
+        let mut test_ids = std::collections::BTreeSet::new();
+        let mut entry_ids = std::collections::BTreeSet::new();
         for row in &self.registrations {
             let key = (&row.module, &row.owner, &row.selector, row.occurrence, row.kind, row.parameter_count);
             if previous.as_ref().is_some_and(|before| before >= &key) {
@@ -127,8 +361,31 @@ impl TestCatalogSectionV2 {
             if !callable_keys.insert(callable_key) {
                 return Err(ValidationError::ReferentialIntegrity("test catalog v2 publishes a callable more than once".into()).into());
             }
-            if RegistrationIdV2::derive(&self.package_digest, row.kind, &row.module, &row.owner, &row.selector, row.occurrence) != row.registration_id {
-                return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries a forged registration id".into()).into());
+            if !test_ids.insert(row.test_id) {
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries duplicate stable test ids".into()).into());
+            }
+            if !entry_ids.insert(row.entry_id) {
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries duplicate test entry ids".into()).into());
+            }
+            if self.schema_version >= TEST_CATALOG_V2_SCHEMA_V3 {
+                if StableTestId::derive(&self.target, row.kind, &row.module, &row.owner, &row.selector) != row.test_id {
+                    return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries a forged stable test id".into()).into());
+                }
+                if TestEntryId::derive(&self.artifact_identity, &row.test_id, &row.adapter_identity()) != row.entry_id {
+                    return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries a forged test entry id".into()).into());
+                }
+            } else {
+                let legacy = derive_legacy_registration_id(
+                    &self.target.package_digest,
+                    row.kind,
+                    &row.module,
+                    &row.owner,
+                    &row.selector,
+                    row.occurrence,
+                );
+                if row.test_id.0 != legacy || row.entry_id.0 != legacy {
+                    return Err(ValidationError::ReferentialIntegrity("test catalog v2 carries a forged legacy registration id".into()).into());
+                }
             }
             if row.tags.len() > MAX_TAGS_PER_TEST {
                 return Err(ValidationError::ReferentialIntegrity("test catalog v2 exceeds the tag limit for one registration".into()).into());
@@ -142,12 +399,17 @@ impl TestCatalogSectionV2 {
             if row.timeout_nanoseconds == Some(0) {
                 return Err(ValidationError::ReferentialIntegrity("test catalog v2 timeout must be positive".into()).into());
             }
+            if let Some(reason) = &row.skip_reason
+                && (reason.is_empty() || reason.len() > MAX_FIELD_BYTES)
+            {
+                return Err(ValidationError::ReferentialIntegrity("test catalog v2 skip reason is empty or too long".into()).into());
+            }
         }
         Ok(())
     }
 
     pub fn validate_for_package(&self, package_digest: [u8; 32], limits: &ValidationLimits) -> Result<(), ArtifactError> {
-        if self.package_digest != package_digest {
+        if self.target.package_digest != package_digest {
             return Err(ValidationError::IncompatibleWorld("test catalog v2 package digest does not match artifact header identity".into()).into());
         }
         self.validate(limits)
@@ -156,10 +418,23 @@ impl TestCatalogSectionV2 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(TEST_CATALOG_V2_SCHEMA_V2);
-        out.write_fixed(&self.package_digest);
+        out.write_u32(TEST_CATALOG_V2_SCHEMA_V3);
+        out.write_fixed(&self.target.package_digest);
+        match &self.target.role {
+            TestTargetRoleV2::LibraryUnit => out.write_u8(0),
+            TestTargetRoleV2::BinaryUnit(name) => {
+                out.write_u8(1);
+                out.write_str(name);
+            }
+            TestTargetRoleV2::Integration(name) => {
+                out.write_u8(2);
+                out.write_str(name);
+            }
+        }
+        out.write_fixed(&self.artifact_identity.0);
         out.write_vec(&self.registrations, |out, row| {
-            out.write_fixed(&row.registration_id.0);
+            out.write_fixed(&row.test_id.0);
+            out.write_fixed(&row.entry_id.0);
             out.write_u8(row.kind as u8);
             out.write_str(&row.module);
             out.write_str(&row.owner);
@@ -168,6 +443,8 @@ impl TestCatalogSectionV2 {
             out.write_u32(row.parameter_count);
             out.write_vec(&row.tags, |out, tag| out.write_str(tag));
             out.write_optional(row.timeout_nanoseconds.as_ref(), |out, timeout| out.write_u64(*timeout));
+            out.write_optional(row.isolation.as_ref(), |out, isolation| out.write_u8(*isolation as u8));
+            out.write_optional(row.skip_reason.as_ref(), |out, reason| out.write_str(reason));
         });
         Ok(out.into_vec())
     }
@@ -175,13 +452,42 @@ impl TestCatalogSectionV2 {
     pub fn decode(bytes: &[u8], limits: &ValidationLimits) -> Result<Self, ArtifactError> {
         let mut input = BinaryReader::new(bytes);
         let schema = input.read_u32()?;
-        if schema != TEST_CATALOG_V2_SCHEMA_V1 && schema != TEST_CATALOG_V2_SCHEMA_V2 {
+        if schema != TEST_CATALOG_V2_SCHEMA_V1 && schema != TEST_CATALOG_V2_SCHEMA_V2 && schema != TEST_CATALOG_V2_SCHEMA_V3 {
             return Err(ValidationError::ReferentialIntegrity(format!("unsupported test catalog v2 schema {schema}")).into());
         }
         let package_digest = input.read_fixed::<32>()?;
+        let role = if schema >= TEST_CATALOG_V2_SCHEMA_V3 {
+            match input.read_u8()? {
+                0 => TestTargetRoleV2::LibraryUnit,
+                1 => TestTargetRoleV2::BinaryUnit(input.read_str(MAX_FIELD_BYTES)?.to_owned()),
+                2 => TestTargetRoleV2::Integration(input.read_str(MAX_FIELD_BYTES)?.to_owned()),
+                other => {
+                    return Err(crate::CodecError::InvalidTag {
+                        type_name: "TestTargetRoleV2",
+                        tag: u32::from(other),
+                    }
+                    .into());
+                }
+            }
+        } else {
+            TestTargetRoleV2::Integration("default".to_string())
+        };
+        let target = TestTargetIdentityV2 { package_digest, role };
+        let artifact_identity = if schema >= TEST_CATALOG_V2_SCHEMA_V3 {
+            ArtifactIdentity(input.read_fixed::<32>()?)
+        } else {
+            ArtifactIdentity(package_digest)
+        };
         let registrations = input.read_vec(limits.max_semantic_entries_per_family, "test catalog v2 entries", |input| {
+            let (test_id, entry_id) = if schema >= TEST_CATALOG_V2_SCHEMA_V3 {
+                (StableTestId(input.read_fixed::<16>()?), TestEntryId(input.read_fixed::<16>()?))
+            } else {
+                let legacy = input.read_fixed::<16>()?;
+                (StableTestId(legacy), TestEntryId(legacy))
+            };
             Ok(TestCatalogEntryV2 {
-                registration_id: RegistrationIdV2(input.read_fixed::<16>()?),
+                test_id,
+                entry_id,
                 kind: match input.read_u8()? {
                     0 => TestRegistrationKindV2::Test,
                     1 => TestRegistrationKindV2::Property,
@@ -210,9 +516,33 @@ impl TestCatalogSectionV2 {
                 } else {
                     None
                 },
+                isolation: if schema >= TEST_CATALOG_V2_SCHEMA_V3 {
+                    input.read_optional(|input| match input.read_u8()? {
+                        0 => Ok(TestIsolationV2::InProcess),
+                        1 => Ok(TestIsolationV2::VirtualMachine),
+                        2 => Ok(TestIsolationV2::Subprocess),
+                        other => Err(crate::CodecError::InvalidTag {
+                            type_name: "TestIsolationV2",
+                            tag: u32::from(other),
+                        }
+                        .into()),
+                    })?
+                } else {
+                    None
+                },
+                skip_reason: if schema >= TEST_CATALOG_V2_SCHEMA_V3 {
+                    input.read_optional(|input| Ok(input.read_str(MAX_FIELD_BYTES)?.to_owned()))?
+                } else {
+                    None
+                },
             })
         })?;
-        let section = Self { package_digest, registrations };
+        let section = Self {
+            schema_version: schema,
+            target,
+            artifact_identity,
+            registrations,
+        };
         section.validate(limits)?;
         Ok(section)
     }
@@ -221,24 +551,81 @@ impl TestCatalogSectionV2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     #[test]
-    fn roundtrip_preserves_kinds_and_is_deterministic() {
-        let section = TestCatalogSectionV2::from_entries(
-            [0; 32],
+    fn roundtrip_preserves_kinds_policies_and_is_deterministic() {
+        let target = TestTargetIdentityV2 {
+            package_digest: [1; 32],
+            role: TestTargetRoleV2::Integration("runtime".into()),
+        };
+        let section = TestCatalogSectionV2::from_target_entries(
+            target,
+            ArtifactIdentity([2; 32]),
             [
-                (TestRegistrationKindV2::Property, "m".into(), "M".into(), "p".into(), 0, 2),
-                (TestRegistrationKindV2::Test, "m".into(), "M".into(), "t".into(), 0, 0),
+                TestCatalogEntryInputV2 {
+                    kind: TestRegistrationKindV2::Property,
+                    module: "m".into(),
+                    owner: "M".into(),
+                    selector: "p".into(),
+                    occurrence: 0,
+                    parameter_count: 2,
+                    tags: vec!["slow".into(), "fast".into(), "fast".into()],
+                    timeout_nanoseconds: Some(500),
+                    isolation: Some(TestIsolationV2::Subprocess),
+                    skip_reason: None,
+                },
+                TestCatalogEntryInputV2 {
+                    kind: TestRegistrationKindV2::Test,
+                    module: "m".into(),
+                    owner: "M".into(),
+                    selector: "t".into(),
+                    occurrence: 0,
+                    parameter_count: 0,
+                    tags: vec![],
+                    timeout_nanoseconds: None,
+                    isolation: Some(TestIsolationV2::InProcess),
+                    skip_reason: Some("pending".into()),
+                },
             ],
         );
         let bytes = section.encode().unwrap();
         assert_eq!(TestCatalogSectionV2::decode(&bytes, &ValidationLimits::default()).unwrap(), section);
         assert_eq!(bytes, section.encode().unwrap());
     }
+
     #[test]
-    fn forged_identity_is_rejected() {
+    fn stable_test_id_survives_artifact_rebuild_while_entry_id_rotates() {
+        let target = TestTargetIdentityV2 {
+            package_digest: [9; 32],
+            role: TestTargetRoleV2::LibraryUnit,
+        };
+        let input = TestCatalogEntryInputV2 {
+            kind: TestRegistrationKindV2::Test,
+            module: "m".into(),
+            owner: "M".into(),
+            selector: "t()".into(),
+            occurrence: 0,
+            parameter_count: 0,
+            tags: vec![],
+            timeout_nanoseconds: None,
+            isolation: None,
+            skip_reason: None,
+        };
+        let first = TestCatalogSectionV2::from_target_entries(target.clone(), ArtifactIdentity([10; 32]), [input.clone()]);
+        let rebuilt = TestCatalogSectionV2::from_target_entries(target, ArtifactIdentity([11; 32]), [input]);
+        assert_eq!(first.registrations[0].test_id, rebuilt.registrations[0].test_id);
+        assert_ne!(first.registrations[0].entry_id, rebuilt.registrations[0].entry_id);
+    }
+
+    #[test]
+    fn forged_stable_and_entry_identities_are_rejected() {
         let mut s = TestCatalogSectionV2::from_entries([0; 32], [(TestRegistrationKindV2::Test, "m".into(), "M".into(), "t".into(), 0, 0)]);
-        s.registrations[0].registration_id = RegistrationIdV2([0; 16]);
+        s.registrations[0].test_id = StableTestId([0; 16]);
         assert!(s.validate(&ValidationLimits::default()).is_err());
+
+        let mut s2 = TestCatalogSectionV2::from_entries([0; 32], [(TestRegistrationKindV2::Test, "m".into(), "M".into(), "t".into(), 0, 0)]);
+        s2.registrations[0].entry_id = TestEntryId([0; 16]);
+        assert!(s2.validate(&ValidationLimits::default()).is_err());
     }
 
     #[test]

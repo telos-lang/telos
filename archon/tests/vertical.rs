@@ -658,7 +658,7 @@ fn the_test_catalog_lists_tests_without_running_any_body() {
     assert_eq!(first.len(), 4, "{text}");
     let (_, again) = archon_output(&manifest, &toolchain, &["--catalog"]);
     assert_eq!(first, ids(&again), "ids are deterministic");
-    let id = |line: &str| line.rsplit("  ").next().unwrap().to_owned();
+    let id = |line: &str| line.split("  ").nth(1).unwrap().to_owned();
     assert_ne!(id(&first[0]), id(&first[1]));
 
     // A name filter narrows the catalog.
@@ -681,7 +681,7 @@ fn a_plan_from_the_catalog_keeps_deselected_tests_from_starting() {
     let beta = listing
         .lines()
         .find(|line| line.contains("::Checks::beta"))
-        .and_then(|line| line.rsplit("  ").next())
+        .and_then(|line| line.split("  ").nth(1))
         .expect("beta is in the catalog")
         .to_owned();
 
@@ -703,4 +703,116 @@ fn a_plan_from_the_catalog_keeps_deselected_tests_from_starting() {
     assert_ne!(code, Some(0), "{text}");
     assert!(text.contains("not in this artifact's catalog"), "{text}");
     assert!(!text.contains("ALPHA-RAN") && !text.contains("BETA-RAN"), "{text}");
+}
+
+#[test]
+fn v2_module_tests_support_skip_isolation_modes_and_stable_ids() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let manifest = calc_with_tests(scratch.path(), "");
+    let entry = scratch.path().join("calc/tests/main.telos");
+    let source = |helper_body: &str| {
+        format!(
+            "from testkit import TestIsolation, isolate, skip, test\n\nfn helper() -> Int = {helper_body}\n\n@test\n@isolate(TestIsolation::InProcess)\nfn inProcPass() -> Unit {{\n  let _ = helper()\n  System.print(\"INPROC-RAN\")\n}}\n\n@test\n@isolate(TestIsolation::VirtualMachine)\nfn vmPass() -> Unit {{\n  System.print(\"VM-RAN\")\n}}\n\n@test\n@isolate(TestIsolation::Subprocess)\nfn subPass() -> Unit {{\n  System.print(\"SUB-RAN\")\n}}\n\n@test\n@skip(\"waiting on feature\")\nfn skippedCase() -> Unit {{\n  System.print(\"SKIP-RAN\")\n  throw Error(\"skipped test body must not run\")\n}}\n"
+        )
+    };
+    std::fs::write(&entry, source("1")).unwrap();
+
+    let (code, first_catalog) = archon_output(&manifest, &toolchain, &["--test", "runtime", "--catalog"]);
+    assert_eq!(code, Some(0), "{first_catalog}");
+    let extract_ids = |text: &str| {
+        let mut lines: Vec<_> = text
+            .lines()
+            .filter(|line| line.contains("runtime::main::"))
+            .map(str::to_owned)
+            .collect();
+        lines.sort();
+        lines
+    };
+    let first_ids = extract_ids(&first_catalog);
+    assert_eq!(first_ids.len(), 4, "{first_catalog}");
+
+    // Unrelated edit triggers a rebuild, yet StableTestId values remain unchanged.
+    std::fs::write(&entry, source("42")).unwrap();
+    let (code, rebuilt_catalog) = archon_output(&manifest, &toolchain, &["--test", "runtime", "--catalog"]);
+    assert_eq!(code, Some(0), "{rebuilt_catalog}");
+    assert_eq!(first_ids, extract_ids(&rebuilt_catalog), "StableTestId must survive unrelated rebuild");
+
+    // Running exercises InProcess, VirtualMachine, and Subprocess, while skipping @skip pre-VM.
+    let (code, run_text) = archon_output(&manifest, &toolchain, &["--test", "runtime"]);
+    assert_eq!(code, Some(0), "{run_text}");
+    assert!(run_text.contains("INPROC-RAN"), "{run_text}");
+    assert!(run_text.contains("VM-RAN"), "{run_text}");
+    assert!(run_text.contains("SUB-RAN"), "{run_text}");
+    assert!(!run_text.contains("SKIP-RAN"), "skipped test must not execute: {run_text}");
+    assert!(run_text.contains("waiting on feature"), "{run_text}");
+    assert!(run_text.contains("3 passed, 0 failed, 1 skipped"), "{run_text}");
+
+    // Selecting by StableTestId works directly.
+    let sub_id = first_ids
+        .iter()
+        .find(|line| line.contains("subPass"))
+        .and_then(|line| line.split("  ").nth(1))
+        .expect("subPass id")
+        .to_owned();
+    let (code, single_text) = archon_output(&manifest, &toolchain, &["--test", "runtime", "--id", &sub_id]);
+    assert_eq!(code, Some(0), "{single_text}");
+    assert!(single_text.contains("SUB-RAN"), "{single_text}");
+    assert!(!single_text.contains("INPROC-RAN") && !single_text.contains("VM-RAN"), "{single_text}");
+}
+
+#[test]
+fn v2_policy_diagnostics_reject_duplicate_orphan_and_invalid_skip_or_isolate() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let manifest = calc_with_tests(scratch.path(), "");
+    let entry = scratch.path().join("calc/tests/main.telos");
+
+    for (body, expected) in [
+        (
+            "from testkit import TestIsolation, isolate, test\n@test\n@isolate(TestIsolation::InProcess)\n@isolate(TestIsolation::Subprocess)\nfn dupIso() -> Unit { let _ = 1 }\n",
+            "singleton policy",
+        ),
+        (
+            "from testkit import skip, test\n@test\n@skip(\"one\")\n@skip(\"two\")\nfn dupSkip() -> Unit { let _ = 1 }\n",
+            "singleton policy",
+        ),
+        (
+            "from testkit import TestIsolation, isolate\n@isolate(TestIsolation::Subprocess)\nfn orphanIso() -> Unit { let _ = 1 }\n",
+            "requires exactly one primary test registration",
+        ),
+        (
+            "from testkit import skip\n@skip(\"orphan\")\nfn orphanSkip() -> Unit { let _ = 1 }\n",
+            "requires exactly one primary test registration",
+        ),
+        (
+            "from testkit import skip, test\n@test\n@skip(\"\")\nfn emptySkip() -> Unit { let _ = 1 }\n",
+            "non-empty static String",
+        ),
+    ] {
+        std::fs::write(&entry, body).unwrap();
+        let (code, text) = archon_output(&manifest, &toolchain, &["--test", "runtime", "--no-run"]);
+        assert!(matches!(code, Some(status) if status != 0), "{body}\n{text}");
+        assert!(text.contains(expected), "expected `{expected}` for:\n{body}\ngot:\n{text}");
+    }
+}
+
+#[test]
+fn v2_class_owned_tests_construct_fresh_receivers_with_policies() {
+    let scratch = tempfile::tempdir().expect("scratch");
+    let toolchain = toolchain(scratch.path());
+    let manifest = calc_with_tests(scratch.path(), "");
+    let entry = scratch.path().join("calc/tests/main.telos");
+    std::fs::write(
+        &entry,
+        "from testkit import TestIsolation, isolate, skip, test\n\nclass StatefulChecks {\n  mut _count: Int\n\n  init Self() {\n    _count = 0\n  }\n\n  @test\n  @isolate(TestIsolation::InProcess)\n  first() -> Unit {\n    _count = _count + 1\n    if _count != 1 { throw Error(\"expected fresh receiver in first\") }\n    System.print(\"CLASS-FIRST-RAN\")\n  }\n\n  @test\n  @isolate(TestIsolation::InProcess)\n  second() -> Unit {\n    _count = _count + 1\n    if _count != 1 { throw Error(\"expected fresh receiver in second\") }\n    System.print(\"CLASS-SECOND-RAN\")\n  }\n\n  @test\n  @skip(\"class method skipped\")\n  skipped() -> Unit {\n    throw Error(\"skipped class test must not run\")\n  }\n}\n",
+    )
+    .unwrap();
+
+    let (code, run_text) = archon_output(&manifest, &toolchain, &["--test", "runtime"]);
+    assert_eq!(code, Some(0), "{run_text}");
+    assert!(run_text.contains("CLASS-FIRST-RAN"), "{run_text}");
+    assert!(run_text.contains("CLASS-SECOND-RAN"), "{run_text}");
+    assert!(run_text.contains("class method skipped"), "{run_text}");
+    assert!(run_text.contains("2 passed, 0 failed, 1 skipped"), "{run_text}");
 }

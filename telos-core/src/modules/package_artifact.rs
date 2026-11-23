@@ -18,7 +18,10 @@ use telos_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4;
 use telos_compiler_artifact::section::{SectionFlags, SectionKind};
 use telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V19;
 use telos_compiler_artifact::test_catalog::{TEST_CATALOG_SCHEMA_V1, TestCatalogSectionV1};
-use telos_compiler_artifact::test_catalog_v2::{TEST_CATALOG_V2_SCHEMA_V1, TestCatalogSectionV2, TestRegistrationKindV2};
+use telos_compiler_artifact::test_catalog_v2::{
+    ArtifactIdentity, TEST_CATALOG_V2_SCHEMA_V3, TestCatalogEntryInputV2, TestCatalogSectionV2, TestIsolationV2, TestRegistrationKindV2,
+    TestTargetIdentityV2, TestTargetRoleV2,
+};
 use telos_modules::compiler_artifact::project_package_module_world_v8;
 use telos_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
 use telos_semantic::artifact::export::{export_query_image_v4_scoped, export_semantic_world_v4_scoped};
@@ -84,6 +87,15 @@ pub(crate) fn build_package_telosc_with_options_and_compiled(
     limits: &ValidationLimits,
     options: &PackageBuildOptions,
 ) -> Result<(BuiltPackageTelosc, CompiledProgram), TeloscArtifactError> {
+    build_package_telosc_with_options_target_and_compiled(image, limits, options, None)
+}
+
+pub(crate) fn build_package_telosc_with_options_target_and_compiled(
+    image: &PackageCompilerImage,
+    limits: &ValidationLimits,
+    options: &PackageBuildOptions,
+    target_role: Option<&TestTargetRoleV2>,
+) -> Result<(BuiltPackageTelosc, CompiledProgram), TeloscArtifactError> {
     let (package, version) = match &image.identity {
         StableProjectRef::Package { package, version, .. } => (package.as_ref(), version.as_ref()),
         _ => return Err(incomplete("package compiler image has a non-package publishing identity")),
@@ -104,7 +116,7 @@ pub(crate) fn build_package_telosc_with_options_and_compiled(
             artifact_fingerprint: fingerprint,
         };
         let identity_context = StableIdentityContext::publishing(image.projects.as_ref(), image.project, &identity);
-        let projection = project_package_sections(image, &identity_context, &identity_inputs, limits, options)?;
+        let projection = project_package_sections(image, &identity_context, &identity_inputs, limits, options, target_role, &fingerprint)?;
         let actual_external = collect_external_projects(
             &identity,
             &projection.module_world,
@@ -153,6 +165,8 @@ fn project_package_sections(
     identity_inputs: &BTreeSet<StableProjectRef>,
     limits: &ValidationLimits,
     options: &PackageBuildOptions,
+    target_role: Option<&TestTargetRoleV2>,
+    artifact_fingerprint: &Fingerprint128,
 ) -> Result<PackageProjection, TeloscArtifactError> {
     let stable_module = |module: &telos_modules::ModuleId| to_stable_module_with_context(module, identity_context);
     let mut module_world_v8 = project_package_module_world_v8(
@@ -267,7 +281,26 @@ fn project_package_sections(
     }
 
     let test_catalog_bytes = project_test_catalog_section(image)?;
-    let test_catalog_v2_bytes = project_test_catalog_v2_section(image)?;
+    let package_digest = package_identity_digest(image)?;
+    let target_identity = TestTargetIdentityV2 {
+        package_digest,
+        role: target_role.cloned().unwrap_or(TestTargetRoleV2::LibraryUnit),
+    };
+    let interface_digest = ArtifactDigest::digest_domain(DOMAIN_MODULE_WORLD, &module_world_bytes);
+    let semantic_digest = ArtifactDigest::digest_domain(DOMAIN_SEMANTIC_WORLD, &semantic_world_bytes);
+    let query_digest = ArtifactDigest::digest_domain(DOMAIN_QUERY_IMAGE, &query_image_bytes);
+    let metadata_digest = ArtifactDigest::digest_domain(DOMAIN_METADATA, &metadata_bytes);
+    let artifact_identity = ArtifactIdentity::derive_compiler(
+        &package_digest,
+        &target_identity,
+        &image.source_digest,
+        &interface_digest,
+        &semantic_digest,
+        &query_digest,
+        &metadata_digest,
+        &artifact_fingerprint.0,
+    );
+    let test_catalog_v2_bytes = project_test_catalog_v2_section(image, &target_identity, artifact_identity)?;
 
     Ok(PackageProjection {
         module_world,
@@ -313,7 +346,11 @@ fn project_test_catalog_section(image: &PackageCompilerImage) -> Result<Option<V
     Ok(Some(section.encode()?))
 }
 
-fn project_test_catalog_v2_section(image: &PackageCompilerImage) -> Result<Option<Vec<u8>>, TeloscArtifactError> {
+fn project_test_catalog_v2_section(
+    image: &PackageCompilerImage,
+    target_identity: &TestTargetIdentityV2,
+    artifact_identity: ArtifactIdentity,
+) -> Result<Option<Vec<u8>>, TeloscArtifactError> {
     let owned = image
         .scope
         .owned_modules()
@@ -330,18 +367,24 @@ fn project_test_catalog_v2_section(image: &PackageCompilerImage) -> Result<Optio
                 telos_semantic::testing_attribute::TestRegistrationKind::Property => TestRegistrationKindV2::Property,
             };
             let module = entry.module.path.components().iter().map(|c| c.as_str()).collect::<Vec<_>>().join("/");
-            (
+            TestCatalogEntryInputV2 {
                 kind,
                 module,
-                entry.owner.name.to_string(),
-                telos_semantic::identity::encode_source_callable_selector(&entry.callable.selector, entry.callable.local),
-                entry.occurrence,
-                entry.parameter_count as u32,
-                entry.policy.tags.iter().map(|tag| tag.to_string()).collect::<Vec<_>>(),
-                entry.policy.timeout_nanoseconds,
-            )
+                owner: entry.owner.name.to_string(),
+                selector: telos_semantic::identity::encode_source_callable_selector(&entry.callable.selector, entry.callable.local),
+                occurrence: entry.occurrence,
+                parameter_count: entry.parameter_count as u32,
+                tags: entry.policy.tags.iter().map(|tag| tag.to_string()).collect::<Vec<_>>(),
+                timeout_nanoseconds: entry.policy.timeout_nanoseconds,
+                isolation: entry.policy.isolation.map(|isolation| match isolation {
+                    telos_semantic::testing_attribute::TestIsolation::InProcess => TestIsolationV2::InProcess,
+                    telos_semantic::testing_attribute::TestIsolation::VirtualMachine => TestIsolationV2::VirtualMachine,
+                    telos_semantic::testing_attribute::TestIsolation::Subprocess => TestIsolationV2::Subprocess,
+                }),
+                skip_reason: entry.policy.skip_reason.as_deref().map(str::to_owned),
+            }
         });
-    let section = TestCatalogSectionV2::from_entries_with_policy(package_identity_digest(image)?, entries);
+    let section = TestCatalogSectionV2::from_target_entries(target_identity.clone(), artifact_identity, entries);
     if section.registrations.is_empty() {
         Ok(None)
     } else {
@@ -514,7 +557,7 @@ fn build_container(
         builder.add_section(SectionKind::TestCatalog, TEST_CATALOG_SCHEMA_V1, SectionFlags::empty(), bytes);
     }
     if let Some(bytes) = projection.test_catalog_v2_bytes {
-        builder.add_section(SectionKind::TestCatalogV2, TEST_CATALOG_V2_SCHEMA_V1, SectionFlags::empty(), bytes);
+        builder.add_section(SectionKind::TestCatalogV2, TEST_CATALOG_V2_SCHEMA_V3, SectionFlags::empty(), bytes);
     }
     let bytes = builder.build().map_err(|error| incomplete(error.to_string()))?;
     let container = TeloscContainerView::parse(&bytes, limits).map_err(|error| incomplete(error.to_string()))?;
@@ -613,4 +656,50 @@ fn package_identity_digest(image: &PackageCompilerImage) -> Result<[u8; 32], Tel
 
 fn incomplete(message: impl Into<String>) -> TeloscArtifactError {
     TeloscArtifactError::CanonicalImage(telos_semantic::canonical_image::CanonicalImageError::IncompletePublication(message.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modules::canonical_artifact::{build_full_universe_telosc, load_universe_telosc_from_bytes};
+    use crate::modules::canonical_universe::canonical_universe_program;
+    use crate::modules::package_executable::build_full_package_telosc;
+    use telos_compiler_artifact::test_catalog_v2::{TestCatalogSectionV2, TestIsolationV2};
+
+    #[test]
+    fn test_catalog_v2_end_to_end_captures_skip_and_isolate() {
+        let limits = ValidationLimits::default();
+        let universe_built = build_full_universe_telosc(canonical_universe_program().unwrap(), &limits).unwrap();
+        let universe = load_universe_telosc_from_bytes(&universe_built.bytes, &limits).unwrap();
+
+        let testkit_root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("packages/testkit");
+        let testkit_built = build_full_package_telosc(&testkit_root, &universe, &[], &limits).unwrap();
+
+        let temp = tempfile::tempdir().unwrap();
+        let pkg = temp.path().join("sample");
+        std::fs::create_dir_all(pkg.join("src")).unwrap();
+        std::fs::write(
+            pkg.join("Archon.toml"),
+            format!(
+                "[package]\nname = \"sample\"\nnamespace = \"sample\"\nversion = \"0.1.0\"\n\n[lib]\n\n[dependencies]\ntestkit = {{ path = \"{}\" }}\n",
+                testkit_root.display()
+            ),
+        )
+        .unwrap();
+        std::fs::write(pkg.join("src/.telos"), "expose .checks\n").unwrap();
+        std::fs::write(
+            pkg.join("src/checks.telos"),
+            "from testkit import TestIsolation, isolate, skip, test\n\nclass Checks {\n  @test\n  alpha() -> Unit { let _ = 1 }\n}\n\n@test\n@isolate(TestIsolation::Subprocess)\n@skip(\"pending\")\nfn beta() -> Unit { let _ = 2 }\n",
+        )
+        .unwrap();
+
+        let built = build_full_package_telosc(&pkg, &universe, &[testkit_built.bytes], &limits).unwrap();
+        let catalog = TestCatalogSectionV2::read_from_artifact(&built.bytes, &limits)
+            .unwrap()
+            .expect("expected TEST_CATALOG_V2 section");
+        assert_eq!(catalog.registrations.len(), 2, "{catalog:#?}");
+        let beta = catalog.registrations.iter().find(|r| r.selector.starts_with("beta")).unwrap();
+        assert_eq!(beta.isolation, Some(TestIsolationV2::Subprocess));
+        assert_eq!(beta.skip_reason.as_deref(), Some("pending"));
+    }
 }

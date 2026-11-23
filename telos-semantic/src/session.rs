@@ -11864,7 +11864,7 @@ impl SemanticWorkspaceSession {
             }
         }
 
-        let mut semantic_diagnostic_contributions = BTreeMap::new();
+        let mut semantic_diagnostic_contributions: BTreeMap<ModuleId, Arc<[SemanticDiagnostic]>> = BTreeMap::new();
         for (module_id, diagnostics) in &diagnostics_map {
             let mut semantic_diagnostics = diagnostics.clone();
             if let Some(module_diagnostics) = current_module_diagnostics.get(module_id) {
@@ -12052,7 +12052,7 @@ impl SemanticWorkspaceSession {
             &attribute_analyses,
             &privileged_attributes,
             snapshot_obj.callable_signatures.as_ref(),
-            snapshot_obj.store.as_ref(),
+            snapshot_obj.static_values.as_ref(),
         );
         if !testing_registrations.issues.is_empty() {
             let mut diagnostics = (*snapshot_obj.diagnostics).clone();

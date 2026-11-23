@@ -2737,6 +2737,29 @@ impl VM {
         self.invoke_method_object_with_conformance_environment(method_id, receiver, args, crate::typing::RuntimeConformanceEnvironmentId::EMPTY)
     }
 
+    /// Instantiates a fresh receiver instance for a declaration-owned `@test`
+    /// by invoking its zero-argument `call()` constructor.
+    pub fn construct_declaration_receiver(&mut self, declaration: &telos_modules::DeclarationId) -> VmDriveResult<Value> {
+        let class_id = self.resolve_declaration_class(declaration)?;
+        let call_sym = self.interner.intern("call()");
+        if self.frames.is_empty()
+            && let Some(module_object) = self.module_registry.get(&declaration.module).map(|record| record.object)
+        {
+            let layout = self.invocation_layout_for_selector(call_sym, 0)?;
+            let receiver_idx = self.stack.len();
+            self.stack.push(Value::obj(class_id));
+            let base_frames = self.frames.len();
+            let authority = (None, self.access_origin_for_module(module_object));
+            self.dispatch_selector_window_as(receiver_idx, call_sym, layout, SourceRange::default(), authority)?;
+            self.check_native_reentry()?;
+            self.enter_native_reentry();
+            let result = self.run_until(base_frames);
+            self.leave_native_reentry();
+            return result;
+        }
+        self.send_dynamic(Value::obj(class_id), call_sym, &[])
+    }
+
     /// Invokes an already-materialized source callable without selector lookup.
     ///
     /// The callable identity is the authority for the method object. Receiverless

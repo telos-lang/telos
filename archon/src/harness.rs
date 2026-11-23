@@ -116,6 +116,43 @@ fn unescape_field(field: &str) -> String {
     out
 }
 
+fn escape_field(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    for ch in field.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// Encodes one structured event in the `v1` tab-separated wire format.
+pub fn encode_event(event: &EventRecord) -> String {
+    let kind = match event.kind {
+        EventKind::RunStarted => "run_started",
+        EventKind::TestStarted => "test_started",
+        EventKind::Passed => "passed",
+        EventKind::Failed => "failed",
+        EventKind::Skipped => "skipped",
+        EventKind::TimedOut => "timed_out",
+        EventKind::Crashed => "crashed",
+        EventKind::Cancelled => "cancelled",
+        EventKind::RunFinished => "run_finished",
+    };
+    format!(
+        "v1\t{kind}\t{}\t{}\t{}\t{}\t{}",
+        escape_field(&event.run),
+        escape_field(&event.suite),
+        escape_field(&event.case),
+        event.ordinal,
+        escape_field(&event.detail),
+    )
+}
+
 /// Decodes one `test-event` payload: `v1`, kind, run, suite, case, ordinal and
 /// detail, tab-separated, with `\\`, `\t`, `\n`, `\r` escapes inside fields.
 ///

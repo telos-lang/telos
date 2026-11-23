@@ -105,6 +105,15 @@ class Harness {
     }
   }
 
+  /// Whether Archon is executing catalog entries directly via V2 entry points
+  /// (`ARCHON_TEST_DIRECT` set), so module top-level `Harness.run` stays idle.
+  hostDirect -> Bool {
+    match System.hostVariable("ARCHON_TEST_DIRECT") {
+      Option::Some(value) => value.size > 0
+      Option::None => false
+    }
+  }
+
   /// Names (`suite::case`) of every registered case `filter` selects, in run order.
   /// Starts nothing and evaluates no case body.
   listCases(filter: String) -> List<String> {
@@ -129,6 +138,9 @@ class Harness {
   /// `ARCHON_TEST_LIST` switches to printing one `suite::case` per line without
   /// running anything (the returned events are then empty).
   runFromHost -> List<TestEvent> {
+    if self.hostDirect {
+      return List<TestEvent>()
+    }
     if self.hostList {
       let names = self.listCases(filter: self.hostFilter)
       let mut index = 0
